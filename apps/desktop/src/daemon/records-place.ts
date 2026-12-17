@@ -60,9 +60,13 @@ function configText(command: string): string {
  * The workflow a setup writes, for a version of Owlery: it fetches the check
  * from Owlery's repository at the tag of that version, and at the release's
  * branch until the tag exists, and runs the check's script under
- * `pr-check/` with `--post`. The job's id, `records`, is one check's name on
- * GitHub, and the script posts its verdict as a second, `inspection`, with
- * the run's token, which the job's permissions let write a check.
+ * `pr-check/` with `--post`. The job checks out the pull request's head
+ * commit, the one the script posts on, and never the merge of it into the base
+ * that GitHub prepares, so a change the base gained and the branch has not
+ * merged lapses neither the gate's run nor the inspection. The job's id,
+ * `records`, is one check's name on GitHub, and the script posts its verdict
+ * as a second, `inspection`, with the run's token, which the job's
+ * permissions let write a check.
  */
 export function workflowText(version: string): string {
   return `# The pull request check of Owlery: a pull request that declares a work item
@@ -92,8 +96,13 @@ jobs:
   records:
     runs-on: ubuntu-latest
     steps:
+      # The pull request's head commit, which the check posts its verdict on,
+      # and never the merge of it into the base that GitHub prepares: a change
+      # the base gained after the branch's last run of the gate is the branch's
+      # to merge, and a check that read it would refuse the branch for it.
       - uses: actions/checkout@v4
         with:
+          ref: \${{ github.event.pull_request.head.sha }}
           fetch-depth: 0 # the check reads the commits since the base branch
 
       # The release's tag, or the release's branch until the tag exists.

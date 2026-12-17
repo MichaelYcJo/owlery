@@ -386,7 +386,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     return configDir === null ? null : (this.options.roleAdapter.conversationsOf?.(configDir) ?? null);
   }
 
-  /** The accounts as a message carries them: each with its refresh and where it keeps its conversations, read now, the default one, whether the adapter refreshes usage, and whether its sessions hand over limit values. */
+  /** The accounts as a message carries them: each with its refresh, where it keeps its conversations and when each of its windows would reach its limit (`Account.forecasts`), read now, the default one, whether the adapter refreshes usage, and whether its sessions hand over limit values. */
   accountsMessage(): { accounts: Account[]; defaultAccountId: number; refreshesUsage: boolean; handsLimits: boolean } {
     const { features } = this.options.roleAdapter;
     return { accounts: this.accounts.listed((id) => this.refreshes.get(id) ?? null).map((account) => ({ ...account, conversations: this.conversationsOf(account.id) })), defaultAccountId: this.accounts.defaultId(), refreshesUsage: features.includes("limit-refresh"), handsLimits: features.includes("limits") };

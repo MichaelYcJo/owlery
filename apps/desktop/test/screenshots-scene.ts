@@ -12,6 +12,7 @@ import { SKELETONS } from "../src/shared/protocol-skeletons";
 import type { ModelRecommendation } from "../src/shared/stage-models";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import type { ModelOutcome } from "../src/daemon/model-outcomes";
 import { ownPath } from "./own-repository";
 
 /** The run, started by `pnpm run screenshots`. Without it ./screenshot-command.test.ts is the cases. */
@@ -321,7 +322,12 @@ export const PULL_REQUEST = `Pull request #${String(PULL_REQUEST_NUMBER)}`;
  * its close reads the pull request open through the stand-in for `gh` and
  * waits for the person's merge, and the dialog asks the answer again; and one
  * open whose remote the repository does not hold, so each read of its close
- * fails at the fetch with git's words, the same at every read.
+ * fails at the fetch with git's words, the same at every read; and a second
+ * closed one, 0.3.0, whose tag the stand-in's draft releases name (#1261, so
+ * its row says that its build waits as a draft and offers the press that
+ * opens it), beside the closed 0.1.0, whose release the stand-in lists as
+ * published, and the closing 0.2.0 and the open 0.2.1, whose tags it names
+ * too and whose rows say nothing of a draft.
  */
 export const SCENE_RELEASES = (() => {
   const answers = (releaseMerge: { by: "person" | "owlery"; words: string }) => ({ route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open the pull request", at: 0 }, releaseMerge: { ...releaseMerge, at: 0 } });
@@ -331,6 +337,7 @@ export const SCENE_RELEASES = (() => {
     release(1, "0.1.0", { state: "closed", close: { ...close, pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true } }),
     release(2, "0.2.0", { state: "closing", answers: answers({ by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" }), close: { ...close, pullRequest: { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS } } }),
     release(3, "0.2.1", { remote: "upstream" }),
+    release(4, "0.3.0", { state: "closed", close: { ...close, pullRequest: { number: 13, url: "https://github.com/owner/project/pull/13" }, mergeCommit: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4", tagged: true } }),
   ];
 })();
 export const CHECKS = ["records", "inspection"];
@@ -356,12 +363,42 @@ export const FINISHED_SESSIONS = ["3b9d6f2e-41c8-4a7e-9f05-c2d81e6a4b73", null, 
 export const WORKFLOW_OF_THE_BUNDLE = loadWorkflow(ownPath("apps/desktop/role-bundle", __filename));
 /** The model the finished chain's fix pass was handed in the pane that ran it, which the daemon enters as that stage's model and no session (`PANE_MODEL`'s place is the fix pass's in `FINISHED_STAGES`). */
 export const PANE_MODEL = "sonnet";
-/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account or thing given, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`). */
-export function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
+/** How far the handed account's weekly window rose while each headless stage of the finished chain ran, as the first and the last used share its session handed over, by the stage's place in `FINISHED_STAGES`: round 1's and the inspection's by a whole percent or more, round 2's by less than one, and none for the fix pass's pane or the gate, whose entries keep no windows. */
+export const FINISHED_RISES = [[0.12, 0.15], null, [0.152, 0.155], null, [0.16, 0.178]] as const;
+/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives, the agent's definition and documents it was given and how far the account's weekly window rose while it ran (`FINISHED_RISES`); the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account, thing given or window, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`). */
+export function ranAs(entry: LedgerEntry, session: string | null, rise: readonly [number, number] | null): LedgerEntry {
   if (entry.stage === null || entry.stage.role === null) return entry;
   if (session === null) return { ...entry, model: PANE_MODEL, usage: null };
   const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
-  return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
+  const windows = rise === null ? null : [{ window: "seven_day", from: rise[0], to: rise[1], resetsAt: entry.startedAt + 4 * 24 * 60 * 60_000 }];
+  return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] }, windows };
+}
+/** The cleared work items of the scene's repository whose lines the run writes into the daemon's `ledger.jsonl` and `model-outcomes.jsonl` before the app starts, each with the tokens each of its two review rounds' sessions spent, converted at API prices. Their median passes the review rounds' budget of 400,000 tokens the run sets, so each line of the repository whose work item runs review rounds, by its route and its workflow's skeleton, and that has not finished or cleared says "Likely over budget" (#1100). Their numbers stand far above any the daemon gives the scene's work items. */
+export const CLEARED_BEFORE = [
+  [901, 480_000, 560_000],
+  [902, 520_000, 610_000],
+  [903, 505_000, 540_000],
+] as const;
+/** The lines of `CLEARED_BEFORE` in the repository given, each work item cleared a day after the one before it and ending a day before `at`: its review rounds' entries, as a headless session's turn enters them, and its line of the record of cleared work items. */
+export function clearedBefore(repo: string, at: number): { entries: LedgerEntry[]; outcomes: ModelOutcome[] } {
+  const day = 24 * 60 * 60_000;
+  const ended = (place: number): number => at - (CLEARED_BEFORE.length - place) * day;
+  const entries = CLEARED_BEFORE.flatMap(([workItemId, ...rounds], place) =>
+    rounds.map((tokens, round): LedgerEntry => ({
+      workItemId,
+      repo,
+      branch: `owl-${String(workItemId)}`,
+      stage: { role: "proofer", stage: "round" },
+      chain: { kind: "round", round: round + 1 },
+      startedAt: ended(place) - (rounds.length - round) * 10 * 60_000,
+      endedAt: ended(place) - (rounds.length - round) * 10 * 60_000 + 4 * 60_000,
+      state: "finished",
+      stopped: null,
+      usage: { costUsd: 2.6, converted: true, models: [{ model: "stand-in", inputTokens: tokens - 40_000, outputTokens: 40_000, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 2.6 }] },
+    })),
+  );
+  const outcomes = CLEARED_BEFORE.map(([workItemId, ...rounds], place): ModelOutcome => ({ workItemId, repo, branch: `owl-${String(workItemId)}`, commit: `${String(workItemId)}`.padEnd(40, "0"), at: ended(place), rounds: rounds.length, model: null }));
+  return { entries, outcomes };
 }
 /** The work item whose inspection a later commit lapsed: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, and one commit after them. Its view is the view "lapsed". */
 export const LAPSED = "Cache the user avatars";

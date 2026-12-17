@@ -7,9 +7,11 @@ import WebSocket from "ws";
 import { readDiscovery } from "../src/daemon/discovery";
 import { READY_REASON } from "../src/daemon/ready-worktree";
 import { readKeepings, READY_FILE } from "../src/daemon/ready-worktrees-file";
+import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { deleteSays } from "../src/renderer/view/removal";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STOP_MS, untilGone } from "./built-app";
+import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS, untilGone } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { STATE_MS, until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
@@ -24,6 +26,8 @@ const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";
 const HEAVY_SAYS = "The default is 1: one for each 8 cores gives 1, one for each 16 GB gives 2, and the fewer is taken.";
 const USAGE_HOLD_SAYS = "The default is 90%. A chain's next stage that runs a session waits while a window of its account's usage limit has used this share, until the window resets.";
+/** A window's height, in points, under the Machine dialog's height with its six caps, so the dialog scrolls. */
+const SHORT_HEIGHT = 560;
 /** The longest status line the screenshot run draws: the agents against their cap, a stage that waits, and the Mac kept awake. */
 const LONGEST_STATUS = "Daemon running, 3 agents of 3, 1 waiting, keeping the Mac awake";
 
@@ -48,16 +52,15 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     await app.evaluate(`document.getElementById("machine-${cap}").select()`);
     await app.type(`#machine-${cap}`, text);
   };
+  /** A person's press of Save, with no scroll first: the dialog's foot holds Save whole in the window at any scroll. */
   const save = async (): Promise<void> => {
-    // With the row "Hold runs at usage" and the heavy commands listed, the dialog stands taller than the window and scrolls, so Save is scrolled whole into sight first, as a person scrolls to it before pressing it: a press on a Save the dialog's edge cuts moves it by the press's own focus, and the release lands beside it.
-    await app.evaluate(`document.getElementById("machine-submit").scrollIntoView({ block: "nearest" })`);
     await app.click("#machine-submit");
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
   };
 
   beforeAll(async () => {
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`, and the status line does not depend on the person's Claude Code.
-    app = await BuiltApp.start({ SHELL: "/usr/bin/true" });
+    app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { inspectMain: true });
     await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
   }, 120_000);
 
@@ -121,6 +124,91 @@ describe.skipIf(process.platform !== "darwin")("the Machine dialog in the built 
     expect((await shown())[0]?.value).toBe("6");
     await app.click("#machine-cancel");
     await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+  });
+
+  /** The window at the least width and shorter than the Machine dialog, the dialog opened in it at the top of its scroll, which `act` then uses as a person does, and the window at the app's own size again whatever `act` gave. */
+  const inShortWindow = async (act: () => Promise<void>): Promise<void> => {
+    const appWindow = "electron.BrowserWindow.getAllWindows()[0]";
+    try {
+      await app.evaluateMain(`${appWindow}.setContentSize(${String(LEAST_WIDTH)}, ${String(SHORT_HEIGHT)})`);
+      await app.until(`innerWidth === ${String(LEAST_WIDTH)} && innerHeight === ${String(SHORT_HEIGHT)}`, "the window at the least width and shorter than the Machine dialog");
+      await open();
+      // The dialog stands taller than its box in this window, at the top of its scroll.
+      expect(await app.evaluate<boolean>(`(() => { const dialog = document.getElementById("machine-dialog"); return dialog.scrollHeight > dialog.clientHeight && dialog.scrollTop === 0; })()`)).toBe(true);
+      await act();
+    } finally {
+      await app.evaluateMain(`${appWindow}.setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
+      await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
+    }
+  };
+
+  /** Whether the point at the middle of the element `id` names stands on that element, and not on the dialog's foot or outside the dialog's box. */
+  const inSight = (id: string): Promise<boolean> =>
+    app.evaluate<boolean>(`(async () => {
+      await ${FRAMES_PAST};
+      const box = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();
+      const view = document.getElementById("machine-dialog").getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return box.top >= view.top && box.bottom <= view.bottom && document.getElementById(${JSON.stringify(id)}).contains(hit);
+    })()`);
+
+  it("keeps a cap a person types and saves with no scroll first, in a window of the least width shorter than the dialog, whose Save stays whole at the window's foot (scenario S1 of #1377)", async () => {
+    await inShortWindow(async () => {
+      await type("agents", "3");
+      await save();
+      expect(limits()).toBe('{"agents":3}');
+    });
+    // The cap goes back to its default, as the cases after this one find it.
+    await open();
+    await app.click('#machine-caps [data-cap="agents"] button');
+    await save();
+    expect(limits()).toBe("{}");
+  });
+
+  it("shows the refusal of a Save pressed with no scroll first, in a window shorter than the dialog, whole in the dialog above its foot, shows it again at a second Save in the same words, and moves no scroll where a refusal is written again in the words it holds or taken away (#1377)", async () => {
+    const kept = limits();
+    /** The dialog's scroll after the person scrolls it back to the top and `write` sets the refusal's words, once the frames after it have passed. */
+    const scrollAfter = (write: string): Promise<number> =>
+      app.evaluate<number>(`(async () => {
+        const dialog = document.getElementById("machine-dialog");
+        dialog.scrollTop = 0;
+        const refusal = document.getElementById("machine-error");
+        refusal.textContent = ${write};
+        await ${FRAMES_PAST};
+        return dialog.scrollTop;
+      })()`);
+    await inShortWindow(async () => {
+      await type("panes", "17");
+      await app.click("#machine-submit");
+      await app.until(`document.getElementById("machine-error").textContent !== ""`, "the refusal");
+      expect(await inSight("machine-error")).toBe(true);
+      // The person scrolls back to the top, and the refusal written again in the words it holds, as a draw of a dialog writes its refusals, leaves the dialog where the person put it.
+      expect(await scrollAfter("refusal.textContent")).toBe(0);
+      // A second Save on the same value writes the same words, and the person reads them again.
+      await app.click("#machine-submit");
+      expect(await inSight("machine-error")).toBe(true);
+      // Once that press has ended, the same words written again leave the dialog where the person put it.
+      expect(await scrollAfter("refusal.textContent")).toBe(0);
+      // The refusal taken away, as the page takes one away at a request or while a person types, leaves the dialog where the person put it.
+      expect(await scrollAfter(`""`)).toBe(0);
+      await app.click("#machine-cancel");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+    });
+    // The refused Save sent nothing.
+    expect(limits()).toBe(kept);
+  });
+
+  it("scrolls a field the keyboard's Tab reaches under the foot into sight above it, in a window shorter than the dialog (#1377)", async () => {
+    await inShortWindow(async () => {
+      // In this window "Heavy commands at once", the field after "Scrollback lines", stands under the foot at the top of the scroll.
+      expect(await inSight("machine-heavyCommands")).toBe(false);
+      await app.click("#machine-scrollback");
+      await app.key("#machine-scrollback", KEYS.Tab);
+      await app.until(`document.activeElement?.id === "machine-heavyCommands"`, "the focus on the heavy commands' field");
+      expect(await inSight("machine-heavyCommands")).toBe(true);
+      await app.click("#machine-cancel");
+      await app.until(`!document.getElementById("machine-dialog").open`, "the Machine dialog closed");
+    });
   });
 
   it("keeps what a person typed where another window changes a cap while the dialog is open, and shows that change in the other rows", async () => {

@@ -1,8 +1,9 @@
 // The budgets in the daemon: the person's budgets of each stage and of each
 // work item, which the daemon keeps in its run folder (`budgets.ts`), the
-// client's `setBudgets` that replaces them, and the `budgets` message every
-// client is sent at each change. Which budget holds a session is another
-// subject's (`budget-hold.ts`).
+// client's `setBudgets` that replaces them, and the `budgets` message and the
+// lists every client is sent at each change. Which budget holds a session is
+// another subject's (`budget-hold.ts`), and which a work item is expected to
+// pass another's (`daemon-expected-spend.ts`).
 import type { WebSocket } from "ws";
 import { type Budgets, askedBudgets } from "../shared/budgets";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
@@ -17,6 +18,8 @@ export interface BudgetsOptions {
 export interface BudgetsUses {
   send: (socket: WebSocket, message: ServerMessage) => void;
   broadcast: (message: ServerMessage) => void;
+  /** Sends every client the lists, whose work items carry the budgets each is expected to pass (`daemon-expected-spend.ts`). */
+  broadcastInbox: () => void;
 }
 
 export class BudgetsSubject {
@@ -24,11 +27,13 @@ export class BudgetsSubject {
   readonly store: BudgetsStore;
   private readonly send: BudgetsUses["send"];
   private readonly broadcast: BudgetsUses["broadcast"];
+  private readonly broadcastInbox: BudgetsUses["broadcastInbox"];
 
   constructor(options: BudgetsOptions, uses: BudgetsUses) {
     this.store = new BudgetsStore(options.runDir);
     this.send = uses.send;
     this.broadcast = uses.broadcast;
+    this.broadcastInbox = uses.broadcastInbox;
   }
 
   /** The budgets as a client is sent them, in `ready` and in each `budgets` message. */
@@ -36,7 +41,7 @@ export class BudgetsSubject {
     return this.store.get();
   }
 
-  /** Replaces every budget at a client's `setBudgets` (`shared/budgets.ts#askedBudgets`), answers it with `done` or with the sentence that refuses it, and sends every client the budgets. A refusal keeps nothing of the request. */
+  /** Replaces every budget at a client's `setBudgets` (`shared/budgets.ts#askedBudgets`), answers it with `done` or with the sentence that refuses it, and sends every client the budgets, then the lists, since what a work item is expected to pass follows the budgets. A refusal keeps nothing of the request. */
   setBudgets(socket: WebSocket, message: Extract<ClientMessage, { type: "setBudgets" }>): void {
     // Every value is read before any is taken, so a refusal changes nothing.
     const asked = askedBudgets(message.budgets);
@@ -52,5 +57,6 @@ export class BudgetsSubject {
     }
     this.send(socket, { type: "done", requestId: message.requestId });
     this.broadcast({ type: "budgets", budgets: this.budgetsNow() });
+    this.broadcastInbox();
   }
 }

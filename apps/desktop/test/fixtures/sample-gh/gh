@@ -26,7 +26,12 @@
 # repository's draft releases (`api graphql`, the person's permission and the
 # newest releases) with the permission ADMIN, three drafts, one of them with
 # no title, and one published release, which the inbox's group of drafts does
-# not show. It answers the daemon's read of what other logins wrote on a
+# not show. It answers the daemon's read of the runs at the repository's tags
+# (`api graphql` whose query reads the tags' refs) with the tags of those
+# four releases, whose runs of the workflow `package` at their push passed,
+# and the newer tag v0.3.1, whose run of `package` at its push failed and that
+# no release names, so the group shows its row before the drafts. It answers
+# the daemon's read of what other logins wrote on a
 # followed pull request (`api graphql` whose query reads the review threads)
 # with the person dana as the viewer and nothing written, or, while the file
 # `sample-gh.comments` stands in the daemon's run folder, with a review of
@@ -127,6 +132,14 @@ case "$1 $2" in
         line="{\"databaseId\":501,\"url\":\"$url#discussion_r501\",\"body\":\"Say which of the two formats the export takes where the person picks none.\",\"createdAt\":\"2026-12-15T09:25:00Z\",\"diffHunk\":\"@@ -0,0 +1,4 @@\\n+# 기록 내보내기\\n+\\n+작업 기록을 한 파일로 내보냅니다.\\n+CSV와 JSON 두 가지 형식을 고를 수 있습니다.\",\"commit\":{\"oid\":\"$head\"},\"originalCommit\":{\"oid\":\"$head\"},\"author\":$(who User kim)}"
         thread="{\"isResolved\":false,\"isOutdated\":false,\"path\":\"docs/내보내기.md\",\"line\":4,\"startLine\":3,\"originalLine\":4,\"originalStartLine\":3,\"diffSide\":\"RIGHT\",\"subjectType\":\"LINE\",\"comments\":{\"nodes\":[$line]}}"
         printf '{"data":{"viewer":{"login":"dana"},"repository":{"pullRequest":{"updatedAt":"%s","comments":{"nodes":[%s,%s]},"reviews":{"nodes":[%s]},"reviewThreads":{"nodes":[%s]}}}}}\n' "$updated" "$talk" "$bot" "$review" "$thread"
+        exit 0
+        ;;
+    esac
+    case "$*" in
+      *refPrefix*)
+        suite() { printf '{"status":"COMPLETED","conclusion":"%s","createdAt":"%s","updatedAt":"%s","branch":{"name":"%s"},"workflowRun":{"url":"https://github.com/owner/project/actions/runs/%s","event":"push","workflow":{"id":"W_package","name":"package"}}}' "$1" "$2" "$3" "$4" "$5"; }
+        tag() { printf '{"name":"%s","target":{"target":{"checkSuites":{"nodes":[%s]}}}}' "$1" "$(suite "$2" "$3" "$4" "$1" "$5")"; }
+        printf '{"data":{"repository":{"releases":{"nodes":[{"tagName":"v0.3.0"},{"tagName":"v0.2.1"},{"tagName":"v0.2.0"},{"tagName":"v0.1.0"}]},"refs":{"nodes":[%s,%s,%s,%s,%s]}}}}\n' "$(tag v0.3.1 FAILURE 2026-12-15T08:00:00Z 2026-12-15T08:06:00Z 31)" "$(tag v0.3.0 SUCCESS 2026-12-12T10:00:00Z 2026-12-12T10:18:00Z 30)" "$(tag v0.2.1 SUCCESS 2026-12-05T07:40:00Z 2026-12-05T07:58:00Z 21)" "$(tag v0.2.0 SUCCESS 2026-11-24T16:25:00Z 2026-11-24T16:43:00Z 20)" "$(tag v0.1.0 SUCCESS 2026-10-30T08:40:00Z 2026-10-30T08:58:00Z 10)"
         exit 0
         ;;
     esac

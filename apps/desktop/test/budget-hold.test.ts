@@ -5,7 +5,7 @@
 // budget. The daemon's own holding of a session stands in
 // `daemon-budgets.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type Spend, amountSays, capReached, launchHold, launchUnit, reachedSays, usageTokens, withCall, workItemSpend } from "../src/daemon/budget-hold";
+import { type Spend, accountUnit, amountSays, capReached, launchHold, launchUnit, reachedSays, usageTokens, withCall, workItemSpend } from "../src/daemon/budget-hold";
 import { type Budgets, noBudgets } from "../src/shared/budgets";
 import type { Usage } from "../src/shared/protocol-ledger";
 
@@ -41,6 +41,11 @@ describe("what a budget holds a launch to", () => {
 
   it("holds a launch in dollars where the account's latest turn reported a cost billed for each token, and in tokens where it reported one converted at API prices or none yet (H6)", () => {
     expect([launchUnit(true), launchUnit(false), launchUnit(null)]).toEqual(["usd", "tokens", "tokens"]);
+  });
+
+  it("reads the unit of a launch under an account from the accounts listed, System default's for none, and tokens for an account the list does not hold", () => {
+    const accounts = [{ id: 0, keyed: true }, { id: 4, keyed: false }, { id: 5, keyed: true }];
+    expect([accountUnit(accounts, null), accountUnit(accounts, 4), accountUnit(accounts, 5), accountUnit(accounts, 9)]).toEqual(["usd", "tokens", "usd", "tokens"]);
   });
 
   it("caps a launch at the stage's budget where no budget of the work item is set, and reads no spend (S3, S9)", () => {

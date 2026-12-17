@@ -11,10 +11,10 @@ import { composeBack } from "../src/shared/inspection-sheet";
 import { BACK, BACK_PART, DIRECTORY, ENTRIES, entry, FIXED, OLDER, RECORDS, SECTION } from "./pull-request-cases";
 
 describe("the inspection sheet in a pull request's body", () => {
-  it("writes the head's sentences, each round's findings with their places and closes, a round's lines not read, one table of the stages, the sums, the sessions outside the chain, the refused calls and the lines not read, between its two markers", () => {
+  it("writes the head's sentences, each round's findings with their places and closes, a round's lines not read, one table of the stages with each stage's limit used after its cost, the sums with the sentence on the limit used, the sessions outside the chain, the refused calls and the lines not read, between its two markers (#1101, H2)", () => {
     const open: BackFinding = { number: 2, says: "The farewell is missing", severity: "should", places: [{ path: "feature.txt", lines: "2-3" }, { path: "other.txt", lines: null }], close: null, reopens: null, regression: { round: 1, finding: 1 } };
     const records: BackRecords = { ...RECORDS, rounds: [{ ...RECORDS.rounds[0]!, findings: [FIXED, open], unread: 2 }, { ...RECORDS.rounds[1]!, confirms: [{ round: 1, finding: 1 }] }], refusals: [{ kind: "round", round: 1, rule: "no-write" }, { kind: "round", round: 1, rule: "no-write" }, { kind: "inspection", round: 2, rule: "no-command" }], unreadRefusals: 1 };
-    const entries = [entry("round", 1, 4, 0.28, { model: "sonnet" }), entry("fix-pass", 1, 75, null, { state: "failed", stopped: "limit", model: "opus" }), entry("round", 2, 3, 0.19, { usage: { costUsd: 0.19, converted: false, models: [] } }), entry("gate", 2, 0, null), entry("inspection", 2, 3, 0.22, { model: "claude-opus-4-1" }), { ...entry("round", 1, 1, 0.05), chain: null }];
+    const entries = [entry("round", 1, 4, 0.28, { model: "sonnet", windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1_797_775_200_000 }, { window: "five_hour", from: 0.1, to: 0.1, resetsAt: 1_797_700_000_000 }] }), entry("fix-pass", 1, 75, null, { state: "failed", stopped: "limit", model: "opus" }), entry("round", 2, 3, 0.19, { usage: { costUsd: 0.19, converted: false, models: [] } }), entry("gate", 2, 0, null), entry("inspection", 2, 3, 0.22, { model: "claude-opus-4-1" }), { ...entry("round", 1, 1, 0.05), chain: null }];
     expect(backSection(composeBack(records, entries, 1), DIRECTORY)).toBe(
       [
         BACK_OPEN,
@@ -33,15 +33,15 @@ describe("the inspection sheet in a pull request's body", () => {
         "",
         "No finding. It confirmed round 1's finding 1.",
         "",
-        "| Stage | Model | Ended | Time | Tokens in / out | Cache read / written | Cost |",
-        "|---|---|---|---|---|---|---|",
-        "| Round 1 | Sonnet | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.28 converted |",
-        "| Fix pass on round 1 | Opus | Stopped at its limit | 1 h 15 min | | | No cost reported |",
-        "| Round 2 | | | 3 min | | | $0.19 |",
-        "| Broad gate | | | under 1 min | | | |",
-        "| Inspector | claude-opus-4-1 | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.22 converted |",
+        "| Stage | Model | Ended | Time | Tokens in / out | Cache read / written | Cost | Limit used |",
+        "|---|---|---|---|---|---|---|---|",
+        "| Round 1 | Sonnet | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.28 converted | Weekly limit 2%, 5-hour limit under 1% |",
+        "| Fix pass on round 1 | Opus | Stopped at its limit | 1 h 15 min | | | No cost reported | |",
+        "| Round 2 | | | 3 min | | | $0.19 | |",
+        "| Broad gate | | | under 1 min | | | | |",
+        "| Inspector | claude-opus-4-1 | | 3 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.22 converted | |",
         "",
-        "The chain's stages cost $0.50 converted and $0.19 charged. 1 stage reported no cost. A converted cost is the usage priced at API prices, and it is not a charge.",
+        "The chain's stages cost $0.50 converted and $0.19 charged. 1 stage reported no cost. A converted cost is the usage priced at API prices, and it is not a charge. The limit used is how far each usage window of the stage's account rose while the stage ran, and every session under that account in that time adds to it.",
         "",
         "1 session asked outside the chain cost $0.05 converted.",
         "",

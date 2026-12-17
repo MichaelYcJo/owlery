@@ -64,7 +64,17 @@
 // The person's default model of
 // the review rounds is set to Sonnet, so the Settings dialog shows that stage
 // off its default and the others on the Owl Chain's model. Two budgets are set, the review rounds' 400,000 tokens
-// and each work item's $20.00, and the view scrolls the dialog to them. After the view of the
+// and each work item's $20.00, and the view scrolls the dialog to them. The
+// daemon's run folder holds the ledger's lines and the cleared record's
+// lines of three cleared work items of the repository, whose review rounds'
+// sessions spent past that budget at their median
+// (./screenshots-scene.ts#clearedBefore), so each line of the repository
+// whose work item runs review rounds, by its route and its workflow's
+// skeleton, and that has not finished or cleared says "Likely over budget",
+// and the lines made on "Inspection only" and on "Direct, no records", the
+// one whose route the orchestrator judged direct and the one whose
+// workflow's skeleton is `inspection-alone` say nothing of it, since none of
+// them runs a review round. After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
 // the CLI holds the login while the run's file `HOLD_LOGIN` stands, so the
 // next view shows the sign-in pane of the new account. The run then takes
@@ -209,9 +219,13 @@
 // decisions to that record in one commit, so its line counts two
 // decisions the person has not seen and one reversal, and its badge counts
 // that commit. Its Claude Code pane's agent said a sentence longer than the
-// line's second row, so the inbox's shot shows how the row shares its
+// line's second row. That line stands in the group of the finished work
+// items, below the inbox's first screen, so the shot of the view "drafts",
+// which scrolls the inbox to its last group, shows how the row shares its
 // width between the agent's words, the count of the decisions, "Setup
-// failed", the badge and the inspection's place. The view "setup-failed"
+// failed", the badge and the inspection's place. That line has finished, so
+// it says nothing of a spend expected past a budget, and the inbox's shot
+// shows other lines saying "Likely over budget" whole. The view "setup-failed"
 // opens that work item and scrolls its side column until its setup is the
 // last thing in it. The inbox's shot previews the work
 // item that needs the person, with its agent's question and its approval
@@ -237,6 +251,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
+import { TAGS_ARGS } from "../src/daemon/tag-runs";
 import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
@@ -305,8 +320,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on the stored pull request, the one call of `commentsArgs`. No call wrote to an issue or set a topic, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull request, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on the stored pull request, the one call of `commentsArgs`. No call wrote to an issue or set a topic, and none reached GitHub.
     const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
+    const TAGS_CALL = TAGS_ARGS.join(" ");
     /** The start of a read of the repository's milestones, open or all, a page at a time (`src/daemon/milestones.ts`). */
     const MILESTONES_READ = `api ${MILESTONES_ENDPOINT}?state=`;
     /** The comments read of the stored pull request (`src/daemon/pull-request-comments.ts#readComments`). */
@@ -317,10 +333,12 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("search repos ") || call.startsWith("search code ") || call.startsWith("repo view ")).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call === DRAFTS_CALL).length).toBeGreaterThan(0);
+    // The view `drafts` shows the failed tag the stand-in's answer to the read of the runs at the tags gives.
+    expect(calls.filter((call) => call === TAGS_CALL).length).toBeGreaterThan(0);
     // The dialog "Open a release" lists the milestones and reads whether the release's stands, each a read of the milestones' endpoint.
     expect(calls.filter((call) => call.startsWith(MILESTONES_READ)).length).toBeGreaterThan(0);
     // The view `check-failed` has the daemon read what GitHub gives of the failed check, each a read of its check runs, its annotations and its log.
     expect(calls.filter(readsTheFailure).length).toBeGreaterThan(0);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && call !== COMMENTS_READ)).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && call !== COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });
