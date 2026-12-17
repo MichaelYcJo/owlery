@@ -72,20 +72,33 @@ export interface RowsWritten {
  * the option of that label, or the person's own words where it gives none.
  * What a cell gains has each `|` and each `*` after a backslash. No other cell
  * and no other line changes, and the line ends stay. An answer that finds no
- * open row is named in `says`, and writes nothing. It throws what the reading of the rows throws (`frame-questions.ts`).
+ * open row is named in `says`, and writes nothing. Where `head`, the text HEAD
+ * holds, is another text than `questions`, an answer is first written onto
+ * `head`'s text in the same way, and where the line that write gives stands,
+ * but for its day, among the lines of `questions` that `head` does not hold,
+ * an earlier try wrote the answer's row: it takes no other row, and `says`
+ * names nothing for it. It throws what the reading of the rows throws (`frame-questions.ts`).
  */
-export function framerAnswersWritten(questions: string, committed: string | null, record: string, day: string): RowsWritten {
+export function framerAnswersWritten(questions: string, committed: string | null, record: string, day: string, head: string = questions): RowsWritten {
   const says: string[] = [];
   let text = questions;
-  for (const { block, answer } of owedFramerAnswers(committed, record)) {
-    const found = openQuestions(text).find(({ question }) => asksAlike(block, question));
-    const name = oneLine(answer);
-    if (found === undefined) {
-      says.push(`no open row of ${QUESTIONS_FILE} asks question ${String(block.id)} as the batch asked it`);
-      continue;
+  let atHead = head;
+  // The lines of `questions` that `head` does not hold, each as many times as `questions` holds it more often: among them stands each row an earlier try wrote.
+  const changed: string[] = [];
+  if (head !== questions) {
+    changed.push(...(questions.match(LINES_WITH_ENDS) ?? []));
+    for (const line of head.match(LINES_WITH_ENDS) ?? []) {
+      const at = changed.indexOf(line);
+      if (at >= 0) changed.splice(at, 1);
     }
+  }
+  // The text with the answer's row written, and the row's line, or null where no open row asks what the block asks.
+  const written = (onto: string, block: QuestionBlock, answer: string): { text: string; line: string } | null => {
+    const found = openQuestions(onto).find(({ question }) => asksAlike(block, question));
+    if (found === undefined) return null;
+    const name = oneLine(answer);
     const { row } = found;
-    const lines = text.match(LINES_WITH_ENDS) ?? [];
+    const lines = onto.match(LINES_WITH_ENDS) ?? [];
     const line = lines[row.line] ?? "";
     const end = /(?:\r\n|\r|\n)$/u.exec(line)?.[0] ?? "";
     const { lead, raw, tail } = rawCellsOf(line.slice(0, line.length - end.length));
@@ -102,7 +115,26 @@ export function framerAnswersWritten(questions: string, committed: string | null
     }
     put(row.statusAt, () => `answered ${day} by the person: **${cellText(name)}**`);
     lines[row.line] = `${lead}${raw.join("|")}${tail}${end}`;
-    text = lines.join("");
+    return { text: lines.join(""), line: lines[row.line] ?? "" };
+  };
+  for (const { block, answer } of owedFramerAnswers(committed, record)) {
+    if (head !== questions) {
+      const first = written(atHead, block, answer);
+      if (first !== null) {
+        atHead = first.text;
+        const stands = changed.findIndex((line) => sameButDays(line.trimEnd(), first.line.trimEnd()));
+        if (stands >= 0) {
+          changed.splice(stands, 1);
+          continue;
+        }
+      }
+    }
+    const next = written(text, block, answer);
+    if (next === null) {
+      says.push(`no open row of ${QUESTIONS_FILE} asks question ${String(block.id)} as the batch asked it`);
+      continue;
+    }
+    text = next.text;
   }
   return { text, says };
 }
@@ -111,9 +143,11 @@ export function framerAnswersWritten(questions: string, committed: string | null
  * Writes the rows of the framer's answers the record of decisions the
  * worktree holds owes (`framerAnswersWritten`) into the work item's
  * `frame/questions.md`, and says whether the commit that carries the record
- * carries the file too: the record owes such an answer and the worktree's
- * file differs from HEAD's, so a try that failed after the write carries the
- * file at the next try. It reads git only where the record holds such an
+ * carries the file too: the record owes such an answer, and the worktree's
+ * file differs from HEAD's and holds that answer's row, written by this try or
+ * an earlier one. So a try that failed after the write carries the file at the
+ * next try, and writes no row a second time where the file also changed in
+ * another way between the tries. It reads git only where the record holds such an
  * answer, throws nothing, and where the file cannot be read or written, holds
  * no row an answer finds, or the answer's reading is refused, leaves the file
  * as it stood and names the work item and why in the daemon's log. The commit
@@ -128,7 +162,8 @@ export async function writeFrameAnswers(worktree: string, directory: string, now
     // Git is asked only where the record holds an answer of a framer's question.
     if (!readDecisionRecord(record).questions.some((block) => block.by === "framer" && block.asked === "batch" && block.state.is === "answered")) return false;
     const committed = await fileAt(worktree, "HEAD", relative(worktree, recordFile));
-    if (owedFramerAnswers(committed, record).length === 0) return false;
+    const owed = owedFramerAnswers(committed, record);
+    if (owed.length === 0) return false;
     const file = join(directory, FRAME_FOLDER, QUESTIONS_FILE);
     const questions = repositoryFileText(file);
     if (questions === null) {
@@ -136,15 +171,15 @@ export async function writeFrameAnswers(worktree: string, directory: string, now
       return false;
     }
     const head = await fileAt(worktree, "HEAD", relative(worktree, file));
-    // The rows come from the file HEAD holds, so a try after a failed commit writes no row a second time and a row keeps the day of its first write; a file the worktree changed in another way takes the rows as it stands.
+    // The rows come from the file HEAD holds, so a try after a failed commit writes no row a second time and a row keeps the day of its first write; a file the worktree changed in another way takes the rows as it stands, but for each row an earlier try wrote there, which it keeps as written.
     const fresh = framerAnswersWritten(head ?? questions, committed, record, dayOf(now));
     const early = head !== null && questions !== head && sameButDays(questions, fresh.text);
-    const { text: next, says } = head === null || questions === head || early ? fresh : framerAnswersWritten(questions, committed, record, dayOf(now));
+    const { text: next, says } = head === null || questions === head || early ? fresh : framerAnswersWritten(questions, committed, record, dayOf(now), head);
     for (const why of says) console.error(`work item ${work}: the row of a framer's answer was not written: ${why}`);
     const kept = early ? questions : next;
     if (kept !== questions) writeRecordFile(worktree, file, kept);
-    // The commit carries the file where it holds a row written that HEAD's lacks; a file the person edited alone is left as it stood, uncommitted.
-    return head !== null && kept !== head && (early || kept !== questions);
+    // The commit carries the file where it differs from HEAD's and holds the row of an owed answer, written by this try or an earlier one; a file the person edited with no such row is left as it stood, uncommitted.
+    return head !== null && kept !== head && says.length < owed.length;
   } catch (error) {
     console.error(`work item ${work}: the row of a framer's answer was not written: ${error instanceof Error ? error.message : String(error)}`);
     return false;

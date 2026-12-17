@@ -144,6 +144,30 @@ describe("the act that writes the rows in a worktree", () => {
     git(made.repo, "checkout", "--quiet", "--", file);
   });
 
+  it("writes no row a second time at a try after a failed commit where the file also changed in another way between the tries, of two rows that read alike, and says to carry the file (S7)", async () => {
+    writeFileSync(record, answered(questions, [1, "No"]));
+    expect(await logged(() => writeFrameAnswers(made.repo, place, NOW))).toEqual({ result: true, lines: [] });
+    writeFileSync(file, readFileSync(file, "utf8").replace("# Questions for the planner: b", "# Questions for the planner: b, edited"));
+    expect(await logged(() => writeFrameAnswers(made.repo, place, NOW + 24 * 3600 * 1000))).toEqual({ result: true, lines: [] });
+    expect(statuses(readFileSync(file, "utf8"))).toEqual([`answered ${dayOf(NOW)} by the person: **No**`, "open"]);
+    git(made.repo, "checkout", "--quiet", "--", file);
+  });
+
+  it("finds the row an earlier try wrote at a try after a failed commit where the file also changed in another way between the tries, of a single row, and says to carry the file with nothing in the log (S7)", async () => {
+    const one = join(made.repo, "agentory", "threads", "2-c");
+    const alone = table(HEAD, LIKE(1));
+    mkdirSync(join(one, "frame"), { recursive: true });
+    writeFileSync(join(one, "frame", "questions.md"), alone);
+    writeFileSync(join(one, "decisions.md"), batchAtFrame("", alone, "") ?? "");
+    git(made.repo, "add", one);
+    git(made.repo, "commit", "--quiet", "-m", "frame of 2-c");
+    writeFileSync(join(one, "decisions.md"), answered(alone, [1, "No"]));
+    expect(await logged(() => writeFrameAnswers(made.repo, one, NOW))).toEqual({ result: true, lines: [] });
+    writeFileSync(join(one, "frame", "questions.md"), readFileSync(join(one, "frame", "questions.md"), "utf8").replace("# Questions for the planner: b", "# Questions for the planner: b, edited"));
+    expect(await logged(() => writeFrameAnswers(made.repo, one, NOW))).toEqual({ result: true, lines: [] });
+    expect(statuses(readFileSync(join(one, "frame", "questions.md"), "utf8"))).toEqual([`answered ${dayOf(NOW)} by the person: **No**`]);
+  });
+
   it("leaves the file as it stood and names the work item and why where it cannot write the row, and never throws (S6)", async () => {
     writeFileSync(record, answered(questions, [1, "No"]));
     const edited = questions.replaceAll("Is it the same?", "Is it a copy?");
