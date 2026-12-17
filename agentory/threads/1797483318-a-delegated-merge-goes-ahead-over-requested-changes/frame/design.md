@@ -104,7 +104,7 @@ The work changes a flow the person follows: a person who delegated the merge of 
   file: docs/iadd.md
   section: What holds for every workflow
   from: A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves.
-  to: A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves. It waits too while a review requests changes that no later review of the same login approves and that nobody dismissed on GitHub, a bot's among them, a review that only comments changing nothing, and the work item's line says so, naming who requested the changes. Owlery reads every review of the pull request for that in the merge's turn, right before it asks GitHub to merge, and it holds the merge where that read fails. A request submitted after that read is not seen. A colleague's request for changes is the one hold a person does not want a merge they delegated earlier to override.
+  to: A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves. A work item's pull request waits too while a review requests changes that no later review of the same login approves and that nobody dismissed on GitHub, a bot's among them, a review that only comments changing nothing, and the work item's line says so, naming who requested the changes. Owlery reads every review of the pull request for that in the merge's turn, right before it asks GitHub to merge, and it holds the merge where that read fails. A request submitted after that read is not seen. A colleague's request for changes is the one hold a person does not want a merge they delegated earlier to override. The release's merge reads no review.
 - change
   file: docs/iadd.md
   section: What holds for every workflow
@@ -119,7 +119,7 @@ The work changes a flow the person follows: a person who delegated the merge of 
   file: docs/iadd.ko.md
   section: 모든 워크플로에 성립하는 것
   from: head가 base의 끝 커밋을 품지 않은 PR은 기다립니다. base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다.
-  to: head가 base의 끝 커밋을 품지 않은 PR은 기다립니다. base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다. 리뷰 하나가 변경을 요청했고, 같은 로그인이 뒤에 남긴 리뷰가 승인하지 않았고, 누구도 GitHub에서 그 요청을 기각하지 않은 동안에도 기다립니다. 봇의 리뷰도 여기에 들고, 의견만 남긴 리뷰는 아무것도 바꾸지 않으며, 작업의 줄은 누가 변경을 요청했는지 대며 기다린다고 말합니다. Owlery는 이를 위해 머지 차례에서 GitHub에 머지를 청하기 바로 전에 PR의 리뷰를 모두 읽고, 그 읽기가 실패하면 머지를 멈춥니다. 그 읽기 뒤에 올라온 요청은 보지 못합니다. 동료의 변경 요청은 사람이 앞서 맡긴 머지가 넘어서지 않기를 바라는 단 하나의 멈춤입니다.
+  to: head가 base의 끝 커밋을 품지 않은 PR은 기다립니다. base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다. 작업의 PR은 리뷰 하나가 변경을 요청했고, 같은 로그인이 뒤에 남긴 리뷰가 승인하지 않았고, 누구도 GitHub에서 그 요청을 기각하지 않은 동안에도 기다립니다. 봇의 리뷰도 여기에 들고, 의견만 남긴 리뷰는 아무것도 바꾸지 않으며, 작업의 줄은 누가 변경을 요청했는지 대며 기다린다고 말합니다. Owlery는 이를 위해 머지 차례에서 GitHub에 머지를 청하기 바로 전에 PR의 리뷰를 모두 읽고, 그 읽기가 실패하면 머지를 멈춥니다. 그 읽기 뒤에 올라온 요청은 보지 못합니다. 동료의 변경 요청은 사람이 앞서 맡긴 머지가 넘어서지 않기를 바라는 단 하나의 멈춤입니다. 릴리스의 머지는 리뷰를 읽지 않습니다.
 - change
   file: docs/iadd.ko.md
   section: 모든 워크플로에 성립하는 것
