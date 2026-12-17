@@ -49,7 +49,7 @@ In:
 4. **The work item carries the statement** (H1), in `apps/desktop/src/shared/protocol-work-item.ts`, and the daemon sends it with each work item of `ready` and `inbox`.
 5. **The window says it.** The words of the statement are a new subject, `apps/desktop/src/renderer/view/expected-spend.ts`, with its cases in `apps/desktop/test/view-expected-spend.test.ts`. The line's second row draws them in `apps/desktop/src/renderer/list.ts` beside the setup's words, with their style in `apps/desktop/src/renderer/index.html` beside theirs, in the form the row "A line of the inbox" takes in `## Rule changes`.
 6. **The screenshot scene holds a history of cleared work items**, which `apps/desktop/test/screenshots-app.ts` writes into the daemon's run folder before the app starts, so the inbox's shot shows the statement (S12).
-7. **The other places that state a line's second row** (G12). The comments of `apps/desktop/src/renderer/index.html` and `apps/desktop/src/renderer/list.ts` that list the second row's parts name the new part (phase 2). `apps/desktop/test/decisions-and-questions.test.ts`'s case on a crowded line holds as it stands, since its line carries no statement. Each sentence of `apps/desktop/test/screenshots.test.ts` and of `docs/design.md` *A pull request that changes the window carries its screenshots* that says what a line of the scene's inbox shows is read against phase 3's shots, and phase 3 corrects each one the statement makes false.
+7. **The other places that state a line's second row** (G12). The comments of `apps/desktop/src/renderer/index.html` and `apps/desktop/src/renderer/list.ts` that list the second row's parts name the new part (phase 2). `apps/desktop/test/decisions-and-questions.test.ts`'s case on a crowded line is extended in phase 3 (`386d8bd87`), since the statement's words give way first and its minimum width is read there. Each sentence of `apps/desktop/test/screenshots.test.ts` and of `docs/design.md` *A pull request that changes the window carries its screenshots* that says what a line of the scene's inbox shows is read against phase 3's shots, and phase 3 corrects each one the statement makes false.
 8. **The rules** of `## Rule changes`, each written into `docs/` by the phase that `plan.md` *Phases* names.
 
 Out, with why:
@@ -139,6 +139,16 @@ A work item of a repository **counts** toward the repository's expectation where
   to: 작업 트리 준비의 문구, 배지, 검수의 자리는 물러나지 않고, 줄은 검수의 자리로 끝납니다. 예산을 넘을 것으로 예상되는 지출의 문구는 결정의 수보다 먼저 물러나고, 그 온전한 문구는 포인터와 화면 낭독기에 남습니다.
 - change
   file: docs/design.md
+  section: Components and their states
+  from: Past that floor only the count of the decisions gives way, cut from its end with an ellipsis, so its first number stays in view.
+  to: Past that floor the count of the decisions gives way, cut from its end with an ellipsis, so its first number stays in view.
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: 그 하한을 넘어서면 결정의 수만 물러나고, 끝에서부터 말줄임표로 잘리므로 첫 수는 보이는 채로 남습니다.
+  to: 그 하한을 넘어서면 결정의 수가 물러나고, 끝에서부터 말줄임표로 잘리므로 첫 수는 보이는 채로 남습니다.
+- change
+  file: docs/design.md
   section: A pull request that changes the window carries its screenshots
   from: with the agent's words, the count of the decisions, "Setup failed", the badge and the inspection's place on one line.
   to: with the agent's words, the count of the decisions, "Setup failed", the badge and the inspection's place on one line, and the line of another work item says "Likely over budget" whole.
@@ -150,12 +160,12 @@ A work item of a repository **counts** toward the repository's expectation where
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The screenshot run's scene holds a history of cleared work items, so a line says its spend is likely over budget.** The run writes `ledger.jsonl` and `model-outcomes.jsonl` into the daemon's run folder before the app starts, beside the budgets the scene sets: cleared work items of the repository of the work item whose setup failed, whose review rounds' sessions spent, at their median, more tokens than the review rounds' budget. The scene's accounts are held in tokens, so each line of that repository that has not finished or cleared says "Likely over budget", the line of the work item whose setup failed among them.
+  to: **The screenshot run's scene holds a history of cleared work items, so a line says its spend is likely over budget.** The run writes `ledger.jsonl` and `model-outcomes.jsonl` into the daemon's run folder before the app starts, beside the budgets the scene sets: cleared work items of the repository of the work item whose setup failed, whose review rounds' sessions spent, at their median, more tokens than the review rounds' budget. The scene's accounts are held in tokens, so each line of that repository that has not finished or cleared says "Likely over budget", whole where its second row has room. The line of the work item whose setup failed has finished, so it says nothing of a spend expected past a budget.
     check: apps/desktop/test/screenshots.test.ts
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **스크린샷 실행의 장면은 검수를 통과한 작업의 기록을 가지고 있어서, 한 줄이 지출이 예산을 넘을 것 같다고 말합니다.** 실행은 앱을 띄우기 전에, 장면이 정하는 예산 옆으로 데몬의 실행 폴더에 `ledger.jsonl`과 `model-outcomes.jsonl`을 씁니다. 셋업이 실패한 작업의 저장소에서 검수를 통과한 작업들이 있고, 그 작업들의 리뷰 회차 세션이 쓴 토큰의 중앙값은 리뷰 회차의 예산보다 많습니다. 장면의 계정은 토큰으로 묶이므로, 그 저장소의 줄 가운데 끝나지도 검수를 통과하지도 않은 줄은 모두 "Likely over budget"이라고 말하고, 셋업이 실패한 작업의 줄도 그 가운데 하나입니다.
+  to: **스크린샷 실행의 장면은 검수를 통과한 작업의 기록을 가지고 있어서, 한 줄이 지출이 예산을 넘을 것 같다고 말합니다.** 실행은 앱을 띄우기 전에, 장면이 정하는 예산 옆으로 데몬의 실행 폴더에 `ledger.jsonl`과 `model-outcomes.jsonl`을 씁니다. 셋업이 실패한 작업의 저장소에서 검수를 통과한 작업들이 있고, 그 작업들의 리뷰 회차 세션이 쓴 토큰의 중앙값은 리뷰 회차의 예산보다 많습니다. 장면의 계정은 토큰으로 묶이므로, 그 저장소의 줄 가운데 끝나지도 검수를 통과하지도 않은 줄은 모두 "Likely over budget"이라고 말하고, 두 번째 행에 자리가 있으면 그 문구가 온전히 보입니다. 셋업이 실패한 작업의 줄은 끝났으므로, 예산을 넘을 것으로 예상되는 지출에 대해서는 아무것도 말하지 않습니다.
     check: apps/desktop/test/screenshots.test.ts
 
 ## Removes
