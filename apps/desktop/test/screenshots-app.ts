@@ -202,6 +202,10 @@ export const chooseRoute = async (route: keyof typeof DESTINATIONS): Promise<voi
 export function startApp(): void {
   beforeAll(async () => {
     made = temporaryRepository();
+    // The remote the finished work item's delegated merge reads its base from (`daemon/github.ts#pushTarget`): a bare repository under the scene's folder, named so that the views which give the repository a remote `origin` of their own meet no remote of that name.
+    const remote = join(made.base, "mirror.git");
+    git(made.base, "init", "--quiet", "--bare", remote);
+    git(made.repo, "remote", "add", "mirror", remote);
     // The ignored files a setup copies, in the main checkout, and the `.gitignore` that ignores them, committed before any work item starts from the branch. The place for work records is committed with it, with the broad gate command its `config.json` names and the script that command runs, so the records the run commits in a worktree stand under a records root that is whole. Owlery's workflow is committed with it too, so the repository is on the owl chain.
     writeFileSync(join(made.repo, ".gitignore"), ".env\n.env.*\nnode_modules/\n*.pem\n");
     mkdirSync(join(made.repo, "agentory"));
@@ -241,7 +245,7 @@ export function startApp(): void {
       git(finishedAt.worktree, "add", path);
     }
     const uninspected = commitFile(finishedAt.worktree, "export.ts");
-    commitClearedAfterAFix(finishedAt.worktree, { workItem: FINISHED_RECORDS, branch: finishedAt.branch, base: finishedAt.baseCommit });
+    commitClearedAfterAFix(finishedAt.worktree, { workItem: FINISHED_RECORDS, branch: finishedAt.branch, base: finishedAt.baseCommit, route: { route: "whole", destination: "merge", answered: TODAY } });
     const clearedAt = git(finishedAt.worktree, "rev-parse", "HEAD").trim();
     git(finishedAt.worktree, "reset", "--quiet", "--hard", uninspected);
     /** A stage as a daemon stores one that finished. */
@@ -393,7 +397,7 @@ export function startApp(): void {
     git(made.repo, "worktree", "add", "--detach", "--lock", "--reason", READY_REASON, unremovedAt);
     rmSync(join(unremovedAt, ".git"));
     mkdirSync(join(unremovedAt, ".git"));
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }, { ...item(HELD_ID, HELD, heldAt), chain: heldChain, accountId: HANDED_ID }, { ...item(RETRYABLE_ID, RETRYABLE, retryableAt), chain: retryableChain }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: stored - 3 * 60 * 60_000, groups: [], workItems: [{ ...item(1, PARKED, parkedAt), chain: parkedChain, accountId: HANDED_ID }, { ...item(2, FINISHED, finishedAt), chain: finishedChain, pullRequest, route: { route: "whole", destination: "merge", answeredAt: stored - 3 * 60 * 60_000 } }, queued.stored, { ...item(SHOWN_ID, SHOWN, shownAt), setup: shownSetup, chain: shownChain }, { ...item(UPLOADS_ID, UPLOADS, uploadsAt), setup: uploadsSetup }, { ...item(FRAMING_ID, FRAMING, framingAt), chain: framingChain }, { ...item(BUILDING_ID, BUILDING, buildingAt), chain: buildingChain }, item(TOOK_ID, TOOK, tookAt), ...handed, { ...item(ALONE_ID, ALONE, aloneAt), chain: aloneChain }, { ...item(MERGED_ID, MERGED, mergedAt), pullRequest: mergedPullRequest }, { ...item(HELD_ID, HELD, heldAt), chain: heldChain, accountId: HANDED_ID }, { ...item(RETRYABLE_ID, RETRYABLE, retryableAt), chain: retryableChain }], hotfixMerges: [{ workItemId: WORK_ITEMS.length + 1, ...HOTFIX_MERGE, at: stored - 2 * 24 * 60 * 60_000 }] };
     app = await BuiltApp.start(
       { SHELL: SAMPLE_PANE, OWLERY_WORKTREES: made.root, CLAUDE_CONFIG_DIR: config, ...sharedOnGitHub(made.base) },
       {

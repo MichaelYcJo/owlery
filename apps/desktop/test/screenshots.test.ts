@@ -259,6 +259,7 @@ import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN } from "./screenshots-scene";
 import { app, startApp } from "./screenshots-app";
 import { readsTheFailure } from "./screenshots-check";
+import { readsForTheMerge } from "./screenshots-comments";
 import { heldViews } from "./screenshots-held";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
@@ -339,6 +340,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call.startsWith(MILESTONES_READ)).length).toBeGreaterThan(0);
     // The view `check-failed` has the daemon read what GitHub gives of the failed check, each a read of its check runs, its annotations and its log.
     expect(calls.filter(readsTheFailure).length).toBeGreaterThan(0);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && call !== COMMENTS_READ)).toEqual([]);
+    // The finished work item's merge is delegated to Owlery, so the daemon reads the repository's methods, the base's rules, the head's runs, its comparison with the base and the pull request's reviews for it, and the review that requests changes holds the merge, so no call of `gh pr merge` stands among them.
+    expect(calls.filter(readsForTheMerge).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.startsWith("pr merge "))).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });

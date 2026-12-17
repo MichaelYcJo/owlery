@@ -4,6 +4,7 @@
 // lasted, its words, which follow that row, its marks, its badge and its
 // counts, in the inbox, the sidebar and the summary.
 import { openInBatch } from "../../shared/batch";
+import { NO_LOGIN } from "../../shared/changes-requested";
 import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
 import type { CommentEvent, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
@@ -60,6 +61,21 @@ export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): str
   const first = holding[0]?.author ?? null;
   const others = new Set(holding.map(({ author }) => author).filter((author) => author !== first)).size;
   return `${writerOf(first)} wrote on the pull request${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
+}
+
+/**
+ * What the line's second row says where the merge the person delegated waits
+ * for changes a reviewer requested (`changes`), `authors` being the logins
+ * its pull request names (`PullRequest.changesHold`), oldest first: the
+ * oldest request's author and how many more people requested, as in "The
+ * merge waits for the changes dana requested (and 2 more people)". An
+ * author GitHub gives none for counts as one person, and is named "a deleted
+ * account" (`changes-requested.ts#NO_LOGIN`).
+ */
+function changesSays(authors: readonly (string | null)[]): string {
+  const first = authors[0] ?? null;
+  const others = new Set(authors.filter((author) => author !== first)).size;
+  return `The merge waits for the changes ${first ?? NO_LOGIN} requested${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
 }
 
 /**
@@ -290,7 +306,10 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * gate; its request still framed (`framing`), "Its request is still being
  * framed"; its inspection lapsed (`lapsed`), "Inspection lapsed"; a
  * person's writing on its pull request that holds the line (`wrote`), who
- * wrote the oldest of it and how many more people wrote (`wroteSays`); its
+ * wrote the oldest of it and how many more people wrote (`wroteSays`); a
+ * merge the person delegated that waits for changes a reviewer requested
+ * (`changes`), who requested the oldest of them and how many more people
+ * did (`changesSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`); its inspection cleared (`cleared`),
  * "Cleared"; a head that owes `reviewed` (`reviewed`), `reviewedLine`'s
@@ -345,6 +364,8 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   const wrote = why === "wrote" ? pullRequestOf(workItem) : null;
   const holding = wrote === null ? [] : commentsHolding(wrote);
   if (holding.length > 0) return { says: "pull-request", text: wroteSays(holding) };
+  const held = why === "changes" ? pullRequestOf(workItem)?.changesHold : undefined;
+  if (held !== undefined && held.length > 0) return { says: "pull-request", text: changesSays(held) };
   const pullRequest = why === "checks" || why === "check" || why === "merged" || why === "closed" || why === "pull-request" ? pullRequestOf(workItem) : null;
   if (pullRequest) return { says: "pull-request", text: pullRequestSays(pullRequest) };
   const pane = paneText(workItem, session);
