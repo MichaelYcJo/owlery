@@ -13,7 +13,7 @@
 // `chain-pull-request.test.ts`, among other daemon files.
 import { describe, expect, it } from "vitest";
 import { routeJudgedSays } from "../src/daemon/chain/judgments";
-import { ChainStop, PARKED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "../src/daemon/chain/says";
+import { ChainStop, PARKED_SAYS, PULL_REQUEST_NOT_OWED_SAYS, ROUTE_NOT_OWED_SAYS, clearedSays, framedSays, paneWorksSays, reviewedSays, unplannedSays } from "../src/daemon/chain/says";
 import type { Fold, Standing, Step } from "../src/daemon/chain/step";
 import { type ActGiven, type ActReads, type BuiltAfter, type OpenReads, type StandsReads, type TurnHeld, type TurnItem, fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "../src/daemon/chain-turn";
 import { NO_BRANCH_FOR_CHAIN } from "../src/daemon/daemon-chain-branch";
@@ -196,7 +196,7 @@ const BUILDING = ["build", "comments", "round", "fix-pass", "gate", "inspection"
 const STAGED = ["frame", "build", "comments", "round", "fix-pass", "gate", "inspection"] as const;
 
 type ActWith = { accepted?: Error; owed?: boolean; held?: string | null; after?: BuiltAfter | Error };
-const GIVEN: ActGiven = { routeOnly: false, released: false, request: null };
+const GIVEN: ActGiven = { alone: null, released: false, request: null };
 
 /** What a step's act reads, with each read noted in `read`. */
 const actReads = (read: string[], given: ActWith = {}): ActReads => ({
@@ -222,19 +222,29 @@ const acted = async (step: Step, given: Partial<ActGiven> = {}, reads: ActWith =
 };
 
 describe("what the step a turn read owes", () => {
-  it("rests parked with the sentence of open questions before any read, a run for the judgment alone among them", async () => {
-    for (const routeOnly of [false, true]) expect(await acted(STEPS.parked, { routeOnly })).toEqual([{ is: "rests", state: "parked", says: PARKED_SAYS }, []]);
+  it("rests parked with the sentence of open questions before any read, a run for one stage alone among them", async () => {
+    for (const alone of [null, "route", "pull request"] as const) expect(await acted(STEPS.parked, { alone }), String(alone)).toEqual([{ is: "rests", state: "parked", says: PARKED_SAYS }, []]);
   });
 
   it("rests a run for the judgment of the route alone at every other step but `route`, with no read", async () => {
     for (const step of Object.values(STEPS).filter(({ is }) => is !== "parked" && is !== "route")) {
-      expect(await acted(step, { routeOnly: true }), step.is).toEqual([{ is: "rests", state: "rested", says: ROUTE_NOT_OWED_SAYS }, []]);
+      expect(await acted(step, { alone: "route" }), step.is).toEqual([{ is: "rests", state: "rested", says: ROUTE_NOT_OWED_SAYS }, []]);
     }
   });
 
+  it("rests a run for the pull request stage alone at every other step but `cleared`, not at the end of its route, with no read, so it starts no stage, no session and no gate (#1374 S5)", async () => {
+    for (const step of Object.values(STEPS).filter(({ is }) => is !== "parked" && is !== "cleared")) {
+      expect(await acted(step, { alone: "pull request", request: 4 }), step.is).toEqual([{ is: "rests", state: "rested", says: PULL_REQUEST_NOT_OWED_SAYS }, []]);
+    }
+  });
+
+  it("owes at `cleared` the pull request stage in a run for that stage alone, after the guard, the batch and the hold, as in a run of every step (#1374 S1)", async () => {
+    expect(await acted(STEPS.cleared, { alone: "pull request", request: 4 })).toEqual([{ is: "pull request", step: STEPS.cleared, says: clearedSays(2, "c".repeat(40)), starts: 4 }, ["accepted", "batchOwed", "batchHeld"]]);
+  });
+
   it("owes the judgment of the route after the accepted inspectors' guard, in a run for the judgment alone too, and reads neither the batch nor the hold", async () => {
-    for (const routeOnly of [false, true]) {
-      expect(await acted(STEPS.route, { routeOnly, request: 4 })).toEqual([{ is: "judges", step: STEPS.route }, ["accepted"]]);
+    for (const alone of [null, "route"] as const) {
+      expect(await acted(STEPS.route, { alone, request: 4 })).toEqual([{ is: "judges", step: STEPS.route }, ["accepted"]]);
     }
   });
 
