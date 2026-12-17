@@ -17,3 +17,10 @@ The gate at 0bfc8a810dbe ran 2 test files again, since the run before failed: pa
 run: 0bfc8a810 against 42fc84549
 plugin: 0.60.2
 ```
+
+The gate at 66e62530bbdc ran the typecheck and 65 test files for the change since its last run at 0bfc8a810dbe: passed. The 1-minute load was 34.13 when the run started and 24.12 when it ended, on 12 cores.
+
+```iadd
+run: 66e62530b against 8eb5c549e
+plugin: 0.60.2
+```
