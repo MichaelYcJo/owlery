@@ -3,7 +3,7 @@
 ## Not verified
 
 - nothing
-  why: Phase 1 took each run its *Verified by* cell gives it, at `24296711e`, phase 2 each of its own, at `2f3c32459`, and phase 3 each of its own, at `0f5e30244` and `1aacbc3c4`, as `trail/phases/phase-1.md`, `trail/phases/phase-2.md` and `trail/phases/phase-3.md` record them.
+  why: Phase 1 took each run its *Verified by* cell gives it, at `24296711e`, phase 2 each of its own, at `2f3c32459`, and phase 3 each of its own, at `0f5e30244` and `1aacbc3c4`, as `trail/phases/phase-1.md`, `trail/phases/phase-2.md` and `trail/phases/phase-3.md` record them, and round 1's fix pass took at `f70068a08` the runs the cells of phases 1 and 3 give for the paths it changed, the built-app files and the screenshot run among them, as the `answer:` of finding 1's close block in `trail/rounds/round-1.md` records them.
 
 ## Not done
 
