@@ -25,8 +25,13 @@ jobs:
   records:
     runs-on: ubuntu-latest
     steps:
+      # The pull request's head commit, which the check posts its verdict on,
+      # and never the merge of it into the base that GitHub prepares: a change
+      # the base gained after the branch's last run of the gate is the branch's
+      # to merge, and a check that read it would refuse the branch for it.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0 # the check reads the commits since the base branch
 
       # The release's tag, or the release's branch until the tag exists.
