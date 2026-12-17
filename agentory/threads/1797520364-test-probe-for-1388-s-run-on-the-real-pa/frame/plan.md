@@ -20,7 +20,7 @@ No choice is left to the build.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | *Scope* item 1 of `frame/design.md`. Delivers H1. | The commands of S1, S2 and S3 of `frame/design.md`, run on the branch after the commit, which read the real file. No suite reads the file, and no new case is owed, because the line has no behaviour. The broad gate runs the documents' check. The issue's three *Done when* items are the orchestrator's run, which starts agents and needs the built app of #1388's branch. The crafter writes each as a row of `gaps.md` *Not verified* whose `Who must answer` cell names the orchestrator that runs the probe of #1388, and gives no `leaves:` block for them, because the issue already assigns the run to that orchestrator. | |
+| 1 | nothing | *Scope* item 1 of `frame/design.md`. Delivers H1. | The commands of S1, S2 and S3 of `frame/design.md`, run on the branch after the commit, which read the real file. No suite reads the file, and no new case is owed, because the line has no behaviour. The broad gate runs the documents' check. The issue's three *Done when* items are the orchestrator's run, which starts agents and needs the built app of #1388's branch. The crafter writes each as a row of `gaps.md` *Not verified* whose `Who must answer` cell names the orchestrator that runs the probe of #1388, and gives no `leaves:` block for them, because the issue already assigns the run to that orchestrator. | `3a378041` |
 
 ## Overlap with the release
 
