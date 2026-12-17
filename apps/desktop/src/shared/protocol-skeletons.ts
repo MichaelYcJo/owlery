@@ -1,4 +1,4 @@
-// The skeletons Owlery holds (docs/iadd.md, A workflow as data): each
+// The skeletons Owlery holds (docs/aicd.md, A workflow as data): each
 // skeleton's name, the stage kinds of a workflow file it holds with the role
 // each runs as, and the routes it holds. Every skeleton ends in the
 // inspection of the workflow's inspector module, run as the inspector, so no
@@ -18,7 +18,7 @@ export type SkeletonName = (typeof SKELETON_NAMES)[number];
 /** The Owl Chain's skeleton, which a work item runs where no workflow was read. */
 export const OWL_CHAIN_SKELETON: SkeletonName = "rounds-then-inspection";
 
-/** What a skeleton holds: the pairs whose content a workflow file's `stages` holds, each under its stage kind, in the order the file states them, the routes (`docs/iadd.md` *A work item's route*) whose stages it runs, `left` among them where a route left to the orchestrator stands until it is judged, and the route a routing is written with where nobody chose one, which is one of those routes. */
+/** What a skeleton holds: the pairs whose content a workflow file's `stages` holds, each under its stage kind, in the order the file states them, the routes (`docs/aicd.md` *A work item's route*) whose stages it runs, `left` among them where a route left to the orchestrator stands until it is judged, and the route a routing is written with where nobody chose one, which is one of those routes. */
 export interface Skeleton {
   stages: readonly RoleStage[];
   routes: readonly RouteName[];

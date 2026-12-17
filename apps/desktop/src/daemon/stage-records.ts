@@ -29,7 +29,7 @@
 // function says otherwise.
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER, GATE_FAILURES_FOLDER, GATE_SUBJECT, VERDICT_SUBJECT, failureFile, failureSubject } from "./chain/record-names";
+import { BUILT_BY_TRAILERS_READ, GATE_FAILURES_FOLDER, GATE_SUBJECT, VERDICT_SUBJECT, failureFile, failureSubject } from "./chain/record-names";
 import { type ChainBase, batchesSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { type StagePrompt, inspectionPrompt } from "./chain/prompts";
@@ -247,8 +247,9 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
  * The sessions that built the work are `the session` where the
  * `Implementation` row of the `routing.md` the head holds reads so
  * (`routing-declaration.ts#routeRows`), then the id of each build stage's and
- * each fix pass's session, read from the trailer `IADD-Built-By:`, and
- * from `Seal-Built-By:` of a commit written before the rename, of
+ * each fix pass's session, read from the trailer `AICD-Built-By:`, from
+ * `IADD-Built-By:` of a commit written under the method's earlier name, and
+ * from `Seal-Built-By:` of a commit written before the rename to IADD, of
  * the commits on the inspected commit's own line that neither the base's commit
  * nor the base the branch left holds, so of none of the base's commits,
  * whether a merge, a fast-forward or a rebase put it on the branch.
@@ -290,7 +291,7 @@ export async function recordVerdict(
     throw new ChainStop(`its verdict names the workflow the inspected commit chooses, and ${error.message.replace(/^The /u, "the ").replace(/\.$/u, "")}`);
   }
   const routing = await fileAt(worktree, head, relative(worktree, join(directory, ROUTING_FILE)));
-  const passes = base.commit === null ? [] : (await trailerValues(worktree, [base.commit, base.reads], step.commit, [BUILT_BY_TRAILER, EARLIER_BUILT_BY_TRAILER])).filter(isSessionId);
+  const passes = base.commit === null ? [] : (await trailerValues(worktree, [base.commit, base.reads], step.commit, BUILT_BY_TRAILERS_READ)).filter(isSessionId);
   const builtBy = [...(routeRows(routing ?? "")?.implementation === THE_SESSION ? [THE_SESSION] : []), ...passes];
   const stood = await fileAt(worktree, head, relative(worktree, file));
   let written: string;

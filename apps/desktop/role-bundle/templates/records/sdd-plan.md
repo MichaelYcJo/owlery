@@ -32,7 +32,7 @@ The tree as read at `<commit>`.
 
 <the issue of each work item whose pull request merges into the base before this work's build starts, as `agents/framer.md` *A frame names the work its build waits for* states, each `#<N>` and named once, separated by single spaces, or `none`, in the one block below>
 
-```iadd
+```aicd
 build-after: none
 ```
 

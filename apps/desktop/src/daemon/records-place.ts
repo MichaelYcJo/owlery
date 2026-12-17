@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
 import { FIRST_PREFIX_VERSION, hotfixPrefix } from "./hotfix-prefix";
+import { FIRST_AICD_VERSION } from "./chain/record-names";
 import { repositoryFileText } from "./repository-file";
 import { commitRunner } from "./worktree-stands";
 
@@ -586,7 +587,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
   }
   // The move: where the plan writes no file of the setup and the commit's text of Owlery's workflow pins an older version than this one, the workflow is written whole for this version.
   const pinned = root !== null && check === WORKFLOW && files.every((file) => file.text === null) ? pinnedVersion(await committed(WORKFLOW)) : null;
-  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION), readsPrefix: !olderVersion(pinned, FIRST_PREFIX_VERSION) } : null;
+  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION), readsPrefix: !olderVersion(pinned, FIRST_PREFIX_VERSION), readsAicd: !olderVersion(pinned, FIRST_AICD_VERSION) } : null;
   files.push({ path: check ?? WORKFLOW, text: check === null || move !== null ? workflowText(version) : null });
   /** Whether the plan writes the file over the commit's: the moved workflow, which is compared below as a kept file, since the commit holds it. */
   const moved = (path: string): boolean => move !== null && path === WORKFLOW;

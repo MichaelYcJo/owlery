@@ -202,7 +202,7 @@ describe("the chain command", () => {
   it("refuses a start under the direct route, under a value of `OWLERY_ROUTE` that does not read, naming it, and under `--automation no` where the person left the route to the orchestrator, each with nothing written, and writes today's routing where the environment names no route", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const direct = '{"route":"direct","destination":null,"answered":"2026-11-29"}';
-    expect(await on.run(["start"], { OWLERY_ROUTE: direct })).toEqual({ code: 1, out: "", err: "This work item's route makes no IADD records, so no chain runs for it.\n" });
+    expect(await on.run(["start"], { OWLERY_ROUTE: direct })).toEqual({ code: 1, out: "", err: "This work item's route makes no AICD records, so no chain runs for it.\n" });
     const unread = '{"route":"review","destination":"pull-request","answered":"2026-11-29"}';
     expect(await on.run(["start"], { OWLERY_ROUTE: unread })).toEqual({ code: 1, out: "", err: `OWLERY_ROUTE holds ${unread}, which names no route of a work item, so \`start\` writes no routing. A pane Owlery opens for a work item names the route the person chose there.\n` });
     const left = '{"route":"left","destination":"pull-request","answered":"2026-11-29"}';
@@ -232,7 +232,7 @@ describe("the chain command", () => {
     expect(USAGE).toContain("\n  choose-route [--answer <label>]...  ");
   });
 
-  it("offers under a workflow of the skeleton `inspection-alone` the inspection alone and direct and no other route, keeps one of them, and refuses the label of the whole Owl Chain, of a route left to the orchestrator and of the group of the two routes outside IADD as labels it did not print (acceptance row 5)", async () => {
+  it("offers under a workflow of the skeleton `inspection-alone` the inspection alone and direct and no other route, keeps one of them, and refuses the label of the whole Owl Chain, of a route left to the orchestrator and of the group of the two routes outside AICD as labels it did not print (acceptance row 5)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     writeAlone(on.repo);
     commitAll(on.repo, "chore: run the repository's work under the workflow alone");
@@ -282,17 +282,17 @@ describe("the chain command", () => {
     expect(await left.run(["choose-route", "--answer", "Inspection only"], { OWLERY_ROUTE: leftRoute })).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Leave it to the orchestrator". The person changes it with "Route…" in the work item\'s menu.\n' });
     // Once the orchestrator has judged it, the routing stands as the route judged.
     await left.said(["owed"], { OWLERY_ROUTE: leftRoute });
-    await left.said(["route", left.answer("route.md", "```iadd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")], { OWLERY_ROUTE: leftRoute });
+    await left.said(["route", left.answer("route.md", "```aicd\nroute: inspection\ngrounds: One file's greeting changes.\n```\n")], { OWLERY_ROUTE: leftRoute });
     expect(await left.said(["choose-route"], { OWLERY_ROUTE: leftRoute })).toEqual({ step: "choose-route", stands: { route: "inspection", destination: "pull-request", from: "routing" } });
     // A judged direct stands as direct with the routing's destination, the person's, and is named by its judged words, never as the inspection alone or the direct route the person chooses.
     const direct = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: leftRoute } });
     await direct.said(["start"]);
-    await direct.said(["route", direct.answer("route.md", "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting in `feature.txt`.\n```\n")]);
+    await direct.said(["route", direct.answer("route.md", "```aicd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting in `feature.txt`.\n```\n")]);
     expect(await direct.said(["choose-route"])).toEqual({ step: "choose-route", stands: { route: "direct", destination: "pull-request", from: "routing" } });
     expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". The person changes it with "Route…" in the work item\'s menu.\n' });
     // The person steps in by an edit that removes the block and keeps the rows: the routing still keeps the records, so it is not named as the direct route the person chooses.
     const routing = join(direct.repo, DIRECTORY, "routing.md");
-    writeFileSync(routing, read(routing).replace(/\n```iadd\nroute: left to the orchestrator\n[\s\S]*?```\n/u, "\n"));
+    writeFileSync(routing, read(routing).replace(/\n```aicd\nroute: left to the orchestrator\n[\s\S]*?```\n/u, "\n"));
     expect(routeRows(read(routing))).toMatchObject({ left: null, review: "straight to the PR", inspection: "none" });
     expect(await direct.run(["choose-route", "--answer", "Inspection only"])).toEqual({ code: 1, out: "", err: 'The work item\'s route stands: "Direct, left to your look". The person changes it with "Route…" in the work item\'s menu.\n' });
   });
@@ -308,7 +308,7 @@ describe("the chain command", () => {
       [["Review only", "Open the pull request"], { route: "review", destination: "stop" }],
       [["Direct, no records"], { route: "direct", destination: null }],
       [["Open the pull request", "Direct, no records"], { route: "direct", destination: null }],
-      // The person who chose the option of the two routes outside IADD then chose one of `apart`'s, and the session passes every label chosen.
+      // The person who chose the option of the two routes outside AICD then chose one of `apart`'s, and the session passes every label chosen.
       [["Review only, or direct", "Stop at the branch", "Review only"], { route: "review", destination: "stop" }],
       [["Direct, no records", "Review only, or direct"], { route: "direct", destination: null }],
     ];
@@ -320,7 +320,7 @@ describe("the chain command", () => {
     }
   });
 
-  it("refuses an answer with its sentence and keeps nothing: the label of the two routes outside IADD, a label `choose-route` did not print, two routes' labels, two destinations', no route's, a route that stands, a value of `OWLERY_ROUTE` that does not read, no daemon, and the daemon's own refusal, which it passes on unchanged (scenario 4)", async () => {
+  it("refuses an answer with its sentence and keeps nothing: the label of the two routes outside AICD, a label `choose-route` did not print, two routes' labels, two destinations', no route's, a route that stands, a value of `OWLERY_ROUTE` that does not read, no daemon, and the daemon's own refusal, which it passes on unchanged (scenario 4)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.run(answers("Inspection only"))).toEqual({ code: 1, out: "", err: `${NO_DAEMON_ROUTE_SAYS}\n` });
     const { kept, keeper } = await routesKept(on);
@@ -387,7 +387,7 @@ describe("the chain command", () => {
     expect(leftRouting).toContain("\nAnswered 2026-11-29 by the person, who left the route to the orchestrator in a Claude Code pane of Owlery.\n");
     const direct = await commandOn(cleanups, { world: greetWork });
     await routesKept(direct, { route: "direct", destination: null, answered: "2026-11-29", in: "pane" });
-    expect(await direct.run(["start"])).toEqual({ code: 1, out: "", err: "This work item's route makes no IADD records, so no chain runs for it.\n" });
+    expect(await direct.run(["start"])).toEqual({ code: 1, out: "", err: "This work item's route makes no AICD records, so no chain runs for it.\n" });
     expect(commitsAfterMain(direct.repo).map(({ subject }) => subject)).toEqual(["feat: greet"]);
   });
 

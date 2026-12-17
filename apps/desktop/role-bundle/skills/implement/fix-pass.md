@@ -173,13 +173,13 @@ back none, in `gaps.md` `## Not done`.
 ## The close blocks, last
 
 **A fix pass hands its close blocks back in its answer, and writes no
-phase record.** Its final message holds one `iadd` block for each finding
+phase record.** Its final message holds one `aicd` block for each finding
 it answers, whose first line is `closes: <n>`, with `<n>` the finding's
 number in the round record, and whose lines after it are those of the
 finding's close block, each spelt as `docs/forms/the-round-record.md`
 gives it:
 
-```iadd
+```aicd
 closes: <the finding's number>
 verdict: <`fixed <commit>`, `rejected` or `deferred <home>`>
 answer: <what the pass did, or why it made no change, on one line>

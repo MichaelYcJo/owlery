@@ -90,6 +90,16 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "the opener in capitals", text: `${F}IADD\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [], notices: [1] },
   { name: "the opener with a dotless i, which Python's case fold keeps and an upper case and back would turn into an i", text: `${F}\u0131add\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [], notices: [] },
   { name: "a block whose fence is seal, the earlier form, which is no block and no fence like one", text: `${F}seal\ntarget: 0123abc against main\nVerdict: sealed\n${F}\n`, blocks: 0, refusals: [], notices: [] },
+  // The openers both readers take: `aicd`, the method's new name, beside `iadd` (S5, S6 of #1426).
+  { name: "a verdict block opened by aicd", text: `# Inspection\n\n${F}aicd\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`, blocks: 1, refusals: [], notices: [] },
+  { name: "a run block opened by aicd below a verdict block opened by iadd", text: `${VERDICT}\n${F}aicd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 2, refusals: [], notices: [] },
+  { name: "a blank line inside a block opened by aicd", text: `${F}aicd\ntarget: 0123abc against main\n\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
+  { name: "an aicd fence that never closes", text: `${F}aicd\ntarget: 0123abc against main\nVerdict: cleared\n`, blocks: 0, refusals: [1], notices: [] },
+  { name: "the aicd opener in capitals", text: `${F}AICD\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [], notices: [1] },
+  { name: "an aicd opener with a word after it", text: `${F}aicd verdict\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [], notices: [1] },
+  { name: "a fence of tildes named aicd", text: `~~~aicd\nrun: 0123abc against 89abcde\n~~~\n`, blocks: 0, refusals: [], notices: [1] },
+  { name: "an aicd fence in a list item", text: `- ${F}aicd\n  run: 0123abc against 89abcde\n  ${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
+  { name: "the aicd opener with a dotless i, which Python's case fold keeps", text: `${F}a\u0131cd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [], notices: [] },
   { name: "a fence in a list item", text: `- ${F}iadd\n  run: 0123abc against 89abcde\n  ${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
   { name: "a run block below a command fenced in a list item, which the reader reads", text: `- Ran:\n  ${F}\n  pnpm test\n  ${F}\n\n${RUN}`, blocks: 1, refusals: [2, 4], notices: [] },
   { name: "a fence after a list number of another script", text: `١. ${F}iadd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
@@ -302,7 +312,7 @@ describe("the reader of an iadd block", () => {
   it("refuses a fence line the walk cannot place with a sentence that says that line opens no block, and reads the block below a list item's fence, as the pull request check's reader does (round 4 of #147)", () => {
     const text = FIXTURES.find(({ name }) => name.startsWith("a run block below a command fenced"))?.text ?? "";
     const own = read(text, [VERDICT_BLOCK, RUN_BLOCK]);
-    const sentence = "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `iadd` block; write each fence at the start of its line";
+    const sentence = "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `aicd` block; write each fence at the start of its line";
     expect([own.blocks.map(({ line }) => line), own.refusals.map(({ line, why }) => [line, why])]).toEqual([[6], [[2, sentence], [4, sentence]]]);
   });
 
@@ -355,7 +365,7 @@ describe("the reader of an iadd block", () => {
       endedWith({ exitCode: 3, signal: null, error: null }, true),
     ]).toEqual(["exit code 3", "the signal SIGKILL", null, null, null]);
     const text = gateText(null, "1-work", { head: "0123abc", base: "89abcde" }, earlier);
-    expect(text).toBe(`# Broad gate: 1-work\n\n${earlier}\n\n${RUN}`);
+    expect(text).toBe(`# Broad gate: 1-work\n\n${earlier}\n\n${RUN.replace(`${F}iadd`, `${F}aicd`)}`);
     const [python] = pythonRead([text], "INSPECTION + fields.GATE");
     const own = compared(read(text, [VERDICT_BLOCK, RUN_BLOCK]));
     expect(own).toEqual(python);

@@ -1,5 +1,5 @@
 // One call of the person's `gh`, for the dialog of a repository's shared
-// workflows and inspector modules (docs/iadd.md, *Where a workflow is stored,
+// workflows and inspector modules (docs/aicd.md, *Where a workflow is stored,
 // and how one is shared*): the search of repositories by their mark
 // (`shared-search.ts`), the count of a source's copies (`shared-users.ts`),
 // and the read and the setting of the mark (`publish-mark.ts`); and for the

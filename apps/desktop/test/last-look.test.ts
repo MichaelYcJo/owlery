@@ -39,7 +39,7 @@ const QUESTIONS: Question[] = [
   { id: 6, asks: "Which base does the branch start from?", grounds: "No document names it.", by: "inspector", options: [{ label: "main", implies: "The release's fixes are not in it." }, { label: "release/v0.0.2", implies: "It merges after the release." }], default: "main", answer: null, since: 1170 },
   { id: 7, asks: "May the session push?", grounds: "A push needs an approval.", by: null, options: [], default: null, answer: "Yes.", since: null },
 ];
-const UNREAD: Unread[] = [{ line: 40, why: "an empty `iadd` block" }];
+const UNREAD: Unread[] = [{ line: 40, why: "an empty `aicd` block" }];
 const SETUP: WorktreeSetup = { copied: [".env", "node_modules/"], copiedCount: 2, failedCopies: [{ path: ".env.secret", why: "EACCES: permission denied" }], command: "pnpm install\n", paneId: 3, state: "failed", exitCode: 0, failure: null, startedAt: 1, endedAt: 2 };
 const CHAIN: Chain = { state: "stopped", says: "Review round 2 failed: the session reached its time limit and was stopped.", stages: [{ kind: "round", round: 1, state: "finished", failure: null, startedAt: 1, endedAt: 2, headlessId: 1, refusals: 0, gate: null }, { kind: "round", round: 2, state: "failed", failure: "the session reached its time limit and was stopped", startedAt: 3, endedAt: 4, headlessId: 2, refusals: 1, gate: null }], since: 6 };
 const PULL_REQUEST: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "pending", list: [{ name: "build", state: "pending", link: null }], listCount: 1, readAt: 5, failure: "gh pr view exited with code 1: HTTP 502" };
@@ -408,6 +408,10 @@ describe("LastLook", () => {
     const held: LineState = { is: "working", why: "usage", since: 1300 };
     writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state: held }] }));
     expect(states(new LastLook(dir).get()!.workItems)).toEqual([held]);
+    // So is the row of a merge the person delegated that waits for changes a reviewer requested.
+    const changes: LineState = { is: "waiting", why: "changes", since: null };
+    writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state: changes }] }));
+    expect(states(new LastLook(dir).get()!.workItems)).toEqual([changes]);
     for (const state of ["waiting", null, { ...waits, is: "asleep" }, { ...waits, why: "seal" }, { ...waits, why: "toString" }, { ...waits, since: "1200" }]) {
       writeFileSync(file, JSON.stringify({ ...LOOK, workItems: [{ ...WORK_ITEM, state }] }));
       expect(new LastLook(dir).get(), JSON.stringify(state)).toBeNull();

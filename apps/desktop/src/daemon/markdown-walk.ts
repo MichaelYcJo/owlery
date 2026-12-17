@@ -6,7 +6,7 @@
 // hands one set of texts to both walks and compares what they return. A change
 // to the walk is a change to both, with a text for it in that case.
 //
-// `record-blocks.ts` reads a record's `iadd` blocks through this walk, and
+// `record-blocks.ts` reads a record's `aicd` blocks through this walk, and
 // reads Python's white-space list and some of the patterns below from here.
 //
 // It reads no file and imports nothing, so a test and the daemon read alike.

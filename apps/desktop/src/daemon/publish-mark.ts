@@ -1,5 +1,5 @@
 // The mark a repository publishes its workflows and inspector modules to the
-// search by (docs/iadd.md, *Where a workflow is stored, and how one is
+// search by (docs/aicd.md, *Where a workflow is stored, and how one is
 // shared*): the GitHub topic `MARK_TOPIC`, which the search finds a
 // repository by (`shared-search.ts`), and which the dialog of a repository's
 // shared workflows reads through `gh repo view` and sets through

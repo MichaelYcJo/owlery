@@ -263,7 +263,7 @@ describe("the pending line comments over the daemon's socket", () => {
     expect(commits.slice(-4)).toEqual([
       { subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] },
       { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
-      { subject: "chore: record the fix pass of line comments, batch 1", body: `${TRAILER}\nIADD-Built-By: fake-2`, paths: [RECORD] },
+      { subject: "chore: record the fix pass of line comments, batch 1", body: `${TRAILER}\nAICD-Built-By: fake-2`, paths: [RECORD] },
       { subject: "chore: record review round 2", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-2.md`] },
     ]);
     expect(readBatchRecord(git(a.worktree, "show", `HEAD~1:${RECORD}`)).comments.map(({ number, close: closed }) => [number, closed?.verdict, closed?.commit, closed?.answer])).toEqual([

@@ -231,7 +231,7 @@ describe("what the commit of a change that is due writes", () => {
     const read: string[] = [];
     const edited = `${ROUTED}A note the person wrote.\n`;
     const plan = commitPlan(DUE, CHANGE, DIRECTORY, null, planReads(read, edited));
-    expect(plan).toMatchObject({ is: "write", file: FILE, before: edited, path: `${PLACE}/routing.md`, subject: "chore: record the person's change of the work item's route", trailer: `IADD-Routing: ${NAME}` });
+    expect(plan).toMatchObject({ is: "write", file: FILE, before: edited, path: `${PLACE}/routing.md`, subject: "chore: record the person's change of the work item's route", trailer: `AICD-Routing: ${NAME}` });
     const text = plan.is === "write" ? plan.text : "";
     expect([text.includes(WRITTEN), text.includes(`\nA note the person wrote.\n\n${SAID}`)]).toEqual([true, true]);
     expect(read).toEqual([`fileText ${FILE}`]);

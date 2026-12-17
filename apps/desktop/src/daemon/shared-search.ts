@@ -1,5 +1,5 @@
 // The search of GitHub for repositories that publish workflows and inspector
-// modules (docs/iadd.md, *Where a workflow is stored, and how one is
+// modules (docs/aicd.md, *Where a workflow is stored, and how one is
 // shared*): `gh search repos` for the repositories that carry the mark
 // (`publish-mark.ts#MARK_TOPIC`) and match the person's words, in GitHub's
 // order of the last push, newest first, which a person can name, and the

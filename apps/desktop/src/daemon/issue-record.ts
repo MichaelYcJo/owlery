@@ -6,10 +6,10 @@
 // issue as it stood when it was picked, and no later edit of the issue
 // changes it.
 //
-// The fields the daemon reads stand in one `iadd` block (`record-blocks.ts#ISSUE_BLOCK`).
+// The fields the daemon reads stand in one `aicd` block (`record-blocks.ts#ISSUE_BLOCK`).
 // The issue's body and each comment stand in a fence of their own, one
 // backtick longer than the longest run of backticks in the text it holds and
-// three at least, so no line of the issue closes the fence, opens an `iadd`
+// three at least, so no line of the issue closes the fence, opens an `aicd`
 // block or reads as a heading of the record.
 //
 // It reads no file and writes none: the caller writes the text
@@ -66,7 +66,7 @@ function leftOutText(hidden: number, cut: number, limit: number, url: string): s
 /**
  * The text of `issue.md` for the issue as `gh issue view` gave it, picked at
  * the time given in milliseconds: a heading of its number and title, the
- * `iadd` block, then `## Body` with its author and when it was opened, and
+ * `aicd` block, then `## Body` with its author and when it was opened, and
  * the body in its fence, then `## Comments`, each comment GitHub does not
  * hide under a heading of its author, their association to the repository
  * and its time, in a fence of its own, and the sentence of what was left
@@ -134,7 +134,7 @@ export function issueRecordSays(number: number, path: string): string {
   ].join(" ");
 }
 
-/** The issue a record names: the number, the title and the address of its one `iadd` block, or null where the reader refuses a line of it, or it holds no issue block or more than one. */
+/** The issue a record names: the number, the title and the address of its one `aicd` block, or null where the reader refuses a line of it, or it holds no issue block or more than one. */
 export function readIssueRecord(text: string): WorkItemIssue | null {
   const got = read(text, [ISSUE_BLOCK]);
   const [block] = got.blocks;

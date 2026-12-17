@@ -54,7 +54,7 @@ export interface WordCommit {
   paths: [string, ...string[]];
   /** Its subject (`wordSubject`). */
   subject: string;
-  /** Its trailer, `IADD-Routing:` with the name of the work item's directory. */
+  /** Its trailer, `AICD-Routing:` with the name of the work item's directory. */
   trailer: string;
 }
 

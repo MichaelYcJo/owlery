@@ -304,7 +304,7 @@ describe("the decisions and the questions in the built app", () => {
       const newest = (): string => git(worktree, "log", "-1", "--format=%s%n%b").trim();
       // The commit is made after the daemon's `done`, so the case waits for it, and on git itself: the window draws no sign of it. The work item records no base commit, so the daemon reads no commit of its branch to list, and `wordOwed` is null while the first try runs as after it.
       await until(() => newest().split("\n")[0] === subject || undefined, `the commit "${subject}" on ${name}'s branch`, { poll: 100, read: newest });
-      expect(newest()).toBe(`${subject}\nIADD-Routing: 1-${name}`);
+      expect(newest()).toBe(`${subject}\nAICD-Routing: 1-${name}`);
       expect(git(worktree, "show", "--name-only", "--format=", "HEAD").trim()).toBe(`agentory/threads/1-${name}/${RECORD_FILE}`);
       expect(git(worktree, "rev-list", "--count", "HEAD").trim()).toBe("2");
     }

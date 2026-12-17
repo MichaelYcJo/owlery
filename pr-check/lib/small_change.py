@@ -1,7 +1,7 @@
 """The `Small change` key of `agentory/config.json`, and the count of the
 commits after a commit: the key's grammar and its one reader.
 
-`docs/iadd.md` *The inspection and its check* states the test of a small
+`docs/aicd.md` *The inspection and its check* states the test of a small
 last fix pass, and this module reads its counted clause; its two judged
 clauses are the inspector's. It was taken from AgenticSeal 0.47.1
 (`pr-check/README.md` *Where the files come from*). Its value is one JSON

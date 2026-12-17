@@ -54,7 +54,7 @@ describe("the commit of a person's word", () => {
     expect(commitsIn(a.worktree)).toBe(1);
     await c.message("headless", (m) => m.headless.state === "finished");
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
 
     // A pane of the first work item says it is working, and then that its turn has ended, while its process stays.
@@ -67,7 +67,7 @@ describe("the commit of a person's word", () => {
     expect(commitsIn(a.worktree)).toBe(2);
     d.agentEvent(pane, "Stop", {});
     await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 2", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 2", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
     expect(git(a.worktree, "show", `HEAD:${RECORD}`)).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
     await rests(c, a.id, null);
   });
@@ -134,7 +134,7 @@ describe("the commit of a person's word", () => {
     // The exit leaves the pane's state as its agent last said it, working.
     await c.message("exit", (m) => m.id === pane);
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
 });

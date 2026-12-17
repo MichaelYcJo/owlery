@@ -1,5 +1,5 @@
 // The texts the cases of a work item's record and of its routing build on:
-// the folder of the pull request check's library, an `iadd` block, a record's
+// the folder of the pull request check's library, an `aicd` block, a record's
 // head, and a block of each kind in each state, with the record they make.
 import { join } from "node:path";
 import { ownPath } from "./own-repository";
@@ -8,13 +8,13 @@ import { ownPath } from "./own-repository";
 export const PR_CHECK_LIB = join(ownPath("pr-check", __filename), "lib");
 
 export const F = "```";
-/** An `iadd` block of those lines, with the blank line that follows a block. */
-export const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, "", ""].join("\n");
+/** An `aicd` block of those lines, with the blank line that follows a block. */
+export const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F, "", ""].join("\n");
 
 export const HEAD = [
   "# Decisions and questions: 1-x",
   "",
-  "Each `iadd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.",
+  "Each `aicd` block below is one decision made for this work item without asking the person, one question of its batch or one it was parked with, one step left for the person, or the one block that says its batch held no question. A line outside a block is prose.",
   "",
   "",
 ].join("\n");

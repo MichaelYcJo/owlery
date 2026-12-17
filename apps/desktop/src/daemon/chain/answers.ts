@@ -40,7 +40,7 @@ export type LeavesStep = Omit<LeftStep, "id" | "state" | "by">;
 /**
  * The blocks of one kind an answer holds, in its order. An answer is prose
  * around its blocks, so what the reader says of the rest of it is not read:
- * another `iadd` block, a comment's line, a fence it cannot place. It throws
+ * another `aicd` block, a comment's line, a fence it cannot place. It throws
  * a `ChainStop` where the reader refuses a block that opens as this kind
  * does, with the line and the reader's reason.
  */

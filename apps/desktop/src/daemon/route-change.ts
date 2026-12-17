@@ -200,7 +200,7 @@ export interface PlanReads {
  * `routing.md` written through `chain/routing.ts#changedInView` from the file
  * as the worktree holds it, so an edit of it no commit holds stays under the
  * change, with the text it held before, and committed alone with the
- * subject `ROUTE_CHANGE_SUBJECT` and the trailer `IADD-Routing:` that names
+ * subject `ROUTE_CHANGE_SUBJECT` and the trailer `AICD-Routing:` that names
  * the directory; `declare` where no directory names the branch and the route
  * makes records: the directory declared with the new answer, said given in
  * the work item's view on the change's day, and its grounds

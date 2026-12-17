@@ -103,7 +103,7 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * `frame/` and the shots of `screenshots/`, the records and shots the pass corrected or took again
  * (`stage-commit.ts#commitRecords`, `corrected`), written in the worktree's turn, with the
  * subject `chain/record-names.ts#commentsPassSubject` and the trailer
- * `IADD-Built-By:` with `builtBy` where that is an id a verdict block can
+ * `AICD-Built-By:` with `builtBy` where that is an id a verdict block can
  * name (`record-blocks.ts#isSessionId`), where each of these holds: the
  * worktree holds no change outside the work item's directory; the record
  * in the worktree differs from `committed` in no line

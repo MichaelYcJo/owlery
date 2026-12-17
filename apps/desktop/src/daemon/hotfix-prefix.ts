@@ -1,4 +1,4 @@
-// A repository's hotfix prefix (docs/iadd.md, *The inspection and its
+// A repository's hotfix prefix (docs/aicd.md, *The inspection and its
 // check*): the key `Hotfix prefix` of the records root's `config.json`, a
 // string a branch's name starts with to be a hotfix branch, read as the work
 // item's base holds it and never at the branch's head, so a branch cannot

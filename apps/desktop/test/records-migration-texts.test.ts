@@ -1,6 +1,6 @@
 // layer: logic
 // The rewrites of the move of a repository's work records from the earlier
-// form to IADD's (`src/daemon/records-migration.ts`): the inspection's record
+// form to AICD's (`src/daemon/records-migration.ts`): the inspection's record
 // from the guarantee, the decisions, the refused calls and the root's
 // README.md, each from its text. `records-migration.test.ts` holds the plan and
 // the commit of the move, in a temporary repository.
@@ -35,20 +35,20 @@ const GUARANTEE = [
   "",
 ].join("\n");
 
-/** The same guarantee in IADD's form. */
+/** The same guarantee in AICD's form. */
 const INSPECTION = [
   "# Inspection: 1-x",
   "",
   "## Run 1",
   "",
-  `${F}iadd`,
+  `${F}aicd`,
   `target: ${A} against main`,
   "Verdict: withheld reason: the broad gate names no test",
   "```",
   "",
   "## Run 2",
   "",
-  `${F}iadd`,
+  `${F}aicd`,
   `target: ${A} against main`,
   "Verdict: cleared",
   "built-by: the session, s-1",
@@ -90,7 +90,7 @@ describe("the move of the records from the earlier form", () => {
     expect(inspectionFromGuarantee(GUARANTEE)).toBe(INSPECTION);
     // A file of Windows keeps its carriage returns, the two lines it gains among them.
     expect(inspectionFromGuarantee(GUARANTEE.replaceAll("\n", "\r\n"))).toBe(INSPECTION.replaceAll("\n", "\r\n"));
-    expect(decisionsMoved(DECISIONS)).toBe(DECISIONS.replaceAll(`${F}seal`, `${F}iadd`).replace("by: sealer", "by: inspector"));
+    expect(decisionsMoved(DECISIONS)).toBe(DECISIONS.replaceAll(`${F}seal`, `${F}aicd`).replace("by: sealer", "by: inspector"));
     expect(refusalsMoved(REFUSALS)).toBe(REFUSALS.replace("| seal 2 | sealer |", "| inspection 2 | inspector |"));
     // A cell of another width keeps its spaces, a row of other cells is not read, and a word that is not the whole cell stays.
     expect(refusalsMoved("|  seal 12  |sealer| x | y | z |\n| seal 1 | sealer |\n| sealed 1 | the sealer | x | y | z |\n")).toBe("|  inspection 12  |inspector| x | y | z |\n| seal 1 | sealer |\n| sealed 1 | the sealer | x | y | z |\n");

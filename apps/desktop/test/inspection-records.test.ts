@@ -16,7 +16,7 @@ const LATER = "fedcba9fedcba9fedcba9fedcba9fedcba9fedcb";
 const TARGET = `${HEAD} against main`;
 
 /** A run's section as an inspector answers it: the heading, a table, one verdict block of the lines given, and a line of prose below it. */
-const answered = (run: number, ...lines: string[]): string => [`## Run ${String(run)}`, "", "| Claim | Source | Result |", "|---|---|---|", "| The guard stands | `src/a.ts:3` | holds |", "", `${F}iadd`, ...lines, F, "", "Nothing else was read.", ""].join("\n");
+const answered = (run: number, ...lines: string[]): string => [`## Run ${String(run)}`, "", "| Claim | Source | Result |", "|---|---|---|", "| The guard stands | `src/a.ts:3` | holds |", "", `${F}aicd`, ...lines, F, "", "Nothing else was read.", ""].join("\n");
 const SECTION = answered(1, `target: ${TARGET}`, "Verdict: cleared");
 const PARTIES: Parties = { builtBy: ["the session", "s-1"], inspectedBy: "s-2", model: "owl-large", version: "0.0.2", workflow: "owl-chain", inspector: "owl-chain" };
 
@@ -28,12 +28,12 @@ describe("the files of the two records", () => {
 
 describe("the text of a gate record", () => {
   it("opens a first run's record with the work item's heading, then one run block that names the head against the base's commit", () => {
-    expect(gateText(null, "1-x", { head: HEAD, base: BASE })).toBe(`# Broad gate: 1-x\n\n${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE })).toBe(`# Broad gate: 1-x\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`);
   });
 
   it("appends a later run below what stands, which it leaves as it is, with one blank line between, whether the text ends with a line end or not", () => {
     const first = gateText(null, "1-x", { head: HEAD, base: BASE });
-    const block = `${F}iadd\nrun: ${LATER} against ${BASE}\n${F}\n`;
+    const block = `${F}aicd\nrun: ${LATER} against ${BASE}\n${F}\n`;
     expect(gateText(first, "1-x", { head: LATER, base: BASE })).toBe(`${first}\n${block}`);
     const prose = "# Broad gate: 1-x\n\nA note a person left.";
     expect(gateText(prose, "1-x", { head: LATER, base: BASE })).toBe(`${prose}\n\n${block}`);
@@ -47,9 +47,9 @@ describe("the text of a gate record", () => {
   });
 
   it("appends nothing to a record the reader refuses a line of, and names the file and the line", () => {
-    const comment = `# Broad gate: 1-x\n\n<!-- a note -->\n\n${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    const comment = `# Broad gate: 1-x\n\n<!-- a note -->\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
     expect(() => gateText(comment, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: the line begins with `<!--`");
-    const verdict = `${F}iadd\ntarget: ${TARGET}\nVerdict: cleared\n${F}\n`;
+    const verdict = `${F}aicd\ntarget: ${TARGET}\nVerdict: cleared\n${F}\n`;
     expect(() => gateText(verdict, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 2: `target: ");
     const open = `# Broad gate: 1-x\n\n${F}\nnever closed\n`;
     expect(() => gateText(open, "1-x", { head: LATER, base: BASE })).toThrow("trail/gate.md holds a line Owlery cannot read, line 3: a fence opened here never closes");
@@ -73,12 +73,12 @@ describe("the text of a gate record", () => {
     expect(holdsNotes("", [null])).toBe(false);
     expect(holdsNotes(`${first}\nA line below the block.\n`, [null])).toBe(false);
     // Only the first line of the record's start is the heading: the same words anywhere else above the newest block, a first line directly below an older block included, are text, and so is a note on the line directly above the newest block.
-    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    const block = `${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
     expect(holdsNotes(`# Broad gate: 1-x\n\n# Broad gate: 1-x\n\n${block}`, [null])).toBe(true);
     expect(holdsNotes(`${first}# Broad gate: 1-x\n\n${block}`, [null])).toBe(true);
     expect(holdsNotes(`# Broad gate: 1-x\n\nA note.\n${block}`, [null])).toBe(true);
     // A first line that is no heading of the gate's is text.
-    expect(holdsNotes(`A record with no heading.\n\n${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`, [null])).toBe(true);
+    expect(holdsNotes(`A record with no heading.\n\n${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`, [null])).toBe(true);
   });
 
   it("reads the text each check of the module wrote above its newest block: a note the broad gate's newest run wrote still counts below a later block of another check, a block of another check lifts no note, a later run of the same check that wrote none lifts it, and a note of a check the module does not name counts for none (S2)", () => {
@@ -101,7 +101,7 @@ describe("the text of a gate record", () => {
   });
 
   it("places the notes the gate's command left directly above the run block, below the earlier run's sentence, with their ending line ends cut, and adds nothing for notes that hold nothing but line ends (H3)", () => {
-    const block = `${F}iadd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    const block = `${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
     const notes = "The file `a.test.ts` failed in the whole run and passed alone.\nThe file `b.test.ts` too.";
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, "The earlier run failed.", `${notes}\n\n\r\n`)).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\n${notes}\n\n${block}`);
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, notes)).toBe(`# Broad gate: 1-x\n\n${notes}\n\n${block}`);
@@ -110,7 +110,7 @@ describe("the text of a gate record", () => {
 
   it("appends nothing where the reader refuses a line of the notes, and names the notes and the line, and refuses notes that hold a run block, which Owlery alone writes (H3)", () => {
     expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.\n<!-- hidden -->\n")).toThrow("the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`");
-    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, `${F}iadd\nrun: ${LATER} against ${BASE}\n${F}\n`)).toThrow("the notes the broad gate's command left hold a run block, line 1, and Owlery alone writes a run");
+    expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, `${F}aicd\nrun: ${LATER} against ${BASE}\n${F}\n`)).toThrow("the notes the broad gate's command left hold a run block, line 1, and Owlery alone writes a run");
   });
 
   it("appends nothing to a record under whose last lines the reader would not read the run", () => {
@@ -138,7 +138,7 @@ describe("the reader of a gate record", () => {
     const broad = gateText(null, "1-x", { head: HEAD, base: BASE });
     const linted = gateText(broad, "1-x", { head: LATER, base: BASE, check: "lint" });
     // The writer adds the line for a check beyond the broad gate alone.
-    expect(linted).toBe(`${broad}\n${F}iadd\nrun: ${LATER} against ${BASE}\ncheck: lint\n${F}\n`);
+    expect(linted).toBe(`${broad}\n${F}aicd\nrun: ${LATER} against ${BASE}\ncheck: lint\n${F}\n`);
     expect(gateText(null, "1-x", { head: HEAD, base: BASE, check: null })).toBe(broad);
     const { runs } = readGate(linted);
     expect(runs).toEqual([
@@ -156,7 +156,7 @@ describe("the reader of a gate record", () => {
   });
 
   it("gives each line the reader refuses, and each fence it names as not read, and no run of a refused block", () => {
-    const got = readGate(`${F}iadd\nrun: ${HEAD}\n${F}\n\n${F}iadd run\nrun: ${HEAD} against ${BASE}\n${F}\n`);
+    const got = readGate(`${F}aicd\nrun: ${HEAD}\n${F}\n\n${F}aicd run\nrun: ${HEAD} against ${BASE}\n${F}\n`);
     expect(got.runs).toEqual([]);
     expect(got.refusals.map(({ line }) => line)).toEqual([2]);
     expect(got.notices.map(({ line }) => line)).toEqual([5]);
@@ -177,7 +177,7 @@ describe("an inspector's section of the inspection", () => {
   });
 
   it("refuses an answer with no heading of a run, and one whose first such heading names another run", () => {
-    expect(() => sectionOf(`${F}iadd\ntarget: ${TARGET}\nVerdict: cleared\n${F}\n`, { run: 1, target: TARGET })).toThrow("its answer holds no section of the inspection: no line of it reads `## Run 1`");
+    expect(() => sectionOf(`${F}aicd\ntarget: ${TARGET}\nVerdict: cleared\n${F}\n`, { run: 1, target: TARGET })).toThrow("its answer holds no section of the inspection: no line of it reads `## Run 1`");
     expect(() => sectionOf(SECTION, { run: 2, target: TARGET })).toThrow("its section is headed `## Run 1`, and the run was given `## Run 2`");
     expect(() => sectionOf(SECTION.replace("## Run 1", "## Run 1: the audit"), { run: 1, target: TARGET })).toThrow("its section is headed `## Run 1: the audit`, and the run was given `## Run 1`");
     // The first heading decides: a later one that names the run does not make the answer this run's.
@@ -187,13 +187,13 @@ describe("an inspector's section of the inspection", () => {
   it("refuses a section with a line the reader refuses, and names the line as the section counts it", () => {
     expect(() => sectionOf(`chat\n${answered(1, `target: ${TARGET}`, "Verdict: maybe")}`, { run: 1, target: TARGET })).toThrow("its section holds a line Owlery cannot read, line 9: `Verdict: maybe` does not read whole as `Verdict: <value>`");
     expect(() => sectionOf(answered(1, `target: ${TARGET}`, "Verdict: cleared", "note: read twice"), { run: 1, target: TARGET })).toThrow("line 10: `note: read twice` is no field of a verdict block");
-    expect(() => sectionOf(`## Run 1\n\n${F}iadd\nasks: May it push?\ngrounds: None.\n${F}\n`, { run: 1, target: TARGET })).toThrow("line 4: `asks: May it push?` opens no `iadd` block this record holds");
+    expect(() => sectionOf(`## Run 1\n\n${F}aicd\nasks: May it push?\ngrounds: None.\n${F}\n`, { run: 1, target: TARGET })).toThrow("line 4: `asks: May it push?` opens no `aicd` block this record holds");
     expect(() => sectionOf(`${SECTION}<!-- a note -->\n`, { run: 1, target: TARGET })).toThrow("line 13: the line begins with `<!--`");
   });
 
   it("refuses a section with no verdict block, and one with two", () => {
     expect(() => sectionOf("## Run 1\n\nVerdict: cleared\n", { run: 1, target: TARGET })).toThrow("its section holds no verdict block, and a run's section holds one");
-    const twice = `${SECTION}\n${F}iadd\ntarget: ${TARGET}\nVerdict: withheld reason: on second thought\n${F}\n`;
+    const twice = `${SECTION}\n${F}aicd\ntarget: ${TARGET}\nVerdict: withheld reason: on second thought\n${F}\n`;
     expect(() => sectionOf(twice, { run: 1, target: TARGET })).toThrow("its section holds 2 verdict blocks, and a run's section holds one");
   });
 
@@ -256,7 +256,7 @@ describe("the text of an inspection", () => {
   it("opens a first run's inspection with the work item's heading, then the section, changed in its verdict block alone: the daemon's six lines stand before the closing fence, the last two naming the Owl Chain as the workflow and the inspector module that produced the inspection", () => {
     const text = inspectionText(null, "1-x", SECTION, PARTIES);
     expect(text).toBe(`# Inspection: 1-x\n\n${written(SECTION)}`);
-    expect(text).toContain(`${F}iadd\ntarget: ${TARGET}\nVerdict: cleared\nbuilt-by: the session, s-1\ninspected-by: s-2\nmodel: owl-large\nrules: owlery 0.0.2\nworkflow: owl-chain\ninspector: owl-chain\n${F}\n`);
+    expect(text).toContain(`${F}aicd\ntarget: ${TARGET}\nVerdict: cleared\nbuilt-by: the session, s-1\ninspected-by: s-2\nmodel: owl-large\nrules: owlery 0.0.2\nworkflow: owl-chain\ninspector: owl-chain\n${F}\n`);
   });
 
   it("appends a later run's section below the earlier ones, each of which it leaves as it is", () => {
@@ -271,11 +271,11 @@ describe("the text of an inspection", () => {
   it("ends a section that ends with no line end, and keeps the line ends a section came with", () => {
     const unended = SECTION.replace(/\n$/u, "");
     expect(inspectionText(null, "1-x", unended, PARTIES)).toBe(`# Inspection: 1-x\n\n${written(SECTION)}`);
-    const returned = `## Run 1\r\n\r\n${F}iadd\r\ntarget: ${TARGET}\r\nVerdict: cleared\r\n${F}\r\n`;
-    expect(inspectionText(null, "1-x", returned, PARTIES)).toBe(`# Inspection: 1-x\n\n## Run 1\r\n\r\n${F}iadd\r\ntarget: ${TARGET}\r\nVerdict: cleared\r\n${DAEMONS}${F}\r\n`);
+    const returned = `## Run 1\r\n\r\n${F}aicd\r\ntarget: ${TARGET}\r\nVerdict: cleared\r\n${F}\r\n`;
+    expect(inspectionText(null, "1-x", returned, PARTIES)).toBe(`# Inspection: 1-x\n\n## Run 1\r\n\r\n${F}aicd\r\ntarget: ${TARGET}\r\nVerdict: cleared\r\n${DAEMONS}${F}\r\n`);
     // A carriage return alone ends a line too, as the reader counts lines.
-    const alone = `## Run 1\r\r${F}iadd\rtarget: ${TARGET}\rVerdict: cleared\r${F}\r`;
-    expect(inspectionText(null, "1-x", alone, PARTIES)).toBe(`# Inspection: 1-x\n\n## Run 1\r\r${F}iadd\rtarget: ${TARGET}\rVerdict: cleared\r${DAEMONS}${F}\r`);
+    const alone = `## Run 1\r\r${F}aicd\rtarget: ${TARGET}\rVerdict: cleared\r${F}\r`;
+    expect(inspectionText(null, "1-x", alone, PARTIES)).toBe(`# Inspection: 1-x\n\n## Run 1\r\r${F}aicd\rtarget: ${TARGET}\rVerdict: cleared\r${DAEMONS}${F}\r`);
   });
 
   it("names on the `workflow:` line the workflow it is given and on the `inspector:` line the module it is given, a repository's own among each (acceptance row 11 of #347, H6; acceptance row 10 and H7 of #348)", () => {
@@ -313,7 +313,7 @@ describe("the text of an inspection", () => {
   });
 
   it("appends nothing to an inspection the reader refuses a line of, and names the file and the line", () => {
-    const stood = `# Inspection: 1-x\n\n${F}iadd\ntarget: ${TARGET}\nVerdict: perhaps\n${F}\n`;
+    const stood = `# Inspection: 1-x\n\n${F}aicd\ntarget: ${TARGET}\nVerdict: perhaps\n${F}\n`;
     expect(() => inspectionText(stood, "1-x", SECTION, PARTIES)).toThrow("inspection.md holds a line Owlery cannot read, line 5: `Verdict: perhaps` does not read whole");
   });
 
@@ -342,7 +342,7 @@ describe("the reader of an inspection", () => {
   });
 
   it("gives a block written before the daemon wrote its lines with no builder, no inspector, no model, no rules, no workflow and no inspector module", () => {
-    expect(readInspection(`${F}iadd\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`).verdicts).toEqual([
+    expect(readInspection(`${F}aicd\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`).verdicts).toEqual([
       { target: "0123abc against main", commit: "0123abc", base: "main", confirms: [], is: "cleared", says: null, builtBy: [], inspectedBy: null, model: null, rules: null, workflow: null, inspector: null, line: 1, end: 4 },
     ]);
   });
@@ -353,7 +353,7 @@ describe("the reader of an inspection", () => {
   });
 
   it("gives each line the reader refuses and no verdict of a refused block, and an inspection with no block as no verdict", () => {
-    const got = readInspection(`${F}iadd\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n\n${F}iadd\ntarget: 0123abc against main\nVerdict: cleared\ninspected-by: s-1\ninspected-by: s-2\n${F}\n`);
+    const got = readInspection(`${F}aicd\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n\n${F}aicd\ntarget: 0123abc against main\nVerdict: cleared\ninspected-by: s-1\ninspected-by: s-2\n${F}\n`);
     expect(got.verdicts.map((verdict) => verdict.line)).toEqual([1]);
     expect(got.refusals).toEqual([{ line: 10, why: "a second `inspected-by:` line: a verdict block holds one" }]);
     expect(readInspection("# Inspection: 1-x\n")).toEqual({ verdicts: [], refusals: [], notices: [] });

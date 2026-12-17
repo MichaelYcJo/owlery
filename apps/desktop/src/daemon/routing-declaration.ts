@@ -26,7 +26,7 @@ const PLANNING_ANSWERS = ["framer", "the session"] as const;
 /** The answers of the `Implementation` row, which has no default: who builds, a crafter or the session that builds. */
 const IMPLEMENTATION_ANSWERS = ["crafter", "the session"] as const;
 
-/** A work item's route as its `routing.md` answers it (`docs/iadd.md` *A work item's route*), with the branch it declares and its choice of models. */
+/** A work item's route as its `routing.md` answers it (`docs/aicd.md` *A work item's route*), with the branch it declares and its choice of models. */
 export interface RouteRows {
   review: (typeof REVIEW_ANSWERS)[number];
   destination: (typeof DESTINATION_ANSWERS)[number];
@@ -243,7 +243,7 @@ export function routedModelsOf(text: string): RoutedModel[] | null {
  * `stop before the pull request`, where the check gives no answer. `Planning`
  * reads as the check reads it, `framer` or `the session`, and as null where
  * it holds neither, and `Implementation` the same, `crafter` or `the
- * session`. `left` is read from the file's `iadd` blocks
+ * session`. `left` is read from the file's `aicd` blocks
  * (`record-blocks.ts#ROUTE_BLOCK`), which the check does not read. The
  * `Models` row is read by `modelsOf`, and the check reads no answer of it: a
  * row that does not read, or is written twice, gives `models` as refused and
@@ -382,7 +382,7 @@ export interface RouteChange {
  * the route's answers, an `Inspection` row written after the `Destination`
  * row where none stands; each `route` block that reads is taken out, since
  * a routing with no block owes no judgment and the person's answer is the
- * person stepping in (`docs/iadd.md` *A work item's route*); and *Why this
+ * person stepping in (`docs/aicd.md` *A work item's route*); and *Why this
  * way* ends with a line that says the change, under a heading of that name
  * written at the file's end where none stands. For the batch the line is
  * `Changed <day> by the person, in the batch: <the route's words>.`.

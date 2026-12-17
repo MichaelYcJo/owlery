@@ -1,5 +1,5 @@
 // layer: logic
-// The daemon's reader and writer of an `iadd` block (`src/daemon/record-blocks.ts`),
+// The daemon's reader and writer of an `aicd` block (`src/daemon/record-blocks.ts`),
 // on text each case gives: the named parts of a value, the kinds a reader is
 // given, the keys a block may hold more than once, the kinds of a stage's
 // answer and of a picked issue, where a refusal stands, and what `assemble`
@@ -9,10 +9,10 @@ import { describe, expect, it } from "vitest";
 import { ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, QUESTION_BLOCK, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read } from "../src/daemon/record-blocks";
 
 const F = "```";
-const VERDICT = [`${F}iadd`, "target: 0123abc against main", "Verdict: cleared", F, ""].join("\n");
-const RUN = [`${F}iadd`, "run: 0123abc against 89abcde", F, ""].join("\n");
+const VERDICT = [`${F}aicd`, "target: 0123abc against main", "Verdict: cleared", F, ""].join("\n");
+const RUN = [`${F}aicd`, "run: 0123abc against 89abcde", F, ""].join("\n");
 
-describe("the reader of an iadd block", () => {
+describe("the reader of an aicd block", () => {
   it("returns a verdict's commit and base, and a run's two commits, as named parts of the value", () => {
     const got = read(`${VERDICT}\n${RUN}`, [VERDICT_BLOCK, RUN_BLOCK]);
     expect(got.blocks.map((block) => block.kind.name)).toEqual(["verdict", "run"]);
@@ -26,7 +26,7 @@ describe("the reader of an iadd block", () => {
     for (const id of ["s-1", "fake-12", "0199e5c2-7b1d-7a7e-9c7f-3d2b1a0c9e8f", "the-session"]) expect(isSessionId(id), id).toBe(true);
     for (const none of ["", "the session", "s-1, s-2", "s-1,s-2", "s 1", " s-1", "s-1 ", "s-1\n", "s-1\ns-2", "s\t1"]) expect(isSessionId(none), JSON.stringify(none)).toBe(false);
     // The shape is the one the block's `inspected-by:` line takes.
-    expect(read(["```iadd", `target: ${"a".repeat(40)} against main`, "Verdict: cleared", "inspected-by: s-1,s-2", "```", ""].join("\n"), [VERDICT_BLOCK]).refusals).toHaveLength(1);
+    expect(read(["```aicd", `target: ${"a".repeat(40)} against main`, "Verdict: cleared", "inspected-by: s-1,s-2", "```", ""].join("\n"), [VERDICT_BLOCK]).refusals).toHaveLength(1);
   });
 
   it("reads a block only for the kinds it is given", () => {
@@ -37,7 +37,7 @@ describe("the reader of an iadd block", () => {
 
   it("returns every line of a key a block may hold any number of, in the file's order, and refuses a second line of any other key", () => {
     const question = [
-      `${F}iadd`,
+      `${F}aicd`,
       "question: 2",
       "asks: May the run push the branch to `origin`?",
       "grounds: No document of the repository grants it.",
@@ -63,7 +63,7 @@ describe("the reader of an iadd block", () => {
   });
 
   it("reads a routing's route block as left to the orchestrator alone, or with the four lines of a judgment, and refuses another route, a day, a read and a who it does not take, and some of the four lines without the rest", () => {
-    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F, ""].join("\n");
     const refusal = (text: string): string => read(text, [ROUTE_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
     const COMMIT = "0123456789abcdef0123456789abcdef01234567";
     const four = (read = COMMIT): string[] => ["judged: 2026-11-29", `read: ${read}`, "by: orchestrator", "grounds: One heading's words change."];
@@ -84,7 +84,7 @@ describe("the reader of an iadd block", () => {
   });
 
   it("reads a step left for the person as its id, what it does, how and why, at most one who, and `left` or `taken`, and refuses another state, a key twice and a step that names nothing it does", () => {
-    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F, ""].join("\n");
     const refusal = (text: string): string => read(text, [STEP_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
     const STEP = ["step: 4", "does: Look at the work.", "how: Open `site/index.html` in a browser and read the hero.", "grounds: The person's eye decides that the page is done.", "by: orchestrator", "state: left"];
     const got = read(`${block(...STEP)}\n${block(...STEP.slice(0, 4), "state: taken")}`, [STEP_BLOCK]);
@@ -99,7 +99,7 @@ describe("the reader of an iadd block", () => {
   });
 
   describe("the kinds a stage's answer holds", () => {
-    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F, ""].join("\n");
     const refusal = (text: string, kinds: Parameters<typeof read>[1]): string => read(text, kinds).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
 
     it("reads the judgment of a route as a route's name, its grounds and at most one look, any name and a look under any name, and refuses a judgment with no grounds, another key, a second line of either key and a second look", () => {
@@ -217,7 +217,7 @@ describe("the reader of an iadd block", () => {
   });
 
   describe("the kind the record of a picked issue holds", () => {
-    const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F, ""].join("\n");
+    const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F, ""].join("\n");
     const refusal = (text: string): string => read(text, [ISSUE_BLOCK]).refusals.map(({ line, why }) => `${String(line)}: ${why}`).join("; ");
     const WHOLE = ["issue: 7", "url: https://github.com/owner/project/issues/7", "title: Start from an issue", "state: closed", "picked: 2026-11-29T10:00:00Z"];
 
@@ -233,7 +233,7 @@ describe("the reader of an iadd block", () => {
   });
 
   it("says of a refusal which block it refused, by the line of the block's opener, and of a refusal outside every block that it refused none", () => {
-    const got = read(`<!-- a note -->\n\n${F}iadd\nrun: 0123abc\n${F}\n`, [RUN_BLOCK]);
+    const got = read(`<!-- a note -->\n\n${F}aicd\nrun: 0123abc\n${F}\n`, [RUN_BLOCK]);
     expect(got.refusals.map(({ line, block }) => [line, block])).toEqual([
       [1, null],
       [4, 3],
@@ -241,7 +241,7 @@ describe("the reader of an iadd block", () => {
   });
 });
 
-describe("the writer of an iadd block", () => {
+describe("the writer of an aicd block", () => {
   it("builds the text the reader reads back as one block of those pairs", () => {
     const text = assemble(
       [
@@ -256,7 +256,7 @@ describe("the writer of an iadd block", () => {
   it("throws the reader's refusal for pairs the reader would refuse", () => {
     expect(() => assemble([["target:", "0123abc against main"]], [VERDICT_BLOCK])).toThrow("the verdict block holds no `Verdict:` line, and it holds one");
     expect(() => assemble([["run:", "0123abc"]], [RUN_BLOCK])).toThrow("does not read whole as `run: <value>`");
-    expect(() => assemble([], [RUN_BLOCK])).toThrow("an empty `iadd` block");
+    expect(() => assemble([], [RUN_BLOCK])).toThrow("an empty `aicd` block");
   });
 
   it("throws for a value that holds a line break, which the reader would read as another line of the block", () => {

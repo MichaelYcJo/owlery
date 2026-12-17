@@ -124,7 +124,7 @@ describe("the stage of the pass on a failure of a check", () => {
     const taken = { verdict: "fixed", commit: fixed, cases: ["greets with a full stop"], answer: null };
     expect(close).toEqual(taken);
     expect(asks.map(({ asks: asked }) => asked)).toEqual(["Should the greeting greet by name?"]);
-    expect(commitsAfterMain(worktree).at(-1)).toEqual({ subject: failurePassSubject(1), body: `${TRAILER}\nIADD-Built-By: fake-1`, paths: [`${DIRECTORY}/gaps.md`, RECORD] });
+    expect(commitsAfterMain(worktree).at(-1)).toEqual({ subject: failurePassSubject(1), body: `${TRAILER}\nAICD-Built-By: fake-1`, paths: [`${DIRECTORY}/gaps.md`, RECORD] });
     expect(git(worktree, "show", `HEAD:${RECORD}`)).toBe(withFailureClose(committed, close));
     expect(readFailureRecord(git(worktree, "show", `HEAD:${RECORD}`)).close).toEqual(taken);
     expect(status(worktree)).toEqual([]);

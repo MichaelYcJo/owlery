@@ -52,9 +52,9 @@ export function convergencePrompt(given: { round: number; worktree: string; dire
     `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' \`reopens:\` and \`recurs:\` lines make, and no open finding of round ${String(given.round)} stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one \`iadd\` block, written so:`,
+    `Round ${String(given.round)} left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' \`reopens:\` and \`recurs:\` lines make, and no open finding of round ${String(given.round)} stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one \`aicd\` block, written so:`,
     "",
-    "```iadd",
+    "```aicd",
     "converging: <yes or no>",
     "grounds: <why, on one line>",
     "```",
@@ -95,9 +95,9 @@ export function foldPrompt(given: { round: number; worktree: string; directory: 
     }),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     "",
-    `Round ${String(given.round)} left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind ${kindsListed([...FRAME_KINDS], "or")} grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one \`iadd\` block, written so:`,
+    `Round ${String(given.round)} left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind ${kindsListed([...FRAME_KINDS], "or")} grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one \`aicd\` block, written so:`,
     "",
-    "```iadd",
+    "```aicd",
     "fold: <yes or no>",
     "findings: <under yes alone: the open findings that change the design, by number, joined by `, `>",
     "grounds: <why, on one line>",
@@ -139,9 +139,9 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
       ...(ask.default === null ? [] : [`   - Its default: \`${ask.default}\``]),
     ]),
     "",
-    "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `iadd` block for each question, written so:",
+    "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `aicd` block for each question, written so:",
     "",
-    "```iadd",
+    "```aicd",
     `rules: <the question's number> <${given.defers === true ? "default, scope, answered, chosen, step or defer" : "default, scope, answered, chosen or step"}>`,
     "decided: <what was decided, on one line; a step holds no such line>",
     "does: <under step alone: what the action does, on one line>",
@@ -161,7 +161,7 @@ export function rulingPrompt(given: { round: number; worktree: string; directory
 const DEFER_SHOWN = [
   "The inspector has asked more questions than the ceiling of rulings, so the rule that no question waits for the person has one exception here: where neither the code nor a policy settles its question, you may carry it to the person with a `defer` in place of the rulings above. Its block holds a `grounds:` line, which says why neither settles it, and no other line:",
   "",
-  "```iadd",
+  "```aicd",
   "rules: <the question's number> defer",
   "grounds: <why neither the code nor a policy settles it, on one line>",
   "```",
@@ -227,9 +227,9 @@ export function routePrompt(given: { worktree: string; directory: string; issue:
     "",
     `The person chose "${chose}"${merge}. A route with no inspection ends at the branch whatever the destination: the Owl Chain opens no pull request without a cleared inspection, and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check unless the branch is a hotfix branch.`,
     "",
-    "Your answer holds one `iadd` block, written so:",
+    "Your answer holds one `aicd` block, written so:",
     "",
-    "```iadd",
+    "```aicd",
     `route: <${namesListed(held, "or")}>`,
     "grounds: <what decided it, on one line>",
     "look: <under direct alone: what the person looks at and how, on one line>",
@@ -301,9 +301,9 @@ function modelsShown(models: RouteModels | null): string[] {
     ...models.record.map((line) => `- ${recordSays(line)}`),
     ...(models.unnamed === 0 ? [] : [`${String(models.unnamed)} ${models.unnamed === 1 ? "entry" : "entries"} of the ledger named no model, and no line above counts ${models.unnamed === 1 ? "it" : "them"}.`]),
     "",
-    "Where a stage of this list is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, choose it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
+    "Where a stage of this list is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, choose it by the rule of your definition, in one more `aicd` block for each such stage, written so:",
     "",
-    "```iadd",
+    "```aicd",
     "recommend: <the stage>",
     `model: <${namesListed(MODEL_CHOICES, "or")}>`,
     "grounds: <why, and what the record above says the model costs, on one line>",
@@ -326,7 +326,7 @@ export type Ruling = { question: number; is: "default" | "scope" | "answered" | 
 export function convergenceOf(answer: string): { converging: boolean; grounds: string } {
   const blocks = blocksOf(answer, CONVERGENCE_BLOCK, "its judgment");
   const [block] = blocks;
-  if (block === undefined) throw new ChainStop("its answer holds no judgment: no `iadd` block of it opens with `converging:`");
+  if (block === undefined) throw new ChainStop("its answer holds no judgment: no `aicd` block of it opens with `converging:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`converging:\`, and a judgment is one`);
   return { converging: field(block, "converging:")?.value === "yes", grounds: field(block, "grounds:")?.value ?? "" };
 }
@@ -343,7 +343,7 @@ export function convergenceOf(answer: string): { converging: boolean; grounds: s
 export function foldOf(answer: string, open: readonly number[]): { fold: boolean; findings: number[]; grounds: string } {
   const blocks = blocksOf(answer, FOLD_BLOCK, "its fold");
   const [block] = blocks;
-  if (block === undefined) throw new ChainStop("its answer holds no fold: no `iadd` block of it opens with `fold:`");
+  if (block === undefined) throw new ChainStop("its answer holds no fold: no `aicd` block of it opens with `fold:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`fold:\`, and a fold is one`);
   const findings = (field(block, "findings:")?.value.split(", ") ?? []).map(Number);
   const twice = findings.find((finding, at) => findings.indexOf(finding) !== at);
@@ -382,7 +382,7 @@ export function rulingsOf(answer: string, questions: number, defers = false): Ru
   }
   const asked = Array.from({ length: questions }, (_, index) => index + 1);
   const unruled = asked.filter((question) => !rulings.has(question));
-  if (unruled.length > 0) throw new ChainStop(`its answer holds no ruling on ${unruled.length === 1 ? "question" : "questions"} ${listed(unruled)}: no \`iadd\` block of it opens with \`rules: ${String(unruled[0] ?? 0)} \``);
+  if (unruled.length > 0) throw new ChainStop(`its answer holds no ruling on ${unruled.length === 1 ? "question" : "questions"} ${listed(unruled)}: no \`aicd\` block of it opens with \`rules: ${String(unruled[0] ?? 0)} \``);
   return asked.flatMap((question) => rulings.get(question) ?? []);
 }
 
@@ -434,7 +434,7 @@ export interface OrchestratorRoute {
 export function routeJudgmentOf(answer: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON, open: readonly OpenStage[] | null = null): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
   const [block] = blocks;
-  if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
+  if (block === undefined) throw new ChainStop("its answer names no route: no `aicd` block of it opens with `route:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`route:\`, and a judgment is one`);
   const named = field(block, "route:")?.value ?? "";
   const held = judgedRoutesOf(skeleton);

@@ -71,7 +71,7 @@ describe("the commit of a person's word", () => {
     c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "기본값 말고 main에서 시작해 주세요" });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1795330500-reversed", by: WHO, paths: [record] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1795330500-reversed", by: WHO, paths: [record] });
     expect(git(a.worktree, "show", `HEAD:${record}`)).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
     expect(recordIn(directory)?.decisions[0]?.state).toEqual({ is: "reversed", message: "기본값 말고 main에서 시작해 주세요" });
     // The record is committed and nothing else moved: the staged file is still staged and not committed, and the other change is still not staged.
@@ -83,7 +83,7 @@ describe("the commit of a person's word", () => {
     // No wait but the close's: the commit under way has ended when the close has.
     await d.close();
     expect(commitsIn(a.worktree)).toBe(3);
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers", body: "IADD-Routing: 1795330500-reversed", by: WHO, paths: [record] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers", body: "AICD-Routing: 1795330500-reversed", by: WHO, paths: [record] });
     expect(git(a.worktree, "show", `HEAD:${record}`)).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
     expect(status(a.worktree)).toEqual(left);
   });
@@ -102,7 +102,7 @@ describe("the commit of a person's word", () => {
     c.send({ type: "markStepTaken", requestId: 1, workItemId: a.id, stepId: 2 });
     expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record that the person took step 2", body: "IADD-Routing: 1795946049-looked-at", by: WHO, paths: [record] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record that the person took step 2", body: "AICD-Routing: 1795946049-looked-at", by: WHO, paths: [record] });
     expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${record}`)).steps).toEqual([{ id: 2, ...look, state: "taken" }]);
     expect(await c.until(() => (c.messages.some((m) => inboxItem(m, a.id)?.steps?.[0]?.state === "taken") ? true : undefined))).toBe(true);
 
@@ -129,7 +129,7 @@ describe("the commit of a person's word", () => {
     expect(stood).toContain(`| Branch | ${a.branch} |\n`);
     expect(readFileSync(join(directory, "routing.md"), "utf8")).toBe(stood.replace(`| Branch | ${a.branch} |`, "| Branch | owlery/second-name |"));
     // The commit's subject and its trailer are decided by `work-item-setting.ts#routingCommitTurn`; this case reads that the daemon's commit carries them.
-    expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "IADD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
+    expect(newest(a.worktree)).toEqual({ subject: RENAMED_ROUTING_SUBJECT, body: "AICD-Routing: 1795388700-renamed", by: WHO, paths: [routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual(["?? agentory/README.md", "?? agentory/threads/1795388700-renamed/decisions.md"]);
     // A wait that measures time on purpose: the record is read again at each interval within it, by the branch's new name.
@@ -318,7 +318,7 @@ describe("the commit of a person's word", () => {
     expect(commitsIn(a.worktree)).toBe(2);
     await c.until(() => (chainOf()?.state === "stopped" ? true : undefined));
     await c.until(() => (commitsIn(a.worktree) === 3 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
   });
 
@@ -390,7 +390,7 @@ describe("the commit of a person's word", () => {
     rmSync(refusing);
     next.release();
     await c.until(() => (commitsIn(a.worktree) === 2 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
     await rests(c, a.id, null);
     expect(said).toHaveLength(1);
   });
@@ -423,7 +423,7 @@ describe("the commit of a person's word", () => {
 
     rmSync(refusing);
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "IADD-Routing: 1-routed", by: WHO, paths: [record, routing] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's answers and the work item's routing", body: "AICD-Routing: 1-routed", by: WHO, paths: [record, routing] });
     expect(git(a.worktree, "show", `HEAD:${routing}`)).toBe(readFileSync(join(directory, "routing.md"), "utf8"));
     expect(status(a.worktree)).toEqual([]);
     // The second work item's answer rewrote a routing no commit holds, so its commit holds the record alone and leaves the routing as it stood, not committed.
@@ -511,7 +511,7 @@ describe("the commit of a person's word", () => {
     const { url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent, wordPassMs: QUICK.wordPassMs });
     await (await client(url)).message("ready");
     await until(() => (commitsIn(a.worktree) === 2 ? true : undefined), "the commit of the word that failed before", { read: () => commitsIn(a.worktree) });
-    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "IADD-Routing: 1-item", by: WHO, paths: [RECORD] });
+    expect(newest(a.worktree)).toEqual({ subject: "chore: record the person's reversal of decision 1", body: "AICD-Routing: 1-item", by: WHO, paths: [RECORD] });
   });
 
   it("commits nothing for the blocks a stage wrote: a record no commit holds, with a decision that stands `decided` and a question that stands `open`, is read at each interval, git is never asked for its committed text, no `git add` runs, no commit is made and `wordOwed` is null", async () => {

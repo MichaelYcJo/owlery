@@ -6,7 +6,7 @@
 // would read as a setting in force: `name`, which is the stage's role, and
 // `description`, which reaches no launch. A stage kind's grant of tools,
 // and a stage's model, stand in Owlery's code and in the workflow file, and
-// no definition states or widens either (`docs/iadd.md` *A workflow as data*).
+// no definition states or widens either (`docs/aicd.md` *A workflow as data*).
 //
 // The reading is a function of the text, so a case of each refusal is a call
 // with a text.

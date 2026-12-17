@@ -278,7 +278,7 @@ mechanism, such as a gate, a check, a rule, a line grammar or a mark, names
 there what it takes out in return, or says why nothing can go.
 
 **A frame names the work its build waits for.** Under `frame/plan.md`
-*Overlap with the release*, after its table, one `iadd` block holds one
+*Overlap with the release*, after its table, one `aicd` block holds one
 line: `build-after:` and the issue of each work item whose pull request has
 to merge into the base before this work item's build can start, each
 written `#<N>` and named once, separated by single spaces, as

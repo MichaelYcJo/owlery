@@ -2,10 +2,10 @@
 // and a work item's pull request with its checks, what GitHub says of its
 // merge, and what logins other than the person's own wrote on it.
 
-/** One check of a pull request, as GitHub last listed it: its name, its state read into one of four, and its address, or null where GitHub gave none. */
+/** One check of a pull request, as GitHub last listed it: its name, its state read into one of five, and its address, or null where GitHub gave none. */
 export interface PullRequestCheck {
   name: string;
-  state: "pending" | "passed" | "failed" | "skipped";
+  state: "pending" | "passed" | "failed" | "skipped" | "neutral";
   link: string | null;
 }
 
@@ -68,6 +68,8 @@ export interface PullRequest {
   draft?: boolean;
   /** Why Owlery did not merge a pull request whose work item delegated the merge to it (`daemon/chain/pull-request.ts#mergeOwed`), or why GitHub refused the merge, as a sentence the work item's view shows under the pull request. It stands only where it holds a sentence, and a client reads its absence as none. */
   held?: string | null;
+  /** Each author whose request for changes held Owlery's delegated merge at the watch's last read of the pull request, as a login, or as null for a review GitHub gives no login for, oldest first by the time of that request (`shared/changes-requested.ts#changesRequested`). It stands only where that read held the merge for requests for changes, beside `held`, and the watch's read and a person's press drop it where they drop `held`. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as no such hold. */
+  changesHold?: (string | null)[];
   /** What GitHub said of whether the pull request can merge, at the last read that gave it. A daemon of an earlier build, a store it wrote, and a read whose `gh` did not send both fields hold none, which a client reads as nothing said. */
   mergeState?: MergeState;
   /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`). It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
@@ -132,7 +134,9 @@ export interface CommentPlace {
  * `name` is the check's name as the read's list gives it; `link` its address
  * as GitHub gave it, or null; `head` the whole id of the head commit the same
  * read gave, at which it failed; `since` the daemon's clock in milliseconds
- * at the first read that listed it failed at that head. `output` says what
+ * at the first read that listed it failed at that head, so two events of one
+ * check's name at one head, one after the other, hold different values and a
+ * client tells them apart by it. `output` says what
  * the daemon holds of what GitHub gives of the failure
  * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
  * asks for with `readCheckOutput`, `none` where GitHub gave no text, and

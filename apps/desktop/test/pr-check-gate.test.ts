@@ -257,7 +257,7 @@ describe("the pull request check", () => {
     expect(await workItemInspection(made.item, head)).toEqual({ state: "cleared", commit: made.gate, why: null });
     write(made.repo, GATE_AT, gateText(null, "1-x", { head, base: main, check: "lint" }));
     commitAll(made.repo, "chore: keep lint's run alone", "1-x");
-    expect(gateLines()).toEqual([`${GATE_AT}:0  no run block of the broad gate: a passed run of the broad gate stands in an \`iadd\` block holding \`run: <tree> against <base commit>\` and no \`check:\` line, which Owlery's daemon appends below the text already there`]);
+    expect(gateLines()).toEqual([`${GATE_AT}:0  no run block of the broad gate: a passed run of the broad gate stands in an \`aicd\` block holding \`run: <tree> against <base commit>\` and no \`check:\` line, which Owlery's daemon appends below the text already there`]);
   });
 
   it("lapses the inspection, in the check and in the daemon, at a merge of three parents that changes no path after a cleared commit on a route that takes no rounds, though the gate ran at the cleared commit and the trees outside the closing records did not move (S5)", async () => {

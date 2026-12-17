@@ -484,7 +484,7 @@ export class WordSubject {
    * (`worktree-stands.ts#commitPaths`) under the daemon's bounds, with the
    * directory's `routing.md` beside it where HEAD holds one and the
    * worktree's differs from it, as after a route the person chose in the
-   * batch (`answerBatch`, `routingOwed`), with the trailer `IADD-Routing:` that names the work
+   * batch (`answerBatch`, `routingOwed`), with the trailer `AICD-Routing:` that names the work
    * item's directory and a subject made from what is owed
    * (`word-commit.ts#wordCommit`, `word-commit.ts#wordSubject`). Where the commit fails, or its limit
    * ends it, the file stands written, the next try is due `wordRetryMs`

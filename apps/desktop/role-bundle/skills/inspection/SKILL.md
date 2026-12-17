@@ -89,7 +89,7 @@ work around it.
 **Records in the earlier form are moved with `migrate`.** Where the
 worktree's work records stand in the form Owlery read before IADD, `owed`
 refuses with a sentence that names `migrate`. Run `migrate`, which takes no
-option. It moves those records to IADD's forms under `agentory/` in one commit
+option. It moves those records to AICD's forms under `agentory/` in one commit
 on the branch, removes the earlier pull request check's workflow where the
 worktree holds it, writes Owlery's of the app's version where the worktree
 holds none, and prints `migrated`, `moved`, `removed`, `written` and
@@ -106,7 +106,7 @@ follows the base that record names, whatever is passed.
 **Another work item's work is taken through the base, once it has
 squash-merged.** Merge no other work item's branch before it has
 squash-merged into the base: its commits carry that work item's
-`IADD-Routing:` trailers, which the pull request check refuses, and they
+routing trailers, which the pull request check refuses, and they
 stay on the branch after its squash merge. Read that work with
 `git show <branch>:<path>`, and once it has squash-merged, merge the base.
 Where the branch already took such a commit, `owed` refuses with a sentence
@@ -196,7 +196,7 @@ reply to the person.
 
 **Whoever makes a fix pass commits its fixes, hands back one close block
 for each finding it answers in its answer, and edits no line of the round
-record.** Each block is an `iadd` block whose first line is `closes: <n>`,
+record.** Each block is an `aicd` block whose first line is `closes: <n>`,
 as `skills/implement/fix-pass.md` *The close blocks, last* shows it.
 `fix-pass <file>` reads the blocks from the answer in the file, places
 each at the end of its finding's section of the record as it was committed

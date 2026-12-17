@@ -220,7 +220,7 @@ describe("the build stage (#54)", () => {
     write(worktree, phaseRecord(1), FOUND);
     write(worktree, `${DIRECTORY}/frame/keep-1.txt`, "a kept line\n");
     expect(await refusal(asked)).toBe("committed, asking 1");
-    expect(git(worktree, "show", "--name-only", "--format=%s%n%b", "HEAD").trim().split("\n").filter(Boolean)).toEqual(["chore: record phase 1 of the build", TRAILER, "IADD-Built-By: s-1", `${DIRECTORY}/frame/keep-1.txt`, `${DIRECTORY}/frame/plan.md`, phaseRecord(1)]);
+    expect(git(worktree, "show", "--name-only", "--format=%s%n%b", "HEAD").trim().split("\n").filter(Boolean)).toEqual(["chore: record phase 1 of the build", TRAILER, "AICD-Built-By: s-1", `${DIRECTORY}/frame/keep-1.txt`, `${DIRECTORY}/frame/plan.md`, phaseRecord(1)]);
     expect(git(worktree, "show", `HEAD:${DIRECTORY}/frame/plan.md`)).toBe(planOf([`\`${before.slice(0, 8)}\``, ""]));
     expect(status(worktree)).toEqual([]);
   });
@@ -373,8 +373,8 @@ describe("the fix pass's record (#54)", () => {
   /** A repository on `BRANCH` whose one commit after `main` is the build, built once for the group; each case commits the routing and round 1 on its copy. */
   const reviewedWork = world(() => commandWorld());
 
-  it("commits the record of a fix pass whose session named an id a verdict block cannot name with the routing's trailer alone, and one with an id with `IADD-Built-By:`", async () => {
-    for (const [by, body] of [["two words", TRAILER], ["s-1", `${TRAILER}\nIADD-Built-By: s-1`]] as const) {
+  it("commits the record of a fix pass whose session named an id a verdict block cannot name with the routing's trailer alone, and one with an id with `AICD-Built-By:`", async () => {
+    for (const [by, body] of [["two words", TRAILER], ["s-1", `${TRAILER}\nAICD-Built-By: s-1`]] as const) {
       const { repo } = await reviewedWork.copy(cleanups);
       write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
       const routed = commitAll(repo, "chore: declare the work item's routing");

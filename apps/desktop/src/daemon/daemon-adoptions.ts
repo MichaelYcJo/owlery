@@ -1,5 +1,5 @@
 // The daemon's handling of a repository's shared workflows and inspector
-// modules (docs/iadd.md, *Where a workflow is stored, and how one is
+// modules (docs/aicd.md, *Where a workflow is stored, and how one is
 // shared*): the listing of a source by its address, with what the
 // repository's list of accepted inspectors says of each entry's module
 // (`accepted-inspectors.ts#acceptedNote`), the listing of the

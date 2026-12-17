@@ -20,6 +20,7 @@ import { reviewedSays } from "../src/daemon/chain/says";
 import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withDecision, withStep } from "../src/daemon/decision-record-text";
 import { routeRows } from "../src/daemon/routing-declaration";
+import { reviewsArgs } from "../src/daemon/merge-reviews";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { BACK_CLOSE, BACK_OPEN, backSection } from "../src/daemon/github";
 import { mergeRefusedSays } from "../src/daemon/pull-request-watch";
@@ -28,7 +29,7 @@ import type { Usage } from "../src/shared/protocol-ledger";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { clean, judges, noted, roles, roundRecord, runSection } from "./chain-roles";
 import { delegated, onOwlChain, repoView, viewAt } from "./chain-delegated";
-import { GATE_GIVEN, PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
+import { GATE_GIVEN, PULL_REQUEST_URL, client, heldGit, isReviewsRead, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, NOW, TODAY, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
@@ -67,7 +68,7 @@ describe("the pull request stage of a work item's chain", () => {
   const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").split("\n").filter((line) => line !== "");
   /** The newest verdict block of the inspection the worktree's head holds, from its opening fence to its closing fence. */
   const newestBlock = (worktree: string): string => {
-    const blocks = git(worktree, "show", `HEAD:${INSPECTION}`).match(/^```iadd\n(?:.*\n)*?```$/gmu) ?? [];
+    const blocks = git(worktree, "show", `HEAD:${INSPECTION}`).match(/^```aicd\n(?:.*\n)*?```$/gmu) ?? [];
     return blocks.at(-1) ?? "";
   };
   /** The inspection section the stage writes over a verdict block. */
@@ -272,6 +273,29 @@ describe("the pull request stage of a work item's chain", () => {
     ]);
   });
 
+  it("keeps the failed-check event of the open pull request, with its kept text, in the pull request the stage stores at a later head, where GitHub lists the check failed at the head it held, and reads no output again (#1346 R2)", async () => {
+    const { c, workItems, gh } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 60_000, prRestPollMs: 60_000 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const earlier = head(a.worktree);
+    const failed = JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: earlier, baseRefName: "main", mergedAt: null, statusCheckRollup: [{ __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/owner/project/runs/build", workflowName: "build" }] });
+    gh.answer("view", { out: failed });
+    gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: "https://github.com/owner/project/runs/build", html_url: null, app: null, output: { title: "Tests failed", summary: null, text: null, annotations_count: 0 } }] }) });
+    c.send({ type: "readLists", requestId: 1 });
+    const event = await c.until(() => (c.workItem(a.id)?.pullRequest?.failedChecks?.[0]?.output === "kept" ? c.workItem(a.id)?.pullRequest?.failedChecks?.[0] : undefined));
+    const reads = (): number => gh.calls().filter(([group]) => group === "api").length;
+    const before = reads();
+    // The stage carries a later head to the pull request, whose listing GitHub has not moved yet.
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: earlier, body: "" }]) });
+    write(a.worktree, "feature.txt", "A greeting, edited\n");
+    commitAll(a.worktree, "feat: edit the greeting");
+    const chain = await again(c, a.id, "rested");
+    expect(kinds(chain).at(-1)).toEqual(["pull-request", "finished"]);
+    expect(c.workItem(a.id)?.pullRequest).toMatchObject({ pushed: head(a.worktree), failedChecks: [event] });
+    expect(reads()).toBe(before);
+  });
+
   it("stores the checks its read of the pull request gives, and the watch reads the pull request again a short wait after the stage, though it listed no check, since GitHub lists the checks a push starts only later", async () => {
     const rollup = (status: string, conclusion: string | null = null) => [{ __typename: "CheckRun", name: "inspection", status, conclusion, detailsUrl: "https://github.com/owner/project/runs/1", workflowName: "inspection" }];
     const viewed = (at: string, status: string, conclusion: string | null = null) => ({ out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: rollup(status, conclusion) }) });
@@ -413,7 +437,7 @@ describe("the pull request stage of a work item's chain", () => {
   /** The calls of `gh pr merge` the stand-in noted. */
   const merges = (gh: { calls: () => string[][] }): string[][] => gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
 
-  it("merges, with no client connected, the cleared pull request a pane's session opened into a base the person does not merge: it finds it through gh pr list, reads the rules on the base, the runs of the head and the base's tip, merges it once with the person's default method where no rule names one and --match-head-commit at the head it read the inspection at, and keeps it as merged (scenario 9)", async () => {
+  it("merges, with no client connected, the cleared pull request a pane's session opened into a base the person does not merge: it finds it through gh pr list, reads the pull request's reviews, the rules on the base, the runs of the head and the base's tip, merges it once with the person's default method where no rule names one and --match-head-commit at the head it read the inspection at, and keeps it as merged (scenario 9)", async () => {
     // The chain clears with no gh on its PATH, so its pull request stage stores no pull request, as a pane's chain leaves it.
     const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
@@ -433,9 +457,10 @@ describe("the pull request stage of a work item's chain", () => {
     const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
     await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
     stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-29T10:00:00Z" }));
-    // The rules, the runs and the base's tip are read at once, so their calls come in any order.
-    const asked = stood.gh.calls().slice(0, 7).map((call) => call.slice(0, 2).join(" "));
-    expect([asked.slice(0, 3), asked.slice(3, 6).sort(), asked.slice(6)]).toEqual([["pr list", "pr view", "repo view"], ["api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["pr merge"]]);
+    // The reviews, the rules, the runs and the base's tip are read at once, so their calls come in any order.
+    const asked = stood.gh.calls().slice(0, 8).map((call) => call.slice(0, 2).join(" "));
+    expect([asked.slice(0, 3), asked.slice(3, 7).sort(), asked.slice(7)]).toEqual([["pr list", "pr view", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["pr merge"]]);
+    expect(stood.gh.calls().filter(isReviewsRead)).toEqual([["api", "graphql", ...reviewsArgs(PULL_REQUEST_URL, 1, null)]]);
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
     const late = await client({ url, d }, cleanups);
     await late.message("ready");
@@ -657,7 +682,7 @@ describe("the pull request stage of a work item's chain", () => {
     // The routing's commit after the cleared commit owes the inspection on it, so the chain starts again and its inspector waits. The watch reads no pull request of a running chain, and merges nothing meanwhile, though GitHub's view now names the head the change made.
     await c.until(() => (inspections === 2 ? true : undefined));
     const moved = head(a.worktree);
-    expect(git(a.worktree, "log", "--format=%s%n%n%b", `${at}..${moved}`).trim()).toBe(`chore: record the person's change of the work item's route\n\nIADD-Routing: ${name}`);
+    expect(git(a.worktree, "log", "--format=%s%n%n%b", `${at}..${moved}`).trim()).toBe(`chore: record the person's change of the work item's route\n\nAICD-Routing: ${name}`);
     expect(git(a.worktree, "show", "--name-only", "--format=", moved).trim()).toBe(`agentory/threads/${name}/routing.md`);
     expect(c.workItem(a.id)?.chain?.state).toBe("running");
     stood.gh.answer("view", viewAt(moved));
@@ -800,7 +825,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("holds the merge the person chose in the form of a pull request a pane's session opened from a branch the orchestrator judged direct: the judgment keeps Merge Owlery, no inspection is cleared at the pull request's head, and Owlery says so on the pull request and merges nothing", async () => {
-    const looks = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting.\n```\n" : judges(prompt));
+    const looks = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```aicd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting.\n```\n" : judges(prompt));
     const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean, orchestrator: looks }) }, "merge", "left");
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });

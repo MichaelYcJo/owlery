@@ -1,7 +1,7 @@
 // The model each stage runs on: the person's default of each stage, which the
 // daemon keeps in its run folder, the work item's choice in the `Models` row
 // of its routing, the order of precedence that gives a stage its model, which
-// the daemon's launch and a pane's chain command both call (docs/iadd.md, A
+// the daemon's launch and a pane's chain command both call (docs/aicd.md, A
 // workflow as data), and the record of the models the stages ran on, which a
 // recommendation at routing cites. The person's range of a stage bounds the
 // model the order gives it short of the work item's choice

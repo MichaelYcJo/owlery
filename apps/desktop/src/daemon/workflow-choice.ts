@@ -1,4 +1,4 @@
-// Which workflow a work item runs (docs/iadd.md, *Where a workflow is
+// Which workflow a work item runs (docs/aicd.md, *Where a workflow is
 // stored, and how one is shared*): the one the row `Workflow` of its
 // `routing.md` names, otherwise the one the key `Workflow` of the records
 // root's `config.json` names, otherwise the Owl Chain. A name is a

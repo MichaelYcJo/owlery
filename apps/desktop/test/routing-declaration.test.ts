@@ -82,7 +82,7 @@ describe("a work item's route", () => {
   /** The route a reader gives, with the branch `feature`, no route left to the orchestrator, the choice of models given, and no `Workflow` row. */
   const route = (review: string, destination: string, inspection = "the inspector", merge = "the person", planning: string | null = null, implementation: string | null = null, choice: [string, string][] = []): RouteRows => ({ review, destination, inspection, merge, branch: "feature", planning, implementation, left: null, models: { reads: true, choice: new Map(choice) }, workflow: [] }) as RouteRows;
 
-  /** Each routing of `docs/iadd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
+  /** Each routing of `docs/aicd.md` *A work item's route*, and the readings of an answer outside a row's two, with the route both readers give, or null for no declaration. */
   const ROUTES: { name: string; text: string; route: RouteRows | null }[] = [
     { name: "the whole Owl Chain", text: routing([["Review", CHAIN], ["Destination", OPEN], ["Inspection", "the inspector"], ["Merge", "the person"]]), route: route(CHAIN, OPEN) },
     { name: "the whole Owl Chain written before the two rows", text: routing([["Review", CHAIN], ["Destination", OPEN]]), route: route(CHAIN, OPEN) },
@@ -142,7 +142,7 @@ describe("a work item's route", () => {
 
   it("names each `route` block it does not read, at its line, with the reader's reason, and a second block that leaves the route to nobody, and names no block of another kind, no fence that only looks like one, and nothing where the one block reads", () => {
     /** The 1-based lines of the text's block openers. */
-    const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}iadd` ? [index + 1] : []));
+    const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}aicd` ? [index + 1] : []));
     const refused = left(UNJUDGED, block("route: left to the orchestrator", "state: open"));
     expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:`, `grounds:`, `recommends:` and `applies:`, each written `<key>: <value>`" }]);
     const two = left(UNJUDGED, UNJUDGED);
@@ -202,7 +202,7 @@ describe("a work item's route", () => {
 
   describe("the route a person changes in the work item's view", () => {
     type Choice = { route: "whole" | "left" | "inspection" | "review"; destination: "stop" | "pull-request" | "merge" };
-    /** The rows of each route and destination, as `docs/iadd.md` *A work item's route* gives them. */
+    /** The rows of each route and destination, as `docs/aicd.md` *A work item's route* gives them. */
     const REVIEW = { whole: CHAIN, left: CHAIN, inspection: DIRECT, review: CHAIN } as const;
     const INSPECTION = { whole: "the inspector", left: "the inspector", inspection: "the inspector", review: "none" } as const;
     const DESTINATION = { stop: STOP, "pull-request": OPEN, merge: OPEN } as const;

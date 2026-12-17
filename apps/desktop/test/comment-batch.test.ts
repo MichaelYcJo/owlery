@@ -146,8 +146,8 @@ describe("the record of a batch of line comments", () => {
 
   it("refuses a record with no batch block, a second batch block, and a comment whose `location:` names two places or no line", () => {
     const text = written();
-    expect(readBatchRecord(text.replace(/```iadd\nbatch:[^`]*```\n/u, "")).refusals).toEqual([{ line: 0, why: expect.stringContaining("no batch block") as unknown }]);
-    const twice = text.replace("## Findings", `${F}iadd\nbatch: 3\nsent: 2026-12-05\nhead: ${HEAD}\nby: the person\n${F}\n\n## Findings`);
+    expect(readBatchRecord(text.replace(/```aicd\nbatch:[^`]*```\n/u, "")).refusals).toEqual([{ line: 0, why: expect.stringContaining("no batch block: a batch's record opens with one `aicd` block that holds") as unknown }]);
+    const twice = text.replace("## Findings", `${F}aicd\nbatch: 3\nsent: 2026-12-05\nhead: ${HEAD}\nby: the person\n${F}\n\n## Findings`);
     expect(readBatchRecord(twice).refusals).toEqual([{ line: 10, why: expect.stringContaining("a second batch block") as unknown }]);
     const placed = readBatchRecord(text.replace("location: `src/greet.ts:9`", "location: `src/greet.ts:9`, `docs/notes.md:1`"));
     expect(placed.refusals.map(({ why }) => why)).toEqual([expect.stringContaining("a comment's `location:` names one path with the line or the span of lines it is on")]);
@@ -238,8 +238,8 @@ describe("the record of a batch of line comments", () => {
     const lint: HandedCheck = { check: { name: "lint `strict`", head: HEAD, link: null } };
     const text = written([review, build, lint]);
     expect(text.split("\n")[0]).toBe("# What came back from the pull request, batch 2: 1-x");
-    expect(text).toContain(`### 2. The check check (macos-14) failed\n\n${F}iadd\nseverity: must\nlocation: \`.\`\n${F}\n\nThe check \`check (macos-14)\` failed on the pull request at its head \`${HEAD}\`: https://github.com/o/p/actions/runs/7/job/21\n`);
-    expect(text).toContain(`### 3. The check lint \`strict\` failed\n\n${F}iadd\nseverity: must\nlocation: \`.\`\n${F}\n\nThe check \`\` lint \`strict\` \`\` failed on the pull request at its head \`${HEAD}\`, and GitHub gave no address of it.\n`);
+    expect(text).toContain(`### 2. The check check (macos-14) failed\n\n${F}aicd\nseverity: must\nlocation: \`.\`\n${F}\n\nThe check \`check (macos-14)\` failed on the pull request at its head \`${HEAD}\`: https://github.com/o/p/actions/runs/7/job/21\n`);
+    expect(text).toContain(`### 3. The check lint \`strict\` failed\n\n${F}aicd\nseverity: must\nlocation: \`.\`\n${F}\n\nThe check \`\` lint \`strict\` \`\` failed on the pull request at its head \`${HEAD}\`, and GitHub gave no address of it.\n`);
     const record = readBatchRecord(text);
     expect(record.refusals).toEqual([]);
     expect(record.comments.map(({ number, heading, path, first, side, handed, check }) => ({ number, heading, path, first, side, handed, check }))).toEqual([
@@ -272,7 +272,7 @@ describe("the record of a batch of line comments", () => {
   it("leaves open each comment with no close block, and reads a close block appended under a comment as its close", () => {
     const text = written();
     expect(openComments(readBatchRecord(text))).toEqual([1, 2, 3]);
-    const closed = text.replace("### 3. ", `${F}iadd\nverdict: fixed ${"e".repeat(40)}\n${F}\n\n### 3. `);
+    const closed = text.replace("### 3. ", `${F}aicd\nverdict: fixed ${"e".repeat(40)}\n${F}\n\n### 3. `);
     const record = readBatchRecord(closed);
     expect(record.refusals).toEqual([]);
     expect(openComments(record)).toEqual([1, 3]);

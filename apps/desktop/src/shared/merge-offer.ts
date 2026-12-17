@@ -3,21 +3,35 @@
 // of "Merge" over the head, the inspection and the pull request it read then
 // (`daemon/daemon-merge-pull-request.ts`), and the window reads it to draw the
 // button (`renderer/merge-pull-request.ts`). The press is the person's own
-// merge (docs/iadd.md, "What holds for every workflow" 7), so neither the
+// merge (docs/aicd.md, "What holds for every workflow" 7), so neither the
 // routing's `Merge` row, the base the person chose nor the branches the
 // person merges change what is offered. A hotfix branch (`WorkItem.hotfix`,
 // read from the base's hotfix prefix) merges without a cleared inspection.
+// At a cleared head the merge waits while the work item offers its pull
+// request stage again (`pull-request-retry.ts`), and while GitHub's head is not
+// the pull request's stored `pushed`: the commit Owlery last sent with its
+// body, or, for a pull request found open, the head it was found at, whose body
+// Owlery did not write (#1463).
 import type { MergeState } from "./protocol-github";
+import { pullRequestRetry } from "./pull-request-retry";
 import type { WorkItem } from "./protocol-work-item";
 
 /** What GitHub said of the merge at the last read, as the button's sentence says it: a conflict with the base, a merge the base's rules block, a head out of date with the base, or nothing. It disables nothing, since GitHub is the one that refuses. */
 export type GitHubSays = "conflict" | "blocked" | "behind" | null;
 
-/** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head, or on a hotfix branch with its prefix, with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */
+/** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head whose pull request's head is its stored `pushed`, or on a hotfix branch with its prefix, with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */
 export type MergeOffer = { is: "archive" } | { is: "cleared"; github: GitHubSays } | { is: "hotfix"; prefix: string; github: GitHubSays } | { is: "refused"; why: string };
 
 /** The sentence of a pull request that GitHub holds as a draft. */
 export const DRAFT_SAYS = "The pull request is a draft, so it does not merge until it is marked ready on GitHub.";
+
+/** The sentence of a cleared head whose work item's chain stopped where its pull request stage failed: the stage runs again at a press of "Retry pull request", which the view stands above the button. */
+export const STAGE_STOPPED_SAYS = "The work item's chain stopped where its pull request stage failed, so the pull request does not merge until that stage runs again. \"Retry pull request\" runs it.";
+
+/** The sentence of a cleared head whose pull request on GitHub is at another commit than the stored `PullRequest.pushed`, the one Owlery last sent with the body or found open, so the body Owlery sent does not carry the inspection cleared at that head. */
+export function bodyStaleSays(head: string): string {
+  return `The pull request's head on GitHub, \`${head.slice(0, 7)}\`, is not a commit Owlery sent with the pull request's body, so the body does not carry the inspection cleared there and the pull request does not merge.`;
+}
 
 /** The sentence of a head whose route took no inspection (`WorkItem.reviewed`). */
 export const REVIEWED_SAYS = "The route took no inspection, so no inspection is cleared at the head and the pull request does not merge.";
@@ -51,7 +65,10 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * no branch, stores no pull request or a closed one, or the daemon holds no
  * reading of its branch (`inspection` absent); `archive` where the pull
  * request merged; and for an open one, `refused` with `DRAFT_SAYS` where it
- * is a draft, `cleared` where the inspection is cleared at the head,
+ * is a draft. Where the inspection is cleared at the head: `refused` with
+ * `STAGE_STOPPED_SAYS` where `pullRequestRetry` offers the stage again,
+ * otherwise `refused` with `bodyStaleSays` where the pull request's `head` is
+ * not its `pushed`, and otherwise `cleared`. Otherwise,
  * `hotfix` with its prefix where the branch is a hotfix branch, and
  * `refused` otherwise, with the sentence of the lapse, which names the
  * commit that lapsed it where the work item's marks name one, of a route
@@ -60,14 +77,18 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * item such a daemon sends with no `pullRequest` as one that stores none, and
  * one it sends with no `hotfix` as one on no hotfix branch.
  */
-export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "reviewed" | "commitMarks" | "hotfix">): MergeOffer | null {
+export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "reviewed" | "commitMarks" | "hotfix" | "chain">): MergeOffer | null {
   const { inspection } = item;
   // A daemon of an earlier build sends no pull request, which reads as none.
   const pullRequest = (item.pullRequest as WorkItem["pullRequest"] | undefined) ?? null;
   if (item.archivedAt !== null || item.branch === null || pullRequest === null || pullRequest.state === "closed" || inspection === undefined) return null;
   if (pullRequest.state === "merged") return { is: "archive" };
   if (pullRequest.draft === true) return { is: "refused", why: DRAFT_SAYS };
-  if (inspection?.state === "cleared") return { is: "cleared", github: githubSays(pullRequest.mergeState) };
+  if (inspection?.state === "cleared") {
+    if ("commit" in pullRequestRetry({ ...item, pullRequest, inspection })) return { is: "refused", why: STAGE_STOPPED_SAYS };
+    if (pullRequest.head !== pullRequest.pushed) return { is: "refused", why: bodyStaleSays(pullRequest.head) };
+    return { is: "cleared", github: githubSays(pullRequest.mergeState) };
+  }
   if (item.hotfix != null) return { is: "hotfix", prefix: item.hotfix.prefix, github: githubSays(pullRequest.mergeState) };
   if (inspection?.state === "lapsed") return { is: "refused", why: lapsedSays(inspection.why, item.commitMarks?.find((mark) => mark.by === "lapse")?.commit ?? null) };
   return { is: "refused", why: typeof item.reviewed === "string" ? REVIEWED_SAYS : NO_INSPECTION_SAYS };

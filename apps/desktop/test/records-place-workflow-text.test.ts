@@ -26,7 +26,7 @@ const PLUGIN_ROOT_MARKER = "# What AgenticSeal maintains in seal/";
 /**
  * The version the workflow of a checkout whose records still stand in the
  * plugin's root stays pinned at, since the check of a later release reads
- * IADD's forms alone. This repository moved its root and its workflow with
+ * AICD's forms alone. This repository moved its root and its workflow with
  * #354, so its own workflow follows the app's version.
  */
 const PIN_HELD_FOR_THE_PLUGIN = "0.1.0";

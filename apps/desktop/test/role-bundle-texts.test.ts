@@ -83,7 +83,7 @@ describe("the role bundle", () => {
     for (const said of [
       "whether a round's open findings change the design",
       "The fold is one block, whose first line reads `fold: yes` or `fold: no`. A block of `yes` holds a `findings:` line after it, naming each open finding that changes the design by its number, joined by `, `, and a block of `no` holds none:",
-      "```iadd fold: yes findings: 2, 3 grounds: ",
+      "```aicd fold: yes findings: 2, 3 grounds: ",
       "Owlery refuses a `findings:` line under `no`, none under `yes`, a finding named twice, and a finding your prompt does not name as open.",
       "**An open finding changes the design where the frame must change for its fix to hold.**",
       // S7: the fold is for a changed promise, never for a name, and a coordinate a later step reads by its value is the exception the crafter's rule names too (#1704, Scope item 10).
@@ -179,7 +179,7 @@ describe("the role bundle", () => {
       "A build runs in a role session of the daemon alone: a pane's session hands no build stage.",
       "6. Commit, then break each unit that adds behaviour by hand, as `skills/verify/SKILL.md` *A unit: a break by hand* states: run the cases that cover it, break it with one `Edit`, run the cases and see one fail, undo the break with one `Edit`, and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file is the committed one again.",
       "Where a file of the set belongs to a suite the phase's *Verified by* cell does not name, run the file under that suite and name the missing command in `trail/phases/phase-N.md`.",
-      "In a build and in a fix pass, a question that the code, the policy, the work item's frame and `decisions.md` do not answer goes into your answer as one `iadd` block:",
+      "In a build and in a fix pass, a question that the code, the policy, the work item's frame and `decisions.md` do not answer goes into your answer as one `aicd` block:",
       "A build that meets such a question and has no default to build on writes no phase record",
       "**Commit before you break a unit, and undo the break with `Edit`.**",
       "**Break every unit that adds behaviour, one break at a time.**",
@@ -369,7 +369,7 @@ describe("the role bundle", () => {
     // Every refusal of every text at once, by its file, so a failure names each file and each citation.
     expect(Object.fromEntries(markdown.filter((name) => name !== "README.md").map((file) => [file, refusedIn(file)] as const).filter(([, refused]) => refused.length > 0))).toEqual({});
     // K: the notice names the source of a taken form and Owlery's own document of the method, which the bundle does not hold, and nothing else it lacks.
-    expect(refusedIn("README.md")).toEqual(["A: docs/iadd.md"]);
+    expect(refusedIn("README.md")).toEqual(["A: docs/aicd.md"]);
     // The notice says what holds now, and no more that the taken documents name AgenticSeal's commands and scripts.
     const notice = read("README.md").replace(/\s+/gu, " ");
     expect(notice).toContain("Outside this notice, no text of the bundle cites a file, a section, a script or a command the bundle does not hold. The taken documents still name the orchestrator's acts and AgenticSeal's local mode in sentences that cite nothing, and the issue that builds each stage rewrites those.");
@@ -390,7 +390,7 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     // The pass hands its close blocks back in its answer, and the command places them, from the answer's file (#869 H3, S14).
-    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `iadd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass <file>` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
+    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass <file>` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
     expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass <file> --by <id>`. |");
     expect(flat("skills/inspection/SKILL.md")).not.toMatch(/`(?:fix-pass|comments) --by/u);
     // No place that once had a pass append its close blocks to the record has it append one now (#869 Scope item 9, S14).
@@ -507,7 +507,7 @@ describe("the role bundle", () => {
     for (const said of [
       "The judgment of a route also chooses a model for a stage where your prompt lists the stages open to that choice.",
       "Where your prompt lists the stages open to your choice of a model, which it does for a work item handed over from an issue whose batch is still to be written, the judgment of a route also holds one `recommend:` block for each such stage you choose another model for, after its `route:` block, and none where every stage's model fits the work:",
-      "```iadd recommend: round model: sonnet grounds: ",
+      "```aicd recommend: round model: sonnet grounds: ",
       "**A stage is given another model where its work calls for one, inside the range the person set.**",
       "Choose a more capable model for a stage whose work reaches the core of a design or a contract, and a less costly one for a stage of a small change that the issue fully specifies.",
       "For a stage your prompt lists with the person's range, Owlery applies your choice with no question, brought to the range's nearest end where it stands outside it, and writes it into the routing's `Models` row with your grounds.",
@@ -625,7 +625,7 @@ describe("the role bundle", () => {
     expect(definition).not.toMatch(/\btwo (?:forms|judg)/u);
     expect([...ROUTE_ANSWER_BLOCK.keys.keys()]).toEqual(["route:", "grounds:", "look:"]);
     // Each example of a route's answer reads as Owlery's reader takes it, and the one of `direct` carries its look.
-    const judged = [...definition.matchAll(/```iadd\n(route:[\s\S]*?)\n```/gu)].map(([block]) => routeJudgmentOf(block));
+    const judged = [...definition.matchAll(/```aicd\n(route:[\s\S]*?)\n```/gu)].map(([block]) => routeJudgmentOf(block));
     expect(judged.map(({ route }) => route)).toEqual(["inspection", "direct"]);
     expect(judged.map(({ look }) => look === null)).toEqual([true, false]);
     for (const named of [
@@ -666,7 +666,7 @@ describe("the role bundle", () => {
     for (const ruling of ["answered", "default", "scope", "chosen", "step"]) expect(definition, ruling).toContain(`- \`${ruling}\`: `);
     // The words of a ruling are the ones the daemon's reader takes, and each example of a ruling reads as it takes it (#55, scenario 13).
     expect(RULING_BLOCK.keys.get("rules:")?.shape.source).toContain("default|scope|answered|chosen|step|defer)");
-    const written = [...definition.matchAll(/```iadd\n(rules:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    const written = [...definition.matchAll(/```aicd\n(rules:[\s\S]*?)\n```/gu)].map(([block]) => block);
     const rulings = written.filter((block) => !block.includes("rules: 1 defer"));
     expect(rulingsOf(rulings.join("\n"), rulings.length).map(({ is }) => is)).toEqual(["answered", "chosen", "step"]);
     expect(rulingsOf(rulings.join("\n"), rulings.length)[1]).toMatchObject({ heavy: expect.stringContaining("") });
@@ -719,7 +719,7 @@ describe("the role bundle", () => {
       "No pane asks the settlement: there a `no` and the ceiling of rounds stop the chain for the person's word.",
     ]) expect(flat, said).toContain(said);
     expect([...SETTLEMENT_BLOCK.keys.keys()]).toEqual(["settles:", "grounds:"]);
-    const blocks = [...definition.matchAll(/```iadd\n(settles:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    const blocks = [...definition.matchAll(/```aicd\n(settles:[\s\S]*?)\n```/gu)].map(([block]) => block);
     expect(settlementOf(blocks.join("\n"), [2], ["fix", "reject", "defer"]).map(({ finding, settles }) => [finding, settles])).toEqual([[2, "defer"]]);
     const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");
     expect(inspector).toContain("**A finding the orchestrator carried to the person is no ground for `undecided`.** A finding closed `deferred decision <id>`, where `<id>` is a decision of `decisions.md` that holds a `heavy:` line, is already the person's to read before the merge");
@@ -742,13 +742,13 @@ describe("the role bundle", () => {
     const crafter = flat("agents/crafter.md");
     expect(crafter).not.toContain("one that only the person can answer goes to the person");
     expect(crafter).toContain("Each question is then decided from the code and the policy, and none waits for the person.");
-    expect(crafter).toContain("An action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, you do not take: you prepare it and give it in your answer as one `iadd` block: `leaves:` what the action is, `how:` the command or the instructions that take it, and `grounds:` why it is the person's.");
+    expect(crafter).toContain("An action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, you do not take: you prepare it and give it in your answer as one `aicd` block: `leaves:` what the action is, `how:` the command or the instructions that take it, and `grounds:` why it is the person's.");
     expect(flat("agents/framer.md")).toContain("Those rows are the work item's batch, the one time the person is asked: no question reaches the person after it.");
     const core = flat("skills/core/SKILL.md");
     expect(core).toContain("**A role session takes no action that leaves the machine.**");
     expect(core).toContain("A deployment, a publication, a write to an outside service, a message sent and a push are prepared and left for the person as a `leaves:` block of the session's answer, which Owlery writes as a step of the work item while the work goes on.");
     // The example of a leaves block, which stands in a list item of the hand-back, reads as the daemon takes it.
-    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```iadd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    const leaves = [...read("agents/crafter.md").replace(/^ {4}/gmu, "").matchAll(/```aicd\n(leaves:[\s\S]*?)\n```/gu)].map(([block]) => block);
     expect(leftStepsOf(leaves.join("\n"))).toEqual([{ does: "Publish the page.", how: "`pnpm run deploy` after the merge.", grounds: "A publication leaves the machine." }]);
   });
 

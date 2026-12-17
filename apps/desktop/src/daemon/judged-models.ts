@@ -2,7 +2,7 @@
 // ranges: the stages its prompt lists as open to a choice of a model, and
 // what its choices come to at the judgment's commit, an `applies:` line and
 // the `Models` row for a stage with a range, and a question of the batch for
-// a stage with no range (docs/iadd.md, Where a workflow is stored, and how
+// a stage with no range (docs/aicd.md, Where a workflow is stored, and how
 // one is shared). The prompt that lists them is `chain/judgments.ts`'s, and
 // the commit that writes them is `stages-before-build.ts#recordRouteJudgment`.
 import { ROLE_STAGES } from "../shared/protocol-roles";

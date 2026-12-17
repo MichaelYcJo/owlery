@@ -205,7 +205,7 @@ export interface PullRequestFacts {
   url: string;
   /** Its state: "Open", "Merged" or "Closed". */
   state: string;
-  /** The result of its checks: "Checks running", "Checks passed", "Checks passed, 2 skipped", "Checks skipped", "50 or more checks skipped", "1 check failed" or "No checks". */
+  /** The result of its checks: "Checks running", "Checks passed", "Checks passed, 2 skipped", "Checks passed, 1 neutral", "1 check neutral", "Checks skipped", "50 or more checks skipped", "1 check failed" or "No checks". */
   checks: string;
   /** Each check the daemon kept, in its order, the failed ones first: its name, the mark of its state, the state's word, the address its row opens, or null, and, for a check that failed at the head whose event the daemon sent, what its row offers and shows of the failure's text (`CheckRowOutput`). */
   rows: { name: string; mark: HeadlessMark; words: string; link: string | null; output?: CheckRowOutput }[];
@@ -219,7 +219,7 @@ export interface PullRequestFacts {
 
 const PULL_REQUEST_STATE: Record<PullRequest["state"], string> = { open: "Open", merged: "Merged", closed: "Closed" };
 
-const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words: string }> = { pending: { mark: "working", words: "Running" }, passed: { mark: "finished", words: "Passed" }, failed: { mark: "failed", words: "Failed" }, skipped: { mark: "no-agent", words: "Skipped" } };
+const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words: string }> = { pending: { mark: "working", words: "Running" }, passed: { mark: "finished", words: "Passed" }, failed: { mark: "failed", words: "Failed" }, skipped: { mark: "no-agent", words: "Skipped" }, neutral: { mark: "no-agent", words: "Neutral" } };
 
 /** The note above an output whose start the daemon cut, a gate's or a failed check's, since it keeps the output's last characters alone. */
 const OUTPUT_CUT_NOTE = "Owlery kept the end of the output alone.";
@@ -230,13 +230,15 @@ export const CHECK_OUTPUT_SHOWS = "Show output";
 /** The sentence under a failed check's row where the daemon has not read the failure's text yet. */
 export const CHECK_OUTPUT_UNREAD = "Owlery has not read the output of this check yet.";
 
-/** What the window last read of a failed check's output (`renderer/check-output.ts`): the work item, the check's name and the head the event failed at, and the text with whether the daemon cut its start, or the daemon's refusal of the read in its words. */
-export type CheckOutputRead = { workItemId: number; name: string; head: string } & ({ text: string; cut: boolean } | { refusal: string });
+/** What the window last read of a failed check's output (`renderer/check-output.ts`): the work item, the check's name, the head the event failed at and its `since`, which part two events of one check at one head, and the text with whether the daemon cut its start, or the daemon's refusal of the read in its words. */
+export type CheckOutputRead = { workItemId: number; name: string; head: string; since: number } & ({ text: string; cut: boolean } | { refusal: string });
 
 /** What a failed check's row offers and shows of the failure's text, as `frame/design.md` P10 of #70 states it. */
 export interface CheckRowOutput {
-  /** The head the event failed at, which tells the event a press of "Show output" asks for from a later one of the same check. */
+  /** The head the event failed at, which tells the event a press of "Show output" asks for from one of another head. */
   head: string;
+  /** The `since` of the event, which with its head tells the event a press of "Show output" asks for from a later one of the same check at the same head. */
+  since: number;
   /** Whether the row ends with "Show output": the daemon keeps text of the failure. */
   offer: boolean;
   /** The sentence under the row: that the daemon has not read the text yet, the daemon's refusal of the last read in its words, or nothing. */
@@ -253,17 +255,17 @@ export interface CheckRowOutput {
  * not read yet (`unread`) says so under the row and offers nothing. An event
  * whose text it keeps (`kept`) offers "Show output", and under the row
  * stands what `read` holds where it was read of this work item's event,
- * the event being its check's name at its head: the text, or the daemon's
- * refusal.
+ * the event being its check's name at its head and `since`: the text, or the
+ * daemon's refusal.
  */
 function checkRowOutput(workItemId: number, check: PullRequestCheck, events: readonly FailedCheck[], read: CheckOutputRead | null): CheckRowOutput | undefined {
   const event = check.state === "failed" ? events.find((each) => each.name === check.name) : undefined;
   if (event === undefined || event.output === "none") return undefined;
-  if (event.output === "unread") return { head: event.head, offer: false, says: CHECK_OUTPUT_UNREAD, shown: null };
-  const ours = read !== null && read.workItemId === workItemId && read.name === event.name && read.head === event.head ? read : null;
-  if (ours === null) return { head: event.head, offer: true, says: "", shown: null };
-  if ("refusal" in ours) return { head: event.head, offer: true, says: ours.refusal, shown: null };
-  return { head: event.head, offer: true, says: "", shown: { text: ours.text, note: ours.cut ? OUTPUT_CUT_NOTE : "" } };
+  if (event.output === "unread") return { head: event.head, since: event.since, offer: false, says: CHECK_OUTPUT_UNREAD, shown: null };
+  const ours = read !== null && read.workItemId === workItemId && read.name === event.name && read.head === event.head && read.since === event.since ? read : null;
+  if (ours === null) return { head: event.head, since: event.since, offer: true, says: "", shown: null };
+  if ("refusal" in ours) return { head: event.head, since: event.since, offer: true, says: ours.refusal, shown: null };
+  return { head: event.head, since: event.since, offer: true, says: "", shown: { text: ours.text, note: ours.cut ? OUTPUT_CUT_NOTE : "" } };
 }
 
 /**

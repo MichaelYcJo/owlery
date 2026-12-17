@@ -13,6 +13,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
 import { COMMENTS_CALL, type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
+import { outputFileName } from "../src/daemon/check-output";
 import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
@@ -234,6 +235,78 @@ describe("the watch of an open pull request", () => {
     expect(found).not.toHaveProperty("comments");
   });
 
+  /** The answers of GitHub for the read of the output of the check `build`. */
+  const w_checks = (gh: GhStandIn): void => {
+    gh.answer("checks", { out: buildRuns("Tests failed") });
+    gh.answer("log", { out: "FAIL test/a.test.ts\n" });
+  };
+  /** Rewrites the stored pull request of the first work item in the run folder before the daemon starts: closed, at the address given, with the events given at the work item's head, and each of their texts kept where the event's output reads `kept`. */
+  const closedWith = (base: string, worktree: string, url: string, events: { name: string; since: number; output: "kept" | "unread"; taken?: number }[]): void => {
+    const at = git(worktree, "rev-parse", "HEAD").trim();
+    const file = join(base, "run", "repositories.json");
+    const stores = JSON.parse(readFileSync(file, "utf8")) as { workItems: { pullRequest: PullRequest | null }[] }[];
+    const failedChecks = events.map(({ name, since, output, taken }) => ({ name, link: `https://github.com/owner/project/runs/${name}`, head: at, since, output, ...(taken === undefined ? {} : { taken }) }));
+    stores[0]!.workItems[0]!.pullRequest = { number: 1, url, state: "closed", head: at, pushed: at, checks: "failed", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, failedChecks };
+    writeFileSync(file, JSON.stringify(stores));
+    for (const event of failedChecks) {
+      if (event.output !== "kept") continue;
+      const folder = join(base, "run", "check-output", "1");
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, outputFileName(event)), "Tests failed\n");
+    }
+  };
+  /** The daemon's look lists the branch's open pull request at the address given. */
+  const listsOpen = (gh: GhStandIn, repo: string, base: string, branch: string, worktree: string, url = PULL_REQUEST_URL): void => {
+    bareRemote(base, repo);
+    git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url, headRefName: branch, isCrossRepository: false }]) });
+  };
+
+  it("keeps the failed-check events of the closed pull request the work item stored, each with its time, its kept text and the batch it was handed in, where the look finds that pull request open again at its address with the check failed at the same head, and reads no output again (#1346 R1, R4)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer, repo, base, branch, worktree }) => {
+      closedWith(base, worktree, PULL_REQUEST_URL, [{ name: "build", since: 3, output: "kept", taken: 2 }]);
+      listsOpen(gh, repo, base, branch, worktree);
+      answer([run("build", "COMPLETED", "FAILURE")]);
+    });
+    const read = await until(() => (w.inStore()?.state === "open" ? w.inStore() : undefined), "the pull request the look found again");
+    expect(read?.failedChecks).toEqual([{ ...buildEvent(w.at, 3, "kept"), taken: 2 }]);
+    expect(readFileSync(join(w.runDir, "check-output", "1", outputFileName({ name: "build", head: w.at })), "utf8")).toBe("Tests failed\n");
+    expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
+  });
+
+  it("keeps no failed-check event of the closed pull request the work item stored, and removes its text, where the look finds it open again with the check running again (#1346 R5)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer, repo, base, branch, worktree }) => {
+      closedWith(base, worktree, PULL_REQUEST_URL, [{ name: "build", since: 3, output: "kept" }]);
+      listsOpen(gh, repo, base, branch, worktree);
+      answer([run("build", "IN_PROGRESS")]);
+    });
+    const read = await until(() => (w.inStore()?.state === "open" ? w.inStore() : undefined), "the pull request the look found again");
+    expect(read).not.toHaveProperty("failedChecks");
+    expect(readdirSync(join(w.runDir, "check-output", "1"))).toEqual([]);
+  });
+
+  it("keeps none of the failed-check events of the closed pull request the work item stored where the look finds another pull request open for its branch, and starts each failed check as a new event (#1346 R7)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer, repo, base, branch, worktree }) => {
+      closedWith(base, worktree, SECOND_URL, [{ name: "build", since: 3, output: "kept", taken: 2 }]);
+      listsOpen(gh, repo, base, branch, worktree);
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      w_checks(gh);
+    });
+    const read = await until(() => (w.inStore()?.url === PULL_REQUEST_URL && w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the new event whose output is read");
+    expect(read?.failedChecks).toEqual([buildEvent(w.at, 7, "kept")]);
+  });
+
+  it("owes one read of the output of a carried failed-check event whose output was unread, keeping its time (#1346 R9)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer, repo, base, branch, worktree }) => {
+      closedWith(base, worktree, PULL_REQUEST_URL, [{ name: "build", since: 3, output: "unread" }]);
+      listsOpen(gh, repo, base, branch, worktree);
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      w_checks(gh);
+    });
+    const read = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the carried event whose output is read");
+    expect(read?.failedChecks).toEqual([buildEvent(w.at, 3, "kept")]);
+  });
+
   it("stores no pull request the look found for a work item archived while gh read it (P3)", async () => {
     const w = await watched({}, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
@@ -295,7 +368,7 @@ describe("the watch of an open pull request", () => {
     const c = await client(w.url);
     await c.message("ready");
     c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
-    expect(await c.message("checkOutput", (m) => m.requestId === 1)).toEqual({ type: "checkOutput", requestId: 1, workItemId: 1, name: "build", head: w.at, text: "Tests failed\n\nFAIL test/a.test.ts\n", cut: false });
+    expect(await c.message("checkOutput", (m) => m.requestId === 1)).toEqual({ type: "checkOutput", requestId: 1, workItemId: 1, name: "build", head: w.at, since: 7, text: "Tests failed\n\nFAIL test/a.test.ts\n", cut: false });
     // A second check fails at the same head, a check GitHub gives no text of: a second event, beside the first, which keeps its time and its text.
     clock.at = 8;
     w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE"), run("lint", "COMPLETED", "FAILURE")]);

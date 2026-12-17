@@ -271,6 +271,26 @@ describe("a person's press that opens a work item's pull request", () => {
     ]);
   });
 
+  it("keeps the failed-check events of the closed pull request the work item stored, each with its time, its kept text and its hand, where the press finds that pull request open again at its address with the check failed at the same head (#1346 R3)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100 });
+    const at = head(stood.workItems[0]!.worktree);
+    await stood.d.close();
+    const event = { name: "build", link: "https://github.com/owner/project/runs/build", head: at, since: 3, output: "kept", taken: 2 };
+    const file = join(stood.runDir, "repositories.json");
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+    store.repositories[0]!.workItems[0]!.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: at, pushed: at, checks: "failed", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false, failedChecks: [event] };
+    writeFileSync(file, JSON.stringify(store));
+    // The person reopened it on GitHub, so the press finds it the branch's one open pull request, and GitHub lists the check failed at its head still.
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
+    stood.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [{ __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/owner/project/runs/build", workflowName: "build" }] }) });
+    const c = await client(await stood.start(), cleanups);
+    await c.message("ready");
+    expect(await c.asked({ type: "openPullRequest", requestId: 90, workItemId: 1 })).toMatchObject({ type: "pullRequestOpened", url: PULL_REQUEST_URL, opened: false });
+    const read = await c.until(() => (c.workItem(1)?.pullRequest?.state === "open" ? c.workItem(1)?.pullRequest : undefined));
+    expect(read?.failedChecks).toEqual([event]);
+    expect(stood.gh.calls().some(([group]) => group === "api")).toBe(false);
+  });
+
   it("keeps none of the comment events of the closed pull request the work item stored where the press opens another pull request for its branch (#71 H1)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
     const at = head(stood.workItems[0]!.worktree);

@@ -1,4 +1,4 @@
-// The issues a work item's build waits for: the one `iadd` block of its
+// The issues a work item's build waits for: the one `aicd` block of its
 // `frame/plan.md` whose line opens with `build-after:`
 // (`record-blocks.ts#PREREQUISITES_BLOCK`), which the framer writes. It says
 // that no build stage of the work item starts before the pull request of each
@@ -38,7 +38,7 @@ export function planUnreadSays(path: string, unread: PrerequisitesUnread): strin
  * The issues the plan's block names, in the block's order, and none where the
  * block reads `build-after: none` or the plan holds no such block, as a plan a
  * framer of an earlier build wrote holds none. A block is the plan's where
- * the first line inside its `iadd` fence opens with `build-after:`. It throws
+ * the first line inside its `aicd` fence opens with `build-after:`. It throws
  * a `PrerequisitesUnread` with the line where such a block does not read as
  * `PREREQUISITES_BLOCK` gives it, where a second one stands, and where the
  * block names `own`, the issue of the work item's own `issue.md`, which a

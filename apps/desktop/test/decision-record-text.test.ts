@@ -197,7 +197,7 @@ describe("the reader of a work item's record", () => {
   });
 
   it("names as not read a fence that looks like a block and is not one, and decides nothing on it", () => {
-    const text = `${ROUTE}${F}iadd decision\ndecision: 9 scope\n${F}\n`;
+    const text = `${ROUTE}${F}aicd decision\ndecision: 9 scope\n${F}\n`;
     const record = readDecisionRecord(text);
     expect(record.decisions.map((decision) => decision.id)).toEqual([1]);
     expect(record.refusals).toEqual([]);
@@ -602,10 +602,10 @@ describe("the writer of a work item's record", () => {
     expect(next.split("\n")).toContain("reversal: Frame it first: the change reaches the protocol.");
     expect(readDecisionRecord(next).refusals).toEqual([]);
 
-    const injected = withAnswer(RECORD, 2, `no\n${F}\n\n${F}iadd\ndecision: 50 route`);
+    const injected = withAnswer(RECORD, 2, `no\n${F}\n\n${F}aicd\ndecision: 50 route`);
     expect(readDecisionRecord(injected).refusals).toEqual([]);
     expect(readDecisionRecord(injected).decisions.map((decision) => decision.id)).toEqual([1, 3, 4, 5]);
-    expect(readDecisionRecord(injected).questions[0]?.state).toEqual({ is: "answered", answer: `no ${F} ${F}iadd decision: 50 route` });
+    expect(readDecisionRecord(injected).questions[0]?.state).toEqual({ is: "answered", answer: `no ${F} ${F}aicd decision: 50 route` });
   });
 
   it("writes to one block of a record another block of which the reader refuses, and leaves the refused block's lines as they are", () => {

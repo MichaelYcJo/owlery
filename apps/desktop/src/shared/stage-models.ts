@@ -1,7 +1,7 @@
 // The models a person can choose for a stage, and the words the window says
 // of them. A person's default model of a stage is the daemon's state and not
 // a client's own, so the daemon, the window and the chain command read the
-// choices here (docs/iadd.md, A workflow as data). The four are the aliases
+// choices here (docs/aicd.md, A workflow as data). The four are the aliases
 // Claude Code 2.1.332 reads for `--model`, as its `--help` and the list its
 // binary holds gave them on 2026-11-29, and the ones a pane's subagent tool
 // takes: a full model's name reaches no pane's subagent, so a person chooses

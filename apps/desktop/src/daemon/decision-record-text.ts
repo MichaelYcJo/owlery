@@ -2,7 +2,7 @@
 // asking the person, of the questions of its batch, of the questions it was
 // parked with and of the steps left for the person: the file `decisions.md`
 // of the work item's directory, beside `routing.md`. Each decision, each
-// question and each step is one `iadd` block, and so is the one block that
+// question and each step is one `aicd` block, and so is the one block that
 // says a batch held no question, each read and built through
 // `record-blocks.ts`, and a line outside every block is prose.
 //

@@ -156,11 +156,11 @@ describe("the chain command under the work item's workflow", () => {
     expect(head(on.repo)).toBe(merged);
     expect(await on.said(["gate"], { LINT_PASSES: "1" })).toEqual({ recorded: "gate", round: 1, check: "lint", commit: merged });
     const gateFile = join(on.repo, DIRECTORY, "trail/gate.md");
-    expect(read(gateFile)).toMatch(new RegExp(`\n\`\`\`iadd\nrun: ${merged} against [0-9a-f]{40}\ncheck: lint\n\`\`\`\n$`, "u"));
+    expect(read(gateFile)).toMatch(new RegExp(`\n\`\`\`aicd\nrun: ${merged} against [0-9a-f]{40}\ncheck: lint\n\`\`\`\n$`, "u"));
     const linted = head(on.repo);
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: linted, check: "broad gate" });
     expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: linted });
-    expect(read(gateFile)).toMatch(new RegExp(`\n\`\`\`iadd\nrun: ${linted} against [0-9a-f]{40}\n\`\`\`\n$`, "u"));
+    expect(read(gateFile)).toMatch(new RegExp(`\n\`\`\`aicd\nrun: ${linted} against [0-9a-f]{40}\n\`\`\`\n$`, "u"));
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection", run: 1, commit: linted });
     expect(read(inspection.prompt)).toContain(`\n- The check \`lint\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: lint\`: its newest run passed on \`${merged}\`, a commit before your target, and no path of its input differs between that commit and your target\n`);

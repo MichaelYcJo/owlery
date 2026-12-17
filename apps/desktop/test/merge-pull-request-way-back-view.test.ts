@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
+import { bodyStaleSays } from "../src/shared/merge-offer";
 import { MARKER } from "../src/shared/protocol-repository";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
@@ -92,7 +93,7 @@ describe("#66's control beside the merge button of a work item's view in the bui
   /** The control hidden and drawn as nothing, and its place drawn as nothing too, so the section holds no empty place of the way back. */
   const GONE = `(${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display === "none" && getComputedStyle(${WAY_BACK}.parentElement).display === "none")`;
 
-  it("stands New inspection beside the sentence of the disabled Merge of a lapsed head, after the pull request's rows and with no Open pull request; a press of New inspection brings the inspection back to cleared, Merge then stands pressable at the cleared head, and its press merges (acceptance row 3, design *Scope* item 8, *Done when* 2)", async () => {
+  it("stands New inspection beside the sentence of the disabled Merge of a lapsed head, after the pull request's rows and with no Open pull request; a press of New inspection brings the inspection back to cleared, Merge then stands pressable at the cleared head, and its press is refused, since the commits the way back left were not sent with the pull request's body (acceptance row 3, design *Scope* item 8, *Done when* 2)", async () => {
     await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`);
     await app.click(`#repositories button[data-work-item="1"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`);
@@ -107,10 +108,10 @@ describe("#66's control beside the merge button of a work item's view in the bui
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${MERGE} === "merge|Merge|false" && ${SAYS} === "Merges pull request #1 into main through your gh, at the head where the inspection is cleared." && ${GONE}`, "the inspection cleared again with the chain rested, Merge pressable and the control gone");
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
 
-    // The press of Merge merges at the cleared head through the stand-in, and the section then offers Archive.
+    // The way back's commits were sent with no body, and the stand-in reads them as the pull request's head, so the press of Merge reads a head that is not the commit Owlery sent: it is refused with the sentence of the body that does not carry the inspection, and nothing is merged.
     const head = git(worktree, "rev-parse", "HEAD").trim();
     await app.click("#pull-request-act");
-    await app.until(`${MERGE} === "archive|Archive|false"`, "Archive in the merge button's place");
-    expect(gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([["pr", "merge", PULL_REQUEST_URL, "--squash", "--match-head-commit", head]]);
+    await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(bodyStaleSays(head))}`, "the refusal of the press under the button");
+    expect(gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([]);
   });
 });
