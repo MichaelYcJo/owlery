@@ -52,6 +52,9 @@ describe("the state the window reads", () => {
     expect(waits("dana", "lee", "kim")).toEqual({ says: "pull-request", text: "The merge waits for the changes dana requested (and 2 more people)" });
     expect(waits("dana", "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes dana requested (and 1 more person)" });
     expect(waits(null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
+    expect(waits(null, null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
+    // Another row's words stay its own where the pull request still holds the hold.
+    expect(row(is("working", "checks"), { pullRequest: { ...pullRequest("pending"), changesHold: ["dana"] } })).toEqual({ says: "pull-request", text: "Checks running" });
     // The row a daemon sent that the pull request in the lists no longer holds says what its pane says, and so does another row the daemon sent over a pull request that holds writing.
     expect(writing()).toEqual({ says: "state", text: "Running the tests" });
     expect(row(is("waiting", "pane", NOW), { pullRequest: { ...pullRequest("passed"), comments: [wrote(1, "dana")] } })).toEqual({ says: "state", text: "Running the tests" });
