@@ -71,6 +71,11 @@ or that is a `remove` whose `from` is a whole line of the section as the tree ho
 remove a whole line an earlier addition extends
 ```
 
+```iadd
+verdict: deferred #1491
+answer: The chain of findings on the cases the placement loses text in reached its third finding at this round, so by CLAUDE.md *Review* the fix passes from this round take the open must findings alone; #1491 holds this finding with the round's paste-ready text.
+```
+
 ### 2. The real-path scenario of `gaps.md` puts a second line with the `check:` line's text in the section, so every later operation on that line stands twice, and the run cannot show the restated file, the orphaned file or the pair that loses nothing
 
 ```iadd
@@ -88,6 +93,11 @@ The defect is a regression of the fix pass. `3a4638975` rewrote this row to answ
 ```markdown
 <!-- agentory/threads/1797542333-a-from-matching-a-line-start-places/gaps.md:7, the Item cell, replaced -->
 The first *Done when* item of #1146 on the real path: a proofer started from a checkout of the branch, with the role bundle as its plugin and `owlery:proofer` as its agent, as `apps/desktop/role-bundle/README.md` *The two launches* starts one, in a scratch repository whose records root holds unsettled designs on one section of a policy document. The section holds the lines `The rule.`, `check: tests/a.py` and `See also: notes.`. The earlier design holds two `change`s: one adds `tests/b.py` to the `check:` line, and one rewrites `The rule.` as `The new rule.`. A second earlier design adds the line `See also: notes. More notes.`. The later design holds four operations on that section: a `change` of `check: tests/a.py` whose `to` writes `tests/b.py` again beside its own file; a `change` of `The rule.`, which places nowhere; a `remove` of `check: tests/a.py`, a whole line in the tree, which leaves `tests/b.py` alone on the line; and a `change` of `See also: notes.`, which stands twice in the section. A fifth design, run against the two earlier designs alone, holds a `change` of `check: tests/a.py` whose `to` adds its own file and leaves `tests/b.py` out; it keeps both additions under H1 and must draw no finding. The run must observe a round record with a finding for each of the four operations, naming the text it writes twice, leaves alone or cannot place, none for the fifth, and that cites `docs/forms/the-rule-changes.md` *Rule changes*. A record that rests only on the cases of `apps/desktop/test/role-bundle-review.test.ts` reading the proofer's text shows the text, and no run of a proofer.
+```
+
+```iadd
+verdict: deferred #1491
+answer: Deferred with finding 1, since the chain reached its third finding at this round; #1491 holds the scenario's fix.
 ```
 
 ## Confirmations
