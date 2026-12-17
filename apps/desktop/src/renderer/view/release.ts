@@ -7,9 +7,15 @@
 // the daemon's plan says an opening of the version takes, the choices of the
 // three answers with their words, and the press's message, or why the press
 // sends none. Like every module of this folder, it draws nothing.
-import type { ListedIssue } from "../../shared/protocol-github";
+import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
 import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
+
+/** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */
+export const RELEASE_DRAFT_SAYS = "Its build waits as a draft on GitHub, to be published.";
+
+/** The label of the press that opens that draft's page. What it says to a pointer is `DRAFT_OPENS` of ./drafts, which the inbox's draft row says of the same press. */
+export const RELEASE_DRAFT_OPENS = "Open the draft";
 
 /** What the dialog says in place of its lists where the daemon does not know a request of it: one of an earlier build, which opens no release. */
 export const RELEASE_OLDER_SAYS = `Owlery's background process is from an earlier build and opens no release. Choose "Restart Daemon…" from the menu to replace it.`;
@@ -65,7 +71,8 @@ const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of
  * empty where the dialog holds another version, whether the plan answered,
  * so the control sends the setup command the row shows (`frame/design.md`
  * A9 of #919), and the answers it offers on who merges the release and tags
- * it, where its kept answer asks one again (#1107), and none otherwise.
+ * it, where its kept answer asks one again (#1107), and none otherwise, and
+ * the address of the draft its build waits as on GitHub, or null (#1261).
  */
 export interface ReleaseRow {
   id: number;
@@ -75,6 +82,7 @@ export interface ReleaseRow {
   planned: string;
   sends: boolean;
   asks: { value: ReleaseMerger; label: string }[];
+  draft: string | null;
 }
 
 /** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters, each between backticks, which the dialog draws in the fixed-width face. */
@@ -105,18 +113,27 @@ export const RELEASE_MERGE_ASKED = "You gave Owlery this release's merge under w
  * or put there by the first press of its "Continue", says what the dialog's
  * plan of that version says (`planSays`), and sends once that plan answered
  * with no refusal, so the continue runs the setup command the row shows.
+ * A closed one whose tag the repository's `drafts`, as the daemon last read
+ * them, name also says that its build waits as a draft, and holds the address
+ * of the first such draft, the newest, which its press opens (#1261); no other
+ * state does, and where `drafts` is absent or names no such tag the row says
+ * nothing of a draft.
  */
-export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED): ReleaseRow[] {
+export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED, drafts: readonly DraftRelease[] = []): ReleaseRow[] {
   return releases
     .filter((release) => release.repo === repo)
     .map((release) => {
       const head = `Release ${release.version}, on ${release.branch}`;
-      const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false, asks: [] };
+      const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false, asks: [], draft: null };
       if (release.state === "open" || release.state === "closing") {
         if (releaseMergeOf(release) !== "asked") return { ...row, says: `${head}: ${closeSays(release)}` };
         return { ...row, says: `${head}: ${closeSays(release)} ${RELEASE_MERGE_ASKED}`, asks: mergerOptionsInto(release.defaultBranch) };
       }
-      if (release.state === "closed") return { ...row, says: `${head}: ${closeSays(release)}` };
+      if (release.state === "closed") {
+        const waiting = drafts.find((draft) => draft.tag === releaseTag(release.version));
+        if (waiting === undefined) return { ...row, says: `${head}: ${closeSays(release)}` };
+        return { ...row, says: `${head}: ${closeSays(release)} ${RELEASE_DRAFT_SAYS}`, draft: waiting.url };
+      }
       if (release.state !== "opening") return { ...row, says: `${head}: kept by a later build of Owlery as ${release.state}, so this window offers nothing for it.` };
       if (release.stopped === null) return { ...row, says: `${head}: opening now.` };
       const asked = dialog.version.trim() === release.version;

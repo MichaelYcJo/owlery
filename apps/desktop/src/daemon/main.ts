@@ -102,7 +102,7 @@ async function main(): Promise<void> {
     // The same bundle gives each launch its work item's workflow, whose stage names the model under the person's default, and the Settings
     // dialog the Owl Chain's models.
     ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
-    // Each repository's draft releases are read through the person's `gh` while a window is connected, for the inbox's group of them.
+    // Each repository's draft releases, and the runs at its tags, are read through the person's `gh` while a window is connected, for the inbox's group of them.
     draftReleases: true,
     // Each open release's close is read and run through the person's `gh` and git, whether or not a window is connected.
     releaseClose: true,
