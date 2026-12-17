@@ -11,7 +11,7 @@ flowchart TD
     holdsRead["The merge is held; the work item's pull request section says Owlery could not read the reviews, and the line shows no row of a request"]
     line["The line waits with: The merge waits for the changes dana requested"]
     section["The pull request section says Owlery holds the merge while the changes stand, and that Merge merges over it"]
-    button["The button's sentence ends: It merges over the changes dana requested."]
+    button["The button's sentence, read from the stored review events, ends: It merges over the changes dana requested."]
     choice{"What does the person do?"}
     approve["The colleague approves, or the request is dismissed on GitHub"]
     next["The watch's next read finds no request standing"]
@@ -23,10 +23,11 @@ flowchart TD
     unread -- "no" --> request
     request -- "no" --> merges
     request -- "yes" --> line
+    delegate --> button
     line --> section
-    line --> button
     section --> choice
     button --> choice
+    holdsRead -- "the watch's next read tries again" --> read
     choice -- "waits" --> approve --> next --> read
     choice -- "presses Merge" --> press --> pressMerges
 ```
