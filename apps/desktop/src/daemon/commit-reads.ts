@@ -376,8 +376,8 @@ export async function lineSubjects(worktree: string, from: string, to: string): 
  * words where either names no commit.
  */
 export async function lineCommitsOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<{ commit: string; subject: string }[]> {
-  // `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`, and `--diff-merges=first-parent` has a merge print its paths against its first parent.
-  const printed = await git(worktree, ["log", "-z", "--no-show-signature", "--first-parent", "--reverse", "--no-renames", "--name-status", "--diff-merges=first-parent", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  // Under `--first-parent` git prints a merge's paths against its first parent.
+  const printed = await git(worktree, ["log", "-z", "--first-parent", "--reverse", "--no-renames", "--name-status", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
   // Each commit prints its hash and its subject, then a status of one letter and a path for each path it changed, the first status after a line break; a hash is never one letter, so it tells where the next commit starts.
   const parts = printed.split("\0");
   const commits: { commit: string; subject: string }[] = [];

@@ -224,6 +224,12 @@ describe("the records of the inspection sheet", () => {
     const both = commitAll(together.repo, "fix: end the greeting and note it");
     expect((await together.read(lapsed(together.gate))).lapsedBy).toEqual({ commit: both, subject: "fix: end the greeting and note it" });
 
+    // A commit that moves a source file, named by both its paths, git's detection of a move kept out.
+    const moved = clearedBranch();
+    git(moved.repo, "mv", "feature.txt", "greeting.txt");
+    const move = commitAll(moved.repo, "refactor: move the greeting");
+    expect((await moved.read(lapsed(moved.gate))).lapsedBy).toEqual({ commit: move, subject: "refactor: move the greeting" });
+
     // A merge of the base is named by its merge commit, and not by the base's own commit.
     const merged = clearedBranch();
     git(merged.repo, "checkout", "--quiet", "main");
@@ -429,6 +435,13 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
     commitAll(elsewhere.repo, "chore: record a verdict of the base's commit");
     appendRun(elsewhere.repo, 2, elsewhere.gate);
     expect((await elsewhere.read(null)).earlier).toEqual([{ run: 1, commit: based, lapsedBy: null, wayBack: [], cameBack: [] }]);
+    // A `pr.md` and a `pr.<lang>.md` committed after an earlier run, whose commit a later run cleared, lapse nothing (#1189).
+    const reported = clearedBranch();
+    write(reported.repo, `${DIRECTORY}/pr.md`, "The report\n");
+    write(reported.repo, `${DIRECTORY}/pr.ko.md`, "보고\n");
+    const report = commitAll(reported.repo, "chore: write the pull request's report");
+    appendRun(reported.repo, 2, report);
+    expect((await reported.read(null)).earlier).toEqual([{ run: 1, commit: reported.gate, lapsedBy: null, wayBack: [], cameBack: [] }]);
 
     expect((await clearedBranch().read(null)).earlier).toEqual([]);
     expect((await clearedBranch({ inspection: false }).read(null)).earlier).toEqual([]);
