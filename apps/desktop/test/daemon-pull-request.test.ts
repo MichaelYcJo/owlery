@@ -295,7 +295,7 @@ describe("the watch of an open pull request", () => {
     const c = await client(w.url);
     await c.message("ready");
     c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
-    expect(await c.message("checkOutput", (m) => m.requestId === 1)).toEqual({ type: "checkOutput", requestId: 1, workItemId: 1, name: "build", head: w.at, text: "Tests failed\n\nFAIL test/a.test.ts\n", cut: false });
+    expect(await c.message("checkOutput", (m) => m.requestId === 1)).toEqual({ type: "checkOutput", requestId: 1, workItemId: 1, name: "build", head: w.at, since: 7, text: "Tests failed\n\nFAIL test/a.test.ts\n", cut: false });
     // A second check fails at the same head, a check GitHub gives no text of: a second event, beside the first, which keeps its time and its text.
     clock.at = 8;
     w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "FAILURE"), run("lint", "COMPLETED", "FAILURE")]);

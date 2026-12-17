@@ -177,8 +177,10 @@ describe("the answer to a readCheckOutput (H2)", () => {
   const event = (output: FailedCheck["output"]): FailedCheck => ({ name: "build", link: null, head: HEAD, since: 5, output });
   const pullRequest = (events?: FailedCheck[]): PullRequest => ({ number: 1, url: URL, state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 5, failure: null, ...(events === undefined ? {} : { failedChecks: events }) });
 
-  it("answers with the event's name and head and the text kept, cut where it is as long as the bound", () => {
-    expect(checkOutputAnswer(message, pullRequest([event("kept")]), () => "text")).toEqual({ type: "checkOutput", requestId: 4, workItemId: 3, name: "build", head: HEAD, text: "text", cut: false });
+  it("answers with the event's name, head and since and the text kept, cut where it is as long as the bound", () => {
+    expect(checkOutputAnswer(message, pullRequest([event("kept")]), () => "text")).toEqual({ type: "checkOutput", requestId: 4, workItemId: 3, name: "build", head: HEAD, since: 5, text: "text", cut: false });
+    // The check ran again and failed again at the head: the answer names the later event.
+    expect(checkOutputAnswer(message, pullRequest([{ ...event("kept"), since: 9 }]), () => "text")).toMatchObject({ since: 9 });
     expect(checkOutputAnswer(message, pullRequest([event("kept")]), () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
   });
 

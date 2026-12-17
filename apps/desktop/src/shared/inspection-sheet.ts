@@ -36,8 +36,11 @@ import type { LedgerEntry, Usage } from "./protocol-ledger";
 import { shareWords, windowWords } from "./protocol-accounts";
 import { MODEL_WORDS, isModelChoice } from "./stage-models";
 
-/** The words over the cells of a stage's line, in the window's back and in the table of the pull request's body alike. */
+/** The words over the cells of a stage's line in the table of the pull request's body. The window's sheet has its own, `SHEET_COLUMNS`. */
 export const STAGE_COLUMNS = ["Stage", "Model", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost", "Limit used"] as const;
+
+/** The words over the cells of a stage's line in the window's sheet, whose line leaves the token counts to the second row's sentence (`stageFacts` of the renderer's view). */
+export const SHEET_COLUMNS = ["Stage", "Model", "Ended", "Time", "Cost", "Limit used"] as const;
 
 /** A stage's cost: its amount with whether it is converted, `none` where the stage reported no cost, or null for a stage that is no agent's turn and for one that ran outside the daemon. */
 export type StageCost = { amount: string; converted: boolean } | "none" | null;

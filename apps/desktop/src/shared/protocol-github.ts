@@ -134,7 +134,9 @@ export interface CommentPlace {
  * `name` is the check's name as the read's list gives it; `link` its address
  * as GitHub gave it, or null; `head` the whole id of the head commit the same
  * read gave, at which it failed; `since` the daemon's clock in milliseconds
- * at the first read that listed it failed at that head. `output` says what
+ * at the first read that listed it failed at that head, so two events of one
+ * check's name at one head, one after the other, hold different values and a
+ * client tells them apart by it. `output` says what
  * the daemon holds of what GitHub gives of the failure
  * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
  * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
