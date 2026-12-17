@@ -12,21 +12,22 @@ import { isRecord, json } from "./json-values";
 /** How many of a pull request's checks the daemon keeps and sends. */
 export const CHECKS_KEPT = 50;
 
-/** The conclusions of a completed check run that pass it. */
-const PASSING_CONCLUSIONS: ReadonlySet<unknown> = new Set(["SUCCESS", "NEUTRAL"]);
-
 /** The states of a status context that is still pending. */
 const PENDING_CONTEXTS: ReadonlySet<unknown> = new Set(["PENDING", "EXPECTED"]);
 
 /** A text value, or null where the value is none. */
 const textOr = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
+/** The state of a completed check run for each conclusion that has one of its own; every other conclusion, and none, fails it. */
+const CONCLUDED: Readonly<Record<string, PullRequestCheck["state"]>> = { SUCCESS: "passed", NEUTRAL: "neutral", SKIPPED: "skipped" };
+
 /**
  * One entry of a `statusCheckRollup` as a check, `place` being its place in
  * the list from 1. A `CheckRun` is named by its `name` and links to its
  * `detailsUrl`; it is pending until its `status` is `COMPLETED`, then passed
- * for the conclusions `SUCCESS` and `NEUTRAL`, skipped for `SKIPPED`, a job
- * GitHub left out and that ran nothing, and failed for every other. A `StatusContext` is named by its `context` and links to its
+ * for the conclusion `SUCCESS`, neutral for `NEUTRAL`, a run that ran and gave
+ * no verdict, skipped for `SKIPPED`, a job GitHub left out and that ran
+ * nothing, and failed for every other. A `StatusContext` is named by its `context` and links to its
  * `targetUrl`; it is pending for the state `PENDING` or `EXPECTED`, passed
  * for `SUCCESS`, and failed for every other. An entry that is neither, or
  * lacks its name or its status or state, is a failed check named by its
@@ -34,7 +35,7 @@ const textOr = (value: unknown): string | null => (typeof value === "string" ? v
  */
 function checkOf(entry: unknown, place: number): PullRequestCheck {
   if (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" && typeof entry.status === "string") {
-    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : entry.conclusion === "SKIPPED" ? "skipped" : PASSING_CONCLUSIONS.has(entry.conclusion) ? "passed" : "failed", link: textOr(entry.detailsUrl) };
+    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl) };
   }
   if (isRecord(entry) && entry.__typename === "StatusContext" && typeof entry.context === "string" && typeof entry.state === "string") {
     return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl) };
@@ -96,18 +97,19 @@ export function newestRuns(rollup: readonly unknown[], events: ReadonlyMap<strin
   });
 }
 
-/** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones, then the skipped ones, so the line's count of them is whole wherever 50 or fewer are skipped. */
-const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pending: 1, skipped: 2, passed: 3 };
+/** The order the kept checks are listed in: the failed ones first, so the first the line names is among the kept, then the pending ones, then the neutral ones and the skipped ones, so the line's count of each is whole wherever the failed, pending, neutral and skipped ones number 50 or fewer. */
+const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pending: 1, neutral: 2, skipped: 3, passed: 4 };
 
 /**
  * A pull request's checks, as `gh pr view` gives them in its
  * `statusCheckRollup`, with the events of their workflow runs `events` gives
  * (`newestRuns`): each entry `newestRuns` keeps read by `checkOf`, the
  * result `none` where the list is empty, `failed` where one check failed, `pending` where
- * none failed and one is pending, and `passed` otherwise, a skipped check
- * counting with the passed ones. `CHECKS_KEPT` of them are kept, the failed
- * ones first, then the pending, the skipped and the passed ones, each kind in
- * the order GitHub lists them, with the count of them all.
+ * none failed and one is pending, and `passed` otherwise, a neutral or a
+ * skipped check counting with the passed ones. `CHECKS_KEPT` of them are kept,
+ * the failed ones first, then the pending, the neutral, the skipped and the
+ * passed ones, each kind in the order GitHub lists them, with the count of
+ * them all.
  */
 export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string, string>): Pick<PullRequest, "checks" | "list" | "listCount"> {
   const all = newestRuns(rollup, events).map(({ entry, place }) => checkOf(entry, place));
