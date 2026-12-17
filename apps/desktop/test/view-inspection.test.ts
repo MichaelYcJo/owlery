@@ -159,7 +159,7 @@ describe("the inspection sheet in a work item's view", () => {
   });
 
   /** A stage's line of the sheet: round 1, which the ledger names, but for the fields given. */
-  const line = (fields: Partial<StageLine>): StageLine => ({ name: "Round 1", model: null, ended: null, failed: false, time: "4 min", tokens: null, cost: "none", kind: "round", round: 1, read: COMMIT, session: null, given: null, record: [], outside: false, ...fields });
+  const line = (fields: Partial<StageLine>): StageLine => ({ name: "Round 1", model: null, ended: null, failed: false, time: "4 min", tokens: null, cost: "none", limitUsed: null, kind: "round", round: 1, read: COMMIT, session: null, given: null, record: [], outside: false, ...fields });
 
   it("marks the lines of a picked role's kinds by the place each kind marks, the gate's and the inspection's for the inspector, a build's and a fix pass's for the crafter, and none of the orchestrator's (#425)", () => {
     expect((["frame", "build", "round", "fix-pass", "gate", "inspection"] as const).map((kind) => [kind, markedBy(kind, "framer"), markedBy(kind, "crafter"), markedBy(kind, "proofer"), markedBy(kind, "inspector")])).toEqual([
