@@ -274,13 +274,14 @@ describe("the builders a verdict names (#54)", () => {
     expect(inspectionAt(on.repo)).toContain("\nVerdict: cleared\nbuilt-by: b-1, b-2, f-1\ninspected-by: i-1\nmodel: owl-large\n");
   });
 
-  it("names a fix pass's session that a commit written before the rename carries in the trailer `Seal-Built-By:`, which no commit can rewrite, beside one the trailer `IADD-Built-By:` names, in the order of their commits", async () => {
+  it("names a fix pass's session that a commit carries in any of the trailers `Seal-Built-By:`, of a commit written before the rename, `IADD-Built-By:` and `AICD-Built-By:`, of a commit written under the method's new name, in the order of their commits (S4 of #1426)", async () => {
     const on = await gated((repo) => {
       passWith(repo, "earlier.txt", "fix: a pass recorded before the rename", "Seal-Built-By: s-8");
       passWith(repo, "later.txt", "fix: a pass recorded after the rename", "IADD-Built-By: s-9");
+      passWith(repo, "newest.txt", "fix: a pass recorded under the new name", "AICD-Built-By: s-10");
     });
     await on.verdict();
-    expect(inspectionAt(on.repo)).toContain("\nVerdict: cleared\nbuilt-by: the session, s-8, s-9\ninspected-by: ");
+    expect(inspectionAt(on.repo)).toContain("\nVerdict: cleared\nbuilt-by: the session, s-8, s-9, s-10\ninspected-by: ");
   });
 
   it("names no session of another work item whose fix pass's commit a rebase onto the base put on the branch's own line", async () => {

@@ -21,7 +21,7 @@ import { basename, join, relative } from "node:path";
 import type { BackFinding, BackRound, EarlierInspection, InspectionRecord, BackRecords } from "../shared/protocol-back-records";
 import type { CommitMark } from "../shared/protocol-work-item";
 import type { Inspection } from "../shared/protocol-chain";
-import { CLOSING_RECORDS, EARLIER_ROUTING_TRAILER, FRAME_FILES, FRAME_FOLDER, PHASES_FOLDER, REFUSALS_FILE, ROUNDS_FOLDER, ROUTING_TRAILER, phaseNumber, roundNumber } from "./chain/record-names";
+import { CLOSING_RECORDS, FRAME_FILES, FRAME_FOLDER, PHASES_FOLDER, REFUSALS_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, phaseNumber, roundNumber } from "./chain/record-names";
 import { readRefusals } from "./chain/answers";
 import { lastRun, lastVerdict } from "./chain-records";
 import { declaredBranch } from "./routing-declaration";
@@ -116,7 +116,7 @@ async function lapsedByOf(worktree: string, place: string, head: string, inspect
  * The earlier inspections (#66, H3): each verdict block of the inspection's
  * text before the newest that clears and names a commit the repository
  * holds, the oldest first, with the commit that lapsed it, found by the walk
- * `lapsedByOf` takes, whether git reads neither routing trailer in that
+ * `lapsedByOf` takes, whether git reads no routing trailer in that
  * commit's message (`commit-reads.ts#carriesTrailer`), and the commits of its
  * way back: those on the head's own line from that commit on, up to the one
  * before the next later lapse on that line, or to the head; and what came
@@ -153,7 +153,7 @@ async function earlierOf(worktree: string, place: string, head: string, text: st
     const line = (await lineSubjects(worktree, commit, head)).map((each) => each.commit).reverse();
     const from = line.indexOf(lapse.commit);
     const next = cleared.slice(at + 1).map((later) => (later.lapse === null ? -1 : line.indexOf(later.lapse.commit))).find((index) => index > from);
-    const outsideChain = !(await carriesTrailer(worktree, lapse.commit, [ROUTING_TRAILER, EARLIER_ROUTING_TRAILER]));
+    const outsideChain = !(await carriesTrailer(worktree, lapse.commit, ROUTING_TRAILERS_READ));
     const wayBack = line.slice(from, next);
     // The commits before the lapse change closing records alone, so the batches the way back's last commit holds and the cleared commit does not are the ones its commits added.
     const last = wayBack.at(-1);
