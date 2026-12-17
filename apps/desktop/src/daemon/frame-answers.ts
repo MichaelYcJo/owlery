@@ -1,0 +1,152 @@
+// The person's answer to a framer's question of the batch, written back into
+// its row of the work item's `frame/questions.md`, so the two records agree:
+// the record of decisions holds the answer in the question's block
+// (`decision-record-text.ts#withAnswer`), and the row's `Status` says it
+// (`apps/desktop/role-bundle/templates/records/sdd-questions.md`). The block
+// names no row, so a row is found again by its reading
+// (`frame-questions.ts#openQuestions`): the first open row, in the file's
+// order, that asks what the block asks. Each answer is written before the next
+// one's row is looked for, so two rows that read alike take one answer each.
+//
+// `framerAnswersWritten` reads and writes text alone. `writeFrameAnswers` is
+// the one act: the commit of the person's words and a stage's commit call it
+// before they commit (`daemon-word.ts#WordSubject.commitOwed`,
+// `stage-commit.ts#commitRecords`), and neither is held for what it cannot do.
+import { basename, join, relative } from "node:path";
+import { FRAME_FOLDER } from "./chain/record-names";
+import { dayOf } from "./chain/routing";
+import { fileAt } from "./commit-reads";
+import { RECORD_FILE } from "./decision-record";
+import { LINES_WITH_ENDS, type QuestionBlock, owedWords, oneLine, readDecisionRecord } from "./decision-record-text";
+import { openQuestions, rawCellsOf } from "./frame-questions";
+import { writeRecordFile } from "./record-writer";
+import { repositoryFileText } from "./repository-file";
+
+/** The file of a work item's frame that holds the framer's questions, in its `frame/` folder. */
+export const QUESTIONS_FILE = "questions.md";
+
+/** What the options cell says of an option the person typed in their own words. */
+const OWN_WORDS = "the person's own words in the batch";
+
+/** A text as the cells of a table's row hold it: each `|` and each `*` after a backslash, so the cells stand and the cell holds no bold span but the writer's. */
+function cellText(text: string): string {
+  return text.replace(/[|*]/gu, "\\$&");
+}
+
+/** The bold spans of a cell, each text with its ends' white space taken off. */
+function names(options: string): string[] {
+  return [...options.matchAll(/\*\*(.*?)\*\*/gu)].map(([, text]) => oneLine(text ?? ""));
+}
+
+/** The question blocks of the batch that a framer asked and the person answers in `record` and did not in `committed`, in the record's order, each with its answer. */
+function owedFramerAnswers(committed: string | null, record: string): { block: QuestionBlock; answer: string }[] {
+  const owed = new Set(owedWords(committed, record).answered);
+  return readDecisionRecord(record).questions.flatMap((block) => (owed.has(block.id) && block.by === "framer" && block.asked === "batch" && block.state.is === "answered" ? [{ block, answer: block.state.answer }] : []));
+}
+
+/** Whether a row's reading is a block's question: its text, grounds, options with what each implies, and default. */
+function asksAlike(block: QuestionBlock, question: ReturnType<typeof openQuestions>[number]["question"]): boolean {
+  const read = (asks: string, grounds: string, options: { label: string; implies: string }[], fallback: string | null | undefined) => JSON.stringify([asks, grounds, options.map(({ label, implies }) => [label, implies]), fallback ?? null]);
+  return read(block.asks, block.grounds, block.options, block.default) === read(question.asks, question.grounds, question.options ?? [], question.default);
+}
+
+/** Whether two texts of a `frame/questions.md` are one but for the days of their written rows. */
+function sameButDays(one: string, other: string): boolean {
+  const days = (text: string): string => text.replace(/answered \d{4}-\d{2}-\d{2} by the person/gu, "answered by the person");
+  return days(one) === days(other);
+}
+
+/** What `framerAnswersWritten` gives: the text with the rows written, and for each answer whose row it did not write, why, which the daemon's log says. */
+export interface RowsWritten {
+  text: string;
+  says: string[];
+}
+
+/**
+ * The text of a `frame/questions.md` with the row of each framer's answer the
+ * record owes written (`apps/desktop/role-bundle/templates/records/sdd-questions.md`):
+ * the row's `Status` reads `answered <day> by the person: **<name>**`, where
+ * `<name>` is the answer where a bold span of the options cell names it, and
+ * otherwise the answer after the options cell gained it, at its end, after one
+ * space, as `**<answer>**: <what it implies>`, the implication the block gives
+ * the option of that label, or the person's own words where it gives none.
+ * What a cell gains has each `|` and each `*` after a backslash. No other cell
+ * and no other line changes, and the line ends stay. An answer that finds no
+ * open row is named in `says`, and writes nothing. It throws what the reading of the rows throws (`frame-questions.ts`).
+ */
+export function framerAnswersWritten(questions: string, committed: string | null, record: string, day: string): RowsWritten {
+  const says: string[] = [];
+  let text = questions;
+  for (const { block, answer } of owedFramerAnswers(committed, record)) {
+    const found = openQuestions(text).find(({ question }) => asksAlike(block, question));
+    const name = oneLine(answer);
+    if (found === undefined) {
+      says.push(`no open row of ${QUESTIONS_FILE} asks question ${String(block.id)} as the batch asked it`);
+      continue;
+    }
+    const { row } = found;
+    const lines = text.match(LINES_WITH_ENDS) ?? [];
+    const line = lines[row.line] ?? "";
+    const end = /(?:\r\n|\r|\n)$/u.exec(line)?.[0] ?? "";
+    const { lead, raw, tail } = rawCellsOf(line.slice(0, line.length - end.length));
+    const put = (at: number, make: (body: string) => string): void => {
+      const cell = raw[at] ?? "";
+      const body = cell.trim();
+      const before = cell.slice(0, cell.length - cell.trimStart().length);
+      const after = cell.slice(before.length + body.length);
+      raw[at] = `${before}${make(body)}${after}`;
+    };
+    if (!names(row.options).includes(name)) {
+      const implies = block.options.find((option) => option.label === answer)?.implies ?? OWN_WORDS;
+      put(row.optionsAt, (body) => `${body} **${cellText(name)}**: ${cellText(implies)}`.trim());
+    }
+    put(row.statusAt, () => `answered ${day} by the person: **${cellText(name)}**`);
+    lines[row.line] = `${lead}${raw.join("|")}${tail}${end}`;
+    text = lines.join("");
+  }
+  return { text, says };
+}
+
+/**
+ * Writes the rows of the framer's answers the record of decisions the
+ * worktree holds owes (`framerAnswersWritten`) into the work item's
+ * `frame/questions.md`, and says whether the commit that carries the record
+ * carries the file too: the record owes such an answer and the worktree's
+ * file differs from HEAD's, so a try that failed after the write carries the
+ * file at the next try. It reads git only where the record holds such an
+ * answer, throws nothing, and where the file cannot be read or written, holds
+ * no row an answer finds, or the answer's reading is refused, leaves the file
+ * as it stood and names the work item and why in the daemon's log. The commit
+ * is never held for it.
+ */
+export async function writeFrameAnswers(worktree: string, directory: string, now: number): Promise<boolean> {
+  const work = basename(directory);
+  try {
+    const recordFile = join(directory, RECORD_FILE);
+    const record = repositoryFileText(recordFile);
+    if (record === null) return false;
+    // Git is asked only where the record holds an answer of a framer's question.
+    if (!readDecisionRecord(record).questions.some((block) => block.by === "framer" && block.asked === "batch" && block.state.is === "answered")) return false;
+    const committed = await fileAt(worktree, "HEAD", relative(worktree, recordFile));
+    if (owedFramerAnswers(committed, record).length === 0) return false;
+    const file = join(directory, FRAME_FOLDER, QUESTIONS_FILE);
+    const questions = repositoryFileText(file);
+    if (questions === null) {
+      console.error(`work item ${work}: the row of a framer's answer was not written: the frame holds no ${QUESTIONS_FILE}`);
+      return false;
+    }
+    const head = await fileAt(worktree, "HEAD", relative(worktree, file));
+    // The rows come from the file HEAD holds, so a try after a failed commit writes no row a second time and a row keeps the day of its first write; a file the worktree changed in another way takes the rows as it stands.
+    const fresh = framerAnswersWritten(head ?? questions, committed, record, dayOf(now));
+    const early = head !== null && questions !== head && sameButDays(questions, fresh.text);
+    const { text: next, says } = head === null || questions === head || early ? fresh : framerAnswersWritten(questions, committed, record, dayOf(now));
+    for (const why of says) console.error(`work item ${work}: the row of a framer's answer was not written: ${why}`);
+    const kept = early ? questions : next;
+    if (kept !== questions) writeRecordFile(worktree, file, kept);
+    // The commit carries the file where it holds a row written that HEAD's lacks; a file the person edited alone is left as it stood, uncommitted.
+    return head !== null && kept !== head && (early || kept !== questions);
+  } catch (error) {
+    console.error(`work item ${work}: the row of a framer's answer was not written: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+}

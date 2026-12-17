@@ -16,10 +16,12 @@ import { RECORD_FILE } from "../src/daemon/decision-record";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { routeRows } from "../src/daemon/routing-declaration";
-import { withBatchQuestion, withDecision, withQuestion } from "../src/daemon/decision-record-text";
+import { readDecisionRecord, withBatchQuestion, withDecision, withQuestion } from "../src/daemon/decision-record-text";
+import { batchAtFrame } from "../src/daemon/stages-before-build";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, git } from "./repositories";
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
+import { status } from "./chain-work-item";
 import { client, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver, listedAfter } from "./daemon-run";
 import { ownPath } from "./own-repository";
 
@@ -255,6 +257,40 @@ describe("the batch of a request", () => {
     // The rounds of `mine` run on Sonnet and the person's fix passes on Sonnet, so the answers keep them; the person's range brings the inspection to Sonnet, so an answer of Opus moves it into the row.
     expect(routeRows(readFileSync(join(directory, "routing.md"), "utf8"))?.models).toEqual({ reads: true, choice: new Map([["inspection", "opus"]]) });
     expect(recordIn(directory)?.questions.map(({ state }) => state)).toEqual([{ is: "answered", answer: "Whole Owl Chain" }, ...models.map(({ answer }) => ({ is: "answered", answer }))]);
+  });
+
+  it("writes each answer of a framer's question into its row of the frame's `questions.md` in the commit the daemon makes of the answer, so `decisions.md` and the row name the same answer, whether the person chose an option or typed their own words (#1034, S1, S11)", async () => {
+    const head = "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |";
+    const rows = ["| Q1 | Base | Which base does the work start from? | a person | **main**: the default. **release**: later. | **main** | open |", "| Q2 | Draft | Does the screen keep a draft? | a person | **Keep**: it does. **Drop**: it does not. | **Drop** | open |"];
+    const questions = ["# Questions for the planner: b", "", head, "|---|---|---|---|---|---|---|", ...rows, ""].join("\n");
+    const { c, a, b, directories } = await handed(batchAtFrame("", questions, "") ?? "", TWICE);
+    const frame = "agentory/threads/1-routed/frame/questions.md";
+    mkdirSync(join(directories[0], "frame"));
+    writeFileSync(join(directories[0], "frame", "questions.md"), questions);
+    git(a.worktree, "add", frame);
+    git(a.worktree, "commit", "--quiet", "-m", "docs: frame the work item");
+    c.send({
+      type: "answerBatch",
+      requestId: 1,
+      request: 1,
+      answers: [
+        { workItemId: a.id, questionId: 1, answer: "release" },
+        { workItemId: a.id, questionId: 2, answer: `  ${TYPED}\n` },
+        { workItemId: b.id, questionId: 1, answer: "No." },
+        { workItemId: b.id, questionId: 2, answer: "main" },
+      ],
+    });
+    await listedAfter(c, 1);
+    const recordPath = "agentory/threads/1-routed/decisions.md";
+    await c.until(() => (git(a.worktree, "log", "-1", "--format=%s", "--", recordPath).trim() === "" ? undefined : true));
+    const committed = git(a.worktree, "show", `HEAD:${frame}`).split("\n");
+    // Each row's `Status` names what `decisions.md` holds at the same commit, and no other line is any other than it was.
+    const answers = readDecisionRecord(git(a.worktree, "show", `HEAD:${recordPath}`)).questions.map(({ state }) => (state.is === "answered" ? state.answer : ""));
+    expect(answers).toEqual(["release", TYPED]);
+    const day = dayOf(CLOCK);
+    expect(committed).toEqual(questions.split("\n").map((line, at) => (at === 4 ? line.replace("| open |", `| answered ${day} by the person: **release** |`) : at === 5 ? line.replace("| **Drop** | open |", `| **Drop** | answered ${day} by the person: **${TYPED}** |`).replace("**Drop**: it does not.", `**Drop**: it does not. **${TYPED}**: the person's own words in the batch`) : line)));
+    expect(status(a.worktree)).not.toContain(` M ${frame}`);
+    expect(git(a.worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n")).toEqual([recordPath, frame]);
   });
 
   it("checks the answers against the record as it stands at the write: of two `answerQuestions` for the same park sent together, and of two `answerBatch` for the same request sent together, one is answered `done` and the other refused in the sentence of that check, and each question is answered once", async () => {

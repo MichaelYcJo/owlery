@@ -28,6 +28,7 @@ import { fileAt } from "./commit-reads";
 import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "./word-tries";
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
 import { wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
+import { writeFrameAnswers } from "./frame-answers";
 
 /** How long the daemon's close waits for the commits under way in the worktrees before it ends each one that still runs, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
@@ -484,7 +485,10 @@ export class WordSubject {
    * (`worktree-stands.ts#commitPaths`) under the daemon's bounds, with the
    * directory's `routing.md` beside it where HEAD holds one and the
    * worktree's differs from it, as after a route the person chose in the
-   * batch (`answerBatch`, `routingOwed`), with the trailer `AICD-Routing:` that names the work
+   * batch (`answerBatch`, `routingOwed`), and the frame's `questions.md`
+   * beside that where the record owes an answer to a framer's question of the
+   * batch, whose row it first writes (`frame-answers.ts#writeFrameAnswers`)
+   * and the worktree's file differs from HEAD's, with the trailer `AICD-Routing:` that names the work
    * item's directory and a subject made from what is owed
    * (`word-commit.ts#wordCommit`, `word-commit.ts#wordSubject`). Where the commit fails, or its limit
    * ends it, the file stands written, the next try is due `wordRetryMs`
@@ -520,7 +524,9 @@ export class WordSubject {
     }
     const { read: owed, directory } = turn;
     try {
-      const commit = wordCommit(worktree, directory, owed.words, await this.routingOwed(worktree, directory));
+      // The rows of the framer's answers the record owes are written first, so the commit holds both files (`frame-answers.ts#writeFrameAnswers`).
+      const framed = await writeFrameAnswers(worktree, directory, (this.options.now ?? Date.now)());
+      const commit = wordCommit(worktree, directory, owed.words, await this.routingOwed(worktree, directory), framed);
       await commitPaths(worktree, turn.branch, commit.paths, commit.subject, [commit.trailer], this.commitBounds());
       this.wordTries.delete(workItemId);
       // A step taken is a commit of records alone, which owes the inspection again (`chain/step.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).

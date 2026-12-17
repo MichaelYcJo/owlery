@@ -1,0 +1,157 @@
+// layer: process
+// The write of a person's answer back into its row of a frame's
+// `questions.md` (`src/daemon/frame-answers.ts`): the text the rows are
+// written into (`framerAnswersWritten`), and the act that reads the record
+// and the file in a worktree and says whether the commit carries the file
+// (`writeFrameAnswers`). Each case writes the batch a frame leaves from a
+// table of rows (`batchAtFrame`), answers it in the record as the daemon does
+// (`withAnswer`), and reads the file again as the batch reads it. The commits
+// that carry the file stand in `daemon-word-questions.test.ts` and
+// `chain-start.test.ts`.
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { dayOf } from "../src/daemon/chain/routing";
+import { withAnswer } from "../src/daemon/decision-record-text";
+import { framerAnswersWritten, writeFrameAnswers } from "../src/daemon/frame-answers";
+import { framerQuestions, tableRows } from "../src/daemon/frame-questions";
+import { batchAtFrame } from "../src/daemon/stages-before-build";
+import { git, temporaryRepository } from "./repositories";
+
+const HEAD = "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |";
+const OLDER_HEAD = "| # | Question | Who can answer | Options & what each implies | Default until answered | Status |";
+const DAY = "2026-12-18";
+const table = (head: string, ...rows: string[]): string => ["# Questions for the planner: b", "", head, `|${"---|".repeat(head.split("|").length - 2)}`, ...rows, ""].join("\n");
+const FAST = "| Q1 | Which pass? | How many passes does the check take? | a person | Two ways stand. **Fast**: one pass. **Slow**: two passes. | **Slow**: the default. | open |";
+const OLDER = "| Q2 | Which theme? | a person | (a) Dark. (b) Light. | (a) | open |";
+const LIKE = (n: number): string => `| L${String(n)} | Same? | Is it the same? | a person | **Yes**: it is. **No**: it is not. | **Yes** | open |`;
+
+/** The batch the frame leaves from the rows, with the answers given by the question's id applied. */
+const answered = (questions: string, ...answers: [number, string][]): string => answers.reduce((record, [id, answer]) => withAnswer(record, id, answer), batchAtFrame("", questions, "") ?? "");
+/** The rows of the table `questions` holds, by the cell the batch reads of each. */
+const statuses = (questions: string): string[] => tableRows(questions).map(({ status }) => status);
+
+describe("the rows a framer's answers are written into", () => {
+  it("writes the day, the person and the option's name into the `Status` of a row whose options name the answer, and changes no other cell and no other line (S1, S11)", () => {
+    const questions = table(HEAD, FAST, "| Q3 | Other | Other? | a measurement | none | none | open |");
+    const { text, says } = framerAnswersWritten(questions, null, answered(questions, [1, "Fast"]), DAY);
+    expect(says).toEqual([]);
+    expect(text).toBe(questions.replace("| open |\n| Q3", `| answered ${DAY} by the person: **Fast** |\n| Q3`));
+  });
+
+  it("adds an answer that is no option to the options cell in bold, with the person's own words as what it implies, the pipe and the asterisk written after a backslash, so the table reads again as it did (S2)", () => {
+    const questions = table(HEAD, FAST, OLDER.replace("| Q2 | Which theme? |", "| Q2 | | Which theme? |"));
+    const typed = "a|b *c* d";
+    const { text } = framerAnswersWritten(questions, null, answered(questions, [1, ` ${typed}\n`]), DAY);
+    const [first, second] = text.split("\n").slice(4, 6) as [string, string];
+    expect(first).toContain("**Slow**: two passes. **a\\|b \\*c\\* d**: the person's own words in the batch |");
+    expect(first).toContain(`| answered ${DAY} by the person: **a\\|b \\*c\\* d** |`);
+    expect(second).toBe(questions.split("\n")[5]);
+    // Each row keeps its cells, and the answered row is no open row of the batch.
+    expect(tableRows(text).map((row) => row.status)).toEqual([`answered ${DAY} by the person: **a|b \\*c\\* d**`, "open"]);
+    expect(framerQuestions(text)).toHaveLength(1);
+  });
+
+  it("gives a row in the older form the option `Default` in bold with what the batch said it implies, and names it in the `Status` (S3)", () => {
+    const questions = table(OLDER_HEAD, OLDER);
+    const { text } = framerAnswersWritten(questions, null, answered(questions, [1, "Default"]), DAY);
+    expect(text).toBe(questions.replace("| (a) Dark. (b) Light. | (a) | open |", `| (a) Dark. (b) Light. **Default**: (a) | (a) | answered ${DAY} by the person: **Default** |`));
+  });
+
+  it("writes two rows that read alike one answer each, in the file's order (S4)", () => {
+    const questions = table(HEAD, LIKE(1), LIKE(2));
+    const { text } = framerAnswersWritten(questions, null, answered(questions, [1, "No"], [2, "Yes"]), DAY);
+    expect(statuses(text)).toEqual([`answered ${DAY} by the person: **No**`, `answered ${DAY} by the person: **Yes**`]);
+  });
+
+  it("writes only an answer the record at HEAD does not hold, so a row an earlier build left open stays, and a later answer takes the next row (S7, S10)", () => {
+    const questions = table(HEAD, LIKE(1), LIKE(2));
+    const first = answered(questions, [1, "No"]);
+    const written = framerAnswersWritten(questions, null, first, "2026-12-01").text;
+    expect(framerAnswersWritten(questions, first, first, DAY)).toEqual({ text: questions, says: [] });
+    const next = framerAnswersWritten(written, first, withAnswer(first, 2, "Yes"), DAY).text;
+    expect(statuses(next)).toEqual(["answered 2026-12-01 by the person: **No**", `answered ${DAY} by the person: **Yes**`]);
+  });
+
+  it("keeps each line end of a file written with CRLF, and names an answer whose row was changed by hand without writing it (S6)", () => {
+    const questions = table(HEAD, FAST).replaceAll("\n", "\r\n");
+    const { text } = framerAnswersWritten(questions, null, answered(table(HEAD, FAST), [1, "Fast"]), DAY);
+    expect(text).toBe(questions.replace("| open |", `| answered ${DAY} by the person: **Fast** |`));
+    const changed = table(HEAD, FAST.replace("How many passes", "How many runs"));
+    expect(framerAnswersWritten(changed, null, answered(table(HEAD, FAST), [1, "Fast"]), DAY)).toEqual({ text: changed, says: ["no open row of questions.md asks question 1 as the batch asked it"] });
+  });
+
+  it("throws what the reading of the rows throws for a table the batch's reading refuses (S6)", () => {
+    const questions = table(HEAD, FAST);
+    expect(() => framerAnswersWritten(questions.replace("| open |", "| open | extra |"), null, answered(questions, [1, "Fast"]), DAY)).toThrow(/holds 8 cells/u);
+  });
+});
+
+describe("the act that writes the rows in a worktree", () => {
+  const made = temporaryRepository();
+  const place = join(made.repo, "agentory", "threads", "1-b");
+  const file = join(place, "frame", "questions.md");
+  const record = join(place, "decisions.md");
+  const NOW = Date.UTC(2026, 11, 18, 12);
+  const questions = table(HEAD, LIKE(1), LIKE(2));
+  beforeAll(() => {
+    mkdirSync(join(place, "frame"), { recursive: true });
+    writeFileSync(file, questions);
+    writeFileSync(record, batchAtFrame("", questions, "") ?? "");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "frame");
+  });
+  afterAll(() => made.remove());
+
+  /** The daemon's log lines while the act runs. */
+  const logged = async <T>(act: () => Promise<T>): Promise<{ result: T; lines: string[] }> => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const result = await act();
+      return { result, lines: spy.mock.calls.map(([line]) => String(line)) };
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it("writes the file and says to carry it, says to carry it again at the next try without writing the row a second time, and leaves a record with no answer alone (S1, S7, S9)", async () => {
+    expect((await logged(() => writeFrameAnswers(made.repo, place, NOW))).result).toBe(false);
+    writeFileSync(record, answered(questions, [1, "No"]));
+    const first = await logged(() => writeFrameAnswers(made.repo, place, NOW));
+    expect(first).toEqual({ result: true, lines: [] });
+    const written = readFileSync(file, "utf8");
+    expect(statuses(written)).toEqual([`answered ${dayOf(NOW)} by the person: **No**`, "open"]);
+    expect((await logged(() => writeFrameAnswers(made.repo, place, NOW + 5 * 24 * 3600 * 1000))).result).toBe(true);
+    // Two rows read alike, so a row written a second time would take the next one.
+    expect(readFileSync(file, "utf8")).toBe(written);
+    git(made.repo, "checkout", "--quiet", "--", file);
+  });
+
+  it("leaves the file as it stood and names the work item and why where it cannot write the row, and never throws (S6)", async () => {
+    writeFileSync(record, answered(questions, [1, "No"]));
+    const edited = questions.replaceAll("Is it the same?", "Is it a copy?");
+    writeFileSync(file, edited);
+    const byHand = await logged(() => writeFrameAnswers(made.repo, place, NOW));
+    expect(byHand).toEqual({ result: false, lines: ["work item 1-b: the row of a framer's answer was not written: no open row of questions.md asks question 1 as the batch asked it"] });
+    expect(readFileSync(file, "utf8")).toBe(edited);
+    // A table the batch's reading refuses.
+    const refusing = questions.replaceAll("| open |", "| open | extra |");
+    writeFileSync(file, refusing);
+    const refused = await logged(() => writeFrameAnswers(made.repo, place, NOW));
+    expect(refused.result).toBe(false);
+    expect(refused.lines).toHaveLength(1);
+    expect(refused.lines[0]).toContain("work item 1-b: the row of a framer's answer was not written: line 5 holds 8 cells");
+    expect(readFileSync(file, "utf8")).toBe(refusing);
+    // No file at all, and a link at its path.
+    git(made.repo, "rm", "--quiet", "-f", file);
+    git(made.repo, "commit", "--quiet", "-m", "drop the questions");
+    const missing = await logged(() => writeFrameAnswers(made.repo, place, NOW));
+    expect([missing.result, missing.lines]).toEqual([false, ["work item 1-b: the row of a framer's answer was not written: the frame holds no questions.md"]]);
+    const target = join(made.base, "elsewhere.md");
+    writeFileSync(target, questions);
+    mkdirSync(join(place, "frame"), { recursive: true });
+    symlinkSync(target, file);
+    const linked = await logged(() => writeFrameAnswers(made.repo, place, NOW));
+    expect([linked.result, linked.lines.length, readFileSync(target, "utf8")]).toEqual([false, 1, questions]);
+  });
+});

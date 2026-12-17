@@ -1,0 +1,8 @@
+# Changelog: an answer in the batch no longer leaves its row open
+
+Issue #1034. A person's answer to a framer's question in the batch went into the work item's record of decisions, and the row of the frame's `questions.md` that the question came from kept reading `open`. The parties that read the frame saw a question nobody had answered, and the two files disagreed.
+
+- **The row says what the person answered.** The commit that carries the answer first writes it into the question's row. The `Status` reads `answered <day> by the person: **<name>**`. Where the person typed their own words, or took the one option of a row in the older form, the options cell gains that answer in bold as a new option, so the row names what was chosen.
+- **The row is found again by what the question asked.** Two rows that read alike take one answer each, in the file's order. The route's question and each model's question are no rows of the file, and write nothing into it.
+- **Every commit that carries an answer carries its row.** The commit of the person's word does, and so does a stage's commit that carries an answer which waited for the chain or whose own commit failed. A daemon that ended before the commit has the next commit write the row. An answer a daemon of an earlier build committed leaves its row as that build left it.
+- **A row that cannot be written never holds an answer.** Where the file does not stand, a person changed the row by hand, or its table does not read, the answer is committed with the record alone, the file stays as it stood and the daemon's log names the work item and why.

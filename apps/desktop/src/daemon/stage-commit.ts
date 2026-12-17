@@ -20,6 +20,7 @@ import { RECORD_FILE, changedRecord } from "./decision-record";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { SHOTS_FOLDER } from "./shot-links";
+import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { uncommittedPaths } from "./commit-reads";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 
@@ -59,7 +60,9 @@ export const AT_ONCE: InTurn = (act) => act();
  * the shots a crafter's pass corrected or took again and left, together and nothing else
  * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
  * `AICD-Routing:` that names the directory, and below it each trailer the
- * stage gives. It throws a `ChainStop` with what a write refused, or with
+ * stage gives. Where the record it carries owes the row of an answer of the
+ * person's to a framer's question of the batch, the commit first writes the
+ * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). It throws a `ChainStop` with what a write refused, or with
  * git's first words where the commit failed, a hook's refusal among them:
  * the files then stand written and not committed.
  */
@@ -78,11 +81,13 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     } catch (error) {
       throw new ChainStop(error instanceof Error ? error.message : String(error));
     }
+    // An answer of the person's to a framer's question that the record carries owes its row of the frame's `questions.md`, which the commit then carries too (`frame-answers.ts#writeFrameAnswers`), as the commit of the person's words does.
+    const framed = (await writeFrameAnswers(worktree, directory, Date.now())) ? [join(directory, FRAME_FOLDER, QUESTIONS_FILE)] : [];
     // The records the crafter's definition gives a pass to write (`role-bundle/agents/crafter.md` *Job*): `gaps.md`, `changelog.md`, the frame's three files and its keep files, and the shots of the work item's `screenshots/` folder that the pass took again. Any other path of the directory stays uncommitted, a draft the next crafter stage is handed.
     const inside = relative(worktree, directory).split("\\").join("/");
     const passWrites = (path: string): boolean => [`${inside}/gaps.md`, `${inside}/changelog.md`].includes(path) || inFolder(path, `${inside}/${FRAME_FOLDER}`) || inFolder(path, `${inside}/${SHOTS_FOLDER}`);
     const corrected = stage.corrected === true ? (await uncommittedPaths(worktree)).filter(passWrites).map((path) => join(worktree, path)) : [];
-    const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file)), ...corrected])].map((file) => relative(worktree, file));
+    const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file)), ...framed, ...corrected])].map((file) => relative(worktree, file));
     try {
       await commitPaths(worktree, branch, [first ?? "", ...others], subject, [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])], bounds);
     } catch (error) {

@@ -22,10 +22,11 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import type { FakeAdapter } from "../src/daemon/adapters/fake";
 import { CHAIN_STAGES_KEPT } from "../src/daemon/chain/store";
 import { reviewedSays } from "../src/daemon/chain/says";
-import { routingText } from "../src/daemon/chain/routing";
+import { dayOf, routingText } from "../src/daemon/chain/routing";
 import type { MachineReader } from "../src/daemon/machine";
 import { declaredBranch } from "../src/daemon/routing-declaration";
-import { withQuestion } from "../src/daemon/decision-record-text";
+import { withAnswer, withQuestion } from "../src/daemon/decision-record-text";
+import { batchAtFrame } from "../src/daemon/stages-before-build";
 import { readRoundRecord } from "../src/daemon/round-record";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
 import { clean, closeBlock, commitFix, gateRecord, givenRound, inspectionRecord, noted, proofs, roles, roundRecord, runSection, withOwleryLines } from "./chain-roles";
@@ -367,6 +368,32 @@ describe("a work item's chain", () => {
     expect(git(a.worktree, "show", `HEAD:${directory}/decisions.md`)).toMatch(/\nstate: applied [0-9a-f]{40}\nreversal: Start from the release branch\.\n/u);
     // The record of decisions stood when round 1 started, so the round's prompt names it.
     expect(c.messages.flatMap((m) => (m.type === "headless" && m.headless.role?.role === "proofer" ? [m.headless.prompt] : []))[0]).toContain(`- The decisions and the answers to hold to: \`${directory}/decisions.md\`\n`);
+  });
+
+  it("writes the row of a framer's answer the record owes into the frame's `questions.md` in the next stage's commit, which carries the file too, where the answer waited for the chain (#1034, S8)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
+    const { c } = stood;
+    const a = stood.workItems[0]!;
+    const directory = "agentory/threads/1795388700-cleared-work";
+    const row = "| Q1 | Base | Which base does the work start from? | a person | **main**: the default. **release**: later. | **main** | open |";
+    const questions = ["# Questions for the planner: cleared work", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", row, ""].join("\n");
+    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-cleared-work", branchOf(a), TODAY));
+    write(a.worktree, `${directory}/frame/questions.md`, questions);
+    const batch = batchAtFrame("", questions, "") ?? "";
+    commitAll(a.worktree, "chore: frame the work item");
+    // The chain is held where it reads round 1's diff: it is running, and no session of it works.
+    const held = heldGit(cleanups, stood.made.base, '[ "$1" = diff ] && [ "$2" = --name-only ]');
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (held.waiting() ? true : undefined));
+    // The person's answer reaches the record while the chain runs, so no commit of its own carries it.
+    write(a.worktree, `${directory}/decisions.md`, withAnswer(batch, 1, "release"));
+    held.release();
+    await c.chain(a.id, "rested");
+    const commits = commitsAfterMain(a.worktree);
+    const round = commits.find(({ subject }) => subject === "chore: record review round 1");
+    expect(round?.paths).toEqual([`${directory}/decisions.md`, `${directory}/frame/questions.md`, `${directory}/trail/rounds/round-1.md`]);
+    expect(git(a.worktree, "show", `HEAD:${directory}/frame/questions.md`)).toBe(questions.replace("| open |", `| answered ${dayOf(Date.now())} by the person: **release** |`));
+    expect(status(a.worktree)).toEqual([]);
   });
 
   it("starts no stage where the worktree left the work item's branch between two stages", async () => {
