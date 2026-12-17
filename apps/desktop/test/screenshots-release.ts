@@ -34,6 +34,8 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         git(made.repo, "remote", "add", "origin", remote);
         git(made.repo, "push", "--quiet", "origin", "main");
         await inbox();
+        // The list of work items is scrolled to its top, since a row that stands under the repository's menu takes its press.
+        await app.evaluate(`document.getElementById("repositories").scrollTop = 0`);
         await app.click(`#repositories section[data-repository="1"] .repository-menu`);
         await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
         await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);

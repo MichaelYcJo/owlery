@@ -40,6 +40,11 @@ export const UPLOADS_SAYS = "A failed upload now retries with a growing wait bet
 export const HELD = "Compress the exported history";
 export const HELD_RECORDS = "1795396364-compress-the-exported-history";
 export const HELD_AT = 40;
+/** The work item the run stores with a cleared inspection at its head, no pull request and a chain that stopped where its pull request stage failed (#1374): the run commits one file and the records of a cleared inspection in its worktree, in the folder of the records this name gives, and stores the chain. Its view is the view "pull-request-retry", whose pull request section offers "Retry pull request" where "Open pull request" would stand. */
+export const RETRYABLE = "Send the history digest";
+export const RETRYABLE_RECORDS = "1795396365-send-the-history-digest";
+/** Why that work item's pull request stage failed, as the daemon words it from what `gh` printed. */
+export const RETRYABLE_FAILURE = "gh pr create exited with 1: HTTP 401: Bad credentials";
 /**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
@@ -66,6 +71,8 @@ export const HELD_AT = 40;
  * The twelfth is the one whose pull request merged before the app started
  * (`MERGED`), so its view offers "Archive".
  * The thirteenth is the one whose chain rests on the usage limit (`HELD`).
+ * The fourteenth is the one whose chain stopped where its pull request stage
+ * failed at a cleared head (`RETRYABLE`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -109,6 +116,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: "Rename the export's columns", kind: "shell", events: [], setup: null },
   { title: "Show the export's progress", kind: "shell", events: [], setup: null },
   { title: HELD, kind: "shell", events: [], setup: null },
+  { title: RETRYABLE, kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -307,7 +315,7 @@ export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pul
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */
 export const HOTFIX_MERGE = { branch: "hotfix/login-redirect", number: 9, url: "https://github.com/owner/project/pull/9" };
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
