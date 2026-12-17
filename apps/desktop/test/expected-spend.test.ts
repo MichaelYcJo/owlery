@@ -6,13 +6,20 @@
 // daemon's reading of the files and its lists stand in
 // `daemon-expected-spend.test.ts`.
 import { describe, expect, it } from "vitest";
-import { expectedPast, historyOf, median, saysExpected } from "../src/daemon/expected-spend";
+import { expectedPast, type History, historyOf, median, saysExpected } from "../src/daemon/expected-spend";
 import type { ModelOutcome } from "../src/daemon/model-outcomes";
 import { type Budgets, noBudgets } from "../src/shared/budgets";
 import type { LedgerEntry, LedgerStage, Usage } from "../src/shared/protocol-ledger";
 import type { LineIs } from "../src/shared/protocol-work-item";
+import type { StageName } from "../src/shared/stage-models";
 
 const REPO = "/work/owl";
+
+/** Every stage of `ROLE_STAGES`, as a work item on the whole Owl Chain runs them. */
+const EVERY: StageName[] = ["frame", "build", "round", "fix-pass", "inspection", "judgment"];
+
+/** What each counted work item of the history spent in all, the newest first. */
+const totals = (history: History): number[] => history.workItems.map(({ stages, unstaged }) => Object.values(stages).reduce((sum, spend) => sum + spend, unstaged));
 
 /** A usage of one model, with its four counts and the turn's cost, as the ledger holds a stage's. */
 function used(counts: [number | null, number | null, number | null, number | null], costUsd: number | null, converted = true): Usage {
@@ -59,14 +66,20 @@ describe("which cleared work items an expectation reads", () => {
       entry(3, FRAMER, null),
     ];
     const history = historyOf(REPO, entries, [line(1, 10), line(2, 20), line(3, 30), line(4, 40)]);
-    expect(history.tokens).toEqual({ workItems: [400, 332], stages: { round: [400, 200], frame: [125] } });
-    expect(history.usd).toEqual({ workItems: [4], stages: { frame: [1.5], round: [2] } });
+    expect(history.tokens).toEqual({
+      workItems: [
+        { stages: { round: 400 }, unstaged: 0 },
+        { stages: { frame: 125, round: 200 }, unstaged: 7 },
+      ],
+      stages: { round: [400, 200], frame: [125] },
+    });
+    expect(history.usd).toEqual({ workItems: [{ stages: { frame: 1.5, round: 2 }, unstaged: 0.5 }], stages: { frame: [1.5], round: [2] } });
   });
 
   it("counts a work item that cleared at several commits once, placed by its newest line, and counts nothing of another repository's lines and entries, nor of a line whose work item holds no entry (S5)", () => {
     const entries = [entry(1, PROOFER, spent(10, 1)), entry(2, PROOFER, spent(20, 2)), entry(3, PROOFER, spent(30, 3), "/work/other"), entry(5, PROOFER, spent(50, 5))];
     const lines = [line(1, 10), line(2, 20), line(1, 30), line(3, 40, "/work/other"), line(5, 50, "/work/other"), line(6, 60)];
-    expect(historyOf(REPO, entries, lines).tokens.workItems).toEqual([10, 20]);
+    expect(totals(historyOf(REPO, entries, lines).tokens)).toEqual([10, 20]);
   });
 
   it("reads the newest 20 work items that count, the newest first, placing two newest lines at one time by their order in the record", () => {
@@ -75,10 +88,10 @@ describe("which cleared work items an expectation reads", () => {
     const entries = ids.map((id) => entry(id, PROOFER, id === 23 ? null : spent(id, id)));
     const lines = ids.map((id) => line(id, id === 22 ? 21 : id));
     const history = historyOf(REPO, entries, lines);
-    expect(history.tokens.workItems).toEqual([22, 21, ...Array.from({ length: 18 }, (_, index) => 20 - index)]);
+    expect(totals(history.tokens)).toEqual([22, 21, ...Array.from({ length: 18 }, (_, index) => 20 - index)]);
     expect(history.tokens.workItems).toHaveLength(20);
     // A work item's two lines at one time place it by the later of them, after a line of another work item between them.
-    expect(historyOf(REPO, [entry(1, PROOFER, spent(1, 1)), entry(2, PROOFER, spent(2, 2))], [line(1, 5), line(2, 5), line(1, 5)]).tokens.workItems).toEqual([1, 2]);
+    expect(totals(historyOf(REPO, [entry(1, PROOFER, spent(1, 1)), entry(2, PROOFER, spent(2, 2))], [line(1, 5), line(2, 5), line(1, 5)]).tokens)).toEqual([1, 2]);
   });
 });
 
@@ -95,27 +108,41 @@ describe("what an expectation passes", () => {
 
   it("passes each work item's budget where the median of the counted work items' sums stands above it, and names how many were read, in the unit given (S1)", () => {
     // The sums are 400, 500 and 950 tokens, and $4, $5 and $9.50.
-    expect(expectedPast(three, budgets({ tokens: 499 }), "tokens")).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 500, budget: 499 }] });
-    expect(expectedPast(three, budgets({ usd: 4.99 }), "usd")).toEqual({ unit: "usd", from: 3, past: [{ limit: "work-item", expected: 5, budget: 4.99 }] });
+    expect(expectedPast(three, budgets({ tokens: 499 }), "tokens", EVERY)).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 500, budget: 499 }] });
+    expect(expectedPast(three, budgets({ usd: 4.99 }), "usd", EVERY)).toEqual({ unit: "usd", from: 3, past: [{ limit: "work-item", expected: 5, budget: 4.99 }] });
   });
 
   it("passes a stage's budget where the median of its counted sessions stands above it, after the work item's, and passes nothing of a stage with fewer than 3 sessions (S2, S4)", () => {
     // The review rounds' four sessions spent 100, 300, 500 and 900 tokens; the frame's one session 50.
     const both = budgets({ tokens: 400 }, { tokens: 399 });
     both.stages.frame = { tokens: 1, usd: null };
-    expect(expectedPast(three, both, "tokens")).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 500, budget: 400 }, { limit: "round", expected: 400, budget: 399 }] });
+    expect(expectedPast(three, both, "tokens", EVERY)).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 500, budget: 400 }, { limit: "round", expected: 400, budget: 399 }] });
   });
 
   it("passes nothing where no budget is set, where a budget stands only in the other unit, and where each expectation stands at its budget or under it (S3)", () => {
-    expect(expectedPast(three, noBudgets(), "tokens")).toBeNull();
-    expect(expectedPast(three, budgets({ usd: 1 }, { usd: 1 }), "tokens")).toBeNull();
-    expect(expectedPast(three, budgets({ tokens: 500 }, { tokens: 400 }), "tokens")).toBeNull();
+    expect(expectedPast(three, noBudgets(), "tokens", EVERY)).toBeNull();
+    expect(expectedPast(three, budgets({ usd: 1 }, { usd: 1 }), "tokens", EVERY)).toBeNull();
+    expect(expectedPast(three, budgets({ tokens: 500 }, { tokens: 400 }), "tokens", EVERY)).toBeNull();
   });
 
   it("stands on no expectation where fewer than 3 work items count in the unit (S4)", () => {
     const two = historyOf(REPO, [entry(1, PROOFER, spent(100, null)), entry(2, PROOFER, spent(500, 5)), entry(3, PROOFER, spent(900, 9))], [line(1, 1), line(2, 2), line(3, 3)]);
-    expect(expectedPast(two, budgets({ usd: 0.01 }, { usd: 0.01 }), "usd")).toBeNull();
-    expect(expectedPast(two, budgets({ tokens: 1 }), "tokens")).toMatchObject({ from: 3 });
+    expect(expectedPast(two, budgets({ usd: 0.01 }, { usd: 0.01 }), "usd", EVERY)).toBeNull();
+    expect(expectedPast(two, budgets({ tokens: 1 }), "tokens", EVERY)).toMatchObject({ from: 3 });
+  });
+
+  it("sums for the work item only what the counted work items spent on the stages it runs, with their entries of no stage, names no budget of a stage it does not run, and says nothing of a work item that runs none (S14)", () => {
+    // Each counted work item spent on review rounds, on the frame and on a session of no stage.
+    const mixed = historyOf(
+      REPO,
+      [1, 2, 3].flatMap((id) => [entry(id, PROOFER, spent(100 * id, id)), entry(id, FRAMER, spent(10 * id, null)), entry(id, null, spent(id, null))]),
+      [line(1, 1), line(2, 2), line(3, 3)],
+    );
+    // A work item that runs the frame and no review round: the sums are 11, 22 and 33, so the round's 222 and the budget of the review rounds stand out.
+    const set = budgets({ tokens: 21 }, { tokens: 1 });
+    expect(expectedPast(mixed, set, "tokens", ["frame", "inspection"])).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 22, budget: 21 }] });
+    expect(expectedPast(mixed, set, "tokens", EVERY)).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 222, budget: 21 }, { limit: "round", expected: 200, budget: 1 }] });
+    expect(expectedPast(mixed, set, "tokens", [])).toBeNull();
   });
 });
 

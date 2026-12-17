@@ -2,8 +2,9 @@
 // items spent, read from the ledger and the record of the cleared work items
 // of the run folder only after one of the two files changed, and the budgets
 // each work item of the lists is expected to pass, in the unit of the
-// account its next stage would run under. What is expected, and what passes,
-// is another subject's (`expected-spend.ts`).
+// account its next stage would run under and for the stages it runs. What is
+// expected, and what passes, is another subject's (`expected-spend.ts`), and
+// which stages a work item runs is a third's (`route-stages.ts`).
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { type Budgets, holdsBudget } from "../shared/budgets";
@@ -17,6 +18,7 @@ import { accountUnit } from "./budget-hold";
 import { type Expectation, expectedPast, historyOf, saysExpected } from "./expected-spend";
 import { LEDGER_FILE, type Ledger } from "./ledger";
 import { OUTCOMES_FILE, type ModelOutcomes } from "./model-outcomes";
+import { stagesOf } from "./route-stages";
 
 /** The options of the daemon the expected spend reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ExpectedSpendOptions {
@@ -64,7 +66,10 @@ export class ExpectedSpendSubject {
    * The work items given, in their order, each with the budgets its spend is
    * expected to pass (`expected-spend.ts#expectedPast`) where its line says
    * it (`expected-spend.ts#saysExpected`) and something is passed, and as it
-   * was given otherwise. The unit is the one a budget would hold its next
+   * was given otherwise. The budgets weighed are those of the stages the work
+   * item runs, by its route, its skeleton and its roles as it is given them
+   * (`route-stages.ts#stagesOf`), so a change of those is followed at the
+   * next call. The unit is the one a budget would hold its next
    * stage in, under the account that stage would run under, as a headless
    * session's launch reads it (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`).
    * Where no budget is set, nothing is read. A repository's spend is read
@@ -84,7 +89,7 @@ export class ExpectedSpendSubject {
       if (!saysExpected(workItem)) return workItem;
       // Through an adapter that declares no accounts a stage runs under none, as `beginHeadless` launches it.
       const accountId = byAccounts ? accountFor(null, workItem, repository, this.uses.accounts.defaultId()) : null;
-      const expected = expectedPast(this.expectationOf(workItem.repo), budgets, accountUnit(accounts, accountId));
+      const expected = expectedPast(this.expectationOf(workItem.repo), budgets, accountUnit(accounts, accountId), stagesOf(workItem));
       return expected === null ? workItem : { ...workItem, expected };
     });
   }

@@ -72,9 +72,9 @@ function account(id: number, keyed: boolean | null): Account {
   return { id, name: `Account ${id}`, made: false, folder: null, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed };
 }
 
-/** A work item of the lists, of the repository, with the account, the line's state and the archive given. */
-function listed(id: number, repo: string, accountId: number | null, is: LineIs | null = null, archivedAt: number | null = null): { workItem: WorkItem; repository: { accountId: number | null } } {
-  const workItem = { id, repo, accountId, archivedAt, state: { is, why: null, since: null } } as Partial<WorkItem> as WorkItem;
+/** A work item of the lists, of the repository, with the account, the line's state, the archive and the route, skeleton and roles given. */
+function listed(id: number, repo: string, accountId: number | null, is: LineIs | null = null, archivedAt: number | null = null, runs: Pick<WorkItem, "route" | "skeleton" | "roles"> = {}): { workItem: WorkItem; repository: { accountId: number | null } } {
+  const workItem = { id, repo, accountId, archivedAt, state: { is, why: null, since: null }, ...runs } as Partial<WorkItem> as WorkItem;
   return { workItem, repository: { accountId: null } };
 }
 
@@ -146,6 +146,28 @@ describe("the daemon's reading of the expected spend", () => {
 
     appendFileSync(join(runDir, "ledger.jsonl"), `${third.slice(40)}\n`);
     expect(read.withExpected(lists)[0]?.expected).toEqual({ unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 2000, budget: 1 }] });
+  });
+
+  it("weighs only the budgets of the stages each work item runs, by the route, skeleton and roles it is given at each call, and gives none to a work item on the person's direct route (S8, S14)", () => {
+    const runDir = runFolder();
+    history(runDir, REPO, 1, [[1000, 1], [2000, 2], [3000, 3]]);
+    const { read, held } = subject(runDir);
+    held.budgets = budgets({ tokens: 1 }, { tokens: 999 });
+    const inspectionOnly = { route: { route: "inspection", destination: "pull-request" } } as const;
+    const lists = [
+      listed(10, REPO, null),
+      listed(11, REPO, null, null, null, inspectionOnly),
+      listed(12, REPO, null, null, null, { route: { route: "direct", destination: null } }),
+      listed(13, REPO, null, null, null, { route: { route: "left", destination: "pull-request" }, skeleton: "inspection-alone" }),
+    ];
+    const statements = () => read.withExpected(lists).map(({ id, expected }) => [id, expected ?? null]);
+    // The counted work items spent only on review rounds, so a work item that runs none is expected to spend nothing.
+    expect(statements()).toEqual([[10, { unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 2000, budget: 1 }, { limit: "round", expected: 2000, budget: 999 }] }], [11, null], [12, null], [13, null]]);
+
+    // The person's change of the route to the whole Owl Chain, as the next lists carry it.
+    const changed = lists[1];
+    if (changed !== undefined) changed.workItem = { ...changed.workItem, route: { route: "whole", destination: "pull-request" } };
+    expect(statements()[1]).toEqual([11, { unit: "tokens", from: 3, past: [{ limit: "work-item", expected: 2000, budget: 1 }, { limit: "round", expected: 2000, budget: 999 }] }]);
   });
 
   it("reads the ledger and the record at each call where no run folder holds them, as held in memory, and where the change of a file cannot be read", () => {
@@ -235,6 +257,20 @@ describe("the expected spend in the daemon's lists", () => {
     // Another cleared work item that spent more moves the median past the budget, at the next lists.
     history(runDir, repo, 10, [[9000, 9]]);
     expect(await readLists(c)).toEqual([[1, { unit: "tokens", from: 4, past: [{ limit: "work-item", expected: 3500, budget: 3000 }] }], [2, null]]);
+  });
+
+  it("sends none in `ready` for a work item the person put on the direct route, which runs no stage a budget holds, from the route the store keeps (S14)", async () => {
+    const { repo, root, runDir } = await twoWorkItems.copy(cleanups);
+    const stored = join(runDir, "repositories.json");
+    const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: { route: object | null }[] }[] };
+    const open = store.repositories[0]?.workItems[0];
+    if (open !== undefined) open.route = { route: "direct", destination: null, answeredAt: 1 };
+    writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+    history(runDir, repo, 7, [[2000, 2], [3000, 3], [4000, 4]]);
+    writeFileSync(join(runDir, "budgets.json"), JSON.stringify({ stages: {}, workItem: { tokens: 1000, usd: null } }));
+    const { url } = await daemon({ runDir, worktreesRoot: root });
+    const ready = await (await client(url)).message("ready");
+    expect(ready.workItems.map(({ id, route, expected }) => [id, route?.route, expected ?? null])).toEqual([[1, "direct", null]]);
   });
 
   it("starts and runs a work item whose line carries it as one that carries none, and says it in dollars at the next lists once the account's turn is billed for each token (S6, S9)", async () => {

@@ -3,7 +3,8 @@
 // expectation passes (docs/architecture.md, State lives in three places).
 // The functions here judge values and read no file: the daemon's subject
 // (`daemon-expected-spend.ts`) reads the ledger and the record of the cleared
-// work items, and gives each work item of the lists what `expectedPast` says.
+// work items, and gives each work item of the lists what `expectedPast` says
+// for the stages the work item runs (`route-stages.ts`).
 import { type Budgets } from "../shared/budgets";
 import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import { ROLE_STAGES } from "../shared/protocol-roles";
@@ -17,9 +18,15 @@ export const NEWEST = 20;
 /** The fewest counted work items, and sessions of a stage, an expectation stands on. */
 export const FEWEST = 3;
 
-/** What the counted work items of a repository spent in one unit: the sum of each, the newest first, and what each of their sessions of each stage spent. */
+/** What one counted work item spent in one unit: on each stage, and on its entries of no stage, which only a daemon before release 0.0.5 wrote. */
+export interface Spent {
+  stages: Partial<Record<StageName, number>>;
+  unstaged: number;
+}
+
+/** What the counted work items of a repository spent in one unit: what each spent, the newest first, and what each of their sessions of each stage spent. */
 export interface History {
-  workItems: number[];
+  workItems: Spent[];
   stages: Partial<Record<StageName, number[]>>;
 }
 
@@ -49,7 +56,7 @@ export function median(values: readonly number[]): number {
  * Of the work items that count, the newest `NEWEST` are read, each once and
  * placed by its newest line: the latest time, and of two lines at one time,
  * the later in the file. An entry of no stage, which a daemon before release
- * 0.0.5 wrote, adds to its work item's sum and to no stage's.
+ * 0.0.5 wrote, adds to its work item's `unstaged` and to no stage's.
  */
 export function historyOf(repo: string, entries: readonly LedgerEntry[], lines: readonly ModelOutcome[]): Expectation {
   const newest = new Map<number, { at: number; order: number }>();
@@ -71,11 +78,17 @@ export function historyOf(repo: string, entries: readonly LedgerEntry[], lines: 
       const own = sessions.get(workItemId) ?? [];
       const spent = own.map(({ usage }) => spendOf(usage, unit));
       if (own.length === 0 || spent.some((spend) => spend === null)) continue;
-      history.workItems.push(spent.reduce<number>((sum, spend) => sum + (spend ?? 0), 0));
+      const each: Spent = { stages: {}, unstaged: 0 };
       own.forEach(({ stage }, index) => {
-        if (stage === null || stage.role === null) return;
-        history.stages[stage.stage] = [...(history.stages[stage.stage] ?? []), spent[index] ?? 0];
+        const spend = spent[index] ?? 0;
+        if (stage === null || stage.role === null) {
+          each.unstaged += spend;
+          return;
+        }
+        each.stages[stage.stage] = (each.stages[stage.stage] ?? 0) + spend;
+        history.stages[stage.stage] = [...(history.stages[stage.stage] ?? []), spend];
       });
+      history.workItems.push(each);
     }
     return history;
   };
@@ -83,22 +96,26 @@ export function historyOf(repo: string, entries: readonly LedgerEntry[], lines: 
 }
 
 /**
- * The budgets the expectation passes in the unit, or null where it passes
- * none: the work item's, where `FEWEST` work items or more were counted and
- * the median of their sums stands above the budget of each work item, then
- * each stage's, in the order of `ROLE_STAGES`, where `FEWEST` sessions of the
- * stage or more were counted besides and the median of what each spent
- * stands above the stage's budget. A budget in the other unit is passed by
- * nothing, as it holds nothing.
+ * The budgets the expectation passes in the unit for a work item that runs
+ * the stages `runs` gives (`route-stages.ts#stagesOf`), or null where it
+ * passes none or the work item runs no stage: the work item's, where
+ * `FEWEST` work items or more were counted and the median of what each spent
+ * on those stages, with its entries of no stage, stands above the budget of
+ * each work item, then each stage's of `runs`, in the order of `ROLE_STAGES`,
+ * where `FEWEST` sessions of the stage or more were counted besides and the
+ * median of what each spent stands above the stage's budget. A budget in the
+ * other unit is passed by nothing, as it holds nothing, and so is a budget of
+ * a stage the work item does not run.
  */
-export function expectedPast(expectation: Expectation, budgets: Budgets, unit: BudgetUnit): ExpectedPast | null {
+export function expectedPast(expectation: Expectation, budgets: Budgets, unit: BudgetUnit, runs: readonly StageName[]): ExpectedPast | null {
   const history = expectation[unit];
-  if (history.workItems.length < FEWEST) return null;
+  if (runs.length === 0 || history.workItems.length < FEWEST) return null;
   const past: ExpectedPast["past"] = [];
   const whole = budgets.workItem[unit];
-  const expected = median(history.workItems);
+  const expected = median(history.workItems.map(({ stages, unstaged }) => runs.reduce((sum, stage) => sum + (stages[stage] ?? 0), unstaged)));
   if (whole !== null && expected > whole) past.push({ limit: "work-item", expected, budget: whole });
   for (const { stage } of ROLE_STAGES) {
+    if (!runs.includes(stage)) continue;
     const spent = history.stages[stage] ?? [];
     const budget = budgets.stages[stage][unit];
     if (budget === null || spent.length < FEWEST) continue;
