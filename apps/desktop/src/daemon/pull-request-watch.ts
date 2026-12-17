@@ -92,7 +92,9 @@ export interface RewriteReads {
  * rewrite at that head failed, only once `restMs` has passed since it failed,
  * so a failure that holds at every try asks `gh` at most once in each rest
  * wait. It then reads the directory, and rewrites nothing where the worktree
- * holds none.
+ * holds none. It judges from the daemon's last reading, which can be older
+ * than the branch, so the caller asks git whether the branch still stands at
+ * that head before it rewrites (`daemon-pull-request.ts#PullRequestSubject.followHead`).
  */
 export function rewriteOf(read: Pick<PullRequest, "state" | "head" | "pushed">, branch: string | null, reads: RewriteReads): { branch: string; directory: string } | null {
   if (read.state !== "open" || read.head === read.pushed || branch === null) return null;
