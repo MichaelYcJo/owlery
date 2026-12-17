@@ -8,4 +8,4 @@
 
 ## Not done
 
-Nothing in phase 1.
+Nothing in phases 1 and 2.
