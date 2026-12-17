@@ -24,3 +24,10 @@ The gate at 42cbfad480f1 ran the typecheck and 3 test files for the change since
 run: 42cbfad48 against 3edd47a68
 plugin: 0.61.1
 ```
+
+The gate at ea8e24011d37 ran the typecheck and every test file for the change since its last run at 42cbfad480f1: passed. The 1-minute load was 3.44 when the run started and 9.84 when it ended, on 12 cores.
+
+```iadd
+run: ea8e24011 against 8ef368789
+plugin: 0.61.1
+```
