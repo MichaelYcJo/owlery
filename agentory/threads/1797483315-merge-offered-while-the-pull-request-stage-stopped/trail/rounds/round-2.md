@@ -60,6 +60,12 @@ with
   "합격한 head에서 그 두 조건 가운데 하나가 누름을 거절하게 되면,"
 ```
 
+```iadd
+verdict: fixed 1f35798bf
+answer: The finding holds. docs/product.md and docs/design.md now name the two conditions of item 7 that the view reads, the work item's chain and the commit the pull request stores as sent, and say that the button does not read the branch's head, so where GitHub's head is not that head it stays pressable and only the press refuses. The Disabled cell of the design row names the same two conditions. Each Korean edition took the same change. The frame's four Rule changes operations now differ again from the documents, which the orchestrator's next correction row covers. The searches of the evidence line are a sample under contract rules 12 and 19, and after the fix git grep -n -F "would be refused by" -- docs prints only the product paragraph, which now names the two conditions. No code changed.
+location: `docs/product.md:112`, `docs/product.ko.md:112`, `docs/design.md:477`, `docs/design.ko.md:477`
+```
+
 ### 2. The comments the fix rewrote say `pushed` is the commit Owlery last pushed, which leaves out the head a person pushed and whose body the watch rewrote
 
 ```iadd
@@ -94,6 +100,12 @@ agentory/threads/1797483315-merge-offered-while-the-pull-request-stage-stopped/c
   "the one Owlery last pushed or,"
 with
   "the one Owlery last sent with the body or,"
+```
+
+```iadd
+verdict: fixed 1f35798bf
+answer: The finding holds, and the four comments and the changelog's second bullet now say the commit Owlery last sent with the body or found open, the words of item 7 and of the field's home definition in protocol-github.ts. The head a person pushed whose body the watch rewrote is covered by "sent with the body" as that definition states it. The search git grep -n -F "last pushed" -- apps/desktop/src is a sample under contract rules 12 and 19 and now prints no line of this fact; the lines it still prints belong to other subjects. Only comments changed, so no behaviour changed. The changelog's sixth bullet, a nit of the record, now says the documents cite the conditions that item 7 states.
+location: `apps/desktop/src/shared/merge-offer.ts:12-14`, `apps/desktop/src/shared/merge-offer.ts:31`, `apps/desktop/src/renderer/view/merge-pull-request.ts:61-62`, `apps/desktop/src/daemon/daemon-merge-pull-request.ts:132`, `agentory/threads/1797483315-merge-offered-while-the-pull-request-stage-stopped/changelog.md:6`, `agentory/threads/1797483315-merge-offered-while-the-pull-request-stage-stopped/changelog.md:10`
 ```
 
 ## Confirmations
