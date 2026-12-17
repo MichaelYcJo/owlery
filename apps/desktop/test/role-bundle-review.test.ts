@@ -578,4 +578,17 @@ describe("the role bundle", () => {
     ])
       expect(rule, said).toContain(said);
   });
+
+  it("states in the rule-change form that an operation's to stands in place of the text its from quotes and of nothing else, has the skill's sentence on the settle and the policy in force place each operation by that form and not take the latest decision as the section, and has the proofer name a later operation that drops what another unsettled design's to added (H1 and Scope items 1 to 3 of #1146)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    expect(flat("docs/forms/the-rule-changes.md")).toContain(
+      "An operation's `to` stands in place of the text its `from` quotes, and of nothing else.** Text an earlier operation wrote on the same line, beyond what the `from` quotes, stands after the later operation. Where two unsettled designs' operations quote one text in one section, or the later one's `from` quotes only part of a line the earlier one's `to` writes, the later restates nothing of the earlier: the section keeps what each `to` adds, and where both cannot stand, the code the rule names decides.",
+    );
+    const skill = flat("skills/implement/SKILL.md");
+    expect(skill).toContain("The settle after the release writes the released designs' operations in merge order, each placed as `docs/forms/the-rule-changes.md` *Rule changes* places it and checked against the code, and the policy in force is the baseline plus the unsettled designs' operations, placed the same way, in merge order");
+    expect(skill).not.toContain("latest decision");
+    expect(flat("agents/proofer.md")).toContain(
+      "- each `change` or `remove` of the work item's `## Rule changes`, read against the other unsettled designs under `agentory/threads/` that name the same file and section: where its `from` quotes text one of them also quotes, or quotes only part of a line one of them writes, and its `to` leaves out what that design's `to` adds, name the operation and what its `to` leaves out as a finding, citing `docs/forms/the-rule-changes.md` *Rule changes*;",
+    );
+  });
 });
