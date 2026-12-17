@@ -15,3 +15,10 @@ The gate at a582da569fb4 ran the typecheck and 558 test files for the change sin
 run: a582da569 against 59a1f079e
 plugin: 0.61.1
 ```
+
+The gate at decf1ad6fe75 ran the typecheck and every test file for the change since its last run at a582da569fb4: passed. The 1-minute load was 12.40 when the run started and 33.47 when it ended, on 12 cores.
+
+```iadd
+run: decf1ad6f against b4f105bb0
+plugin: 0.61.1
+```
