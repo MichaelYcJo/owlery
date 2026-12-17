@@ -49,3 +49,29 @@ target: 5c25fc5b3 against dee2984df
 confirms: round-1#1
 Verdict: withheld reason: `gaps.md` `## Not verified` rows 2 and 4 (the builder's rows, which the orchestrator closes) stand open under none of the four kinds of `agents/inspector.md` step 4: row 2 (phase 1's three surviving mutants of `pressing`) and row 4 (phase 2's surviving `hold` mutant of `githubStandIn`) name the proofer as their answerer. The proofer answered both in `trail/rounds/round-1.md` *Confirmations*, the paragraph opening "What matched: the two `gaps.md` rows that hand the reading to the proofer hold", at `c64e94f14`. The pull request body would quote both as still owed. Close each row in the form of `skills/implement/SKILL.md` *4. The closing memo holds only what the diff cannot show*, with its second cell naming that reading, a fix of the records alone that the next inspection reads.
 ```
+
+## Re-run at `8c4e77f16`
+
+This run audits what changed after the block above, whose `target:` names `5c25fc5b3`. `git -C <root> log --ignore-submodules=none --no-merges --name-only 5c25fc5b3..HEAD ^dee2984df` lists one commit, `8c4e77f16`. It touches only `gaps.md`, `inspection.md` and `trail/gate.md` of the work item's directory, so it changes no path outside the records and no round record. The range holds no merge.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run at `5c25fc5b3` still covers HEAD: only the work item's records follow it. | `trail/gate.md` at HEAD, the run block `run: 5c25fc5b3 against dee2984df` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 5c25fc5b3..8c4e77f16 ^dee2984df` | holds (executed): the only commit listed is `8c4e77f16`, and the only paths it touches are under `agentory/threads/1797483333-a-merge-pull-request-case-fails-in-one-broad-run-of-two/`. The record committed there is the one the block above read, unchanged: no file `failing in one run of two` and no `on-base:` line. |
+| The reason above: `gaps.md` rows 2 and 4 are now closed. | `gaps.md` `## Not verified` at HEAD | `git -C <root> diff 5c25fc5b3..HEAD -- <item>/gaps.md`, and `agentic unverified` at HEAD | holds (executed): both rows open with `closed`, and `agentic unverified` lists this memo as `2 open · 2 closed`. The two rows it still lists as open are A7's rows. |
+| round-1#1, confirmed by the block above, is named again. | `trail/rounds/round-1.md`, finding 1 | the listing above | holds (executed): no listed commit touches the fix `472f9cf70`'s file or `trail/rounds/round-1.md`, so the close stands as the block above read it |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `gaps.md` `## Not verified` row 2, now closed | the pull request body and the settle read it as closed | `trail/rounds/round-1.md` *Confirmations*, the paragraph opening "What matched: the two `gaps.md` rows that hand the reading to the proofer hold": it reads the helper against H1 and A3 at `c64e94f14`. `merge-pull-request-cases.ts` has not changed since then except by the merge `1a674e73b`, whose remerge diff is empty (block above). | holds: the second cell names the reading, its place and its commit, and no longer names the proofer as owing it |
+| `gaps.md` `## Not verified` row 4, now closed | the same | the same paragraph, which reads `github-stand-in.ts:49` and `:52`. At HEAD those lines are the copy of `hold` before the note and the append to `held` after it. The row's sentence on the `out`, the `err` and the `exit` matches the mutants the block above re-ran. | holds |
+| `gaps.md` `## Not verified` rows 1 and 3 (A7) | the same as the block above | unchanged since the block above | holds, open under the second exception, as the block above read them |
+
+```iadd
+target: 8c4e77f16 against dee2984df
+confirms: round-1#1
+Verdict: cleared
+```
