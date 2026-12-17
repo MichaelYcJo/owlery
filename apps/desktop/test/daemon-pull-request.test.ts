@@ -533,6 +533,24 @@ describe("the watch of an open pull request", () => {
     expect(textsOf(w)).toEqual([]);
   });
 
+  it("forgets the try of an event's output that failed once the event is gone, so the same run failing again at the head is read at once and not after the rest wait (#1441)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    });
+    await until(() => (apiCalls(w.gh).length === 1 ? true : undefined), "the read of the output, which fails");
+    // The check passes, and then fails again at the same address: a new event whose read the rest wait of the first does not hold back.
+    const c = await client(w.url);
+    await c.message("ready");
+    w.answer([run("build", "COMPLETED", "SUCCESS")]);
+    c.send({ type: "readLists", requestId: 1 });
+    await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the check passed");
+    w.gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    w.answer([run("build", "COMPLETED", "FAILURE")]);
+    c.send({ type: "readLists", requestId: 2 });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the new event whose output is kept");
+  });
+
   it("stores an event for each check failed at the head of a pull request the look found, and reads its output (P3, P4)", async () => {
     const w = await watched({}, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
