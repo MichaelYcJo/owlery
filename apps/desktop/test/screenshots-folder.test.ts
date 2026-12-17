@@ -102,6 +102,13 @@ describe("the hold of the screenshot run's folder", () => {
     expect(existsSync(folder)).toBe(false);
   });
 
+  it.skipIf(process.getuid?.() === 0)("fails where the port cannot be bound for another reason than being held, naming the port and the code", async () => {
+    const { folder } = await ownGround();
+    // A port under 1024 is refused to a program that runs as no administrator.
+    await expect(hold({ folder, port: 1, say: () => {} })).rejects.toThrow("port 1 could not be bound (EACCES)");
+    expect(existsSync(folder)).toBe(false);
+  });
+
   it("fails where the folder cannot be made, naming the path and what refused, and lets the port go", async () => {
     const { parent, port } = await ownGround();
     // A file where the folder's parent should stand.
