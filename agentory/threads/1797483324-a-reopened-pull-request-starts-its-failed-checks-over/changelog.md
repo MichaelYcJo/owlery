@@ -1,5 +1,0 @@
-# Changelog: a reopened pull request keeps its failed checks
-
-Issue #1346: a pull request a person reopened on GitHub started its failed checks over, though its comment events were carried.
-
-- **A pull request stored again at its own address keeps its failed-check events.** Where a person reopens a pull request on GitHub and the daemon finds it open again, or the chain's pull request stage or a person's open press ties a head to the pull request the work item already stores, each check that GitHub still lists failed at the same head keeps when the daemon first read it failed, its kept text and the batch it was handed to the crafter in. So the window raises no second "Check failed:" for it, the view still offers its output, the daemon does not read the failure from GitHub a second time, and a check already handed in a batch cannot be handed again. A check that GitHub lists running again, passed or failed at another head stands no more, and its text goes. The three places store a pull request through one path of the daemon, so a field the daemon keeps of its own is carried in all three.

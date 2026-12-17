@@ -1,7 +1,0 @@
-# Changelog: a delegated merge waits for a request for changes
-
-Issue #1359: a merge the person delegated to Owlery went ahead over a colleague's review that requested changes.
-
-- **A delegated merge holds while a request for changes stands.** In its turn, right before it asks GitHub to merge, Owlery reads every review of the pull request, however many pages they take. It holds the merge where a login's latest review that approves or requests changes requests changes, a bot's review among them, and where that read fails. A review that only comments changes nothing, and a dismissed review stands nowhere. The hold's sentence names each login whose request stands, and says that the merge goes once each of them approves or the request is dismissed on GitHub, and that "Merge" in the work item's view merges over it. A request submitted after that read is not seen. Only a work item's pull request waits so: the release's merge reads no review.
-- **The work item's line says it.** A line whose merge waits for a request for changes reads "waiting", with the words "The merge waits for the changes dana requested (and 2 more people)", between the row of a person's writing and the row of running checks.
-- **The person's own press stays free, and says over what it merges.** Where "Merge" is offered, its sentence ends with "It merges over the changes dana requested.", naming each login whose request stands in the review events the window last read, and the press merges as before.
