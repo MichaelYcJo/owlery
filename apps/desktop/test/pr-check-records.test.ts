@@ -435,6 +435,48 @@ describe("the pull request check", () => {
     expect(behind.exit).toBe(1);
   });
 
+  it("keeps the inspection cleared across a `pr.md` and each `pr.<lang>.md` directly in the work item's directory committed, edited or removed after the verdict, and lapses it at a name that only looks like one, or at one beside another file outside the closing records (S1, S2, S3, S4 of #1189)", async () => {
+    const WORK = "agentory/threads/1-x";
+    const cleared = async (): Promise<{ base: string; repo: string; gate: string }> => {
+      const made = await reviewed();
+      gated(made);
+      inspected(made, section(1, made.gate, ...DAEMONS_LINES));
+      return made;
+    };
+    const after = (made: { repo: string }, files: Record<string, string | null>): void => {
+      for (const [path, text] of Object.entries(files)) {
+        if (text === null) git(made.repo, "rm", "--quiet", path);
+        else write(made.repo, path, text);
+      }
+      commitAll(made.repo, "chore: write the pull request's report", "1-x");
+    };
+
+    // The order the plugin's run writes them in, one commit after another, each read by the check at HEAD.
+    const made = await cleared();
+    for (const files of [{ [`${WORK}/pr.md`]: "Report\n" }, { [`${WORK}/pr.md`]: "Report, edited\n" }, { [`${WORK}/pr.ko.md`]: "보고\n" }, { [`${WORK}/pr.ko.md`]: "보고, 고침\n", [`${WORK}/pr.md`]: null }]) {
+      after(made, files);
+      const result = check(made, "ready", false, false);
+      expect(result.output).not.toContain("inspection lapsed");
+      expect(result.exit, result.output).toBe(0);
+    }
+
+    // A path that is no closing record lapses it, and the refusal names the path.
+    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
+      const behind = await cleared();
+      after(behind, { [path]: "Report\n" });
+      const lapsed = check(behind, "ready", false, false);
+      expect(lapsed.output, path).toContain(`inspection.md:0  the inspection lapsed: \`${path}\` changed after the cleared commit \`${behind.gate.slice(0, 7)}\`, outside the closing records; a new inspection is owed at HEAD\n`);
+      expect(lapsed.exit, path).toBe(1);
+    }
+
+    // A commit that changes `pr.md` and another file lapses it at the other file.
+    const beside = await cleared();
+    after(beside, { [`${WORK}/pr.md`]: "Report\n", "README.md": "# Read me\n" });
+    const mixed = check(beside, "ready", false, false);
+    expect(mixed.output).toContain(`the inspection lapsed: \`README.md\` changed after the cleared commit \`${beside.gate.slice(0, 7)}\`, outside the closing records`);
+    expect(mixed.exit).toBe(1);
+  });
+
   it("refuses a verdict block whose judge is one of its builders, at the inspected-by line, and reads the newest block alone: a judge that built none of the work passes, and so does a block that names no builder", async () => {
     const made = await reviewed();
     gated(made);
