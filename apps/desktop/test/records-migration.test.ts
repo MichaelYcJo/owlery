@@ -236,6 +236,12 @@ describe("the move of the records from the earlier form", () => {
     expect(plan.blocked).toContain("Fix each line named in a commit, and open this again.");
     await expect(migrateRecords(repo, VERSION, plan.stamp)).rejects.toThrow(plan.blocked ?? "");
     expect([head(repo), status(repo)]).toEqual(before);
+    // The sentence of a refusal names the earlier form's own opener, `seal`, and not the one the reader writes now.
+    write(repo, "seal/threads/1-x/trail/gate.md", `# Broad gate: 1-x\n\n${F}seal\n${F}\n`);
+    commitAll(repo, "chore: an empty block of the earlier form");
+    const empty = (await planMigration(repo, VERSION)).blocked ?? "";
+    expect(empty).toContain("`seal/threads/1-x/trail/gate.md:3`: an empty `seal` block: its first line opens with ");
+    expect(empty).not.toMatch(/`aicd` block|`iadd` block/u);
     // A fence the earlier form read as no block, and IADD's form reads as one, would change what the record says.
     const fenced = earlier();
     write(fenced, "seal/threads/1-x/trail/gate.md", `${GATE}\n${F}iadd\nrun: ${B} against ${A}\n${F}\n`);
