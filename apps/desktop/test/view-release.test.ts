@@ -7,7 +7,7 @@
 // words, and the press's message or why it sends none.
 import { describe, expect, it } from "vitest";
 import type { DraftRelease, ListedIssue } from "../src/shared/protocol-github";
-import type { ListedRelease, Milestone, ReleasePlan } from "../src/shared/protocol-release";
+import { type ListedRelease, type Milestone, type ReleasePlan, grantingWords, releaseMergeOf, releaseMergeWords } from "../src/shared/protocol-release";
 import { DESTINATION_LABELS } from "../src/shared/protocol-route";
 import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "../src/renderer/view/release";
 
@@ -93,7 +93,7 @@ describe("the plan and the answers", () => {
     expect(destinationOptions({ ...READY, route: "review" })).toEqual([{ value: "stop", label: DESTINATION_LABELS.stop }]);
     expect(mergerOptions(READY)).toEqual([
       { value: "person", label: "I merge it into main and tag it" },
-      { value: "owlery", label: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them" },
+      { value: "owlery", label: "Owlery merges it into main and tags it when the release closes, once Owlery's inspection of its pull request has passed and no other check of it has failed or is still running, so a check GitHub skipped lets the merge go" },
     ]);
     expect(mergerOptions({ ...READY, plan: null })[0]?.label).toBe("I merge it into the default branch and tag it");
   });
@@ -110,7 +110,7 @@ describe("the press", () => {
       order: "Track 1: #8, #7.",
       route: { route: "whole", destination: "merge" },
       releaseMerge: "owlery",
-      words: { workItemMerges: "Merge into release/v0.8.0", releaseMerge: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them" },
+      words: { workItemMerges: "Merge into release/v0.8.0", releaseMerge: "Owlery merges it into main and tags it when the release closes, once Owlery's inspection of its pull request has passed and no other check of it has failed or is still running, so a check GitHub skipped lets the merge go" },
       setupCommand: "pnpm install",
     });
   });
@@ -184,6 +184,24 @@ describe("the repository's releases", () => {
       { says: "Release 0.4.0, on release/v0.4.0: closed, tagged `v0.4.0`.", asks: [] },
     ]);
     expect(RELEASE_MERGE_ASKED).toContain("answer again who merges it");
+  });
+
+  it("reads a kept answer as Owlery's merge under the words of releases 0.9.0 and 0.10.0 and under the words now shown, for the release's default branch alone, and as asked under the words from before release 0.9.0, other words, or those words for another branch, so such a release's row asks nothing (#1395, A14)", () => {
+    const v10 = "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them";
+    const v09 = "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet";
+    const now = "Owlery merges it into main and tags it when the release closes, once Owlery's inspection of its pull request has passed and no other check of it has failed or is still running, so a check GitHub skipped lets the merge go";
+    expect(grantingWords("main")).toEqual([v10, now]);
+    expect(releaseMergeWords("owlery", "main")).toBe(now);
+    const kept = (words: string, by: "person" | "owlery" = "owlery", defaultBranch = "main") => ({ defaultBranch, answers: { route: { route: "whole" as const, destination: "pull-request" as const }, workItemMerges: { by: "person" as const, words: "w", at: 0 }, releaseMerge: { by, words, at: 0 } } });
+    expect([v10, now].map((words) => releaseMergeOf(kept(words)))).toEqual(["owlery", "owlery"]);
+    expect([v09, "Owlery merges it", v10.replace("main", "trunk")].map((words) => releaseMergeOf(kept(words)))).toEqual(["asked", "asked", "asked"]);
+    expect(releaseMergeOf(kept(v10, "owlery", "trunk"))).toBe("asked");
+    expect(releaseMergeOf(kept(v10, "person"))).toBe("person");
+    const rows = releaseRows([release(1, { state: "open", ...kept(v10) }), release(2, { state: "closing", ...kept(v10, "owlery", "trunk") })], REPO);
+    expect(rows.map(({ says, asks }) => ({ says, asks: asks.length }))).toEqual([
+      { says: "Release 0.1.0, on release/v0.1.0: open.", asks: 0 },
+      { says: `Release 0.2.0, on release/v0.2.0: closing. ${RELEASE_MERGE_ASKED}`, asks: 2 },
+    ]);
   });
 
   it("says, on a stopped release whose version the dialog holds, what the plan of that version says the continue takes and runs, and sends only once that plan answered with no refusal (A9)", () => {

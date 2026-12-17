@@ -39,7 +39,14 @@
 # `docs/내보내기.md` at the head, a comment of ana's in the conversation and a
 # bot's comment; the pull request's `updatedAt`, which `pr view` gives too,
 # moves while that file stands, so the daemon reads the comments again at
-# the next read of the pull request. For the dialog
+# the next read of the pull request. The finished work item's merge is
+# delegated to Owlery, so the daemon also reads, for it, the repository's
+# default branch and merge methods (`repo view --json defaultBranchRef,...`),
+# the rules on `main`, the runs of GitHub's Actions at the head and the head's
+# comparison with `main`, each answered with nothing that holds the merge,
+# and the pull request's reviews (`api graphql` whose query is named
+# `MergeReviews`), answered with lee's review that requests changes, so the
+# merge waits for it. For the dialog
 # "Open a release" it answers the read of the
 # repository's milestones, open or all, with one open milestone, whose issues
 # the list of the repository's open issues gives. Each call's arguments are noted on one line
@@ -111,7 +118,20 @@ case "$1 $2" in
     printf '[%s,%s,%s,%s]\n' "$(hit workflows/careful ana-dev/web)" "$(hit workflows/careful kim-lab/api)" "$(hit inspectors/pair-review ana-dev/web)" "$(hit workflows/careful team-flows/review-kit)"
     ;;
   "repo view")
-    printf '{"repositoryTopics":null}\n'
+    # The read of the default branch and the merge methods (`--json defaultBranchRef,...`) is the delegated merge's, and the invented repository's default branch on GitHub is `trunk`, so the pull request into `main` is one Owlery may merge. Every other `repo view` is the read of the topics.
+    case "$*" in
+      *defaultBranchRef*) printf '{"defaultBranchRef":{"name":"trunk"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":false,"viewerDefaultMergeMethod":"SQUASH"}\n' ;;
+      *) printf '{"repositoryTopics":null}\n' ;;
+    esac
+    ;;
+  "api repos/{owner}/{repo}/rules/branches/"*)
+    printf '[]\n'
+    ;;
+  "api repos/{owner}/{repo}/actions/runs?"*)
+    printf '{"total_count":0,"workflow_runs":[]}\n'
+    ;;
+  "api repos/{owner}/{repo}/compare/"*)
+    printf '{"behind_by":0}\n'
     ;;
   "api repos/{owner}/{repo}/milestones?"*)
     # The dialog "Open a release" lists the open milestones, and its plan reads every milestone for the release's title, which none bears.
@@ -136,6 +156,11 @@ case "$1 $2" in
         ;;
     esac
     case "$*" in
+      *"query MergeReviews("*)
+        # The reviews read of the delegated merge: lee's review that requests changes stands on the pull request, as the comments read gives it while `sample-gh.comments` stands.
+        printf '{"data":{"repository":{"pullRequest":{"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"databaseId":401,"state":"CHANGES_REQUESTED","submittedAt":"2026-12-15T09:20:00Z","author":{"login":"lee"}}]}}}}}\n'
+        exit 0
+        ;;
       *refPrefix*)
         suite() { printf '{"status":"COMPLETED","conclusion":"%s","createdAt":"%s","updatedAt":"%s","branch":{"name":"%s"},"workflowRun":{"url":"https://github.com/owner/project/actions/runs/%s","event":"push","workflow":{"id":"W_package","name":"package"}}}' "$1" "$2" "$3" "$4" "$5"; }
         tag() { printf '{"name":"%s","target":{"target":{"checkSuites":{"nodes":[%s]}}}}' "$1" "$(suite "$2" "$3" "$4" "$1" "$5")"; }
@@ -147,7 +172,7 @@ case "$1 $2" in
     printf '{"data":{"repository":{"viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
     ;;
   *)
-    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones and the reads of the failure of the check records alone" >&2
+    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the reads of the failure of the check records and the reads of the delegated merge alone" >&2
     exit 97
     ;;
 esac

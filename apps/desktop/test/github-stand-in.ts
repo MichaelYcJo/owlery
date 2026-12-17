@@ -4,7 +4,9 @@
 // the tags: it notes each call's arguments, and answers each call by its
 // first two arguments, as `search repos`, `search code`, `repo view`, `repo
 // edit`, `api rate_limit` and `api graphql`, with what the case set for that
-// call, and `[]` with exit 0 where it set nothing. The read of the runs at
+// call, and `[]` with exit 0 where it set nothing. A call takes its answer
+// before it notes itself in `calls`, so an answer set after a call was noted
+// reaches the calls after it alone. The read of the runs at
 // the tags (`src/daemon/tag-runs.ts`) is a call of `api graphql` too, told
 // apart by its query, which alone reads the tags' refs, and answered as `api
 // graphql tags`. An answer printed has the shape the probes of #793's,
@@ -30,7 +32,7 @@ export interface GhAnswer {
   sleep?: number;
 }
 
-/** The stand-in `gh` in a folder of its own under `base`, the `GitHubCli` that runs it in `cwd`, the calls it noted, the process ids of the calls it holds, and the setting of an answer. */
+/** The stand-in `gh` in a folder of its own under `base`, the `GitHubCli` that runs it in `cwd`, the calls it noted, the process ids of the calls it holds, and the setting of an answer. An `answer` set after a call stands in `calls()` reaches the calls noted after it, and not that call. */
 export function githubStandIn(base: string, cwd: string) {
   const folder = join(base, "gh-stand-in");
   mkdirSync(folder, { recursive: true });
@@ -39,16 +41,19 @@ export function githubStandIn(base: string, cwd: string) {
     gh,
     [
       `d='${folder}'`,
-      'printf \'%s\\n\' "$*" >> "$d/calls"',
       'k="$1-$2"',
       // The read of the runs at the tags is told from the other calls of `api graphql` by its query's text, which alone reads the tags' refs.
       'if [ "$k" = api-graphql ]; then case "$*" in *refPrefix*) k=api-graphql-tags ;; esac; fi',
+      // The call takes its answer, a copy of the case's files for its key, before it notes itself, so a case that waits for the note and then sets the next answer changes what the next call answers and never what this one does.
+      't=$(mktemp -d "$d/call.XXXXXX")',
+      'for e in hold sleep err out exit; do if [ -e "$d/$k.$e" ]; then cp "$d/$k.$e" "$t/$e" 2>/dev/null; fi; done',
+      'printf \'%s\\n\' "$*" >> "$d/calls"',
       // A held call stands until a signal ends it, or until the case's folder, which holds the stand-in, is gone.
-      'if [ -e "$d/$k.hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.1; done; exit 0; fi',
-      'if [ -e "$d/$k.sleep" ]; then sleep "$(cat "$d/$k.sleep")"; fi',
-      'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
-      'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; else echo "[]"; fi',
-      'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
+      'if [ -e "$t/hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.1; done; exit 0; fi',
+      'if [ -e "$t/sleep" ]; then sleep "$(cat "$t/sleep")"; fi',
+      'if [ -e "$t/err" ]; then cat "$t/err" >&2; fi',
+      'if [ -e "$t/out" ]; then cat "$t/out"; else echo "[]"; fi',
+      'exit "$(cat "$t/exit" 2>/dev/null || echo 0)"',
     ].join("\n"),
   );
   const lines = (name: string): string[] => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8").split("\n").filter((line) => line !== "") : []);

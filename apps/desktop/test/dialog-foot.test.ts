@@ -22,7 +22,7 @@ import { LEAST_WIDTH, WINDOW_SIZE } from "../src/main/window-size";
 import { atRestAfterFailure, BuiltApp, FRAMES_PAST, STOP_MS } from "./built-app";
 
 /** What one dialog showed: whether it scrolled, whether it ends in a foot, and, where it does, whether the foot held at each end of the scroll. */
-type Held = { id: string; scrolls: boolean; foot: boolean; wholeAtTop: boolean; roomAbove: boolean; edge: boolean; wholeAtEnd: boolean; ground: boolean; lastAbove: boolean };
+type Held = { id: string; scrolls: boolean; foot: boolean; wholeAtTop: boolean; roomAbove: boolean; edge: string[]; wholeAtEnd: boolean; ground: boolean; lastAbove: boolean };
 
 /** The page's foot of a dialog, as the row "A dialog" of docs/design.md and the dialogs' markup place it, or `null`. */
 const FOOT = `((dialog) => {
@@ -118,19 +118,44 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
             dialog.close();
             return { id: dialog.id, scrolls, foot: true, wholeAtTop, roomAbove, wholeAtEnd, ground, lastAbove };
           })()`);
-        // The card's edge, drawn under the dialog's content, stays in sight beside the foot and under it at the top of the scroll, in a box that also holds the dialog's padding above the foot, since in a box shorter than that padding and the foot the foot cannot stand whole at the box's lower edge: a point half a point inside the dialog's edge, at its left and its right at the foot's middle height and at its foot under the foot's middle, stands on no part of the foot.
+        // The card's edge, drawn under the dialog's content, stays in sight beside the foot and under it at the top of the scroll, in a box that also holds the dialog's padding above the foot, since in a box shorter than that padding and the foot the foot cannot stand whole at the box's lower edge. It is read from boxes and not from what stands at a point, since the answer for a point inside a device pixel turns on the screen's pixels to the point (issue #1416): the foot and each part inside it stand at least the edge's width inside the card's left side, its right side and its lower side, the width being the spread of the dialog's inset shadow as the page computes it.
         await windowOf(least + padding + 32);
-        const edge = await app.evaluate<boolean>(`(async () => {
+        const edge = await app.evaluate<string[]>(`(async () => {
           const dialog = document.getElementById(${JSON.stringify(id)});
           dialog.showModal();
           dialog.scrollTop = 0;
           await ${FRAMES_PAST};
           const foot = ${FOOT}(dialog);
           const card = dialog.getBoundingClientRect();
-          const row = foot?.getBoundingClientRect();
-          const edge = row !== undefined && [[card.left + 0.5, row.top + row.height / 2], [card.right - 0.5, row.top + row.height / 2], [row.left + row.width / 2, card.bottom - 0.5]].every(([x, y]) => !foot.contains(document.elementFromPoint(x, y)));
+          // The width of the card's edge: the widest spread of an inset shadow, each shadow of the computed value split at the commas outside a colour's parentheses.
+          const shadows = [];
+          let depth = 0;
+          let from = 0;
+          const value = getComputedStyle(dialog).boxShadow;
+          [...value].forEach((char, at) => {
+            if (char === "(") depth += 1;
+            if (char === ")") depth -= 1;
+            if (char === "," && depth === 0) {
+              shadows.push(value.slice(from, at));
+              from = at + 1;
+            }
+          });
+          shadows.push(value.slice(from));
+          const width = Math.max(0, ...shadows.filter((shadow) => shadow.includes("inset")).map((shadow) => Number((shadow.match(/-?[\\d.]+px/g) ?? [])[3]?.slice(0, -2) ?? 0)));
+          const named = (part) => part.tagName.toLowerCase() + [...part.classList].map((name) => "." + name).join("");
+          // Where a box stands inside the card's side, in points, and the problems found: one line for each side and part whose box stands less than the edge's width inside it.
+          const problems = [];
+          if (!foot) problems.push("no foot");
+          for (const part of foot ? [foot, ...foot.querySelectorAll("*")] : []) {
+            if (part.getClientRects().length === 0) continue;
+            const box = part.getBoundingClientRect();
+            for (const [side, inside] of [["left", box.left - card.left], ["right", card.right - box.right], ["lower", card.bottom - box.bottom]]) {
+              if (inside < width - 0.01) problems.push(side + " side: " + named(part) + " stands " + String(inside) + " points inside the card, the edge is " + String(width) + " points");
+            }
+          }
+          if (width <= 0) problems.push("the card's inset shadow has no width: " + value);
           dialog.close();
-          return edge;
+          return problems;
         })()`);
         held.push({ ...shown, edge });
       }
@@ -138,7 +163,7 @@ describe.skipIf(process.platform !== "darwin")("the foot of every dialog in the 
       await app.evaluateMain(`${WINDOW}.setContentSize(${String(WINDOW_SIZE.width)}, ${String(WINDOW_SIZE.height)})`);
       await app.until(`innerWidth === ${String(WINDOW_SIZE.width)} && innerHeight === ${String(WINDOW_SIZE.height)}`, "the window at the app's own size");
     }
-    expect(held).toEqual(held.map(({ id }) => ({ id, scrolls: true, foot: true, wholeAtTop: true, roomAbove: true, edge: true, wholeAtEnd: true, ground: true, lastAbove: true })));
+    expect(held).toEqual(held.map(({ id }) => ({ id, scrolls: true, foot: true, wholeAtTop: true, roomAbove: true, edge: [], wholeAtEnd: true, ground: true, lastAbove: true })));
   });
 
   it("leaves the field a person scrolled to in sight where a draw writes a refusal again in the words it holds, as the records dialog draws its refusal at each key in its gate field and at each push of the daemon's lists (#1377)", async () => {

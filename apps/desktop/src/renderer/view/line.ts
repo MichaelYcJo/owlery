@@ -4,6 +4,7 @@
 // lasted, its words, which follow that row, its marks, its badge and its
 // counts, in the inbox, the sidebar and the summary.
 import { openInBatch } from "../../shared/batch";
+import { NO_LOGIN } from "../../shared/changes-requested";
 import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
 import type { CommentEvent, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
@@ -63,19 +64,49 @@ export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): str
 }
 
 /**
+ * What the line's second row says where the merge the person delegated waits
+ * for changes a reviewer requested (`changes`), `authors` being the logins
+ * its pull request names (`PullRequest.changesHold`), oldest first: the
+ * oldest request's author and how many more people requested, as in "The
+ * merge waits for the changes dana requested (and 2 more people)". An
+ * author GitHub gives none for counts as one person, and is named "a deleted
+ * account" (`changes-requested.ts#NO_LOGIN`).
+ */
+function changesSays(authors: readonly (string | null)[]): string {
+  const first = authors[0] ?? null;
+  const others = new Set(authors.filter((author) => author !== first)).size;
+  return `The merge waits for the changes ${first ?? NO_LOGIN} requested${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
+}
+
+/**
  * What a result `passed` says of the kept checks, `listCount` being how many
- * GitHub listed: "Checks passed" where none is skipped, "Checks passed, 2
+ * GitHub listed, N the kept checks that concluded neutral and M the skipped
+ * ones. Where N is 0: "Checks passed" where none is skipped, "Checks passed, 2
  * skipped" where some are and one passed, "Checks skipped" where every check
  * GitHub listed was kept and skipped, and "50 or more checks skipped" where
  * every kept check is skipped but the daemon kept fewer than GitHub listed,
- * since a check it left out may have passed. A job GitHub left out ran nothing
- * and is never said to have passed.
+ * since a check it left out may have passed. Where N is above 0 and a kept
+ * check passed: "Checks passed, 1 neutral", followed by ", 3 skipped" where M
+ * is above 0. Where N is above 0 and none passed: "1 check neutral" or "2
+ * checks neutral", followed by ", 3 skipped" where M is above 0, and where the
+ * daemon kept fewer than GitHub listed the count of the kind listed last among
+ * the kept takes "or more", as "2 or more checks neutral" and "1 check
+ * neutral, 3 or more skipped". A job GitHub left out ran nothing and a check
+ * that concluded neutral judged nothing, so neither is said to have passed.
  */
 export function checksPassedSays(list: readonly PullRequestCheck[], listCount: number): string {
-  const skipped = list.filter((check) => check.state === "skipped").length;
-  if (skipped === 0) return "Checks passed";
-  if (skipped < list.length) return `Checks passed, ${String(skipped)} skipped`;
-  return list.length === listCount ? "Checks skipped" : `${String(skipped)} or more checks skipped`;
+  const count = (state: PullRequestCheck["state"]): number => list.filter((check) => check.state === state).length;
+  const neutral = count("neutral");
+  const skipped = count("skipped");
+  const whole = list.length === listCount;
+  if (neutral === 0) {
+    if (skipped === 0) return "Checks passed";
+    if (skipped < list.length) return `Checks passed, ${String(skipped)} skipped`;
+    return whole ? "Checks skipped" : `${String(skipped)} or more checks skipped`;
+  }
+  if (count("passed") > 0) return `Checks passed, ${String(neutral)} neutral${skipped > 0 ? `, ${String(skipped)} skipped` : ""}`;
+  if (skipped > 0) return `${String(neutral)} ${neutral === 1 ? "check" : "checks"} neutral, ${String(skipped)}${whole ? "" : " or more"} skipped`;
+  return whole ? `${String(neutral)} ${neutral === 1 ? "check" : "checks"} neutral` : `${String(neutral)} or more checks neutral`;
 }
 
 /**
@@ -275,7 +306,10 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * gate; its request still framed (`framing`), "Its request is still being
  * framed"; its inspection lapsed (`lapsed`), "Inspection lapsed"; a
  * person's writing on its pull request that holds the line (`wrote`), who
- * wrote the oldest of it and how many more people wrote (`wroteSays`); its
+ * wrote the oldest of it and how many more people wrote (`wroteSays`); a
+ * merge the person delegated that waits for changes a reviewer requested
+ * (`changes`), who requested the oldest of them and how many more people
+ * did (`changesSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
  * request's words (`pullRequestSays`); its inspection cleared (`cleared`),
  * "Cleared"; a head that owes `reviewed` (`reviewed`), `reviewedLine`'s
@@ -330,6 +364,8 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   const wrote = why === "wrote" ? pullRequestOf(workItem) : null;
   const holding = wrote === null ? [] : commentsHolding(wrote);
   if (holding.length > 0) return { says: "pull-request", text: wroteSays(holding) };
+  const held = why === "changes" ? pullRequestOf(workItem)?.changesHold : undefined;
+  if (held !== undefined && held.length > 0) return { says: "pull-request", text: changesSays(held) };
   const pullRequest = why === "checks" || why === "check" || why === "merged" || why === "closed" || why === "pull-request" ? pullRequestOf(workItem) : null;
   if (pullRequest) return { says: "pull-request", text: pullRequestSays(pullRequest) };
   const pane = paneText(workItem, session);

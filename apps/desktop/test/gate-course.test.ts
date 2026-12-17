@@ -193,6 +193,18 @@ describe("a gate after a run (R2, R4, R6)", () => {
     );
   });
 
+  it("reads its last run from the run line of the record's last block where an earlier build of the gate left one and no line of the gate's stands, the block opened by `iadd` or by `aicd`, the method's new name, alike (S7 of #1426)", async () => {
+    for (const opener of ["iadd", "aicd"]) {
+      const copy = await repository.copy(cleanups);
+      const ran = headOf(copy);
+      recorded(copy, [`\`\`\`${opener}\nrun: ${ran} against ${copy.release}\nplugin: 0.50.0\n\`\`\``]);
+      write(copy.repo, "apps/desktop/src/z.ts", "export const z = 2;\n");
+      const gated = gate(copy);
+      expect(gated, opener).toMatchObject({ status: 0, pnpm: [TYPECHECK] });
+      expect(gated.stdout, opener).toContain(`${CHANGE_SINCE_RUN(ran)} holds apps/desktop/src/z.ts, which is no document, so the typecheck runs, and no test file reads it.\n`);
+    }
+  });
+
   it("runs the typecheck alone for a change of code no test file reads, and no typecheck and no file for a change of documents, each with its line", async () => {
     const copy = await repository.copy(cleanups);
     const ran = headOf(copy);

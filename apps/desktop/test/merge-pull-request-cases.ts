@@ -25,13 +25,15 @@ const clearedWork = world(() => stageWorld("cleared"));
  * The cleared work item, stored by a daemon with an open pull request at
  * its branch's head into `main`, the repository's default branch, with the
  * fields `stored` gives and the work item's fields `item` gives, after
- * `before` changed its worktree, and a client connected to that daemon once the
- * watch's read at the client's hello has called `gh`. The watch reads again
- * after a minute alone.
+ * `before` changed its worktree, and a client connected to that daemon once
+ * the daemon has answered the client's `readLists` with `done`: the watch's
+ * reads that the daemon's start and the client's hello made due have ended, so
+ * none is under way or due while a case counts the calls of `gh`. The watch
+ * reads again after a minute alone. The helper sends its `readLists` under the
+ * request id 900, which no case of the press's files uses, and its daemon waits
+ * for the reads up to a minute, longer than the helper waits for the answer.
  */
 export async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}), more: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, before: (worktree: string) => void = () => undefined) {
-  // The watch reads no pull request of an archived work item, nor reaches a gh where none stands.
-  const watched = item.archivedAt === undefined && !("gh" in more);
   const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
   await stood.d.close();
   const a = stood.workItems[0]!;
@@ -45,11 +47,13 @@ export async function pressing(stored: (at: string) => Partial<PullRequest> = ()
   repository!.workItems[0] = { ...repository!.workItems[0], pullRequest, ...item };
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   before(a.worktree);
-  const started = await stood.start({ prPollMs: 60_000, prRestPollMs: 60_000, ...more });
+  const started = await stood.start({ prPollMs: 60_000, prRestPollMs: 60_000, listsWaitMs: 60_000, ...more });
   const c = await client(started, cleanups);
   await c.message("ready");
   const { gh } = stood;
-  if (watched) await c.until(() => (gh.calls().length > 0 ? true : undefined));
+  // `done` is the daemon's sign that the turn of the watch this request made due has ended, whether the hello's read came during the first read or after it.
+  const lists = await c.asked({ type: "readLists", requestId: 900 });
+  if (lists.type !== "done") throw new Error(`the daemon did not read the work items again: ${"message" in lists ? lists.message : lists.type}`);
   /** Sends a press of "Merge", and gives the daemon's answer. */
   const press = (requestId: number, workItemId = a.id) => c.asked({ type: "mergePullRequest", requestId, workItemId });
   return { ...stood, ...started, a, at, c, gh, press, file };

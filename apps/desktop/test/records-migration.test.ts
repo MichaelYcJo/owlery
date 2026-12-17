@@ -243,6 +243,19 @@ describe("the move of the records from the earlier form", () => {
     expect((await planMigration(fenced, VERSION)).blocked).toContain("`seal/threads/1-x/trail/gate.md`: its blocks would read otherwise in IADD's form than in the earlier one, since a fence the earlier form read as no block would open one");
   });
 
+  it("moves a record in the earlier form that holds a fence opened by `aicd`, which the earlier form read as no block, with that fence written without its info so IADD's reader, which takes `aicd` as an opener, reads no block there either, and blocks nothing it did not block before (S8 of #1426)", async () => {
+    const repo = earlier();
+    write(repo, "seal/threads/1-x/trail/gate.md", `${GATE}\n${F}aicd\nrun: ${B} against ${A}\n${F}\n`);
+    commitAll(repo, "chore: a fence of the new name in an earlier record");
+    const plan = await planMigration(repo, VERSION);
+    expect(plan.blocked).toBeNull();
+    await migrateRecords(repo, VERSION, plan.stamp);
+    const moved = readFileSync(join(repo, "agentory/threads/1-x/trail/gate.md"), "utf8");
+    expect(moved).toBe(`${GATE.replace(`${F}seal`, `${F}iadd`)}\n${F}\nrun: ${B} against ${A}\n${F}\n`);
+    // The record reads the one run it held, and the fence of the new name adds none.
+    expect(readGate(moved).runs.map((run) => run.commit)).toEqual([A]);
+  });
+
   it("blocks the plan where agentory/ holds something of the project's own, where the checkout differs from the commit at a path the move reads, where something other than a file stands below the root, and where no branch is checked out, and refuses a move whose stamp is another's", async () => {
     const own = earlier();
     write(own, "agentory/notes.md", "# Our notes\n");
@@ -475,6 +488,33 @@ describe("the move of the records from the earlier form", () => {
     commitAll(repo, "chore: record review round 3");
     expect(earlierRecordsSays(repo, "feature")).toMatch(/^This work item's directory agentory\/threads\/1-x\/ holds records in the form the AgenticSeal plugin wrote/u);
     expect((await planMigration(repo, VERSION)).blocked).toContain("`agentory/threads/1-x/trail/rounds/round-3.md:4`: ");
+  });
+
+  it("reads a record of IADD's root opened by `aicd` whose one block the reader refuses as IADD's, as one opened by `iadd` is: the chain is not refused, the plan has nothing to move, and no opener is written as a fence of no info", async () => {
+    const repo = earlier();
+    const base = await planMigration(repo, VERSION);
+    await migrateRecords(repo, VERSION, base.stamp);
+    git(repo, "checkout", "--quiet", "-b", "feature");
+    for (const opener of ["iadd", "aicd"]) {
+      write(repo, "agentory/threads/1-x/trail/rounds/round-2.md", ["# Review round 2: 1-x", "", `${F}${opener}`, `target: ${A} against main`, "", "original: nothing", F, "", "## Findings", "", "## Confirmations", ""].join("\n"));
+      commitAll(repo, `chore: record review round 2 under ${opener}`);
+      expect(earlierRecordsSays(repo, "feature"), opener).toBeNull();
+      const plan = await planMigration(repo, VERSION);
+      expect([plan.blocked, plan.moves], opener).toEqual(["The commit this checkout stands at holds no work records in the form the AgenticSeal plugin wrote, so there is nothing to move.", []]);
+    }
+  });
+
+  it("blocks the plan for a record of IADD's root whose one block is refused and whose prose shows a fence of the earlier form, whether the block opens with `iadd` or with `aicd`, at that record (round 2 of #1426)", async () => {
+    const repo = earlier();
+    const base = await planMigration(repo, VERSION);
+    await migrateRecords(repo, VERSION, base.stamp);
+    git(repo, "checkout", "--quiet", "-b", "feature");
+    for (const opener of ["iadd", "aicd"]) {
+      write(repo, "agentory/threads/1-x/trail/rounds/round-2.md", ["# Review round 2: 1-x", "", `${F}${opener}`, `target: ${A} against main`, "", "original: nothing", F, "", "A round of the earlier form opened so:", "", `${F}seal`, `target: ${A} against main`, F, "", "## Findings", "", "## Confirmations", ""].join("\n"));
+      commitAll(repo, `chore: record review round 2 under ${opener}`);
+      const plan = await planMigration(repo, VERSION);
+      expect(plan.blocked, opener).toContain("`agentory/threads/1-x/trail/rounds/round-2.md`: its blocks would read otherwise in IADD's form than in the earlier one");
+    }
   });
 
   it("names a worktree whose records stand in an earlier root alone, and reads the heavy commands of that root's config.json and nothing else of it", () => {
