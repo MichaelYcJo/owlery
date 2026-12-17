@@ -256,7 +256,7 @@ describe("the writer of an aicd block", () => {
   it("throws the reader's refusal for pairs the reader would refuse", () => {
     expect(() => assemble([["target:", "0123abc against main"]], [VERDICT_BLOCK])).toThrow("the verdict block holds no `Verdict:` line, and it holds one");
     expect(() => assemble([["run:", "0123abc"]], [RUN_BLOCK])).toThrow("does not read whole as `run: <value>`");
-    expect(() => assemble([], [RUN_BLOCK])).toThrow("an empty `iadd` block");
+    expect(() => assemble([], [RUN_BLOCK])).toThrow("an empty `aicd` block");
   });
 
   it("throws for a value that holds a line break, which the reader would read as another line of the block", () => {

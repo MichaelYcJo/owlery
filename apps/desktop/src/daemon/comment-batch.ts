@@ -369,7 +369,7 @@ export interface BatchRecord {
   notices: { line: number; why: string }[];
 }
 
-const NO_BATCH_BLOCK = "no batch block: a batch's record opens with one `iadd` block that holds `batch:`, `sent:`, `head:` and `by:`, outside every comment";
+const NO_BATCH_BLOCK = "no batch block: a batch's record opens with one `aicd` block that holds `batch:`, `sent:`, `head:` and `by:`, outside every comment";
 const SECOND_BATCH = "a second batch block: a batch's record holds one, outside every comment";
 
 /** The lines of a text that stand outside every fenced block of it, the fences' own lines left out too. */

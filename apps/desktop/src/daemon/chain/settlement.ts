@@ -192,7 +192,7 @@ export function settlementOf(answer: string, open: readonly number[], offered: r
     settled.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "" });
   }
   const unsettled = open.filter((finding) => !settled.has(finding));
-  if (unsettled.length > 0) throw new ChainStop(`its answer settles no ${unsettled.length === 1 ? "finding" : "findings"} ${listed(unsettled)}: no \`iadd\` block of it opens with \`settles: ${String(unsettled[0] ?? 0)} \``);
+  if (unsettled.length > 0) throw new ChainStop(`its answer settles no ${unsettled.length === 1 ? "finding" : "findings"} ${listed(unsettled)}: no \`aicd\` block of it opens with \`settles: ${String(unsettled[0] ?? 0)} \``);
   return [...settled.values()].sort((a, b) => a.finding - b.finding);
 }
 

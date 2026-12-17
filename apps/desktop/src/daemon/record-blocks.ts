@@ -584,7 +584,7 @@ export const PREREQUISITES_BLOCK = kind(
 export const UNCLOSED = "a fence opened here never closes, so every line after it is hidden from the reader";
 export const COMMENT_LINE = "the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
 export const UNSURE =
-  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `iadd` block; write each fence at the start of its line";
+  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `aicd` block; write each fence at the start of its line";
 const LINE_BREAK = "a value holds a line break, and a block's line holds one field";
 
 /** The words in backticks as a list in prose: `a`, `b` and `c`, with another word than "and" before the last where `last` names one. */
@@ -607,15 +607,15 @@ function blockAt(lines: readonly string[], first: number, last: number, kinds: r
     kinds.map((each) => each.opener),
     "or",
   );
-  if (last === first + 1) return refused(first + 1, `an empty \`iadd\` block: its first line opens with ${openers}`);
+  if (last === first + 1) return refused(first + 1, `an empty \`aicd\` block: its first line opens with ${openers}`);
   const head = lines[first + 1] ?? "";
   const found = kinds.find((each) => keyOf(head, [each.opener]) !== undefined);
-  if (found === undefined) return refused(first + 2, `\`${head}\` opens no \`iadd\` block this record holds: a block's first line opens with ${openers}`);
+  if (found === undefined) return refused(first + 2, `\`${head}\` opens no \`aicd\` block this record holds: a block's first line opens with ${openers}`);
   const fields = new Map<string, Field[]>();
   for (let index = first + 1; index < last; index += 1) {
     const line = lines[index] ?? "";
     const number = index + 1;
-    if (stripped(line) === "") return refused(number, "a blank line inside an `iadd` block: its lines are fields, one after another, and the block is not read past it");
+    if (stripped(line) === "") return refused(number, "a blank line inside an `aicd` block: its lines are fields, one after another, and the block is not read past it");
     const key = keyOf(line, found.keys.keys());
     const its = key === undefined ? undefined : found.keys.get(key);
     if (key === undefined || its === undefined) return refused(number, `\`${line}\` is no field of a ${found.name} block, which takes ${listed([...found.keys.keys()])}, each written \`<key>: <value>\``);
@@ -668,7 +668,7 @@ export function read(text: string, kinds: readonly Kind[]): BlocksRead {
     if (INFOS_READ.includes(word.toLowerCase())) {
       notices.push({
         line: first + 1,
-        why: `not read: \`${lines[first]}\` opens a fence like an \`iadd\` block and is not one, so its lines are no fields; an \`iadd\` block opens with three backticks and \`iadd\` or \`aicd\` alone on the line`,
+        why: `not read: \`${lines[first]}\` opens a fence like an \`aicd\` block and is not one, so its lines are no fields; an \`aicd\` block opens with three backticks and \`aicd\` or \`iadd\` alone on the line`,
       });
     }
   }

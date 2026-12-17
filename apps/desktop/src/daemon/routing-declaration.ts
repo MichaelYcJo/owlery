@@ -243,7 +243,7 @@ export function routedModelsOf(text: string): RoutedModel[] | null {
  * `stop before the pull request`, where the check gives no answer. `Planning`
  * reads as the check reads it, `framer` or `the session`, and as null where
  * it holds neither, and `Implementation` the same, `crafter` or `the
- * session`. `left` is read from the file's `iadd` blocks
+ * session`. `left` is read from the file's `aicd` blocks
  * (`record-blocks.ts#ROUTE_BLOCK`), which the check does not read. The
  * `Models` row is read by `modelsOf`, and the check reads no answer of it: a
  * row that does not read, or is written twice, gives `models` as refused and

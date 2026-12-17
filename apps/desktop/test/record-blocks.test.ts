@@ -312,7 +312,7 @@ describe("the reader of an iadd block", () => {
   it("refuses a fence line the walk cannot place with a sentence that says that line opens no block, and reads the block below a list item's fence, as the pull request check's reader does (round 4 of #147)", () => {
     const text = FIXTURES.find(({ name }) => name.startsWith("a run block below a command fenced"))?.text ?? "";
     const own = read(text, [VERDICT_BLOCK, RUN_BLOCK]);
-    const sentence = "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `iadd` block; write each fence at the start of its line";
+    const sentence = "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `aicd` block; write each fence at the start of its line";
     expect([own.blocks.map(({ line }) => line), own.refusals.map(({ line, why }) => [line, why])]).toEqual([[6], [[2, sentence], [4, sentence]]]);
   });
 

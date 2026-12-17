@@ -247,8 +247,8 @@ describe("a work item's chain", () => {
       const a = workItems[0]!;
       expect(await c.startChain(a.id)).toBe("done");
       const stopped = await c.chain(a.id, "stopped");
-      expect(stopped.says).toBe("The judgment after round 2 failed: its answer holds no judgment: no `iadd` block of it opens with `converging:`.");
-      expect(stopped.stages.at(-1)).toMatchObject({ kind: "judgment", round: 2, state: "failed", failure: "its answer holds no judgment: no `iadd` block of it opens with `converging:`" });
+      expect(stopped.says).toBe("The judgment after round 2 failed: its answer holds no judgment: no `aicd` block of it opens with `converging:`.");
+      expect(stopped.stages.at(-1)).toMatchObject({ kind: "judgment", round: 2, state: "failed", failure: "its answer holds no judgment: no `aicd` block of it opens with `converging:`" });
       expect(existsSync(join(a.worktree, DECISIONS))).toBe(false);
       // The person's start is no answer to a judgment that gave none, so the orchestrator is asked again, and after round 3 once more.
       expect(await c.startChain(a.id)).toBe("done");
@@ -409,7 +409,7 @@ describe("a work item's chain", () => {
       const unruled = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ crafter: () => undefined, crafterSays: () => askBlock({ asks: "May it?", grounds: "No document says." }), orchestrator: () => "It may." }) });
       expect(await unruled.c.startChain(1)).toBe("done");
       const chain = await unruled.c.chain(1, "stopped");
-      expect(chain.says).toBe("The ruling after round 1 failed: its answer holds no ruling on question 1: no `iadd` block of it opens with `rules: 1 `.");
+      expect(chain.says).toBe("The ruling after round 1 failed: its answer holds no ruling on question 1: no `aicd` block of it opens with `rules: 1 `.");
       expect(stagesOf(chain)).toEqual([["round", 1, "finished"], ["fix-pass", 1, "finished"], ["ruling", 1, "failed"]]);
       expect(existsSync(join(unruled.workItems[0]!.worktree, DECISIONS))).toBe(false);
     });

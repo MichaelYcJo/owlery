@@ -55,7 +55,7 @@ describe("the pull request check", () => {
     near.splice(-1, 0, "```Iadd", "x", "```");
     const named = await run(made, { body: near.join("\n") });
     expect(named.exit, named.output).toBe(0);
-    expect(named.output).toContain("agentory/threads/1-x:0  the pull request's body, line 16: not read: ````Iadd` opens a fence like an `iadd` block and is not one");
+    expect(named.output).toContain("agentory/threads/1-x:0  the pull request's body, line 16: not read: ````Iadd` opens a fence like an `aicd` block and is not one");
   });
 
   it("refuses an inspection section that is not the newest verdict block of inspection.md at the head commit, on the work item's directory and naming the body's line: another target, a verdict that is not cleared, a line the reader refuses, a second block and no block", async () => {

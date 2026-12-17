@@ -123,9 +123,9 @@ describe("the orchestrator's settlement", () => {
     expect(refused(() => settlementOf(`${settlementBlock(1, "fix")}\n${settlementBlock(1, "reject")}`, [1], ALL))).toBe("its answer settles finding 1 twice");
     expect(refused(() => settlementOf(`${settlementBlock(1, "fix")}\n${settlementBlock(4, "fix")}`, [1], ALL))).toBe("its answer settles finding 4, and the round leaves open finding 1 alone");
     expect(refused(() => settlementOf(settlementBlock(4, "fix"), [1, 2], ALL))).toBe("its answer settles finding 4, and the round leaves open findings 1 and 2 alone");
-    expect(refused(() => settlementOf(settlementBlock(1, "fix"), [1, 2, 3], ALL))).toBe("its answer settles no findings 2 and 3: no `iadd` block of it opens with `settles: 2 `");
-    expect(refused(() => settlementOf(settlementBlock(1, "fix"), [1, 2], ALL))).toBe("its answer settles no finding 2: no `iadd` block of it opens with `settles: 2 `");
-    expect(refused(() => settlementOf("I settle them all as fix.", [1], ALL))).toBe("its answer settles no finding 1: no `iadd` block of it opens with `settles: 1 `");
+    expect(refused(() => settlementOf(settlementBlock(1, "fix"), [1, 2, 3], ALL))).toBe("its answer settles no findings 2 and 3: no `aicd` block of it opens with `settles: 2 `");
+    expect(refused(() => settlementOf(settlementBlock(1, "fix"), [1, 2], ALL))).toBe("its answer settles no finding 2: no `aicd` block of it opens with `settles: 2 `");
+    expect(refused(() => settlementOf("I settle them all as fix.", [1], ALL))).toBe("its answer settles no finding 1: no `aicd` block of it opens with `settles: 1 `");
     expect(refused(() => settlementOf("```aicd\nsettles: 1 fix\n```\n", [1], ALL))).toMatch(/^the reader refuses line 1 of its settlement: /u);
   });
 

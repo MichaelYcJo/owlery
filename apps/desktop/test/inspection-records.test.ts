@@ -187,7 +187,7 @@ describe("an inspector's section of the inspection", () => {
   it("refuses a section with a line the reader refuses, and names the line as the section counts it", () => {
     expect(() => sectionOf(`chat\n${answered(1, `target: ${TARGET}`, "Verdict: maybe")}`, { run: 1, target: TARGET })).toThrow("its section holds a line Owlery cannot read, line 9: `Verdict: maybe` does not read whole as `Verdict: <value>`");
     expect(() => sectionOf(answered(1, `target: ${TARGET}`, "Verdict: cleared", "note: read twice"), { run: 1, target: TARGET })).toThrow("line 10: `note: read twice` is no field of a verdict block");
-    expect(() => sectionOf(`## Run 1\n\n${F}aicd\nasks: May it push?\ngrounds: None.\n${F}\n`, { run: 1, target: TARGET })).toThrow("line 4: `asks: May it push?` opens no `iadd` block this record holds");
+    expect(() => sectionOf(`## Run 1\n\n${F}aicd\nasks: May it push?\ngrounds: None.\n${F}\n`, { run: 1, target: TARGET })).toThrow("line 4: `asks: May it push?` opens no `aicd` block this record holds");
     expect(() => sectionOf(`${SECTION}<!-- a note -->\n`, { run: 1, target: TARGET })).toThrow("line 13: the line begins with `<!--`");
   });
 

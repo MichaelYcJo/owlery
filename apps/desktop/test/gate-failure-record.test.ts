@@ -58,7 +58,7 @@ describe("the record of a failure of a check", () => {
     const block = (...lines: string[]): string => [`${F}iadd`, ...lines, F].join("\n");
     const failure = block("failure: 1", "check: broad gate", `head: ${HEAD}`, "exit: 1");
     const close = block("verdict: rejected", "answer: Not the work's.");
-    expect(readFailureRecord("# Failure 1 of a check: 1-x\n").refusals).toEqual([{ line: 0, why: "no failure block: a failure record opens with one `iadd` block that holds `failure:`, `check:`, `head:` and `exit:`" }]);
+    expect(readFailureRecord("# Failure 1 of a check: 1-x\n").refusals).toEqual([{ line: 0, why: "no failure block: a failure record opens with one `aicd` block that holds `failure:`, `check:`, `head:` and `exit:`" }]);
     expect(readFailureRecord([failure, "", failure].join("\n")).refusals).toEqual([{ line: 8, why: "a second failure block: a failure record holds one" }]);
     expect(readFailureRecord([close, "", failure].join("\n")).refusals).toEqual([{ line: 1, why: "a close block before the failure block: a failure record's close stands under its failure block" }]);
     expect(readFailureRecord([failure, "", close, "", close].join("\n")).refusals).toEqual([{ line: 13, why: "a second close block: a failure record holds one close" }]);

@@ -146,7 +146,7 @@ describe("the record of a batch of line comments", () => {
 
   it("refuses a record with no batch block, a second batch block, and a comment whose `location:` names two places or no line", () => {
     const text = written();
-    expect(readBatchRecord(text.replace(/```aicd\nbatch:[^`]*```\n/u, "")).refusals).toEqual([{ line: 0, why: expect.stringContaining("no batch block") as unknown }]);
+    expect(readBatchRecord(text.replace(/```aicd\nbatch:[^`]*```\n/u, "")).refusals).toEqual([{ line: 0, why: expect.stringContaining("no batch block: a batch's record opens with one `aicd` block that holds") as unknown }]);
     const twice = text.replace("## Findings", `${F}aicd\nbatch: 3\nsent: 2026-12-05\nhead: ${HEAD}\nby: the person\n${F}\n\n## Findings`);
     expect(readBatchRecord(twice).refusals).toEqual([{ line: 10, why: expect.stringContaining("a second batch block") as unknown }]);
     const placed = readBatchRecord(text.replace("location: `src/greet.ts:9`", "location: `src/greet.ts:9`, `docs/notes.md:1`"));

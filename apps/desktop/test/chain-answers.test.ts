@@ -298,7 +298,7 @@ describe("the questions a stage's answer asks", () => {
     const record = roundRecord(HEADING(1), `${HEAD} against main`, [1]);
     const given = { round: 1, workItem: NAME, target: `${HEAD} against main`, earlier: [] };
     expect(roundRecordOf(`${FREE}\n${record}`, given)).toBe(record);
-    expect(() => roundRecordOf(`${record}\n${FREE}`, given)).toThrow(/^the reader refuses line 20 of its record: .*`asks: May the pass change the protocol\?` opens no `iadd` block this record holds/u);
+    expect(() => roundRecordOf(`${record}\n${FREE}`, given)).toThrow(/^the reader refuses line 20 of its record: .*`asks: May the pass change the protocol\?` opens no `aicd` block this record holds/u);
   });
 });
 

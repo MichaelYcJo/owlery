@@ -82,7 +82,7 @@ describe("recordSent", () => {
     // The reader gives its refusals and its notices apart: the notice stands at the first line, the refusal at the fifth.
     expect([record.refusals.map(({ line }) => line), record.notices.map(({ line }) => line)]).toEqual([[5], [1]]);
     const sent = recordSent({ ...NOTHING, record, routeUnread: [{ line: 2, why: "the route block holds `judged:` alone" }] });
-    expect(sent.unread.map(({ line, why, file }) => [line, why.slice(0, 22), file])).toEqual([[1, "not read: ````iadd x` ", undefined], [5, "an empty `iadd` block:", undefined], [2, "the route block holds ", "routing.md"]]);
+    expect(sent.unread.map(({ line, why, file }) => [line, why.slice(0, 22), file])).toEqual([[1, "not read: ````iadd x` ", undefined], [5, "an empty `aicd` block:", undefined], [2, "the route block holds ", "routing.md"]]);
     expect(sent.unread.slice(0, 2).map((line) => Object.keys(line))).toEqual([["line", "why"], ["line", "why"]]);
     expect(sent.decisions).toEqual([]);
   });

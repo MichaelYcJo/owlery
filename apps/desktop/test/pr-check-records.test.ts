@@ -132,7 +132,21 @@ describe("the pull request check", () => {
     commitAll(capitals.repo, "chore: record the inspection under another opener", "1-x");
     const refused = check(capitals, "ready", false, false);
     expect(refused.exit, refused.output).toBe(1);
-    expect(refused.output).toContain("an `iadd` block opens with three backticks and `iadd` or `aicd` alone on the line");
+    expect(refused.output).toContain("an `aicd` block opens with three backticks and `aicd` or `iadd` alone on the line");
+  });
+
+  it("tells a role whose round record holds no round block, or a finding with no block, that the blocks open with `aicd`, and that a record written before the rename holds `iadd` ones, which are read too", async () => {
+    const edited = async (edit: (text: string) => string): Promise<string> => {
+      const made = await clearedBranch();
+      const file = join(made.repo, "agentory/threads/1-x/trail/rounds/round-1.md");
+      writeFileSync(file, edit(readFileSync(file, "utf8")));
+      commitAll(made.repo, "chore: record round 1 with a block missing", "1-x");
+      const refused = check(made, "ready", false, false);
+      expect(refused.exit, refused.output).toBe(1);
+      return refused.output;
+    };
+    expect(await edited((text) => text.replaceAll("```iadd", "```text"))).toContain("no round block: a round record's fields stand in `aicd` blocks (a record written before the rename to AICD holds `iadd` ones, which are read too)");
+    expect(await edited((text) => text.replace("## Findings\n", "## Findings\n\n### 1. A symptom\n\nNo block stands here.\n"))).toContain("no finding block: under its heading a finding holds one `aicd` block opening with `severity:`");
   });
 
   it("passes a ready pull request that declares no work item, and says that it examined nothing, in a repository with the records root and in one with none", async () => {
@@ -647,10 +661,10 @@ describe("the pull request check", () => {
     const empty = check(made, "ready", false, false);
     expect(empty.exit).toBe(1);
     expect(empty.output).toContain(
-      "agentory/threads/1-x/trail/gate.md:0  no run block of the broad gate: a passed run of the broad gate stands in an `iadd` block holding `run: <tree> against <base commit>` and no `check:` line, which Owlery's daemon appends below the text already there",
+      "agentory/threads/1-x/trail/gate.md:0  no run block of the broad gate: a passed run of the broad gate stands in an `aicd` block holding `run: <tree> against <base commit>` and no `check:` line, which Owlery's daemon appends below the text already there",
     );
     expect(empty.output).toContain(
-      "agentory/threads/1-x/inspection.md:0  no verdict block: the inspector's verdict stands in an `iadd` block holding `target: <sha> against <base>`, the `original:` line where one is owed and `Verdict:`, which the inspector's stage of Owlery's daemon appends below the text already there once the broad gate's newest run holds at the branch's head",
+      "agentory/threads/1-x/inspection.md:0  no verdict block: the inspector's verdict stands in an `aicd` block holding `target: <sha> against <base>`, the `original:` line where one is owed and `Verdict:`, which the inspector's stage of Owlery's daemon appends below the text already there once the broad gate's newest run holds at the branch's head",
     );
     for (const said of [none.output, empty.output]) for (const word of ["seal gate", "orchestrator", "templates/", "#1198"]) expect(said, word).not.toContain(word);
   });

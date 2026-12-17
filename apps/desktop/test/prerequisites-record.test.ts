@@ -62,9 +62,9 @@ describe("the block of a plan's prerequisites", () => {
   it("refuses a block that opens with the key and holds another line, a blank line or nothing after the key, and one that writes no space after the key (P1)", () => {
     expect(readOf(plan(block("build-after: #12", "grounds: it reads #12's code")))).toBe("17: `grounds: it reads #12's code` is no field of a prerequisites block, which takes `build-after:`, each written `<key>: <value>`");
     expect(readOf(plan(block("build-after: #12", "build-after: #3")))).toBe("17: a second `build-after:` line: a prerequisites block holds one");
-    expect(readOf(plan(block("build-after: #12", "", "#3")))).toBe("17: a blank line inside an `iadd` block: its lines are fields, one after another, and the block is not read past it");
+    expect(readOf(plan(block("build-after: #12", "", "#3")))).toBe("17: a blank line inside an `aicd` block: its lines are fields, one after another, and the block is not read past it");
     expect(readOf(plan(block("build-after:")))).toBe("16: `build-after:` does not read whole as `build-after: <value>`: it is `none`, or one issue or more, each written `#<N>` with `<N>` a whole number from 1 with no leading zero and at most 15 digits, separated by single spaces");
-    expect(readOf(plan(block("build-after:#12")))).toBe("16: `build-after:#12` opens no `iadd` block this record holds: a block's first line opens with `build-after:`");
+    expect(readOf(plan(block("build-after:#12")))).toBe("16: `build-after:#12` opens no `aicd` block this record holds: a block's first line opens with `build-after:`");
   });
 
   it("refuses a second block, and a block that names the work item's own issue, each at its line (P1)", () => {

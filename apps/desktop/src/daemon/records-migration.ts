@@ -473,7 +473,7 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
     const kinds = threads === "threads" && id !== undefined ? blockKinds(within.join("/")) : null;
     if (kinds !== null) {
       const earlier = readEarlier(before, kinds).got;
-      for (const refusal of earlier.refusals) refused.push(`\`${path}:${String(refusal.line)}\`: ${refusal.why.replaceAll("`iadd`", "`seal`")}`);
+      for (const refusal of earlier.refusals) refused.push(`\`${path}:${String(refusal.line)}\`: ${refusal.why.replaceAll("`aicd` or `iadd`", "`seal`").replaceAll("`aicd`", "`seal`")}`);
       const now = read(after ?? before, kinds.now);
       const same = now.refusals.length === 0 && now.blocks.length === earlier.blocks.length && now.blocks.every((block, at) => block.line === earlier.blocks[at]?.line);
       if (earlier.refusals.length === 0 && !same) refused.push(`\`${path}\`: its blocks would read otherwise in IADD's form than in the earlier one, ${now.refusals[0] === undefined ? "since a fence the earlier form read as no block would open one" : `at line ${String(now.refusals[0].line)}: ${now.refusals[0].why}`}`);

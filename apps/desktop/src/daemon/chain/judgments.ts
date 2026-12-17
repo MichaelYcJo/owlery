@@ -326,7 +326,7 @@ export type Ruling = { question: number; is: "default" | "scope" | "answered" | 
 export function convergenceOf(answer: string): { converging: boolean; grounds: string } {
   const blocks = blocksOf(answer, CONVERGENCE_BLOCK, "its judgment");
   const [block] = blocks;
-  if (block === undefined) throw new ChainStop("its answer holds no judgment: no `iadd` block of it opens with `converging:`");
+  if (block === undefined) throw new ChainStop("its answer holds no judgment: no `aicd` block of it opens with `converging:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`converging:\`, and a judgment is one`);
   return { converging: field(block, "converging:")?.value === "yes", grounds: field(block, "grounds:")?.value ?? "" };
 }
@@ -343,7 +343,7 @@ export function convergenceOf(answer: string): { converging: boolean; grounds: s
 export function foldOf(answer: string, open: readonly number[]): { fold: boolean; findings: number[]; grounds: string } {
   const blocks = blocksOf(answer, FOLD_BLOCK, "its fold");
   const [block] = blocks;
-  if (block === undefined) throw new ChainStop("its answer holds no fold: no `iadd` block of it opens with `fold:`");
+  if (block === undefined) throw new ChainStop("its answer holds no fold: no `aicd` block of it opens with `fold:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`fold:\`, and a fold is one`);
   const findings = (field(block, "findings:")?.value.split(", ") ?? []).map(Number);
   const twice = findings.find((finding, at) => findings.indexOf(finding) !== at);
@@ -382,7 +382,7 @@ export function rulingsOf(answer: string, questions: number, defers = false): Ru
   }
   const asked = Array.from({ length: questions }, (_, index) => index + 1);
   const unruled = asked.filter((question) => !rulings.has(question));
-  if (unruled.length > 0) throw new ChainStop(`its answer holds no ruling on ${unruled.length === 1 ? "question" : "questions"} ${listed(unruled)}: no \`iadd\` block of it opens with \`rules: ${String(unruled[0] ?? 0)} \``);
+  if (unruled.length > 0) throw new ChainStop(`its answer holds no ruling on ${unruled.length === 1 ? "question" : "questions"} ${listed(unruled)}: no \`aicd\` block of it opens with \`rules: ${String(unruled[0] ?? 0)} \``);
   return asked.flatMap((question) => rulings.get(question) ?? []);
 }
 
@@ -434,7 +434,7 @@ export interface OrchestratorRoute {
 export function routeJudgmentOf(answer: string, skeleton: SkeletonName = OWL_CHAIN_SKELETON, open: readonly OpenStage[] | null = null): OrchestratorRoute {
   const blocks = blocksOf(answer, ROUTE_ANSWER_BLOCK, "its judgment of the route");
   const [block] = blocks;
-  if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
+  if (block === undefined) throw new ChainStop("its answer names no route: no `aicd` block of it opens with `route:`");
   if (blocks.length > 1) throw new ChainStop(`its answer holds ${String(blocks.length)} blocks that open with \`route:\`, and a judgment is one`);
   const named = field(block, "route:")?.value ?? "";
   const held = judgedRoutesOf(skeleton);
