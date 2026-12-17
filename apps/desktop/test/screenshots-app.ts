@@ -40,7 +40,7 @@ import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { STATE_MS, until } from "./waits";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { hold, type Held } from "./screenshots-folder";
+import { type Held, holdBeforeAll, releaseAfter } from "./screenshots-folder";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
@@ -203,9 +203,9 @@ export const chooseRoute = async (route: keyof typeof DESTINATIONS): Promise<voi
 /** Registers the run's hooks on the group that calls it: before the case, the scene made and the app started on it; after the case, the app stopped and the scene removed. */
 export function startApp(): void {
   // The hold waits while another run holds the folder, however long that is, so it stands in a hook of its own that no limit ends (`docs/testing.md` *Waits*), before the hook that makes the scene.
-  beforeAll(async () => {
-    held = await hold();
-  }, 0);
+  holdBeforeAll((taken) => {
+    held = taken;
+  });
 
   beforeAll(async () => {
     made = temporaryRepository("project", join(held.folder, "scene"));
@@ -725,10 +725,12 @@ export function startApp(): void {
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   }, 240_000);
 
+  // The hold goes whatever the stop or the scene's removal threw, so a run that failed leaves no folder.
   afterAll(async () => {
-    for (const socket of asking) socket.destroy();
-    await app?.stop();
-    made?.remove();
-    await held?.release();
+    await releaseAfter(held, async () => {
+      for (const socket of asking) socket.destroy();
+      await app?.stop();
+      made?.remove();
+    });
   }, STOP_MS);
 }
