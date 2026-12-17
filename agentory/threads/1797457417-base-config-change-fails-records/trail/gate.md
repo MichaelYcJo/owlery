@@ -27,3 +27,10 @@ The gate at 5da29466ea43 ran the typecheck and 246 test files for the change sin
 run: 5da29466e against e8252a35b
 plugin: 0.60.2
 ```
+
+The gate at e2461eb847f0 ran the typecheck and 64 test files for the change since its last run at 5da29466ea43: passed. The 1-minute load was 7.36 when the run started and 9.70 when it ended, on 12 cores.
+
+```iadd
+run: e2461eb84 against 7daedd48e
+plugin: 0.60.2
+```
