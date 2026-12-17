@@ -99,6 +99,8 @@ describe("the dialog Open a release in the built app (A1)", () => {
     expect(await value<string[]>(`[...document.querySelectorAll("#release-picks li span")].map((pick) => pick.textContent)`)).toEqual(["#8 Issue 8", "#7 Issue 7"]);
     await put("release-version", "0.8.0", "input");
     await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.8.0 on origin from main.")`, "the plan of the version");
+    // Owlery's answer on who merges the release reads as the words that say a skipped check lets the merge go (#1395).
+    expect(await value<string[]>(`[...document.getElementById("release-merger").options].map((option) => option.textContent)`)).toEqual(["I merge it into main and tag it", "Owlery merges it into main and tags it when the release closes, once Owlery's inspection of its pull request has passed and no other check of it has failed or is still running, so a check GitHub skipped lets the merge go"]);
     await put("release-version-move", "7", "change");
     // The milestone cannot be made at the first press, so the opening stops there, after the push of the branch, and the dialog lists it stopped.
     gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
@@ -173,6 +175,8 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
     const earlier = { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 };
     const release: Release = { id: 1, repositoryId: 1, version: "0.8.0", branch: "release/v0.8.0", remote: "upstream", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
+    // An open release beside it that holds the words of releases 0.9.0 and 0.10.0, which still read as Owlery's merge (#1395).
+    const granted: Release = { ...release, id: 3, version: "0.6.0", branch: "release/v0.6.0", answers: { ...release.answers, releaseMerge: { by: "owlery", words: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them", at: 0 } } };
     // A closed release beside it, whose close no read moves, so its row keeps its tag and its merge commit.
     const closed: Release = { ...release, id: 2, version: "0.7.0", branch: "release/v0.7.0", answers: { ...release.answers, releaseMerge: { by: "person", words: "I merge it into main and tag it", at: 0 } }, state: "closed", close: { pullRequest: { number: 70, url: "https://github.com/owner/project/pull/70" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true, says: null, readAt: 0 } };
     app = await BuiltApp.start(
@@ -182,7 +186,7 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
         writeRun: (folder) => {
           runDir = folder;
           writeFileSync(join(folder, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: [] }] }), { mode: 0o600 });
-          writeFileSync(join(folder, RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [release, closed] }), { mode: 0o600 });
+          writeFileSync(join(folder, RELEASES_FILE), JSON.stringify({ nextReleaseId: 4, releases: [release, closed, granted] }), { mode: 0o600 });
         },
       },
     );
@@ -215,9 +219,12 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
-    await app.until(`document.querySelectorAll("#release-releases li").length === 2`, "the two releases' rows");
+    await app.until(`document.querySelectorAll("#release-releases li").length === 3`, "the three releases' rows");
     const row = `document.querySelectorAll("#release-releases li span")[1]`;
     expect(await app.evaluate<string>(`${row}.textContent`)).toBe("Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc.");
+    // The release kept with the words of releases 0.9.0 and 0.10.0 asks nothing and carries no asked sentence (#1395).
+    expect(await app.evaluate<string>(`document.querySelectorAll("#release-releases li")[2].textContent`)).not.toContain(RELEASE_MERGE_ASKED);
+    expect(await app.evaluate<number>(`document.querySelectorAll("#release-releases li")[2].querySelectorAll("button").length`)).toBe(0);
     expect(await app.evaluate<string[]>(`[...${row}.querySelectorAll("code")].map((code) => code.textContent)`)).toEqual(["v0.7.0", "4b825dc"]);
     expect(await app.evaluate<string>(`getComputedStyle(${row}.querySelector("code")).fontFamily`)).toBe(await app.evaluate<string>(`getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()`));
     await app.click("#release-cancel");
