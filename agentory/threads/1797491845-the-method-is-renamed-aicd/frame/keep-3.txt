@@ -1,0 +1,50 @@
+apps/desktop/src/daemon/chain/answers.ts: * another `iadd` block, a comment's line, a fence it cannot place. It throws
+apps/desktop/src/daemon/chain/judgments.ts:  if (block === undefined) throw new ChainStop("its answer holds no fold: no `iadd` block of it opens with `fold:`");
+apps/desktop/src/daemon/chain/judgments.ts:  if (block === undefined) throw new ChainStop("its answer holds no judgment: no `iadd` block of it opens with `converging:`");
+apps/desktop/src/daemon/chain/judgments.ts:  if (block === undefined) throw new ChainStop("its answer names no route: no `iadd` block of it opens with `route:`");
+apps/desktop/src/daemon/chain/judgments.ts:  if (unruled.length > 0) throw new ChainStop(`its answer holds no ruling on ${unruled.length === 1 ? "question" : "questions"} ${listed(unruled)}: no \`iadd\` block of it opens with \`rules: ${String(unruled[0] ?? 0)} \``);
+apps/desktop/src/daemon/chain/settlement.ts:  if (unsettled.length > 0) throw new ChainStop(`its answer settles no ${unsettled.length === 1 ? "finding" : "findings"} ${listed(unsettled)}: no \`iadd\` block of it opens with \`settles: ${String(unsettled[0] ?? 0)} \``);
+apps/desktop/src/daemon/comment-batch.ts:const NO_BATCH_BLOCK = "no batch block: a batch's record opens with one `iadd` block that holds `batch:`, `sent:`, `head:` and `by:`, outside every comment";
+apps/desktop/src/daemon/gate-failure-record.ts:const NO_FAILURE_BLOCK = "no failure block: a failure record opens with one `iadd` block that holds `failure:`, `check:`, `head:` and `exit:`";
+apps/desktop/src/daemon/markdown-walk.ts:// `record-blocks.ts` reads a record's `iadd` blocks through this walk, and
+apps/desktop/src/daemon/prerequisites-record.ts: * the first line inside its `iadd` fence opens with `build-after:`. It throws
+apps/desktop/src/daemon/record-blocks.ts:        why: `not read: \`${lines[first]}\` opens a fence like an \`iadd\` block and is not one, so its lines are no fields; an \`iadd\` block opens with three backticks and \`iadd\` alone on the line`,
+apps/desktop/src/daemon/record-blocks.ts:    // Python folds the case of the word. For the four letters of `iadd` lower case does the same: upper case and back would also turn a dotless i into an i, which Python's fold keeps.
+apps/desktop/src/daemon/record-blocks.ts:    if (stripped(line) === "") return refused(number, "a blank line inside an `iadd` block: its lines are fields, one after another, and the block is not read past it");
+apps/desktop/src/daemon/record-blocks.ts:  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `iadd` block; write each fence at the start of its line";
+apps/desktop/src/daemon/record-blocks.ts:  if (found === undefined) return refused(first + 2, `\`${head}\` opens no \`iadd\` block this record holds: a block's first line opens with ${openers}`);
+apps/desktop/src/daemon/record-blocks.ts:  if (last === first + 1) return refused(first + 1, `an empty \`iadd\` block: its first line opens with ${openers}`);
+apps/desktop/src/daemon/record-blocks.ts:const INFO = "iadd";
+apps/desktop/src/daemon/round-record.ts:const NO_FINDING_BLOCK = `no finding block: under its heading a finding holds one \`iadd\` block opening with \`severity:\`, as \`${ROUND_TEMPLATE}\` shows`;
+apps/desktop/src/daemon/round-record.ts:const NO_ROUND_BLOCK = `no round block: a round record's fields stand in \`iadd\` blocks, its \`target:\` line in the round block outside every finding, as \`${ROUND_TEMPLATE}\` shows; a record written before then is rewritten into blocks with its verdicts unchanged`;
+apps/desktop/src/daemon/routing-declaration.ts: * session`. `left` is read from the file's `iadd` blocks
+docs/product.ko.md:**Owlery는 먼저 개발을 편하게 하는 도구입니다. AICD를 돌리는 Owl Chain을 기본 워크플로로 싣지만, 그것을 강제하지는 않습니다.** 사람은 작은 변경을 AICD의 일이 아님을 알고서 에이전트 하나에게 직접 맡길 수도 있고, 그 PR은 작업 항목이 선언되지 않았다고 보입니다(#372). 경로를 orchestrator에게 맡긴 사람도 그 판단으로 같은 가벼움을 얻을 수 있습니다. 작업이 끝났는지를 사람의 눈이 정하고 틀린 결과를 1분 안에 다시 할 수 있으면, orchestrator는 경로를 직접으로 판단합니다. 그러면 리뷰 회차도 전체 검사도 검수도 돌지 않고, 기록은 남으며, 사람이 살펴보는 일이 그 사람의 단계로 남습니다(#453). 소유자가 2026-11-28에 정했습니다. "owlery에서 iadd워크플로우를 default로 제공한다. 하지만 이것만 강제하는건 아니다 그러므로 direct(작은기능, 사용자가 인지하고있는 단일 에이전트를 통한 명령)도 제공하는것은 당연하다". AICD, 곧 Independent AI-Driven Development는 *Zero Self-Approval*, 어떤 AI도 자기 작업을 승인하지 않는다는 한 줄 아래의 방법론입니다. [AICD 명세](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.ko.md)가 그것을 정의하고, Owlery가 그것을 어떻게 따르는지는 [docs/aicd.ko.md](aicd.ko.md)가 밝힙니다. 워크플로가 무엇인지, 모든 워크플로에 성립하는 것도 거기 있습니다. 워크플로는 짜 맞출 수 있습니다. 사람은 뼈대를 고르고, 단계마다 프롬프트, 스킬, 모델, 제공자를 고치고, 워크플로가 끝에 다는 검수자 모듈을 등록합니다. 앱은 그 형식으로 쓴 첫 워크플로로 Owl Chain을 싣고, 아직 다른 워크플로는 읽지 않습니다([아직 어떤 코드도 읽지 않는 것](aicd.ko.md#아직-어떤-코드도-읽지-않는-것)). Owl Chain은 사람이 다른 워크플로를 고르거나 만들기 전까지 저장소가 돌리는 시스템 설정이고, 아래의 절은 모두 Owl Chain을 말합니다.
+docs/product.md:**Owlery is first a tool that makes development convenient. It ships the Owl Chain, which runs AICD, as its default workflow, and does not force it.** A person may also give a small change to one agent directly, knowing that it is not AICD work, and its pull request shows that no work item was declared (#372). A person who leaves the route to the orchestrator may get the same lightness from its judgment: where done is the person's eye and a wrong result is redone in a minute, the orchestrator judges the route direct, no review round, broad gate or inspection runs, the records stay, and the person's look is left as their step (#453). The owner set this on 2026-11-28: "owlery에서 iadd워크플로우를 default로 제공한다. 하지만 이것만 강제하는건 아니다 그러므로 direct(작은기능, 사용자가 인지하고있는 단일 에이전트를 통한 명령)도 제공하는것은 당연하다". AICD, Independent AI-Driven Development, is the method under the line *Zero Self-Approval*: no AI approves its own work. The [AICD specification](https://github.com/MichaelYcJo/iadd-workflows/blob/main/spec/aicd.md) defines it, and [docs/aicd.md](aicd.md) states how Owlery follows it: what a workflow is, and what holds for every workflow. Workflows are composable: a person picks a skeleton, customizes each stage's prompt, skills, model and provider, and registers the inspector module the workflow ends in. The app ships the Owl Chain as the first workflow in that form and reads no other yet ([What no code reads yet](aicd.md#what-no-code-reads-yet)). The Owl Chain is the system setting a repository runs until a person picks or builds another, and every section below describes the Owl Chain.
+pr-check/lib/blocks.py:               `iadd` block by it. A fence's lines run from its
+pr-check/lib/blocks.py:`lib/fields.py` (the `iadd` blocks of a work item's records). A row
+pr-check/lib/fields.py:            case folded, is `iadd`, and whose line is not exactly the
+pr-check/lib/fields.py:    "`iadd` alone on the line"
+pr-check/lib/fields.py:    "`{line}` opens no `iadd` block this record holds: a block's first line "
+pr-check/lib/fields.py:    "a blank line inside an `iadd` block: its lines are fields, one after "
+pr-check/lib/fields.py:    "it opens no `iadd` block; write each fence at the start of its line"
+pr-check/lib/fields.py:    "its lines are no fields; an `iadd` block opens with three backticks and "
+pr-check/lib/fields.py:    "not read: `{line}` opens a fence like an `iadd` block and is not one, so "
+pr-check/lib/fields.py:"""The one reader and the one spelling of the `iadd` blocks a work item's
+pr-check/lib/fields.py:EMPTY = "an empty `iadd` block: its first line opens with {openers}"
+pr-check/lib/fields.py:INFO = "iadd"
+pr-check/lib/fields.py:`iadd`, with nothing before it and nothing after it. It closes where
+pr-check/lib/fields.py:`trail/gate.md` stands inside an `iadd` block and nowhere else. A block is a
+pr-check/skills/code-review/scripts/chain_check.py:    """`Parsed` for one round record: its `iadd` blocks read through
+pr-check/skills/code-review/scripts/chain_check.py:    "an `iadd` block holding `run: <tree> against <base commit>` and no "
+pr-check/skills/code-review/scripts/chain_check.py:    "no finding block: under its heading a finding holds one `iadd` block "
+pr-check/skills/code-review/scripts/chain_check.py:    "no round block: a round record's fields stand in `iadd` "
+pr-check/skills/code-review/scripts/chain_check.py:    "no verdict block: the inspector's verdict stands in an `iadd` block holding "
+pr-check/skills/code-review/scripts/chain_check.py:    # `lib/fields.py`, the one reader of a record's `iadd` blocks.
+pr-check/skills/code-review/scripts/chain_check.py:    `iadd` block and not one (`blocks_of`). `main` prints them as notices;
+pr-check/skills/code-review/scripts/chain_check.py:# A round record's fields stand in `iadd` blocks, and `lib/fields.py`
+pr-check/skills/code-review/scripts/chain_check.py:# changes no exit code; a fence like an `iadd` block and not one is named in
+pr-check/skills/code-review/scripts/chain_check.py:`iadd` block, every line of which parses or is refused at its line, and a
+scripts/gate-course.mjs:    if (open === null && line === "```iadd") open = [];
+scripts/gate-course.mjs: * The commit the run line of the last `iadd` block of a gate record's text
+scripts/gate-course.mjs:// `iadd` block where that block is a run line `run: <commit> against
+scripts/gate-record.mjs:// outside every `iadd` block and in no fence, where the plugin's reader of the
