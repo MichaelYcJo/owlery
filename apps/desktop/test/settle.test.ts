@@ -166,7 +166,7 @@ describe("the directories a settle keeps", () => {
       {
         directory: "agentory/threads/1-a",
         line: 3,
-        why: "not read: `" + F + "iadd decision` opens a fence like an `iadd` block and is not one, so its lines are no fields; an `iadd` block opens with three backticks and `iadd` alone on the line",
+        why: "not read: `" + F + "iadd decision` opens a fence like an `iadd` block and is not one, so its lines are no fields; an `iadd` block opens with three backticks and `iadd` or `aicd` alone on the line",
       },
     ]);
     const got = run(repo);

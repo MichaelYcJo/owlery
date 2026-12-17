@@ -10,8 +10,9 @@ not judged (`carried_by`). The arms are ten:
 
   trailer       on every pull request, a declaration or none: each
                 `IADD-Routing` trailer of the pull request's own commits,
-                and `Seal-Routing` trailer of one written before the rename,
-                names a work item a judged declaration names, or reads
+                `AICD-Routing` trailer of one written under the method's
+                new name, and `Seal-Routing` trailer of one written before
+                the rename to IADD, names a work item a judged declaration names, or reads
                 `no work item`, which is printed (`routing_trailers`); a
                 commit with no such trailer is not judged
   declaration   the file parses as a routing declaration; one the pull
@@ -2716,11 +2717,12 @@ ROOT_LEFT_SAYS = (
 
 # The trailer a session's commit ends with (`docs/checks/the-routing-check.md` *At
 # the pull request*), and its one value that names no work item. A commit
-# written before the rename carries the earlier key, and no commit can be
-# rewritten, so the check reads both; Owlery writes the first alone.
-TRAILER = "IADD-Routing"
-EARLIER_TRAILER = "Seal-Routing"
-TRAILERS = (TRAILER, EARLIER_TRAILER)
+# written under the method's new name, AICD, carries `AICD-Routing`, and one
+# written before the rename to IADD carries `Seal-Routing`. No commit can be
+# rewritten, so the check reads all three. Each key is spelt as its own
+# literal, none taken from the key Owlery writes (`IADD-Routing`), so a change
+# of the written key takes no key from the check.
+TRAILERS = ("IADD-Routing", "AICD-Routing", "Seal-Routing")
 NO_WORK_ITEM = "no work item"
 UNDECLARED_TRAILER = (
     "commit {sha} carries `{key}: {item}`, and no routing declaration "
@@ -2741,9 +2743,10 @@ NO_WORK_ITEM_TRAILER = (
 
 def routing_trailers(root, base):
     """`[(commit, key, value)]` for each `IADD-Routing` trailer of this pull
-    request's own commits, and each `Seal-Routing` trailer a commit written
-    before the rename carries, oldest first, or None where git cannot list
-    them.
+    request's own commits, each `AICD-Routing` trailer a commit written under
+    the method's new name carries, and each `Seal-Routing` trailer a commit
+    written before the rename to IADD carries, oldest first, or None where git
+    cannot list them.
 
     The commits are `base..HEAD` with merges left out, read by git's own
     trailer parser so the key matches as git matches it. A commit someone

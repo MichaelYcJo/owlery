@@ -5,8 +5,9 @@
 // what the watch read of GitHub for the merge and the stored pull request
 // given as values.
 import { describe, expect, it } from "vitest";
-import { type MergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
+import { OPEN_PULL_REQUEST, type WatchMergeReads, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
+import type { MergeReviews } from "../src/daemon/merge-reviews";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 
@@ -31,8 +32,8 @@ describe("whether a cleared chain owes the pull request stage", () => {
 describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
   const HEAD = "c".repeat(40);
   const FACTS: RepositoryFacts = { defaultBranch: "main", methods: { allowed: ["squash", "merge", "rebase"], preferred: "merge" } };
-  /** What the watch read of GitHub for a merge whose every condition but these holds: the method squash, every run of the head ended and passed, and the head at the base's tip. */
-  const READS: MergeReads = { method: { method: "squash", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
+  /** What the watch read of GitHub for a merge whose every condition but these holds: no request for changes standing, the method squash, every run of the head ended and passed, and the head at the base's tip. */
+  const READS: WatchMergeReads = { reviews: { holds: false, why: null }, method: { method: "squash", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
   const passed = (name: string): PullRequestCheck => ({ name, state: "passed", link: null });
   const CLEARED: Inspection = { state: "cleared", commit: "b".repeat(40), why: null };
   /** A routing that delegates the merge, the person's choice of the merge into `release/x` in the form, the repository's default patterns, and an open pull request into `release/x` at the branch's head, its checks passed with `inspection` among them concluded `SUCCESS`, read with the inspection cleared there: each case changes one of them. */
@@ -79,8 +80,22 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ reads: { ...READS, method } }))).toEqual({ owed: false, why: method.why });
     expect(mergeOwed(given({ reads: { ...READS, tip } }))).toEqual({ owed: false, why: tip.why });
     expect(mergeOwed(given({ reads: { ...READS, runs } }))).toEqual({ owed: false, why: runs.why });
-    expect(mergeOwed(given({ reads: { method, runs, tip } }))).toEqual({ owed: false, why: method.why });
+    expect(mergeOwed(given({ reads: { ...READS, method, runs, tip } }))).toEqual({ owed: false, why: method.why });
     expect(mergeOwed(given({ reads: { ...READS, runs, tip } }))).toEqual({ owed: false, why: tip.why });
+  });
+
+  it("holds the merge where a request for changes stands, with the read's sentence and the authors oldest first, before the method, the base's tip and the runs; holds it with the read's sentence and no authors where the reviews were not read; and holds nothing on reviews where another condition fails first or nothing was asked of Owlery (#1359 S1, S8, S11, S12, S13)", () => {
+    const reviews: MergeReviews = { holds: true, changes: ["dana", null], why: "The changes dana and a deleted account requested hold the merge." };
+    const unread: MergeReviews = { holds: true, changes: [], why: "Owlery could not read the reviews of the pull request, so it does not merge it: gh api graphql failed." };
+    const method = { method: null, why: "No merge method is allowed both by the repository and by the rules on release/x, so Owlery merges nothing into it." } as const;
+    const tip = { holds: false, behind: 2, why: "The pull request's head lacks 2 commits of release/x." } as const;
+    const runs = { ended: false, reason: "running", why: "The workflow check is in_progress on the pull request's head." } as const;
+    expect(mergeOwed(given({ reads: { ...READS, reviews } }))).toEqual({ owed: false, why: reviews.why, changes: ["dana", null] });
+    expect(mergeOwed(given({ reads: { reviews, method, tip, runs } }))).toEqual({ owed: false, why: reviews.why, changes: ["dana", null] });
+    const held = mergeOwed(given({ reads: { ...READS, reviews: unread, method } }));
+    expect([held, "changes" in held]).toEqual([{ owed: false, why: unread.why }, false]);
+    expect(mergeOwed(given({ reads: { ...READS, reviews } }, { checks: "pending", list: [{ name: "build", state: "pending", link: null }, passed("inspection")] }))).toEqual({ owed: false, why: "A check on the pull request's head still runs, and Owlery merges once every check has passed." });
+    expect(mergeOwed(given({ merge: "the person", reads: { ...READS, reviews } }))).toEqual({ owed: false, why: null });
   });
 
   it("asks nothing where the routing does not delegate the merge, as where an edit of it took away the merge the person chose, or the pull request is no longer open", () => {

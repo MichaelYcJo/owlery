@@ -8,7 +8,9 @@
 // comment, through `markdown-walk.ts`.
 //
 // A block is a fenced code block outside every other fence, whose opener is
-// the line of three backticks and `iadd` and nothing else. Each line inside it
+// the line of three backticks and `iadd`, or of three backticks and `aicd`
+// (the method's new name, AICD), and nothing else. The two openers are read
+// alike and this module writes `iadd`. Each line inside it
 // is `<key> <value>`, the key spelt with its colon, or the key alone where its
 // shape takes nothing. The first line's key names the block's kind among the
 // kinds the caller gives.
@@ -32,7 +34,10 @@ import { COMMENT_OPENER, FENCE_RUN, NOT_SPACE, SPACE, SPACES, containerOf, gfmLi
 /** The one line that opens a block. */
 export const OPENER = "```iadd";
 const FENCE = "```";
-const INFO = "iadd";
+/** The lines that open a block, each spelt as its own literal and none taken from `OPENER`, the one this module writes, so a change of the opener it writes changes no opener it reads (`pr-check/lib/fields.py#OPENERS`). */
+const OPENERS_READ: readonly string[] = ["```iadd", "```aicd"];
+/** The info strings of those openers, as the words of a fence like a block. */
+const INFOS_READ: readonly string[] = ["iadd", "aicd"];
 
 // ---------------------------------------------------------------------------
 // The kinds.
@@ -652,18 +657,18 @@ export function read(text: string, kinds: readonly Kind[]): BlocksRead {
     let last = first + 1;
     while (last + 1 < lines.length && walked.kinds[last + 1] === "fence" && !walked.opens.has(last + 1)) last += 1;
     for (let index = first; index <= last; index += 1) inside.add(index);
-    if (lines[first] === OPENER) {
+    if (OPENERS_READ.includes(lines[first] ?? "")) {
       const got = blockAt(lines, first, last, kinds);
       if ("why" in got) refusals.push(got);
       else blocks.push(got);
       continue;
     }
-    // Python folds the case of the word. For the four letters of `iadd` lower case does the same: upper case and back would also turn a dotless i into an i, which Python's fold keeps.
+    // Python folds the case of the word. For the four letters of `iadd` and of `aicd` lower case does the same: upper case and back would also turn a dotless i into an i, which Python's fold keeps.
     const word = stripped(walked.opens.get(first) ?? "").split(SPACES)[0] ?? "";
-    if (word.toLowerCase() === INFO) {
+    if (INFOS_READ.includes(word.toLowerCase())) {
       notices.push({
         line: first + 1,
-        why: `not read: \`${lines[first]}\` opens a fence like an \`iadd\` block and is not one, so its lines are no fields; an \`iadd\` block opens with three backticks and \`iadd\` alone on the line`,
+        why: `not read: \`${lines[first]}\` opens a fence like an \`iadd\` block and is not one, so its lines are no fields; an \`iadd\` block opens with three backticks and \`iadd\` or \`aicd\` alone on the line`,
       });
     }
   }

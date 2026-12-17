@@ -141,6 +141,17 @@ describe("whether the press sends, and what, once it was taken", () => {
     expect(read).toEqual(["head", `inspection ${HEAD}`, "prefix", "reading", "listed"]);
   });
 
+  it("refuses with the sentence that the work item offers no pull request where it offers its stopped pull request stage again, with none stored or a closed one, and reads neither the directory nor the base (#1374, S10)", async () => {
+    const stage = { kind: "pull-request" as const, round: 1, state: "failed" as const, failure: "git push to origin failed: refused", startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null };
+    const chain = { state: "stopped" as const, says: "The pull request stage failed: git push to origin failed: refused.", stages: [stage], since: 2 };
+    const closed = { number: 3, url: "https://github.com/owner/project/pull/3", state: "closed" as const, head: HEAD, pushed: HEAD, checks: "none" as const, list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+    for (const [stored, listed] of [[null, null], [{ number: 3, state: "closed" }, closed]] as const) {
+      const read: string[] = [];
+      expect(await pressPlan({ ...ITEM, pullRequest: stored }, BRANCH, planReads(read, { listed: { chain, pullRequest: listed } }))).toEqual({ refused: "The pull request does not open: work item 7 offers no pull request." });
+      expect(read).toEqual(["head", `inspection ${HEAD}`, "prefix", "reading", "listed"]);
+    }
+  });
+
   it("refuses a cleared head whose worktree holds no one directory of its records for the branch, and reads no base", async () => {
     const read: string[] = [];
     expect(await pressPlan(ITEM, BRANCH, planReads(read, { directory: null }))).toEqual({ refused: `The pull request does not open: work item 7's worktree holds no directory of its records for the branch ${BRANCH}.` });
