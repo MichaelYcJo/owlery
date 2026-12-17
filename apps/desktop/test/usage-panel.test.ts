@@ -180,6 +180,8 @@ describe("the usage meter and its panel in the built app", () => {
       { account: "1", words: ["Work", age, "5-hour limit", forecastSays, "42%", "Weekly limit", "resets in 3 days", "18%", "1 pane runs under it", "Alpha"] },
       { account: "3", words: ["Spare", NO_VALUE_SAYS, REFRESH_SAYS, "Refresh usage"] },
     ]);
+    // No window's name is cut: the forecast's words wrap beside it, and the name keeps its whole width (docs/design.md, the row "The usage panel").
+    expect(await app.evaluate(`[...document.querySelectorAll("#usage-blocks .window-name")].filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.textContent)`)).toEqual([]);
     // A double press sends two refreshes before the daemon's answer to the first draws the block again: the daemon starts the first and refuses the second, which the panel says, open.
     await app.evaluate(`(() => { const button = document.querySelector('#usage-blocks [data-account="0"] .usage-refresh'); button.click(); button.click(); })()`);
     await app.until(`document.getElementById("usage-error").textContent !== ""`, "the refusal of the second refresh");
