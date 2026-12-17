@@ -66,6 +66,11 @@ export function failuresAfter(read: Pick<PullRequest, "head" | "list">, stored: 
   return { events, owed };
 }
 
+/** The failed-check events a store of a newly read pull request at the address `url` judges against (`failuresAfter`): those of the pull request stored where it is at that address, as one a person reopened on GitHub, and none where the addresses differ or nothing was stored, so each check failed at the read's head is then a new event. */
+export function failuresCarried(stored: PullRequest | null | undefined, url: string): readonly FailedCheck[] | undefined {
+  return stored?.url === url ? stored.failedChecks : undefined;
+}
+
 /** The pull request with the events given, and with none where the list is empty, as a store of an earlier build holds none. */
 export function withFailures(pullRequest: PullRequest, events: readonly FailedCheck[]): PullRequest {
   const { failedChecks: _, ...rest } = pullRequest;

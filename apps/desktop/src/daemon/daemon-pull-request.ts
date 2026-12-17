@@ -24,7 +24,7 @@ import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
-import { failuresAfter, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
+import { failuresAfter, failuresCarried, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
 import { commentsCarried, withComments } from "./comment-events";
 import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
 import { type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, outputFileName, readCheckOutput } from "./check-output";
@@ -675,8 +675,9 @@ export class PullRequestSubject {
    * Where the pull request the work item stores at that moment, after `gh`
    * answered, is at the read's address, it is the same pull request: its
    * comment events stand as they were (`comment-events.ts#commentsCarried`),
-   * and its failed-check events are judged against the read as a watch's read
-   * judges them (`check-failures.ts#failuresAfter`), so a check failed at the
+   * and its failed-check events, which `check-failures.ts#failuresCarried`
+   * gives, are judged against the read as a watch's read judges them
+   * (`check-failures.ts#failuresAfter`), so a check failed at the
    * same head keeps its `since`, its `output` and its `taken`. At another
    * address, or with nothing stored, each check failed at the head is a new
    * event. It then removes the text of each event that does not stand and
@@ -684,7 +685,7 @@ export class PullRequestSubject {
    */
   storeRead(workItemId: number, read: PullRequest): PullRequest {
     const stored = this.store.workItem(workItemId)?.item.pullRequest;
-    const { read: judged, owed } = this.judgeFailures(workItemId, stored?.url === read.url ? stored.failedChecks : undefined, read);
+    const { read: judged, owed } = this.judgeFailures(workItemId, failuresCarried(stored, read.url), read);
     const pullRequest: PullRequest = { ...judged, ...commentsCarried(stored, read.url) };
     this.store.setWorkItem(workItemId, { pullRequest });
     this.settleFailures(workItemId, pullRequest.failedChecks ?? [], owed);
