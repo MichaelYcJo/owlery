@@ -25,6 +25,8 @@ import { READY_REASON } from "../src/daemon/ready-worktree";
 import { READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { MARKER } from "../src/shared/protocol-repository";
 import { BUDGETS_FILE } from "../src/daemon/budgets";
+import { LEDGER_FILE } from "../src/daemon/ledger";
+import { OUTCOMES_FILE } from "../src/daemon/model-outcomes";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE } from "../src/daemon/stage-ranges";
 import { copyIncluded } from "../src/daemon/worktree-setup";
@@ -42,7 +44,7 @@ import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, p
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
 import { standIn } from "./stand-ins";
-import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES } from "./screenshots-scene";
+import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HANDED_ID, PARKED_RECORDS, GATE, GATE_PRINTED, GATE_SCRIPT, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, QUEUED_RECORDS, UPLOADS, UPLOADS_RECORDS, UNREADABLE, DECIDED_FOR_UPLOADS, REVERSED_FOR_UPLOADS, FRAMING, FRAMING_RECORDS, FRAME_FAILURE, BUILDING, BUILDING_RECORDS, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, HANDED_OVER, TOOK, TOOK_RECORDS, TAKEN_RECORDS, STORED, PULL_REQUEST_NUMBER, PULL_REQUEST_ADDRESS, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_COMMENTS, FINISHED_STAGES, FINISHED_SESSIONS, ranAs, LAPSED, LAPSED_RECORDS, AFTER_THE_INSPECTION, CLEARED_AGAIN, CLEARED_AGAIN_RECORDS, RESIZED, REVIEWED, REVIEWED_RECORDS, ALONE, ALONE_FILE, ALONE_RECORDS, ALONE_SAYS, ALONE_WORKFLOW, aloneWorkflowText, INSPECTED, INSPECTED_RECORDS, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_RECORDS, JUDGED_DIRECT_GROUNDS, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, SHOWN_RECORDS, SHOWN_GROUNDS, SHOWN_APPLIES, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, DECIDED_FOR_PARKED, REVERSED_SAYS, HOOK_SAYS, QUEUED_COMMITS, QUEUED_UNTRACKED, QUEUED_IGNORED, sharedOnGitHub, ARCHIVED, ARCHIVED_UNTRACKED, OFFERED, OFFERED_RECORDS, HOTFIXED, HOTFIX_BRANCH, MERGED, MERGED_RECORDS, MERGED_PULL_REQUEST_NUMBER, MERGED_PULL_REQUEST_ADDRESS, HOTFIX_MERGE, HELD, HELD_AT, HELD_RECORDS, HOME, HOME_ID, HOME_USED, SCENE_RELEASES, clearedBefore } from "./screenshots-scene";
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
@@ -411,6 +413,10 @@ export function startApp(): void {
           writeFileSync(join(runDir, STAGE_RANGES_FILE), JSON.stringify({ build: { lowest: "sonnet" }, round: { lowest: "sonnet", highest: "opus" } }), { mode: 0o600 });
           // Two budgets, so the Settings dialog shows a row of its budgets with a value in each unit beside the rows that hold none: the review rounds at 400,000 tokens and each work item at $20.00.
           writeFileSync(join(runDir, BUDGETS_FILE), JSON.stringify({ stages: { round: { tokens: 400_000, usd: null } }, workItem: { tokens: null, usd: 20 } }), { mode: 0o600 });
+          // Cleared work items of the repository whose review rounds' sessions spent, at their median, more tokens than that budget, so each line of the repository that has not finished or cleared says "Likely over budget". The scene's own entries are appended to the same ledger while the app runs.
+          const before = clearedBefore(made.repo, stored);
+          writeFileSync(join(runDir, LEDGER_FILE), before.entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""), { mode: 0o600 });
+          writeFileSync(join(runDir, OUTCOMES_FILE), before.outcomes.map((line) => `${JSON.stringify(line)}\n`).join(""), { mode: 0o600 });
           // What the parked chain's gate and the shown chain's gate printed, which each line's "Show output" draws.
           mkdirSync(join(runDir, GATE_OUTPUT_FOLDER), { mode: 0o700 });
           writeFileSync(join(runDir, GATE_OUTPUT_FOLDER, "1.txt"), GATE_PRINTED, { mode: 0o600 });

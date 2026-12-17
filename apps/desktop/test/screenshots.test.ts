@@ -64,7 +64,12 @@
 // The person's default model of
 // the review rounds is set to Sonnet, so the Settings dialog shows that stage
 // off its default and the others on the Owl Chain's model. Two budgets are set, the review rounds' 400,000 tokens
-// and each work item's $20.00, and the view scrolls the dialog to them. After the view of the
+// and each work item's $20.00, and the view scrolls the dialog to them. The
+// daemon's run folder holds the ledger's lines and the cleared record's
+// lines of three cleared work items of the repository, whose review rounds'
+// sessions spent past that budget at their median
+// (./screenshots-scene.ts#clearedBefore), so each line of the repository
+// that has not finished or cleared says "Likely over budget". After the view of the
 // Accounts dialog the run presses "Add an account" there. The stand-in for
 // the CLI holds the login while the run's file `HOLD_LOGIN` stands, so the
 // next view shows the sign-in pane of the new account. The run then takes
@@ -211,7 +216,8 @@
 // that commit. Its Claude Code pane's agent said a sentence longer than the
 // line's second row, so the inbox's shot shows how the row shares its
 // width between the agent's words, the count of the decisions, "Setup
-// failed", the badge and the inspection's place. The view "setup-failed"
+// failed", the badge and the inspection's place, where "Likely over budget"
+// gives way first, and another line says those words whole. The view "setup-failed"
 // opens that work item and scrolls its side column until its setup is the
 // last thing in it. The inbox's shot previews the work
 // item that needs the person, with its agent's question and its approval

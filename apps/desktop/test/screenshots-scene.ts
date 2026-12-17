@@ -12,6 +12,7 @@ import { SKELETONS } from "../src/shared/protocol-skeletons";
 import type { ModelRecommendation } from "../src/shared/stage-models";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import type { ModelOutcome } from "../src/daemon/model-outcomes";
 import { ownPath } from "./own-repository";
 
 /** The run, started by `pnpm run screenshots`. Without it ./screenshot-command.test.ts is the cases. */
@@ -362,6 +363,33 @@ export function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
   if (session === null) return { ...entry, model: PANE_MODEL, usage: null };
   const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
   return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
+}
+/** The cleared work items of the scene's repository whose lines the run writes into the daemon's `ledger.jsonl` and `model-outcomes.jsonl` before the app starts, each with the tokens each of its two review rounds' sessions spent, converted at API prices. Their median passes the review rounds' budget of 400,000 tokens the run sets, so each line of the repository that has not finished or cleared says "Likely over budget" (#1100). Their numbers stand far above any the daemon gives the scene's work items. */
+export const CLEARED_BEFORE = [
+  [901, 480_000, 560_000],
+  [902, 520_000, 610_000],
+  [903, 505_000, 540_000],
+] as const;
+/** The lines of `CLEARED_BEFORE` in the repository given, each work item cleared a day after the one before it and ending a day before `at`: its review rounds' entries, as a headless session's turn enters them, and its line of the record of cleared work items. */
+export function clearedBefore(repo: string, at: number): { entries: LedgerEntry[]; outcomes: ModelOutcome[] } {
+  const day = 24 * 60 * 60_000;
+  const ended = (place: number): number => at - (CLEARED_BEFORE.length - place) * day;
+  const entries = CLEARED_BEFORE.flatMap(([workItemId, ...rounds], place) =>
+    rounds.map((tokens, round): LedgerEntry => ({
+      workItemId,
+      repo,
+      branch: `owl-${String(workItemId)}`,
+      stage: { role: "proofer", stage: "round" },
+      chain: { kind: "round", round: round + 1 },
+      startedAt: ended(place) - (rounds.length - round) * 10 * 60_000,
+      endedAt: ended(place) - (rounds.length - round) * 10 * 60_000 + 4 * 60_000,
+      state: "finished",
+      stopped: null,
+      usage: { costUsd: 2.6, converted: true, models: [{ model: "stand-in", inputTokens: tokens - 40_000, outputTokens: 40_000, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 2.6 }] },
+    })),
+  );
+  const outcomes = CLEARED_BEFORE.map(([workItemId, ...rounds], place): ModelOutcome => ({ workItemId, repo, branch: `owl-${String(workItemId)}`, commit: `${String(workItemId)}`.padEnd(40, "0"), at: ended(place), rounds: rounds.length, model: null }));
+  return { entries, outcomes };
 }
 /** The work item whose inspection a later commit lapsed: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, and one commit after them. Its view is the view "lapsed". */
 export const LAPSED = "Cache the user avatars";
