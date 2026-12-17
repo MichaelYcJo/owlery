@@ -5,7 +5,7 @@
 // calls `startApp` in the body of its group and imports what its case reads.
 import { execFileSync } from "node:child_process";
 import { createConnection, type Socket } from "node:net";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
@@ -40,6 +40,7 @@ import type { WorkItem, WorktreeSetup } from "../src/shared/protocol-work-item";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { STATE_MS, until } from "./waits";
 import { branchedWorktree, branchOf, commitFile, git, temporaryRepository } from "./repositories";
+import { hold, type Held } from "./screenshots-folder";
 import { chainEntry, commitInspection, commitClearedAfterAFix, inspectionWith, parkedOnAQuestion, roundRecord } from "./chain-roles";
 import { commitAll, TODAY, write } from "./chain-work-item";
 import { createdPane } from "./screenshots";
@@ -48,8 +49,8 @@ import { SAMPLE_PANE, WORK_ITEMS, IGNORED, SETUP_FILES, SETUP_ENDS_WITH, SHOWN, 
 
 export let app: BuiltApp;
 export let made: ReturnType<typeof temporaryRepository>;
-/** The folder the ready worktree the daemon cannot remove stands in, made apart from `made` so that its path in the Machine dialog's shot names no folder of the temporary place of the machine the run ran on, once the scene has made it. */
-let unremoved = "";
+/** The scene's one folder, which this run holds from before the scene is made until its end (./screenshots-folder.ts). Every folder of the scene a view can draw stands under it. */
+export let held: Held;
 
 export const SHOWN_ID = WORK_ITEMS.findIndex(({ title }) => title === SHOWN) + 1;
 export const SIDEBAR_LINE = `#repositories button[data-work-item="${SHOWN_ID}"]`;
@@ -201,8 +202,13 @@ export const chooseRoute = async (route: keyof typeof DESTINATIONS): Promise<voi
 };
 /** Registers the run's hooks on the group that calls it: before the case, the scene made and the app started on it; after the case, the app stopped and the scene removed. */
 export function startApp(): void {
+  // The hold waits while another run holds the folder, however long that is, so it stands in a hook of its own that no limit ends (`docs/testing.md` *Waits*), before the hook that makes the scene.
   beforeAll(async () => {
-    made = temporaryRepository();
+    held = await hold();
+  }, 0);
+
+  beforeAll(async () => {
+    made = temporaryRepository("project", join(held.folder, "scene"));
     // The remote the finished work item's delegated merge reads its base from (`daemon/github.ts#pushTarget`): a bare repository under the scene's folder, named so that the views which give the repository a remote `origin` of their own meet no remote of that name.
     const remote = join(made.base, "mirror.git");
     git(made.base, "init", "--quiet", "--bare", remote);
@@ -401,8 +407,8 @@ export function startApp(): void {
       handed.push({ ...item(STORED.indexOf(issue.title) + 1, issue.title, at), request: 1 });
     }
     // A ready worktree the run's file lists as leaving, under git's lock, whose `.git` file is a folder: git refuses its removal and its repair does not answer the refusal, so the daemon's start leaves it standing and the Machine dialog names it.
-    unremoved = realpathSync(mkdtempSync(join("/tmp", "owlery-")));
-    const unremovedAt = join(unremoved, "worktrees", "project", ".owlery-ready-a1b2c3");
+    const unremovedAt = join(held.folder, "ready", "worktrees", "project", ".owlery-ready-a1b2c3");
+    mkdirSync(dirname(unremovedAt), { recursive: true });
     git(made.repo, "worktree", "add", "--detach", "--lock", "--reason", READY_REASON, unremovedAt);
     rmSync(join(unremovedAt, ".git"));
     mkdirSync(join(unremovedAt, ".git"));
@@ -721,6 +727,6 @@ export function startApp(): void {
     for (const socket of asking) socket.destroy();
     await app?.stop();
     made?.remove();
-    if (unremoved !== "") rmSync(unremoved, { recursive: true, force: true });
+    await held?.release();
   }, STOP_MS);
 }
