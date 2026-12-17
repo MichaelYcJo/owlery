@@ -8,3 +8,10 @@ The gate at 3ee0b27ce232 ran 1 test file again, since the run before failed: pas
 run: 3ee0b27ce against 59a1f079e
 plugin: 0.61.1
 ```
+
+The gate at 25207b5685bd ran the typecheck and every test file for the change since its last run at 3ee0b27ce232: passed. The 1-minute load was 14.83 when the run started and 9.03 when it ended, on 12 cores.
+
+```iadd
+run: 25207b568 against b4f105bb0
+plugin: 0.61.1
+```

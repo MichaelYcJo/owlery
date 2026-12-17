@@ -39,3 +39,40 @@ The audit reads the branch at `3ee0b27ce` against `origin/release/v0.10.1`, reso
 target: 3ee0b27ce against 59a1f079e
 Verdict: cleared
 ```
+
+## The audit at `32c894fb3`
+
+The block above lapsed. After it, the branch committed that block with `trail/gate.md` (`3551ff6a6`), merged `origin/release/v0.10.1` at `b4f105bb0` (#1383's change, pull request #1421) in `25207b568`, and committed round 2 (`32c894fb3`). The base resolves to `b4f105bb0`. `git log --ignore-submodules=none --no-merges --name-only 3ee0b27ce..HEAD ^b4f105bb0` lists `trail/rounds/round-2.md`, a round record written after the block, so this run audits as a first run does: steps 2 to 4 whole, with the check step 4 runs. It read issue #1395, the diff against `b4f105bb0`, the merge's resolution (`git show --cc 25207b568`), `trail/rounds/round-2.md` and the outgoing records again. The diff of the work item's directory since `3ee0b27ce` changes none of the outgoing records step 4 lists: it adds `inspection.md`, `trail/gate.md` and `trail/rounds/round-2.md`. `<clone>` is the inspector's own clone, moved to `32c894fb3`.
+
+### Claims re-run at `32c894fb3`
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge left the branch's own change under `apps/` as it was | `trail/rounds/round-2.md`, second paragraph | the added and removed lines of `git -C <root> diff 59a1f079e 3551ff6a6 -- apps` and of `git -C <root> diff b4f105bb0 25207b568 -- apps`, compared with `cmp` | holds, executed: `cmp` exit 0 |
+| The merge's resolution keeps this branch's sentence of the release close's paragraph and adds #1383's "has passed, concluded neutral or was skipped", and changes no other path | `trail/rounds/round-2.md` *Confirmations*, first two items | `git -C <root> show --cc 25207b568` | holds, executed: the combined diff holds only `docs/architecture.md` and `docs/architecture.ko.md`, each resolved line being the first parent's paragraph with #1383's insertion ("통과했거나, 중립으로 끝났거나," in the Korean edition) |
+| Phase 1's three mutants go red, at the merged tree | `trail/phases/phase-1.md`, *Seen red by mutation* | in `<clone>/apps/desktop` at `32c894fb3`, the same `agentic mutate` call as in the run above, four mutants, `--timeout 0` | holds, executed: baseline passed; mutants 1, 2 and 4 red; mutant 3, the longer opening the frame rejects, SURVIVED again, as reported above. The clone's `git status --porcelain` printed nothing after the run |
+| The two daemon files pass when slowed, at the merged tree | `trail/phases/phase-1.md`, *Runs* | in `<clone>/apps/desktop`: `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/daemon-release-close.test.ts test/daemon-releases.test.ts` | holds, executed: exit 0, 2 files and 27 tests passed |
+| The search for the words and the reading finds only the places G1 lists | `trail/phases/phase-1.md`; `frame/design.md` G1 | the `git grep` of the run above at `HEAD` | holds, executed: lines in the same files, and no other |
+| H1 holds for the neutral state #1383 added | `frame/design.md` G6; `trail/rounds/round-2.md` *Confirmations*, fourth item | read `apps/desktop/src/daemon/pull-request-checks.ts:103-118` and `apps/desktop/src/daemon/release-close.ts:202-215` at HEAD | holds, read: `checksOf` counts a neutral or skipped check with the passed ones; `closeMergeOwed` holds a pending or failed check and asks for `inspection` concluded `SUCCESS` |
+| `agentory/config.json` holds no `Fast checks` key | `gaps.md` `## Not verified`, second row | `git -C <root> grep -n 'Fast checks' HEAD -- agentory/config.json` | holds, executed: no line, exit 1 |
+| The typecheck and the test files the change since `3ee0b27ce` reaches pass at the merge | `trail/rounds/round-2.md` *Not judged* | none: the broad run of `trail/gate.md` at `25207b568` answered it | holds, executed by the orchestrator's broad run: its newest block names `run: 25207b568 against b4f105bb0`, and the run passed |
+| The broad run stands at the audited commit, or only the work item's records follow it | `trail/gate.md` | waited on the gate's process by its PID with `kill -0` until it ended, then `git -C <root> log --ignore-submodules=none --no-merges --name-only 25207b568..32c894fb3 ^b4f105bb0` | holds, executed: `25207b568` is an ancestor of HEAD, and only `agentory/threads/1797483312-the-release-merge-answer-says-every-check-must-pass/trail/rounds/round-2.md` follows it. The record names no file `failing in one run of two` and holds no `on-base:` line |
+| `chain_check` names no close owed a confirmation | `trail/rounds/round-1.md`, `trail/rounds/round-2.md` | `python3 skills/code-review/scripts/chain_check.py --baseline b4f105bb0 --root <root> --inspecting` | holds, executed: exit 0; it printed only that the earlier inspection lapsed at the merge's resolution, which this run answers. Round 2 holds no finding; round 1's finding stays `deferred #1420` |
+
+### The outgoing records at `32c894fb3`
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/design.md` `## Rule changes`, both documents | the settle reads each `to:` sentence as the rule | `docs/architecture.md` and `docs/architecture.ko.md` at HEAD, after the merge | holds: each `to:` text stands once and each `from:` text nowhere (`grep -c -F`) |
+| `frame/design.md` `## Removes` and `## User flow` | nothing leaves the tree; no drawing owed | the diff against `b4f105bb0` | holds, unchanged since the run above |
+| `frame/plan.md` *Phases* row 1, *Operational impact* and the prefix row | the phase and its commit; nothing migrates; `fix:` and `Closes #1395` | HEAD and the issue | holds: the files unchanged since the run above, and the merge changed no line of the work's code or cases |
+| `frame/questions.md` | open questions for a person | the file | holds: no row |
+| `changelog.md` | the release note | HEAD and `v0.9.0` | holds: the merge changed none of what it states; the close still merges over a skipped check, and a neutral one now also passes, which H1's words cover |
+| `gaps.md` `## Not verified`, both rows closed | the runs taken | the phase record, `agentory/config.json` and the broad run at `25207b568` | holds |
+| `routing.md` rows `Review` and `Implementation` | the route | the diff against `b4f105bb0` | holds: the diff is the same as at the run above |
+| The frame against the issue | the work is what the owner asked | issue #1395 *Done when* | holds |
+
+```iadd
+target: 32c894fb3 against b4f105bb0
+Verdict: cleared
+```
