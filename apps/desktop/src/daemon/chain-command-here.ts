@@ -74,7 +74,7 @@ export const USAGE = [
   "  gate                                                  run the broad gate and record a pass",
   "  inspect <answer-file> --inspected-by <id> --model <name>  record an inspector's answer",
   "  body                                                  write the pull request body's sections",
-  "  migrate                                               move the worktree's records from the earlier form to IADD's",
+  "  migrate                                               move the worktree's records from the earlier form to AICD's",
   "  ask                                                   answer the bundle's hook on an AskUserQuestion call",
   "  run <name> [-- <words>]                               run a heavy command the repository names, in its turn on the machine",
   "",

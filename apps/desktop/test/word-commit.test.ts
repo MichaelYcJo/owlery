@@ -67,8 +67,8 @@ describe("what the commit's turn does once it read what the record owes", () => 
 
 describe("what the commit of the owed words writes", () => {
   it("commits the record alone where the routing is not owed, and the record and then the routing where it is, with the trailer that names the directory", () => {
-    expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), false)).toEqual({ paths: [`${PLACE}/decisions.md`], subject: "chore: record the person's answers", trailer: `IADD-Routing: ${NAME}` });
-    expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), true)).toEqual({ paths: [`${PLACE}/decisions.md`, `${PLACE}/routing.md`], subject: "chore: record the person's answers and the work item's routing", trailer: `IADD-Routing: ${NAME}` });
+    expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), false)).toEqual({ paths: [`${PLACE}/decisions.md`], subject: "chore: record the person's answers", trailer: `AICD-Routing: ${NAME}` });
+    expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), true)).toEqual({ paths: [`${PLACE}/decisions.md`, `${PLACE}/routing.md`], subject: "chore: record the person's answers and the work item's routing", trailer: `AICD-Routing: ${NAME}` });
   });
 });
 

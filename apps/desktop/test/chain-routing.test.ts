@@ -63,7 +63,7 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
       { stage: "judgment", model: "opus", applied: { grounds: "The rounds weigh a contract.", from: "fable" } },
     ]);
     expect(routedModelsOf(left)).toBeNull();
-    const twice = `${judged}\n${judged.slice(judged.indexOf("```iadd\nroute:"))}`;
+    const twice = `${judged}\n${judged.slice(judged.indexOf("```aicd\nroute:"))}`;
     expect(routeApplies(twice)).toEqual([]);
   });
 
@@ -102,7 +102,7 @@ describe("a question of a model in the batch (`modelQuestions`)", () => {
     const unread = row(judged, "build: gpt");
     for (const [text, value] of [[plain, "round: sonnet, build: haiku"], [unread, "build: gpt"]] as const) {
       for (const after of [rerouted(text, "inspection", "2026-12-01"), changedInView(text, { route: "whole", destination: "stop" }, "Why.", "2026-12-01")]) {
-        expect([after.includes(`\n| Models | ${value} |\n`), after.includes("```iadd")]).toEqual([true, false]);
+        expect([after.includes(`\n| Models | ${value} |\n`), after.includes("```aicd")]).toEqual([true, false]);
       }
     }
   });
@@ -194,7 +194,7 @@ describe("the routing a first start writes", () => {
 
   const answer = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]): RouteAnswer => ({ route, destination, answered: "2026-11-29" });
 
-  it("writes the rows of the route and the destination the person chose, as `docs/iadd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
+  it("writes the rows of the route and the destination the person chose, as `docs/aicd.md` *A work item's route* gives them, with the day of the answer and the window's words, and today's text where no answer is given", () => {
     const rows = (route: RouteAnswer["route"], destination: RouteAnswer["destination"]) => routeRows(routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer(route, destination)));
     // A routing written with no choice of models holds no `Models` row, so it chooses none, and no `Workflow` row, which no code of Owlery writes.
     const whole = { review: "through the review chain", destination: "open the pull request", inspection: "the inspector", merge: "the person", branch: "owlery/cleared-work", planning: "the session", implementation: "the session", left: null, models: { reads: true, choice: new Map() }, workflow: [] };
@@ -255,7 +255,7 @@ describe("the routing a first start writes", () => {
       "",
       'The person left the route to the orchestrator and chose "Open the pull request". The run goes on without stopping for a question. The person\'s own session plans and builds the work. The orchestrator judges the route, and the block below holds its judgment once it is made. Until then the rows hold the whole Owl Chain.',
       "",
-      "```iadd",
+      "```aicd",
       "route: left to the orchestrator",
       "```",
       "",
@@ -269,7 +269,7 @@ describe("the routing a first start writes", () => {
   it("writes for a creation from an issue whose route is left to the orchestrator who judges the route, then the issue it was made from, which closes the prose, then the `route` block that waits for the judgment (*Scope* item 1)", () => {
     const left = routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("left", "pull-request"), 7);
     expect(left).toContain("\nAnswered 2026-11-29 by the person, who left the route to the orchestrator.\n");
-    expect(left.endsWith("The person's own session plans and builds the work. The orchestrator judges the route, and the block below holds its judgment once it is made. Until then the rows hold the whole Owl Chain. The work item was made from issue #7, which `issue.md` beside this file holds as it stood then.\n\n```iadd\nroute: left to the orchestrator\n```\n")).toBe(true);
+    expect(left.endsWith("The person's own session plans and builds the work. The orchestrator judges the route, and the block below holds its judgment once it is made. Until then the rows hold the whole Owl Chain. The work item was made from issue #7, which `issue.md` beside this file holds as it stood then.\n\n```aicd\nroute: left to the orchestrator\n```\n")).toBe(true);
     expect(routeRows(left)?.left).toEqual({ judged: null });
   });
 
@@ -332,7 +332,7 @@ describe("the routing a first start writes", () => {
     const again = judgedRoutingText(judged, { route: "whole", grounds: "The build reaches the protocol.", look: null }, HEAD, "2026-12-01");
     expect(again.split("\n")).toEqual([...before.slice(0, -3), "route: left to the orchestrator", "judged: 2026-12-01", `read: ${HEAD}`, "by: orchestrator", "grounds: The build reaches the protocol.", "```", ""]);
     // A routing with no block that leaves the route to the orchestrator takes no judgment: the person's, and one whose two blocks leave it to nobody.
-    for (const taken of [routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("inspection", "merge")), `${left}\n\`\`\`iadd\nroute: left to the orchestrator\n\`\`\`\n`]) expect(() => judgedRoutingText(taken, grounds, null, "2026-11-30")).toThrow("the routing holds no `route` block that leaves the route to the orchestrator");
+    for (const taken of [routingText(NAME, "owlery/cleared-work", "2026-11-23", null, answer("inspection", "merge")), `${left}\n\`\`\`aicd\nroute: left to the orchestrator\n\`\`\`\n`]) expect(() => judgedRoutingText(taken, grounds, null, "2026-11-30")).toThrow("the routing holds no `route` block that leaves the route to the orchestrator");
     // A commit the block does not take is the block reader's refusal.
     expect(() => judgedRoutingText(left, grounds, "c".repeat(64), "2026-11-30")).toThrow("does not read whole as `read: <value>`");
   });
@@ -436,7 +436,7 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
     return { label: option?.label, description: option?.hint };
   };
 
-  it("asks the route and where the run ends in one call, and the two routes outside IADD in a second, with the form's labels and hints, and no merge", () => {
+  it("asks the route and where the run ends in one call, and the two routes outside AICD in a second, with the form's labels and hints, and no merge", () => {
     const { ask, apart } = routeQuestions();
     expect(ask).toEqual({
       questions: [
@@ -444,7 +444,7 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
           header: "Route",
           question: "Which route does this work take?",
           multiSelect: false,
-          options: [offered("whole"), offered("left"), offered("inspection"), { label: "Review only, or direct", description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
+          options: [offered("whole"), offered("left"), offered("inspection"), { label: "Review only, or direct", description: "A route outside AICD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }],
         },
         {
           header: "Done",
@@ -457,7 +457,7 @@ describe("the route question a pane puts (`routeQuestions`)", () => {
         },
       ],
     });
-    expect(apart).toEqual({ questions: [{ header: "Route", question: "Which route outside IADD does this work take?", multiSelect: false, options: [offered("review"), offered("direct")] }] });
+    expect(apart).toEqual({ questions: [{ header: "Route", question: "Which route outside AICD does this work take?", multiSelect: false, options: [offered("review"), offered("direct")] }] });
   });
 
   it("offers under the skeleton inspection-alone the inspection alone and direct as options of their own in the first call, no route left to the orchestrator and no second call, and says in the second question that only direct ignores it (acceptance row 5)", () => {

@@ -32,8 +32,8 @@ const RAN: FailedRunText = {
 
 const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null };
 
-/** An answer that holds the lines given in one `iadd` block, with prose around it. */
-const answered = (...lines: string[]): string => ["The greeting ends with a full stop again.", "", `${F}iadd`, ...lines, F, ""].join("\n");
+/** An answer that holds the lines given in one `aicd` block, with prose around it. */
+const answered = (...lines: string[]): string => ["The greeting ends with a full stop again.", "", `${F}aicd`, ...lines, F, ""].join("\n");
 
 /** The sentence a refused answer stops the pass with. */
 const refusing = (answer: string, ran: FailedRunText = RAN): string => {
@@ -62,7 +62,7 @@ describe("the pass on a failure of a check", () => {
     expect(lines[8]).toBe(
       `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one close block for the failure, in this form:`,
     );
-    expect(lines.slice(9, 16)).toEqual(["", `${F}iadd`, "verdict: <`fixed <commit>` or `rejected`>", "case: <a failing case, as the run printed it>", "answer: <what the pass did, or why it made no change, on one line>", F, ""]);
+    expect(lines.slice(9, 16)).toEqual(["", `${F}aicd`, "verdict: <`fixed <commit>` or `rejected`>", "case: <a failing case, as the run printed it>", "answer: <what the pass did, or why it made no change, on one line>", F, ""]);
     expect(lines[16]).toContain("Where a later run of the check fails alone and what it printed holds one of those texts, the chain stops for the person");
     expect(lines[16]).toContain("Owlery refuses a `deferred` close, a `fixed` close with no `case:` line, and a `case:` line that neither text holds.");
     expect(lines.slice(17, 20)).toEqual(["", "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, and a review round then reads your fix against the failure.", ""]);
@@ -97,7 +97,7 @@ describe("the pass on a failure of a check", () => {
     const listed = ["What changed:", "", "- The greeting ends with a full stop.", "  - The run of the case:", `    ${F}`, "    pnpm test", `    ${F}`, "    It passes.", "", ""].join("\n");
     expect(failureCloseOf(`${listed}${answered(`verdict: fixed ${FIX}`, "case: greets with a full stop")}`, FAILURE, RAN)).toEqual({ verdict: "fixed", commit: FIX, cases: ["greets with a full stop"], answer: null });
     // A longer fence in a list item that quotes a close block holds it as text, so the answer's own close after it is the one close.
-    const quoted = ["- A close looks like this:", `  ${F}\``, `  ${F}iadd`, "  verdict: rejected", "  answer: quoted.", `  ${F}`, `  ${F}\``, "", ""].join("\n");
+    const quoted = ["- A close looks like this:", `  ${F}\``, `  ${F}aicd`, "  verdict: rejected", "  answer: quoted.", `  ${F}`, `  ${F}\``, "", ""].join("\n");
     expect(failureCloseOf(`${quoted}${answered(`verdict: fixed ${FIX}`, "case: greets with a full stop")}`, FAILURE, RAN)).toEqual({ verdict: "fixed", commit: FIX, cases: ["greets with a full stop"], answer: null });
   });
 

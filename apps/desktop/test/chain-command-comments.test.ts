@@ -57,7 +57,7 @@ function batchSent(on: Awaited<ReturnType<typeof commandOn>>, batch = 1): string
   const text = batchRecordText({ workItem: "1795388700-greet", batch, sent: TODAY, head: head(on.repo), comments: twoComments(on.main) });
   write(on.repo, `${DIRECTORY}/trail/comments/batch-${String(batch)}.md`, text);
   git(on.repo, "add", "--all");
-  git(on.repo, "commit", "--quiet", "-m", `chore: record the person's line comments, batch ${String(batch)}`, "-m", "IADD-Routing: 1795388700-greet");
+  git(on.repo, "commit", "--quiet", "-m", `chore: record the person's line comments, batch ${String(batch)}`, "-m", "AICD-Routing: 1795388700-greet");
   return text;
 }
 
@@ -174,7 +174,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     write(on.repo, `${DIRECTORY}/gaps.md`, "# Closing memo\n\nCorrected by the pass.\n");
     const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", full, "--by", "agent-crafter"]);
     expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo) });
-    expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "IADD-Routing: 1795388700-greet\nIADD-Built-By: agent-crafter", paths: [`${DIRECTORY}/gaps.md`, RECORD] });
+    expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "AICD-Routing: 1795388700-greet\nAICD-Built-By: agent-crafter", paths: [`${DIRECTORY}/gaps.md`, RECORD] });
     expect(readBatchRecord(readFileSync(file, "utf8")).comments.map(({ number, close }) => [number, close?.verdict, close?.commit, close?.answer])).toEqual([
       [1, "fixed", fix, null],
       [2, "rejected", null, "The notes need no name."],
@@ -196,7 +196,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     commitAll(on.repo, "chore: close batch 1 and send batches 2 and 10");
     expect(await on.said(["owed"])).toMatchObject({ step: "comments", batch: 2, open: [1, 2] });
     expect(await on.said<{ recorded: string; batch: number }>(["comments", on.answer("comments-2.md", closing({ 1: "rejected", 2: "rejected" })), "--by", "the session"])).toMatchObject({ recorded: "comments", batch: 2 });
-    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of line comments, batch 2", body: "IADD-Routing: 1795388700-greet" });
+    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of line comments, batch 2", body: "AICD-Routing: 1795388700-greet" });
     // A comment a committed close block closed is no comment of the pass, and its prompt holds only the open one.
     const tenth = await on.said(["owed"]);
     expect(tenth).toMatchObject({ step: "comments", batch: 10, open: [2] });

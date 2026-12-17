@@ -1,4 +1,4 @@
-// Who uses a source on GitHub (docs/iadd.md, *Where a workflow is stored, and
+// Who uses a source on GitHub (docs/aicd.md, *Where a workflow is stored, and
 // how one is shared*): the copies of a source's workflows and inspector
 // modules that GitHub's search of code finds, through one `gh search code`
 // for the source's stated address, and the reading of its hits into the

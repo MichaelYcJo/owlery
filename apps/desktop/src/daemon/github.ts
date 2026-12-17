@@ -31,7 +31,7 @@
 // press of "Merge" in a work item's view, the person's own merge, where
 // `../shared/merge-offer.ts#mergeOffer` offers it at the head the daemon read
 // again (`daemon-merge-pull-request.ts`), each naming the head it read so that
-// GitHub refuses a head that moved (docs/iadd.md, "What holds for every
+// GitHub refuses a head that moved (docs/aicd.md, "What holds for every
 // workflow" 7).
 //
 // Every process starts with no shell and no terminal, as the leader of a

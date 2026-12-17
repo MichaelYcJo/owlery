@@ -1,4 +1,4 @@
-"""Shared opt-in: does this repository keep IADD's records?
+"""Shared opt-in: does this repository keep AICD's records?
 
 Imported by the gates rather than copied into each, because where the answer
 moves, divergent copies are how half of them keep the old one.
@@ -287,10 +287,10 @@ def home_at(root, common=None):
 
 
 def home(cwd):
-    """This repository's `agentory/`, or "" when it keeps no IADD records."""
+    """This repository's `agentory/`, or "" when it keeps no AICD records."""
     return home_at(repo_root(cwd))
 
 
 def opted_in(cwd):
-    """True when this repository keeps IADD records."""
+    """True when this repository keeps AICD records."""
     return bool(home(cwd))

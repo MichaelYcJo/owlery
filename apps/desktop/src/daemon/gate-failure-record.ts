@@ -46,7 +46,7 @@ export function failureHeading(failure: number, workItem: string): string {
 /** The sentence under a failure record's heading. */
 export const FAILURE_SAYS = "A run of the check named below failed alone: its command exited by itself with the code below, with the machine not over its load or in a run alone. A crafter's pass answers the failure with a close block under the record's block.";
 
-const NO_FAILURE_BLOCK = "no failure block: a failure record opens with one `iadd` block that holds `failure:`, `check:`, `head:` and `exit:`";
+const NO_FAILURE_BLOCK = "no failure block: a failure record opens with one `aicd` block that holds `failure:`, `check:`, `head:` and `exit:`";
 const SECOND_FAILURE = "a second failure block: a failure record holds one";
 const CLOSE_FIRST = "a close block before the failure block: a failure record's close stands under its failure block";
 const SECOND_CLOSE = "a second close block: a failure record holds one close";

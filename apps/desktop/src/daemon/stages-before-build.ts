@@ -177,7 +177,7 @@ function newDirectory(worktree: string, root: string, branch: string, now: numbe
  * with its judgment (`recordRouteJudgment`), and a routing that names a
  * framer with its frame (`recordFrame`).
  * It commits the files it wrote together and nothing else, on the branch,
- * with the trailer `IADD-Routing:` that names the directory, under the bounds
+ * with the trailer `AICD-Routing:` that names the directory, under the bounds
  * given (`worktree-stands.ts#commitPaths`), and gives the directory. It throws,
  * with a sentence, where the worktree holds no records root, where two
  * directories name the branch, where the directory holds an `issue.md`
@@ -299,7 +299,7 @@ export async function modelsAsked(place: Pick<Place, "worktree">, standing: Pick
  * `skeleton`, the work item's (`chain/skeletons.ts#stepUnder`), so a
  * second judgment that raced the first writes nothing, and where the
  * worktree's routing differs from the head's: the person steps in by an
- * edit of the routing (`docs/iadd.md` *A work item's route*), and an edit
+ * edit of the routing (`docs/aicd.md` *A work item's route*), and an edit
  * not committed yet is the person's word on its way. It compares the two
  * again in the worktree's turn, before it writes, so an edit saved while
  * the commit waited is refused the same way. A change outside the

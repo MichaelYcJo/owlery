@@ -1,5 +1,5 @@
 // The dialog of a repository's shared workflows and inspector modules, apart
-// from the page that draws it (docs/iadd.md, *Where a workflow is stored, and
+// from the page that draws it (docs/aicd.md, *Where a workflow is stored, and
 // how one is shared*): what it says of the repository's copies, each with its
 // state against its source, of the repositories GitHub's search finds by
 // their mark, of a source it lists by its address, with who uses each of its

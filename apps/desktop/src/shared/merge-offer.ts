@@ -3,7 +3,7 @@
 // of "Merge" over the head, the inspection and the pull request it read then
 // (`daemon/daemon-merge-pull-request.ts`), and the window reads it to draw the
 // button (`renderer/merge-pull-request.ts`). The press is the person's own
-// merge (docs/iadd.md, "What holds for every workflow" 7), so neither the
+// merge (docs/aicd.md, "What holds for every workflow" 7), so neither the
 // routing's `Merge` row, the base the person chose nor the branches the
 // person merges change what is offered. A hotfix branch (`WorkItem.hotfix`,
 // read from the base's hotfix prefix) merges without a cleared inspection.

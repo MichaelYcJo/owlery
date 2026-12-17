@@ -1,6 +1,6 @@
 // The plan of an adoption and of an update of a shared workflow or inspector
 // module, from what a source holds at a commit and what the checkout's
-// commit holds (docs/iadd.md, *Where a workflow is stored, and how one is
+// commit holds (docs/aicd.md, *Where a workflow is stored, and how one is
 // shared*): what a source lists, which files a commit adds, changes and
 // removes, each refusal, why a plan is blocked, the first part of a path the
 // working tree holds as a link where the commit writes, and a copy's state

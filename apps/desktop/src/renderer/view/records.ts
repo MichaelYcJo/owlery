@@ -150,11 +150,11 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
     const commit = plan.blocked === null && plan.branch !== null ? `This makes one commit on \`${plan.branch}\`: \`${plan.subject}\`. Nothing is pushed.` : "";
     return {
       ...unplanned,
-      move: `The work records of this repository stand in \`${from}/\`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. The commit moves each file to \`${ROOT}/\`, with its records rewritten in IADD's forms and every other line as it stands. It rewrites no earlier commit. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared. A repository whose rules require the check the removed workflow posted requires a check no workflow posts once this commit lands: an administrator requires \`inspection\` in its place.`,
+      move: `The work records of this repository stand in \`${from}/\`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. The commit moves each file to \`${ROOT}/\`, with its records rewritten in AICD's forms and every other line as it stands. It rewrites no earlier commit. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared. A repository whose rules require the check the removed workflow posted requires a check no workflow posts once this commit lands: an administrator requires \`inspection\` in its place.`,
       commit,
       blocked: plan.blocked ?? "",
       files: [
-        ...moves.map((move) => ({ path: move.from, text: null, says: move.rewritten ? `\`${move.from}\` moves to \`${move.to}\`, rewritten in IADD's forms.` : `\`${move.from}\` moves to \`${move.to}\` as it stands.` })),
+        ...moves.map((move) => ({ path: move.from, text: null, says: move.rewritten ? `\`${move.from}\` moves to \`${move.to}\`, rewritten in AICD's forms.` : `\`${move.from}\` moves to \`${move.to}\` as it stands.` })),
         ...removes.map((path) => ({ path, text: null, says: `The commit removes \`${path}\`.` })),
         ...plan.files.filter((file) => file.text !== null).map((file) => ({ ...file, says: "The commit writes this file whole." })),
       ],
@@ -187,7 +187,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
     const readBut = `Owlery read the round records, the broad gate's run and the inspection at its branch's head of each work item of this repository but those named here as not read, ${readers}`;
     return {
       ...unplanned,
-      move: `\`${moved[0]?.path ?? ""}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.${move.readsList === false && held?.inspectors != null && held.inspectors.is !== "unset" ? ` The check of Owlery ${move.from} does not read \`${ACCEPTED_KEY}\`, so every inspector module clears a pull request there until the move.` : ""}${move.readsPrefix === false && (held?.hotfix?.is === "unset" || held?.hotfix?.is === "set") ? ` The check of Owlery ${move.from} does not read \`${HOTFIX_KEY}\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.` : ""}`,
+      move: `\`${moved[0]?.path ?? ""}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.${move.readsList === false && held?.inspectors != null && held.inspectors.is !== "unset" ? ` The check of Owlery ${move.from} does not read \`${ACCEPTED_KEY}\`, so every inspector module clears a pull request there until the move.` : ""}${move.readsPrefix === false && (held?.hotfix?.is === "unset" || held?.hotfix?.is === "set") ? ` The check of Owlery ${move.from} does not read \`${HOTFIX_KEY}\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.` : ""}${move.readsAicd === false ? ` The check of Owlery ${move.from} reads no record or commit in the spelling this app writes, \`aicd\` blocks and \`AICD-Routing:\` trailers, and fails the pull request of each work item the app records until the move.` : ""}`,
       commit,
       blocked: plan.blocked ?? "",
       files: moved.map((file) => ({ ...file, says: `The commit writes this text over the committed \`${file.path}\`, whole.` })),
@@ -225,7 +225,7 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
 
 /** The button a repository's row holds before its "+" where its main checkout holds a root in the earlier form, `root`, and no records root: its words, and what it says to a pointer and to a screen reader. A press opens the dialog of the records place, which shows the commit that moves the records. */
 export function earlierButton(repositoryName: string, root: string): { label: string; says: string } {
-  return { label: "Records in the earlier form", says: `The work records of ${repositoryName} stand in \`${root}/\`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. Open to read the commit that moves them to IADD's forms.` };
+  return { label: "Records in the earlier form", says: `The work records of ${repositoryName} stand in \`${root}/\`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. Open to read the commit that moves them to AICD's forms.` };
 }
 
 /** The button a repository's row holds before its "+" where its pull request check is of an older Owlery than the app: its words, and what it says to a pointer and to a screen reader. A press opens the dialog of the records place, which shows the commit that moves the check. */

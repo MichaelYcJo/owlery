@@ -1,5 +1,5 @@
 // GitHub's last answer to a search of the dialog of a repository's shared
-// workflows, kept for a minute in the daemon's memory alone (docs/iadd.md,
+// workflows, kept for a minute in the daemon's memory alone (docs/aicd.md,
 // *Where a workflow is stored, and how one is shared*): a search of
 // repositories by the person's words, as they typed them, and a count of a
 // source's copies by its address. GitHub allows a person 30 searches of

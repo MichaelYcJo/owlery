@@ -9,9 +9,9 @@ another pull request's squash was judged at that pull request and is named,
 not judged (`carried_by`). The arms are ten:
 
   trailer       on every pull request, a declaration or none: each
-                `IADD-Routing` trailer of the pull request's own commits,
-                `AICD-Routing` trailer of one written under the method's
-                new name, and `Seal-Routing` trailer of one written before
+                `AICD-Routing` trailer of the pull request's own commits,
+                `IADD-Routing` trailer of one written under the method's
+                earlier name, and `Seal-Routing` trailer of one written before
                 the rename to IADD, names a work item a judged declaration names, or reads
                 `no work item`, which is printed (`routing_trailers`); a
                 commit with no such trailer is not judged
@@ -155,7 +155,7 @@ and `docs/forms/the-round-record.md` *The round record* and
 `docs/forms/the-inspection.md` *The inspection* the records they read.
 
 In a round record, `inspection.md` and `trail/gate.md` a field stands in an
-`iadd` block, every line of which parses or is refused at its line, and a
+`aicd` block, every line of which parses or is refused at its line, and a
 line outside every block is prose to every arm. A fence like the block's and
 not it, and a file under `trail/rounds/` that is no `round-N.md`, are not
 read; the check names each (`blocks_of`, `unread`) and decides nothing on
@@ -257,7 +257,7 @@ REFUSALS_FILE = "trail/refusals.md"
 # follow the commit the inspection names, since the inspector audited
 # everything else on the branch.
 CLOSING_RECORDS = (BROAD_GATE_FILE, INSPECTION_FILE, REFUSALS_FILE)
-# A round record's fields stand in `iadd` blocks, and `lib/fields.py`
+# A round record's fields stand in `aicd` blocks, and `lib/fields.py`
 # is the one spelling of their grammar. What this file holds is where
 # a block stands, which turns on headings that module does not read: the one
 # `## Findings` section, and a finding's `### <n>. <symptom>` heading in it,
@@ -368,7 +368,7 @@ try:
     SHARED_READER = sibling.load(READER)
     # `lib/blocks.py`, the one split of a text into GFM lines.
     BLOCKS = sibling.load("lib/blocks.py")
-    # `lib/fields.py`, the one reader of a record's `iadd` blocks.
+    # `lib/fields.py`, the one reader of a record's `aicd` blocks.
     FIELDS = sibling.load(FIELDS_READER)
     # `lib/gitcmd.py`, which builds every git command `git` runs and spells
     # a path as git does.
@@ -390,7 +390,7 @@ except (OSError, SyntaxError, ImportError) as _exc:
 
 # What the check prints of a file it did not read. `main` prints it as a
 # notice, `path:line  not read: <why>` and a notice annotation in CI, and it
-# changes no exit code; a fence like an `iadd` block and not one is named in
+# changes no exit code; a fence like an `aicd` block and not one is named in
 # `lib/fields.py`'s words (`blocks_of`).
 UNREAD_FILE = (
     "not read: `{name}` is no `round-N.md`, so the check read nothing of it "
@@ -399,8 +399,9 @@ UNREAD_FILE = (
 # What the records arm refuses of where a round record's blocks stand. A
 # refusal in a finding is led by its heading.
 NO_ROUND_BLOCK = (
-    "no round block: a round record's fields stand in `iadd` "
-    "blocks, its `target:` line in the round block outside every finding, as "
+    "no round block: a round record's fields stand in `aicd` "
+    "blocks (a record written before the rename to AICD holds `iadd` ones, "
+    "which are read too), its `target:` line in the round block outside every finding, as "
     f"`{ROUND_TEMPLATE}` shows; a record written before then is rewritten "
     "into blocks with its verdicts unchanged"
 )
@@ -419,7 +420,7 @@ SECOND_NUMBER = (
     "would name both"
 )
 NO_FINDING_BLOCK = (
-    "no finding block: under its heading a finding holds one `iadd` block "
+    "no finding block: under its heading a finding holds one `aicd` block "
     f"opening with `severity:`, as `{ROUND_TEMPLATE}` shows"
 )
 SECOND_BLOCK = "a second {kind} block: a finding holds one"
@@ -638,8 +639,8 @@ def round_records(routing, root, item):
 def unread(reader, routing, root, item, chained):
     """[(path, line, why)] for what the check did not read of a work item:
     under `chained`, each file under `trail/rounds/` that is no
-    `round-N.md` (`UNREAD_FILE`) and each fence of a round record like a
-    `iadd` block and not one (`blocks_of`). `main` prints them as notices;
+    `round-N.md` (`UNREAD_FILE`) and each fence of a round record like an
+    `aicd` block and not one (`blocks_of`). `main` prints them as notices;
     such a fence of `inspection.md` or `trail/gate.md` is named by
     `inspection` and `broad_gate`."""
     found = []
@@ -818,7 +819,7 @@ NOT_A_BLOCK_LINE = (FIELDS.COMMENT_LINE, *HIDING)
 
 
 def round_read(reader, text, rel):
-    """`Parsed` for one round record: its `iadd` blocks read through
+    """`Parsed` for one round record: its `aicd` blocks read through
     `lib/fields.py`, placed by its headings, read once.
 
     Every line that module refuses is an error at its line, led by the
@@ -2115,7 +2116,7 @@ def originals_of(reader, routing, root, home, paths, items, direct=()):
 # every block names another check of the inspector module on a `check:` line.
 NO_RUN_BLOCK = (
     "no run block of the broad gate: a passed run of the broad gate stands in "
-    "an `iadd` block holding `run: <tree> against <base commit>` and no "
+    "an `aicd` block holding `run: <tree> against <base commit>` and no "
     "`check:` line, which Owlery's daemon appends below the text already there"
 )
 
@@ -2266,7 +2267,7 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
 # An inspection with no verdict block: one of the older shape, its verdict
 # written outside any block, or one the inspector never filled.
 NO_VERDICT_BLOCK = (
-    "no verdict block: the inspector's verdict stands in an `iadd` block holding "
+    "no verdict block: the inspector's verdict stands in an `aicd` block holding "
     "`target: <sha> against <base>`, the `original:` line where one is owed "
     "and `Verdict:`, which the inspector's stage of Owlery's daemon appends "
     "below the text already there once the broad gate's newest run holds at "
@@ -2717,10 +2718,11 @@ ROOT_LEFT_SAYS = (
 
 # The trailer a session's commit ends with (`docs/checks/the-routing-check.md` *At
 # the pull request*), and its one value that names no work item. A commit
-# written under the method's new name, AICD, carries `AICD-Routing`, and one
-# written before the rename to IADD carries `Seal-Routing`. No commit can be
+# written under the method's name AICD carries `AICD-Routing`, one written
+# under its earlier name carries `IADD-Routing`, and one written before
+# the rename to IADD carries `Seal-Routing`. No commit can be
 # rewritten, so the check reads all three. Each key is spelt as its own
-# literal, none taken from the key Owlery writes (`IADD-Routing`), so a change
+# literal, none taken from the key Owlery writes (`AICD-Routing`), so a change
 # of the written key takes no key from the check.
 TRAILERS = ("IADD-Routing", "AICD-Routing", "Seal-Routing")
 NO_WORK_ITEM = "no work item"
@@ -2742,9 +2744,9 @@ NO_WORK_ITEM_TRAILER = (
 
 
 def routing_trailers(root, base):
-    """`[(commit, key, value)]` for each `IADD-Routing` trailer of this pull
-    request's own commits, each `AICD-Routing` trailer a commit written under
-    the method's new name carries, and each `Seal-Routing` trailer a commit
+    """`[(commit, key, value)]` for each `AICD-Routing` trailer of this pull
+    request's own commits, each `IADD-Routing` trailer a commit written under
+    the method's earlier name carries, and each `Seal-Routing` trailer a commit
     written before the rename to IADD carries, oldest first, or None where git
     cannot list them.
 
@@ -3261,7 +3263,7 @@ NOT_CLEARED_TITLE = "Not cleared: no inspection at the head commit"
 UNLISTED_TITLE = "Not cleared: the repository's list of accepted inspectors does not read"
 UNACCEPTED_TITLE = "Not cleared: inspected by {modules}, which the repository does not accept"
 # The title of a pull request that holds no inspection because its work
-# item's route takes none (`docs/iadd.md` *A work item's route*): it still
+# item's route takes none (`docs/aicd.md` *A work item's route*): it still
 # fails, and only its words name the cause.
 ROUTE_NOT_CLEARED_TITLE = "Not cleared: the work item's route takes no inspection"
 REFUSED_TITLE = "The records are refused"

@@ -185,7 +185,7 @@ stands, say what was asked.
    A `cleared` verdict confirms each finding your prompt names. It holds no
    other line: Owlery adds who built the work, who inspected it,
    the inspecting model, its own version, and the workflow and the inspector
-   module that produced the inspection. A field stands inside an `iadd` block
+   module that produced the inspection. A field stands inside an `aicd` block
    and nowhere else. A prose line that opens with `<` and a letter, such as
    a placeholder left in place, starts an HTML block for the reader, which
    then refuses every fence below it, so replace each placeholder whole.

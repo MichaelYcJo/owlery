@@ -44,7 +44,7 @@ describe("the role bundle", () => {
   it("shapes a run's section as Owlery takes one: the template opens with the run's heading, its one inspection block holds target:, a confirms: line to delete where the prompt names no finding, and Verdict:, and Owlery's reader takes the template filled in either way", () => {
     const template = read("templates/records/sdd-inspection.md");
     expect(template.split("\n")[0]).toBe("## Run <N>");
-    const blocks = [...template.matchAll(/^```iadd\n([\s\S]*?)^```$/gmu)].map(([, lines = ""]) => lines.trim().split("\n").map((line) => line.slice(0, line.indexOf(":") + 1)));
+    const blocks = [...template.matchAll(/^```aicd\n([\s\S]*?)^```$/gmu)].map(([, lines = ""]) => lines.trim().split("\n").map((line) => line.slice(0, line.indexOf(":") + 1)));
     expect(blocks).toEqual([["target:", "confirms:", "Verdict:"]]);
     expect([...template.matchAll(/^### .*$/gmu)].map(([heading]) => heading)).toEqual(["### Claims checked by reading", "### The outgoing records"]);
     // H3 of #1179: the second table's head, spelt as the inspector's definition and the form name it.
@@ -524,7 +524,7 @@ describe("the role bundle", () => {
     for (const said of [
       "- A nit is a difference that stands in the work item's records alone, and it is no finding:",
       "A nit is one row of the table under `## Nits`, which stands between `## Confirmations` and `## Not judged`, and whose head is `| What differs | Location |`. Its `Location` cell names the record's path in backticks, then its heading in italics or `:<line>`.",
-      "A nit holds no `iadd` block, no severity and no close block, so it holds no round open, and no party owes it a correction. A record with no nit keeps the heading and the head with no row, and a record with no `## Nits` heading, as one written before the section was, holds no nit.",
+      "A nit holds no `aicd` block, no severity and no close block, so it holds no round open, and no party owes it a correction. A record with no nit keeps the heading and the head with no row, and a record with no `## Nits` heading, as one written before the section was, holds no nit.",
     ])
       expect(skill, said).toContain(said);
     const template = read("templates/records/sdd-round.md").split("\n");

@@ -372,7 +372,7 @@ describe("the role bundle", () => {
   it("asks the framer for the block of the work its build waits for, under Overlap with the release, judged from what the build reads and not from the order of the merges, with what Owlery does with it and what refuses the frame; the method sends the judgment there and has the report name the block; and the plan's template holds one block the daemon's reader reads as none (H1 and H2 of #917)", () => {
     const framer = flat("agents/framer.md");
     for (const said of [
-      "**A frame names the work its build waits for.** Under `frame/plan.md` *Overlap with the release*, after its table, one `iadd` block holds one line: `build-after:` and the issue of each work item whose pull request has to merge into the base before this work item's build can start, each written `#<N>` and named once, separated by single spaces, as `build-after: #12 #34`, or `build-after: none` where the build waits for none.",
+      "**A frame names the work its build waits for.** Under `frame/plan.md` *Overlap with the release*, after its table, one `aicd` block holds one line: `build-after:` and the issue of each work item whose pull request has to merge into the base before this work item's build can start, each written `#<N>` and named once, separated by single spaces, as `build-after: #12 #34`, or `build-after: none` where the build waits for none.",
       "Name an issue where a build of this work reads, changes or adds to what that issue's work adds to the base,",
       "Judge it from the work item's own issue, from the issue's record and the frame of each other work item your prompt names, and from the rows of your *Overlap with the release*.",
       "Name no item only because it merges first in a row of that table, since an order that spares a merge conflict holds no build back, and no issue whose work the base already holds.",
@@ -386,8 +386,8 @@ describe("the role bundle", () => {
     const template = read("templates/records/sdd-plan.md");
     const overlap = template.slice(template.indexOf("\n## Overlap with the release\n"), template.indexOf("\n## Operational impact\n"));
     expect(overlap).toContain("|---|---|---|---|\n| | | | |\n\n<the issue of each work item whose pull request merges into the base before this work's build starts, as `agents/framer.md` *A frame names the work its build waits for* states,");
-    expect(overlap).toContain("\n```iadd\nbuild-after: none\n```\n");
+    expect(overlap).toContain("\n```aicd\nbuild-after: none\n```\n");
     expect(readPrerequisites(template)).toEqual([]);
-    expect(template.split("```iadd").length).toBe(2);
+    expect(template.split("```aicd").length).toBe(2);
   });
 });

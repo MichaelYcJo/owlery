@@ -60,7 +60,7 @@ describe("the records place of a repository", () => {
     expect(await c.message("error", (m) => m.requestId === 4)).toMatchObject({ message: "no repository 9" });
   });
 
-  it("names a main checkout whose records stand in the earlier form, reads no record of it, answers planRecords with the move of its records and setUpRecords with that move's one commit, after which the repository carries IADD's root and no earlier one", async () => {
+  it("names a main checkout whose records stand in the earlier form, reads no record of it, answers planRecords with the move of its records and setUpRecords with that move's one commit, after which the repository carries AICD's root and no earlier one", async () => {
     const made = repository();
     const { repo } = made;
     mkdirSync(join(repo, "seal", "threads", "1-x"), { recursive: true });
@@ -78,7 +78,7 @@ describe("the records place of a repository", () => {
     expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: null, check: null, broadGate: null, olderCheck: null, earlier: "seal", inspectors: null, hotfix: null });
     c.send({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     const { plan } = await c.message("recordsPlan");
-    expect(plan).toMatchObject({ branch: "main", subject: "chore: move the work records and the pull request check to IADD's forms", blocked: null, move: null, proposedBroadGate: null, unread: [] });
+    expect(plan).toMatchObject({ branch: "main", subject: "chore: move the work records and the pull request check to AICD's forms", blocked: null, move: null, proposedBroadGate: null, unread: [] });
     expect(plan.files).toEqual([{ path: WORKFLOW, text: workflowText("1.2.3") }]);
     expect(plan.migration).toEqual({
       from: "seal",
@@ -93,7 +93,7 @@ describe("the records place of a repository", () => {
     expect(await c.message("done", (m) => m.requestId === 3)).toEqual({ type: "done", requestId: 3 });
     const inbox = await c.message("inbox", (m) => m.repositories[0]?.records.root !== null);
     expect(inbox.repositories[0]?.records).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "pnpm test", olderCheck: null, earlier: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
-    expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("chore: move the work records and the pull request check to IADD's forms");
+    expect(git(repo, "log", "-1", "--format=%s").trim()).toBe("chore: move the work records and the pull request check to AICD's forms");
     expect([existsSync(join(repo, "seal")), existsSync(join(repo, ".github", "workflows", "owlery-seal.yml")), status(repo)]).toEqual([false, false, ""]);
   });
 
@@ -202,7 +202,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 3, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true }, null]);
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Refused work", why: expect.stringMatching(new RegExp(`^the reader refuses line 4 of ${record.replace(/\./gu, "\\.")}: `, "u")) }]);
   });
 
@@ -221,7 +221,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true }, null]);
     // Git's words for the broken link differ between git's versions, so the case reads them from the same git, by the command the daemon's reading of the records runs first (`filesAt`).
     const said = spawnSync("git", ["ls-tree", "-z", "--name-only", head, "--", `agentory/threads/${NAME}/trail/rounds/`], { cwd: a.worktree, encoding: "utf8" }).stderr.trim();
     expect(said).toMatch(/^fatal: /u);
@@ -243,7 +243,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: the folder of work item ${String(a.id)} is gone: ${a.worktree}` }]);
   });
 
@@ -262,7 +262,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: "Owlery has not read this work item's branch yet, so its records were not read, and whether the moved check refuses them is not known." }]);
   });
 });

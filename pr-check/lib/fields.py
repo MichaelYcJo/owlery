@@ -1,13 +1,13 @@
-"""The one reader and the one spelling of the `iadd` blocks a work item's
+"""The one reader and the one spelling of the `aicd` blocks a work item's
 records hold their fields in.
 
 A field a script reads in a round record, in `inspection.md` or in
-`trail/gate.md` stands inside an `iadd` block and nowhere else. A block is a
+`trail/gate.md` stands inside an `aicd` block and nowhere else. A block is a
 fenced code block, by `lib/blocks.py#walk`, outside every other fence
 and every HTML comment block, whose opener is a line of three backticks then
 `iadd` or then `aicd` (the method's new name, AICD), with nothing before it
 and nothing after it; the two openers are read alike and Owlery writes
-`iadd`. It closes where
+`aicd`. It closes where
 CommonMark closes it. Each line inside it is `<key>: <value>`, or `<key>:`
 where the value's shape takes nothing, with the key spelt as `Kind` below
 spells it; the first line's key names the block's kind among the kinds the
@@ -76,7 +76,7 @@ FENCE = "`" * 3
 # read is spelt as its own literal and none is taken from the written one, so
 # a change of the opener written changes no opener read
 # (`apps/desktop/src/daemon/record-blocks.ts#OPENERS_READ`).
-OPENER = FENCE + "iadd"
+OPENER = FENCE + "aicd"
 INFOS = ("iadd", "aicd")
 OPENERS = (FENCE + "iadd", FENCE + "aicd")
 # A fence run, once a line's container markers are taken off.
@@ -374,15 +374,15 @@ COMMENT_LINE = (
 UNSURE = (
     "the walk cannot place this fence line: a line above it opens an HTML "
     "block, or a fence stands in a list item, a block quote or an indent, so "
-    "it opens no `iadd` block; write each fence at the start of its line"
+    "it opens no `aicd` block; write each fence at the start of its line"
 )
-EMPTY = "an empty `iadd` block: its first line opens with {openers}"
+EMPTY = "an empty `aicd` block: its first line opens with {openers}"
 NO_KIND = (
-    "`{line}` opens no `iadd` block this record holds: a block's first line "
+    "`{line}` opens no `aicd` block this record holds: a block's first line "
     "opens with {openers}"
 )
 BLANK = (
-    "a blank line inside an `iadd` block: its lines are fields, one after "
+    "a blank line inside an `aicd` block: its lines are fields, one after "
     "another, and the block is not read past it"
 )
 NOT_A_FIELD = (
@@ -396,9 +396,9 @@ ONE_OF = "`{key}` beside `{other}`: a {kind} block holds one of the two"
 SHAPE = "`{line}` does not read whole as `{key} <value>`: {says}"
 MISSING = "the {kind} block holds no `{key}` line, and it holds one"
 NEAR = (
-    "not read: `{line}` opens a fence like an `iadd` block and is not one, so "
-    "its lines are no fields; an `iadd` block opens with three backticks and "
-    "`iadd` or `aicd` alone on the line"
+    "not read: `{line}` opens a fence like an `aicd` block and is not one, so "
+    "its lines are no fields; an `aicd` block opens with three backticks and "
+    "`aicd` or `iadd` alone on the line"
 )
 
 # A block's `fields` map each key it holds to its `Field`, and a key the kind

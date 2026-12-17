@@ -180,7 +180,7 @@ describe("the commit of a routing a rename rewrote, at its turn", () => {
 
   it("is due on the work item's branch, of its routing alone by its path in the worktree, under the subject that says so and the trailer that names the directory, where nothing runs", () => {
     const read: string[] = [];
-    expect(routingCommitTurn({ worktree: WORKTREE, branch: "owlery/second-name" }, DIRECTORY, turnReads(read))).toEqual({ is: "due", branch: "owlery/second-name", paths: ["agentory/threads/1795388700-renamed/routing.md"], subject: "chore: name the renamed branch in the work item's routing", trailers: ["IADD-Routing: 1795388700-renamed"] });
+    expect(routingCommitTurn({ worktree: WORKTREE, branch: "owlery/second-name" }, DIRECTORY, turnReads(read))).toEqual({ is: "due", branch: "owlery/second-name", paths: ["agentory/threads/1795388700-renamed/routing.md"], subject: "chore: name the renamed branch in the work item's routing", trailers: ["AICD-Routing: 1795388700-renamed"] });
     expect(RENAMED_ROUTING_SUBJECT).toBe("chore: name the renamed branch in the work item's routing");
     expect(read).toEqual(["chainRuns", "works"]);
   });

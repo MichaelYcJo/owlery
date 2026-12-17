@@ -1,5 +1,5 @@
 // Which inspector modules a repository accepts, in Owlery's chain
-// (docs/iadd.md, *The inspection and its check*): the key `Accepted
+// (docs/aicd.md, *The inspection and its check*): the key `Accepted
 // inspectors` of the records root's `config.json`, an array of module names
 // in the grammar of a workflow's name, read as the work item's base holds it
 // and never at the branch's head, so a branch cannot accept its own module.

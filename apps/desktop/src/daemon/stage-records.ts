@@ -247,8 +247,8 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
  * The sessions that built the work are `the session` where the
  * `Implementation` row of the `routing.md` the head holds reads so
  * (`routing-declaration.ts#routeRows`), then the id of each build stage's and
- * each fix pass's session, read from the trailer `IADD-Built-By:`, from
- * `AICD-Built-By:` of a commit written under the method's new name, and
+ * each fix pass's session, read from the trailer `AICD-Built-By:`, from
+ * `IADD-Built-By:` of a commit written under the method's earlier name, and
  * from `Seal-Built-By:` of a commit written before the rename to IADD, of
  * the commits on the inspected commit's own line that neither the base's commit
  * nor the base the branch left holds, so of none of the base's commits,

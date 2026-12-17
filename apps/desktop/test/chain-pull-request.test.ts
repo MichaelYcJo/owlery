@@ -68,7 +68,7 @@ describe("the pull request stage of a work item's chain", () => {
   const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").split("\n").filter((line) => line !== "");
   /** The newest verdict block of the inspection the worktree's head holds, from its opening fence to its closing fence. */
   const newestBlock = (worktree: string): string => {
-    const blocks = git(worktree, "show", `HEAD:${INSPECTION}`).match(/^```iadd\n(?:.*\n)*?```$/gmu) ?? [];
+    const blocks = git(worktree, "show", `HEAD:${INSPECTION}`).match(/^```aicd\n(?:.*\n)*?```$/gmu) ?? [];
     return blocks.at(-1) ?? "";
   };
   /** The inspection section the stage writes over a verdict block. */
@@ -682,7 +682,7 @@ describe("the pull request stage of a work item's chain", () => {
     // The routing's commit after the cleared commit owes the inspection on it, so the chain starts again and its inspector waits. The watch reads no pull request of a running chain, and merges nothing meanwhile, though GitHub's view now names the head the change made.
     await c.until(() => (inspections === 2 ? true : undefined));
     const moved = head(a.worktree);
-    expect(git(a.worktree, "log", "--format=%s%n%n%b", `${at}..${moved}`).trim()).toBe(`chore: record the person's change of the work item's route\n\nIADD-Routing: ${name}`);
+    expect(git(a.worktree, "log", "--format=%s%n%n%b", `${at}..${moved}`).trim()).toBe(`chore: record the person's change of the work item's route\n\nAICD-Routing: ${name}`);
     expect(git(a.worktree, "show", "--name-only", "--format=", moved).trim()).toBe(`agentory/threads/${name}/routing.md`);
     expect(c.workItem(a.id)?.chain?.state).toBe("running");
     stood.gh.answer("view", viewAt(moved));
@@ -825,7 +825,7 @@ describe("the pull request stage of a work item's chain", () => {
   });
 
   it("holds the merge the person chose in the form of a pull request a pane's session opened from a branch the orchestrator judged direct: the judgment keeps Merge Owlery, no inspection is cleared at the pull request's head, and Owlery says so on the pull request and merges nothing", async () => {
-    const looks = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting.\n```\n" : judges(prompt));
+    const looks = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```aicd\nroute: direct\ngrounds: Done is the person's eye.\nlook: Read the greeting.\n```\n" : judges(prompt));
     const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean, orchestrator: looks }) }, "merge", "left");
     const a = stood.workItems[0]!;
     const { d, url } = await stood.start({ prPollMs: 100, prRestPollMs: 200 });

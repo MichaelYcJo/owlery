@@ -16,7 +16,7 @@ export type OpeningInput = Pick<OpenRelease, "version" | "issues" | "versionMove
 
 /**
  * Whether the dialog offers, and the daemon takes, a merge of each cleared
- * work item into the release's branch (`docs/iadd.md` *A work item's
+ * work item into the release's branch (`docs/aicd.md` *A work item's
  * route*): where the branch is no branch the person merges, `personMerges`,
  * and the default branch is known (`../shared/protocol-route.ts#mergesInto`).
  */

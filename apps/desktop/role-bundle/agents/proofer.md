@@ -79,7 +79,7 @@ its runs stand in a scratch folder.** below.
    `skills/code-review/SKILL.md` *The record* states, each line spelt as
    `docs/forms/the-round-record.md` gives it. Write no
    close block: the fix pass hands it back in its answer, and Owlery
-   places it. A field stands inside an `iadd`
+   places it. A field stands inside an `aicd`
    block and nowhere else. A prose line that opens with `<` and a letter,
    such as a placeholder left in place, starts an HTML block for the reader,
    which then refuses every fence below it, so replace each placeholder
@@ -113,7 +113,7 @@ tree it reads.
 
 **A question the tree does not answer goes into an `asks:` block.** Where a
 judgment of the round rests on a decision that the code, the policy, the
-work item's frame and `decisions.md` do not give, write one `iadd` block
+work item's frame and `decisions.md` do not give, write one `aicd` block
 before the record's heading for each such question: `asks:` the question,
 `grounds:` why you cannot answer it, an `option:` line for each answer you
 can name, each a label between backticks and what it implies, and at most

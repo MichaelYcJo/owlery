@@ -27,7 +27,7 @@ function routeWords(route: RouteName): string {
   return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? "";
 }
 
-/** The rows of each route a routing is written with, and the route's words in the window, as `docs/iadd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, which stand until the orchestrator's judgment rewrites `Review` and `Inspection` (`judgedRoutingText`). */
+/** The rows of each route a routing is written with, and the route's words in the window, as `docs/aicd.md` *A work item's route* gives them. A route left to the orchestrator writes the whole Owl Chain's rows, which stand until the orchestrator's judgment rewrites `Review` and `Inspection` (`judgedRoutingText`). */
 const ROUTES: Record<RouteAnswer["route"], { review: RouteRows["review"]; inspection: RouteRows["inspection"]; words: string }> = {
   whole: { review: "through the review chain", inspection: "the inspector", words: routeWords("whole") },
   left: { review: "through the review chain", inspection: "the inspector", words: routeWords("left") },
@@ -68,7 +68,7 @@ export const APART_LABEL = "Review only, or direct";
  * takes two to four options a question, so `ask` holds two questions, the
  * route and where the run ends, and its route question offers the whole
  * Owl Chain, a route left to the orchestrator and the inspection alone,
- * with one option for the two routes outside IADD, which `apart` then
+ * with one option for the two routes outside AICD, which `apart` then
  * chooses between. Where the run ends offers no merge: only the person's
  * answer in Owlery's window grants one, in the form, in the dialog that
  * opens a release or in the work item's view.
@@ -77,7 +77,7 @@ export const APART_LABEL = "Review only, or direct";
  * (`shared/protocol-skeletons.ts#SKELETONS`), and no other. A route left to
  * the orchestrator is offered where the skeleton holds the whole Owl Chain,
  * since its hint in `ROUTE_OPTIONS` names that chain's four routes. A skeleton
- * that holds one route outside IADD offers it in the first call as its own
+ * that holds one route outside AICD offers it in the first call as its own
  * option, and one that holds none leaves out the option and holds no `apart`,
  * so the call has only the options the skeleton holds.
  */
@@ -93,7 +93,7 @@ export function routeQuestions(skeleton: SkeletonName = OWL_CHAIN_SKELETON): { a
         {
           question: "Which route does this work take?",
           header: "Route",
-          options: [...own, ...(grouped ? [{ label: APART_LABEL, description: "A route outside IADD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }] : offered(outside))],
+          options: [...own, ...(grouped ? [{ label: APART_LABEL, description: "A route outside AICD, which you alone choose: review rounds with no inspection, or one agent with no records. The next question chooses one." }] : offered(outside))],
           multiSelect: false,
         },
         {
@@ -107,7 +107,7 @@ export function routeQuestions(skeleton: SkeletonName = OWL_CHAIN_SKELETON): { a
         },
       ],
     },
-    ...(grouped ? { apart: { questions: [{ question: "Which route outside IADD does this work take?", header: "Route", options: offered(outside), multiSelect: false as const }] } } : {}),
+    ...(grouped ? { apart: { questions: [{ question: "Which route outside AICD does this work take?", header: "Route", options: offered(outside), multiSelect: false as const }] } } : {}),
   };
 }
 

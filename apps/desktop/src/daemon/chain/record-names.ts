@@ -160,16 +160,19 @@ export function isRecordSubject(subject: string): boolean {
 }
 
 /** The trailer of each commit that writes a work item's records: the work item's directory, which the pull request check reads (`pr-check/skills/code-review/scripts/chain_check.py#TRAILERS`). The one key Owlery writes, apart from the keys it reads (`ROUTING_TRAILERS_READ`). */
-export const ROUTING_TRAILER = "IADD-Routing";
+export const ROUTING_TRAILER = "AICD-Routing";
 
-/** The keys under which Owlery reads the routing trailer, each spelt as its own literal and none taken from `ROUTING_TRAILER`, so a change of the key Owlery writes changes no key it reads: `IADD-Routing`, the key of a commit written under the method's new name, AICD, and `Seal-Routing`, the key of a commit written before the rename to IADD. No commit can be rewritten, so every key stays read. The pull request check reads the same three (`chain_check.py#TRAILERS`). */
+/** The keys under which Owlery reads the routing trailer, each spelt as its own literal and none taken from `ROUTING_TRAILER`, so a change of the key Owlery writes changes no key it reads: `IADD-Routing`, the key of a commit written under the method's earlier name, `AICD-Routing`, the key Owlery writes now, under the method's new name, AICD, and `Seal-Routing`, the key of a commit written before the rename to IADD. No commit can be rewritten, so every key stays read. The pull request check reads the same three (`chain_check.py#TRAILERS`). */
 export const ROUTING_TRAILERS_READ: readonly string[] = ["IADD-Routing", "AICD-Routing", "Seal-Routing"];
 
 /** The trailer of the commit that records a fix pass: the id its crafter's session named, which a verdict block then names among the sessions that built the work. The one key Owlery writes, apart from the keys it reads (`BUILT_BY_TRAILERS_READ`). */
-export const BUILT_BY_TRAILER = "IADD-Built-By";
+export const BUILT_BY_TRAILER = "AICD-Built-By";
 
-/** The keys under which Owlery reads the trailer of the session that built, each spelt as its own literal and none taken from `BUILT_BY_TRAILER`: `IADD-Built-By`, `AICD-Built-By` of a commit written under the method's new name, AICD, and `Seal-Built-By` of one written before the rename to IADD. No commit can be rewritten, so the sessions that built a work item are read from all three. */
+/** The keys under which Owlery reads the trailer of the session that built, each spelt as its own literal and none taken from `BUILT_BY_TRAILER`: `IADD-Built-By` of a commit written under the method's earlier name, `AICD-Built-By`, the key Owlery writes now, under its new name, AICD, and `Seal-Built-By` of one written before the rename to IADD. No commit can be rewritten, so the sessions that built a work item are read from all three. */
 export const BUILT_BY_TRAILERS_READ: readonly string[] = ["IADD-Built-By", "AICD-Built-By", "Seal-Built-By"];
+
+/** The first version of Owlery whose pull request check reads the AICD spellings of a trailer and of a block, `AICD-Routing`, `AICD-Built-By` and the opener `aicd`, beside the spellings of the method's earlier name: a workflow that fetches the check of an older version runs a check that judges no commit whose trailer is one of these and refuses a round record whose blocks open with `aicd` alone (`records-place.ts#planRecords`). It dates the spellings the keys above name, so a change of those keys changes both here. */
+export const FIRST_AICD_VERSION = "0.10.1";
 
 /** The name of a round's record. */
 export function roundFile(round: number): string {

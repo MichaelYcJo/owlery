@@ -102,15 +102,15 @@ describe("the role bundle's shared texts", () => {
     expect(readme).toContain("A new rule takes the number after the highest one used, retired or not.");
   });
 
-  it("names the process IADD in the core and the contract, and no description of the four holds a clause that tells when not to open the skill, or, for the core and the contract, when to open it", () => {
+  it("names the process AICD in the core and the contract, and no description of the four holds a clause that tells when not to open the skill, or, for the core and the contract, when to open it", () => {
     for (const file of ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md"]) {
       const text = flat(file);
       for (const gone of ["AgenticSeal process", "AgenticSeal exists for", "AgenticSeal agent works under", "AgenticSeal party"]) expect(text, `${file}: ${gone}`).not.toContain(gone);
     }
     const core = flat("skills/core/SKILL.md");
-    expect(core).toContain("This file governs work run through the IADD process");
-    expect(core).toContain("## The first value: efficient development through the IADD process");
-    expect(core).toContain("**IADD exists for efficient development through a process of agents,");
+    expect(core).toContain("This file governs work run through the AICD process");
+    expect(core).toContain("## The first value: efficient development through the AICD process");
+    expect(core).toContain("**AICD exists for efficient development through a process of agents,");
     for (const file of SHARED) {
       const description = /^description: \|\n((?:  .*\n)+)/mu.exec(read(file))?.[1] ?? "";
       expect(description, `${file} holds a description`).not.toBe("");

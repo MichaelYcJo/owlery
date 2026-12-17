@@ -214,7 +214,7 @@ export const RELEASE_ROUTES: readonly { value: ReleaseRoute; label: string }[] =
  * stops at the branch; every other route opens the pull request or stops at
  * the branch, and merges into the release branch where the plan offers it,
  * which it does only where the branch is none the person merges and the
- * default branch is known (`docs/iadd.md` *A work item's route*, A4).
+ * default branch is known (`docs/aicd.md` *A work item's route*, A4).
  */
 export function destinationOptions(dialog: ReleaseDialog): { value: DestinationChoice; label: string }[] {
   const stop = { value: "stop" as const, label: DESTINATION_LABELS.stop };

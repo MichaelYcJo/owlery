@@ -180,7 +180,7 @@ describe("a work item's chain", () => {
     });
 
     it("refuses a worktree whose records stand in the earlier form, a root of it in place of the records root, with the sentence that names the chain command's `migrate`", async () => {
-      const migrate = "The chain command's `migrate` moves them to IADD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.";
+      const migrate = "The chain command's `migrate` moves them to AICD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.";
       const bare = await standing(cleanups, ["Rootless"], { world: rootlessWork });
       const a = bare.workItems[0]!;
       write(a.worktree, "seal/README.md", "# What AgenticSeal maintains in seal/\n");
@@ -286,7 +286,7 @@ describe("a work item's chain", () => {
       const orchestrator = (prompt: string): string => {
         if (!prompt.startsWith("The judgment of the route")) return judges(prompt);
         asked = prompt;
-        return "```iadd\nroute: whole\ngrounds: The issue names a change of the protocol.\n```\n\n```iadd\nrecommend: round\nmodel: sonnet\ngrounds: The rounds read one heading.\n```\n";
+        return "```aicd\nroute: whole\ngrounds: The issue names a change of the protocol.\n```\n\n```aicd\nrecommend: round\nmodel: sonnet\ngrounds: The rounds read one heading.\n```\n";
       };
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
       const stood = await handedOver(roles({ orchestrator }), [
@@ -314,7 +314,7 @@ describe("a work item's chain", () => {
     it("gives a work item whose chain stops before its batch a request of its own, so once it starts again its judgment and its open route question hold no work item of the request it left, and its batch is ready in its own request; a work item whose chain stops after its batch keeps its request (scenario 14)", async () => {
       // The orchestrator first names no route it chooses among, which stops the judgment, and then the whole Owl Chain.
       let named = "none";
-      const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${named}\ngrounds: The issue names a change of the protocol.\n\`\`\`\n` : judges(prompt));
+      const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`aicd\nroute: ${named}\ngrounds: The issue names a change of the protocol.\n\`\`\`\n` : judges(prompt));
       const left = (name: string, branch: string): string => routingText(name, branch, TODAY, null, { route: "left", destination: "pull-request", answered: TODAY }, 7);
       // The proofer leaves no round record, so the first's round fails and its chain stops after its batch.
       const stood = await handedOver(roles({ orchestrator, proofer: () => "The round is read." }), [
@@ -385,7 +385,7 @@ describe("a work item's chain", () => {
     });
 
     /** The batch the daemon writes before the build, as `decisions.md` holds it. */
-    const BEFORE_BUILD = "\n```iadd\nbatch: none\ngrounds: No step before the build asked the person: the records owed no judgment of the route and no frame.\n```\n";
+    const BEFORE_BUILD = "\n```aicd\nbatch: none\ngrounds: No step before the build asked the person: the records owed no judgment of the route and no frame.\n```\n";
     /** The chain of a work item once it no longer runs. */
     const endedOf = (c: Awaited<ReturnType<typeof client>>, id: number) =>
       c.until(() => {

@@ -39,12 +39,12 @@ describe("paneHead", () => {
 });
 
 describe("directHead", () => {
-  it("says that the session makes a change with no IADD records, which trailer its commits end with, and that the check does not judge its pull request (scenario 7), and that the person chose the route in Owlery, so the session takes no routing step another text it holds names at the start, a plugin's among them", () => {
+  it("says that the session makes a change with no AICD records, which trailer its commits end with, and that the check does not judge its pull request (scenario 7), and that the person chose the route in Owlery, so the session takes no routing step another text it holds names at the start, a plugin's among them", () => {
     expect(directHead()).toBe(
       [
         "# Owlery: this session makes a change with no records",
         "",
-        "This session makes a change with no IADD records. End each commit's message with the trailer `IADD-Routing: no work item`. Its pull request is not judged by the check `inspection`.",
+        "This session makes a change with no AICD records. End each commit's message with the trailer `AICD-Routing: no work item`. Its pull request is not judged by the check `inspection`.",
         "",
         "The person chose this work item's route in Owlery. Where other text this session holds, a plugin's among them, names a routing step of its own at the start, such as a question of the route, this session takes no such step.",
         "",

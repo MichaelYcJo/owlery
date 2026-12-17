@@ -154,7 +154,7 @@ A write not named here is a write you do not make.
     yourself (a leftover for `agentory/follow-up.md`) with who answers it, and
     changed files by absolute path. In a build and in a fix pass, a
     question that the code, the policy, the work item's frame and
-    `decisions.md` do not answer goes into your answer as one `iadd`
+    `decisions.md` do not answer goes into your answer as one `aicd`
     block: `asks:` the question, `grounds:` why you cannot answer it, an
     `option:` line for each answer you can name, each a label between
     backticks and what it implies, and at most one `default:` line that
@@ -165,11 +165,11 @@ A write not named here is a write you do not make.
     question is decided. An action that leaves the machine, a deployment,
     a publication, a write to an outside service, a message sent or a
     push, you do not take: you prepare it and give it in your answer as
-    one `iadd` block: `leaves:` what the action is, `how:` the command or
+    one `aicd` block: `leaves:` what the action is, `how:` the command or
     the instructions that take it, and `grounds:` why it is the person's.
     Owlery leaves it to the person as a step, and the work goes on:
 
-    ```iadd
+    ```aicd
     leaves: Publish the page.
     how: `pnpm run deploy` after the merge.
     grounds: A publication leaves the machine.

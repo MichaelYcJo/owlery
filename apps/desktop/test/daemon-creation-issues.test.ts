@@ -48,7 +48,7 @@ describe("a work item made from an issue", () => {
     // One commit on the base, holding the three files of the new directory and nothing else.
     expect(git(repo, "rev-list", "--count", `main..${branch}`).trim()).toBe("1");
     expect(git(repo, "show", "--name-only", "--format=", branch).trim().split("\n")).toEqual([`agentory/threads/${name}/${RECORD_FILE}`, `agentory/threads/${name}/issue.md`, `agentory/threads/${name}/routing.md`]);
-    expect(git(repo, "log", "-1", "--format=%B", branch)).toContain(`\n\nIADD-Routing: ${name}\n`);
+    expect(git(repo, "log", "-1", "--format=%B", branch)).toContain(`\n\nAICD-Routing: ${name}\n`);
     const record = git(repo, "show", `${branch}:agentory/threads/${name}/issue.md`);
     expect(record).toContain("\nissue: 7\n");
     expect(record).toContain("\n````markdown\nSteps:\n```\nrun it\n```\n````\n");
@@ -102,7 +102,7 @@ describe("a work item made from an issue", () => {
   });
   it("judges, right after a creation from an issue whose route is left to the orchestrator, that route alone: the routing's block reads nothing built, no round runs, and the chain rests parked saying that the route is asked in the batch, on the question screen; an answer the stage refuses leaves the work item and the unjudged block, and its line says why (scenario 7)", async () => {
     const answers = ["inspection", "none"];
-    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`iadd\nroute: ${answers.shift() ?? "whole"}\ngrounds: The issue names one heading's words.\n\`\`\`\n` : judges(prompt));
+    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? `\`\`\`aicd\nroute: ${answers.shift() ?? "whole"}\ngrounds: The issue names one heading's words.\n\`\`\`\n` : judges(prompt));
     const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
     const left = { route: "left", destination: "pull-request" } as const;
     const chainOf = async (id: number, state: string) => (await c.message("inbox", (m) => m.workItems.some((item) => item.id === id && item.chain?.state === state))).workItems.find((item) => item.id === id)?.chain;
@@ -123,19 +123,19 @@ describe("a work item made from an issue", () => {
     const stopped = await chainOf(refused.id, "stopped");
     expect(stopped?.says).toBe("The orchestrator's judgment of the route failed: the orchestrator chooses the whole Owl Chain, the inspection alone, the review alone or direct, and the answer named `none`.");
     const other = `${String(Math.floor(NOW / 1000))}-refused-at-its-creation`;
-    expect(git(repo, "show", `${refused.branch ?? ""}:agentory/threads/${other}/routing.md`)).toContain("\n```iadd\nroute: left to the orchestrator\n```\n");
+    expect(git(repo, "show", `${refused.branch ?? ""}:agentory/threads/${other}/routing.md`)).toContain("\n```aicd\nroute: left to the orchestrator\n```\n");
     expect(git(repo, "rev-list", "--count", `main..${refused.branch ?? ""}`).trim()).toBe("1");
   });
 
   it("writes the batch in the commit of the step before the build and gives each creation from an issue a request of its own: `batch: none` in the creation's commit where the person chose the route, and the route question in the judgment's commit where the person left it, its default the judged route and its grounds the judgment's; a work item made with no issue gets neither (scenario 3)", async () => {
-    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n" : judges(prompt));
+    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```aicd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n" : judges(prompt));
     const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
     const directoryOf = (title: string): string => `agentory/threads/${String(Math.floor(NOW / 1000))}-${title.toLowerCase().replaceAll(" ", "-")}`;
     c.send(create(repo, 1, { title: "Chosen", route: { route: "inspection", destination: "pull-request" } }));
     const chosen = (await c.message("workItemCreated", (m) => m.requestId === 1)).workItem;
     const chosenAt = directoryOf("Chosen");
     expect(git(repo, "show", "--name-only", "--format=", chosen.branch ?? "").trim().split("\n")).toEqual([`${chosenAt}/${RECORD_FILE}`, `${chosenAt}/issue.md`, `${chosenAt}/routing.md`]);
-    expect(git(repo, "show", `${chosen.branch ?? ""}:${chosenAt}/${RECORD_FILE}`)).toContain("\n```iadd\nbatch: none\ngrounds: The routing declares the work item's route, and the route runs no design stage.\n```\n");
+    expect(git(repo, "show", `${chosen.branch ?? ""}:${chosenAt}/${RECORD_FILE}`)).toContain("\n```aicd\nbatch: none\ngrounds: The routing declares the work item's route, and the route runs no design stage.\n```\n");
     expect(chosen.noBatch).toBe("The routing declares the work item's route, and the route runs no design stage.");
 
     c.send(create(repo, 2, { title: "Left", route: { route: "left", destination: "pull-request" } }));
@@ -180,7 +180,7 @@ describe("a work item made from an issue", () => {
   });
 
   it("judges the route alone after a creation from an issue on a picked branch that holds a build, and rests parked with the judgment's sentence, which says that the route is asked in the batch, and no stage after it (*Scope* item 6)", async () => {
-    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```iadd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n" : judges(prompt));
+    const orchestrator = (prompt: string): string => (prompt.startsWith("The judgment of the route") ? "```aicd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n" : judges(prompt));
     const { repo, c } = await picking(true, { roleAdapter: roles({ orchestrator }) }, { "Record language": "English", "Broad gate": "true" });
     git(repo, "switch", "--quiet", "-c", "built", "main");
     writeFileSync(join(repo, "feature.txt"), "A greeting\n");
@@ -200,7 +200,7 @@ describe("a work item made from an issue", () => {
     const orchestrator = (prompt: string): string => {
       if (!prompt.startsWith("The judgment of the route")) return judges(prompt);
       prompts.push(prompt);
-      return "```iadd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n";
+      return "```aicd\nroute: inspection\ngrounds: The issue names one heading's words.\n```\n";
     };
     const runDir = mkdtempSync(join(tmpdir(), "owlery-run-"));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
@@ -438,7 +438,7 @@ describe("a work item made from an issue", () => {
     const created = await c.message("workItemCreated", (m) => m.requestId === 1);
     expect(created.workItem).toMatchObject({ branch: "picked", ownsBranch: false, issue: { number: 7 } });
     expect(git(repo, "show", "--name-only", "--format=", "picked").trim().split("\n")).toEqual([`agentory/threads/1-picked/${RECORD_FILE}`, "agentory/threads/1-picked/issue.md"]);
-    expect(git(repo, "log", "-1", "--format=%B", "picked")).toContain("\n\nIADD-Routing: 1-picked\n");
+    expect(git(repo, "log", "-1", "--format=%B", "picked")).toContain("\n\nAICD-Routing: 1-picked\n");
     const tip = git(repo, "rev-parse", "carried").trim();
     c.send(create(repo, 2, { branch: "carried", title: "Carried" }));
     expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("agentory/threads/1-carried/issue.md stands already, so the work item carries an issue, and it takes no second one");
@@ -458,7 +458,7 @@ describe("a work item made from an issue", () => {
       git(repo, "commit", "--quiet", "-m", `chore: declare ${branch}`);
       git(repo, "switch", "--quiet", "main");
     };
-    const BATCHED = "```iadd\nbatch: none\ngrounds: Written before.\n```\n";
+    const BATCHED = "```aicd\nbatch: none\ngrounds: Written before.\n```\n";
     declare("framed", routingText("1-framed", "framed", "2026-11-29").replace("| Planning | the session |", "| Planning | framer |"), null);
     declare("batched", routingText("1-batched", "batched", "2026-11-29"), BATCHED);
     for (const [requestId, branch] of [[1, "framed"], [2, "batched"]] as const) {

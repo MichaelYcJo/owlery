@@ -3,7 +3,7 @@
 // (`pr-check/lib/small_change.py`, which `test/small-change.test.ts` holds
 // this reader to): the key's grammar, and the one reader of the commits
 // whose paths and lines git counts. The order reads the answer to know
-// whether a fix pass is small by count (`docs/iadd.md` *The inspection and
+// whether a fix pass is small by count (`docs/aicd.md` *The inspection and
 // its check*), and the judgment of a route is told it of the branch's build
 // (`stages-before-build.ts#routeStage`). It writes nothing, and git is the
 // parser of the globs: this module holds no glob grammar of its own.

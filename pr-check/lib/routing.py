@@ -95,7 +95,7 @@ AUTOMATION_NO = "no"
 AUTOMATION_ANSWERS = (AUTOMATION_YES, AUTOMATION_NO)
 
 # The two rows of a route beside `Review` and `Destination`, in the table
-# `docs/iadd.md` *A work item's route* gives. `Inspection` says whether the
+# `docs/aicd.md` *A work item's route* gives. `Inspection` says whether the
 # route takes an inspector, which `chain_check.py` reads for the title of a
 # pull request that holds no inspection, and `Merge` says who merges the pull
 # request the route opens, which Owlery's daemon reads. Every routing written

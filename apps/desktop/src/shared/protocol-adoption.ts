@@ -2,7 +2,7 @@
 // modules: what a source repository holds at the commit its `HEAD` names,
 // the repository's own files with the address another person adopts them
 // by, its copies with each one's state against its source, and the plan of
-// the commit that adopts or updates a copy (docs/iadd.md, *Where a workflow
+// the commit that adopts or updates a copy (docs/aicd.md, *Where a workflow
 // is stored, and how one is shared*); and what the person's `gh` gives of
 // GitHub for the same dialog: the repositories a search finds by their mark,
 // who holds a copy of a source, and whether the repository carries the mark.

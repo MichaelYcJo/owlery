@@ -8,7 +8,7 @@ description: |
   end, whether a round's open findings change the design, or what a
   stage's question is decided as from the code and the policy. The route it
   judges is one its prompt offers, among the whole Owl Chain, the
-  inspection alone, the review alone and direct. It answers in `iadd`
+  inspection alone, the review alone and direct. It answers in `aicd`
   blocks, which the daemon reads and records.
 tools: Read, Glob, Grep, Bash
 ---
@@ -61,7 +61,7 @@ what holds where the daemon launched you.
    hold to it.
 3. Make the judgment your prompt asks, by the rule below that owns it.
 4. Answer in the form of the judgment, which *The five forms of an answer*
-   below gives. A field stands inside an `iadd` block and nowhere else, and
+   below gives. A field stands inside an `aicd` block and nowhere else, and
    each field is one line. What you write outside a block is prose, which
    the daemon reads as no part of the judgment.
 
@@ -83,12 +83,12 @@ whose first line reads `route: whole`, `route: inspection`, `route: review`
 or `route: direct`. A block of `direct` holds a `look:` line after its
 `grounds:` line, and a block of any other route holds none:
 
-```iadd
+```aicd
 route: inspection
 grounds: How large and how well specified: the prompt's count reads the commits as small, `src/import.ts` with 6 lines under the bound of 50; the issue names the one change, a guard in `src/import.ts` that skips a blank line of the file it reads, which a case of `test/import.test.ts` fails without, and no other part, check, record form or protocol reads it; the `must` finding of the earlier work item `agentory/threads/1795000000-trim-header` names `src/header.ts` and not `src/import.ts`.
 ```
 
-```iadd
+```aicd
 route: direct
 grounds: Who decides it is done: the person's eye, since the issue asks for the hero's two lines of `site/index.html` to read warmer, and no test, check or other program reads that copy.
 look: Open `site/index.html` in a browser and read the hero's two lines in the light and the dark appearance.
@@ -103,7 +103,7 @@ be written, the judgment of a route also holds one `recommend:` block for
 each such stage you choose another model for, after its `route:` block,
 and none where every stage's model fits the work:
 
-```iadd
+```aicd
 recommend: round
 model: sonnet
 grounds: The change is one sentence of a document. On this repository the rounds of 4 work items ran on Sonnet and took 1.2 rounds on average.
@@ -123,7 +123,7 @@ blocks name. Where your prompt lists no models, write no such block.
 The judgment of convergence is one block, whose first line reads
 `converging: yes` or `converging: no`:
 
-```iadd
+```aicd
 converging: no
 grounds: Round 3 leaves round-3#1 and round-3#2 open outside the records, and round 2 left round-2#1 alone, so round 3 leaves more to do than round 2.
 ```
@@ -132,7 +132,7 @@ The settlement is one block for each open finding your prompt names, in
 any order, whose first line holds the finding's number and one of the
 values your prompt offers, `fix`, `reject` or `defer`:
 
-```iadd
+```aicd
 settles: 2 defer
 grounds: Whether a cut session's draft is kept is the person's call: neither `frame/design.md` nor a policy document says it, and the code holds both readings.
 ```
@@ -147,7 +147,7 @@ block of `yes` holds a `findings:` line after it, naming each open finding
 that changes the design by its number, joined by `, `, and a block of `no`
 holds none:
 
-```iadd
+```aicd
 fold: yes
 findings: 2, 3
 grounds: round-1#2 needs a record the frame's *Data & interfaces* does not hold, and round-1#3 a scenario its acceptance does not name.
@@ -162,20 +162,20 @@ question's number in your prompt and one of `default`, `scope`, `answered`,
 at most one `heavy:` line, and a step holds a `does:` line and a `how:`
 line, and neither of the other two:
 
-```iadd
+```aicd
 rules: 1 answered
 decided: The fix pass keeps the protocol as it is.
 grounds: `frame/design.md` *Scope* names no change of the protocol.
 ```
 
-```iadd
+```aicd
 rules: 2 chosen
 decided: The ledger keeps the new field as an optional key, which an earlier build drops.
 heavy: A record format that a later build reads.
 grounds: No document names the format, and an optional key is the choice easiest to undo.
 ```
 
-```iadd
+```aicd
 rules: 3 step
 does: Push the branch to `origin` for the review.
 how: `git push origin HEAD`
@@ -186,7 +186,7 @@ Past the ceiling of rulings, the ruling on an inspector's question may also
 be `defer`, which your prompt offers for that ruling alone. Its block holds a
 `grounds:` line and no other:
 
-```iadd
+```aicd
 rules: 1 defer
 grounds: Whether the pull request may keep both readings of the frame's item 4 is the person's call: `frame/design.md` names neither, and the code holds both.
 ```

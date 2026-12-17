@@ -63,7 +63,7 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
 export const INSPECTION_CHECK = "inspection";
 
 /**
- * Whether the watch owes a pull request Owlery's merge (`docs/iadd.md` *What
+ * Whether the watch owes a pull request Owlery's merge (`docs/aicd.md` *What
  * holds for every workflow* 7), from values alone: the `Merge` and
  * `Destination` answers of the work item's `routing.md` at the branch's
  * head, `chosen`, whether the person's latest answer in Owlery's window, in

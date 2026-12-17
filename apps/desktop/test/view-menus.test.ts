@@ -300,7 +300,7 @@ describe("submenuPlace", () => {
   it("names the button of a repository whose records stand in the earlier form, and says to a pointer and to a screen reader where they stand, that Owlery reads none of them, and that a press opens the commit that moves them", () => {
     expect(earlierButton("the project", "seal")).toEqual({
       label: "Records in the earlier form",
-      says: "The work records of the project stand in `seal/`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. Open to read the commit that moves them to IADD's forms.",
+      says: "The work records of the project stand in `seal/`, in the earlier form of the records, which Owlery reads no record of and runs no chain on. Open to read the commit that moves them to AICD's forms.",
     });
   });
 });

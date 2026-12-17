@@ -95,7 +95,7 @@ describe("the decisions made without asking", () => {
     const opener = before.split("\n").length + 1;
     writeFileSync(file, withDecision(`${before}\n${broken}`, { kind: "answered", decided: "The tree answers it.", grounds: "docs/product.md." }));
     const after = await lc.message("inbox", (m) => (itemOf(m, a.id)?.unread.length ?? 0) > 0);
-    expect(itemOf(after, a.id)?.unread).toEqual([{ line: opener + 2, why: "a blank line inside an `iadd` block: its lines are fields, one after another, and the block is not read past it" }]);
+    expect(itemOf(after, a.id)?.unread).toEqual([{ line: opener + 2, why: "a blank line inside an `aicd` block: its lines are fields, one after another, and the block is not read past it" }]);
     expect(itemOf(after, a.id)?.decisions.map(({ id, kind }) => [id, kind])).toEqual([[1, "route"], [2, "default"], [4, "scope"], [6, "answered"]]);
     expect(itemOf(after, a.id)?.questions).toEqual([question]);
     // A pass that reads the record as it read it last sends nothing.
@@ -106,7 +106,7 @@ describe("the decisions made without asking", () => {
     expect(lc.messages).toEqual([]);
   });
 
-  it("sends a fence that opens like an `iadd` block and is not one as unread, at its line", async () => {
+  it("sends a fence that opens like an `aicd` block and is not one as unread, at its line", async () => {
     const { d, c, workItems } = await withStoredWorkItems(stored(["Noticed"]), { now: () => 1, commitPollMs: 30 });
     const a = workItems[0]!;
     const directory = withDirectory(a);
@@ -214,7 +214,7 @@ describe("the decisions made without asking", () => {
     expect([itemOf(ready, a.id)?.decisions.map(({ since }) => since), itemOf(ready, a.id)?.questions.map(({ since }) => since)]).toEqual([[3000, 2000], [1000]]);
     // The question's block leaves the file: a record of the two decisions alone is put in its place.
     const kept = readFileSync(file, "utf8");
-    const from = kept.indexOf("```iadd\nquestion:");
+    const from = kept.indexOf("```aicd\nquestion:");
     const until = kept.indexOf("```\n", from + 3) + 4;
     writeFileSync(file, kept.slice(0, from) + kept.slice(until));
     await sc.message("inbox", (m) => itemOf(m, a.id)?.questions.length === 0);

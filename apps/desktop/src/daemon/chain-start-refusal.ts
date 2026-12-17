@@ -24,10 +24,10 @@ import type { StoredRoute } from "./repositories";
 import type { Stands } from "./worktree-stands";
 
 /** Why no chain runs for a work item whose person chose the direct route, in the "New work item" form, in a Claude Code pane or in the work item's view, where no directory of the records names its branch. */
-export const DIRECT_NO_CHAIN = "The work item's route makes no IADD records, so no chain runs for it.";
+export const DIRECT_NO_CHAIN = "The work item's route makes no AICD records, so no chain runs for it.";
 
 /** Why a press of the way back to a cleared inspection is refused for a work item whose person chose the direct route and whose branch no directory of the records names: the route keeps no records an inspection could stand in, and "Route…" in the view declares them. */
-export const DIRECT_NO_INSPECTION = "The work item's route makes no IADD records, so it takes no inspection. Choose a route that makes them in \"Route…\" first, which declares the work item's records.";
+export const DIRECT_NO_INSPECTION = "The work item's route makes no AICD records, so it takes no inspection. Choose a route that makes them in \"Route…\" first, which declares the work item's records.";
 
 /** Why no chain starts for a work item whose record holds an open question of its batch. */
 export const BATCH_WAITS = "The work item waits for the answers of its batch, on the question screen.";

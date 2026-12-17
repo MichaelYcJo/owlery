@@ -130,12 +130,12 @@ The daemon reads every pull request of every work item, each check's rollup at i
   from: PR 자신의 head에서 모든 검사와 모든 워크플로의 가장 새 실행이 통과했거나 GitHub가 건너뛰었고,
   to: PR 자신의 head에서 모든 검사와 모든 워크플로의 가장 새 실행이 통과했거나, 중립으로 끝났거나, GitHub가 건너뛰었고,
 - change
-  file: docs/iadd.md
+  file: docs/aicd.md
   section: What holds for every workflow
   from: the newest run of every check GitHub lists on that head has passed or was skipped, the check `inspection` having concluded `SUCCESS`, and the newest run of each workflow of GitHub's Actions on that head has ended and passed or was skipped:
   to: the newest run of every check GitHub lists on that head has passed, concluded neutral or was skipped, the check `inspection` having concluded `SUCCESS`, and the newest run of each workflow of GitHub's Actions on that head has ended and passed, concluded neutral or was skipped:
 - change
-  file: docs/iadd.ko.md
+  file: docs/aicd.ko.md
   section: 모든 워크플로에 성립하는 것
   from: GitHub가 그 head에 늘어놓는 검사마다 가장 새 실행이 통과했거나 GitHub가 건너뛰었으며 그중 검사 `inspection`이 `SUCCESS`로 끝났고, 그 head에서 GitHub Actions의 워크플로마다 가장 새 실행이 끝나 통과했거나 GitHub가 건너뛴 동안뿐입니다
   to: GitHub가 그 head에 늘어놓는 검사마다 가장 새 실행이 통과했거나, 중립으로 끝났거나, GitHub가 건너뛰었으며 그중 검사 `inspection`이 `SUCCESS`로 끝났고, 그 head에서 GitHub Actions의 워크플로마다 가장 새 실행이 끝나 통과했거나, 중립으로 끝났거나, GitHub가 건너뛴 동안뿐입니다

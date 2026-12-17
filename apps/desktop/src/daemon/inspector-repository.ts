@@ -1,5 +1,5 @@
 // A repository's own inspector module, read as a commit holds it
-// (docs/iadd.md, *A workflow as data*): the file
+// (docs/aicd.md, *A workflow as data*): the file
 // `agentory/inspectors/<name>.json` of the records root, which holds the form
 // of the Owl Chain's module (`workflow.ts#moduleForm`), and the documents and
 // the record template of the folder `agentory/inspectors/<name>/` that it
@@ -21,7 +21,7 @@
 // commit it last shared with its base runs neither the broad gate nor the
 // inspection under it (`moduleChanged`), since those files are the
 // inspector's rules and a session of the branch would otherwise write the
-// rules of the party that judges its work (docs/iadd.md, *What holds for every
+// rules of the party that judges its work (docs/aicd.md, *What holds for every
 // workflow*). The steps that stop on it call the judgment; the reading of the
 // module does not, so the other steps run.
 import { ROOT } from "../shared/protocol-repository";

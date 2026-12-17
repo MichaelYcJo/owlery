@@ -80,7 +80,7 @@ export async function failureCommitted(place: Pick<Place, "worktree">, standing:
 }
 
 /**
- * The close a pass's answer hands back for its failure: the one `iadd`
+ * The close a pass's answer hands back for its failure: the one `aicd`
  * block of the answer opened by `verdict:`, read as the close block of a
  * failure record (`record-blocks.ts#FAILURE_CLOSE_BLOCK`), `fixed` with its
  * commit, each `case:` line in the answer's order and its `answer:` where it
@@ -148,7 +148,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one close block for the failure, in this form:`,
     "",
-    "```iadd",
+    "```aicd",
     "verdict: <`fixed <commit>` or `rejected`>",
     "case: <a failing case, as the run printed it>",
     "answer: <what the pass did, or why it made no change, on one line>",
@@ -204,7 +204,7 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * record of the work item's directory a pass writes that no commit holds, `gaps.md`, `changelog.md`, the files of
  * `frame/` and the shots of `screenshots/`, the records and shots the pass corrected or took again (`stage-commit.ts#commitRecords`, `corrected`), in the
  * worktree's turn, with the subject `chain/record-names.ts#failurePassSubject`
- * and the trailer `IADD-Built-By:` with `builtBy` where that is an id a
+ * and the trailer `AICD-Built-By:` with `builtBy` where that is an id a
  * verdict block can name (`record-blocks.ts#isSessionId`), where each of
  * these holds: the worktree's head descends from the head the order was read
  * at (`standing.head`), so a pass that rewrote a commit of the branch leaves

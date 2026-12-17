@@ -154,9 +154,9 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
     "",
     given.cost === null ? "Owlery's ledger holds no cost of this work item's stages." : `What this work item's stages have cost so far, by Owlery's ledger: ${given.cost}.`,
     "",
-    `Settle each open finding from the code and the policy, by the rule of your definition, as ${offeredWords(offered)}. Your answer holds one \`iadd\` block for each open finding, written so:`,
+    `Settle each open finding from the code and the policy, by the rule of your definition, as ${offeredWords(offered)}. Your answer holds one \`aicd\` block for each open finding, written so:`,
     "",
-    "```iadd",
+    "```aicd",
     `settles: <the finding's number> <${offered.join(", ").replace(/, (?=[a-z]+$)/u, " or ")}>`,
     "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it>",
     "```",
@@ -192,7 +192,7 @@ export function settlementOf(answer: string, open: readonly number[], offered: r
     settled.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "" });
   }
   const unsettled = open.filter((finding) => !settled.has(finding));
-  if (unsettled.length > 0) throw new ChainStop(`its answer settles no ${unsettled.length === 1 ? "finding" : "findings"} ${listed(unsettled)}: no \`iadd\` block of it opens with \`settles: ${String(unsettled[0] ?? 0)} \``);
+  if (unsettled.length > 0) throw new ChainStop(`its answer settles no ${unsettled.length === 1 ? "finding" : "findings"} ${listed(unsettled)}: no \`aicd\` block of it opens with \`settles: ${String(unsettled[0] ?? 0)} \``);
   return [...settled.values()].sort((a, b) => a.finding - b.finding);
 }
 

@@ -104,7 +104,7 @@ describe("the pass of a batch of line comments in the daemon's chain", () => {
     expect(commits.slice(-4)).toEqual([
       { subject: "chore: record the person's line comments, batch 1", body: TRAILER, paths: [RECORD] },
       { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
-      { subject: "chore: record the fix pass of line comments, batch 1", body: `${TRAILER}\nIADD-Built-By: fake-1`, paths: [RECORD] },
+      { subject: "chore: record the fix pass of line comments, batch 1", body: `${TRAILER}\nAICD-Built-By: fake-1`, paths: [RECORD] },
       { subject: "chore: record review round 1", body: TRAILER, paths: [`${DIRECTORY}/trail/rounds/round-1.md`] },
     ]);
     expect(closesIn(git(a.worktree, "show", `HEAD~1:${RECORD}`))).toEqual([

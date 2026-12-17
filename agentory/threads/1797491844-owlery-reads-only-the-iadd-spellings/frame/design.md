@@ -115,22 +115,22 @@ The work changes no flow a user follows.
 ## Rule changes
 
 - change
-  file: docs/iadd.md
+  file: docs/aicd.md
   section: The record blocks
   from: a fenced block opened by a line of three backticks and `iadd` alone, outside every other fence.
   to: a fenced block opened by a line of three backticks and `iadd` alone, or of three backticks and `aicd` alone, outside every other fence. `aicd` spells the method's new name, AICD: every reader of a block takes the two openers alike, and Owlery writes `iadd`.
 - change
-  file: docs/iadd.ko.md
+  file: docs/aicd.ko.md
   section: 기록의 블록
   from: 다른 모든 fence 바깥에서, 백틱 세 개와 `iadd`만 있는 줄로 여는 fenced block입니다.
   to: 다른 모든 fence 바깥에서, 백틱 세 개와 `iadd`만 있는 줄이나 백틱 세 개와 `aicd`만 있는 줄로 여는 fenced block입니다. `aicd`는 방법론의 새 이름 AICD의 철자입니다. 블록을 읽는 쪽은 모두 두 여는 줄을 똑같이 읽고, Owlery는 `iadd`를 씁니다.
 - add
-  file: docs/iadd.md
+  file: docs/aicd.md
   section: The trailers
   to: - A commit written under the method's new name, AICD, carries `AICD-Routing:` or `AICD-Built-By:`. The check and the daemon read `AICD-Routing:` beside `IADD-Routing:` and `Seal-Routing:`, the daemon reads `AICD-Built-By:` beside `IADD-Built-By:` and `Seal-Built-By:`, and Owlery writes neither AICD key. Each reader spells the keys it takes apart from the key Owlery writes, so a change of the written key leaves every key readable.
     check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/stage-records.test.ts apps/desktop/test/daemon-reads-records.test.ts
 - add
-  file: docs/iadd.ko.md
+  file: docs/aicd.ko.md
   section: trailer
   to: - 방법론의 새 이름 AICD로 쓴 커밋에는 `AICD-Routing:`이나 `AICD-Built-By:`가 있습니다. 검사와 데몬은 `IADD-Routing:`, `Seal-Routing:` 옆에서 `AICD-Routing:`도 읽고, 데몬은 `IADD-Built-By:`, `Seal-Built-By:` 옆에서 `AICD-Built-By:`도 읽으며, Owlery는 AICD의 키를 둘 다 쓰지 않습니다. 읽는 쪽은 저마다 읽는 키를 Owlery가 쓰는 키와 따로 적으므로, 쓰는 키를 바꿔도 모든 키를 계속 읽습니다.
     check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/stage-records.test.ts apps/desktop/test/daemon-reads-records.test.ts

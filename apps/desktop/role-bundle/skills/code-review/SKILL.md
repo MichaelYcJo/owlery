@@ -307,8 +307,9 @@ judgment, whatever the `answer:` says.
 
 A round writes `agentory/threads/<work-item-id>/trail/rounds/round-N.md` from
 `templates/records/sdd-round.md`. Every field the check reads stands inside a
-`iadd` block, a fenced block opened by a line of three backticks and `iadd`
-alone, and `docs/forms/the-round-record.md` is the one statement of each
+`aicd` block, a fenced block opened by a line of three backticks and `aicd`
+alone (the check also reads `iadd` there, as a record written before the
+rename holds it), and `docs/forms/the-round-record.md` is the one statement of each
 block's lines
 and the shape of each value. A line outside a block is prose and no field.
 The check also reads the `## Findings` heading and each finding's
@@ -403,7 +404,7 @@ are written in*).
   `## Confirmations` and `## Not judged`, and whose head is
   `| What differs | Location |`. Its `Location` cell names the record's
   path in backticks, then its heading in italics or `:<line>`. A nit holds
-  no `iadd` block, no severity and no close block, so it holds no round
+  no `aicd` block, no severity and no close block, so it holds no round
   open, and no party owes it a correction. A record with no nit keeps the
   heading and the head with no row, and a record with no `## Nits`
   heading, as one written before the section was, holds no nit.

@@ -43,9 +43,9 @@ describe("a work item's chain", () => {
       expect(commitsAfterMain(a.worktree).map(({ subject, body, paths }) => [subject, body, paths])).toEqual([
         ["chore: record the frame of the work item", "", [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/frame/design.md`, plan, `${DIRECTORY}/frame/questions.md`, `${DIRECTORY}/routing.md`]],
         ["feat: build part 1", "", ["src/part-1.ts"]],
-        ["chore: record phase 1 of the build", `${TRAILER}\nIADD-Built-By: fake-1`, [plan, phaseRecord(1)]],
+        ["chore: record phase 1 of the build", `${TRAILER}\nAICD-Built-By: fake-1`, [plan, phaseRecord(1)]],
         ["feat: build part 2", "", ["src/part-2.ts"]],
-        ["chore: record phase 2 of the build", `${TRAILER}\nIADD-Built-By: fake-2`, [plan, phaseRecord(2)]],
+        ["chore: record phase 2 of the build", `${TRAILER}\nAICD-Built-By: fake-2`, [plan, phaseRecord(2)]],
         ["chore: record review round 1", TRAILER, [`${DIRECTORY}/trail/rounds/round-1.md`]],
       ]);
       // Each Status cell holds the commit the phase's build ended at, and no other line of the plan moved.

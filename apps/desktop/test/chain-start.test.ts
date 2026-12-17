@@ -81,7 +81,7 @@ describe("a work item's chain", () => {
       { subject: "chore: record review round 1", body: TRAILER, paths: [record(1)] },
       { subject: "fix: end the greeting", body: "", paths: ["feature.txt"] },
       // The crafter's session named itself `fake-2`, the second session of the case's adapter.
-      { subject: "chore: record the fix pass of round 1", body: `${TRAILER}\nIADD-Built-By: fake-2`, paths: [record(1)] },
+      { subject: "chore: record the fix pass of round 1", body: `${TRAILER}\nAICD-Built-By: fake-2`, paths: [record(1)] },
       { subject: "chore: record review round 2", body: TRAILER, paths: [record(2)] },
       { subject: "chore: record the broad gate's run", body: TRAILER, paths: [`${DIRECTORY}/trail/gate.md`] },
       VERDICT_COMMIT,
@@ -355,7 +355,7 @@ describe("a work item's chain", () => {
     // Round 1's commit carries the record of decisions with the round's record, and the fix pass's commit the reversal it took in.
     await c.chain(a.id, "rested");
     const commits = commitsAfterMain(a.worktree);
-    expect(commits.find(({ subject }) => subject === "chore: record review round 1")).toEqual({ subject: "chore: record review round 1", body: "IADD-Routing: 1795388700-cleared-work", paths: [`${directory}/decisions.md`, `${directory}/trail/rounds/round-1.md`] });
+    expect(commits.find(({ subject }) => subject === "chore: record review round 1")).toEqual({ subject: "chore: record review round 1", body: "AICD-Routing: 1795388700-cleared-work", paths: [`${directory}/decisions.md`, `${directory}/trail/rounds/round-1.md`] });
     expect(commits.map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the routing by hand", "chore: record review round 1", "fix: end the greeting", "chore: record the fix pass of round 1", "chore: record review round 2", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
     expect(git(a.worktree, "show", `HEAD~5:${directory}/decisions.md`)).toContain("state: reversed\nreversal: Start from the release branch.\n");
     expect(commits.at(-4)?.paths).toEqual([`${directory}/decisions.md`, `${directory}/trail/rounds/round-1.md`]);

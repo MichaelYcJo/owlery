@@ -310,7 +310,7 @@ describe("the reader of a round record", () => {
   });
 
   it("refuses a record with no round block at no line, a second round block at its opener, and a round block or a confirmation that stands inside a finding", () => {
-    expect(readRoundRecord(record("## Findings", "### 1. A symptom", FINDING))).toMatchObject({ target: null, findings: [], refusals: [{ line: 0, why: expect.stringContaining("no round block") }] });
+    expect(readRoundRecord(record("## Findings", "### 1. A symptom", FINDING))).toMatchObject({ target: null, findings: [], refusals: [{ line: 0, why: expect.stringContaining("no round block: a round record's fields stand in `aicd` blocks (a record written before the rename to AICD holds `iadd` ones") }] });
     expect(readRoundRecord(record(ROUND, ROUND, "## Findings")).refusals).toEqual([{ line: 4, why: "a second round block: a round record holds one, outside every finding" }]);
     const inside = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, ROUND, block("confirms: round-1#1")));
     expect(inside.refusals).toEqual([
@@ -337,7 +337,7 @@ describe("the reader of a round record", () => {
 
   it("refuses a finding with no finding block at its heading, and a second finding block and a second close block at their openers", () => {
     const none = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", CLOSE));
-    expect(none.refusals).toEqual([{ line: 5, why: "### 1. A symptom — no finding block: under its heading a finding holds one `iadd` block opening with `severity:`, as `templates/records/sdd-round.md` shows" }]);
+    expect(none.refusals).toEqual([{ line: 5, why: "### 1. A symptom — no finding block: under its heading a finding holds one `aicd` block opening with `severity:`, as `templates/records/sdd-round.md` shows" }]);
     expect(none.findings).toEqual([]);
     const twice = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, CLOSE, FINDING, CLOSE));
     expect(twice.refusals).toEqual([
