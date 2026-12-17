@@ -1,0 +1,10 @@
+# Changelog: Owlery writes the AICD spellings of its trailers and blocks
+
+Issue #1405, step 2, the writers: the method is renamed IADD to AICD, and what Owlery writes carries the new name. Step 1, the readers, was #1426, which reads both spellings. The method's name in the texts a person reads, and the move of `docs/iadd.md`, are the work's first phase, which a later entry here adds.
+
+- **A commit Owlery makes for a work item ends with `AICD-Routing:` and, where a session built it, `AICD-Built-By:`.** The direct route's pane head tells its session to end a commit with `AICD-Routing: no work item`. The commits and records of earlier work items keep their spellings and are read as before.
+- **Every record Owlery writes, and every block a role answers with from the bundle's texts, opens with three backticks and `aicd`.** The gate's run, the inspector's verdict, a batch of line comments, a decision, a failure and the forms of the orchestrator's answers are among them. A record written before this change keeps its `iadd` blocks, and both are read.
+- **A refusal, a notice and a comment of the daemon's readers and of the pull request check tells a role or a person that a block opens with `aicd`**, and says where it names what is read that a record written before the rename holds `iadd` blocks, which are read too. A refusal of the earlier form's reader during the move of a repository's records names that form's own opener, `seal`.
+- **The move of a repository's records from the earlier form writes its fences opened by `aicd`.**
+- **A repository whose workflow fetches the check of an earlier release says, before its check is moved, that the check reads none of the `aicd` blocks and none of the `AICD-` trailers.** The records window and the dialog of the move say it from the version of the check the workflow names, so a person moves the check before a pull request of records written by this build is refused for them.
+- **No record and no commit is rewritten by this change.** A pull request of records this build writes fails the check of a repository whose workflow still fetches an earlier check, until the person moves it.
