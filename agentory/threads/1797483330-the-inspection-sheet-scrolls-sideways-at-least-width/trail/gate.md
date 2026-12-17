@@ -1,0 +1,10 @@
+# Broad gate: 1797483330-the-inspection-sheet-scrolls-sideways-at-least-width
+
+The gate at 485062f7caee ran the typecheck and every test file for the change since origin/release/v0.10.1 at dbb2d7616a98: failed in `apps/desktop/test/pull-request-comments-view.test.ts`. The 1-minute load was 6.06 when the run started and 6.17 when it ended, on 12 cores.
+
+The gate at 485062f7caee ran 1 test file again, since the run before failed: passed. The 1-minute load was 6.17 when the run started and 5.08 when it ended, on 12 cores.
+
+```iadd
+run: 485062f7c against dbb2d7616
+plugin: 0.61.1
+```
