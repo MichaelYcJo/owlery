@@ -8,3 +8,12 @@ The gate at 6cc58bbf30a2 ran 2 test files again, since the run before failed: pa
 run: 6cc58bbf3 against b4f105bb0
 plugin: 0.61.1
 ```
+
+The gate at 5eda3a783296 ran the typecheck and 215 test files for the change since its last run at 6cc58bbf30a2: failed in `apps/desktop/test/pane-tabs.test.ts`. The 1-minute load was 4.77 when the run started and 14.32 when it ended, on 12 cores.
+
+The gate at 5eda3a783296 ran 1 test file again, since the run before failed: passed. The 1-minute load was 14.32 when the run started and 19.50 when it ended, on 12 cores.
+
+```iadd
+run: 5eda3a783 against 9bb0bb975
+plugin: 0.61.1
+```
