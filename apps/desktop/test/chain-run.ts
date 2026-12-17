@@ -259,8 +259,9 @@ function writeGhStandIn(folder: string): void {
       'a="$d/answer-$k"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments, its body and its answer are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
       'until mkdir "$d/lock" 2>/dev/null; do [ -e "$0" ] || exit 1; sleep 0.01; done',
-      // A daemon's close ends the calls under way, the comments read it starts after a read among them, so a call ended while it holds the lock lets it go, or every later call would wait for it.
-      'trap \'rmdir "$d/lock"; exit 143\' TERM',
+      // A daemon's close ends the calls under way, the comments read it starts after a read among them, so a call ended while it holds the lock lets it go, or every later call would wait for it. A call ended before the count names it also takes back its body, its held process id and the held mark it took, so the next call, which takes the same number, takes nothing of it.
+      'n=""; taken=""',
+      'trap \'[ "$(cat "$d/count" 2>/dev/null)" = "$n" ] || rm -f "$d/body-$n" "$d/held-$n" ${taken:+"$taken"}; rmdir "$d/lock"; exit 143\' TERM',
       'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
@@ -268,7 +269,7 @@ function writeGhStandIn(folder: string): void {
       'prev=""',
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
       'r="$d/$(readlink "$a" 2>/dev/null || echo none)"',
-      'if [ -e "$r/held" ] && [ ! -e "$r/held-taken" ]; then touch "$r/held-taken"; echo $$ > "$d/held-$n"; fi',
+      'if [ -e "$r/held" ] && [ ! -e "$r/held-taken" ]; then taken="$r/held-taken"; touch "$taken"; echo $$ > "$d/held-$n"; fi',
       'echo "$n" > "$d/count"',
       'rmdir "$d/lock"',
       "trap - TERM",

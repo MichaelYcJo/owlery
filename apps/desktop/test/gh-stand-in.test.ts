@@ -9,7 +9,9 @@
 // output and as the merge reads the rules, the runs, the base's tip and the
 // reviews. Two more run it as a call takes its answer: the call that the count
 // names keeps the answer that stood then, and a held call answers as the
-// answer stands at its release.
+// answer stands at its release. Three more hold what a call notes: its body
+// stands once `calls` lists it, and a call that the daemon's close ends before
+// its count leaves its body and its held mark to no later call.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -68,9 +70,12 @@ async function waitingCall(): Promise<{ folder: string; repo: string; gh: Return
   return { folder, repo: made.repo, gh, call, ended };
 }
 
-/** Starts a call of `gh pr view` as the daemon gives it, with `bin` first on its `PATH` where given, and gives how it ends. */
-function startedView(gh: ReturnType<typeof ghStandIn>, repo: string, bin?: string): Promise<Ended> {
-  const call = spawn(gh.gh[0], ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], { cwd: repo, env: { ...process.env, PATH: `${bin === undefined ? "" : `${bin}:`}${process.env.PATH ?? ""}` } });
+/**
+ * Starts a call of `gh` with the arguments given, with `bin` first on its `PATH` where given, and gives how it ends. A call started
+ * `detached` leads its own process group, as the daemon's calls do, so the case can end it and what it runs with one signal.
+ */
+function startedCall(gh: ReturnType<typeof ghStandIn>, repo: string, args: string[], bin?: string, detached = false): { ended: Promise<Ended>; call: ChildProcess } {
+  const call = spawn(gh.gh[0], args, { cwd: repo, detached, env: { ...process.env, PATH: `${bin === undefined ? "" : `${bin}:`}${process.env.PATH ?? ""}` } });
   let out = "";
   let err = "";
   call.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
@@ -82,7 +87,18 @@ function startedView(gh: ReturnType<typeof ghStandIn>, repo: string, bin?: strin
       await ended;
     }
   });
-  return ended;
+  return { ended, call };
+}
+
+/** Starts a call of `gh pr view` as the daemon gives it, with `bin` first on its `PATH` where given, and gives how it ends. */
+function startedView(gh: ReturnType<typeof ghStandIn>, repo: string, bin?: string): Promise<Ended> {
+  return startedCall(gh, repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin).ended;
+}
+
+/** Ends a call started `detached` as the daemon's close does, with SIGTERM to its process group, and waits for it to end. */
+async function endedByClose(started: { ended: Promise<Ended>; call: ChildProcess }): Promise<Ended> {
+  process.kill(-(started.call.pid ?? 0), "SIGTERM");
+  return started.ended;
 }
 
 describe("the stand-in for gh", () => {
@@ -217,5 +233,63 @@ describe("the stand-in for gh", () => {
     gh.answer("view", { out: "after\n", exit: 2 });
     gh.release("view");
     expect(await held).toEqual({ code: 2, out: "after\n", err: "" });
+  });
+
+  it("lists a call only once the text of its `--body-file` stands", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    // The call's `cat` of the body file copies it and then waits at a mark, so the call stands inside its copy of the body.
+    const bin = join(made.base, "bin");
+    const [arrived, released] = [join(bin, "arrived"), join(bin, "released")];
+    mkdirSync(bin);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The body.\n");
+    standIn(join(bin, "cat"), `case "$*" in *note.md) /bin/cat "$@"; touch '${arrived}'; while [ ! -e '${released}' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done; exit 0 ;; esac\nexec /bin/cat "$@"`);
+    const edit = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin);
+    await until(() => (existsSync(arrived) ? true : undefined), "the call in its copy of the body");
+    expect(gh.calls()).toEqual([]);
+    writeFileSync(released, "");
+    await until(() => (gh.calls().length === 1 ? true : undefined), "the call counted");
+    expect(gh.bodies()).toEqual(["The body.\n"]);
+    await edit.ended;
+  });
+
+  it("leaves no body to the next call when the daemon's close ends a call after its copy of its body and before its count", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const bin = join(made.base, "bin");
+    const arrived = join(bin, "arrived");
+    mkdirSync(bin);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The ended call's body.\n");
+    standIn(join(bin, "cat"), `case "$*" in *note.md) /bin/cat "$@"; touch '${arrived}'; while [ -e '${bin}' ]; do /bin/sleep 0.02; done; exit 0 ;; esac\nexec /bin/cat "$@"`);
+    const edit = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin, true);
+    await until(() => (existsSync(arrived) ? true : undefined), "the call in its copy of the body");
+    expect((await endedByClose(edit)).code).toBe(143);
+    expect(await startedView(gh, made.repo)).toMatchObject({ code: 0 });
+    // The next call takes the ended call's number, and names no body file.
+    expect(gh.calls()).toEqual([["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS]]);
+    expect(gh.bodies()).toEqual([null]);
+  });
+
+  it("holds the next call of a kind when the daemon's close ends a call after it took the held mark and before its count, as the held call that was meant", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const bin = join(made.base, "bin");
+    const arrived = join(bin, "arrived");
+    mkdirSync(bin);
+    // The call's `touch` of the held mark makes it and then waits, so the call stands between its mark and its count.
+    standIn(join(bin, "touch"), `case "$*" in *held-taken) /usr/bin/touch "$@"; /usr/bin/touch '${arrived}'; while [ -e '${bin}' ]; do /bin/sleep 0.02; done; exit 0 ;; esac\nexec /usr/bin/touch "$@"`);
+    gh.answer("view", { held: true, out: "held\n" });
+    const first = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    await until(() => (existsSync(arrived) ? true : undefined), "the call at its held mark");
+    expect((await endedByClose(first)).code).toBe(143);
+    const second = startedView(gh, made.repo);
+    await until(() => (gh.calls().length === 1 && gh.heldBy(1) !== null ? true : undefined), "the next call counted and held");
+    gh.release("view");
+    expect(await second).toEqual({ code: 0, out: "held\n", err: "" });
   });
 });
