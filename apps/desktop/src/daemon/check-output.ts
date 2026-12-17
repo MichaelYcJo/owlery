@@ -205,7 +205,7 @@ export class KeptOutputs {
     }
   }
 
-  /** Removes each text kept of a work item whose event is none of the events given: one that cleared, and one of a pull request a later store replaced with another pull request or with one whose event of the check no longer stands. */
+  /** Removes each text kept of a work item whose event is none of the events given: one that cleared, one of an earlier run of a check at the same head, whose file a later run's event is named for and which a caller leaves out by giving the events whose output is `kept`, and one of a pull request a later store replaced with another pull request or with one whose event of the check no longer stands. */
   keepOnly(workItemId: number, events: readonly Pick<FailedCheck, "name" | "head">[]): void {
     const standing = new Set(events.map(outputFileName));
     const folder = this.folder(workItemId);
@@ -254,11 +254,11 @@ export function checkOutputAnswer(message: Extract<ClientMessage, { type: "readC
   return { type: "checkOutput", requestId, workItemId, name, head: event.head, since: event.since, text, cut: outputCut(text, CHECK_OUTPUT_CHARS) };
 }
 
-/** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again or the head moved, and `lost` where the event's text is kept no more. */
+/** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again, ran again and failed again at another address, or the head moved, and `lost` where the event's text is kept no more. */
 export type HandedFailure = { text: string; cut: boolean } | "none" | "unread" | "gone" | "lost";
 
-/** What the daemon holds of the failure of a check handed at the head given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it. */
-export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head">, read: (event: FailedCheck) => string | null): HandedFailure {
+/** What the daemon holds of the failure of a check handed at the head and the address given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it. */
+export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head" | "link">, read: (event: FailedCheck) => string | null): HandedFailure {
   const event = pullRequest?.failedChecks?.find((each) => sameEvent(each, check));
   if (event === undefined) return "gone";
   if (event.output !== "kept") return event.output;
