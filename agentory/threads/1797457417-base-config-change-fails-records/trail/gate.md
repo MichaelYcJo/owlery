@@ -13,3 +13,10 @@ The gate at 8a3a09400d72 ran the typecheck and every test file for the change si
 run: 8a3a09400 against ee5aeacb0
 plugin: 0.60.2
 ```
+
+The gate at cea2d3ba2ed9 ran the typecheck and every test file for the change since its last run at 8a3a09400d72: passed. The 1-minute load was 13.94 when the run started and 12.12 when it ended, on 12 cores.
+
+```iadd
+run: cea2d3ba2 against 42fc84549
+plugin: 0.60.2
+```
