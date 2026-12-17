@@ -29,6 +29,11 @@ Remove the case whole from `apps/desktop/test/view-drafts.test.ts`:
   });
 ```
 
+```iadd
+verdict: fixed eb159f92a
+answer: Removed the case "stands with the failed tags only where no state is chosen and nothing is typed in the search" from apps/desktop/test/view-drafts.test.ts; the case at :52 holds the same guard line. The test file is the only place that stated it; the case at :52 stays and passes with the 15 cases of the file.
+```
+
 ### 2. No case presses J or K with a failed tag's row in the group, though F5 promises that the keys pass over it
 
 ```iadd
@@ -57,6 +62,11 @@ Add to the case at `apps/desktop/test/draft-releases-view.test.ts:173`, after th
 ```
 
 The snippet assumes the inbox's lines are the buttons `button.line[data-work-item]`, as `apps/desktop/test/draft-releases-view.test.ts:194` reads `.line.selected`, and that each holds `data-work-item`. The fix pass shows it red with `agentic mutate` on `apps/desktop/src/renderer/list.ts:224`, for example by appending the group's rows to `displayed`, or else names how it was shown red.
+
+```iadd
+verdict: fixed eb159f92a
+answer: Added the paste-ready J and K presses to the failed-tag case of apps/desktop/test/draft-releases-view.test.ts, read against list.ts:223-224 (the keys move through ids of the states' groups alone) and the presses of notification-click.test.ts. Shown red with agentic mutate on apps/desktop/src/renderer/list.ts, replacing displayed = displayedGroups.flat() with displayed = [...displayedGroups.flat(), -1], a stand-in for the keys reaching a row beyond the lines: the case failed at its new line, expected undefined to be '1'. The file was restored from the copy and the tree was clean after the run; green again at the commit, 5 tests of the file pass.
+```
 
 ## Confirmations
 
