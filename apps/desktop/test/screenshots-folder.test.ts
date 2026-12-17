@@ -122,11 +122,13 @@ describe("the hold of the screenshot run's folder", () => {
     expect(readdirSync(held.folder)).toEqual([]);
   });
 
-  it("removes the folder at the end of the run, and lets the port go", async () => {
+  it("removes the folder at the end of the run, and lets the port go, saying nothing of a lost hold", async () => {
     const { folder, port } = await ownGround();
-    const first = await hold({ folder, port, say: () => {} });
+    const said: string[] = [];
+    const first = await hold({ folder, port, say: (text) => said.push(text) });
     writeFileSync(join(first.folder, "a-shot-of-the-scene"), "x");
     await first.release();
+    expect(said).toEqual([]);
     expect(existsSync(folder)).toBe(false);
     const second = await holdAs({ folder, port, say: () => {} });
     expect(readdirSync(second.folder)).toEqual([]);
