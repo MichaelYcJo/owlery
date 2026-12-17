@@ -43,6 +43,11 @@ The view `finished` already draws the sentence at the fix's tree, so the fix is 
    says in its answer which of them it took and why one view shows the words.
 ```
 
+```iadd
+verdict: fixed 10662e00c
+answer: Committed night-watch-dark-finished.png and night-watch-light-finished.png from a run of the screenshot command at the fix's tree (OWLERY_BACKGROUND=1, exit 0, 170 shots), and read both: under the pull request's checks they draw "Owlery holds the merge while the changes lee requested stand: it merges once lee approves or the request is dismissed on GitHub, and "Merge" in the work item's view merges over it." gaps.md names them. The view finished is the one taken to show these words, since the views that draw the finished work item's right column draw the same sentence in the same place and the pull request carries no second shot of it.
+```
+
 ### 2. The view `pull-request-comments`, now scrolled to its foot, leaves the failed check's row, its pick and three of the four comments out of its shot
 
 ```iadd
@@ -106,6 +111,11 @@ The work item's screenshots/: commit the two pull-request-merges-over shots,
 ```
 
 The view name `pull-request-merges-over` is a proposal, and no tree holds it yet.
+
+```iadd
+verdict: fixed 10662e00c
+answer: The view pull-request-comments scrolls to the failed check's row again and its shots, retaken, show the check's row with its ticked pick, lee's and kim's rows (read both appearances). The button's sentence has a view of its own, pull-request-merges-over, which runs the same front (showComments) and scrolls to the foot of the pull request section; its two shots end "It merges over the changes lee requested." beside Merge (read both). Both views share one leave (leaveComments). The view is in VIEWS, in screenshot-command.test.ts (its two file names and the count, 510, which failed at 504 until I raised it in 2e8246d86 and then passed, 8 of 8, executed), in the view list of docs/design.md and docs/design.ko.md, and in the comment of screenshots.ts. docs/design.md:660 and its twin stand as they did and name the new view; docs/design.md:662 is true again, and the comment at screenshots-comments.ts:62 is true again. docs/design.ko.md:592 ends "내놓습니다." again. gaps.md names the new files. Still to settle for the orchestrator: #1350 changes the same view and its shots, so whichever merges second takes them again; the scroll to the failed check's row, which #1350's wait relies on, is as it was.
+```
 
 ## Confirmations
 
