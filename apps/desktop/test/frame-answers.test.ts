@@ -178,6 +178,21 @@ describe("the act that writes the rows in a worktree", () => {
     expect(statuses(readFileSync(join(twin, "frame", "questions.md"), "utf8"))).toEqual([`answered ${dayOf(NOW)} by the person: **No**`, `answered ${dayOf(NOW)} by the person: **No**`]);
   });
 
+  it("takes no row HEAD holds written for an earlier answer as one a try wrote, where the file changed and the row an answer finds reads as that one line (S4)", async () => {
+    const twin = join(made.repo, "agentory", "threads", "4-e");
+    const same = table(HEAD, LIKE(1), LIKE(1));
+    mkdirSync(join(twin, "frame"), { recursive: true });
+    writeFileSync(join(twin, "frame", "questions.md"), same);
+    writeFileSync(join(twin, "decisions.md"), answered(same, [1, "No"]));
+    expect(await logged(() => writeFrameAnswers(made.repo, twin, NOW))).toEqual({ result: false, lines: [] });
+    git(made.repo, "add", twin);
+    git(made.repo, "commit", "--quiet", "-m", "frame of 4-e, its first answer and its row");
+    writeFileSync(join(twin, "decisions.md"), answered(same, [1, "No"], [2, "No"]));
+    writeFileSync(join(twin, "frame", "questions.md"), readFileSync(join(twin, "frame", "questions.md"), "utf8").replace("# Questions for the planner: b", "# Questions for the planner: b, edited"));
+    expect(await logged(() => writeFrameAnswers(made.repo, twin, NOW))).toEqual({ result: true, lines: [] });
+    expect(statuses(readFileSync(join(twin, "frame", "questions.md"), "utf8"))).toEqual([`answered ${dayOf(NOW)} by the person: **No**`, `answered ${dayOf(NOW)} by the person: **No**`]);
+  });
+
   it("finds the row an earlier try wrote at a try after a failed commit where the file also changed in another way between the tries, of a single row, and says to carry the file with nothing in the log (S7)", async () => {
     const one = join(made.repo, "agentory", "threads", "2-c");
     const alone = table(HEAD, LIKE(1));
