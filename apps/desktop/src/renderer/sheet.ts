@@ -8,7 +8,7 @@ import type { LedgerEntry } from "../shared/protocol-ledger";
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { Inspection } from "../shared/protocol-chain";
-import { STAGE_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
+import { SHEET_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
 import { byId, held, item, listOf, markPlace, opener, part, request, row, send, withCode } from "./shared";
 import { BACK_READING, backKey, backShown, markedBy, noStageSays, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
 import { inspectionShown } from "./view/inspection-words";
@@ -202,9 +202,18 @@ function stageKey(line: StageLine): string {
   return `${line.kind} ${String(line.round)}`;
 }
 
+/** A stage's time as its cell holds it: each of its parts, as `1 h` and `12 min`, on one line, so a time wraps only between its hours and its minutes. */
+function timeCell(time: string | null): HTMLElement {
+  const cell = part("time", "");
+  const parts = (time ?? "").match(/^(\d+ h)(?: (\d+ min))?$/u);
+  if (parts === null) cell.append(part("whole", time ?? ""));
+  else cell.append(...(parts[2] === undefined ? [part("whole", parts[1] ?? "")] : [part("whole", parts[1] ?? ""), " ", part("whole", parts[2])]));
+  return cell;
+}
+
 /**
  * One stage's line of the back: its name, its model, how it ended, its time, its
- * tokens, its cache, its cost and the limit it used, each in a cell under `STAGE_COLUMNS`, and
+ * cost and the limit it used, each in a cell under `SHEET_COLUMNS`, and
  * under them, spanning them, its second row: the line's facts as sentences
  * (./view/inspection, `stageFacts`), "Show the record" where the line names a record,
  * and each record's text the person asked for, under its path where the line
@@ -220,9 +229,7 @@ function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
     part("name", line.name),
     part("model", modelText(line.model)),
     part(line.failed ? "ended failed" : "ended", line.ended ?? ""),
-    part("time", line.time ?? ""),
-    part("tokens", line.tokens === null ? "" : `${line.tokens.input} / ${line.tokens.output}`),
-    part("cache", line.tokens === null ? "" : `${line.tokens.cacheRead} / ${line.tokens.cacheWritten}`),
+    timeCell(line.time),
     cost,
     part("limit-used", line.limitUsed ?? ""),
   );
@@ -261,7 +268,7 @@ function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
 /** A list of stages' lines under the words of their columns, or nothing where there is no stage. Every list of the back sets its cells in the same columns. */
 function stageLines(lines: readonly StageLine[], acts: SheetActs | undefined): HTMLElement[] {
   if (lines.length === 0) return [];
-  const list = listOf([item("columns", ...STAGE_COLUMNS.map((words) => part("caption", words))), ...lines.map((line) => stageLine(line, acts))]);
+  const list = listOf([item("columns", ...SHEET_COLUMNS.map((words) => part("caption", words))), ...lines.map((line) => stageLine(line, acts))]);
   list.className = "stages";
   return [list];
 }

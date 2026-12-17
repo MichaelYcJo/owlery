@@ -68,8 +68,8 @@ export interface Subjects {
   releases: ReleasesSubject;
   gate: GateSubject;
   openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
-  /** The chain's start's handler: the press of the way back to a cleared inspection. */
-  chainStart: Pick<ChainStartSubject, "startInspection">;
+  /** The chain's start's handlers: the press of the way back to a cleared inspection, and the press of "Retry pull request". */
+  chainStart: Pick<ChainStartSubject, "startInspection" | "startPullRequestStage">;
   /** The hold's turn on the usage limit's handler: the press of "Start now". */
   usageHold: Pick<UsageHoldSubject, "startPastHold">;
   reads: ReadsSubject;
@@ -162,6 +162,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readPullRequestComments: (socket, message) => pullRequest.readPullRequestComments(socket, message),
     setAsidePullRequestComments: (socket, message) => pullRequest.setAsidePullRequestComments(socket, message),
     startInspection: (socket, message) => chainStart.startInspection(socket, message),
+    startPullRequestStage: (socket, message) => chainStart.startPullRequestStage(socket, message),
     startPastHold: (socket, message) => usageHold.startPastHold(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),

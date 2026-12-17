@@ -1,13 +1,16 @@
 // layer: app
 // The control that opens a work item's pull request in the built app
-// (`src/renderer/open-pull-request.ts`, H7 of #64): the app started in the
+// (`src/renderer/open-pull-request.ts`, H7 of #64), and the control that
+// retries a stopped pull request stage in its place
+// (`src/renderer/pull-request-retry.ts`, #1374): the app started in the
 // background on a temporary repository with a bare remote of its own, whose
 // login shell names a stand-in for `gh` first on its PATH, so a press pushes
 // to that remote and opens its pull request at the stand-in, and nothing
 // reaches GitHub. Its daemon's run folder is the case's own.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Chain } from "../src/shared/protocol-chain";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { commitInspection } from "./chain-roles";
@@ -23,6 +26,8 @@ describe("the control that opens a work item's pull request in the built app", (
   let remote: string;
   let gh: GhStandIn;
   let clearedAt: string;
+  let stoppedAt: string;
+  let stoppedWorktree: string;
   const heads: Record<string, string> = {};
 
   /** Opens the view of a work item by a click on its line in the inbox. */
@@ -58,14 +63,22 @@ describe("the control that opens a work item's pull request in the built app", (
     heads.hotfix = commitFile(hotfix.worktree, "login.ts");
     const plain = workItem(3, "Plain work", "owlery/plain-work");
     commitFile(plain.worktree, "plain.ts");
-    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60 * 60_000, groups: [], workItems: [cleared, hotfix, plain] };
+    // The fourth is cleared at its head too, and its chain stored stopped where its pull request stage failed at its push, with no pull request stored.
+    const stopped = workItem(4, "Stopped work", "owlery/stopped-work");
+    // The chain's start reads the broad gate's command, which the stage alone does not run, from the worktree's records configuration, committed with the routing.
+    writeFileSync(join(stopped.worktree, "agentory", "config.json"), JSON.stringify({ "Broad gate": "true" }));
+    stoppedAt = commitInspection(stopped.worktree, { workItem: "4-stopped-work", branch: stopped.branch, base: cutAt });
+    stoppedWorktree = stopped.worktree;
+    const failedAt = Date.now() - 10 * 60_000;
+    const chain: Chain = { state: "stopped", says: "The pull request stage failed: git push to origin failed: refused.", since: failedAt, stages: [{ kind: "pull-request", round: 1, state: "failed", failure: "git push to origin failed: refused", startedAt: failedAt - 5_000, endedAt: failedAt, headlessId: null, refusals: 0, gate: null }] };
+    const repository = { id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: Date.now() - 60 * 60_000, groups: [], workItems: [cleared, hotfix, plain, { ...stopped, chain }] };
     app = await BuiltApp.start(
       { SHELL: shell, OWLERY_WORKTREES: made.root },
       {
         // The daemon's `gh` is the case's own stand-in, and not the suite's, which answers no call.
         gh: gh.gh[0],
         writeRun: (runDir) => {
-          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 4, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
+          writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 5, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] }));
         },
       },
     );
@@ -115,5 +128,33 @@ describe("the control that opens a work item's pull request in the built app", (
     await app.until(`document.getElementById("pull-request-refused").textContent === ${JSON.stringify(refusal)} && !document.querySelector('[data-pull-request-act="open"]').disabled`, "the daemon's refusal under the control");
     expect(branches().some((line) => line.startsWith("owlery/plain-work "))).toBe(false);
     expect(gh.calls().length - calls).toBe(0);
+  });
+
+  /** The calls of `gh` after the first `from` that a pull request stage makes, each as `pr <subcommand>`: the watch reads the other work items' pull requests meanwhile, with `gh pr view`. */
+  const stageCalls = (from: number): string[] => gh.calls().slice(from).map((call) => call.slice(0, 2).join(" ")).filter((call) => ["pr list", "pr create", "pr edit"].includes(call));
+
+  it("offers Retry pull request in place of Open pull request where the chain stopped at its failed pull request stage, shows the daemon's refusal of a press under it with nothing pushed, stands again where the stage fails again, and a press runs that stage, which pushes the head and opens the pull request in place of the control (#1374, S1, S4, S7, S10)", async () => {
+    await openView(4, "Stopped work");
+    const RETRY = `!document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-retry").hidden && document.getElementById("pull-request-retry-act").textContent === "Retry pull request" && !document.getElementById("pull-request-retry-act").disabled && document.getElementById("pull-request-offer").hidden && document.querySelector('[data-pull-request-act="open"]').hidden`;
+    const RETRY_SAYS = `document.querySelector("#pull-request-retry [data-retry-says]")?.textContent`;
+    await app.until(`${RETRY} && ${RETRY_SAYS} === ${JSON.stringify(`The pull request stage stopped where it failed (git push to origin failed: refused), and a press runs it again at the cleared commit \`${stoppedAt.slice(0, 7)}\`.`)}`, "the retry in place of Open pull request");
+    // A change no commit holds: the chain's start refuses with its own sentence, which stands under the button, and nothing is pushed.
+    writeFileSync(join(stoppedWorktree, "notes.txt"), "A note\n");
+    const calls = gh.calls().length;
+    await app.click("#pull-request-retry-act");
+    const refusal = "The worktree holds a change no commit holds, at notes.txt. A round reads a committed tree: commit the change or remove it first.";
+    await app.until(`${RETRY} && document.querySelector("#pull-request-retry [data-retry-refused]").textContent === ${JSON.stringify(refusal)}`, "the daemon's refusal under the retry");
+    expect(branches().some((line) => line.startsWith("owlery/stopped-work "))).toBe(false);
+    expect(stageCalls(calls)).toEqual([]);
+    rmSync(join(stoppedWorktree, "notes.txt"));
+    // GitHub refuses the create: the chain stops again with what gh said, the refusal of the last press is gone, and the control stands again, pressable.
+    gh.answer("create", { err: "pull request create failed: GraphQL: Head sha can't be blank\n", exit: 1 });
+    await app.click("#pull-request-retry-act");
+    await app.until(`${RETRY} && ${RETRY_SAYS}.startsWith("The pull request stage stopped where it failed (gh pr create exited with code 1: ") && document.querySelector("#pull-request-retry [data-retry-refused]").textContent === ""`, "the retry standing again after the stage failed again");
+    gh.answer("create", {});
+    await app.click("#pull-request-retry-act");
+    await app.until(`document.getElementById("pull-request-retry").hidden && ${OPENED}`, "the pull request in place of the retry");
+    expect(branches()).toContain(`owlery/stopped-work ${git(made.repo, "rev-parse", "owlery/stopped-work").trim()}`);
+    expect(stageCalls(calls)).toEqual(["pr list", "pr create", "pr list", "pr create"]);
   });
 });

@@ -9,7 +9,7 @@
 import { readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DRAFT_SAYS } from "../src/shared/merge-offer";
+import { DRAFT_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays } from "../src/shared/merge-offer";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView } from "./chain-delegated";
@@ -272,6 +272,25 @@ describe("the press of Merge", () => {
     p.gh.answer("view", viewed("e".repeat(40)));
     expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: `The head of pull request #1 on GitHub is eeeeeee, and the branch's head is ${p.at.slice(0, 7)}, so Owlery does not merge it. Push the branch, or bring GitHub's head into it.` });
     expect(merges(p.gh.calls())).toEqual([]);
+  });
+
+  it("refuses with the sentence of the stopped stage, and calls no gh, where the work item's chain stopped where its pull request stage failed at a cleared head, as a window of an earlier build presses Merge there (S1, S8)", async () => {
+    const stopped = { state: "stopped", says: "", since: 1, stages: [{ kind: "pull-request", round: 1, state: "failed", failure: "gh pr edit exited with code 1: no", startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null }] };
+    const p = await pressing(() => ({}), {}, { chain: stopped });
+    expect(p.c.workItem(p.a.id)?.chain?.state).toBe("stopped");
+    const from = p.gh.calls().length;
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: STAGE_STOPPED_SAYS });
+    expect(p.gh.calls().slice(from)).toEqual([]);
+  });
+
+  it("refuses with the sentence of the body that does not carry the inspection, and merges nothing, where GitHub's head, read again at the press and the branch's head, is not the commit Owlery last sent with the body, as after a push the watch has not rewritten the body for (S5)", async () => {
+    // The pull request the view drew was read before the push: its head and its pushed commit are the earlier commit.
+    const earlier = "a".repeat(40);
+    const p = await pressing(() => ({ head: earlier, pushed: earlier }), { prPollMs: 3_600_000, prRestPollMs: 3_600_000 });
+    p.gh.answer("view", viewed(p.at));
+    expect(await p.press(1)).toEqual({ type: "error", requestId: 1, message: bodyStaleSays(p.at) });
+    expect(merges(p.gh.calls())).toEqual([]);
+    expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ head: p.at, pushed: earlier });
   });
 
   it("refuses with what gh printed where GitHub refuses the merge, as for a commit pushed after the read, stores nothing as merged, and keeps the conflict the watch read beside the button (scenarios 4, 5 and 13)", async () => {
