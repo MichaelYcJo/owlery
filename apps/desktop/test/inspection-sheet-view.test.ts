@@ -399,12 +399,12 @@ describe("the inspection sheet in the built app", () => {
     await app.until(`[...document.querySelectorAll("#back .stage .model")].some((model) => model.textContent === "claude-opus-4-1-20250805")`, "the wide stages on the sheet");
     await app.evaluateMain(`electron.BrowserWindow.getAllWindows()[0].setContentSize(${String(LEAST_WIDTH)}, ${String(WINDOW_SIZE.height)})`);
     await app.until(`innerWidth === ${String(LEAST_WIDTH)}`, `the window ${String(LEAST_WIDTH)} points wide`);
-    // The characters a cell's text breaks its line after, read from where each character stands.
+    // The two characters a cell's text breaks its line after, read from where each character stands.
     const measure = `(() => {
       const breaks = (cell) => {
         const after = [];
         let top = null;
-        let last = "";
+        let before = "";
         const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
           for (let at = 0; at < node.data.length; at++) {
@@ -412,10 +412,10 @@ describe("the inspection sheet in the built app", () => {
             range.setStart(node, at);
             range.setEnd(node, at + 1);
             const rects = range.getClientRects();
-            if (rects.length === 0) { last = node.data[at]; continue; }
-            if (top !== null && Math.abs(rects[0].top - top) > 2) after.push(last);
+            before += node.data[at];
+            if (rects.length === 0) continue;
+            if (top !== null && Math.abs(rects[0].top - top) > 2) after.push(before.slice(-3, -1));
             top = rects[0].top;
-            last = node.data[at];
           }
         }
         return after;
@@ -433,7 +433,7 @@ describe("the inspection sheet in the built app", () => {
         past,
         models: lines.flatMap((line) => breaks(line.querySelector(".model"))),
         times: lines.flatMap((line) => breaks(line.querySelector(".time"))),
-        amounts: lines.flatMap((line) => breaks(line.querySelector(".cost")).filter((after) => after !== " ")),
+        amounts: lines.flatMap((line) => breaks(line.querySelector(".cost")).filter((after) => !after.endsWith(" "))),
         count: lines.length,
       };
     })()`;
@@ -446,7 +446,7 @@ describe("the inspection sheet in the built app", () => {
         await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(appearance)}`, `the window in ${theme}, ${appearance}`);
         const read = await app.evaluate<Measured>(measure);
         expect(read.count).toBeGreaterThanOrEqual(8);
-        found.push({ theme, appearance, sheet: read.sheet, past: read.past, captions: read.captions, cells: read.cells, models: read.models.filter((after) => after !== "-"), times: read.times.filter((after) => after !== "h"), amounts: read.amounts });
+        found.push({ theme, appearance, sheet: read.sheet, past: read.past, captions: read.captions, cells: read.cells, models: read.models.filter((after) => !after.endsWith("-")), times: read.times.filter((after) => after !== "h "), amounts: read.amounts });
       }
     }
     expect(found).toEqual(
