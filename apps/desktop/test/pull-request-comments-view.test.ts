@@ -282,4 +282,16 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.click(SECOND);
     await app.until(`document.querySelector('${PART} li[data-event="review:401"] .comment-state')?.textContent === "Handed in batch 1" && document.querySelector('${PART} li[data-event="line:501"] .comment-state')?.textContent === "Set aside"`, "the second work item's rows handed and set aside");
   });
+
+  it("draws a check GitHub skipped as \"Skipped\" with no output to show and no box, and counts it in the view's result, \"Checks passed, 1 skipped\" (#1375, S5, S6)", async () => {
+    const run = (name: string, conclusion: string) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check", startedAt: "2026-12-17T08:00:00Z" });
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T14:00:00Z")) as Record<string, unknown>), statusCheckRollup: [run("unit", "SKIPPED"), run("inspection", "SUCCESS")] }) });
+    await app.click("#refresh-lists");
+    await app.click(LINE);
+    await app.until(`document.getElementById("pull-request-checks").textContent === "Checks passed, 1 skipped"`, "the view's result counting the skipped check");
+    expect(await app.evaluate(`[...document.querySelectorAll("#pull-request-list li")].map((row) => [row.querySelector(".name").textContent, row.querySelector(".words").textContent, row.className, row.querySelector("input, .quiet") !== null])`)).toEqual([
+      ["unit", "Skipped", "", false],
+      ["inspection", "Passed", "", false],
+    ]);
+  });
 });

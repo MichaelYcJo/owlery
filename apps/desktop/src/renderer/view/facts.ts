@@ -10,7 +10,7 @@ import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from 
 import { MODEL_WORDS, STAGE_WORDS } from "../../shared/stage-models";
 import type { HeadlessInfo, HeadlessState, PaneKindInfo } from "../../shared/protocol-sessions";
 import type { CommitMark, FileChange, WorkItem } from "../../shared/protocol-work-item";
-import { type Entry, machineWaits } from "./line";
+import { checksPassedSays, type Entry, machineWaits } from "./line";
 import { GATE_HEAD } from "./stages";
 import { ageOf, asSentence, counted } from "./words";
 import { chainOf, pullRequestOf, runningStage } from "../../shared/work-item-reads";
@@ -205,7 +205,7 @@ export interface PullRequestFacts {
   url: string;
   /** Its state: "Open", "Merged" or "Closed". */
   state: string;
-  /** The result of its checks: "Checks running", "Checks passed", "1 check failed" or "No checks". */
+  /** The result of its checks: "Checks running", "Checks passed", "Checks passed, 2 skipped", "Checks skipped", "50 or more checks skipped", "1 check failed" or "No checks". */
   checks: string;
   /** Each check the daemon kept, in its order, the failed ones first: its name, the mark of its state, the state's word, the address its row opens, or null, and, for a check that failed at the head whose event the daemon sent, what its row offers and shows of the failure's text (`CheckRowOutput`). */
   rows: { name: string; mark: HeadlessMark; words: string; link: string | null; output?: CheckRowOutput }[];
@@ -219,7 +219,7 @@ export interface PullRequestFacts {
 
 const PULL_REQUEST_STATE: Record<PullRequest["state"], string> = { open: "Open", merged: "Merged", closed: "Closed" };
 
-const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words: string }> = { pending: { mark: "working", words: "Running" }, passed: { mark: "finished", words: "Passed" }, failed: { mark: "failed", words: "Failed" } };
+const CHECK_SAYS: Record<PullRequestCheck["state"], { mark: HeadlessMark; words: string }> = { pending: { mark: "working", words: "Running" }, passed: { mark: "finished", words: "Passed" }, failed: { mark: "failed", words: "Failed" }, skipped: { mark: "no-agent", words: "Skipped" } };
 
 /** The note above an output whose start the daemon cut, a gate's or a failed check's, since it keeps the output's last characters alone. */
 const OUTPUT_CUT_NOTE = "Owlery kept the end of the output alone.";
@@ -280,7 +280,7 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
   const pullRequest = pullRequestOf(workItem);
   if (pullRequest === null) return null;
   const failed = pullRequest.list.filter((check) => check.state === "failed").length;
-  const checks = { none: "No checks", pending: "Checks running", passed: "Checks passed", failed: `${counted(failed, "check", "checks")} failed` }[pullRequest.checks];
+  const checks = { none: "No checks", pending: "Checks running", passed: checksPassedSays(pullRequest.list, pullRequest.listCount), failed: `${counted(failed, "check", "checks")} failed` }[pullRequest.checks];
   const failure = pullRequest.failure === null ? "" : `The last read failed, so the facts above are from the read before it: ${pullRequest.failure}`;
   return {
     head: `Pull request #${String(pullRequest.number)}`,

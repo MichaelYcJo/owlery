@@ -1,36 +1,55 @@
 // The inbox's group of draft releases, drawn after the states' groups: the
-// head in the form of a group's head, a row for each draft, and under the
-// rows the sentence of each repository whose latest read failed. What the
-// group holds and says is decided in ./view/drafts. A row is a button that
-// takes no part in the lines: it is no work item's line, it selects nothing,
-// and J and K do not reach it. Its press opens the draft's page on GitHub,
-// where the person edits and publishes it, through the window's `openLink`.
+// head in the form of a group's head, a row for each tag whose run at its
+// push failed and that no release names, a row for each draft after them, and
+// under the rows the sentences of each repository whose latest read failed.
+// What the group holds and says is decided in ./view/drafts. A row is a
+// button that takes no part in the lines: it is no work item's line, it
+// selects nothing, and J and K do not reach it. A draft's press opens the
+// draft's page on GitHub, where the person edits and publishes it, and a
+// failed tag's press opens its run's page, each through the window's
+// `openLink`.
 import { part } from "./shared";
-import { DRAFT_OPENS, type DraftGroup, type DraftRow } from "./view/drafts";
+import { DRAFT_OPENS, type DraftGroup, type DraftRow, FAILED_TAG_OPENS, type FailedTagRow } from "./view/drafts";
 
-function rowElement(draft: DraftRow): HTMLElement {
+/** A row's button, which holds the row's first and second lines, says `opens` to a pointer and opens `url` at a press. */
+function rowButton(className: string, opens: string, url: string, first: HTMLElement[], second: HTMLElement[]): HTMLButtonElement {
   const button = document.createElement("button");
-  button.className = "draft";
-  button.title = DRAFT_OPENS;
-  button.dataset.draft = draft.url;
-  const first = part("first", "");
-  first.append(part("title", draft.title), part("age", draft.age));
-  const second = part("second", "");
-  second.append(part("tag", draft.tag), part("repo", draft.repository));
-  button.append(first, second);
-  button.addEventListener("click", () => void window.owlery.openLink(draft.url));
+  button.className = className;
+  button.title = opens;
+  const top = part("first", "");
+  top.append(...first);
+  const under = part("second", "");
+  under.append(...second);
+  button.append(top, under);
+  button.addEventListener("click", () => void window.owlery.openLink(url));
+  return button;
+}
+
+function listItem(button: HTMLButtonElement): HTMLElement {
   const item = document.createElement("li");
   item.append(button);
   return item;
 }
 
-/** The group's elements in the order they stand: its head, its list of rows, and its sentences. */
+function draftElement(draft: DraftRow): HTMLElement {
+  const button = rowButton("draft", DRAFT_OPENS, draft.url, [part("title", draft.title), part("age", draft.age)], [part("tag", draft.tag), part("repo", draft.repository)]);
+  button.dataset.draft = draft.url;
+  return listItem(button);
+}
+
+function failedTagElement(failed: FailedTagRow): HTMLElement {
+  const button = rowButton("failed-tag", FAILED_TAG_OPENS, failed.url, [part("title", failed.says), part("age", failed.age)], [part("tag", failed.tag), part("repo", failed.repository)]);
+  button.dataset.run = failed.url;
+  return listItem(button);
+}
+
+/** The group's elements in the order they stand: its head, which counts every row, its list of rows, the failed tags' first, and its sentences. */
 export function draftsPart(group: DraftGroup): HTMLElement[] {
   const heading = document.createElement("h2");
   heading.className = "caption";
-  heading.append(part("word", group.heading), part("count", String(group.rows.length)));
+  heading.append(part("word", group.heading), part("count", String(group.failed.length + group.rows.length)));
   const list = document.createElement("ul");
-  list.append(...group.rows.map(rowElement));
+  list.append(...group.failed.map(failedTagElement), ...group.rows.map(draftElement));
   const notes = group.notes.map((note) => {
     const sentence = document.createElement("p");
     sentence.className = "draft-note";

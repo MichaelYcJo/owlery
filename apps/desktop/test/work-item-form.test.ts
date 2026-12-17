@@ -751,7 +751,7 @@ describe("the new work item form in the built app", () => {
       await choose("work-item-base", "feature");
       expect(await options("work-item-destination")).toEqual(["pull-request | Open the pull request", "stop | Stop at the branch", "merge | Merge into feature"]);
       await choose("work-item-destination", "merge");
-      expect(await text("work-item-destination-hint")).toBe("Owlery merges the pull request into feature once its inspection is cleared at its head and every check has passed. It never merges into a branch you merge: main.");
+      expect(await text("work-item-destination-hint")).toBe("Owlery merges the pull request into feature once its inspection is cleared at its head and every check has passed or was skipped. It never merges into a branch you merge: main.");
       await choose("work-item-route", "review");
       expect([await options("work-item-destination"), await text("work-item-route-hint")]).toEqual([["stop | Stop at the branch"], "Review rounds and nothing after them. The pull request's check fails, since no inspection clears it."]);
       await choose("work-item-route", "direct");
