@@ -36,6 +36,11 @@ The fix takes one of two forms, and the fix pass chooses. A case can store `held
 - The removal of `held` where the read after the merge fails (S4 of `frame/design.md`) has no case that can fail: only the watch's merge read of a work item whose merge is delegated stores `held`, and no world of `test/daemon-merge-pull-request.test.ts` has that read store between the press's first write and its failed read. The mutant that keeps `held` on that arm (`{ ...current, state: "merged" }` at `daemon-merge-pull-request.ts:207`) survived the file, 20 of 20. The arm is read and not run.
 ```
 
+```iadd
+verdict: fixed c1d04807b
+answer: The first fix of the record: a world with a delegated merge does exist in the press's cases. The new case "stores the pull request merged with no hold where the read after the merge fails, though the watch's merge read stored a hold while gh pr merge was asked (S4 of #1342)" gives `pressing` a hotfix branch whose committed routing answers Merge Owlery with its Branch row naming that branch, and a stored route that chose the merge. A `readLists` sent while `gh pr merge` is held makes the watch's merge read store `held`; the case asserts `before` has `held`, fails the read after the merge, and expects the stored pull request to equal `before` without `held` and with `state: "merged"`. Two things the world needed, which the first tries missed: the routing's Branch row must name the renamed branch (else `workItemDirectory` is null and the watch returns before it holds), and the stored route must choose the merge. Seen red with `agentic mutate` on `daemon-merge-pull-request.ts`, replacing `{ ...withoutHeld(current), state: "merged" }` with `{ ...current, state: "merged" }` over `test/daemon-merge-pull-request.test.ts`: `red: the cases failed against the mutation (exit 1)`, only the new case failing, the other 20 passing. The file ran 21 of 21 at HEAD. The case replaces no unit: it adds a test-only closure in a case, so no frame unit waits for the fold. The `gaps.md` row was not taken.
+```
+
 ## Confirmations
 
 ```iadd
