@@ -121,12 +121,12 @@ Out:
   file: docs/design.md
   section: Components and their states
   from: Under the name stands a row for each window: its name, the time until it resets, a track drawn as the meter draws it, and the share.
-  to: Under the name stands a row for each window: its name, the time until it resets, the time at which it would reach its limit at the rate of its values with the time that rate was read from, where the first falls before the reset, a track drawn as the meter draws it, and the share.
+  to: Under the name stands a row for each window: its name, which stays whole at its own width while the words beside it wrap, the time until it resets, the time at which it would reach its limit at the rate of its values with the time that rate was read from, where the first falls before the reset, a track drawn as the meter draws it, and the share.
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: 이름 아래에는 창마다 한 줄이 있습니다. 창의 이름, 다시 차기까지 남은 시간, 계기가 그리듯 그린 막대, 몫입니다.
-  to: 이름 아래에는 창마다 한 줄이 있습니다. 창의 이름, 다시 차기까지 남은 시간, 다시 차기 전이라면 그 값들의 속도로 한도에 닿을 시각과 그 속도를 읽기 시작한 시각, 계기가 그리듯 그린 막대, 몫입니다.
+  to: 이름 아래에는 창마다 한 줄이 있습니다. 창의 이름(옆의 말이 줄을 바꿀 뿐 이름은 제 너비로 온전히 섭니다), 다시 차기까지 남은 시간, 다시 차기 전이라면 그 값들의 속도로 한도에 닿을 시각과 그 속도를 읽기 시작한 시각, 계기가 그리듯 그린 막대, 몫입니다.
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
