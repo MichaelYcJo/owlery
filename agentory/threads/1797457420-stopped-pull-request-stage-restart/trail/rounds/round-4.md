@@ -30,6 +30,12 @@ Why it matters: each side of the merge added one view to `VIEWS`. This branch ad
     expect(all[515]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
 ```
 
+```iadd
+verdict: fixed 72bcca880
+answer: The case's three count lines now read 516, 516 and 515, which is 86 views over three themes and two appearances; `node scripts/test-in-electron.mjs test/screenshot-command.test.ts` in `apps/desktop` passes with 8 cases (it failed at `fd16875ab` with a length of 516 against 510). No other line states the count (the round's search over `509`, `510` and `516` found these three alone).
+location: `apps/desktop/test/screenshot-command.test.ts:210-212`
+```
+
 ## Confirmations
 
 ```iadd
