@@ -12,7 +12,9 @@
 // nothing else but the calls that list and read a repository's issues, which
 // are `issues.ts`'s, the call that reads a repository's releases with the
 // person's permission on it, whose drafts the inbox shows, which is
-// `draft-releases.ts`'s, and the calls of the dialog of a repository's shared
+// `draft-releases.ts`'s, the call that reads a repository's newest tags with
+// the check suites of their commits, whose failed runs at a tag's push the
+// inbox shows, which is `tag-runs.ts`'s, and the calls of the dialog of a repository's shared
 // workflows, which search repositories by their mark, count a source's
 // copies and read or set the mark, and which are `github-search.ts`'s, and
 // the calls of a release's opening that read a repository's milestones and
@@ -543,7 +545,7 @@ function tableRow(cells: readonly string[]): string {
 /** One stage's row of the back's table, under `STAGE_COLUMNS`. */
 function stageRow(line: StageLine): string {
   const { tokens } = line;
-  return tableRow([line.name, modelText(line.model), line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost)]);
+  return tableRow([line.name, modelText(line.model), line.ended ?? "", line.time ?? "", tokens === null ? "" : `${tokens.input} / ${tokens.output}`, tokens === null ? "" : `${tokens.cacheRead} / ${tokens.cacheWritten}`, costText(line.cost), line.limitUsed ?? ""]);
 }
 
 /** How many rounds of the back hold findings, which are the rounds whose list can give way at the limit. */
@@ -560,7 +562,7 @@ function listedRounds(back: Back): number {
  * stands them before the rounds, then the rounds' stages and those after
  * them, and no line of a stage the records alone name, which ran outside
  * the daemon and has no cost, then the
- * sums with the sentence on a converted cost, the sessions outside the
+ * sums with the sentences on a converted cost and on the limit used, the sessions outside the
  * chain, the refused calls and the lines not read. It holds no inspection
  * and no inspection's record, which the inspection section above it carries. The last `held`
  * rounds that hold findings have their list given way to one line that
@@ -580,7 +582,7 @@ export function backSection(back: Back, directory: string, held = 0): string {
   }
   const stages = [...back.before, ...back.rounds.flatMap((round) => round.stages), ...back.after].filter((line) => !line.outside);
   if (stages.length > 0) blocks.push([tableRow(STAGE_COLUMNS), `|${STAGE_COLUMNS.map(() => "---").join("|")}|`, ...stages.map(stageRow)].join("\n"));
-  const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted])];
+  const sums = [...back.sums, ...(back.converted === null ? [] : [back.converted]), ...(back.limitUsed === null ? [] : [back.limitUsed])];
   if (sums.length > 0) blocks.push(sums.join(" "));
   if (back.outside !== null) blocks.push(back.outside);
   if (back.refused.length > 0) blocks.push(back.refused.map((line) => `- ${line}`).join("\n"));
@@ -750,7 +752,7 @@ export function withShotsSection(body: string, section: string | null): string {
 // The pull request as the store keeps it.
 
 function isCheck(value: unknown): value is PullRequestCheck {
-  return isRecord(value) && typeof value.name === "string" && ["pending", "passed", "failed"].includes(value.state as string) && (value.link === null || typeof value.link === "string");
+  return isRecord(value) && typeof value.name === "string" && ["pending", "passed", "failed", "skipped"].includes(value.state as string) && (value.link === null || typeof value.link === "string");
 }
 
 /** Whether a value is a pull request as the store writes one. */

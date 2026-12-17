@@ -22,7 +22,9 @@
 // commits the lapsed work item's way back, a batch that hands a failed check
 // and a comment, the fix, the pass that closes the batch, round 2, the gate's
 // run and a second run that clears, and reads the earlier inspection on its
-// sheet with what came back on that way back.
+// sheet with what came back on that way back. Round 1's entry keeps how far
+// the account's weekly window rose while it ran, and the other entries keep
+// none, so the sheet shows the limit used on that line alone.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -51,6 +53,9 @@ const SYMPTOM = "The greeting in `feature.txt` misses its full stop";
 const LAPSING = "feat: add `later`";
 /** The model each agent's stage of the cleared work item names in the ledger. */
 const MODEL = "claude-opus-4-1";
+/** How far the weekly window rose while round 1 of the cleared work item ran, as its entry keeps it, and the sentence the sheet then says under the sums. */
+const ROUND_1_WINDOWS: LedgerEntry["windows"] = [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1_797_775_200_000 }];
+const LIMIT_USED = "The limit used is how far each usage window of the stage's account rose while the stage ran, and every session under that account in that time adds to it.";
 
 describe("the inspection sheet in the built app", () => {
   let app: BuiltApp;
@@ -143,9 +148,9 @@ describe("the inspection sheet in the built app", () => {
     // The ledger's lines of the cleared work item's chain, in the order its stages ended, each after the work item was made.
     const at = Date.now();
     const stages = [["round", 1], ["fix-pass", 1], ["round", 2], ["gate", 2], ["inspection", 2]] as const;
-    // Each headless agent's stage names its session, its account, its model and what its launch was given, as a headless session's entry does; the gate's names none of them, and the fix pass's is the entry of a stage a pane ran, as `daemon/pane-stage-entries.ts` writes it: a model and no usage, account, session or thing given.
+    // Each headless agent's stage names its session, its account, its model and what its launch was given, as a headless session's entry does, and round 1's also how far its account's weekly window rose; the gate's names none of them, and the fix pass's is the entry of a stage a pane ran, as `daemon/pane-stage-entries.ts` writes it: a model and no usage, account, session or thing given.
     const agentOf = { round: "agents/proofer.md", "fix-pass": "agents/crafter.md", inspection: "agents/inspector.md" } as const;
-    const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : kind === "fix-pass" ? { model: MODEL, usage: null } : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] } });
+    const ranAs = (kind: (typeof stages)[number][0], round: number): Partial<LedgerEntry> => (kind === "gate" ? {} : kind === "fix-pass" ? { model: MODEL, usage: null } : { account: { id: 1, name: "Work" }, model: MODEL, session: `s-${kind}-${String(round)}`, given: { agent: agentOf[kind], documents: kind === "round" ? ["skills/code-review/SKILL.md"] : [] }, ...(kind === "round" && round === 1 ? { windows: ROUND_1_WINDOWS } : {}) });
     appendFileSync(join(app.userData, "run", "ledger.jsonl"), stages.map(([kind, round], place) => `${JSON.stringify({ ...chainEntry(cleared, kind, round, at + place * 5 * 60_000), ...ranAs(kind, round) })}\n`).join(""), { mode: 0o600 });
     lapsedCleared = commitInspection(lapsed.worktree, { workItem: LAPSED.records, branch: branchOf(lapsed), base });
     lapsedBy = commitFile(lapsed.worktree, "avatars.ts");
@@ -260,6 +265,38 @@ describe("the inspection sheet in the built app", () => {
   /** A person's choice in one of the two controls of the sidebar's foot. */
   const choose = (control: "theme" | "appearance", choice: string): Promise<void> =>
     app.evaluate(`(() => { const choices = document.getElementById(${JSON.stringify(control)}); choices.value = ${JSON.stringify(choice)}; choices.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+  it('shows in the column "Limit used", after each stage\'s cost and in the face of the cost, how far the weekly window rose while round 1 ran, leaves that cell empty on every line whose entry keeps no window, and says under the sums what the limit used is (#1101, H2)', async () => {
+    // The view is opened once the sidebar's line shows the inspection the daemon read, so the view has its sheet's tab.
+    await app.until(`document.querySelector('#repositories button[data-work-item="${cleared.id}"] .mark[data-inspection]')`, "the cleared work item's inspection on its sidebar line");
+    await openView(cleared);
+    await app.click("#place-tabs .tab.back .label");
+    await app.until(`document.querySelector("#back .round .stage")`, "the cleared work item's stages drawn");
+    expect(
+      await app.evaluate(`(() => {
+        const captions = [...document.querySelector("#back .stages .columns").children];
+        const lines = [...document.querySelectorAll("#back .stage")];
+        const round = lines.find((line) => line.querySelector(".name").textContent === "Round 1");
+        const cell = round.querySelector(".limit-used");
+        const caption = captions.at(-1);
+        return {
+          captions: captions.slice(-2).map((each) => each.textContent),
+          shown: lines.map((line) => [line.querySelector(".name").textContent, line.querySelector(".limit-used")?.textContent ?? null]).filter(([, used]) => used !== ""),
+          empty: ["Round 2", "Fix pass on round 1", "Broad gate", "Inspector"].map((name) => lines.find((line) => line.querySelector(".name").textContent === name)?.querySelector(".limit-used")?.textContent ?? null),
+          last: cell === round.querySelector(".cost").nextElementSibling && cell.getBoundingClientRect().left >= round.querySelector(".cost").getBoundingClientRect().right && Math.abs(cell.getBoundingClientRect().right - caption.getBoundingClientRect().right) < 1,
+          says: document.querySelector("#back .back-foot .limit-used-says")?.textContent ?? null,
+        };
+      })()`),
+    ).toEqual({ captions: ["Cost", "Limit used"], shown: [["Round 1", "Weekly limit 2%"]], empty: ["", "", "", ""], last: true, says: LIMIT_USED });
+    // Register sets the facts in the fixed-width face, apart from a stage's name, so there the cell's face is the cost's and not the name's.
+    const theme = await app.evaluate<string>(`document.documentElement.dataset.theme`);
+    await choose("theme", "register");
+    await app.until(`document.documentElement.dataset.theme === "register"`, "the window in Register");
+    const faces = await app.evaluate<string[]>(`(() => { const round = [...document.querySelectorAll("#back .stage")].find((line) => line.querySelector(".name").textContent === "Round 1"); return [".limit-used", ".cost", ".name"].map((part) => getComputedStyle(round.querySelector(part)).fontFamily); })()`);
+    await choose("theme", theme);
+    await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`, "the window in its theme again");
+    expect([faces[0] === faces[1], faces[1] === faces[2]]).toEqual([true, false]);
+  });
 
   /** The marked line of round 1 on the sheet, its own and not its fix pass's. */
   const ROUND_LINE = `[...document.querySelectorAll("#back .round .stage.marked")].find((line) => line.querySelector(".name").textContent === "Round 1")`;

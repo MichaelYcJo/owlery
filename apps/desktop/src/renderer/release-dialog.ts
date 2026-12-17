@@ -11,9 +11,10 @@
 // sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { DestinationChoice } from "../shared/protocol-route";
+import { DRAFT_OPENS } from "./view/drafts";
 import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
-import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "./view/release";
+import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, RELEASE_DRAFT_OPENS, toggled, versionMoveOf } from "./view/release";
 
 export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
 const versionField = byId<HTMLInputElement>("release-version");
@@ -78,7 +79,7 @@ export function showRelease(): void {
   }
   byId("release-head").textContent = `Open a release of ${repository.name}`;
   say("release-notice", held.releasesNotice ?? "");
-  const rows = releaseRows(held.releases, repository.folder, dialog);
+  const rows = releaseRows(held.releases, repository.folder, dialog, repository.drafts);
   byId("release-releases").hidden = rows.length === 0;
   byId("release-releases").replaceChildren(
     ...rows.map((row) => {
@@ -103,6 +104,13 @@ export function showRelease(): void {
           }
           showRelease();
         });
+        item.append(button);
+      }
+      // A closed release whose build waits as a draft on GitHub offers one press, which opens the draft's page in the browser and publishes nothing (#1261).
+      if (row.draft !== null) {
+        const address = row.draft;
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: RELEASE_DRAFT_OPENS, title: DRAFT_OPENS });
+        button.addEventListener("click", () => void window.owlery.openLink(address));
         item.append(button);
       }
       // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and the window tells a refusal as it tells any other.
