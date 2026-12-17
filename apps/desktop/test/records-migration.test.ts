@@ -504,6 +504,19 @@ describe("the move of the records from the earlier form", () => {
     }
   });
 
+  it("blocks the plan for a record of IADD's root whose one block is refused and whose prose shows a fence of the earlier form, whether the block opens with `iadd` or with `aicd`, at that record (round 2 of #1426)", async () => {
+    const repo = earlier();
+    const base = await planMigration(repo, VERSION);
+    await migrateRecords(repo, VERSION, base.stamp);
+    git(repo, "checkout", "--quiet", "-b", "feature");
+    for (const opener of ["iadd", "aicd"]) {
+      write(repo, "agentory/threads/1-x/trail/rounds/round-2.md", ["# Review round 2: 1-x", "", `${F}${opener}`, `target: ${A} against main`, "", "original: nothing", F, "", "A round of the earlier form opened so:", "", `${F}seal`, `target: ${A} against main`, F, "", "## Findings", "", "## Confirmations", ""].join("\n"));
+      commitAll(repo, `chore: record review round 2 under ${opener}`);
+      const plan = await planMigration(repo, VERSION);
+      expect(plan.blocked, opener).toContain("`agentory/threads/1-x/trail/rounds/round-2.md`: its blocks would read otherwise in IADD's form than in the earlier one");
+    }
+  });
+
   it("names a worktree whose records stand in an earlier root alone, and reads the heavy commands of that root's config.json and nothing else of it", () => {
     const repo = earlier();
     expect(earlierRecordsSays(repo, "main")).toBe(
