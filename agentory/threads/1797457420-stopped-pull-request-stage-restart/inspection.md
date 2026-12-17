@@ -82,3 +82,25 @@ The second run audits `a582da569`, the clone's HEAD when it started. The base `r
 target: a582da569 against 59a1f079e
 Verdict: withheld reason: `frame/plan.md` *Phases* row 2's *Verified by* cell, which the orchestrator rewrote at `82baf2f38`, says the probe of *Done when* 1 on the real path runs "On the built app of the phase's commit" (`ce37f9be2`), while the correction row of 2026-12-17 in *Judgments of the run* that opens "Which frame statement this corrects: the correction row of 2026-12-17 that gave *Done when* 1 on the real path to a person" says the run is taken "on the built app of the branch's head after it merged `release/v0.10.1`" and that the cell now states this. The run was taken at `4530bf0a5` (`gaps.md`'s closed row; the probe driver's log). The cell is a part of the frame that `agentic pr-body` and the settle read in place of the correction row, so the cell and the row disagree, and the cell disagrees with the run
 ```
+
+## Claims re-run
+
+The third run audits `c7397d69b`, the clone's HEAD when it started, against `59a1f079e`, which `origin/release/v0.10.1` resolved to. The block above names `a582da569`. The one commit after it, `c7397d69b`, touches only `frame/plan.md`, `inspection.md` and `trail/gate.md` of the work item. No path under `trail/rounds/` changed, so this run reads that block's reason and what changed since it.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run is recorded at the audited commit, or at a commit that only the work item's records follow | `trail/gate.md`, its last `iadd` block, `run: a582da569 against 59a1f079e` | The prompt named no PID, so the record was read once, at the start; `git -C <root> log --ignore-submodules=none --no-merges --name-only a582da569..c7397d69b ^59a1f079e` | Holds (executed). The only commit after the run, `c7397d69b`, touches only paths under `agentory/threads/1797457420-stopped-pull-request-stage-restart/`. The block holds no `on-base:` or `on-base-by-hand:` line, and no line names a file `failing in one run of two`. |
+| The branch's own commits since the block above | `target: a582da569` | `git -C <root> log --ignore-submodules=none --no-merges --name-only a582da569..HEAD ^59a1f079e`; `git -C <root> diff --word-diff=plain a582da569..HEAD -- agentory/threads/1797457420-stopped-pull-request-stage-restart/frame/plan.md`; `git -C <root> diff a582da569..HEAD -- agentory/threads/1797457420-stopped-pull-request-stage-restart/trail/gate.md` | Holds (executed). The plan's only change is in *Phases* row 2's *Verified by* cell: "phase's commit," becomes "branch's head after it merged `release/v0.10.1` (`4530bf0a5`),". `trail/gate.md` gains the run that the block above read. `inspection.md` gains that block. No code changed. |
+| The closes and the commits after the last round record | `trail/rounds/round-3.md`, `target: 82baf2f38` | `python3 skills/code-review/scripts/chain_check.py --baseline 59a1f079e1dca11f9f7d89a269c9d798ca83f4de --root <root> --inspecting` | Holds (executed). The check exits 0 and names no finding as `CONFIRMATION_OWED`. The block above named no close on a `confirms:` line. |
+
+## The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Phases* row 2's *Verified by* cell: the reason of the block above | `agentic pr-body` and the settle read where the promise's run was taken | The correction row of 2026-12-17 that opens "Which frame statement this corrects: the correction row of 2026-12-17 that gave *Done when* 1 on the real path to a person"; `gaps.md`'s closed row; the probe driver's log, its first line `HEAD 4530bf0a5…` | Holds. The cell says the run is on the built app of the branch's head after it merged the release branch, at `4530bf0a5`. The correction row, the closed row and the log say the same. A search of the plan for "phase's commit" and "built app of" finds no other statement of the build. |
+| The other records step 4 lists | As the block above reads them | `c7397d69b` changed none of them | Holds, as the block above read each one at `a582da569`. |
+
+```iadd
+target: c7397d69b against 59a1f079e
+Verdict: cleared
+```
