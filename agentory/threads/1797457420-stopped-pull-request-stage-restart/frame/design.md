@@ -149,22 +149,22 @@ Out:
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
   from: The app opens on a temporary repository with twenty-two invented work items:
-  to: The app opens on a temporary repository with twenty-three invented work items:
+  to: The app opens on a temporary repository with twenty-four invented work items:
 - change
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   from: 앱은 지어낸 작업 스물두 개가 있는 임시 저장소에서 열립니다.
-  to: 앱은 지어낸 작업 스물세 개가 있는 임시 저장소에서 열립니다.
+  to: 앱은 지어낸 작업 스물네 개가 있는 임시 저장소에서 열립니다.
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
   from: one holds a cleared inspection at its head and no pull request,
-  to: one holds a cleared inspection at its head and no pull request, one holds a cleared inspection at its head, no pull request, and a chain that stopped where its pull request stage failed, so its view offers "Retry pull request" where "Open pull request" would stand,
+  to: one holds a cleared inspection at its head and no pull request, one holds a cleared inspection at its head, no pull request, and a chain that stopped where its pull request stage failed, so its view offers "Retry pull request" where "Open pull request" would stand, one holds one commit and its routing and is stored with a chain that rests on its account's usage limit after its first stage, so its view offers "Start now",
 - change
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
   from: 하나는 머리에 통과한 검수가 있고 풀 리퀘스트는 없고,
-  to: 하나는 머리에 통과한 검수가 있고 풀 리퀘스트는 없고, 하나는 머리에 통과한 검수가 있고 풀 리퀘스트는 없으며 PR 단계가 실패한 곳에서 멈춘 체인으로 저장되어 있어 화면이 "Open pull request" 자리에 "Retry pull request"를 내놓고,
+  to: 하나는 머리에 통과한 검수가 있고 풀 리퀘스트는 없고, 하나는 머리에 통과한 검수가 있고 풀 리퀘스트는 없으며 PR 단계가 실패한 곳에서 멈춘 체인으로 저장되어 있어 화면이 "Open pull request" 자리에 "Retry pull request"를 내놓고, 하나는 커밋 하나와 라우팅을 담고 첫 단계 뒤에 계정의 사용 한도에 걸려 쉬는 체인으로 저장되어 있어 화면이 "Start now"를 내놓고,
 
 ## Removes
 
