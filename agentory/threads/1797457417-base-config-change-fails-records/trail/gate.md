@@ -34,3 +34,10 @@ The gate at e2461eb847f0 ran the typecheck and 64 test files for the change sinc
 run: e2461eb84 against 7daedd48e
 plugin: 0.60.2
 ```
+
+The gate at 93c8fec1ce26 ran the typecheck and 555 test files for the change since its last run at e2461eb847f0: passed. The 1-minute load was 4.49 when the run started and 8.46 when it ended, on 12 cores.
+
+```iadd
+run: 93c8fec1c against bb4dc1678
+plugin: 0.60.2
+```
