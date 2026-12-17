@@ -346,7 +346,7 @@ describe("the stand-in for gh", () => {
     const note = join(made.base, "note.md");
     writeFileSync(note, "The counted call's body.\n");
     const started = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin, true);
-    // As in the case before: a case that fails lets the `rmdir` end before the call's cleanup.
+    // The call's cleanup ends the stand-in and not its `rmdir`, which holds the call's output open, so a case that fails lets the `rmdir` end first.
     cleanups.push(() => writeFileSync(join(bin, "released"), ""));
     await until(() => (existsSync(join(bin, "arrived")) ? true : undefined), "the call counted and in its `rmdir`");
     signalledByClose(started.call);
