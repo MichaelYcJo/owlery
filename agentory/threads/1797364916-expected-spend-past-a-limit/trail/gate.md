@@ -17,3 +17,5 @@ The gate at 2c745ada795d ran the typecheck and 249 test files for the change sin
 run: 2c745ada7 against 7daedd48e
 plugin: 0.60.2
 ```
+
+The gate at 932582961e3c ran no test file for the change since its last run at 2c745ada795d: passed.
