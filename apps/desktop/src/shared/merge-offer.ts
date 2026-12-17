@@ -9,7 +9,7 @@
 // read from the base's hotfix prefix) merges without a cleared inspection.
 // At a cleared head the merge waits while the work item offers its pull
 // request stage again (`pull-request-retry.ts`), and while GitHub's head is not
-// the pull request's stored `pushed`: the commit Owlery last pushed with its
+// the pull request's stored `pushed`: the commit Owlery last sent with its
 // body, or, for a pull request found open, the head it was found at, whose body
 // Owlery did not write (#1463).
 import type { MergeState } from "./protocol-github";
@@ -28,7 +28,7 @@ export const DRAFT_SAYS = "The pull request is a draft, so it does not merge unt
 /** The sentence of a cleared head whose work item's chain stopped where its pull request stage failed: the stage runs again at a press of "Retry pull request", which the view stands above the button. */
 export const STAGE_STOPPED_SAYS = "The work item's chain stopped where its pull request stage failed, so the pull request does not merge until that stage runs again. \"Retry pull request\" runs it.";
 
-/** The sentence of a cleared head whose pull request on GitHub is at another commit than the stored `PullRequest.pushed`, the one Owlery last pushed or found open, so the body Owlery sent does not carry the inspection cleared at that head. */
+/** The sentence of a cleared head whose pull request on GitHub is at another commit than the stored `PullRequest.pushed`, the one Owlery last sent with the body or found open, so the body Owlery sent does not carry the inspection cleared at that head. */
 export function bodyStaleSays(head: string): string {
   return `The pull request's head on GitHub, \`${head.slice(0, 7)}\`, is not a commit Owlery sent with the pull request's body, so the body does not carry the inspection cleared there and the pull request does not merge.`;
 }
