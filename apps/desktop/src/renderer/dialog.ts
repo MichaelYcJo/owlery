@@ -111,7 +111,7 @@ export function refusalsInSight(): void {
     "submit",
     (event) => {
       const form = event.target;
-      own = form instanceof HTMLFormElement && form.closest("dialog") !== null ? [...form.querySelectorAll<HTMLElement>('[role="alert"]')].at(-1) : undefined;
+      own = form instanceof HTMLFormElement ? [...form.querySelectorAll<HTMLElement>('[role="alert"]')].at(-1) : undefined;
       if (own !== undefined) held.set(own, "");
     },
     true,
