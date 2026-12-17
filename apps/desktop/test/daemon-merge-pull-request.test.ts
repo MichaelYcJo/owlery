@@ -141,13 +141,16 @@ describe("the press of Merge", () => {
   });
 
   it("stores the pull request merged where the read after the merge fails", async () => {
-    const p = await pressing();
+    // The clock moves while the merge is asked, so a time the failed read set would show.
+    const clock = { at: NOW };
+    const p = await pressing(() => ({}), { now: () => clock.at });
     p.gh.answer("merge", { held: true });
     const answer = p.press(1);
     await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
     // What the first read stored, which the failed read after the merge leaves as it is but for the state (S4 of #1342).
     const before = p.c.workItem(p.a.id)?.pullRequest;
     p.gh.answer("view", { err: "HTTP 502", exit: 1 });
+    clock.at = NOW + 5;
     p.gh.release("merge");
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "cleared" });
     await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
