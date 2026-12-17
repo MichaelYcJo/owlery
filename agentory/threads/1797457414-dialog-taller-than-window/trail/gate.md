@@ -10,3 +10,12 @@ The gate at 4d49b25cc8ed ran 1 test file for the change since its last run at 4d
 run: 4d49b25cc against 8eb5c549e
 plugin: 0.60.2
 ```
+
+The gate at e670828d562e ran the typecheck and 246 test files for the change since its last run at 4d49b25cc8ed: failed in `apps/desktop/test/file-edit.test.ts`, `apps/desktop/test/pane-links.test.ts`. The 1-minute load was 2.97 when the run started and 3.23 when it ended, on 12 cores.
+
+The gate at e670828d562e ran 2 test files again, since the run before failed: passed. The 1-minute load was 3.23 when the run started and 17.09 when it ended, on 12 cores.
+
+```iadd
+run: e670828d5 against e8252a35b
+plugin: 0.60.2
+```
