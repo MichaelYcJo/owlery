@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The issue's first *Done when* item on the real path, as `frame/plan.md` *Phases* row 2 gives it: on the built app of phase 2's commit, a probe issue routed to a cleared inspection that opens a pull request into the release branch, with a `gh` first on the daemon's login `PATH` that refuses the first `gh pr create`; one press of "Retry pull request" once the chain stops at the stage, then the chain `running` within 60 s, its rest with the sentence that the pull request is open, the inspection section in the body on GitHub and the check `inspection` concluding `SUCCESS` at the head. The run spawns agents and opens a pull request on GitHub, which the cell gives to the orchestrator, so phase 2 did not take it. | the orchestrator, which takes the run and closes this row as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
+| The issue's first *Done when* item on the real path: a press of "Retry pull request" on a chain stopped where its real pull request stage failed, the chain run again, its rest with the sentence that the pull request is open, the inspection section in the body on GitHub and the check `inspection` concluding `SUCCESS` at the head. No run on the real path took it: the owner chose on 2026-12-17 to leave it to the next real failure rather than open a probe issue and pull request on the public repository (`frame/plan.md` *Judgments of the run*). The cases of `test/daemon-pull-request-retry.test.ts` hold every arm with a stand-in `gh`. | a person, at the next pull request stage that fails on a work item of their own, who presses "Retry pull request" and files an issue where it does not hold, as `frame/plan.md` *Phases* row 2 states |
 
 ## Not done
 
