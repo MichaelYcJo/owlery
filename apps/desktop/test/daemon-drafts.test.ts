@@ -123,7 +123,7 @@ describe("the daemon's reads of the drafts", () => {
     await add(kept.c, kept.repo);
     await repositoryWhere(kept.c, (r) => r.draftsFailure !== undefined);
     let request = 10;
-    /** Reads the drafts again with the permission given, and waits for that turn's call of the drafts' read, which starts only once the turn before it has ended. A read that gives what the one before gave sends no lists, so the call is the sign. */
+    /** Reads the drafts again with the permission given, and waits for that turn's call of the drafts' read, which starts only once the turn before it has ended. A read that gives what the one before gave sends no lists, so the call is the sign. The stand-in takes a call's answer before it notes the call (`github-stand-in.ts`), so the call waited for answers with the permission set here, and the next `readWith` changes the answer of the calls after it alone. */
     const readWith = async (permission: string | null): Promise<void> => {
       const reads = draftsCalls(kept).length;
       answer(kept, permission, []);
