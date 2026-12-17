@@ -294,4 +294,16 @@ describe("what others wrote on a work item's pull request, in the built app", ()
       ["inspection", "Passed", "", false],
     ]);
   });
+
+  it("draws a check that concluded neutral as \"Neutral\" with no output to show and no box, and counts it in the view's result, \"Checks passed, 1 neutral\" (#1383, S5, S6)", async () => {
+    const run = (name: string, conclusion: string) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check", startedAt: "2026-12-17T08:00:00Z" });
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T15:00:00Z")) as Record<string, unknown>), statusCheckRollup: [run("inspection", "NEUTRAL"), run("check", "SUCCESS")] }) });
+    await app.click("#refresh-lists");
+    await app.click(LINE);
+    await app.until(`document.getElementById("pull-request-checks").textContent === "Checks passed, 1 neutral"`, "the view's result counting the neutral check");
+    expect(await app.evaluate(`[...document.querySelectorAll("#pull-request-list li")].map((row) => [row.querySelector(".name").textContent, row.querySelector(".words").textContent, row.className, row.querySelector("input, .quiet") !== null])`)).toEqual([
+      ["inspection", "Neutral", "", false],
+      ["check", "Passed", "", false],
+    ]);
+  });
 });
