@@ -333,7 +333,11 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).workItem(1)?.item).toEqual({ ...before, pullRequest: null });
     writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: { ...pullRequest, extra: 1, list: [{ ...pullRequest.list[0], extra: 1 }] } }));
     expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(pullRequest);
-    for (const wrong of ["open", { ...pullRequest, state: "draft" }, { ...pullRequest, checks: "skipped" }, { ...pullRequest, pushed: null }, { ...pullRequest, list: [{ name: "build", state: "neutral", link: null }] }]) {
+    // A check stored as neutral is read back as neutral (#1383, S9).
+    const neutral: PullRequest = { ...pullRequest, checks: "passed", list: [{ name: "inspection", state: "neutral", link: null }] };
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: neutral }));
+    expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest).toEqual(neutral);
+    for (const wrong of ["open", { ...pullRequest, state: "draft" }, { ...pullRequest, checks: "skipped" }, { ...pullRequest, pushed: null }, { ...pullRequest, list: [{ name: "build", state: "cancelled", link: null }] }]) {
       writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: wrong }));
       expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
     }

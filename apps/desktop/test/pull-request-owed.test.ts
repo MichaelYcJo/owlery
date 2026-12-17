@@ -62,6 +62,8 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
   it("owes the merge with a skipped check in the list, as a pull request into a release branch lists the jobs GitHub skipped (#1375, S3)", () => {
     const skipped = (name: string): PullRequestCheck => ({ name, state: "skipped", link: null });
     expect(mergeOwed(given({}, { list: [skipped("unit"), skipped("app"), passed("inspection")] }))).toEqual({ owed: true, method: "squash" });
+    // A check other than inspection that concluded neutral holds nothing (#1383, S3).
+    expect(mergeOwed(given({}, { list: [{ name: "lint", state: "neutral", link: null }, passed("inspection")] }))).toEqual({ owed: true, method: "squash" });
   });
 
   it("answers that the merge waits on the reads of GitHub where every other condition holds and they were not read, and holds it without them where another condition fails, so a merge held on git and the pull request asks GitHub nothing more (G16)", () => {

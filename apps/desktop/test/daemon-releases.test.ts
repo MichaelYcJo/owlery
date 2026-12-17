@@ -360,7 +360,7 @@ describe("a release opened from a milestone's issues", () => {
     const answersRelease: Release = { id: 0, repositoryId: 1, version: "", branch: "", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
     const kept = (id: number, state: string, releaseMerge: Release["answers"]["releaseMerge"]): Release => ({ ...answersRelease, id, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, state, answers: { ...answersRelease.answers, releaseMerge } });
     const granted = { by: "owlery" as const, words: releaseMergeWords("owlery", "main"), at: 0 };
-    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 5, releases: [kept(1, "open", earlier), kept(2, "closing", earlier), kept(3, "open", granted), kept(4, "closed", earlier)] }));
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 6, releases: [kept(1, "open", earlier), kept(2, "closing", earlier), kept(3, "open", granted), kept(4, "closed", earlier), kept(5, "open", { ...granted, words: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them" })] }));
     const { url } = await daemon({ runDir, worktreesRoot: made.root, now: () => NOW, commitPollMs: 60_000 });
     const c = await client(url);
     await c.message("ready");
@@ -376,13 +376,14 @@ describe("a release opened from a milestone's issues", () => {
       [3, 1, "person", "Release 0.1.0 asks no answer on who merges it and tags it"],
       [4, 3, "person", "Release 0.3.0 asks no answer on who merges it and tags it"],
       [5, 4, "person", "Release 0.4.0 asks no answer on who merges it and tags it"],
+      [8, 5, "person", "Release 0.5.0 asks no answer on who merges it and tags it"],
       [6, 9, "person", "Owlery keeps no release 9"],
     ];
     for (const [requestId, release, by, says] of refusals) {
       c.send({ type: "answerReleaseMerge", requestId, release, releaseMerge: by, words: "w" });
       expect((await c.message("error", (m) => m.requestId === requestId)).message).toBe(says);
     }
-    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases.map((release: Release) => release.answers.releaseMerge.words)).toEqual([granted.words, releaseMergeWords("person", "main"), granted.words, earlier.words]);
+    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases.map((release: Release) => release.answers.releaseMerge.words)).toEqual([granted.words, releaseMergeWords("person", "main"), granted.words, earlier.words, "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them"]);
   });
 
   it("keeps aside a releases.json it cannot read, starts with no release, and says so in ready", async () => {

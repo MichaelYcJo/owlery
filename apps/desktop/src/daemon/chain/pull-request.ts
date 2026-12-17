@@ -89,7 +89,7 @@ export const INSPECTION_CHECK = "inspection";
  * against GitHub's default branch, which the
  * merge is made against; the pull request is no draft; its head is the
  * branch's head the daemon read; the inspection is cleared there; and every
- * newest run of every check GitHub lists passed or was skipped, with
+ * newest run of every check GitHub lists passed, concluded neutral or was skipped, with
  * `INSPECTION_CHECK` concluded `SUCCESS` among them, since a `NEUTRAL` or a
  * `SKIPPED` one judged nothing; and
  * `unread` counts no heavy decision that stands decided and that the

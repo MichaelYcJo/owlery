@@ -80,18 +80,33 @@ function changesSays(authors: readonly (string | null)[]): string {
 
 /**
  * What a result `passed` says of the kept checks, `listCount` being how many
- * GitHub listed: "Checks passed" where none is skipped, "Checks passed, 2
+ * GitHub listed, N the kept checks that concluded neutral and M the skipped
+ * ones. Where N is 0: "Checks passed" where none is skipped, "Checks passed, 2
  * skipped" where some are and one passed, "Checks skipped" where every check
  * GitHub listed was kept and skipped, and "50 or more checks skipped" where
  * every kept check is skipped but the daemon kept fewer than GitHub listed,
- * since a check it left out may have passed. A job GitHub left out ran nothing
- * and is never said to have passed.
+ * since a check it left out may have passed. Where N is above 0 and a kept
+ * check passed: "Checks passed, 1 neutral", followed by ", 3 skipped" where M
+ * is above 0. Where N is above 0 and none passed: "1 check neutral" or "2
+ * checks neutral", followed by ", 3 skipped" where M is above 0, and where the
+ * daemon kept fewer than GitHub listed the count of the kind listed last among
+ * the kept takes "or more", as "2 or more checks neutral" and "1 check
+ * neutral, 3 or more skipped". A job GitHub left out ran nothing and a check
+ * that concluded neutral judged nothing, so neither is said to have passed.
  */
 export function checksPassedSays(list: readonly PullRequestCheck[], listCount: number): string {
-  const skipped = list.filter((check) => check.state === "skipped").length;
-  if (skipped === 0) return "Checks passed";
-  if (skipped < list.length) return `Checks passed, ${String(skipped)} skipped`;
-  return list.length === listCount ? "Checks skipped" : `${String(skipped)} or more checks skipped`;
+  const count = (state: PullRequestCheck["state"]): number => list.filter((check) => check.state === state).length;
+  const neutral = count("neutral");
+  const skipped = count("skipped");
+  const whole = list.length === listCount;
+  if (neutral === 0) {
+    if (skipped === 0) return "Checks passed";
+    if (skipped < list.length) return `Checks passed, ${String(skipped)} skipped`;
+    return whole ? "Checks skipped" : `${String(skipped)} or more checks skipped`;
+  }
+  if (count("passed") > 0) return `Checks passed, ${String(neutral)} neutral${skipped > 0 ? `, ${String(skipped)} skipped` : ""}`;
+  if (skipped > 0) return `${String(neutral)} ${neutral === 1 ? "check" : "checks"} neutral, ${String(skipped)}${whole ? "" : " or more"} skipped`;
+  return whole ? `${String(neutral)} ${neutral === 1 ? "check" : "checks"} neutral` : `${String(neutral)} or more checks neutral`;
 }
 
 /**
