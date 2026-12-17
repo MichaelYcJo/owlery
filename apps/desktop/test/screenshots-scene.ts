@@ -356,12 +356,15 @@ export const FINISHED_SESSIONS = ["3b9d6f2e-41c8-4a7e-9f05-c2d81e6a4b73", null, 
 export const WORKFLOW_OF_THE_BUNDLE = loadWorkflow(ownPath("apps/desktop/role-bundle", __filename));
 /** The model the finished chain's fix pass was handed in the pane that ran it, which the daemon enters as that stage's model and no session (`PANE_MODEL`'s place is the fix pass's in `FINISHED_STAGES`). */
 export const PANE_MODEL = "sonnet";
-/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives and the agent's definition and documents it was given; the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account or thing given, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`). */
-export function ranAs(entry: LedgerEntry, session: string | null): LedgerEntry {
+/** How far the handed account's weekly window rose while each headless stage of the finished chain ran, as the first and the last used share its session handed over, by the stage's place in `FINISHED_STAGES`: round 1's and the inspection's by a whole percent or more, round 2's by less than one, and none for the fix pass's pane or the gate, whose entries keep no windows. */
+export const FINISHED_RISES = [[0.12, 0.15], null, [0.152, 0.155], null, [0.16, 0.178]] as const;
+/** An entry of the finished chain as a headless session's entry names it: an agent's stage under the account handed over, with its session, the model its stage in the bundle's workflow gives, the agent's definition and documents it was given and how far the account's weekly window rose while it ran (`FINISHED_RISES`); the gate's entry names none of them, as the gate's runner writes it. An agent's stage with no session ran in a pane, and its entry names the model its pane was handed, and no usage, session, account, thing given or window, as the daemon enters a pane's stage (`daemon/pane-stage-entries.ts#entryOfHeld`). */
+export function ranAs(entry: LedgerEntry, session: string | null, rise: readonly [number, number] | null): LedgerEntry {
   if (entry.stage === null || entry.stage.role === null) return entry;
   if (session === null) return { ...entry, model: PANE_MODEL, usage: null };
   const stage = stageFor(WORKFLOW_OF_THE_BUNDLE, entry.stage);
-  return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] } };
+  const windows = rise === null ? null : [{ window: "seven_day", from: rise[0], to: rise[1], resetsAt: entry.startedAt + 4 * 24 * 60 * 60_000 }];
+  return { ...entry, account: { id: HANDED_ID, name: HANDED }, model: stage.model, session, given: { agent: stage.agent, documents: [...stage.documents] }, windows };
 }
 /** The work item whose inspection a later commit lapsed: the run commits the records of an inspection in its worktree, in the folder of the records this name gives, and one commit after them. Its view is the view "lapsed". */
 export const LAPSED = "Cache the user avatars";
