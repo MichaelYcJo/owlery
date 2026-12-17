@@ -171,6 +171,9 @@ export const BUILT_BY_TRAILER = "AICD-Built-By";
 /** The keys under which Owlery reads the trailer of the session that built, each spelt as its own literal and none taken from `BUILT_BY_TRAILER`: `IADD-Built-By` of a commit written under the method's earlier name, IADD, `AICD-Built-By`, the key Owlery writes now, under its new name, AICD, and `Seal-Built-By` of one written before the rename to IADD. No commit can be rewritten, so the sessions that built a work item are read from all three. */
 export const BUILT_BY_TRAILERS_READ: readonly string[] = ["IADD-Built-By", "AICD-Built-By", "Seal-Built-By"];
 
+/** The first version of Owlery whose pull request check reads the AICD spellings of a trailer and of a block, `AICD-Routing`, `AICD-Built-By` and the opener `aicd`, beside the IADD ones: a workflow that fetches the check of an older version runs a check that judges no commit whose trailer is one of these and refuses a round record whose blocks open with `aicd` alone (`records-place.ts#planRecords`). It dates the spellings the keys above name, so a change of those keys changes both here. */
+export const FIRST_AICD_VERSION = "0.10.1";
+
 /** The name of a round's record. */
 export function roundFile(round: number): string {
   return `round-${String(round)}.md`;

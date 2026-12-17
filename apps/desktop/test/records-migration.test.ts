@@ -60,14 +60,14 @@ const INSPECTION = [
   "",
   "## Run 1",
   "",
-  `${F}iadd`,
+  `${F}aicd`,
   `target: ${A} against main`,
   "Verdict: withheld reason: the broad gate names no test",
   "```",
   "",
   "## Run 2",
   "",
-  `${F}iadd`,
+  `${F}aicd`,
   `target: ${A} against main`,
   "Verdict: cleared",
   "built-by: the session, s-1",
@@ -204,8 +204,8 @@ describe("the move of the records from the earlier form", () => {
     expect(text("agentory/README.md")).toBe(`${MARKER}\n\nThe plugin keeps its records here.\n`);
     expect([text("agentory/config.json"), text("agentory/threads/1-x/routing.md"), text("agentory/threads/1-x/frame/design.md")]).toEqual([CONFIG, routing("1-x", "feature"), DESIGN]);
     expect(text("agentory/threads/1-x/inspection.md")).toBe(INSPECTION);
-    expect(text("agentory/threads/1-x/trail/gate.md")).toBe(GATE.replace(`${F}seal`, `${F}iadd`));
-    expect(text("agentory/threads/1-x/trail/rounds/round-1.md")).toBe(ROUND.replace(`${F}seal`, `${F}iadd`));
+    expect(text("agentory/threads/1-x/trail/gate.md")).toBe(GATE.replace(`${F}seal`, `${F}aicd`));
+    expect(text("agentory/threads/1-x/trail/rounds/round-1.md")).toBe(ROUND.replace(`${F}seal`, `${F}aicd`));
     expect(text(WORKFLOW)).toBe(workflowText(VERSION));
     // Owlery's readers read every record the move wrote.
     expect(readRecordsPlace(repo)).toEqual({ root: "agentory", check: WORKFLOW, broadGate: "make check", olderCheck: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
@@ -251,7 +251,7 @@ describe("the move of the records from the earlier form", () => {
     expect(plan.blocked).toBeNull();
     await migrateRecords(repo, VERSION, plan.stamp);
     const moved = readFileSync(join(repo, "agentory/threads/1-x/trail/gate.md"), "utf8");
-    expect(moved).toBe(`${GATE.replace(`${F}seal`, `${F}iadd`)}\n${F}\nrun: ${B} against ${A}\n${F}\n`);
+    expect(moved).toBe(`${GATE.replace(`${F}seal`, `${F}aicd`)}\n${F}\nrun: ${B} against ${A}\n${F}\n`);
     // The record reads the one run it held, and the fence of the new name adds none.
     expect(readGate(moved).runs.map((run) => run.commit)).toEqual([A]);
   });
@@ -343,7 +343,7 @@ describe("the move of the records from the earlier form", () => {
     expect([kept.blocked, kept.moves.map((move) => move.to)]).toEqual([null, ["agentory/threads/1-x/routing.md", "agentory/threads/1-x/trail/rounds/round-2.md"]]);
     await migrateRecords(repo, VERSION, kept.stamp);
     expect(git(repo, "ls-tree", "-r", "--name-only", "HEAD", "--", "seal").trim()).toBe("");
-    expect(readFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), "utf8")).toBe(ROUND.replace("round 1", "round 2").replace(`${F}seal`, `${F}iadd`));
+    expect(readFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), "utf8")).toBe(ROUND.replace("round 1", "round 2").replace(`${F}seal`, `${F}aicd`));
     expect(earlierRecordsSays(repo, "feature")).toBeNull();
   });
 
@@ -445,7 +445,7 @@ describe("the move of the records from the earlier form", () => {
     expect(status(repo)).toBe("");
     expect(git(repo, "show", "--name-status", "--no-renames", "--format=", "HEAD").trim().split("\n").sort()).toEqual(["A\tagentory/threads/1-x/inspection.md", "D\tagentory/threads/1-x/guarantee.md", "M\tagentory/threads/1-x/trail/rounds/round-2.md"]);
     expect(readFileSync(join(repo, "agentory/threads/1-x/inspection.md"), "utf8")).toBe(INSPECTION);
-    expect(readFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), "utf8")).toBe(round2.replace(`${F}seal`, `${F}iadd`));
+    expect(readFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), "utf8")).toBe(round2.replace(`${F}seal`, `${F}aicd`));
     expect(readInspection(readFileSync(join(repo, "agentory/threads/1-x/inspection.md"), "utf8")).verdicts.map((verdict) => verdict.is)).toEqual(["withheld", "cleared"]);
     expect(earlierRecordsSays(repo, "feature")).toBeNull();
     expect((await planMigration(repo, VERSION)).blocked).toBe("The commit this checkout stands at holds no work records in the form the AgenticSeal plugin wrote, so there is nothing to move.");
@@ -468,7 +468,7 @@ describe("the move of the records from the earlier form", () => {
     await migrateRecords(repo, VERSION, plan.stamp);
     expect(status(repo)).toBe("");
     expect(git(repo, "show", "--name-status", "--format=", "HEAD").trim()).toBe("M\tagentory/threads/1-x/trail/rounds/round-2.md");
-    expect(readFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), "utf8")).toBe(round2.replace(`${F}seal`, `${F}iadd`));
+    expect(readFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), "utf8")).toBe(round2.replace(`${F}seal`, `${F}aicd`));
     expect(earlierRecordsSays(repo, "feature")).toBeNull();
   });
 

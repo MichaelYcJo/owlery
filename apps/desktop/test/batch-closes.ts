@@ -8,5 +8,5 @@ const F = "```";
 export function withCloses(text: string, verdicts: readonly (string | null)[]): string {
   // The text before the first section, the heading, the batch block and `## Findings`, takes no close.
   const [opening = "", ...sections] = text.trimEnd().split(/\n(?=### [0-9]+\. )/u);
-  return `${[opening, ...sections.map((section, at) => (verdicts[at] ? `${section}\n\n${F}iadd\n${verdicts[at]}\n${F}\n` : section))].join("\n")}\n`;
+  return `${[opening, ...sections.map((section, at) => (verdicts[at] ? `${section}\n\n${F}aicd\n${verdicts[at]}\n${F}\n` : section))].join("\n")}\n`;
 }

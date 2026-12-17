@@ -64,9 +64,9 @@ describe("the settlement's prompt", () => {
       "",
       "What this work item's stages have cost so far, by Owlery's ledger: 6 review rounds; rounds, fix passes and judgments $4.00; broad gate and inspection $0.00.",
       "",
-      "Settle each open finding from the code and the policy, by the rule of your definition, as `fix`, `reject` or `defer`. Your answer holds one `iadd` block for each open finding, written so:",
+      "Settle each open finding from the code and the policy, by the rule of your definition, as `fix`, `reject` or `defer`. Your answer holds one `aicd` block for each open finding, written so:",
       "",
-      "```iadd",
+      "```aicd",
       "settles: <the finding's number> <fix, reject or defer>",
       "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it>",
       "```",
@@ -126,7 +126,7 @@ describe("the orchestrator's settlement", () => {
     expect(refused(() => settlementOf(settlementBlock(1, "fix"), [1, 2, 3], ALL))).toBe("its answer settles no findings 2 and 3: no `iadd` block of it opens with `settles: 2 `");
     expect(refused(() => settlementOf(settlementBlock(1, "fix"), [1, 2], ALL))).toBe("its answer settles no finding 2: no `iadd` block of it opens with `settles: 2 `");
     expect(refused(() => settlementOf("I settle them all as fix.", [1], ALL))).toBe("its answer settles no finding 1: no `iadd` block of it opens with `settles: 1 `");
-    expect(refused(() => settlementOf("```iadd\nsettles: 1 fix\n```\n", [1], ALL))).toMatch(/^the reader refuses line 1 of its settlement: /u);
+    expect(refused(() => settlementOf("```aicd\nsettles: 1 fix\n```\n", [1], ALL))).toMatch(/^the reader refuses line 1 of its settlement: /u);
   });
 
   it("is answered by the test's orchestrator with `fix` for each open finding, and `defer` where nothing else is offered", () => {

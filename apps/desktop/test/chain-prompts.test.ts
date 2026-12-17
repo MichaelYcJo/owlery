@@ -320,7 +320,7 @@ describe("a stage's prompt", () => {
       "",
       `Make each fix in that worktree, and commit it yourself there with \`git -C '${WORKTREE}'\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for each finding you answer, in this form, whose \`answer:\` and \`location:\` lines a block may leave out, and none for a finding the record closes already:`,
       "",
-      "```iadd",
+      "```aicd",
       "closes: <the finding's number>",
       "verdict: <`fixed <commit>`, `rejected` or `deferred <home>`>",
       "answer: <what the pass did, or why it made no change, on one line>",
@@ -360,7 +360,7 @@ describe("a stage's prompt", () => {
     expect(lines[at]).toContain("once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one `closes:` block for every comment of the record, in this form: `verdict: fixed <commit>` with the commit that made the change, or `verdict: rejected` with an `answer:` line that says why, where you do not make the change the person asked. A block may leave out its `location:` line, and the `answer:` line of a fix.");
     expect(lines.slice(at + 1, at + 11)).toEqual([
       "",
-      "```iadd",
+      "```aicd",
       "closes: <the comment's number>",
       "verdict: <`fixed <commit>` or `rejected`>",
       "answer: <what the pass did, or why it made no change, on one line>",

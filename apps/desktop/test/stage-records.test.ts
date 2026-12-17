@@ -117,7 +117,7 @@ describe("the run of the broad gate Owlery commits (#54)", () => {
     const note = rejectedNoteSays({ number: 1 });
     await recordGate(on.place, { head: on.at, base: on.main, check: BROAD_GATE, note, earlier: "An earlier run failed under load." });
     expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(gateText(null, NAME, { head: on.at, base: on.main }, `${note}\n\nAn earlier run failed under load.`));
-    expect(git(on.repo, "show", `HEAD:${GATE}`)).toContain(`# Broad gate: ${NAME}\n\n${note}\n\nAn earlier run failed under load.\n\n\`\`\`iadd\nrun: ${on.at} against ${on.main}\n`);
+    expect(git(on.repo, "show", `HEAD:${GATE}`)).toContain(`# Broad gate: ${NAME}\n\n${note}\n\nAn earlier run failed under load.\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n`);
   });
 });
 

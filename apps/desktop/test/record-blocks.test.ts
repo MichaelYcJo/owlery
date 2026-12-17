@@ -365,7 +365,7 @@ describe("the reader of an iadd block", () => {
       endedWith({ exitCode: 3, signal: null, error: null }, true),
     ]).toEqual(["exit code 3", "the signal SIGKILL", null, null, null]);
     const text = gateText(null, "1-work", { head: "0123abc", base: "89abcde" }, earlier);
-    expect(text).toBe(`# Broad gate: 1-work\n\n${earlier}\n\n${RUN}`);
+    expect(text).toBe(`# Broad gate: 1-work\n\n${earlier}\n\n${RUN.replace(`${F}iadd`, `${F}aicd`)}`);
     const [python] = pythonRead([text], "INSPECTION + fields.GATE");
     const own = compared(read(text, [VERDICT_BLOCK, RUN_BLOCK]));
     expect(own).toEqual(python);

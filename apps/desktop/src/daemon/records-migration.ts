@@ -182,22 +182,23 @@ function parts(text: string): string[] {
 /**
  * The text with each block opener of the earlier form, a line that is three
  * backticks and `seal` alone where the walk opens a fence, rewritten as
- * IADD's, and each opener of the method's new name, AICD, three backticks and
- * `aicd` alone, written as a fence of no info: the earlier form read such a
- * fence as no block, and IADD's reader, which takes both openers, would read
- * it as one. With `stray` set to `unread`, each opener of IADD's form the
- * text already holds, which the earlier form read as no block, is written as
- * a fence of no info too, so IADD's reader reads it as the earlier one did.
- * With `root` set to `iadd`, the record stands below IADD's root, where an
- * opener of `aicd` is a block a writer wrote, so it stays as it stands, as an
- * `iadd` one does, and the plan's reading of the moved text blocks the move
- * where that block reads otherwise.
+ * the opener Owlery writes, three backticks and `aicd` alone, and each opener
+ * of that form the text already holds written as a fence of no info: the
+ * earlier form read such a fence as no block, and the reader of the current
+ * form, which takes `aicd` and `iadd`, would read it as one. With `stray` set
+ * to `unread`, each opener of the earlier IADD spelling the text already
+ * holds, which the earlier form read as no block, is written as a fence of no
+ * info too, so the current reader reads it as the earlier one did. With `root`
+ * set to `iadd`, the record stands below IADD's root, where an opener of
+ * `aicd` or of `iadd` is a block a writer wrote, so it stays as it stands, and
+ * the plan's reading of the moved text blocks the move where that block reads
+ * otherwise.
  */
 function fencesMoved(text: string, stray: "kept" | "unread" = "kept", root: "earlier" | "iadd" = "earlier"): string {
   const all = parts(text);
   for (const [index] of walk(gfmLines(text)).opens) {
     const line = all[2 * index];
-    if (line === EARLIER_OPENER) all[2 * index] = "```iadd";
+    if (line === EARLIER_OPENER) all[2 * index] = "```aicd";
     else if ((line === "```aicd" && (root === "earlier" || stray === "unread")) || (line === "```iadd" && stray === "unread")) all[2 * index] = "```";
   }
   return all.join("");
@@ -378,7 +379,7 @@ function rewrite(below: string, text: string, stray = false): string | null {
  * (file location)`) put there what a branch added in the earlier form. Every
  * other file below IADD's root is IADD's form already and stays out of the
  * plan. A record that holds blocks
- * moves with its openers as `iadd` ones, and `guarantee.md`,
+ * moves with its openers as `aicd` ones, and `guarantee.md`,
  * `decisions.md`, `trail/refusals.md` and the root's `README.md` with the
  * lines `inspectionFromGuarantee`, `decisionsMoved`, `refusalsMoved` and
  * `readmeMoved` rewrite. Every other file moves as it stands. The commit

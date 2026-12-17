@@ -134,7 +134,7 @@ describe("the record a pass's closes make (#869 S1, S2, S4, S5)", () => {
   const committed = roundRecord(HEADING(1), TARGET, [1, 2]);
   const PATH = `agentory/threads/${NAME}/trail/rounds/round-1.md`;
   const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
-  const closing = (finding: number, ...lines: string[]): string => ["```iadd", `closes: ${String(finding)}`, ...lines, "```", ""].join("\n");
+  const closing = (finding: number, ...lines: string[]): string => ["```aicd", `closes: ${String(finding)}`, ...lines, "```", ""].join("\n");
   const said = "answer: The greeting ends with a full stop.";
   const passed = (answer: string, left: string | null = committed, before = committed): ReturnType<typeof passedRecord> => passedRecord({ committed: before, left, path: PATH, answer }, ROUND_PASS);
   const refused = (answer: string, left: string | null = committed): string => {
@@ -205,7 +205,7 @@ describe("the record a pass's closes make (#869 S1, S2, S4, S5)", () => {
 
 describe("a pass's closes in its answer (#869 H1, H4)", () => {
   const findings = round(1, closedRecord(1, `${A} against main`, { 1: null, 2: "rejected", 3: null, 4: null })).findings;
-  const closing = (finding: number | string, ...lines: string[]): string => ["```iadd", `closes: ${String(finding)}`, ...lines, "```", ""].join("\n");
+  const closing = (finding: number | string, ...lines: string[]): string => ["```aicd", `closes: ${String(finding)}`, ...lines, "```", ""].join("\n");
   const RULE = "a pass hands back one `closes:` block for each open finding it answers and none for a closed one, and it edits no line of the round record";
   const refused = (answer: string, of?: Parameters<typeof closesOf>[2]): string => {
     try {
@@ -270,7 +270,7 @@ describe("the questions a stage's answer asks", () => {
       { does: "Write the release notes on GitHub.", how: "Paste `changelog.md` into the release.", grounds: "A write to an outside service." },
     ]);
     expect(leftStepsOf("The build is done.")).toEqual([]);
-    expect(() => leftStepsOf("```iadd\nleaves: Publish.\ngrounds: It leaves.\n```\n")).toThrow(new ChainStop("the reader refuses line 1 of its answer's step: the leaves block holds no `how:` line, and it holds one"));
+    expect(() => leftStepsOf("```aicd\nleaves: Publish.\ngrounds: It leaves.\n```\n")).toThrow(new ChainStop("the reader refuses line 1 of its answer's step: the leaves block holds no `how:` line, and it holds one"));
   });
 
   it("are read past what else an answer holds: a block of another kind, a comment's line and a fence that never closes are no question and stop nothing", () => {
@@ -288,10 +288,10 @@ describe("the questions a stage's answer asks", () => {
       }
       return "taken";
     };
-    expect(refused("Prose.\n\n```iadd\nasks: May it?\n```\n")).toBe("the reader refuses line 3 of its answer's question: the question block holds no `grounds:` line, and it holds one");
-    expect(refused("```iadd\nasks: May it?\ngrounds: None.\noption: `a` One.\noption: `a` Two.\n```\n")).toBe("the reader refuses line 1 of its answer's question: two `option:` lines hold the label `a`: a question block holds each label once");
-    expect(refused("```iadd\nasks: May it?\ngrounds: None.\noption: `a` One.\ndefault: `b`\n```\n")).toBe("the reader refuses line 1 of its answer's question: `default:` names `b`, and no `option:` line of the block holds that label");
-    expect(refused("```iadd\nasks:\ngrounds: None.\n```\n")).toContain("the reader refuses line 2 of its answer's question: `asks:` does not read whole");
+    expect(refused("Prose.\n\n```aicd\nasks: May it?\n```\n")).toBe("the reader refuses line 3 of its answer's question: the question block holds no `grounds:` line, and it holds one");
+    expect(refused("```aicd\nasks: May it?\ngrounds: None.\noption: `a` One.\noption: `a` Two.\n```\n")).toBe("the reader refuses line 1 of its answer's question: two `option:` lines hold the label `a`: a question block holds each label once");
+    expect(refused("```aicd\nasks: May it?\ngrounds: None.\noption: `a` One.\ndefault: `b`\n```\n")).toBe("the reader refuses line 1 of its answer's question: `default:` names `b`, and no `option:` line of the block holds that label");
+    expect(refused("```aicd\nasks:\ngrounds: None.\n```\n")).toContain("the reader refuses line 2 of its answer's question: `asks:` does not read whole");
   });
 
   it("are a proofer's only above its record: a record that holds an asks block is one the record's reader refuses", () => {

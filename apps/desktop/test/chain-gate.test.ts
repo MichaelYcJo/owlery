@@ -288,7 +288,7 @@ describe("the broad gate of a work item's chain", () => {
       expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
       const record = readFileSync(join(item.worktree, GATE_PATH), "utf8");
       // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
-      expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`iadd\nrun: `);
+      expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
       expect(record).not.toContain("The first run failed.");
       expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
       // Each run has its line in the runs' file: the first over the load it started at, and the second alone, over the load it started at too: it waited for no load.
@@ -493,7 +493,7 @@ describe("the broad gate of a work item's chain", () => {
 
     writeFileSync(join(out, "note"), "The file `a.test.ts` failed in the whole run and passed alone.\n\n");
     expect(kinds(await again(c, a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
-    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(`# Broad gate: ${NAME}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n\`\`\`iadd\nrun: ${at} against ${base}\n\`\`\`\n`);
+    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toBe(`# Broad gate: ${NAME}\n\nThe file \`a.test.ts\` failed in the whole run and passed alone.\n\n\`\`\`aicd\nrun: ${at} against ${base}\n\`\`\`\n`);
     const files = readFileSync(join(out, "files"), "utf8").trim().split("\n");
     expect(files).toHaveLength(2);
     expect(new Set(files).size).toBe(2);
@@ -631,7 +631,7 @@ describe("the broad gate of a work item's chain", () => {
         writeFileSync(join(out, `${basename(cwd)}.lint`), "");
         write(cwd, "linted.txt", "linted\n");
         const commit = commitAll(cwd, "fix: let lint pass");
-        return ["```iadd", `verdict: fixed ${commit}`, "case: lint ran", "```", ""].join("\n");
+        return ["```aicd", `verdict: fixed ${commit}`, "case: lint ran", "```", ""].join("\n");
       };
       const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean, crafter }), bundleDir: BUNDLE });
       const { c, made } = stood;

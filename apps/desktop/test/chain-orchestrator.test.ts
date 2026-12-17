@@ -35,8 +35,8 @@ describe("the orchestrator's answer", () => {
   it("is no judgment where it holds no such block or more than one, and where the reader refuses the block", () => {
     expect(refused(() => convergenceOf("The rounds are converging: yes."))).toBe("its answer holds no judgment: no `iadd` block of it opens with `converging:`");
     expect(refused(() => convergenceOf(`${convergenceBlock("yes")}\n${convergenceBlock("no")}`))).toBe("its answer holds 2 blocks that open with `converging:`, and a judgment is one");
-    expect(refused(() => convergenceOf("```iadd\nconverging: maybe\ngrounds: Unsure.\n```\n"))).toBe("the reader refuses line 2 of its judgment: `converging: maybe` does not read whole as `converging: <value>`: it is `yes` or `no`");
-    expect(refused(() => convergenceOf("```iadd\nconverging: yes\n```\n"))).toBe("the reader refuses line 1 of its judgment: the judgment block holds no `grounds:` line, and it holds one");
+    expect(refused(() => convergenceOf("```aicd\nconverging: maybe\ngrounds: Unsure.\n```\n"))).toBe("the reader refuses line 2 of its judgment: `converging: maybe` does not read whole as `converging: <value>`: it is `yes` or `no`");
+    expect(refused(() => convergenceOf("```aicd\nconverging: yes\n```\n"))).toBe("the reader refuses line 1 of its judgment: the judgment block holds no `grounds:` line, and it holds one");
   });
 
   it("is its fold where it holds one block that reads yes with findings the round leaves open, or no with none, with its grounds, whatever stands around the block (#55, scenario 6)", () => {
@@ -47,8 +47,8 @@ describe("the orchestrator's answer", () => {
   it("is no fold where it holds no such block or more than one, where the reader refuses the block, and where it names a finding twice or one the round does not leave open (#55, scenario 6)", () => {
     expect(refused(() => foldOf("No finding changes the design.", [1]))).toBe("its answer holds no fold: no `iadd` block of it opens with `fold:`");
     expect(refused(() => foldOf(`${foldBlock("no")}\n${foldBlock("yes", [1])}`, [1]))).toBe("its answer holds 2 blocks that open with `fold:`, and a fold is one");
-    expect(refused(() => foldOf("```iadd\nfold: maybe\ngrounds: Unsure.\n```\n", [1]))).toBe("the reader refuses line 2 of its fold: `fold: maybe` does not read whole as `fold: <value>`: it is `yes` or `no`");
-    expect(refused(() => foldOf("```iadd\nfold: no\nfindings: 1\ngrounds: None.\n```\n", [1]))).toBe("the reader refuses line 1 of its fold: the fold block answers `no` and names findings: a fold of no finding names none");
+    expect(refused(() => foldOf("```aicd\nfold: maybe\ngrounds: Unsure.\n```\n", [1]))).toBe("the reader refuses line 2 of its fold: `fold: maybe` does not read whole as `fold: <value>`: it is `yes` or `no`");
+    expect(refused(() => foldOf("```aicd\nfold: no\nfindings: 1\ngrounds: None.\n```\n", [1]))).toBe("the reader refuses line 1 of its fold: the fold block answers `no` and names findings: a fold of no finding names none");
     expect(refused(() => foldOf(foldBlock("yes", [1, 1]), [1]))).toBe("its answer folds finding 1 twice");
     expect(refused(() => foldOf(foldBlock("yes", [1, 4]), [1, 2]))).toBe("its answer folds finding 4, and the round leaves open findings 1 and 2 alone");
   });
@@ -118,16 +118,16 @@ describe("the orchestrator's answer", () => {
     expect(refused(() => rulingsOf(`${one}\n${one}`, 1))).toBe("its answer rules on question 1 twice");
     expect(refused(() => rulingsOf(`${one}\n${rulingBlock(2, "chosen", "Wait.", "A credential.")}`, 1))).toBe("its answer rules on question 2, and it was given one question");
     expect(refused(() => rulingsOf(`${one}\n${rulingBlock(3, "chosen", "Wait.", "A credential.")}`, 2))).toBe("its answer rules on question 3, and it was given 2 questions");
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
+    expect(refused(() => rulingsOf("```aicd\nrules: 1 scope\ngrounds: The frame.\n```\n", 1))).toBe("the reader refuses line 1 of its ruling: the ruling block holds no `decided:` line, and every ruling but `step` says what was decided");
     // A park, which an orchestrator of an earlier bundle answers, is no ruling: no question waits for the person past the batch.
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 park\ngrounds: Only the person approves a push.\n```\n", 1))).toBe(
+    expect(refused(() => rulingsOf("```aicd\nrules: 1 park\ngrounds: Only the person approves a push.\n```\n", 1))).toBe(
       "the reader refuses line 2 of its ruling: `rules: 1 park` does not read whole as `rules: <value>`: it is `<question> <ruling>`: the question's number, a whole number from 1 with no leading zero and at most 15 digits, and one of `default`, `scope`, `answered`, `chosen`, `step` and `defer`",
     );
-    expect(refused(() => rulingsOf("```iadd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
+    expect(refused(() => rulingsOf("```aicd\nrules: 1 route\ndecided: Go on.\ngrounds: The frame.\n```\n", 1))).toContain("the reader refuses line 2 of its ruling: `rules: 1 route` does not read whole");
   });
 
   /** An answer's block of the judgment of a route, with a `look:` line where one is given. */
-  const routeBlock = (route: string, grounds = "One heading's words change.", look: string | null = null): string => `\`\`\`iadd\nroute: ${route}\ngrounds: ${grounds}\n${look === null ? "" : `look: ${look}\n`}\`\`\`\n`;
+  const routeBlock = (route: string, grounds = "One heading's words change.", look: string | null = null): string => `\`\`\`aicd\nroute: ${route}\ngrounds: ${grounds}\n${look === null ? "" : `look: ${look}\n`}\`\`\`\n`;
   const LOOK = "Open `site/index.html` in a browser and read the hero.";
 
   it("is its judgment of the route where it holds one block that names one of the four routes with its grounds, and a look under direct alone, whatever stands around the block", () => {
@@ -151,13 +151,13 @@ describe("the orchestrator's answer", () => {
     for (const named of ["whole", "inspection", "review"]) expect(refused(() => routeJudgmentOf(routeBlock(named, "Small.", LOOK))), named).toBe(`a \`look:\` line stands under a judgment of direct alone, and the answer named \`${named}\``);
     expect(refused(() => routeJudgmentOf("The inspection alone will do."))).toBe("its answer names no route: no `iadd` block of it opens with `route:`");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\n${routeBlock("inspection")}`))).toBe("its answer holds 2 blocks that open with `route:`, and a judgment is one");
-    expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\n```\n"))).toBe("the reader refuses line 1 of its judgment of the route: the route block holds no `grounds:` line, and it holds one");
-    expect(refused(() => routeJudgmentOf("```iadd\nroute: inspection\ngrounds: Small.\nread: nothing built\n```\n"))).toBe("the reader refuses line 4 of its judgment of the route: `read: nothing built` is no field of a route block, which takes `route:`, `grounds:` and `look:`, each written `<key>: <value>`");
-    expect(refused(() => routeJudgmentOf(`\`\`\`iadd\nroute: direct\ngrounds: Small.\nlook: ${LOOK}\nlook: And the footer.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its judgment of the route: a second `look:` line: a route block holds one");
+    expect(refused(() => routeJudgmentOf("```aicd\nroute: inspection\n```\n"))).toBe("the reader refuses line 1 of its judgment of the route: the route block holds no `grounds:` line, and it holds one");
+    expect(refused(() => routeJudgmentOf("```aicd\nroute: inspection\ngrounds: Small.\nread: nothing built\n```\n"))).toBe("the reader refuses line 4 of its judgment of the route: `read: nothing built` is no field of a route block, which takes `route:`, `grounds:` and `look:`, each written `<key>: <value>`");
+    expect(refused(() => routeJudgmentOf(`\`\`\`aicd\nroute: direct\ngrounds: Small.\nlook: ${LOOK}\nlook: And the footer.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its judgment of the route: a second `look:` line: a route block holds one");
   });
 
   /** An answer's block of a recommendation of a model. */
-  const recommendBlock = (stage: string, model: string, grounds = "The change is one heading's words."): string => `\`\`\`iadd\nrecommend: ${stage}\nmodel: ${model}\ngrounds: ${grounds}\n\`\`\`\n`;
+  const recommendBlock = (stage: string, model: string, grounds = "The change is one heading's words."): string => `\`\`\`aicd\nrecommend: ${stage}\nmodel: ${model}\ngrounds: ${grounds}\n\`\`\`\n`;
 
   it("holds the orchestrator's recommendations of a model for the stages after the batch, in the answer's order, beside its judgment of the route, with no range where its prompt listed no stage (scenario 15)", () => {
     const answer = `${routeBlock("inspection")}\n${recommendBlock("round", "sonnet")}\nAnd the inspection:\n\n${recommendBlock("inspection", "fable", "It reads the protocol.")}`;
@@ -181,7 +181,7 @@ describe("the orchestrator's answer", () => {
     for (const stage of ["frame", "gate"]) expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock(stage, "sonnet")}`)), stage).toBe(`a \`recommend:\` block names \`${stage}\`, and the orchestrator recommends a model for a stage of build, round, fix-pass, inspection or judgment`);
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "gpt")}`))).toBe("a `recommend:` block names the model `gpt`, and a model is one of fable, opus, sonnet or haiku");
     expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}${recommendBlock("round", "sonnet")}${recommendBlock("round", "haiku")}`))).toBe("the answer recommends a model for `round` twice");
-    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`iadd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
+    expect(refused(() => routeJudgmentOf(`${routeBlock("whole")}\`\`\`aicd\nrecommend: round\ngrounds: Small.\n\`\`\`\n`))).toBe("the reader refuses line 5 of its recommendation of a model: the recommend block holds no `model:` line, and it holds one");
   });
 
   it("is refused, under a skeleton that runs no review round, where a recommendation names a round or a fix pass, as a stage the batch does not ask about is (acceptance row 7)", () => {
@@ -207,9 +207,9 @@ describe("a judgment's prompt", () => {
       `- The round records, the oldest first: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      "Round 2 left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' `reopens:` and `recurs:` lines make, and no open finding of round 2 stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one `iadd` block, written so:",
+      "Round 2 left a finding open, and a fix pass on its record is owed. Owlery counted the chains of findings the records' `reopens:` and `recurs:` lines make, and no open finding of round 2 stands at a chain's third finding. Judge from the records whether the review rounds are converging. Your answer holds one `aicd` block, written so:",
       "",
-      "```iadd",
+      "```aicd",
       "converging: <yes or no>",
       "grounds: <why, on one line>",
       "```",
@@ -242,9 +242,9 @@ describe("a judgment's prompt", () => {
       "  - finding 3: its block gives no kind",
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      "Round 1 left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind `handover mismatch`, `decision changed` or `frame gap` grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one `iadd` block, written so:",
+      "Round 1 left findings open, and a fix pass on its record is owed. Judge from the records whether an open finding changes the design: whether the frame's scope, its scenarios, its data and interfaces or its plan must change for the fix to hold. A finding of the kind `handover mismatch`, `decision changed` or `frame gap` grounds on the frame. The kind is the proofer's reading and decides nothing: judge each open finding from its block and the frame. Your answer holds one `aicd` block, written so:",
       "",
-      "```iadd",
+      "```aicd",
       "fold: <yes or no>",
       "findings: <under yes alone: the open findings that change the design, by number, joined by `, `>",
       "grounds: <why, on one line>",
@@ -285,9 +285,9 @@ describe("a judgment's prompt", () => {
       "2. May the pass change the protocol?",
       "   - Why the crafter cannot answer it: The frame names no such change.",
       "",
-      "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `iadd` block for each question, written so:",
+      "Decide each question from the code and the policy: no question waits for the person. Where no document and no default answers one, take the choice easiest to undo, as `chosen`. Where its answer is an action that leaves the machine, a deployment, a publication, a write to an outside service, a message sent or a push, leave the action to the person as a `step`. Your answer holds one `aicd` block for each question, written so:",
       "",
-      "```iadd",
+      "```aicd",
       "rules: <the question's number> <default, scope, answered, chosen or step>",
       "decided: <what was decided, on one line; a step holds no such line>",
       "does: <under step alone: what the action does, on one line>",
@@ -329,9 +329,9 @@ describe("a judgment's prompt", () => {
       "",
       `The person chose "Open the pull request", and delegated the merge to Owlery. A route with no inspection ends at the branch whatever the destination: the Owl Chain opens no pull request without a cleared inspection, and merges only an inspected one, and a pull request a person opens from the branch fails the inspection's check unless the branch is a hotfix branch.`,
       "",
-      "Your answer holds one `iadd` block, written so:",
+      "Your answer holds one `aicd` block, written so:",
       "",
-      "```iadd",
+      "```aicd",
       "route: <whole, inspection, review or direct>",
       "grounds: <what decided it, on one line>",
       "look: <under direct alone: what the person looks at and how, on one line>",
@@ -387,9 +387,9 @@ describe("a judgment's prompt", () => {
       "- `round` on `haiku`: 1 run, 0 failed or stopped, no cost reported; 1 work item ran every round on it, 2 rounds on average",
       "4 entries of the ledger named no model, and no line above counts them.",
       "",
-      "Where a stage of this list is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, choose it by the rule of your definition, in one more `iadd` block for each such stage, written so:",
+      "Where a stage of this list is worth another model, a more capable one for work at the core of a design or a less costly one for a small change, choose it by the rule of your definition, in one more `aicd` block for each such stage, written so:",
       "",
-      "```iadd",
+      "```aicd",
       "recommend: <the stage>",
       "model: <fable, opus, sonnet or haiku>",
       "grounds: <why, and what the record above says the model costs, on one line>",

@@ -80,7 +80,7 @@ export async function failureCommitted(place: Pick<Place, "worktree">, standing:
 }
 
 /**
- * The close a pass's answer hands back for its failure: the one `iadd`
+ * The close a pass's answer hands back for its failure: the one `aicd`
  * block of the answer opened by `verdict:`, read as the close block of a
  * failure record (`record-blocks.ts#FAILURE_CLOSE_BLOCK`), `fixed` with its
  * commit, each `case:` line in the answer's order and its `answer:` where it
@@ -148,7 +148,7 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one close block for the failure, in this form:`,
     "",
-    "```iadd",
+    "```aicd",
     "verdict: <`fixed <commit>` or `rejected`>",
     "case: <a failing case, as the run printed it>",
     "answer: <what the pass did, or why it made no change, on one line>",

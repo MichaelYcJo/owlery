@@ -214,7 +214,7 @@ describe("the decisions made without asking", () => {
     expect([itemOf(ready, a.id)?.decisions.map(({ since }) => since), itemOf(ready, a.id)?.questions.map(({ since }) => since)]).toEqual([[3000, 2000], [1000]]);
     // The question's block leaves the file: a record of the two decisions alone is put in its place.
     const kept = readFileSync(file, "utf8");
-    const from = kept.indexOf("```iadd\nquestion:");
+    const from = kept.indexOf("```aicd\nquestion:");
     const until = kept.indexOf("```\n", from + 3) + 4;
     writeFileSync(file, kept.slice(0, from) + kept.slice(until));
     await sc.message("inbox", (m) => itemOf(m, a.id)?.questions.length === 0);

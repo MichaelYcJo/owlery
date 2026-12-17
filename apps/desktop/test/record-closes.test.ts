@@ -18,7 +18,7 @@ const ROUND = { read: readRoundRecord, record: "the round's record", item: "find
 const why = (finding: number): string => `Why it matters: finding ${String(finding)} leaves a sentence with no end.`;
 
 /** The record with the block's lines after one blank line below the last line of the finding's section that is not blank. */
-const placed = (text: string, finding: number, lines: readonly string[]): string => text.replace(`${why(finding)}\n`, `${why(finding)}\n\n\`\`\`iadd\n${lines.join("\n")}\n\`\`\`\n`);
+const placed = (text: string, finding: number, lines: readonly string[]): string => text.replace(`${why(finding)}\n`, `${why(finding)}\n\n\`\`\`aicd\n${lines.join("\n")}\n\`\`\`\n`);
 
 /** The message of the `ChainStop` the call throws, or `taken` where it throws none. */
 function refused(write: () => unknown): string {
@@ -62,8 +62,8 @@ describe("the writer of close blocks", () => {
     const crlf = text.replaceAll("\n", "\r\n");
     expect(withCloses(crlf, closes, ROUND, "the pass's")).toBe(withCloses(text, closes, ROUND, "the pass's").replaceAll("\n", "\r\n"));
     const bare = text.trimEnd();
-    expect(withCloses(bare, [{ finding: 3, verdict: "rejected", answer: null, location: null }], ROUND, "the pass's")).toBe(`${bare}\n\n\`\`\`iadd\nverdict: rejected\n\`\`\`\n`);
-    expect(withCloses(bare.replaceAll("\n", "\r\n"), [{ finding: 3, verdict: "rejected", answer: null, location: null }], ROUND, "the pass's")).toBe(`${bare}\n\n\`\`\`iadd\nverdict: rejected\n\`\`\`\n`.replaceAll("\n", "\r\n"));
+    expect(withCloses(bare, [{ finding: 3, verdict: "rejected", answer: null, location: null }], ROUND, "the pass's")).toBe(`${bare}\n\n\`\`\`aicd\nverdict: rejected\n\`\`\`\n`);
+    expect(withCloses(bare.replaceAll("\n", "\r\n"), [{ finding: 3, verdict: "rejected", answer: null, location: null }], ROUND, "the pass's")).toBe(`${bare}\n\n\`\`\`aicd\nverdict: rejected\n\`\`\`\n`.replaceAll("\n", "\r\n"));
   });
 
   it("refuses a finding the record holds no section of, a number two sections hold, and a finding the record closes already, naming the finding", () => {

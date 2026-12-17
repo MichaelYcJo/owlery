@@ -104,7 +104,7 @@ check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgmen
 | `trail/refusals.md` | 역할 세션의 허용 범위가 거절한 도구 호출마다 한 행. 열은 `Stage`, `Role`, `Tool`, `What the call does`, `Rule`입니다 |
 | `gaps.md`, `changelog.md`, `pr.md` | 검증하지 못한 것, 다음 릴리스 노트의 항목(PR 본문이 *What changed* 아래에 통째로 싣습니다), 그리고 Owlery가 어느 본문에도 옮기지 않는 글 |
 | `inspection.md` | 검수 |
-| `issue.md` | 작업을 고른 이슈. 작업을 만들 때 `gh`가 준 그대로이며, `issue: <number>`로 열고 `url:`, `title:`, `state:`, `picked:`를 담는 `iadd` 블록, 이어서 이슈의 본문과, GitHub가 숨기지 않은 댓글 가운데 데몬이 읽는 기록의 크기 한도에 드는 것을 하나하나 저마다의 울타리 안에 두고, 빠뜨린 댓글의 수를 적습니다 |
+| `issue.md` | 작업을 고른 이슈. 작업을 만들 때 `gh`가 준 그대로이며, `issue: <number>`로 열고 `url:`, `title:`, `state:`, `picked:`를 담는 `aicd` 블록, 이어서 이슈의 본문과, GitHub가 숨기지 않은 댓글 가운데 데몬이 읽는 기록의 크기 한도에 드는 것을 하나하나 저마다의 울타리 안에 두고, 빠뜨린 댓글의 수를 적습니다 |
 
 **마감 기록은 `trail/gate.md`, `inspection.md`, `trail/refusals.md`입니다.**
 
@@ -116,7 +116,7 @@ check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-stand
 
 ### 기록의 블록
 
-- **스크립트가 읽는 필드는 `iadd` 블록 안에 둡니다.** 다른 모든 fence 바깥에서, 백틱 세 개와 `iadd`만 있는 줄이나 백틱 세 개와 `aicd`만 있는 줄로 여는 fenced block입니다. `aicd`는 방법론의 새 이름 AICD의 철자입니다. 블록을 읽는 쪽은 모두 두 여는 줄을 똑같이 읽고, Owlery는 `iadd`를 씁니다. 줄은 모두 `name: value`로 쓰는 필드이고, 첫 줄의 키가 블록의 종류를 밝힙니다.
+- **스크립트가 읽는 필드는 `aicd` 블록 안에 둡니다.** 다른 모든 fence 바깥에서, 백틱 세 개와 `aicd`만 있는 줄이나 백틱 세 개와 `iadd`만 있는 줄로 여는 fenced block입니다. `iadd`는 방법론의 이전 이름 IADD의 철자이고, 이름을 바꾸기 전에 쓴 기록이 모두 이것을 담습니다. 블록을 읽는 쪽은 모두 두 여는 줄을 똑같이 읽고, Owlery는 `aicd`를 씁니다. 줄은 모두 `name: value`로 쓰는 필드이고, 첫 줄의 키가 블록의 종류를 밝힙니다.
 - **리뷰 회차**에는 `target: <commit> against <base>`로 여는 블록이 하나 있고, 검증 회차는 `target: <commit>, fixes <a>..<b>`로 씁니다. 이 블록은 `original:`을 많아야 하나 가집니다. 발견은 `## Findings` 아래 저마다 `### <n>. <증상>` 절에 서고, `severity:`로 여는 블록을 가집니다. 값은 `must`나 `should`이지만 읽는 쪽은 아무 낱말이나 받습니다. 블록에는 `location:`과, 주장이 밝히는 경우의 `evidence:`, 그리고 `regression:`과 `reopens:` 가운데 많아야 하나가 있습니다. `regression:`은 `round-<N>#<n>`이나 `round-<N>`을, `reopens:`는 `round-<N>#<n>`을 가리킵니다. 블록은 `kind:`를 하나 가질 수 있고, 이 줄은 결함을 찾은 읽기를 `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect`, `acted-on record` 가운데 하나로 밝힙니다. 블록은 `recurs: round-<N>#<n>`도 하나 가질 수 있고, 이 줄은 발견이 서 있는 단위를 앞서 짚은 발견을 가리키며 아무것도 닫지 않습니다. 두 줄이 모두 없는 블록은 전과 같이 읽힙니다. 닫는 블록은 `verdict:`(`fixed <commit>`, `rejected`, `deferred <home>`)로 열고, `answer:`와 `location:`을 가질 수 있습니다. 확인은 `confirms: round-<N>#<n>` 또는 `confirms: none` 블록입니다.
 - **검수**는 검수자가 돌 때마다 덧붙이고 고치지 않는 블록 하나입니다. `target: <commit> against <base>`, 많아야 하나인 `original:`, 몇 줄이든 될 수 있는 `confirms: round-<N>#<n>`, 그리고 `cleared`, `withheld reason: <…>`, `undecided question: <…>` 가운데 하나로 쓰는 `Verdict:`가 이 차례로 있습니다. `confirms:` 줄은 마지막 회차 기록의 발견 가운데 검수자가 검증 회차 대신 그 닫힘을 읽은 발견을 가리키며, 한 발견을 한 번만 가리킵니다. 이 줄이 없는 블록은 전과 같이 읽힙니다. Owlery의 코드는 `built-by:`(작업을 만든 세션 하나하나), `inspected-by:`, `model:`, `rules:`(`owlery <version>`), `workflow:`, `inspector:`를 더합니다.
 - **gate 기록**에는 통과한 실행마다 `run: <commit> against <base commit>` 블록이 하나씩 있고, 돈 검사가 전체 검사가 아니면 블록에는 검수자 모듈에 있는 그 검사의 이름을 밝히는 `check: <이름>` 줄이 하나 있습니다. `check:` 줄이 없는 블록은 전체 검사의 실행이고, 전체 검사의 가장 새 실행을 읽는 곳은 PR 검사를 비롯해 모두 그런 블록 가운데 가장 새것을 읽습니다.

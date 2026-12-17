@@ -311,12 +311,12 @@ export function batchRecordText(given: { workItem: string; batch: number; sent: 
     if (isCheck(comment)) {
       const why = checkUnwritable(comment, number);
       if (why !== null) throw new Error(why);
-      return [`### ${String(number)}. The check ${comment.check.name} failed`, "", "```iadd", "severity: must", `location: \`${WHOLE_PULL_REQUEST}\``, "```", "", checkSays(comment.check), ""];
+      return [`### ${String(number)}. The check ${comment.check.name} failed`, "", "```aicd", "severity: must", `location: \`${WHOLE_PULL_REQUEST}\``, "```", "", checkSays(comment.check), ""];
     }
     if (isHanded(comment)) {
       const why = handedUnwritable(comment, number);
       if (why !== null) throw new Error(why);
-      return [commentHeading(number, lineEnds(comment.text).trim()), "", "```iadd", "severity: must", `location: \`${handedLocation(comment.event)}\``, "```", "", ...handedLines(comment)];
+      return [commentHeading(number, lineEnds(comment.text).trim()), "", "```aicd", "severity: must", `location: \`${handedLocation(comment.event)}\``, "```", "", ...handedLines(comment)];
     }
     const why = unwritable(comment, number);
     if (why !== null) throw new Error(why);
@@ -324,7 +324,7 @@ export function batchRecordText(given: { workItem: string; batch: number; sent: 
     return [
       commentHeading(number, comment.text.trim()),
       "",
-      "```iadd",
+      "```aicd",
       "severity: must",
       `location: \`${location}\``,
       "```",
@@ -340,7 +340,7 @@ export function batchRecordText(given: { workItem: string; batch: number; sent: 
     ];
   });
   const handed = !given.comments.every((comment) => isHanded(comment) || isCheck(comment)) ? false : given.comments.some(isCheck) ? "checks" : "comments";
-  const text = [batchHeading(given.batch, given.workItem, handed), "", "```iadd", `batch: ${String(given.batch)}`, `sent: ${given.sent}`, `head: ${given.head}`, "by: the person", "```", "", "## Findings", "", ...sections].join("\n");
+  const text = [batchHeading(given.batch, given.workItem, handed), "", "```aicd", `batch: ${String(given.batch)}`, `sent: ${given.sent}`, `head: ${given.head}`, "by: the person", "```", "", "## Findings", "", ...sections].join("\n");
   const back = readBatchRecord(text);
   const [refused] = back.refusals;
   if (refused !== undefined) throw new Error(`the reader refuses line ${String(refused.line)} of the batch's record: ${refused.why}`);

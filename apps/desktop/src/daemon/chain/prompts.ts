@@ -269,14 +269,14 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
 
 /**
  * The form of a `closes:` block, as the prompt of a fix pass and of the pass
- * of a batch of line comments show it in a fence of `iadd`: the number of the
+ * of a batch of line comments show it in a fence of `aicd`: the number of the
  * finding or the comment (`item`), then the lines of its close block as
  * `record-blocks.ts#CLOSING_BLOCK` reads them: the verdicts the pass may give,
  * named by `verdicts`, and the `answer:` and `location:` lines.
  */
 export function closesForm(item: "finding" | "comment", verdicts: string): string[] {
   return [
-    "```iadd",
+    "```aicd",
     `closes: <the ${item}'s number>`,
     `verdict: <${verdicts}>`,
     "answer: <what the pass did, or why it made no change, on one line>",

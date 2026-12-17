@@ -202,7 +202,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 3, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true }, null]);
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Refused work", why: expect.stringMatching(new RegExp(`^the reader refuses line 4 of ${record.replace(/\./gu, "\\.")}: `, "u")) }]);
   });
 
@@ -221,7 +221,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true }, null]);
     // Git's words for the broken link differ between git's versions, so the case reads them from the same git, by the command the daemon's reading of the records runs first (`filesAt`).
     const said = spawnSync("git", ["ls-tree", "-z", "--name-only", head, "--", `agentory/threads/${NAME}/trail/rounds/`], { cwd: a.worktree, encoding: "utf8" }).stderr.trim();
     expect(said).toMatch(/^fatal: /u);
@@ -243,7 +243,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: the folder of work item ${String(a.id)} is gone: ${a.worktree}` }]);
   });
 
@@ -262,7 +262,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: "Owlery has not read this work item's branch yet, so its records were not read, and whether the moved check refuses them is not known." }]);
   });
 });

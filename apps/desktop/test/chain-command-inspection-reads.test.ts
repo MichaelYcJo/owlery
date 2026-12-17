@@ -89,7 +89,7 @@ describe("the inspection's prompt, from the chain command's records", () => {
     await on.said(["gate"]);
     expect(await on.said(["owed"])).toMatchObject({ step: "gate", check: "lint" });
     await on.said(["gate"]);
-    expect(read(join(on.repo, DIRECTORY, "trail/gate.md"))).toContain("The lint passed over src/b.ts.\n\n```iadd\n");
+    expect(read(join(on.repo, DIRECTORY, "trail/gate.md"))).toContain("The lint passed over src/b.ts.\n\n```aicd\n");
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection" });
     expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);

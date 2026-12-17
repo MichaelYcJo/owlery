@@ -48,7 +48,7 @@ const why = (finding: number): string => `Why it matters: finding ${String(findi
 
 /** One finding's section of a round record, with no close block. */
 export function findingSection(finding: number): string {
-  return [`### ${String(finding)}. The greeting of line ${String(finding)} misses its full stop`, "", "```iadd", "severity: must", `location: \`feature.txt:${String(finding)}\``, `evidence: read \`feature.txt:${String(finding)}\``, "```", "", why(finding), ""].join("\n");
+  return [`### ${String(finding)}. The greeting of line ${String(finding)} misses its full stop`, "", "```aicd", "severity: must", `location: \`feature.txt:${String(finding)}\``, `evidence: read \`feature.txt:${String(finding)}\``, "```", "", why(finding), ""].join("\n");
 }
 
 /** A round record as `role-bundle/templates/records/sdd-round.md` shapes it: the heading, the round block, the findings numbered as given, and one `confirms:` block for each reference. */
@@ -56,14 +56,14 @@ export function roundRecord(heading: string, target: string, findings: number[] 
   return [
     heading,
     "",
-    "```iadd",
+    "```aicd",
     `target: ${target}`,
     "```",
     "",
     "## Findings",
     "",
     ...findings.map(findingSection),
-    ...(confirms.length === 0 ? [] : ["## Confirmations", "", ...confirms.flatMap((reference) => ["```iadd", `confirms: ${reference}`, "```", "What holds: the full stop stands at `feature.txt:1`, read.", ""])]),
+    ...(confirms.length === 0 ? [] : ["## Confirmations", "", ...confirms.flatMap((reference) => ["```aicd", `confirms: ${reference}`, "```", "What holds: the full stop stands at `feature.txt:1`, read.", ""])]),
   ].join("\n");
 }
 
@@ -99,7 +99,7 @@ export function clean(given: { heading: string; target: string }): string {
 
 /** A gate record as the daemon writes one: the heading, then one run block for each run, the oldest first, each as its head and the base's commit. */
 export function gateRecord(workItem: string, runs: readonly (readonly [head: string, base: string])[]): string {
-  return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => ["```iadd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
+  return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => ["```aicd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
 }
 
 /** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the two tables, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
@@ -119,7 +119,7 @@ export function runSection(given: { heading: string; target: string }, verdict =
     "|---|---|---|---|",
     "| the build | The branch adds a greeting | the last round | none |",
     "",
-    "```iadd",
+    "```aicd",
     `target: ${given.target}`,
     ...confirms.map((name) => `confirms: ${name}`),
     `Verdict: ${verdict}`,
@@ -249,12 +249,12 @@ export function chainEntry(workItem: WorkItem, kind: NonNullable<LedgerEntry["ch
 
 /** A close block as Owlery places one under a finding from a pass's `closes:` block (`closesBlock`), with the blank line above it. */
 export function closeBlock(verdict: string): string {
-  return ["", "```iadd", `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
+  return ["", "```aicd", `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
 }
 
 /** A pass's `closes:` block, as its answer holds one, of the finding given with the verdict given and the answer `closeBlock` writes: the close Owlery places as `closeBlock` writes it. A verdict may carry a further line, as `\nlocation: \`notes/\``. */
 export function closesBlock(finding: number, verdict: string): string {
-  return ["```iadd", `closes: ${String(finding)}`, `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
+  return ["```aicd", `closes: ${String(finding)}`, `verdict: ${verdict}`, "answer: The greeting ends with a full stop.", "```", ""].join("\n");
 }
 
 /** Appends a close block under a finding of the record at a path of the folder, as the record a fix pass committed holds it: a case writes so a record of a chain's past, or a pass that edits the record, which Owlery refuses. */
@@ -396,17 +396,17 @@ export interface Roles {
 
 /** An `asks:` block as a stage's answer holds one. */
 export function askBlock(ask: { asks: string; grounds: string; options?: [label: string, implies: string][]; default?: string }): string {
-  return ["```iadd", `asks: ${ask.asks}`, `grounds: ${ask.grounds}`, ...(ask.options ?? []).map(([label, implies]) => `option: \`${label}\`${implies === "" ? "" : ` ${implies}`}`), ...(ask.default === undefined ? [] : [`default: \`${ask.default}\``]), "```", ""].join("\n");
+  return ["```aicd", `asks: ${ask.asks}`, `grounds: ${ask.grounds}`, ...(ask.options ?? []).map(([label, implies]) => `option: \`${label}\`${implies === "" ? "" : ` ${implies}`}`), ...(ask.default === undefined ? [] : [`default: \`${ask.default}\``]), "```", ""].join("\n");
 }
 
 /** The orchestrator's judgment of convergence, as its answer holds one. */
 export function convergenceBlock(converging: "yes" | "no", grounds = "Round 2 confirms the fix of round 1, and its one finding is new."): string {
-  return ["```iadd", `converging: ${converging}`, `grounds: ${grounds}`, "```", ""].join("\n");
+  return ["```aicd", `converging: ${converging}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
 /** The orchestrator's fold before a fix pass, as its answer holds one: `yes` with the findings it folds into the frame, or `no` with none. */
 export function foldBlock(fold: "yes" | "no", findings: readonly number[] = [], grounds = "Round 1's findings are fixes in the code."): string {
-  return ["```iadd", `fold: ${fold}`, ...(findings.length === 0 ? [] : [`findings: ${findings.join(", ")}`]), `grounds: ${grounds}`, "```", ""].join("\n");
+  return ["```aicd", `fold: ${fold}`, ...(findings.length === 0 ? [] : [`findings: ${findings.join(", ")}`]), `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
 /** Whether a judgment's prompt asks the fold before a fix pass (`chain/judgments.ts#foldPrompt`), by the line of the block its answer holds. */
@@ -417,17 +417,17 @@ export function asksFold(prompt: string): boolean {
 /** The orchestrator's ruling on one question, as its answer holds one: a park where nothing was decided. */
 export function rulingBlock(question: number, ruling: "default" | "scope" | "answered" | "chosen" | "step", decided: string | null, grounds: string, more: { heavy?: string; does?: string; how?: string } = {}): string {
   const lines = [...(decided === null ? [] : [`decided: ${decided}`]), ...(more.does === undefined ? [] : [`does: ${more.does}`]), ...(more.how === undefined ? [] : [`how: ${more.how}`]), ...(more.heavy === undefined ? [] : [`heavy: ${more.heavy}`])];
-  return ["```iadd", `rules: ${String(question)} ${ruling}`, ...lines, `grounds: ${grounds}`, "```", ""].join("\n");
+  return ["```aicd", `rules: ${String(question)} ${ruling}`, ...lines, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
 /** The orchestrator's ruling that carries one question to the person, as its answer holds one. */
 export function deferBlock(question: number, grounds: string): string {
-  return ["```iadd", `rules: ${String(question)} defer`, `grounds: ${grounds}`, "```", ""].join("\n");
+  return ["```aicd", `rules: ${String(question)} defer`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
 /** A stage's answer's block of an action that leaves the machine, which the daemon leaves as a step for the person. */
 export function leavesBlock(leaves: string, how: string, grounds: string): string {
-  return ["```iadd", `leaves: ${leaves}`, `how: ${how}`, `grounds: ${grounds}`, "```", ""].join("\n");
+  return ["```aicd", `leaves: ${leaves}`, `how: ${how}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
 /** How many questions a judgment's prompt gives, and none for the judgment of convergence. */
@@ -446,7 +446,7 @@ export function givenSettlement(prompt: string): { round: number; open: number[]
 
 /** The orchestrator's settlement of one open finding, as its answer holds one. */
 export function settlementBlock(finding: number, settles: string, grounds = `Finding ${String(finding)}'s settlement stands on \`frame/design.md\`.`): string {
-  return ["```iadd", `settles: ${String(finding)} ${settles}`, `grounds: ${grounds}`, "```", ""].join("\n");
+  return ["```aicd", `settles: ${String(finding)} ${settles}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
 /** The answer of the orchestrator that sees the rounds converge, settles each open finding `fix`, or `defer` where the settlement offers nothing else, finds that no open finding changes the design, and finds each question answered in the tree. */

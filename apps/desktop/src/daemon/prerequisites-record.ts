@@ -1,4 +1,4 @@
-// The issues a work item's build waits for: the one `iadd` block of its
+// The issues a work item's build waits for: the one `aicd` block of its
 // `frame/plan.md` whose line opens with `build-after:`
 // (`record-blocks.ts#PREREQUISITES_BLOCK`), which the framer writes. It says
 // that no build stage of the work item starts before the pull request of each

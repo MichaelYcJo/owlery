@@ -142,7 +142,7 @@ describe("a work item's route", () => {
 
   it("names each `route` block it does not read, at its line, with the reader's reason, and a second block that leaves the route to nobody, and names no block of another kind, no fence that only looks like one, and nothing where the one block reads", () => {
     /** The 1-based lines of the text's block openers. */
-    const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}iadd` ? [index + 1] : []));
+    const openers = (text: string): number[] => text.split("\n").flatMap((line, index) => (line === `${F}aicd` ? [index + 1] : []));
     const refused = left(UNJUDGED, block("route: left to the orchestrator", "state: open"));
     expect(routeUnread(refused)).toEqual([{ line: (openers(refused)[1] ?? 0) + 2, why: "`state: open` is no field of a route block, which takes `route:`, `judged:`, `read:`, `by:`, `grounds:`, `recommends:` and `applies:`, each written `<key>: <value>`" }]);
     const two = left(UNJUDGED, UNJUDGED);

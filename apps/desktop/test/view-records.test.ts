@@ -242,6 +242,13 @@ describe("the dialog of the records place", () => {
       for (const move of [{ from: "0.4.0", to: "0.5.0", readsList: true, readsPrefix: true }, { from: "0.4.0", to: "0.5.0", readsList: true }]) expect(recordsDialog(prefixed({ is: "unset", prefix: "hotfix/" }), { ...MOVE, move }, "", "").move).toBe(MOVED);
     });
 
+    it("says in one sentence that the check of the older version reads no record or commit in the spelling this app writes where the daemon reads that check as older than the first that reads the AICD spellings, and nothing of it where the check reads them and where the daemon does not say", () => {
+      const NO_AICD = " The check of Owlery 0.9.0 reads no record or commit in the spelling this app writes, `aicd` blocks and `AICD-Routing:` trailers, and fails the pull request of each work item the app records until the move.";
+      const MOVED = "`.github/workflows/owlery-inspection.yml` fetches the pull request check of Owlery 0.9.0, older than this app. The commit moves it to Owlery 0.10.1.";
+      expect(recordsDialog(HOLDING, { ...MOVE, move: { from: "0.9.0", to: "0.10.1", readsAicd: false } }, "", "").move).toBe(`${MOVED}${NO_AICD}`);
+      for (const move of [{ from: "0.9.0", to: "0.10.1", readsAicd: true }, { from: "0.9.0", to: "0.10.1" }]) expect(recordsDialog(HOLDING, { ...MOVE, move }, "", "").move).toBe(MOVED);
+    });
+
     it("says nothing of a move, and no work item, for a plan that moves nothing and for one of a daemon of an earlier build", () => {
       const { move: _, unread: __, ...earlier } = { ...PLAN, move: null, unread: [] };
       for (const plan of [{ ...PLAN, move: null, unread: [] }, earlier]) {

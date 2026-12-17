@@ -196,7 +196,7 @@ reply to the person.
 
 **Whoever makes a fix pass commits its fixes, hands back one close block
 for each finding it answers in its answer, and edits no line of the round
-record.** Each block is an `iadd` block whose first line is `closes: <n>`,
+record.** Each block is an `aicd` block whose first line is `closes: <n>`,
 as `skills/implement/fix-pass.md` *The close blocks, last* shows it.
 `fix-pass <file>` reads the blocks from the answer in the file, places
 each at the end of its finding's section of the record as it was committed

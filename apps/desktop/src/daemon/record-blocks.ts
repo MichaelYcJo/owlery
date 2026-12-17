@@ -1,4 +1,4 @@
-// The daemon's reader and writer of the `iadd` blocks a work item's records
+// The daemon's reader and writer of the `aicd` blocks a work item's records
 // hold their fields in. The pull request check reads the same blocks in
 // Python, on GitHub, where the daemon does not run: this module follows the
 // grammar of `pr-check/lib/fields.py`, and `test/record-blocks.test.ts` hands
@@ -10,7 +10,7 @@
 // A block is a fenced code block outside every other fence, whose opener is
 // the line of three backticks and `iadd`, or of three backticks and `aicd`
 // (the method's new name, AICD), and nothing else. The two openers are read
-// alike and this module writes `iadd`. Each line inside it
+// alike and this module writes `aicd`. Each line inside it
 // is `<key> <value>`, the key spelt with its colon, or the key alone where its
 // shape takes nothing. The first line's key names the block's kind among the
 // kinds the caller gives.
@@ -32,7 +32,7 @@
 import { COMMENT_OPENER, FENCE_RUN, NOT_SPACE, SPACE, SPACES, containerOf, gfmLines, leftStripped, stripped, walk } from "./markdown-walk";
 
 /** The one line that opens a block. */
-export const OPENER = "```iadd";
+export const OPENER = "```aicd";
 const FENCE = "```";
 /** The lines that open a block, each spelt as its own literal and none taken from `OPENER`, the one this module writes, so a change of the opener it writes changes no opener it reads (`pr-check/lib/fields.py#OPENERS`). */
 const OPENERS_READ: readonly string[] = ["```iadd", "```aicd"];

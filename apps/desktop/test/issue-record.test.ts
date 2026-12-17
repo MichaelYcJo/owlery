@@ -41,7 +41,7 @@ describe("the record of a picked issue", () => {
       [
         "# Issue #7: feat: start from an issue",
         "",
-        "```iadd",
+        "```aicd",
         "issue: 7",
         `url: ${URL}`,
         "title: feat: start from an issue",
@@ -76,15 +76,15 @@ describe("the record of a picked issue", () => {
     expect(closed).toContain("\n## Body\n\nghost, 2026-11-20T09:00:00Z\n");
   });
 
-  it("keeps a body whole that holds a fence of its own, a line that reads as the record's heading, an iadd block and CRLF line ends: its fence is one backtick longer than its longest run, every line end is a line feed, and the reader still finds the issue's block alone", () => {
-    const body = "Steps:\r\n```\r\nrun it\r\n```\r\n## Comments\r\n````iadd\r\nissue: 9\r\n````\r\nend";
+  it("keeps a body whole that holds a fence of its own, a line that reads as the record's heading, an aicd block and CRLF line ends: its fence is one backtick longer than its longest run, every line end is a line feed, and the reader still finds the issue's block alone", () => {
+    const body = "Steps:\r\n```\r\nrun it\r\n```\r\n## Comments\r\n````aicd\r\nissue: 9\r\n````\r\nend";
     const text = issueRecordText(issue({ body }), PICKED);
     expect(text).not.toContain("\r");
-    expect(text).toContain("\n`````markdown\nSteps:\n```\nrun it\n```\n## Comments\n````iadd\nissue: 9\n````\nend\n`````\n\n## Comments\n");
+    expect(text).toContain("\n`````markdown\nSteps:\n```\nrun it\n```\n## Comments\n````aicd\nissue: 9\n````\nend\n`````\n\n## Comments\n");
     // The walk reads the body's lines as one fence, so no line of it is a heading or a block of the record.
     const lines = gfmLines(text);
     const opened = walk(lines).opens;
-    expect([...opened.values()]).toEqual(["iadd", "markdown"]);
+    expect([...opened.values()]).toEqual(["aicd", "markdown"]);
     const got = read(text, [ISSUE_BLOCK]);
     expect([got.refusals, got.notices, got.blocks.length]).toEqual([[], [], 1]);
     expect(readIssueRecord(text)).toEqual({ number: 7, title: "feat: start from an issue", url: URL });
