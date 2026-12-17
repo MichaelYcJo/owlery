@@ -44,6 +44,12 @@ frame/design.md:115 and :120, the `check:` lines of the `add` on docs/architectu
     check: apps/desktop/test/expected-spend.test.ts apps/desktop/test/daemon-expected-spend.test.ts apps/desktop/test/route-stages.test.ts
 ```
 
+```iadd
+verdict: fixed 3a3cf8583
+answer: `3a3cf8583` adds `apps/desktop/test/route-stages.test.ts` to the `check:` line at `docs/architecture.md:335` and `docs/architecture.ko.md:335`, so each reads the frame's `check:` line as the correction row at `29cea9a00` gives it. Each `to` of an `add` of `## Rule changes` stands once in its file, and each `check:` of the two `add` operations on `docs/architecture.md` and `docs/architecture.ko.md` stands once, counted by a script that read the frame's operations. `node scripts/documents-check.mjs` exits 0, and `node apps/desktop/scripts/tests-reading.mjs docs/architecture.md docs/architecture.ko.md` names `apps/desktop/test/tests-reading.test.ts` and `apps/desktop/test/usage-hold.test.ts`, which passed (10 and 13 cases) except for one timeout of `tests-reading.test.ts` under load, passing on a run alone at HEAD.
+location: `docs/architecture.md:335`, `docs/architecture.ko.md:335`
+```
+
 ## Confirmations
 
 ```iadd
