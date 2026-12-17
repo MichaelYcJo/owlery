@@ -20,3 +20,10 @@ The gate at cea2d3ba2ed9 ran the typecheck and every test file for the change si
 run: cea2d3ba2 against 42fc84549
 plugin: 0.60.2
 ```
+
+The gate at 5da29466ea43 ran the typecheck and 246 test files for the change since its last run at cea2d3ba2ed9: passed. The 1-minute load was 11.95 when the run started and 10.47 when it ended, on 12 cores.
+
+```iadd
+run: 5da29466e against e8252a35b
+plugin: 0.60.2
+```
