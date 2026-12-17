@@ -318,9 +318,12 @@ describe("the stand-in for gh", () => {
     writeFileSync(note, "The counted call's body.\n");
     gh.answer("edit", { held: true });
     const first = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], early, true);
+    // The call's cleanup ends the stand-in and not its `rmdir`, which holds the call's output open, so a case that fails lets each `rmdir` end first.
+    cleanups.push(() => writeFileSync(join(early, "released"), ""));
     await until(() => (existsSync(join(early, "arrived")) ? true : undefined), "the first call after its `rmdir` let the lock go");
     expect([gh.calls().length, gh.bodies(), gh.heldBy(1)]).toEqual([1, ["The counted call's body.\n"], first.call.pid]);
     const second = startedView(gh, made.repo, late);
+    cleanups.push(() => writeFileSync(join(late, "released"), ""));
     await until(() => (existsSync(join(late, "arrived")) ? true : undefined), "the second call counted and holding the lock");
     signalledByClose(first.call);
     writeFileSync(join(early, "released"), "");
@@ -343,6 +346,8 @@ describe("the stand-in for gh", () => {
     const note = join(made.base, "note.md");
     writeFileSync(note, "The counted call's body.\n");
     const started = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin, true);
+    // As in the case before: a case that fails lets the `rmdir` end before the call's cleanup.
+    cleanups.push(() => writeFileSync(join(bin, "released"), ""));
     await until(() => (existsSync(join(bin, "arrived")) ? true : undefined), "the call counted and in its `rmdir`");
     signalledByClose(started.call);
     writeFileSync(join(bin, "released"), "");
