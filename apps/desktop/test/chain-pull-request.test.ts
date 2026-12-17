@@ -458,8 +458,9 @@ describe("the pull request stage of a work item's chain", () => {
     await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
     stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-29T10:00:00Z" }));
     // The reviews, the rules, the runs and the base's tip are read at once, so their calls come in any order.
-    const asked = stood.gh.calls().slice(0, 8).map((call) => call.slice(0, 2).join(" "));
-    expect([asked.slice(0, 3), asked.slice(3, 7).sort(), asked.slice(7)]).toEqual([["pr list", "pr view", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["pr merge"]]);
+    // The adoption writes the inspection into the body, as the branch's list and the edit, before the merge's reads (#1463).
+    const asked = stood.gh.calls().slice(0, 10).map((call) => call.slice(0, 2).join(" "));
+    expect([asked.slice(0, 5), asked.slice(5, 9).sort(), asked.slice(9)]).toEqual([["pr list", "pr view", "pr list", "pr edit", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["pr merge"]]);
     expect(stood.gh.calls().filter(isReviewsRead)).toEqual([["api", "graphql", ...reviewsArgs(PULL_REQUEST_URL, 1, null)]]);
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
     const late = await client({ url, d }, cleanups);
@@ -476,6 +477,32 @@ describe("the pull request stage of a work item's chain", () => {
     // A pull request that merged leaves no step of the route to run, so the work item's view changes none (#393 scenario 32).
     onOwlChain(stood.made.repo);
     expect(await late.asked({ type: "changeRoute", requestId: 9, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "Too late." })).toEqual({ type: "error", requestId: 9, message: "The work item's pull request #1 merged, so no step of its route is left to run." });
+  });
+
+  it("merges nothing of the pull request a pane's session opened where the rewrite of its body is refused, stores it with no commit sent, and holds the merge with the sentence that the body does not carry the inspection, asking GitHub for none of the merge's reads (#1463, H2)", async () => {
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const a = stood.workItems[0]!;
+    const first = await client(await stood.start(), cleanups);
+    await first.message("ready");
+    expect(await first.startChain(a.id)).toBe("done");
+    expect((await first.chain(a.id, "stopped")).says).toMatch(/^The pull request stage failed: no gh stands on the PATH/u);
+    const at = head(a.worktree);
+    first.socket.close();
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
+    stood.gh.answer("view", viewAt(at));
+    stood.gh.answer("repo", repoView("MERGE"));
+    stood.gh.answer("edit", { exit: 1, err: "GraphQL: something went wrong" });
+    const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
+    const late = await client({ url, d }, cleanups);
+    await late.message("ready");
+    const says = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";
+    await late.until(() => (late.workItem(a.id)?.pullRequest?.held === says ? true : undefined));
+    expect(late.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", head: at, pushed: "" });
+    expect(merges(stood.gh)).toEqual([]);
+    // The hold is judged before the merge's reads, so the reviews' read, the rules, the runs and the base's tip are asked of GitHub by no read.
+    expect(stood.gh.calls().filter(isReviewsRead)).toEqual([]);
+    expect(stood.gh.calls().some((call) => call[1] === "edit")).toBe(true);
   });
 
   it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {

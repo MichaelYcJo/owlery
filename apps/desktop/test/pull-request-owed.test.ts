@@ -22,6 +22,10 @@ describe("whether a cleared chain owes the pull request stage", () => {
     expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("open", "d".repeat(40)), HEAD)).toBe(true);
   });
 
+  it("owes it where the open pull request is one the look found, whose stored pushed is the empty string, since Owlery sent no body with it (#1463)", () => {
+    expect(pullRequestOwed(OPEN_PULL_REQUEST, { ...stored("open"), pushed: "" }, HEAD)).toBe(true);
+  });
+
   it("owes nothing where the routing stops before the pull request or names no destination, where the stored pull request merged, and where the open one was pushed at the head", () => {
     for (const destination of ["stop before the pull request", null, "Open the pull request"]) expect(pullRequestOwed(destination, null, HEAD), String(destination)).toBe(false);
     expect(pullRequestOwed(OPEN_PULL_REQUEST, stored("merged", "d".repeat(40)), HEAD)).toBe(false);
@@ -44,6 +48,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     chosenBase: "release/x",
     pullRequest: { state: "open", head: HEAD, base: "release/x", draft: false, checks: "passed", list: [passed("build"), passed("inspection")], inspected: true, ...pullRequest },
     head: HEAD,
+    pushed: HEAD,
     inspection: CLEARED,
     personMerges: ["~DEFAULT_BRANCH"],
     facts: FACTS,
@@ -132,6 +137,17 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const inspection of [null, { state: "lapsed", commit: "b".repeat(40), why: "`feature.txt` changed after the cleared commit `bbbbbbb`." } as const]) {
       expect(mergeOwed(given({ inspection })), String(inspection?.state)).toEqual({ owed: false, why: "No inspection is cleared at the pull request's head, so Owlery does not merge it." });
     }
+  });
+
+  it("holds the merge with the sentence that says Owlery has not written the inspection into the body where GitHub's head is not the stored pushed, after the hold on an inspection not cleared and before every hold on the checks and the reads, so no read of GitHub is asked for it (#1463, H2)", () => {
+    const says = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";
+    for (const pushed of ["", "d".repeat(40)]) expect(mergeOwed(given({ pushed, reads: null })), pushed).toEqual({ owed: false, why: says });
+    // The checks and the reads are judged after it, so where both apply this sentence shows.
+    expect(mergeOwed(given({ pushed: "" }, { checks: "pending", list: [{ name: "build", state: "pending", link: null }] }))).toEqual({ owed: false, why: says });
+    expect(mergeOwed(given({ pushed: "", unread: { heavy: 1, steps: 0 } }))).toEqual({ owed: false, why: says });
+    // An inspection not cleared at the head holds first, and a routing that delegates no merge asks nothing.
+    expect(mergeOwed(given({ pushed: "", inspection: null }))).toEqual({ owed: false, why: "No inspection is cleared at the pull request's head, so Owlery does not merge it." });
+    expect(mergeOwed(given({ pushed: "", merge: "the person" }))).toEqual({ owed: false, why: null });
   });
 
   it("owes none while a check runs, where a check failed, where GitHub lists no check, where none of the checks it lists is inspection, and where the check inspection concluded other than SUCCESS, and says why", () => {

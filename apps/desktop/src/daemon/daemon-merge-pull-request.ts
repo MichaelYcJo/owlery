@@ -129,7 +129,7 @@ export class MergePullRequestSubject {
    * it read (`store`), and refuses where GitHub reads it merged or closed, or
    * where its head on GitHub is not the branch's head, or where the offer read
    * again with what it read is not to merge, as for a draft or for a head that
-   * is not the stored `PullRequest.pushed`, the commit Owlery last sent with the body or found open. It reads the merge
+   * is not the stored `PullRequest.pushed`, the commit Owlery last sent with the body, which a pull request found open stores as "" until its body carries the inspection. It reads the merge
    * methods the repository allows and the person's default with `gh repo
    * view`, and the rules on the base with `gh api`, and refuses where no
    * method stands (`merge-method.ts#readMergeMethod`). It then waits for its

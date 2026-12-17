@@ -90,6 +90,14 @@ describe("whether a read of the watch rewrites the body for the head GitHub hold
     expect(reads).toEqual([`directory ${BRANCH}`]);
   });
 
+  it("rewrites the body of an open pull request the look found, whose stored pushed is the empty string, at the head the branch's last reading holds cleared (#1463)", () => {
+    const reads: string[] = [];
+    expect(rewriteOf({ ...read, pushed: "" }, BRANCH, rewriteReads(reads))).toEqual({ branch: BRANCH, directory: DIRECTORY });
+    // A found head that is no cleared one stays unwritten, and reads no directory.
+    expect(rewriteOf({ ...read, pushed: "" }, BRANCH, rewriteReads(reads, { reading: { head: PUSHED, inspection: null } }))).toBeNull();
+    expect(reads).toEqual([`directory ${BRANCH}`]);
+  });
+
   it("rewrites no body of a pull request it read closed or merged at a cleared head the person pushed, and reads no directory", () => {
     const reads: string[] = [];
     for (const state of ["closed", "merged"] as const) expect(rewriteOf({ ...read, state }, BRANCH, rewriteReads(reads)), state).toBeNull();
