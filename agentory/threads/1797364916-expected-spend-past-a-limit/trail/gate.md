@@ -19,3 +19,10 @@ plugin: 0.60.2
 ```
 
 The gate at 932582961e3c ran no test file for the change since its last run at 2c745ada795d: passed.
+
+The gate at 2fafbe109572 ran no test file for the change since its last run at 932582961e3c: passed.
+
+```iadd
+run: 2fafbe109 against 7daedd48e
+plugin: 0.60.2
+```
