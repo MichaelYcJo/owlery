@@ -163,11 +163,11 @@ the records:
   *Operational impact*;
 - each `change` or `remove` of the work item's `## Rule changes`, read
   against the other unsettled designs under `agentory/threads/` that name
-  the same file and section: where its `from` quotes text one of them also
-  quotes, or quotes only part of a line one of them writes, and its `to`
-  leaves out what that design's `to` adds, name the operation and what its
-  `to` leaves out as a finding, citing `docs/forms/the-rule-changes.md`
-  *Rule changes*;
+  the same file and section, their operations placed first in merge order
+  as `docs/forms/the-rule-changes.md` *Rule changes* places them: where
+  its `from` is no longer in the section, or its `to` writes again, beyond
+  its `from`, what one of their `to`s added, name the operation and that
+  text as a finding, citing that form;
 - of `frame/design.md` and `frame/plan.md`, in any section, a sentence that
   says what the work does or concludes;
 - the rows of `frame/questions.md`;

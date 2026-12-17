@@ -64,9 +64,11 @@ comes first, then one field per line, indented two spaces:
   unsettled designs' operations quote one text in one section, or the later
   one's `from` quotes only part of a line the earlier one's `to` writes, the
   later restates nothing of the earlier: the section keeps what each `to`
-  adds, and where both cannot stand, the code the rule names decides. A `to`
-  that leaves out what another unsettled design's `to` added to the same
-  line drops that addition, and the proofer names it at review.
+  adds, and where both cannot stand, the code the rule names decides. A
+  later `to` that writes again, beyond its `from`, what an earlier `to`
+  added puts that text on the line twice, and a later `from` that the
+  earlier operations, placed in merge order, took out of its section places
+  nowhere; the proofer names each at review.
 - A value continues on the lines below it indented four spaces, and lands
   with that indent removed. A code span closes on the line that opens it: a
   line that begins inside a span an earlier line opened is refused at its
