@@ -43,8 +43,8 @@ describe("the accounts Owlery makes", () => {
     const sent = await c.message("accounts", (m) => m.accounts.length === 3);
     const login = { signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z") };
     expect(sent.accounts.slice(1)).toEqual([
-      { id: 1, name: "stand-in@example.com", made: true, folder: early, ...login, limits: [], refresh: null, keyed: null, conversations: null },
-      { id: 2, name: "stand-in@example.com (2)", made: true, folder: work, ...login, limits: [], refresh: null, keyed: null, conversations: realpathSync(join(own, "projects")) },
+      { id: 1, name: "stand-in@example.com", made: true, folder: early, ...login, limits: [], refresh: null, keyed: null, forecasts: [], conversations: null },
+      { id: 2, name: "stand-in@example.com (2)", made: true, folder: work, ...login, limits: [], refresh: null, keyed: null, forecasts: [], conversations: realpathSync(join(own, "projects")) },
     ]);
     rmSync(join(work, "skills"));
     const { workItemId } = await workItemIn(c);
@@ -92,7 +92,7 @@ describe("the accounts Owlery makes", () => {
     expect(pane).toMatchObject({ kind: "shell", alive: true, workItemId: null, accountId: 1, signsIn: 1 });
     const signed = await accountAfter(before, true);
     // A later sign-in keeps the name the person gave the account.
-    expect(signed.accounts[1]).toEqual({ id: 1, name: "Work", made: true, folder: work, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, conversations: null });
+    expect(signed.accounts[1]).toEqual({ id: 1, name: "Work", made: true, folder: work, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
     await c.message("inbox", (m) => m.sessions.some((session) => session.id === pane.id && !session.alive));
     expect(calls().slice(2)).toEqual([`auth status|${work}`, `auth login|${work}`, `auth status|${work}`]);
     rmSync(join(work, ".stand-in-login"));
@@ -208,7 +208,7 @@ describe("the accounts Owlery makes", () => {
     const ended = await c.message("addEnded", (m) => m.id === pane.id);
     expect(ended).toEqual({ type: "addEnded", id: pane.id, accountId: 1, says: null });
     const listing = firstListing(c, 1);
-    expect(listing?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: true, folder: made, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, conversations: null });
+    expect(listing?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: true, folder: made, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
     expect(c.messages.indexOf(listing!)).toBeLessThan(c.messages.indexOf(ended));
     // The pane leaves the lists once the account stands.
     await c.until(() => {
@@ -260,7 +260,7 @@ describe("the accounts Owlery makes", () => {
     const { pane, ended } = await added(c);
     expect(ended).toEqual({ type: "addEnded", id: pane.id, accountId: 1, says: 'Claude Code did not say whether the sign-in left a login, so the account is kept as "Account 1". Check its sign-in from its row. claude auth status did not finish.' });
     const made = join(runDir, "accounts", "1");
-    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "Account 1", made: true, folder: made, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, conversations: null });
+    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "Account 1", made: true, folder: made, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
     expect(readdirSync(made)).toEqual([".stand-in-login"]);
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8"))).toMatchObject({ adding: [] });
   });
@@ -331,8 +331,8 @@ describe("the accounts Owlery makes", () => {
     await second.c.until(() => ((JSON.parse(readFileSync(join(first.runDir, "accounts.json"), "utf8")) as { adding: number[] }).adding.length === 0 ? true : undefined));
     // Each is kept as its agent answers, so the list holds them in the order the answers came.
     expect(new AccountStore(first.runDir).listed().slice(1).sort((one, other) => one.id - other.id)).toEqual([
-      { id: 1, name: "stand-in@example.com", made: true, folder: one, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null },
-      { id: 3, name: "Account 3", made: true, folder: three, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null },
+      { id: 1, name: "stand-in@example.com", made: true, folder: one, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [] },
+      { id: 3, name: "Account 3", made: true, folder: three, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, forecasts: [] },
     ]);
     expect([existsSync(one!), existsSync(two!), existsSync(three!)]).toEqual([true, false, true]);
     expect(calls().slice(from).sort()).toEqual([`auth status|${one}`, `auth status|${two}`]);

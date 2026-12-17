@@ -83,7 +83,7 @@ describe("the daemon's accounts", () => {
     const work = handedFolder("Work");
     await c.request({ type: "addAccount", folder: work });
     // The daemon sends with each account where it keeps its conversations, and neither folder holds any.
-    const listed = [{ ...SYSTEM_DEFAULT, conversations: null }, { id: 1, name: "Work", made: false, folder: work, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, conversations: null }];
+    const listed = [{ ...SYSTEM_DEFAULT, conversations: null }, { id: 1, name: "Work", made: false, folder: work, signedIn: null, loginEndsAt: null, limits: [], refresh: null, keyed: null, forecasts: [], conversations: null }];
     expect(await c.message("accounts")).toEqual({ type: "accounts", accounts: listed, defaultAccountId: SYSTEM_DEFAULT_ID, refreshesUsage: true, handsLimits: true });
     await c.request({ type: "setDefaultAccount", id: 1 });
     expect(await c.message("accounts", (m) => m.defaultAccountId === 1)).toEqual({ type: "accounts", accounts: listed, defaultAccountId: 1, refreshesUsage: true, handsLimits: true });
@@ -243,7 +243,7 @@ describe("the daemon's accounts", () => {
     const bare = handedFolder("Bare");
     const before = [contents(signed), contents(bare), contents(unsaid)];
     for (const at of [signed, bare, unsaid]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "done" });
-    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, conversations: null });
+    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
     expect(firstListing(c, 2)?.accounts[2]).toMatchObject({ id: 2, name: "Bare", made: false, signedIn: false, loginEndsAt: null });
     expect(firstListing(c, 3)?.accounts[3]).toMatchObject({ id: 3, name: "Unsaid", made: false, signedIn: null, loginEndsAt: null });
     expect([contents(signed), contents(bare), contents(unsaid)]).toEqual(before);
@@ -320,6 +320,60 @@ describe("a refresh of an account's usage", () => {
     await ended(d, c, workItemId, 1);
     expect((await accountsAfter(c, from, 1, (account) => account.limits.length > 0)).accounts.map((account) => account.limits)).toEqual([[], [{ status: "ok", used: 0.25, resetsAt: null, window: "seven_day", at: 9_000 }]]);
     expect(c.messages.slice(from).some((m) => m.type === "accounts" && m.accounts.some((account) => account.refresh !== null))).toBe(false);
+  });
+});
+
+describe("when an account's window would reach its limit", () => {
+  const HOUR = 60 * 60_000;
+  const RESETS = 10 * HOUR;
+  const forecastAt = (from: number, at: number, used: number, reachesAt: number) => ({ window: "five_hour", from, at, used, perHour: expect.any(Number) as number, reachesAt: expect.closeTo(reachesAt, 3) as number, resetsAt: RESETS });
+
+  it("keeps the values two refreshes hand over at two readings of the daemon's clock in accounts.json, and a daemon started again on the run folder reads them and sends the forecast with the account (the issue's first Done when item, S5, S8)", async () => {
+    let now = HOUR;
+    let used = 0.2;
+    const { d, c, runDir } = await daemon({ roleAdapter: fakeAdapter({ limits: (_prompt, _role, refresh) => (refresh ? [{ status: "ok", used, resetsAt: RESETS, window: "five_hour" }] : []) }), now: () => now });
+    await c.request({ type: "addAccount", folder: handedFolder("Work") });
+    const refreshed = async (): Promise<void> => {
+      const from = c.messages.length;
+      expect(await c.request({ type: "refreshUsage", id: 1 })).toMatchObject({ type: "done" });
+      await accountsAfter(c, from, 1, (account) => account.refresh?.state === "ended");
+    };
+    await refreshed();
+    now = 3 * HOUR;
+    used = 0.4;
+    const from = c.messages.length;
+    await refreshed();
+    // 20% over two hours, 10% an hour: the rest, 60%, takes six hours from the newest value.
+    const forecast = forecastAt(HOUR, 3 * HOUR, 0.4, 9 * HOUR);
+    expect((await accountsAfter(c, from, 1, (account) => account.refresh?.state === "ended")).accounts.map((account) => account.forecasts)).toEqual([[], [forecast]]);
+    await d.close();
+    const written = JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8")) as { accounts: { history: unknown }[] };
+    expect(written.accounts[0]?.history).toEqual([
+      { status: "ok", used: 0.2, resetsAt: RESETS, window: "five_hour", at: HOUR },
+      { status: "ok", used: 0.4, resetsAt: RESETS, window: "five_hour", at: 3 * HOUR },
+    ]);
+    const again = await daemon({ runDir, now: () => now });
+    expect(again.ready.accounts?.map((account) => account.forecasts)).toEqual([[], [forecast]]);
+  });
+
+  it("joins the values a headless session and a refresh of one account hand over in one history, in the order they arrived, and sends the forecast read from the first and the newest (S8)", async () => {
+    let now = HOUR;
+    let used = 0.1;
+    const { d, c } = await daemon({ roleAdapter: fakeAdapter({ limits: () => [{ status: "ok", used, resetsAt: RESETS, window: "five_hour" }] }), now: () => now });
+    await c.request({ type: "addAccount", folder: handedFolder("Work") });
+    const { workItemId } = await workItemIn(c);
+    await ended(d, c, workItemId, 1);
+    now = 2 * HOUR;
+    used = 0.2;
+    const from = c.messages.length;
+    await c.request({ type: "refreshUsage", id: 1 });
+    await accountsAfter(c, from, 1, (account) => account.refresh?.state === "ended");
+    now = 3 * HOUR;
+    used = 0.5;
+    const later = c.messages.length;
+    await ended(d, c, workItemId, 1);
+    // 40% over two hours, 20% an hour: the rest, 50%, takes two and a half hours from the newest value.
+    expect((await accountsAfter(c, later, 1, (account) => account.limits[0]?.at === 3 * HOUR)).accounts[1]?.forecasts).toEqual([forecastAt(HOUR, 3 * HOUR, 0.5, 5.5 * HOUR)]);
   });
 });
 
