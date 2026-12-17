@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| The broad gate: the whole suite, the repository-wide lint and the documents' leg of `node scripts/gate.mjs` | the orchestrator, which takes it as `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* states |
-| Q1 of `frame/questions.md`: that the count of the work items merged since the last published release stays out of the dialog | a person, who may overturn the default; the build stands on it |
+| closed The broad gate: the whole suite, the repository-wide lint and the documents' leg of `node scripts/gate.mjs` | answered: `trail/gate.md` holds the broad gate's passing run at `417c0bd6c` against `42fc84549`, which ran the typecheck and every test file the change reached, with the documents' leg; on pull request #1399 `check` passed, with the suite's jobs skipped as for every pull request into a release branch, which takes its broad gate as its run of the suite; the repository has no lint command |
+| closed Q1 of `frame/questions.md`: that the count of the work items merged since the last published release stays out of the dialog | answered: the default **Out, as a follow-up** stands, and the count is its own open issue, #1393, which the orchestrator filed with the inbox's side of the same join (`## Not done`); a person who overturns the default takes #1393 into a release |
 
 ## Not done
 
