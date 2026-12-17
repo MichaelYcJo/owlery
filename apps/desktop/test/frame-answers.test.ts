@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dayOf } from "../src/daemon/chain/routing";
-import { withAnswer } from "../src/daemon/decision-record-text";
+import { withAnswer, withBatchQuestion, withQuestion } from "../src/daemon/decision-record-text";
 import { framerAnswersWritten, writeFrameAnswers } from "../src/daemon/frame-answers";
 import { framerQuestions, tableRows } from "../src/daemon/frame-questions";
 import { batchAtFrame } from "../src/daemon/stages-before-build";
@@ -71,6 +71,14 @@ describe("the rows a framer's answers are written into", () => {
     expect(framerAnswersWritten(questions, first, first, DAY)).toEqual({ text: questions, says: [] });
     const next = framerAnswersWritten(written, first, withAnswer(first, 2, "Yes"), DAY).text;
     expect(statuses(next)).toEqual(["answered 2026-12-01 by the person: **No**", `answered ${DAY} by the person: **Yes**`]);
+  });
+
+  it("writes no row for an answer to a question of the batch another party asked, or to one that parks the work item, though the question reads as a row does (S5)", () => {
+    const questions = table(HEAD, LIKE(1));
+    const [same] = framerQuestions(questions) as [ReturnType<typeof framerQuestions>[number]];
+    const others = withAnswer(withBatchQuestion("", { ...same, by: "orchestrator" }), 1, "Yes");
+    const parked = withAnswer(withQuestion("", { ...same, by: "framer" }), 1, "Yes");
+    for (const record of [others, parked]) expect(framerAnswersWritten(questions, null, record, DAY)).toEqual({ text: questions, says: [] });
   });
 
   it("keeps each line end of a file written with CRLF, and names an answer whose row was changed by hand without writing it (S6)", () => {
