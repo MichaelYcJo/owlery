@@ -5,6 +5,7 @@
 // merged (`../../shared/merge-offer.ts#mergeOffer`), with what GitHub says of
 // the merge and the daemon's refusal of a press. Like every module of this
 // folder, it draws nothing: `../merge-pull-request.ts` draws it.
+import { authorsSaid, changesRequested } from "../../shared/changes-requested";
 import { type GitHubSays, mergeOffer } from "../../shared/merge-offer";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { pullRequestOf } from "../../shared/work-item-reads";
@@ -41,6 +42,11 @@ export function githubSentence(github: GitHubSays, base: string | undefined): st
   return "";
 }
 
+/** The sentence of the requests for changes the press merges over, `authors` being those whose request stands (`changes-requested.ts#changesRequested`), oldest first, or empty where none stands. */
+function mergesOverSays(authors: readonly (string | null)[]): string {
+  return authors.length === 0 ? "" : `It merges over the changes ${authorsSaid(authors)} requested.`;
+}
+
 /** How many pull requests merged from Owlery on a hotfix branch without a cleared inspection in the repository, as the hotfix sentence ends. */
 export function hotfixMergedSays(count: number): string {
   if (count === 0) return "No pull request has merged that way in this repository yet.";
@@ -55,7 +61,12 @@ export function hotfixMergedSays(count: number): string {
  * branch without a cleared inspection the sentence says that it merges
  * without one because of the branch's prefix, and how many pull requests
  * merged that way in the repository, `hotfixMerges` being the repository's
- * count (`Repository.hotfixMerges`, 0 where the daemon sends none). While a
+ * count (`Repository.hotfixMerges`, 0 where the daemon sends none). Where a
+ * review of a login requests changes that nobody dismissed and no later
+ * review of that login approves (`changes-requested.ts#changesRequested`,
+ * over the review events the pull request stores), the sentence ends with
+ * the logins whose request stands (`mergesOverSays`), and the button stays
+ * pressable, since the press is the person's own merge. While a
  * press waits for the daemon it reads "Merging…", disabled. Where the merge
  * is not offered it reads "Merge", disabled, and its sentence is why. Once
  * the pull request merged it reads "Archive", and its sentence says that the
@@ -74,6 +85,7 @@ export function mergeShown(workItem: WorkItem, press: MergePress, hotfixMerges =
   const into = pullRequest.base === undefined ? "" : ` into ${pullRequest.base}`;
   const github = githubSentence(offer.github, pullRequest.base);
   const how = offer.is === "hotfix" ? ` without a cleared inspection, since the branch's name starts with the hotfix prefix \`${offer.prefix}\`. ${hotfixMergedSays(hotfixMerges)}` : ", at the head where the inspection is cleared.";
-  const says = `Merges pull request ${number}${into} through your gh${how}${github === "" ? "" : ` ${github}`}`;
+  const over = mergesOverSays(changesRequested(pullRequest.comments ?? []));
+  const says = `Merges pull request ${number}${into} through your gh${how}${github === "" ? "" : ` ${github}`}${over === "" ? "" : ` ${over}`}`;
   return { act: "merge", label: press.pressing ? "Merging…" : "Merge", disabled: press.pressing, says, refused, wayBack: offer.is === "hotfix" };
 }
