@@ -113,13 +113,13 @@ describe("the inspection a work item's head holds", () => {
     expect("commitMarks" in plainRead).toBe(false);
   });
 
-  it("reads a head whose gate record and verdict block open with `aicd`, the method's new name, as cleared at the same commit as before they were reopened (S5 of #1426)", async () => {
+  it("reads a head whose gate record and verdict block open with `iadd`, the spelling of the method's earlier name, as cleared at the same commit as before they were reopened (S5 of #1426)", async () => {
     const { c, a, gate } = await cleared();
     for (const path of ["inspection.md", "trail/gate.md"]) {
       const file = join(a.worktree, `agentory/threads/${NAME}`, path);
-      writeFileSync(file, readFileSync(file, "utf8").replaceAll("```iadd", "```aicd"));
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll("```aicd", "```iadd"));
     }
-    const reopened = commitAll(a.worktree, "chore: record the gate and the inspection under the new name");
+    const reopened = commitAll(a.worktree, "chore: record the gate and the inspection under the earlier name");
     const read = await c.until(() => (reopened.startsWith(c.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? c.workItem(a.id)?.inspection : undefined));
     expect(read).toEqual({ state: "cleared", commit: gate, why: null });
   });
