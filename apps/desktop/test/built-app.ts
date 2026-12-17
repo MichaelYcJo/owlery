@@ -403,16 +403,20 @@ export class BuiltApp {
    * app's own `PATH`, which the daemon reads where the shell answers none
    * (`shellFinding`). The start runs outside the case whose body called it,
    * so it goes on to its end after Vitest has ended that case
-   * (`outsideTheCase`).
+   * (`outsideTheCase`). `userDataAt` names the app's folder where a view
+   * draws it, so it stands at a name no run varies; it is made, and removed
+   * at the app's stop, as the folder of a random name is.
    */
-  static async start(env: Record<string, string>, options: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string } = {}): Promise<BuiltApp> {
+  static async start(env: Record<string, string>, options: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string; userDataAt?: string } = {}): Promise<BuiltApp> {
     appLayerOnly("BuiltApp.start");
     return outsideTheCase(() => BuiltApp.launch(env, options));
   }
 
   /** `start`'s work, which `start` runs outside the case that called it. */
-  private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string }): Promise<BuiltApp> {
-    const userData = realpathSync(mkdtempSync(join(tmpdir(), "owlery-app-")));
+  private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh, userDataAt }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string; userDataAt?: string }): Promise<BuiltApp> {
+    // A caller that names a folder has the app's folder there, at a name no run varies, where a view draws it (the screenshot run, `screenshots-folder.ts`); otherwise the folder is new under the temporary folder.
+    if (userDataAt !== undefined) mkdirSync(userDataAt, { recursive: true });
+    const userData = realpathSync(userDataAt ?? mkdtempSync(join(tmpdir(), "owlery-app-")));
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
     // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another.
     const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), ...env };

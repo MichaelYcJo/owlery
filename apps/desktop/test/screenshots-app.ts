@@ -418,6 +418,8 @@ export function startApp(): void {
       {
         // The Settings dialog opens from the application menu, which the main process holds.
         inspectMain: true,
+        // The app's folder stands under the run's one folder: the Accounts dialog draws the folder of the account its login made in it.
+        userDataAt: join(held.folder, "app"),
         // The daemon's `gh` is the run's own stand-in, which the login shell already names (fixtures/sample-pane.sh), and not the suite's, which answers no call.
         gh: join(__dirname, "fixtures", "sample-gh", "gh"),
         writeRun: (runDir) => {
