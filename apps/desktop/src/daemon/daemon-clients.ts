@@ -19,6 +19,7 @@ import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { DraftsSubject } from "./daemon-drafts";
+import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { ReleasesSubject } from "./daemon-releases";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
 import { type Handlers, dispatch } from "./daemon-handlers";
@@ -79,6 +80,8 @@ export interface ClientsUses {
   machine: Pick<MachineSubject, "readMachineNow" | "machineNow" | "keepAwakeNow" | "settleHold" | "agentsCounted">;
   route: Pick<RouteSubject, "stageModelsNow">;
   budgets: Pick<BudgetsSubject, "budgetsNow">;
+  /** The budgets each work item of the lists is expected to pass. */
+  expectedSpend: Pick<ExpectedSpendSubject, "withExpected">;
   repositories: Pick<RepositoriesSubject, "repositoryOf">;
   workItems: Pick<WorkItemsSubject, "workItemOf">;
   reads: Pick<ReadsSubject, "readCommitsNow" | "readingCommits">;
@@ -119,6 +122,7 @@ export class ClientsSubject {
   private readonly machine: ClientsUses["machine"];
   private readonly route: ClientsUses["route"];
   private readonly budgets: ClientsUses["budgets"];
+  private readonly expectedSpend: ClientsUses["expectedSpend"];
   private readonly repositories: ClientsUses["repositories"];
   private readonly workItems: ClientsUses["workItems"];
   private readonly reads: ClientsUses["reads"];
@@ -144,6 +148,7 @@ export class ClientsSubject {
     this.machine = uses.machine;
     this.route = uses.route;
     this.budgets = uses.budgets;
+    this.expectedSpend = uses.expectedSpend;
     this.repositories = uses.repositories;
     this.workItems = uses.workItems;
     this.reads = uses.reads;
@@ -317,9 +322,11 @@ export class ClientsSubject {
     return [...this.headless.values()].map((s) => s.info);
   }
 
-  /** Every work item, archived or not, each with the state of its line, read beside the others and the sessions given (`line-state.ts#withLineStates`). */
+  /** Every work item, archived or not, each with the state of its line, read beside the others and the sessions given (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
   private linedWorkItems(sessions: readonly SessionInfo[]): WorkItem[] {
-    return withLineStates(this.store.workItems().map((held) => this.workItems.workItemOf(held)), sessions, this.options.paneKinds);
+    const held = this.store.workItems();
+    const lined = withLineStates(held.map((each) => this.workItems.workItemOf(each)), sessions, this.options.paneKinds);
+    return this.expectedSpend.withExpected(lined.map((workItem, index) => ({ workItem, repository: { accountId: held[index]?.repository.accountId ?? null } })));
   }
 
   /** The work items that are not archived, as an `inbox` and a look list them, each with its line's state. */
