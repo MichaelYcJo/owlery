@@ -42,6 +42,12 @@ with
   "the commit the pull request stores as sent, the one Owlery last sent with its body or, for a pull request Owlery found open, the head it was found at"
 ```
 
+```iadd
+verdict: fixed ce592bbbd
+answer: The finding holds, and the fix says what the code does in the paste-ready fix's own words with the issue number added. Item 7 of docs/iadd.md and its Korean edition name the head as the commit the pull request stores as sent: the commit Owlery last sent with the body, or for a pull request Owlery found open the head it was found at, whose body Owlery did not write and rewrites once that head moves (#1463). The stated conditions of docs/product.md and docs/design.md now stand once, in item 7 (finding 3), so the finding's other copies carry no condition of their own. The comments of merge-offer.ts (the file's head, the `MergeOffer` type and the sentence of `bodyStaleSays`), of the view's two comments and of the press's comment now name the stored `pushed` and no longer claim the body carries the inspection. The `bodyStaleSays` sentence shown to a person is unchanged. The searches of the evidence line (`git grep -n -F "last sent with" -- docs apps/desktop/src`, `git grep -n -F "마지막으로 보낸" -- docs`, `git grep -n -F "carries its body" -- apps/desktop/src`, `git grep -n -F "sent no body with" -- apps/desktop/src`) are a sample under contract rule 12 and were run again after the last fix commit: the first and the second print only item 7 of docs/iadd.md and of docs/iadd.ko.md, which now state the commit Owlery last sent as one of two cases of the stored commit, and the third and the fourth print none. No code changed, so the fix replaces no mechanism and opens no race.
+location: `docs/iadd.md:246`, `docs/iadd.ko.md:246`, `docs/product.md:112`, `docs/product.ko.md:112`, `docs/design.md:477`, `docs/design.ko.md:477`, `apps/desktop/src/shared/merge-offer.ts:10-13`, `apps/desktop/src/shared/merge-offer.ts:21`, `apps/desktop/src/shared/merge-offer.ts:30`, `apps/desktop/src/renderer/view/merge-pull-request.ts:2-6`, `apps/desktop/src/renderer/view/merge-pull-request.ts:60-62`, `apps/desktop/src/daemon/daemon-merge-pull-request.ts:131-132`
+```
+
 ### 2. The changelog gives the press after the way back a new refusal and a cause that hold only for the test's stand-in
 
 ```iadd
@@ -55,6 +61,12 @@ Why it matters: `changelog.md` becomes the release note, and the settle publishe
 
 ```markdown
 - **After the way back to a cleared inspection with `Destination` `stop`, "Merge" waits for the commits the way back left to reach GitHub and for Owlery's rewrite of the body.** Until a person pushes them, a press is refused, as before, because GitHub's head is not the branch's head. Once they are pushed, a press is refused with the sentence of the body until Owlery's rewrite of the body goes through.
+```
+
+```iadd
+verdict: fixed 9cc559bab
+answer: The finding holds and the bullet is the replacement the record gives. The changelog's second bullet and its fifth also said the body's commit was the one Owlery last sent, and the second now names the stored commit and says that a pull request Owlery found open stays offered "Merge" at the head it was found at (#1463), as the fix of finding 1 reads it; the fifth names the stored head. No phase record sentence was made false of HEAD by this fix that the pass found.
+location: `agentory/threads/1797483315-merge-offered-while-the-pull-request-stage-stopped/changelog.md:8`
 ```
 
 ### 3. The two new conditions of the merge are written out whole in three documents, each a copy of another
@@ -89,6 +101,12 @@ and replace
   ", or, at a cleared head on any branch, the work item's chain stopped where its pull request stage failed, which the control that retries a stopped pull request stage stands above it for, or the pull request's head on GitHub is not the commit Owlery last sent with its body:"
 with
   ", or, at a cleared head on any branch, a press would be refused by those conditions, with the control that retries a stopped pull request stage standing above it where that stage stopped:"
+```
+
+```iadd
+verdict: fixed ce592bbbd
+answer: The finding holds and the fix is the record's, applied before finding 1. docs/product.md and docs/design.md cite docs/iadd.md *What holds for every workflow* 7 for the press's conditions and keep their own: the button's form, the sentence's place, and where "Retry pull request" stands above it. Each Korean edition took the same change. The four `to` operations of frame/design.md `## Rule changes` that the record names now differ from docs/product.md and docs/design.md, which the orchestrator's correction row covers.
+location: `docs/product.md:112`, `docs/product.ko.md:112`, `docs/design.md:477`, `docs/design.ko.md:477`
 ```
 
 ## Confirmations
