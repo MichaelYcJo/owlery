@@ -23,8 +23,9 @@ import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-word
 import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { RETRYABLE_ID, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { FINISHED_SAYS, OFFERED, RETRYABLE, RETRYABLE_FAILURE, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { RETRYABLE_ID, STOPPED_ID, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
+import { FINISHED_SAYS, OFFERED, RETRYABLE, RETRYABLE_FAILURE, STOPPED, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { keepNoneReady, readySettings } from "./screenshots-ready";
@@ -372,7 +373,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
-    // The scene's twenty-four work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
+    // The scene's twenty-five work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
     await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
     const earlier = `document.querySelector("#back .earlier-run")`;
@@ -690,6 +691,14 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+  },
+  "merge-stopped": async () => {
+    // The view of the work item whose pull request stage failed after its pull request opened, whose inspection is cleared at its head: "Retry pull request" stands above "Merge", which stands disabled with the sentence that the stage stopped. The work item stands under the status line, which the sidebar's list scrolls it out from.
+    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(STOPPED_ID)}"]').scrollIntoView({ block: "nearest" })`);
+    await app.click(`#repositories button[data-work-item="${String(STOPPED_ID)}"]`);
+    const retries = `The pull request stage stopped where it failed (${STOPPED_FAILURE}), and a press runs it again at the cleared commit`;
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(STOPPED)} && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-retry").hidden && document.getElementById("pull-request-retry-act").textContent === "Retry pull request" && !document.getElementById("pull-request-retry-act").disabled && document.querySelector("[data-retry-says]")?.textContent.startsWith(${JSON.stringify(retries)}) && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|true|${STAGE_STOPPED_SAYS}`)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${STOPPED}, whose chain stopped where its pull request stage failed after pull request #${String(STOPPED_PULL_REQUEST_NUMBER)} opened, with the inspection sheet read in front, "Retry pull request" above "Merge" disabled and the sentence that the stage stopped`);
+    await app.evaluate(`document.getElementById("pull-request-retry").scrollIntoView({ block: "start" })`);
   },
   merged: async () => {
     // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged.
