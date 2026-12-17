@@ -27,7 +27,7 @@ import { commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-com
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
+import { AICD_MARKER, bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 import { configWith, LIST_INPUTS, type ListUnread } from "./accepted-inspectors-cases";
 
 const PR_CHECK = ownPath("pr-check", __filename);
@@ -70,6 +70,8 @@ describe("the pull request check", () => {
   const declaredWork = world(() => declaredBuild());
   const reviewedWork = world(() => reviewedBuild());
   const clearedWork = world(() => clearedBuild());
+  const aicdDeclaredWork = world(() => declaredBuild({}, AICD_MARKER));
+  const aicdClearedWork = world(() => clearedBuild({}, AICD_MARKER));
 
   /** A copy of a temporary repository with one commit on `main`. */
   const repository = (): Promise<{ base: string; repo: string }> => bareWork.copy(cleanups);
@@ -177,6 +179,31 @@ describe("the pull request check", () => {
     // The root names both languages, so no refusal is about the root's `config.json`.
     expect(ready.output).not.toContain("config.json");
     expect(check(made, "draft").exit).toBe(0);
+  });
+
+  it("judges a branch whose committed root opens with the AICD line as it judges one whose root opens with the IADD line: a ready pull request with no round record fails at its routing.md, one cleared at its head passes (S1 of #1448)", async () => {
+    const declaredAicd = await aicdDeclaredWork.copy(cleanups);
+    const ready = check(declaredAicd, "ready");
+    expect(ready.output).toContain("agentory/threads/1-x/routing.md:0  declares `through the review chain` and agentory/threads/1-x/trail/rounds/ holds no `round-N.md`");
+    expect(ready.exit).toBe(1);
+    expect(check(declaredAicd, "draft").exit).toBe(0);
+    const cleared = await aicdClearedWork.copy(cleanups);
+    const passed = check(cleared, "ready");
+    expect([passed.exit, passed.output]).toEqual([0, expect.not.stringContaining("agentory/threads/1-x/routing.md:0  declares")]);
+  });
+
+  it("tells a root, in the check's one comparison, by the IADD line or the AICD line, a line end of `\\r\\n` taken off, for the shared root and for a local one under the git directory, and by no other first line (S6 of #1448)", async () => {
+    const told = async (first: string | null, place: "agentory" | ".git/agentory"): Promise<string> => {
+      const made = await bareWork.copy(cleanups);
+      if (first !== null) write(made.repo, `${place}/README.md`, `${first}\n\nThe records.\n`);
+      const run = spawnSync("python3", ["-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import optin; print(optin.home(sys.argv[2]))", join(PR_CHECK, "lib"), made.repo], { encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: made.base, PYTHONPYCACHEPREFIX: bytecode } });
+      if (run.error) throw run.error;
+      return run.stdout.trim().replace(made.repo, "<repo>");
+    };
+    for (const [place, home] of [["agentory", "<repo>/agentory"], [".git/agentory", "<repo>/.git/agentory"]] as const)
+      for (const first of ["# What IADD keeps in agentory/", "# What AICD keeps in agentory/", "# What AICD keeps in agentory/\r"]) expect(await told(first, place), `${place} ${JSON.stringify(first)}`).toBe(home);
+    for (const first of ["# What aicd keeps in agentory/", "# What AICD keeps in agentory/ ", "\uFEFF# What AICD keeps in agentory/", "# What AICD keeps in seal/", "# What AICD keeps in agentory", ""]) expect(await told(first, "agentory"), JSON.stringify(first)).toBe("");
+    expect(await told(null, "agentory")).toBe("");
   });
 
   it("reads the root a setup of the records place wrote: a branch that declares a work item with no round record fails as a ready pull request, and no refusal names a key of config.json", async () => {

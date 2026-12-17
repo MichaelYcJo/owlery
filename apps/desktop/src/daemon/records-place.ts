@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
+import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, ROOT_MARKERS, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
 import { FIRST_PREFIX_VERSION, hotfixPrefix } from "./hotfix-prefix";
 import { FIRST_AICD_VERSION } from "./chain/record-names";
@@ -185,9 +185,10 @@ function textOf(file: string): string | null {
   }
 }
 
-/** Whether a `README.md` of that text is a records root's: its first line is the marker, its line end taken off, as `pr-check/lib/optin.py` reads it. Null is a file that does not stand. */
+/** Whether a `README.md` of that text is a records root's: its first line is one of `ROOT_MARKERS`, its line end taken off, as `pr-check/lib/optin.py` reads it. Null is a file that does not stand. */
 export function opensWithMarker(text: string | null): boolean {
-  return text?.split("\n", 1)[0]?.replace(/\r+$/, "") === MARKER;
+  const first = text?.split("\n", 1)[0]?.replace(/\r+$/, "");
+  return first !== undefined && ROOT_MARKERS.includes(first);
 }
 
 /** The root that stands in a working tree: `agentory` where its `README.md` is a root's, and null where it is not. */

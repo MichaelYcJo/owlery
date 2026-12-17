@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { olderVersion, pinnedVersion, workflowText } from "../src/daemon/records-place";
-import { MARKER, ROOT } from "../src/shared/protocol-repository";
+import { MARKER, ROOT, ROOT_MARKERS } from "../src/shared/protocol-repository";
 import { ownFile, ownPath } from "./own-repository";
 import { VERSION, WORKFLOW } from "./records-place-cases";
 
@@ -51,8 +51,9 @@ describe("the records place", () => {
     // The job may read the code and write a check, and nothing else; its step is handed the run's token.
     expect(text).toContain("\npermissions:\n  contents: read\n  checks: write\n\n");
     expect(text).toContain("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n");
-    // The marker the root's README opens with is the one the taken check tells a root by.
-    expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nMARKER = ${JSON.stringify(MARKER)}\n`);
+    // The marker the root's README opens with is one of the lines the taken check tells a root by, and the check reads the lines the daemon does.
+    expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nMARKERS = (${ROOT_MARKERS.map((line) => JSON.stringify(line)).join(", ")})\n`);
+    expect(ROOT_MARKERS).toContain(MARKER);
   });
 
   it("names the root the taken check reads under the name the app writes it at", () => {
