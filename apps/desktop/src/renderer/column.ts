@@ -356,7 +356,7 @@ function checkItem(workItemId: number, { name, mark, words, link, output }: Pull
     show.className = "quiet";
     show.textContent = CHECK_OUTPUT_SHOWS;
     show.title = `Show what GitHub gave of the failure of ${name}`;
-    show.addEventListener("click", () => askCheckOutput(workItemId, name, output.head));
+    show.addEventListener("click", () => askCheckOutput(workItemId, name, output.head, output.since));
     item.append(show);
   }
   // The daemon's sentence, the note and the text are plain text, never markup, and the text's line breaks are kept by the style.
