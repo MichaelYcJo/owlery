@@ -73,3 +73,28 @@ This run audits what came after the block above, whose `target:` is `5c127db86`.
 target: d1a42884f063fed8ebc2b248b5f50280294a332b against dee2984df5b180a33a7789e830695ba4f856a265
 Verdict: cleared
 ```
+
+## Claims re-run, at `520a04d74`
+
+This run audits what came after the block above, whose `target:` is `d1a42884f`. The base `release/v0.10.1` resolved to `origin/release/v0.10.1`, `94d672c1f`. `git -C <root> log --ignore-submodules=none --no-merges --name-only d1a42884f..HEAD ^94d672c1f` lists four commits, `f52768a19`, `829435a39`, `75d9e412d` and `520a04d74`. They touch `inspection.md`, `trail/gate.md` and `frame/plan.md` of the work item alone, and no round record. Two merges of the base follow the block, `a2a6b34cd` and `4a654abd1`.
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| the two merges of the base resolved nothing by hand | `a2a6b34cd`, `4a654abd1` | `git -C <root> show --remerge-diff --format= <merge>` for each | holds, executed: each prints no line and exits 0, so the inspection reads none of the base's commits they bring. |
+| the work's change is the one the earlier blocks audited | the diff against the new base | the `+` and `-` lines of `git -C <root> diff 94d672c1f...HEAD -- . ':!agentory'` compared with those of `git -C <root> diff dee2984df...5c127db86 -- . ':!agentory'` | holds, executed: the two are the same, byte for byte. The base brought no new reader of a trailer or an opener: the added lines of `git diff 5c127db86 HEAD -- apps/desktop/src pr-check scripts` name no trailer key, opener or `record-blocks`. |
+| the broad run stands at the audited commit | `trail/gate.md:23-26` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 4a654abd1..520a04d74 ^94d672c1f`; no gate ran beside this spawn, so the record was read at once | holds, executed: the newest block is `run: 4a654abd1 against 94d672c1f`, followed only by `75d9e412d` and `520a04d74`, which touch the work item's `trail/gate.md` and `frame/plan.md` alone; the block holds no `on-base:` line. |
+| `apps/desktop/test/daemon-open-pull-request.test.ts` failed in one run of two at `4a654abd1`, and the diff does not reach what it exercises | `trail/gate.md:19` and `:21`; the new row of `frame/plan.md` *Judgments of the run* (orchestrator) | read against the diff, as `skills/verify/one-run-of-two.md` states: `grep -i aicd` over the file and the helpers it imports (`chain-roles.ts`, `chain-run.ts`, `chain-work-item.ts`, `recorded-times.ts`, `repositories.ts`, `worlds.ts`) | holds, executed and read: the grep prints nothing. For inputs with no `aicd` opener and no `AICD-` key, each unit the work changed gives the result it gave before, as the block above read it for `chain-pull-request.test.ts`. So the diff reaches no result the file reads, and the line is no reason to withhold. The case the row names, `daemon-open-pull-request.test.ts:408`, waits on the watch's rest wait. Which case failed in the gate's run was not read here, since the inspector reads no output of the gate's run but `trail/gate.md`. |
+| the file passes at the audited commit | the gate's second run, `trail/gate.md:21` | in `<clone>` moved to `520a04d74`, the manifests unchanged since `5c127db86`, `node scripts/test-in-electron.mjs test/daemon-open-pull-request.test.ts` from `apps/desktop` | holds, executed: exit 0, 13 passed, at a 1-minute load of 2.4. One run. |
+| the check reads nothing owed beyond the lapse this run answers | step 4 of the inspector | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline 94d672c1f --root <root> --inspecting` | holds, executed: exit 0; it names the lapse at `520a04d74` and no finding owed a confirmation. |
+
+## The outgoing records, at `520a04d74`
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/design.md` `## Rule changes` | the settle | `docs/iadd.md`, `docs/architecture.md` and their `.ko.md` editions at HEAD, after the base's change of `docs/iadd.md` and `docs/iadd.ko.md` | holds: `grep -c -F` finds each of the eight `to:` texts once. |
+| the other records step 4 lists | as the blocks above read them | `git -C <root> diff d1a42884f..HEAD -- agentory/threads/1797491844-owlery-reads-only-the-iadd-spellings/` | holds: the diff changes none of them; it adds `trail/gate.md`'s two run blocks, this file's block above and one row of `frame/plan.md` *Judgments of the run*, which is not its prefix row and which the claim rows above read. |
+
+```iadd
+target: 520a04d74b95a2f8f180a7b831e8abbfd389ddc7 against 94d672c1f24d2ecbb83ec23a588b3d2288868f38
+Verdict: cleared
+```
