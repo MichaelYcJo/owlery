@@ -99,7 +99,7 @@ build-after: none
 - `WorkItem` gains the optional `expected` of H1. A client of another build reads it as `frame/design.md` S10 states. No message is removed.
 - The daemon reads `ledger.jsonl` and `model-outcomes.jsonl` of its run folder only while the person has set a budget: at the first list it makes then, and again at the first list after either file changed (`frame/design.md` S8). It writes no file of its own for this work.
 - No new dependency and no environment variable. This work carries no version move.
-- The pull request carries the screenshots of phase 3, and closes #1100.
+- The pull request carries the screenshots of phase 3, and closes `#1100`.
 
 ## Judgments of the run
 
