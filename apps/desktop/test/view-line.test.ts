@@ -752,6 +752,35 @@ describe("a work item's pull request", () => {
     expect(pullRequestFacts(cut)?.checks).toBe("50 or more checks skipped");
   });
 
+  it("says in the line and in the view how many kept checks concluded neutral, \"Neutral\" with the mark no-agent on each such row, and never that a check passed where none did (#1383, S5, S6)", () => {
+    const neutral = (name: string) => ({ name, state: "neutral", link: `https://github.com/owner/project/runs/${name}` }) as const;
+    const skipped = (name: string) => ({ name, state: "skipped", link: null }) as const;
+    const said = (workItem: WorkItem) => secondRow({ ...workItem, commits: [{ hash: "a".repeat(40), subject: "feat: greet", at: 1, added: null, removed: null } as CommitInfo] }, undefined, false).text;
+    const cases: [PullRequest["list"], number, string][] = [
+      [[neutral("inspection"), INSPECTION_PASSED], 2, "Checks passed, 1 neutral"],
+      [[neutral("inspection"), skipped("unit"), INSPECTION_PASSED], 3, "Checks passed, 1 neutral, 1 skipped"],
+      [[neutral("inspection"), neutral("lint"), skipped("unit"), skipped("app"), skipped("slow"), INSPECTION_PASSED], 6, "Checks passed, 2 neutral, 3 skipped"],
+      [[neutral("inspection")], 1, "1 check neutral"],
+      [[neutral("inspection"), neutral("lint")], 2, "2 checks neutral"],
+      [[neutral("inspection"), skipped("unit"), skipped("app")], 3, "1 check neutral, 2 skipped"],
+      [[neutral("inspection")], 51, "1 or more checks neutral"],
+      [[neutral("inspection"), skipped("unit")], 51, "1 check neutral, 1 or more skipped"],
+      [[skipped("unit"), skipped("app"), INSPECTION_PASSED], 3, "Checks passed, 2 skipped"],
+    ];
+    for (const [list, listCount, words] of cases) {
+      const workItem = with_({ checks: "passed", list, listCount });
+      expect(said(workItem), words).toBe(words);
+      expect(pullRequestFacts(workItem)?.checks, words).toBe(words);
+    }
+    expect(pullRequestFacts(with_({ checks: "passed", list: [neutral("inspection"), INSPECTION_PASSED], listCount: 2 }))?.rows).toEqual([
+      { name: "inspection", mark: "no-agent", words: "Neutral", link: "https://github.com/owner/project/runs/inspection" },
+      { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link },
+    ]);
+    // A neutral check beside a running or a failed one leaves the words of that result.
+    expect(said(with_({ checks: "pending", list: [{ name: "build", state: "pending", link: null }, neutral("inspection")], listCount: 2 }))).toBe("Checks running");
+    expect(said(with_({ checks: "failed", list: [BUILD_FAILED, neutral("inspection")], listCount: 2 }))).toBe("Check failed: build");
+  });
+
   it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
     const passed = { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
     expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "" });
