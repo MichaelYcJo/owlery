@@ -1,0 +1,115 @@
+// The reviews of a pull request whose merge the person delegated
+// (`frame/design.md` *Scope* item 2 of #1359): one more of the reads the watch
+// makes of GitHub for a merge owed on every other condition, in the merge's
+// turn of the base, through the person's `gh` in a work item's worktree. It
+// reads every review GitHub holds on the pull request, a page of
+// `REVIEWS_PAGE` at a time, with `gh api graphql`, and gives whose request
+// for changes stands (`shared/changes-requested.ts#changesRequested`).
+// `mergeReviewsOf` reads one page's answer alone; `readMergeReviews` makes the
+// calls, never throws, and stores nothing.
+import { authorsSaid, changesRequested, type ReviewRead } from "../shared/changes-requested";
+import { type GhRead, repositoryOf } from "./check-output";
+
+/** How many reviews one page of the answer holds at most: GitHub's page of a connection. */
+export const REVIEWS_PAGE = 100;
+
+/** The query of the reviews read: of the pull request, `REVIEWS_PAGE` of its reviews after the cursor given, oldest first, each with GitHub's whole id, its state, its time and its author's login, and whether a page follows. It opens with `query`, holds no `mutation`, and its name tells it from Owlery's other reads of `gh api graphql`. */
+export const REVIEWS_QUERY = `query MergeReviews($owner: String!, $name: String!, $number: Int!, $cursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviews(first: ${String(REVIEWS_PAGE)}, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { databaseId state submittedAt author { login } } } } } }`;
+
+/** The arguments after `gh api graphql` of the reviews read of the pull request at the address, by its number, from the page after `cursor`, or from the first where it is null: the host and the repository the address names, each a raw text, and the number as a whole number. It throws where the address names no pull request of a repository. */
+export function reviewsArgs(url: string, number: number, cursor: string | null): string[] {
+  const { host, owner, name } = repositoryOf(url);
+  return ["--hostname", host, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${String(number)}`, ...(cursor === null ? [] : ["-f", `cursor=${cursor}`]), "-f", `query=${REVIEWS_QUERY}`];
+}
+
+/** Whether no request for changes holds the merge, or that one does, with the authors whose request stands, oldest first, and the sentence of the hold; or that the read did not give the reviews, with `changes` empty and the sentence naming why. */
+export type MergeReviews = { holds: false; why: null } | { holds: true; changes: (string | null)[]; why: string };
+
+/** One page of the answer: the reviews that count on it (`changesRequested`), and the cursor of the page after it, or null where none follows. */
+export interface ReviewsPage {
+  reviews: ReviewRead[];
+  next: string | null;
+}
+
+/** What a review says, by GitHub's state, for the two that count; every other state, a dismissed and a pending one among them, is none. */
+const COUNTED: Readonly<Record<string, ReviewRead["review"]>> = { APPROVED: "approved", CHANGES_REQUESTED: "changes-requested" };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * One page of what `gh api graphql` printed for `REVIEWS_QUERY`, or the
+ * sentence that says why it does not read: GitHub answered with `errors`,
+ * naming the first; the answer holds no reviews of a pull request; a page
+ * says one follows and gives no cursor; or a review that approves or
+ * requests changes holds no whole id or no time. A review in any other state
+ * is left out whatever it holds.
+ */
+export function mergeReviewsOf(value: unknown): ReviewsPage | { unread: string } {
+  if (isRecord(value) && Array.isArray(value.errors) && value.errors.length > 0) {
+    const [first] = value.errors;
+    return { unread: `GitHub answered with an error: ${isRecord(first) && typeof first.message === "string" ? first.message : JSON.stringify(first)}` };
+  }
+  const data = isRecord(value) ? value.data : undefined;
+  const repository = isRecord(data) ? data.repository : undefined;
+  const pullRequest = isRecord(repository) ? repository.pullRequest : undefined;
+  const reviews = isRecord(pullRequest) ? pullRequest.reviews : undefined;
+  const info = isRecord(reviews) ? reviews.pageInfo : undefined;
+  if (!isRecord(reviews) || !Array.isArray(reviews.nodes) || !isRecord(info) || typeof info.hasNextPage !== "boolean") return { unread: "gh api graphql printed no reviews of a pull request Owlery reads" };
+  if (info.hasNextPage && typeof info.endCursor !== "string") return { unread: "gh api graphql printed a page of reviews that says another follows and gives no cursor" };
+  const read: ReviewRead[] = [];
+  for (const node of reviews.nodes as unknown[]) {
+    const review = isRecord(node) && typeof node.state === "string" ? (COUNTED[node.state] ?? null) : null;
+    if (review === null || !isRecord(node)) continue;
+    if (typeof node.databaseId !== "number" || !Number.isSafeInteger(node.databaseId) || typeof node.submittedAt !== "string") return { unread: "gh api graphql printed a review that approves or requests changes with no id or no time" };
+    const author = isRecord(node.author) && typeof node.author.login === "string" ? node.author.login : null;
+    read.push({ author, review, written: node.submittedAt, id: node.databaseId });
+  }
+  return { reviews: read, next: info.hasNextPage ? (info.endCursor as string) : null };
+}
+
+/** The sentence of a merge held because the requests of `authors` stand (`changesRequested`), which names each of them and what releases the merge. */
+export function changesHeldSays(authors: readonly (string | null)[]): string {
+  const named = authorsSaid(authors);
+  const [only] = authors;
+  const releases = authors.length > 1 ? "each of them approves or their request is dismissed on GitHub" : only === null || only === undefined ? "the request is dismissed on GitHub" : `${only} approves or the request is dismissed on GitHub`;
+  return `Owlery holds the merge while the changes ${named} requested stand: it merges once ${releases}, and "Merge" in the work item's view merges over ${authors.length > 1 ? "them" : "it"}.`;
+}
+
+/** The hold of a read that did not give the reviews, naming why. */
+const unreadHold = (detail: string): MergeReviews => ({ holds: true, changes: [], why: `Owlery could not read the reviews of the pull request, so it does not merge it: ${detail.replace(/\.+$/u, "")}.` });
+
+/**
+ * Reads every review of the pull request at the address, by its number,
+ * through the person's `gh`, one call of `gh api graphql` for each page, and
+ * judges them (`changesRequested`). It holds the merge with
+ * `changesHeldSays` where a request stands, and with a sentence naming why
+ * where a call fails, a page does not read (`mergeReviewsOf`), or a page
+ * gives as the next a cursor it was asked from already.
+ */
+export async function readMergeReviews(read: GhRead, url: string, number: number): Promise<MergeReviews> {
+  const reviews: ReviewRead[] = [];
+  const asked = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    let text: string;
+    try {
+      text = await read("api", "graphql", reviewsArgs(url, number, cursor));
+    } catch (error) {
+      return unreadHold(error instanceof Error ? error.message : String(error));
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(text) as unknown;
+    } catch {
+      value = undefined;
+    }
+    const page = mergeReviewsOf(value);
+    if ("unread" in page) return unreadHold(page.unread);
+    reviews.push(...page.reviews);
+    if (cursor !== null) asked.add(cursor);
+    if (page.next !== null && asked.has(page.next)) return unreadHold("GitHub gave a page of reviews it had given before");
+    cursor = page.next;
+  } while (cursor !== null);
+  const changes = changesRequested(reviews);
+  return changes.length === 0 ? { holds: false, why: null } : { holds: true, changes, why: changesHeldSays(changes) };
+}

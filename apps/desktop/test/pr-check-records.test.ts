@@ -15,7 +15,7 @@
 // `pr-check.test.ts`, and the scripts the check loads, with the licence and
 // the notice beside them, in `pr-check-folder.test.ts`.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { planRecords, setUpRecords } from "../src/daemon/records-place";
@@ -86,9 +86,9 @@ describe("the pull request check", () => {
   /** A copy of the branch `clearedBuild` builds. */
   const clearedBranch = (): Promise<{ base: string; repo: string; gate: string; block: string[] }> => clearedWork.copy(cleanups);
 
-  it("reads the routing trailer of the pull request's own commits in both spellings: `IADD-Routing:`, and `Seal-Routing:`, which a commit written before the rename carries and no commit can rewrite, each refused where it names a work item no declaration names and passed where it names the declared one", async () => {
+  it("reads the routing trailer of the pull request's own commits in its three spellings: `IADD-Routing:`, `AICD-Routing:` of a commit written under the method's new name, and `Seal-Routing:`, which a commit written before the rename carries and no commit can rewrite, each refused where it names a work item no declaration names and passed where it names the declared one (S1)", async () => {
     const made = await reviewed();
-    for (const [key, item] of [["IADD-Routing", "9-gone"], ["Seal-Routing", "8-gone"], ["Seal-Routing", "1-x"]] as const) {
+    for (const [key, item] of [["IADD-Routing", "9-gone"], ["Seal-Routing", "8-gone"], ["Seal-Routing", "1-x"], ["AICD-Routing", "7-gone"], ["AICD-Routing", "1-x"]] as const) {
       write(made.repo, `${item}-${key}.txt`, "x\n");
       git(made.repo, "add", "--all");
       git(made.repo, "commit", "--quiet", "-m", `chore: a commit of ${item}`, "-m", `${key}: ${item}`);
@@ -96,7 +96,43 @@ describe("the pull request check", () => {
     const said = check(made, "draft").output;
     expect(said).toContain("carries `IADD-Routing: 9-gone`, and no routing declaration this pull request judges names that work item");
     expect(said).toContain("carries `Seal-Routing: 8-gone`, and no routing declaration this pull request judges names that work item");
+    expect(said).toContain("carries `AICD-Routing: 7-gone`, and no routing declaration this pull request judges names that work item");
     expect(said).not.toContain("1-x`, and no routing declaration");
+  });
+
+  it("judges each of two routing trailers on one commit, `IADD-Routing:` and `AICD-Routing:`, as two `IADD-Routing:` trailers on one commit are judged, and prints `AICD-Routing: no work item` as the `IADD-Routing:` one is (S11, S1)", async () => {
+    const made = await reviewed();
+    write(made.repo, "both.txt", "x\n");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: a commit of two keys", "-m", "IADD-Routing: 1-x\nAICD-Routing: 6-gone");
+    write(made.repo, "none.txt", "x\n");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: a commit of no work item", "-m", "AICD-Routing: no work item");
+    const said = check(made, "draft").output;
+    expect(said).toContain("carries `AICD-Routing: 6-gone`, and no routing declaration this pull request judges names that work item");
+    expect(said).not.toContain("carries `IADD-Routing: 1-x`, and no routing declaration");
+    expect(said).toContain("carries `AICD-Routing: no work item`: its session recorded that the change belongs to no work item");
+  });
+
+  it("passes a ready pull request whose gate record and inspection open their blocks with `aicd`, the verdict block cleared by the newest block as one opened with `iadd` is, and refuses one whose gate record opens with `AICD` in capitals, which no reader reads (S5, S6)", async () => {
+    const made = await clearedBranch();
+    const reopened = (path: string, opener: string): void => {
+      const file = join(made.repo, "agentory/threads/1-x", path);
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll("```iadd", opener));
+      commitAll(made.repo, `chore: record ${path} under another opener`, "1-x");
+    };
+    expect(check(made, "ready", false, false).exit).toBe(0);
+    reopened("inspection.md", "```aicd");
+    reopened("trail/gate.md", "```aicd");
+    const passed = check(made, "ready", false, false);
+    expect(passed.exit, passed.output).toBe(0);
+    const capitals = await clearedBranch();
+    const file = join(capitals.repo, "agentory/threads/1-x/inspection.md");
+    writeFileSync(file, readFileSync(file, "utf8").replaceAll("```iadd", "```AICD"));
+    commitAll(capitals.repo, "chore: record the inspection under another opener", "1-x");
+    const refused = check(capitals, "ready", false, false);
+    expect(refused.exit, refused.output).toBe(1);
+    expect(refused.output).toContain("an `iadd` block opens with three backticks and `iadd` or `aicd` alone on the line");
   });
 
   it("passes a ready pull request that declares no work item, and says that it examined nothing, in a repository with the records root and in one with none", async () => {

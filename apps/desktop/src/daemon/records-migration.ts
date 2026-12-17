@@ -182,15 +182,23 @@ function parts(text: string): string[] {
 /**
  * The text with each block opener of the earlier form, a line that is three
  * backticks and `seal` alone where the walk opens a fence, rewritten as
- * IADD's. With `stray`, each opener of IADD's form the text already holds,
- * which the earlier form read as no block, is written as a fence of no
- * info, so IADD's reader reads it as the earlier one did.
+ * IADD's, and each opener of the method's new name, AICD, three backticks and
+ * `aicd` alone, written as a fence of no info: the earlier form read such a
+ * fence as no block, and IADD's reader, which takes both openers, would read
+ * it as one. With `stray` set to `unread`, each opener of IADD's form the
+ * text already holds, which the earlier form read as no block, is written as
+ * a fence of no info too, so IADD's reader reads it as the earlier one did.
+ * With `root` set to `iadd`, the record stands below IADD's root, where an
+ * opener of `aicd` is a block a writer wrote, so it stays as it stands, as an
+ * `iadd` one does, and the plan's reading of the moved text blocks the move
+ * where that block reads otherwise.
  */
-function fencesMoved(text: string, stray: "kept" | "unread" = "kept"): string {
+function fencesMoved(text: string, stray: "kept" | "unread" = "kept", root: "earlier" | "iadd" = "earlier"): string {
   const all = parts(text);
   for (const [index] of walk(gfmLines(text)).opens) {
-    if (all[2 * index] === EARLIER_OPENER) all[2 * index] = "```iadd";
-    else if (all[2 * index] === "```iadd" && stray === "unread") all[2 * index] = "```";
+    const line = all[2 * index];
+    if (line === EARLIER_OPENER) all[2 * index] = "```iadd";
+    else if ((line === "```aicd" && (root === "earlier" || stray === "unread")) || (line === "```iadd" && stray === "unread")) all[2 * index] = "```";
   }
   return all.join("");
 }
@@ -201,8 +209,8 @@ function fencesMoved(text: string, stray: "kept" | "unread" = "kept"): string {
  * of the same lines. Refusals are the earlier grammar's, each at its line of
  * the earlier text.
  */
-function readEarlier(text: string, kinds: { earlier: readonly Kind[] }): { moved: string; got: ReturnType<typeof read> } {
-  return { moved: fencesMoved(text), got: read(fencesMoved(text, "unread"), kinds.earlier) };
+function readEarlier(text: string, kinds: { earlier: readonly Kind[] }, root: "earlier" | "iadd" = "earlier"): { moved: string; got: ReturnType<typeof read> } {
+  return { moved: fencesMoved(text, "kept", root), got: read(fencesMoved(text, "unread"), kinds.earlier) };
 }
 
 /**
@@ -233,8 +241,8 @@ export function inspectionFromGuarantee(text: string): string {
 }
 
 /** A `decisions.md` in IADD's spelling: each opener moved, and a question's or a decision's `by: sealer` reads `by: inspector`, the role that asks now. */
-export function decisionsMoved(text: string): string {
-  const { moved, got } = readEarlier(text, { earlier: [DECISION_BLOCK, QUESTION_BLOCK] });
+export function decisionsMoved(text: string, root: "earlier" | "iadd" = "earlier"): string {
+  const { moved, got } = readEarlier(text, { earlier: [DECISION_BLOCK, QUESTION_BLOCK] }, root);
   const all = parts(moved);
   for (const block of got.blocks) {
     const by = field(block, "by:");
@@ -328,8 +336,10 @@ function movedPath(below: string): string {
  * earlier form only where IADD's grammar reads none of its blocks. A record
  * of IADD's form that shows a fence of info `seal` in its prose reads its own
  * blocks in IADD's grammar, so it gives null and stays as it is. One that
- * holds no block IADD's grammar reads is read with the earlier grammar, which
- * names each line it refuses, as an earlier root's record is.
+ * holds no block IADD's grammar reads and no opener of the earlier form gives
+ * null as well. One that holds no block IADD's grammar reads and an opener of
+ * the earlier form is read with the earlier grammar, which names each line it
+ * refuses, as an earlier root's record is.
  */
 function rewrite(below: string, text: string, stray = false): string | null {
   if (below === "README.md") return readmeMoved(text);
@@ -340,8 +350,13 @@ function rewrite(below: string, text: string, stray = false): string | null {
   if (inside === "trail/refusals.md") return refusalsMoved(text);
   const kinds = blockKinds(inside);
   if (kinds === null) return null;
-  if (stray && read(text, kinds.now).blocks.length > 0) return null;
-  return inside === "decisions.md" ? decisionsMoved(text) : fencesMoved(text);
+  if (stray) {
+    // A record below IADD's root stays as it stands where its grammar reads a block of it, and where it holds no opener of the earlier form. Where it holds one and no block is read, it is moved with its `aicd` openers kept, as its `iadd` ones are, since a writer wrote them as blocks; only a record of the earlier root has them written as fences of no info.
+    const opening = parts(text);
+    if (read(text, kinds.now).blocks.length > 0 || ![...walk(gfmLines(text)).opens.keys()].some((index) => opening[2 * index] === EARLIER_OPENER)) return null;
+  }
+  const root = stray ? "iadd" : "earlier";
+  return inside === "decisions.md" ? decisionsMoved(text, root) : fencesMoved(text, "kept", root);
 }
 
 /**

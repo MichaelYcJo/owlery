@@ -103,7 +103,7 @@ describe("the base a branch is read against (#457)", () => {
     expect(await whyNoBase(readsAt(repo), moved, baseAt(base), BASE_NAMED_IN_A_PANE)).toBe(`The branch no longer holds ${base.slice(0, 7)}, the commit its chain reads it against, so a round has no base to read the branch against. ${BASE_NAMED_IN_A_PANE}`);
   });
 
-  it("refuses a branch that merged another work item's branch that the base does not hold, with the sentence that names the merge, the commit it took and its work item, and none before the merge (scenario 6 of #457)", async () => {
+  it("refuses a branch that merged another work item's branch that the base does not hold, with the sentence that names the merge, the commit it took and its work item, whichever of the routing keys, `IADD-Routing:` or `AICD-Routing:`, the commit carries, and none before the merge (scenario 6 of #457)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const repo = made.repo;
@@ -125,6 +125,17 @@ describe("the base a branch is read against (#457)", () => {
     git(repo, "merge", "--quiet", "--no-ff", "-m", "merge other", "other");
     const merge = head(repo);
     expect(await whyTookUnmerged(repo, merge, baseAt(base), "1795388700-took")).toBe(takenWorkSays({ at: merge, commit: taken, workItem: "1795388800-other" }));
+    // A commit written under the method's new name carries `AICD-Routing:` alone, and the chain start names it as well (Scope item 1 of #1426).
+    git(repo, "checkout", "--quiet", "-b", "aicd", base);
+    write(repo, "aicd.txt", "Aicd\n");
+    git(repo, "add", "aicd.txt");
+    execFileSync("git", ["commit", "--quiet", "-m", "feat: aicd", "-m", "AICD-Routing: 1795388900-aicd"], { cwd: repo, env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } });
+    const aicd = head(repo);
+    git(repo, "checkout", "--quiet", "took");
+    git(repo, "reset", "--quiet", "--hard", `${merge}^1`);
+    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge aicd", "aicd");
+    const aicdMerge = head(repo);
+    expect(await whyTookUnmerged(repo, aicdMerge, baseAt(base), "1795388700-took")).toBe(takenWorkSays({ at: aicdMerge, commit: aicd, workItem: "1795388900-aicd" }));
   });
 });
 
