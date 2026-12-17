@@ -244,16 +244,32 @@ export function releaseTag(version: string): string {
  * `into` and tags it, as the dialog "Open a release" shows them and the
  * release keeps them with the answer. Owlery's grants the merge of the
  * release's pull request and its tag in the release's close (issue #1107,
- * `frame/design.md` A14).
+ * `frame/design.md` A14). They name the conditions of the merge and not each
+ * state that lets it go: the inspection has passed, no other check has failed
+ * or is still running, and a check GitHub skipped lets the merge go (issue
+ * #1395, `frame/design.md` H1). A change of these words keeps the earlier ones
+ * among `grantingWords`.
  */
 export function releaseMergeWords(by: "person" | "owlery", into: string): string {
-  return by === "person" ? `I merge it into ${into} and tag it` : `Owlery merges it into ${into} and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them`;
+  return by === "person" ? `I merge it into ${into} and tag it` : `Owlery merges it into ${into} and tags it when the release closes, once Owlery's inspection of its pull request has passed and no other check of it has failed or is still running, so a check GitHub skipped lets the merge go`;
+}
+
+/**
+ * Each wording of Owlery's answer that granted the release's merge, for the
+ * default branch `into`: the words of releases 0.9.0 and 0.10.0 first, which
+ * said that every check must pass though the merge went ahead over a check
+ * GitHub skipped, then the words `releaseMergeWords` gives now (issue #1395,
+ * `frame/design.md` H2). The words from before release 0.9.0 granted no close
+ * and are not among them.
+ */
+export function grantingWords(into: string): string[] {
+  return [`Owlery merges it into ${into} and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them`, releaseMergeWords("owlery", into)];
 }
 
 /**
  * Who merges the release into its default branch and tags it, as its close
  * reads the answer it keeps: `owlery` where the answer gave Owlery the merge
- * with the words of Owlery's answer for that branch (`releaseMergeWords`);
+ * with one of the words that granted it for that branch (`grantingWords`);
  * `asked` where it gave Owlery the merge under other words, as an earlier
  * build's answer that said Owlery closes no release, so the close leaves the
  * merge and the tag to the person and the dialog asks the answer again; and
@@ -262,7 +278,7 @@ export function releaseMergeWords(by: "person" | "owlery", into: string): string
 export function releaseMergeOf(release: Pick<Release, "answers" | "defaultBranch">): "person" | "owlery" | "asked" {
   const { by, words } = release.answers.releaseMerge;
   if (by === "person") return "person";
-  return words === releaseMergeWords("owlery", release.defaultBranch) ? "owlery" : "asked";
+  return grantingWords(release.defaultBranch).includes(words) ? "owlery" : "asked";
 }
 
 /** The title of a release's milestone: `release: <version>`. */
