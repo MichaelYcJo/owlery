@@ -103,7 +103,7 @@ const delegatedWork = world(delegatedCleared);
  * went through, at the head of the worktree it runs in, its check
  * `inspection` passed, or running where `running-<number>` stands, and
  * holds while `view-held-<number>` stands until
- * `view-released-<number>` does. `pr merge` holds while `merge-held` stands,
+ * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. `pr merge` holds while `merge-held` stands,
  * the first call taking it, until `merge-released` does, then notes
  * `merged <number>`. `repo view` gives every method allowed and merge as the
  * person's default; the rules on a branch allow a squash alone, or say what
