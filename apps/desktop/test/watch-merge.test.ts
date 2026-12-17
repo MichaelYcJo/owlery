@@ -128,12 +128,14 @@ function mergeGh(base: string) {
     [
       `d='${folder}'`,
       `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) echo '${NO_WRITING}'; exit 0 ;; esac; fi`,
+      // A read's flags are read before the call is noted, so a case that waits for the note and then sets a flag sets it for the next call.
+      'h=0; f=0; if [ "$1 $2" = "pr view" ]; then n=${3##*/}; if [ -e "$d/view-held-$n" ]; then h=1; fi; if [ -e "$d/view-fails-$n" ]; then f=1; fi; fi',
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
       'case "$1 $2" in',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
       '  "pr view") n=${3##*/}',
-      '    if [ -e "$d/view-held-$n" ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
-      '    if [ -e "$d/view-fails-$n" ]; then echo "HTTP 502" >&2; exit 1; fi',
+      '    if [ "$h" = 1 ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
+      '    if [ "$f" = 1 ]; then echo "HTTP 502" >&2; exit 1; fi',
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
@@ -270,9 +272,11 @@ describe("the watch's merge of a delegated pull request", () => {
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
     expect(w.c.workItem(w.first.id)?.pullRequest?.changesHold).toBeUndefined();
     // The press's first write dropped the hold, and the watch reads the pull request while the merge is asked: its read views the pull request, then waits for the press's turn.
-    const viewed = viewsOf();
+    const repoViewsOf = (): number => w.callsIn(w.first).filter((call) => call.startsWith("repo view")).length;
+    const [viewed, repoViewed] = [viewsOf(), repoViewsOf()];
     w.c.send({ type: "readLists", requestId: 8 });
-    await w.c.until(() => (viewsOf() > viewed ? true : undefined));
+    // The watch's `repo view` follows the answer of its `pr view`, so the flags below are set once that view has answered.
+    await w.c.until(() => (viewsOf() > viewed && repoViewsOf() > repoViewed ? true : undefined));
     // The press's read after the merge is held and fails, until the watch stored the request again once the turn ended.
     w.gh.set("view-held-1");
     w.gh.set("view-fails-1");
