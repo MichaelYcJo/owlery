@@ -4,13 +4,10 @@
 // and the sentence of each failure, run on a stand-in for `gh` in a
 // temporary repository. No case reaches GitHub. The daemon's arrangement of
 // the reads, and what it holds of them, are `daemon-drafts.test.ts`'s.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DRAFTS_ARGS, DRAFTS_QUERY, RELEASES_READ, draftsOf, readDrafts } from "../src/daemon/draft-releases";
-import { draftsText, releaseNode } from "./github-stand-in";
-import { git, temporaryRepository } from "./repositories";
-import { standIn } from "./stand-ins";
+import { calledGh, draftsText, releaseNode } from "./github-stand-in";
+import { git } from "./repositories";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -60,17 +57,7 @@ describe("the reader of the answer to the query of the drafts", () => {
 });
 
 describe("the call of gh api graphql", () => {
-  /** A temporary repository and a stand-in for `gh` in it that notes the folder it ran in and its arguments one to a line, sleeps `sleep` seconds, prints `out`, writes `err` and exits with `exit`; with `onStop` it exits with that code at the signal that ends it. */
-  function calling(answer: { out?: string; err?: string; exit?: number; sleep?: number; onStop?: number }, limitMs = 20_000) {
-    const made = temporaryRepository();
-    cleanups.push(made.remove);
-    const gh = join(made.base, "gh");
-    const noted = join(made.base, "gh-calls.txt");
-    writeFileSync(join(made.base, "out"), answer.out ?? "");
-    writeFileSync(join(made.base, "err"), answer.err ?? "");
-    standIn(gh, [`{ pwd -P; printf '%s\\n' "$@"; } > '${noted}'`, answer.sleep === undefined ? "" : `${answer.onStop === undefined ? "" : `trap 'exit ${String(answer.onStop)}' TERM\n`}sleep ${String(answer.sleep)} & wait $!`, `cat '${join(made.base, "out")}'`, `cat '${join(made.base, "err")}' >&2`, `exit ${String(answer.exit ?? 0)}`].join("\n"));
-    return { ...made, cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs }, noted: () => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "") : []) };
-  }
+  const calling = (answer: Parameters<typeof calledGh>[1], limitMs?: number) => calledGh(cleanups, answer, limitMs);
 
   it("runs gh api graphql once in the repository's folder with the owner and the name as gh's own placeholders and the query of the newest 100 releases and the person's permission, and gives the drafts it read (H2, D1, D8)", async () => {
     const { cli, noted, repo } = calling({ out: draftsText("ADMIN", [OLDER, NEWER]) });

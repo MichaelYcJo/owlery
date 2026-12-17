@@ -2,10 +2,10 @@
 // and a work item's pull request with its checks, what GitHub says of its
 // merge, and what logins other than the person's own wrote on it.
 
-/** One check of a pull request, as GitHub last listed it: its name, its state read into one of three, and its address, or null where GitHub gave none. */
+/** One check of a pull request, as GitHub last listed it: its name, its state read into one of four, and its address, or null where GitHub gave none. */
 export interface PullRequestCheck {
   name: string;
-  state: "pending" | "passed" | "failed";
+  state: "pending" | "passed" | "failed" | "skipped";
   link: string | null;
 }
 
@@ -15,6 +15,15 @@ export interface DraftRelease {
   tag: string;
   url: string;
   createdAt: string;
+}
+
+/** A tag of a repository whose run at its push failed and that no release names, as the daemon read it through the person's `gh` (H1 of #1260): the tag's name, the name of the workflow whose failed run GitHub updated last, its check suite's conclusion as GitHub spells it, such as `FAILURE` or `CANCELLED`, the address of the run's page, and when GitHub last updated the suite, in ISO 8601. */
+export interface FailedTag {
+  tag: string;
+  workflow: string;
+  conclusion: string;
+  url: string;
+  endedAt: string;
 }
 
 /** The issue a work item was picked from, as the daemon read it from the `issue.md` of the work item's directory: its number, its title and its address on GitHub. */

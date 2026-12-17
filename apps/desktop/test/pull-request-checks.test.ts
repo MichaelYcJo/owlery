@@ -13,9 +13,12 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
   /** No event of a workflow run read, as where no two check runs share a name and `viewPullRequest` reads none. */
   const NONE: ReadonlyMap<string, string> = new Map();
 
-  it("reads a check run as pending until it completes, then passed for success, neutral and skipped, and failed for every other conclusion", () => {
+  it("reads a check run as pending until it completes, then passed for success and neutral, skipped for skipped (#1375, S2), and failed for every other conclusion", () => {
     for (const status of ["QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED"]) expect(checksOf([run("build", status)], NONE).list, status).toEqual([{ name: "build", state: "pending", link: "https://github.com/owner/project/runs/build" }]);
-    for (const conclusion of ["SUCCESS", "NEUTRAL", "SKIPPED"]) expect(checksOf([run("build", "COMPLETED", conclusion)], NONE).list[0]?.state, conclusion).toBe("passed");
+    for (const conclusion of ["SUCCESS", "NEUTRAL"]) expect(checksOf([run("build", "COMPLETED", conclusion)], NONE).list[0]?.state, conclusion).toBe("passed");
+    expect(checksOf([run("build", "COMPLETED", "SKIPPED")], NONE).list).toEqual([{ name: "build", state: "skipped", link: "https://github.com/owner/project/runs/build" }]);
+    // A run that has not completed is pending whatever its conclusion says.
+    expect(checksOf([run("build", "IN_PROGRESS", "SKIPPED")], NONE).list[0]?.state).toBe("pending");
     for (const conclusion of ["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE", null]) expect(checksOf([run("build", "COMPLETED", conclusion)], NONE).list[0]?.state, String(conclusion)).toBe("failed");
   });
 
@@ -30,6 +33,13 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(checksOf([run("a", "COMPLETED", "SUCCESS"), context("b", "SUCCESS")], NONE).checks).toBe("passed");
     expect(checksOf([run("a", "COMPLETED", "SUCCESS"), run("b", "IN_PROGRESS")], NONE).checks).toBe("pending");
     expect(checksOf([run("a", "IN_PROGRESS"), context("b", "FAILURE"), run("c", "COMPLETED", "SUCCESS")], NONE).checks).toBe("failed");
+  });
+
+  it("counts a skipped check with the passed ones in the pull request's one result, and below a pending or a failed one (#1375, S3)", () => {
+    expect(checksOf([run("a", "COMPLETED", "SUCCESS"), run("b", "COMPLETED", "SKIPPED")], NONE).checks).toBe("passed");
+    expect(checksOf([run("a", "COMPLETED", "SKIPPED"), run("b", "COMPLETED", "SKIPPED")], NONE).checks).toBe("passed");
+    expect(checksOf([run("a", "COMPLETED", "SKIPPED"), run("b", "IN_PROGRESS")], NONE).checks).toBe("pending");
+    expect(checksOf([run("a", "COMPLETED", "SKIPPED"), run("b", "COMPLETED", "FAILURE")], NONE).checks).toBe("failed");
   });
 
   it("keeps an entry it cannot read as a failed check named by its place in the list, with no link, and reads the others", () => {
@@ -55,6 +65,16 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(read.list).toHaveLength(50);
     expect(read.list.slice(0, 4).map(({ name }) => name)).toEqual(["failed-1", "failed-2", "pending-1", "passed-0"]);
     expect(read.list.at(-1)?.name).toBe("passed-46");
+  });
+
+  it("keeps the failed checks first, then the pending, the skipped and the passed ones past the limit, and counts all of them (#1375, S4)", () => {
+    const rollup = [...Array.from({ length: 30 }, (_, index) => run(`passed-${String(index)}`, "COMPLETED", "SUCCESS")), ...Array.from({ length: 30 }, (_, index) => run(`skipped-${String(index)}`, "COMPLETED", "SKIPPED")), run("pending-1", "QUEUED"), run("failed-1", "COMPLETED", "FAILURE")];
+    const read = checksOf(rollup, NONE);
+    expect(read.listCount).toBe(62);
+    expect(read.list.slice(0, 3).map(({ name }) => name)).toEqual(["failed-1", "pending-1", "skipped-0"]);
+    expect(read.list.filter(({ state }) => state === "skipped")).toHaveLength(30);
+    expect(read.list.filter(({ state }) => state === "passed")).toHaveLength(18);
+    expect(read.list[32]?.name).toBe("passed-0");
   });
 
   // A check run as the rollup of #1326's head lists it, an Actions job whose address ends in the id of its check run, `job`: one `records` run of the workflow `inspection` cancelled, a later one succeeded.
