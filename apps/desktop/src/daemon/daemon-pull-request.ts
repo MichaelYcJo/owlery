@@ -423,8 +423,8 @@ export class PullRequestSubject {
    * (`check-failures.ts#failuresKept`) and the comment events stored, and
    * stores. A work
    * item that left the watch while `gh` was
-   * asked, or whose pull request a stage or a press replaced, keeps what it
-   * holds. It answers whether the stored pull request changed in more than
+   * asked, or whose pull request a stage or the press that opens a pull request
+   * replaced, keeps what it holds. It answers whether the stored pull request changed in more than
    * the time of its read. `turn` is the turn of its base the work item took as
    * the watch's turn started, which the merge takes (`mergeRead`).
    */
@@ -458,7 +458,7 @@ export class PullRequestSubject {
     if (this.closed) return false;
     // The read asked GitHub, so its wait counts from it whether or not it stores. A hello or a `readLists` that came while gh was asked made the pull request due after this read began, and a stage, or the press that opens a pull request, set its next read where it stored one meanwhile, so either stands.
     if (asks === this.pullRequestAsks && this.pullRequestDue.get(item.id) === due) this.pullRequestDue.set(item.id, Date.now() + wait);
-    // A read of an output stores the pull request with that event's output alone changed (`readOutput`), a hand with its events' `taken` alone changed, and a comments read or a set aside with its comment events alone changed, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs and hands and their comment events. Any other store, a stage's or a press's, replaced it.
+    // A read of an output stores the pull request with that event's output alone changed (`readOutput`), a hand with its events' `taken` alone changed, and a comments read or a set aside with its comment events alone changed, so the pull request this read began from is still the one stored where the two differ in nothing but their failed checks' outputs and hands and their comment events. Any other store replaced it: a stage's or the press that opens a pull request's, and the press of "Merge"'s, which sets the fields its own reads give.
     const current = this.watched().find((each) => each.item.id === item.id)?.item.pullRequest;
     const unread = (pullRequest: PullRequest): string => JSON.stringify(withComments(withFailures(pullRequest, (pullRequest.failedChecks ?? []).map(({ taken: _, ...event }) => ({ ...event, output: "unread" as const }))), []));
     if (current == null || unread(current) !== unread(before)) return false;
@@ -682,8 +682,8 @@ export class PullRequestSubject {
   /**
    * After the store of a read: removes the text kept of each event of the
    * work item that does not stand (`check-output.ts#KeptOutputs.keepOnly`),
-   * as one that cleared and one of a pull request a stage or a press
-   * replaced, and forgets its tries; and notes each output owed, with the
+   * as one that cleared and one of a pull request a stage or the press that
+   * opens a pull request replaced, and forgets its tries; and notes each output owed, with the
    * clock it was judged owed at, for its read (`readOutputs`), once: an
    * output that already waits for its read keeps its place.
    */
