@@ -375,6 +375,9 @@ describe("the pull request check", () => {
       ["a narrow declaration, and a commit of a file it names", ["src/"], (repo) => committed(repo, "src/a.ts", "export {};\n", "feat: a"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`src/a.ts\`, ${DECLARED}`],
       ["a narrow declaration, and a commit of config.json (S4)", ["src/"], (repo) => committed(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Heavy commands": { test: "true" }, "Check inputs": { "Broad gate": ["src/"] } }, null, 2)}\n`, "chore: name a heavy command"), false, (_, gate) => `\`agentory/config.json\` changed after the commit it names, \`${gate.slice(0, 7)}\`, which holds the broad gate's command and its input, \`Check inputs\``],
       ["a declaration of the records root, and a commit of a closing record alone (S7)", ["agentory/"], (repo) => committed(repo, "agentory/threads/1-x/trail/refusals.md", REFUSED_CALLS, "chore: record the refusals"), true, null],
+      ["a declaration of the records root, and a commit of the work item's `pr.md` alone (S5 of #1189)", ["agentory/"], (repo) => committed(repo, "agentory/threads/1-x/pr.md", "The report\n", "chore: write the pull request's report"), true, null],
+      ["a declaration of the records root, and a commit of a `pr.<lang>.md` beside it alone (S5 of #1189)", ["agentory/"], (repo) => committed(repo, "agentory/threads/1-x/pr.ko.md", "보고\n", "chore: write the report in Korean"), true, null],
+      ["a declaration of the records root, and a commit of a `pr.ko.md` in a folder of the work item's directory", ["agentory/"], (repo) => committed(repo, "agentory/threads/1-x/trail/pr.ko.md", "보고\n", "chore: write a report in a folder"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`agentory/threads/1-x/trail/pr.ko.md\`, ${DECLARED}`],
       ["a declaration of the records root, and a commit of decisions.md", ["agentory/"], (repo) => committed(repo, DECISIONS_AT, "# Decisions and questions: 1-x\n", "chore: record a decision"), false, (made) => `commit ${made.slice(0, 8)} after it touches \`${DECISIONS_AT}\`, ${DECLARED}`],
       ["a narrow declaration, and a merge that keeps the cleared content of a file it does not name over the base's change of it", ["src/"], (repo) => {
         mergeMain(repo, (at) => write(at, "shared.txt", nine("one", "nine, on the base")), ["-s", "ours"]);
@@ -450,6 +453,10 @@ describe("the pull request check", () => {
     expect(await inspected()).toBe(made.gate);
     const decided = committed(made.repo, "agentory/threads/1-x/decisions.md", "# Decisions and questions: 1-x\n", "chore: record a decision");
     committed(made.repo, "agentory/threads/1-x/trail/refusals.md", REFUSED_CALLS, "chore: record the refusals");
+    expect(await inspected()).toBe(decided);
+    // A `pr.md` and a `pr.<lang>.md` after it are closing records too (#1189).
+    committed(made.repo, "agentory/threads/1-x/pr.md", "The report\n", "chore: write the pull request's report");
+    committed(made.repo, "agentory/threads/1-x/pr.ko.md", "보고\n", "chore: write the report in Korean");
     expect(await inspected()).toBe(decided);
     mergeMain(made.repo, (at) => write(at, "other.txt", "Another file\n"));
     const merged = git(made.repo, "rev-parse", "HEAD").trim();

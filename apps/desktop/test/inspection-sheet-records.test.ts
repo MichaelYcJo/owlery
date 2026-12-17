@@ -198,10 +198,15 @@ describe("the records of the inspection sheet", () => {
   });
 
   it("names the oldest commit on the branch's own line that changes a path that is no closing record, as the commit that lapsed a lapsed inspection, with its subject", async () => {
-    // A closing record alone, then a commit that changes a source file and one that changes a closing record and a source file.
+    // Closing records alone, then a commit that changes a source file and one that changes a closing record and a source file.
     const source = clearedBranch();
     write(source.repo, `${DIRECTORY}/trail/refusals.md`, refusalsText(null, NAME, { kind: "inspection", round: 1, role: "inspector", calls: [] }));
     commitAll(source.repo, "chore: record the refusals");
+    expect((await source.read(lapsed(source.gate))).lapsedBy).toBeNull();
+    // The work item's `pr.md` and a `pr.<lang>.md` beside it are closing records too (#1189).
+    write(source.repo, `${DIRECTORY}/pr.md`, "The report\n");
+    write(source.repo, `${DIRECTORY}/pr.ko.md`, "보고\n");
+    commitAll(source.repo, "chore: write the pull request's report");
     expect((await source.read(lapsed(source.gate))).lapsedBy).toBeNull();
     write(source.repo, "feature.txt", "A greeting.\n");
     const changed = commitAll(source.repo, "fix: end the greeting");

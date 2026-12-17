@@ -3,7 +3,9 @@
 // it: `cleared`, `lapsed` or none, from git and the committed records alone.
 // Each case commits the records to a temporary repository as the daemon's
 // writers write them (`inspection-records.ts#gateText` and `#inspectionText`), and
-// no case starts an agent or reaches a remote.
+// no case starts an agent or reaches a remote. One group runs the pull request
+// check from the tree with `python3` beside the daemon's reading, on the
+// closing records the two read alike (#1189).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,6 +24,10 @@ import { closeFinding, commitInspection, inspectionWith, roundRecord } from "./c
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { check, featureBuild, REFUSED_CALLS, runsTheCheck } from "./pr-check-cases";
+import { world } from "./worlds";
+
+runsTheCheck(__filename);
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -469,5 +475,69 @@ describe("the route and the skeleton a head's reading holds (`routeAt`)", () => 
     const { reader, reads } = reading({ skeleton: "rounds-then-inspection" });
     const read = await routeAt(item, head(repo), reader);
     expect([read.skeleton, read.reviewed, reads()]).toEqual(["rounds-then-inspection", null, 1]);
+  });
+});
+
+describe("the closing records, in the pull request check and in the daemon (#1189)", () => {
+  const WORK = "agentory/threads/1-x";
+  /** The branch `feature` of the check's cases, whose `config.json` names the records root as the broad gate's input, then the records of a chain that cleared it. */
+  const declaredWork = world(() => {
+    const built = featureBuild();
+    write(built.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true", "Check inputs": { "Broad gate": ["agentory/"] } }, null, 2)}\n`);
+    commitAll(built.repo, "chore: name the broad gate's input");
+    return { ...built, gate: commitInspection(built.repo, { workItem: "1-x", branch: "feature", base: built.baseCommit }) };
+  });
+  type Declared = Awaited<ReturnType<typeof declaredWork.copy>>;
+
+  /** What the check says at the head: the path its inspection arm names as lapsed, `cleared` where neither that arm nor the gate's prints a line, and otherwise those lines. */
+  const checkSays = (made: Declared): string => {
+    const lines = check(made, "ready", false, false)
+      .output.split("\n")
+      .filter((line) => line.startsWith(`${WORK}/inspection.md:`) || line.startsWith(`${WORK}/trail/gate.md:`));
+    const lapsed = lines.map((line) => /the inspection lapsed: `([^`]+)` changed after the cleared commit/u.exec(line)?.[1]).find((path) => path !== undefined);
+    return lapsed ?? (lines.length === 0 ? "cleared" : lines.join("\n"));
+  };
+  /** What the daemon says at the head: `cleared`, the path its reading names as lapsed, or its sentence. */
+  const daemonSays = async (made: Declared): Promise<string> => {
+    const read = await workItemInspection({ worktree: made.repo, branch: "feature", baseBranch: "main", baseCommit: made.baseCommit }, head(made.repo));
+    if (read?.state === "cleared") return "cleared";
+    return /^`([^`]+)` changed after the cleared commit/u.exec(read?.why ?? "")?.[1] ?? String(read?.why);
+  };
+  /** Writes each file, or removes it where its text is null, and commits them together. */
+  const committed = (repo: string, files: Record<string, string | null>, subject: string): void => {
+    for (const [path, text] of Object.entries(files)) {
+      if (text === null) git(repo, "rm", "--quiet", path);
+      else write(repo, path, text);
+    }
+    commitAll(repo, subject);
+  };
+
+  it("gives one answer in the check and in the daemon for each path committed alone after the cleared commit, where the broad gate's input names the records root: cleared across the work item's `pr.md` and a `pr.<lang>.md` written, edited or removed, and across the three records Owlery's code writes; lapsed at a name that only looks like one, naming it (S5, S6, S7)", async () => {
+    const answers: [string, string, string][] = [];
+    const owed: [string, string, string][] = [];
+    // One commit after another, as a run under the AgenticSeal plugin writes its report after the verdict, each read at the head.
+    const made = await declaredWork.copy(cleanups);
+    const steps: [string, Record<string, string | null>][] = [
+      ["pr.md written", { [`${WORK}/pr.md`]: "The report\n" }],
+      ["pr.md edited", { [`${WORK}/pr.md`]: "The report, edited\n" }],
+      ["pr.ko.md written", { [`${WORK}/pr.ko.md`]: "보고\n" }],
+      ["pr.md removed", { [`${WORK}/pr.md`]: null }],
+      ["trail/refusals.md written", { [`${WORK}/trail/refusals.md`]: REFUSED_CALLS }],
+      ["inspection.md noted below its block", { [`${WORK}/inspection.md`]: `${git(made.repo, "show", `HEAD:${WORK}/inspection.md`)}\nThe inspector's notes end here.\n` }],
+      ["trail/gate.md noted below its block", { [`${WORK}/trail/gate.md`]: `${git(made.repo, "show", `HEAD:${WORK}/trail/gate.md`)}\nA note below the run.\n` }],
+    ];
+    for (const [name, files] of steps) {
+      committed(made.repo, files, `chore: ${name}`);
+      answers.push([name, checkSays(made), await daemonSays(made)]);
+      owed.push([name, "cleared", "cleared"]);
+    }
+    // A path that only looks like a closing record lapses both, each naming it.
+    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko/x.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
+      const behind = await declaredWork.copy(cleanups);
+      committed(behind.repo, { [path]: "Report\n" }, "chore: write a report elsewhere");
+      answers.push([path, checkSays(behind), await daemonSays(behind)]);
+      owed.push([path, path, path]);
+    }
+    expect(answers).toEqual(owed);
   });
 });
