@@ -1,0 +1,14 @@
+# Questions for the planner: a delegated merge of a cleared pull request goes ahead while a person's review requests changes (#1359)
+
+The issue left these open, and the tree or a probe answered them, so no row below asks them again:
+
+- Which review events hold the merge and which release it: `frame/design.md` *Grounding* G4, and *Scope* item 1.
+- Whether the merge reads the reviews afresh or from the stored comment events: `frame/plan.md` *Alternatives considered*, the rows on reading every review afresh in the merge's turn and on judging from the stored events.
+- What the line says: `frame/plan.md` *Alternatives considered*, the row on a row of its own read from H1.
+- What the person's press says, and when: `frame/plan.md` *Alternatives considered*, the row on the press staying unblocked.
+- Which prefix the title takes: `frame/plan.md` *Alternatives considered*, the row on `fix:`.
+
+| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |
+|---|---|---|---|---|---|---|
+| Q1 | Whose request for changes holds a delegated merge | A request for changes from any login on GitHub can hold a merge the person delegated. Should a bot's request, and a request from a login without write access to the repository, hold it too? The issue speaks of a colleague's review, and the tree cannot say what the person counts as one. | a person | **Every login**: a bot's request and a stranger's on a public repository hold the merge until it is dismissed or the person presses "Merge"; nothing a person would not want merged goes. **People only**: a bot's request does not hold the merge, as the line's row of a person's writing already leaves bots out; an automated reviewer's request goes unheeded by the delegated merge. **Collaborators only**: only a login with write access holds it, as GitHub counts reviews for its own required reviews; the reviews read also reads each login's permission, one more read of GitHub. | **Every login**, as `frame/design.md` *Scope* item 1 states | open |
+| Q2 | The run of the hold on a real pull request with a second login | The hold, its release by an approval, the line's words and the button's sentence each need, on the real path, a pull request of the person's own on which a second GitHub login requests changes and then approves. No machine of the run has a second login, so no party of the run can take it. When does the person take it? | a person | **After the merge**: the work merges on its cases and on the reviews read run against public pull requests (`frame/plan.md` *Phases* row 1), and the person takes the run on the release branch, or on main after the release. **Before the merge**: the pull request waits for the person's run, with a second login, on the branch's build. | **After the merge** | open |

@@ -160,6 +160,8 @@ export const GATE_FAILURE = "the command exited with code 1";
 export const GATE_FAILED_PRINTED = " FAIL  redirect.test.ts > keeps the query string\n AssertionError: expected '/login' to be '/login?next=%2Fhistory'\n Test Files  1 failed | 1 passed\n      Tests  1 failed | 11 passed\n";
 /** The finished work item, which the run stores with a rested chain and a pull request whose checks passed: the run commits the records of a chain that cleared it after one fix in its worktree, in the folder of the records this name gives, and appends that chain's stages to the daemon's ledger. Its view is the view "finished", and that view with its proofer's place pressed and round 1's record shown is the view "picked". */
 export const FINISHED = "Add an export of the history";
+/** What the finished work item's line says in its second row: its merge is delegated to Owlery, and lee's review that requests changes stands on its pull request (fixtures/sample-gh/gh), so the merge waits for it. */
+export const FINISHED_SAYS = "The merge waits for the changes lee requested";
 /** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine and never starts. */
 export const QUEUED = "Rename the settings file";
 export const QUEUED_RECORDS = "1795396353-rename-the-settings-file";

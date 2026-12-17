@@ -46,6 +46,15 @@ describe("the state the window reads", () => {
     expect(writing(wrote(1, "dana"))).toEqual({ says: "pull-request", text: "dana wrote on the pull request" });
     expect(writing(wrote(1, "dana"), wrote(2, "dana"), wrote(3, "lee"), wrote(4, "kim", { kind: "review", review: "approved" }), wrote(5, "bot", { bot: true }), wrote(6, "ana", { taken: "set aside" }))).toEqual({ says: "pull-request", text: "dana wrote on the pull request (and 1 more person)" });
     expect(writing(wrote(1, null), wrote(2, "lee"), wrote(3, "kim"))).toEqual({ says: "pull-request", text: "A deleted account wrote on the pull request (and 2 more people)" });
+    // A merge the person delegated that waits for a request for changes names who requested the oldest and how many more people did; an author with no login is named as a deleted account and counts as one person.
+    const waits = (...changesHold: (string | null)[]) => row(is("waiting", "changes"), { pullRequest: { ...pullRequest("passed"), changesHold } });
+    expect(waits("dana")).toEqual({ says: "pull-request", text: "The merge waits for the changes dana requested" });
+    expect(waits("dana", "lee", "kim")).toEqual({ says: "pull-request", text: "The merge waits for the changes dana requested (and 2 more people)" });
+    expect(waits("dana", "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes dana requested (and 1 more person)" });
+    expect(waits(null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
+    expect(waits(null, null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
+    // Another row's words stay its own where the pull request still holds the hold.
+    expect(row(is("working", "checks"), { pullRequest: { ...pullRequest("pending"), changesHold: ["dana"] } })).toEqual({ says: "pull-request", text: "Checks running" });
     // The row a daemon sent that the pull request in the lists no longer holds says what its pane says, and so does another row the daemon sent over a pull request that holds writing.
     expect(writing()).toEqual({ says: "state", text: "Running the tests" });
     expect(row(is("waiting", "pane", NOW), { pullRequest: { ...pullRequest("passed"), comments: [wrote(1, "dana")] } })).toEqual({ says: "state", text: "Running the tests" });
@@ -103,7 +112,7 @@ describe("the pull request's notification", () => {
     const notified = (state: LineState) => pullRequestNotifications([before], [sent(1, state, { pullRequest: pullRequest("passed") })], [], KINDS, undefined);
     expect(notified(is("cleared", "cleared"))).toEqual([{ workItemId: 1, title: "Work item 1", body: "Finished" }]);
     expect(notified(is("finished", "pull-request"))).toEqual([{ workItemId: 1, title: "Work item 1", body: "Finished" }]);
-    for (const state of [is("waiting", "pane", NOW), is("working", "stage", NOW), is("lapsed", "lapsed"), is("waiting", "question", NOW), is("waiting", "wrote", NOW)]) expect(notified(state), state.why ?? "").toEqual([]);
+    for (const state of [is("waiting", "pane", NOW), is("working", "stage", NOW), is("lapsed", "lapsed"), is("waiting", "question", NOW), is("waiting", "wrote", NOW), is("waiting", "changes")]) expect(notified(state), state.why ?? "").toEqual([]);
   });
 
   it("tells once, for each work item, the person's writing the window did not hold, naming who wrote the first of it and how many came, beside a check's failure, and tells no bot's writing, none set aside or handed, and none of a muted work item or the one in front", () => {

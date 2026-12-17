@@ -1,7 +1,8 @@
 // layer: daemon
 // What the watch's merge of a delegated pull request reads of GitHub, and the
 // order of the merges into one base (`src/daemon/daemon-pull-request.ts`,
-// #918's H1, H3, H4 and H5): the method the base's rules allow, every run of
+// #918's H1, H3, H4 and H5, and #1359's *Scope* items 2 and 3): no review's
+// request for changes standing, the method the base's rules allow, every run of
 // the head ended and passed, the head at the base's tip, and one merge into a
 // base at a time, the watch's and a person's press of "Merge"
 // (`src/daemon/daemon-merge-pull-request.ts`) alike, the work item made first
@@ -10,8 +11,8 @@
 // `release/x`, with a stand-in for `gh` of this file that answers each pull
 // request by its number and each read by the worktree it runs in, so no case
 // reaches GitHub and none starts an agent or a pane. What each read gives
-// from an answer stands in `merge-method.test.ts`, `head-runs.test.ts` and
-// `base-tip.test.ts`, which arm holds the merge in `pull-request-owed.test.ts`,
+// from an answer stands in `merge-reviews.test.ts`, `merge-method.test.ts`,
+// `head-runs.test.ts` and `base-tip.test.ts`, which arm holds the merge in `pull-request-owed.test.ts`,
 // the turns in `merge-turns.test.ts`, and the watch's merge of one work item
 // end to end, a merge GitHub refused among it, in `chain-pull-request.test.ts`.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,10 +20,11 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Daemon } from "../src/daemon/daemon";
 import { VIEW_FIELDS } from "../src/daemon/github";
+import { changesHeldSays, reviewsArgs } from "../src/daemon/merge-reviews";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { clean, roles } from "./chain-roles";
-import { NO_WRITING, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
+import { NO_REVIEWS, NO_WRITING, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
@@ -101,13 +103,15 @@ const delegatedWork = world(delegatedCleared);
  * went through, at the head of the worktree it runs in, its check
  * `inspection` passed, or running where `running-<number>` stands, and
  * holds while `view-held-<number>` stands until
- * `view-released-<number>` does. `pr merge` holds while `merge-held` stands,
+ * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. `pr merge` holds while `merge-held` stands,
  * the first call taking it, until `merge-released` does, then notes
  * `merged <number>`. `repo view` gives every method allowed and merge as the
  * person's default; the rules on a branch allow a squash alone, or say what
  * `rules` holds; the workflow runs of a head are none, or what `runs` holds;
  * and the head lacks as many commits of the base as `behind` holds, or as
- * many as went through `pr merge`, as GitHub's base moves with each merge.
+ * many as went through `pr merge`, as GitHub's base moves with each merge;
+ * and the reviews read of a pull request (`src/daemon/merge-reviews.ts`)
+ * gives what `reviews` holds, or no review (`chain-run.ts#NO_REVIEWS`).
  * The comments read of a pull request (`src/daemon/pull-request-comments.ts`),
  * told from the read of the draft releases by its query's text, answers that
  * nothing was written (`chain-run.ts#NO_WRITING`) and is noted nowhere, as
@@ -124,11 +128,14 @@ function mergeGh(base: string) {
     [
       `d='${folder}'`,
       `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) echo '${NO_WRITING}'; exit 0 ;; esac; fi`,
+      // A read's flags are read before the call is noted, so a case that waits for the note and then sets a flag sets it for the next call.
+      'h=0; f=0; if [ "$1 $2" = "pr view" ]; then n=${3##*/}; if [ -e "$d/view-held-$n" ]; then h=1; fi; if [ -e "$d/view-fails-$n" ]; then f=1; fi; fi',
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
       'case "$1 $2" in',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
       '  "pr view") n=${3##*/}',
-      '    if [ -e "$d/view-held-$n" ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
+      '    if [ "$h" = 1 ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
+      '    if [ "$f" = 1 ]; then echo "HTTP 502" >&2; exit 1; fi',
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
@@ -137,7 +144,7 @@ function mergeGh(base: string) {
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    touch "$d/merged-$n"; printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       '  "pr list") echo "[]" ;;',
-      '  "api graphql") echo \'{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}\' ;;',
+      `  "api graphql") case "$*" in *"query MergeReviews("*) if [ -e "$d/reviews" ]; then cat "$d/reviews"; else echo '${NO_REVIEWS}'; fi ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
       '  "api "*) case "$2" in',
       '    */rules/branches/*) if [ -e "$d/rules" ]; then cat "$d/rules"; else echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}}]\'; fi ;;',
       '    */actions/runs\\?*) if [ -e "$d/runs" ]; then cat "$d/runs"; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',
@@ -185,16 +192,20 @@ const REPO_VIEW = "repo view --json defaultBranchRef,squashMergeAllowed,mergeCom
 const RULES_PATH = `api repos/{owner}/{repo}/rules/branches/${BASE}`;
 const runsPath = (at: string): string => `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`;
 const comparePath = (at: string): string => `api repos/{owner}/{repo}/compare/${BASE}...${at}`;
+/** The reviews read of the pull request of this number, as the stand-in notes it. */
+const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArgs(urlOf(number), number, null)].join(" ");
+/** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
+const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
 const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.`;
 
 describe("the watch's merge of a delegated pull request", () => {
-  it("merges with a squash where the base's rules allow it alone, against the person's default of merge, after it read the rules, the runs of the head and the base's tip, and holds the next work item into that base, which lacks the commit the merge made (A1, A9)", async () => {
+  it("merges with a squash where the base's rules allow it alone, against the person's default of merge, after it read the reviews, the rules, the runs of the head and the base's tip, and holds the next work item into that base, which lacks the commit the merge made (A1, A9)", async () => {
     const w = await watching();
     const one = head(w.first.worktree);
     const two = head(w.second.worktree);
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === lacks(1) ? true : undefined));
     const calls = w.callsIn(w.first);
-    expect([calls.slice(0, 2), calls.slice(2, 5).sort(), calls.slice(5)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [RULES_PATH, runsPath(one), comparePath(one)].sort(), [`pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
+    expect([calls.slice(0, 2), calls.slice(2, 6).sort(), calls.slice(6)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [reviewsCall(1), RULES_PATH, runsPath(one), comparePath(one)].sort(), [`pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
     expect(w.callsIn(w.second).filter((call) => call.startsWith("pr merge"))).toEqual([]);
     expect(w.callsIn(w.second)).toContain(comparePath(two));
     // GitHub reads the first pull request merged once its merge went through.
@@ -219,6 +230,64 @@ describe("the watch's merge of a delegated pull request", () => {
     w.c.send({ type: "readLists", requestId: 7 });
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([`pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
+  });
+
+  it("holds the merge while a review requests changes, naming its author in the hold and in whose request holds it, before the base's tip, asks GitHub no merge, and merges at the first read after that author approved, where neither the hold nor its author stands any more (#1359 S1, S2, S11)", async () => {
+    const w = await watching((gh) => {
+      gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "COMMENTED", 2]));
+      gh.set("behind", "2");
+    });
+    const says = changesHeldSays(["dana"]);
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === says ? true : undefined));
+    expect(w.c.workItem(w.first.id)?.pullRequest?.changesHold).toEqual(["dana"]);
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
+    w.gh.unset("behind");
+    w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "APPROVED", 3]));
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === lacks(1) ? true : undefined));
+    expect([w.c.workItem(w.first.id)?.pullRequest?.held, w.c.workItem(w.first.id)?.pullRequest?.changesHold, w.c.workItem(w.second.id)?.pullRequest?.changesHold]).toEqual([undefined, undefined, undefined]);
+    expect(w.callsIn(w.first).filter((call) => call === reviewsCall(1))).toHaveLength(2);
+  });
+
+  it("merges at a person's press of Merge over a request for changes that holds the watch's merge, and drops whose request held it with the hold (#1359 Scope item 3)", async () => {
+    const w = await watching((gh) => gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1])));
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "dana" ? true : undefined));
+    const from = w.gh.calls().length;
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect([w.c.workItem(w.first.id)?.pullRequest?.held, w.c.workItem(w.first.id)?.pullRequest?.changesHold]).toEqual([undefined, undefined]);
+    expect(w.gh.calls().slice(from).filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
+  });
+
+  it("stores the pull request merged with no request for changes where the press's read after the merge fails, though the watch's merge read stored one once the press's turn of the base ended (#1359 Scope item 3, S4 of #1342)", async () => {
+    // The press's merge is held, so its turn of release/x stands while the watch reads the pull request again.
+    const w = await watching((gh) => {
+      gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
+      gh.set("merge-held");
+    });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "dana" ? true : undefined));
+    const viewsOf = (): number => w.callsIn(w.first).filter((call) => call.startsWith("pr view")).length;
+    const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
+    expect(w.c.workItem(w.first.id)?.pullRequest?.changesHold).toBeUndefined();
+    // The press's first write dropped the hold, and the watch reads the pull request while the merge is asked: its read views the pull request, then waits for the press's turn.
+    const repoViewsOf = (): number => w.callsIn(w.first).filter((call) => call.startsWith("repo view")).length;
+    const [viewed, repoViewed] = [viewsOf(), repoViewsOf()];
+    w.c.send({ type: "readLists", requestId: 8 });
+    // The watch's `repo view` follows the answer of its `pr view`, so the flags below are set once that view has answered.
+    await w.c.until(() => (viewsOf() > viewed && repoViewsOf() > repoViewed ? true : undefined));
+    // The press's read after the merge is held and fails, until the watch stored the request again once the turn ended.
+    w.gh.set("view-held-1");
+    w.gh.set("view-fails-1");
+    w.gh.set("merge-released");
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "dana" ? true : undefined));
+    const before = w.c.workItem(w.first.id)?.pullRequest;
+    w.gh.set("view-released-1");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    const { held: _, changesHold: _changes, ...kept } = before!;
+    expect(w.c.workItem(w.first.id)?.pullRequest).toEqual({ ...kept, state: "merged" });
   });
 
   it("holds the merge while the head lacks commits of the base, saying how many, and merges at the first read after the head holds the base's tip (A7)", async () => {
