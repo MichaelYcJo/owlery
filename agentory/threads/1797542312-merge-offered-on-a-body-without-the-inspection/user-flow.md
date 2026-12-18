@@ -5,13 +5,13 @@ flowchart TD
     open["The person opens the work item's pull request outside Owlery: with gh, on GitHub or through a pane's session, with a body of their own lines"]
     find["Owlery's look finds the open pull request for the work item and adopts it, storing no commit as sent (pushed is empty)"]
     cleared{"Is the inspection cleared at GitHub's head, which is the branch's head?"}
-    nocleared["Nothing is written. The view's offer is what it was for that head: Merge refused for a lapsed inspection, a route that took no inspection or none, and offered on a hotfix branch"]
+    nocleared["Nothing is written. Where the inspection is cleared at the branch's head but GitHub's head is another commit, Merge is refused with the sentence of a head Owlery did not send with the body; otherwise the offer is what it was for that head: Merge refused for a lapsed inspection, a route that took no inspection or none, and offered on a hotfix branch"]
     wait["The watch reads the pull request again after the short wait, and writes the body once a reading finds the head cleared"]
     write["Owlery rewrites the body with gh pr edit: the inspection section, the inspection sheet's section and the screenshots' links, every line the person wrote kept"]
     wrote{"Did the rewrite go?"}
     stored["Owlery stores GitHub's head as the commit sent, and GitHub runs the check inspection again on the edit"]
     failed["The head stays not sent. The view shows Merge disabled with: The pull request's head on GitHub, its short id, is not a commit Owlery sent with the pull request's body, so the body does not carry the inspection cleared there and the pull request does not merge."]
-    retry["The rewrite is tried again at that head once the rest wait has passed since it failed, or at the next head that clears"]
+    retry["Where gh refused the edit, the rewrite is tried again at that head once the rest wait has passed since it failed; where the branch lists no or two open pull requests, or the worktree holds no directory of the work item, it is tried again at the next short wait; and at the next head that clears"]
     pressRefused["A press of Merge is refused with the same sentence"]
     who{"Who merges?"}
     offered["The view offers Merge at the head where the inspection is cleared"]
