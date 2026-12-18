@@ -14,6 +14,7 @@ import { BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { STATE_MS } from "./waits";
 import {
   compositionView,
+  conditionsSaid,
   FIXTURE,
   fixtureAfter,
   formatFixture,
@@ -67,7 +68,9 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
    * Types a line with `type`, which ends it with Enter, and reads what the
    * receiver was handed for it. It fails with the line and both byte strings
    * in hex. A line is typed once. Where a composition of the line was ended
-   * by something outside the window, the failing line says so.
+   * by something outside the window, the failing line says so, and it says
+   * whether the page loaded anew and how often the pane lost the keyboard
+   * (`Typing#conditions`).
    */
   async function deliver(line: Line, type: (typing: Typing) => Promise<void>): Promise<void> {
     const expected = Buffer.from(`${line.text}\r`, "utf8");
@@ -75,7 +78,8 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
     await type(typing);
     const got = await received.next(expected.length);
     const outside = (await typing.endedFromOutside()) ? ", and something outside the window ended a composition of the line" : "";
-    expect(got.toString("hex"), `the line "${line.text}": expected ${expected.toString("hex")}, received ${got.toString("hex") || "nothing"}${outside}`).toBe(expected.toString("hex"));
+    const conditions = await typing.conditions();
+    expect(got.toString("hex"), `the line "${line.text}": expected ${expected.toString("hex")}, received ${got.toString("hex") || "nothing"}${outside}${conditions}`).toBe(expected.toString("hex"));
   }
 
   // The first whole syllable the first line composes. Every step after it, up to its commit, leaves it uncommitted.
@@ -120,6 +124,15 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
     await deliver(line, (typing) => typing.replay(withEnter(line)));
   });
 
+  it("says in a failed line's message what the pane's process received, whether the page loaded anew and how often the pane lost the keyboard", async () => {
+    // The first line is typed where another line of as many bytes is expected, so it fails as a line that arrived otherwise does.
+    const other: Line = { ...first, text: [...first.text].reverse().join("") };
+    const hex = (text: string) => Buffer.from(`${text}\r`, "utf8").toString("hex");
+    // The message is made before the line is typed, so a throw while it is made leaves no typing running past the case.
+    const said = `the line "${other.text}": expected ${hex(other.text)}, received ${hex(first.text)}${conditionsSaid(false, 0)}`;
+    await expect(deliver(other, (typing) => typing.replay(withEnter(first)))).rejects.toThrow(said);
+  });
+
   it("replays what the recorder noted of a line to the line's bytes again", async () => {
     const recorder = await Recorder.attach(app);
     await recorder.take();
@@ -138,7 +151,8 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
     await typing.replay(afterSyllable);
     // The line's bytes are read so that no later reading holds them.
     await received.next(Buffer.byteLength(`${first.text}\r`));
-    expect(await typing.endedFromOutside()).toBe(true);
+    expect(await typing.endedFromOutside(), await typing.conditions()).toBe(true);
+    expect(await typing.conditions()).toBe(conditionsSaid(false, 0));
   });
 
   it("does not take a composition the window's own code ended for one ended from outside", async () => {
@@ -150,7 +164,8 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
     await typing.replay(afterSyllable);
     // The line's bytes are read so that no later reading holds them.
     await received.next(Buffer.byteLength(`${first.text}\r`));
-    expect(await typing.endedFromOutside()).toBe(false);
+    expect(await typing.endedFromOutside(), await typing.conditions()).toBe(false);
+    expect(await typing.conditions()).toBe(conditionsSaid(false, 1));
   });
 
   it("stops the app, the daemon and the receiver, and removes its folders", async () => {
