@@ -8,3 +8,10 @@ The gate at 559e26c57e05 ran 1 test file again, since the run before failed: pas
 run: 559e26c57 against cdf1f319c
 plugin: 0.63.2
 ```
+
+The gate at 8ab8c9515e03 ran no test file for the change since its last run at 559e26c57e05: passed.
+
+```aicd
+run: 8ab8c9515 against cdf1f319c
+plugin: 0.63.2
+```
