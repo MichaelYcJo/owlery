@@ -166,16 +166,20 @@ describe("the .env files a stage edited that Owlery marks (#547, Scope item 4)",
 
   it("marks a .env file git ignores whether or not the base's key names it, and says git ignores it unless a commit carries it, and reads none in a folder git ignores whole (S5, S11)", async () => {
     const { repo } = repository();
-    committed(repo, { ".gitignore": ".env\n.env.*\nnode_modules/\n", "agentory/config.json": keyed([".env", ".env.local"]) }, "ignore .env and name it");
+    committed(repo, { ".gitignore": "/.env\n/.env.*\nnode_modules/\n", "agentory/config.json": keyed([".env", ".env.local"]) }, "ignore the top's .env files and name them");
     git(repo, "checkout", "--quiet", "-b", "work");
     const before = await envAround(repo);
     writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
     mkdirSync(join(repo, "node_modules", "pkg"), { recursive: true });
     writeFileSync(join(repo, "node_modules", "pkg", ".env"), "TOKEN=package\n");
     committed(repo, { ".env.local": "TOKEN=forced\n" }, "force the local env");
+    // A file git does not ignore has the key read.
+    mkdirSync(join(repo, "web"));
+    writeFileSync(join(repo, "web", ".env"), "TOKEN=web\n");
     expect(await stageEnvEdits(repo, before, await envAround(repo), "main")).toEqual([
       { path: ".env", is: "made", carried: "ignored" },
       { path: ".env.local", is: "made", carried: "commit" },
+      { path: "web/.env", is: "made", carried: "none" },
     ]);
   });
 

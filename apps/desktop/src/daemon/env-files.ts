@@ -156,7 +156,6 @@ export async function stageEnvEdits(worktree: string, before: EnvAround, after: 
   const moved = envEdits(before.hashes, after.hashes);
   const hashed = new Set(moved.map(({ path }) => path));
   const edits: { path: string; is: EnvEditIs }[] = [...moved, ...committed.filter((path) => !hashed.has(path)).map((path) => ({ path, is: before.hashes.has(path) ? ("committed" as const) : ("made" as const) }))];
-  if (edits.length === 0) return [];
   const ignored = new Set(await ignoredAmong(worktree, edits.map(({ path }) => path)));
   const read: CommittedEnv = edits.some(({ path }) => !ignored.has(path)) ? await baseCommittedEnv(worktree, baseBranch) : { is: "none" };
   const named = new Set(read.is === "named" ? read.paths : []);
