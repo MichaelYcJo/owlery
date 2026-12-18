@@ -470,11 +470,16 @@ describe("the page", () => {
     expect(blocks.flatMap(({ properties }) => properties.map(([name]) => name)).filter((name) => own.has(name))).toEqual([]);
   });
 
-  it("draws a state's mark from the theme: its style reads every shape a block defines, and the fill of a wait and of a failure", () => {
+  it("draws a state's mark from the theme: its style reads every shape a block defines, and the fill of a wait and of a failure; and a skipped place's mark from its own shapes in the colour of a work item asleep", () => {
     const { style } = pageParts();
     const shapes = [...new Set(themeBlocks().flatMap(({ properties }) => properties.map(([name]) => name).filter((name) => name.startsWith("--shape-"))))];
     expect(shapes.length).toBeGreaterThan(0);
     expect([...shapes, "--state-waiting-fill", "--state-failed-fill"].filter((name) => !style.includes(`var(${name})`))).toEqual([]);
+    expect(ruled(".state.skipped")).toEqual([
+      ["--state", "var(--state-no-agent)"],
+      ["--part-line", "var(--shape-skipped)"],
+      ["--part-fill", "var(--shape-skipped-fill)"],
+    ]);
   });
 
   it("carries the first run's theme and appearance in its markup, which the preload replaces with the saved choice before the page is drawn", () => {
