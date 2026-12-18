@@ -396,6 +396,30 @@ describe("a work item's chain", () => {
     expect(status(a.worktree)).toEqual([]);
   });
 
+  it("writes a person's word sent while a stage's commit is under way only once that commit has ended, so the commit, which read the record before the word came, does not stage it, and a later stage's commit carries it (#1034)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles() });
+    const { c, d } = stood;
+    const a = stood.workItems[0]!;
+    const directory = "agentory/threads/1795388700-cleared-work";
+    write(a.worktree, `${directory}/routing.md`, routingText("1795388700-cleared-work", branchOf(a), TODAY));
+    commitAll(a.worktree, "chore: declare the routing by hand");
+    d.decided(a.id, { kind: "default", says: "Start from main.", grounds: "The default base." });
+    // Round 1's commit, the chain's first, is held at its `git add`, after it read the record.
+    const held = heldGit(cleanups, stood.made.base, '[ "$1" = add ]');
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (held.waiting() ? true : undefined));
+    c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Start from the release branch." });
+    // A wait that measures time on purpose: a word written without waiting for the stage's commit is answered within it.
+    await pause(300, "a word written while a stage's commit holds its `git add`");
+    expect(c.messages.some((m) => m.type === "done" && m.requestId === 2)).toBe(false);
+    held.release();
+    await c.message("done", (m) => m.requestId === 2);
+    await c.chain(a.id, "rested");
+    const round = git(a.worktree, "log", "-1", "--format=%H", "--fixed-strings", "--grep=chore: record review round 1").trim();
+    expect(git(a.worktree, "show", `${round}:${directory}/decisions.md`)).not.toContain("reversal:");
+    expect(git(a.worktree, "show", `HEAD:${directory}/decisions.md`)).toContain("reversal: Start from the release branch.\n");
+  });
+
   it("starts no stage where the worktree left the work item's branch between two stages", async () => {
     const { adapter, started } = noted(roles());
     const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });

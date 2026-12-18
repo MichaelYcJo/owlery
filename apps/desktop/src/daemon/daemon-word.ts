@@ -127,7 +127,7 @@ export class WordSubject {
   // The work items a try to commit their owed words is queued for and has not begun, and those it runs for, by their ids.
   private readonly wordQueued = new Set<number>();
   private readonly wordRunning = new Set<number>();
-  // The last commit that stages a work item's record, or word of the person's written, that was asked for in each worktree, by the worktree: the order a word is written in. A commit takes it inside the worktree's turn (`inWorktree`), so a word waits for such a commit under way, and for no other act of the turn, such as the Changes tab's.
+  // The last commit that stages a work item's record, or word of the person's written, that was asked for in each worktree, by the worktree: the order a word is written in. Each such commit, and the chain's merge of the base, takes it inside the worktree's turn (`inWorktree`), so a word waits for those under way, and for no other act of the turn, such as the Changes tab's.
   private readonly recordCommits = new Map<string, Promise<void>>();
   // The pass over the owed words, which runs while a work item that is not archived owes one.
   wordTimer: NodeJS.Timeout | undefined;
@@ -283,8 +283,8 @@ export class WordSubject {
    * and written one after another, in the order they came, each once a commit
    * the daemon has under way in the worktree that stages the work item's
    * record, a try of `tryWord` or a stage's commit, has ended
-   * (`recordCommits`, `inWorktree`), and not after any other act of the
-   * worktree's turn. It throws, with the
+   * (`recordCommits`, `inWorktree`), and not after an act of the worktree's
+   * turn that takes no such order, such as the Changes tab's. It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
    * keep, for one with no branch yet (`NO_BRANCH_TO_WRITE`), for a worktree
    * that is not on the work item's branch or has a rebase, a merge, a
@@ -322,7 +322,7 @@ export class WordSubject {
       // The word is written in the order of the commits that stage the record, which a try takes too, so no try of the worktree is under way, and a try that runs after this write reads it.
       this.tryWord(held);
     };
-    // The word is written in the order of the commits that stage the record, so such a commit under way, which wrote the rows of the answers its record owed before it stages the record (`frame-answers.ts#writeFrameAnswers`), has ended first and stages no answer without its row. An act of the worktree's turn that stages no record, a push or a commit of the Changes tab among them, holds no word back.
+    // The word is written in the order of the commits that stage the record, so such a commit under way, which wrote the rows of the answers its record owed before it stages the record (`frame-answers.ts#writeFrameAnswers`), has ended first and stages no answer without its row. An act of the worktree's turn that takes no such order, a push or a commit of the Changes tab among them, holds no word back.
     const written = (this.words.get(worktree) ?? Promise.resolve()).then(() => {
       const done = (this.recordCommits.get(worktree) ?? Promise.resolve()).then(write);
       this.recordCommits.set(

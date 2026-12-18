@@ -378,8 +378,7 @@ export class ChainRunSubject {
         }
         // The work the build is built after has merged and the branch does not hold it: the base as the hold read it is merged in, and the next turn reads the step at the head the merge made.
         if (act.is === "takes base") {
-          // The merge stages no file of the worktree, so it takes the worktree's turn alone, and no word of the person's waits for it.
-          await this.word.inWorktree(worktree, () => mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds()));
+          await this.turnOf(held.item)(() => mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds()));
           first = false;
           continue;
         }

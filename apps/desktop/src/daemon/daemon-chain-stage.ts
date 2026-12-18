@@ -149,7 +149,7 @@ export class ChainStageSubject {
     return { worktree: item.worktree, branch: chainBranch(item), directory, bounds: this.commitBounds() };
   }
 
-  /** The turn of a work item's worktree, which a record's commit takes: after every commit or act that was asked for there, and in the order of the commits that stage the work item's record, which a person's word is written in (`daemon-word.ts#WordSubject.inWorktree`). */
+  /** The turn of a work item's worktree, which a record's commit takes: after every commit or act that was asked for there, and in the order of the commits that stage the work item's record, which a person's word is written in (`daemon-word.ts#WordSubject.inWorktree`). The chain's merge of the base takes it too. */
   turnOf(item: Held["item"]): InTurn {
     return (act) => this.word.inWorktree(item.worktree, act, true);
   }
