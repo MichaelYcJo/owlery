@@ -15,3 +15,10 @@ The gate at aaa40ba157fe ran 1 test file again, since the run before failed: pas
 run: aaa40ba15 against 6b39f18d1
 plugin: 0.61.1
 ```
+
+The gate at 9f67419ffdea ran the typecheck and 3 test files for the change since its last run at aaa40ba157fe: passed. The 1-minute load was 7.08 when the run started and 6.98 when it ended, on 12 cores.
+
+```iadd
+run: 9f67419ff against faf69ca9c
+plugin: 0.61.1
+```
