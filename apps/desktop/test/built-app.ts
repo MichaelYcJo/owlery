@@ -337,6 +337,11 @@ class DebugSession {
   }
 }
 
+/** Removes the app's user data folder where the start made it, and leaves the folder a caller named with `userDataAt`, which is that caller's to remove: the screenshot run's hold removes its folder whole, and removes nothing where it lost the hold, since the next run's app may stand at that name by then (`screenshots-folder.ts`). */
+function removeUserData(userData: string, made: boolean): void {
+  if (made) rmSync(userData, { recursive: true, force: true });
+}
+
 /** What a debugging port lists: a page, or the main process. */
 interface Target {
   type: string;
@@ -361,6 +366,8 @@ export class BuiltApp {
     private readonly port: number,
     /** The folder `--user-data-dir` names. The daemon's run folder is `run` under it. */
     readonly userData: string,
+    /** Whether the start made `userData`, and the stop removes it: a folder `userDataAt` named is its caller's. */
+    private readonly madeUserData: boolean,
   ) {}
 
   /**
@@ -403,16 +410,31 @@ export class BuiltApp {
    * app's own `PATH`, which the daemon reads where the shell answers none
    * (`shellFinding`). The start runs outside the case whose body called it,
    * so it goes on to its end after Vitest has ended that case
-   * (`outsideTheCase`).
+   * (`outsideTheCase`). `userDataAt` names the app's folder where a view
+   * draws it, so it stands at a name no run varies; it is made, and left at
+   * the app's stop and at a start that fails, since it is the caller's to
+   * remove, where the folder of a random name is removed.
    */
-  static async start(env: Record<string, string>, options: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string } = {}): Promise<BuiltApp> {
+  static async start(env: Record<string, string>, options: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string; userDataAt?: string } = {}): Promise<BuiltApp> {
     appLayerOnly("BuiltApp.start");
     return outsideTheCase(() => BuiltApp.launch(env, options));
   }
 
   /** `start`'s work, which `start` runs outside the case that called it. */
-  private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string }): Promise<BuiltApp> {
-    const userData = realpathSync(mkdtempSync(join(tmpdir(), "owlery-app-")));
+  private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh, userDataAt }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string; userDataAt?: string }): Promise<BuiltApp> {
+    // A caller that names a folder has the app's folder there, at a name no run varies, where a view draws it (the screenshot run, `screenshots-folder.ts`), and removes it itself; otherwise the folder is new under the temporary folder, and removed here.
+    if (userDataAt !== undefined) mkdirSync(userDataAt, { recursive: true });
+    const userData = realpathSync(userDataAt ?? mkdtempSync(join(tmpdir(), "owlery-app-")));
+    const madeUserData = userDataAt === undefined;
+    /** Ends a start that failed: the app stopped where it was spawned, and the user data folder removed where the start made it. It throws what failed. */
+    const failed = async (error: unknown, child?: ChildProcess): Promise<never> => {
+      if (child !== undefined) {
+        child.kill("SIGTERM");
+        if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
+      }
+      removeUserData(userData, madeUserData);
+      throw error;
+    };
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
     // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another.
     const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), ...env };
@@ -426,8 +448,7 @@ export class BuiltApp {
       appEnv.SHELL = shellFinding(userData, appEnv.SHELL || "/bin/zsh", ghFolder);
       appEnv.PATH = `${ghFolder}${delimiter}${appEnv.PATH ?? ""}`;
     } catch (error) {
-      rmSync(userData, { recursive: true, force: true });
-      throw error;
+      return failed(error);
     }
     const port = await freePort();
     const mainPort = inspectMain ? await freePort() : undefined;
@@ -441,7 +462,7 @@ export class BuiltApp {
     try {
       const page = await DebugSession.open((await listed(port, (target) => target.type === "page", "the app opened no window")).webSocketDebuggerUrl);
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
-      const started = new BuiltApp(child, page, main, port, userData);
+      const started = new BuiltApp(child, page, main, port, userData, madeUserData);
       started.focused = await started.evaluate<boolean>("document.hasFocus()");
       await started.markDocument();
       const slowing = slowingOf();
@@ -452,10 +473,7 @@ export class BuiltApp {
       }
       return started;
     } catch (error) {
-      child.kill("SIGTERM");
-      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
-      rmSync(userData, { recursive: true, force: true });
-      throw error;
+      return failed(error, child);
     }
   }
 
@@ -663,7 +681,8 @@ export class BuiltApp {
 
   /**
    * Stops the app and the daemon its run folder names at this call, each by
-   * its process id, and removes the user data folder. The daemon outlives
+   * its process id, and removes the user data folder where the start made
+   * it, and not one `userDataAt` named (`removeUserData`). The daemon outlives
    * the app while a pane's process runs, so it is stopped here. It waits
    * too for the app's helpers, the main process's children as they stood
    * before the signal, which end with the main process. It answers with the
@@ -678,15 +697,15 @@ export class BuiltApp {
 
   /**
    * Stops the app and the daemon and removes the user data folder before it
-   * returns, for a run that a signal ends: `stop` needs turns of the event
-   * loop that such a run does not get.
+   * returns, where the start made it, for a run that a signal ends: `stop`
+   * needs turns of the event loop that such a run does not get.
    */
   stopNow(): void {
     endNow(
       [this.child.pid, this.daemonPid()].filter((pid): pid is number => pid !== undefined),
       APP_END_MS,
     );
-    rmSync(this.userData, { recursive: true, force: true });
+    removeUserData(this.userData, this.madeUserData);
   }
 
   private async end(): Promise<number[]> {
@@ -694,7 +713,7 @@ export class BuiltApp {
     this.main?.close();
     const daemon = this.daemonPid();
     const left = await outsideTheCase(() => endWithHelpers(this.pid, daemon === undefined ? [] : [daemon], APP_END_MS));
-    rmSync(this.userData, { recursive: true, force: true });
+    removeUserData(this.userData, this.madeUserData);
     return left;
   }
 }

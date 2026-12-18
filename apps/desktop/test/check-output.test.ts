@@ -197,9 +197,9 @@ describe("the answer to a readCheckOutput (H2)", () => {
 describe("what the daemon holds of a handed check's failure at the pass's start (#72 W3)", () => {
   const event = (output: FailedCheck["output"], more: Partial<FailedCheck> = {}): FailedCheck => ({ name: "build", link: null, head: HEAD, since: 5, output, taken: 2, ...more });
   const pullRequest = (events?: FailedCheck[]): PullRequest => ({ number: 1, url: URL, state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 5, failure: null, ...(events === undefined ? {} : { failedChecks: events }) });
-  const build = { name: "build", head: HEAD };
+  const build = { name: "build", head: HEAD, link: null };
 
-  it("gives the text kept of the event of the check's name at the head it was handed at, cut where it is as long as the bound", () => {
+  it("gives the text kept of the event of the check's name at the head and the address it was handed at, cut where it is as long as the bound", () => {
     expect(handedFailure(pullRequest([event("kept", { name: "lint" }), event("kept")]), build, (read) => `text of ${read.name}`)).toEqual({ text: "text of build", cut: false });
     expect(handedFailure(pullRequest([event("kept")]), build, () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
   });
@@ -209,5 +209,11 @@ describe("what the daemon holds of a handed check's failure at the pass's start 
     expect(handedFailure(pullRequest([event("unread")]), build, () => "text")).toBe("unread");
     for (const stored of [undefined, null, pullRequest(), pullRequest([event("kept", { head: "d".repeat(40) })])]) expect(handedFailure(stored, build, () => "text")).toBe("gone");
     expect(handedFailure(pullRequest([event("kept")]), build, () => null)).toBe("lost");
+  });
+
+  it("says the check is gone where a later run of it at the same head, at another address, replaced the event the batch handed (#1441 S5), and gives the later run's text for a hand of the later run", () => {
+    const later = pullRequest([event("kept", { link: "https://github.com/owner/project/runs/later", taken: undefined })]);
+    expect(handedFailure(later, { ...build, link: "https://github.com/owner/project/runs/earlier" }, () => "text")).toBe("gone");
+    expect(handedFailure(later, { ...build, link: "https://github.com/owner/project/runs/later" }, () => "later text")).toEqual({ text: "later text", cut: false });
   });
 });
