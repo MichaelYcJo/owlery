@@ -230,7 +230,6 @@ async function main(argv) {
       reads += 1;
       const decided = decide(listed);
       if (decided !== null) return finish(decided.code, [`${label}: ${decided.said}.`, ...listed.map(lineOf)]);
-      if (Date.now() >= given.endsAt) throw new Bound();
       await pause(EVERY_MS, given.endsAt);
       if (Date.now() >= given.endsAt) throw new Bound();
     }
