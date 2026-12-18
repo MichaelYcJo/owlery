@@ -80,6 +80,8 @@ describe("the checks that read as running for want of a runner", () => {
     expect(annotationsOwed(ROLLUP, END + RERUN_WAIT_MS - 1)).toEqual(["12", "13", "14"]);
     expect(annotationsOwed(ROLLUP, END + RERUN_WAIT_MS)).toEqual([]);
     expect(annotationsOwed(ROLLUP.map((entry) => ({ ...entry, completedAt: undefined })), END)).toEqual([]);
+    // A check of the run that gives no end leaves the others' ends to bound it.
+    expect(annotationsOwed([{ ...ROLLUP[0], completedAt: undefined }, ...ROLLUP.slice(1)], END)).toEqual(["12", "13", "14"]);
     expect(annotationsOwed([ROLLUP[0], ROLLUP[4], ROLLUP[5]], END)).toEqual([]);
     // A job with no Actions job's address is owed none.
     expect(annotationsOwed([{ ...ROLLUP[1], detailsUrl: "https://ci.example/unit" }], END)).toEqual([]);
@@ -88,7 +90,7 @@ describe("the checks that read as running for want of a runner", () => {
   it("reads the annotations of each job owed through one gh api of its check run in the pull request's repository, and names the jobs that hold GitHub's message (S5)", async () => {
     const calls: string[][] = [];
     const answers: Record<string, string> = {
-      "12": JSON.stringify([{ message: NOT_ACQUIRED }, { message: "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times." }]),
+      "12": JSON.stringify([null, { message: NOT_ACQUIRED }, { message:"Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times." }]),
       "13": JSON.stringify([{ message: "The operation was canceled." }]),
       "14": "not json",
     };

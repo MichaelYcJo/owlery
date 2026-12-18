@@ -77,12 +77,10 @@ export function annotationsOwed(kept: readonly unknown[], at: number): string[] 
  * given (`github.ts#ghCall`), in the pull request's repository, hold one whose
  * message is exactly `NOT_ACQUIRED`. A call that fails, or an answer that is no
  * list, names no job, and an address that names no repository's pull request
- * names none. No call is made where no job is owed a read.
+ * names none and makes no call.
  */
 export async function readUnplaced(api: (path: string, args: readonly string[]) => Promise<string>, url: string, kept: readonly unknown[], at: number): Promise<Unplaced> {
   const jobs = new Set<string>();
-  const owed = annotationsOwed(kept, at);
-  if (owed.length === 0) return { jobs, at };
   let repository: ReturnType<typeof repositoryOf>;
   try {
     repository = repositoryOf(url);
@@ -90,13 +88,10 @@ export async function readUnplaced(api: (path: string, args: readonly string[]) 
     return { jobs, at };
   }
   const { host, owner, name } = repository;
-  for (const job of owed) {
-    try {
-      const annotations = json(await api(`repos/${owner}/${name}/check-runs/${job}/annotations`, ["--hostname", host]));
-      if (Array.isArray(annotations) && annotations.some((annotation) => isRecord(annotation) && annotation.message === NOT_ACQUIRED)) jobs.add(job);
-    } catch {
-      // Its annotations are not read, and the job reads failed, as GitHub concluded it.
-    }
+  for (const job of annotationsOwed(kept, at)) {
+    // A call that fails reads no annotation, and the job reads failed, as GitHub concluded it.
+    const annotations = await api(`repos/${owner}/${name}/check-runs/${job}/annotations`, ["--hostname", host]).then(json, () => undefined);
+    if (Array.isArray(annotations) && annotations.some((annotation) => isRecord(annotation) && annotation.message === NOT_ACQUIRED)) jobs.add(job);
   }
   return { jobs, at };
 }
@@ -110,7 +105,6 @@ export async function readUnplaced(api: (path: string, args: readonly string[]) 
  * no Actions job's address, is none of them.
  */
 export function waitingForRerun(kept: readonly unknown[], unplaced: Unplaced): ReadonlySet<unknown> {
-  if (unplaced.jobs.size === 0) return new Set();
   const waiting = waitingRuns(kept, unplaced.at);
   const runs = new Set(kept.flatMap((entry) => {
     const of = jobOf(entry);
