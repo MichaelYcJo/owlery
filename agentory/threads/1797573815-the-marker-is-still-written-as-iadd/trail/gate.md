@@ -20,3 +20,10 @@ The gate at 90d847d898fe ran the typecheck and 241 test files for the change sin
 run: 90d847d89 against a8d9c5b9a
 plugin: 0.61.1
 ```
+
+The gate at 4f9855976485 ran the typecheck and 184 test files for the change since its last run at 90d847d898fe: passed. The 1-minute load was 34.68 when the run started and 14.92 when it ended, on 12 cores.
+
+```iadd
+run: 4f9855976 against 63dfbc711
+plugin: 0.61.1
+```
