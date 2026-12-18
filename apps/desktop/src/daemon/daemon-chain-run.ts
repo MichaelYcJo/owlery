@@ -407,7 +407,7 @@ export class ChainRunSubject {
           // The pass of a batch of the person's line comments runs as a fix pass of the newest round, or of round 0 (`comment-stages.ts`), and carries what the daemon keeps of each handed check's failure.
           const place = this.placeOf(held.item, directory);
           const round = commentsRound(standing);
-          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round), (check) => this.pullRequest.handedFailure(held.item.id, check));
+          const { prompt, committed } = await commentsStage(place, standing, step, base, this.listing(), failedPass(held.item.chain?.stages ?? [], round), (check, batch) => this.pullRequest.handedFailure(held.item.id, check, batch));
           const { asks } = await this.runStage(held.item.id, "fix-pass", round, { role: "crafter", stage: "fix-pass" }, worktree, prompt, (answer, refused, named, left) => recordComments({ ...place, left }, standing, step, { committed, answer, builtBy: named?.id ?? null, refused }, this.turnOf(held.item)));
           if (asks.length > 0) await this.runRuling(held, directory, standing.directory, "fix-pass", round, asks);
         } else {

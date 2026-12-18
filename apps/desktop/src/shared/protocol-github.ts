@@ -2,11 +2,12 @@
 // and a work item's pull request with its checks, what GitHub says of its
 // merge, and what logins other than the person's own wrote on it.
 
-/** One check of a pull request, as GitHub last listed it: its name, its state read into one of five, and its address, or null where GitHub gave none. */
+/** One check of a pull request, as GitHub last listed it: its name, its state read into one of five, its address, or null where GitHub gave none, and its run's start, the text `gh pr view --json statusCheckRollup` prints as the entry's `startedAt`, as printed, the zero date of a run that has not begun among them, and absent where the entry gives none as text. For a commit status the start is when its newest status was posted, so a status posted again has a start of its own. */
 export interface PullRequestCheck {
   name: string;
   state: "pending" | "passed" | "failed" | "skipped" | "neutral";
   link: string | null;
+  startedAt?: string;
 }
 
 /** A release of a repository whose GitHub Release waits as a draft, as the daemon read it through the person's `gh`: the release's title as GitHub gives it, which may be empty, its tag, the address of its page, where the person reads, edits and publishes it, and when GitHub made it, in ISO 8601. */
@@ -133,15 +134,21 @@ export interface CommentPlace {
 /**
  * A check that failed at a followed pull request's head, as the daemon stores
  * it: one event while its `name`, its `head` and its `link` are the same
- * across reads, and `link` is compared as text, null equal only to null. A
- * later run of the check that fails at the same head is another event, since
- * GitHub gives each run an address of its own.
+ * across reads and its `startedAt` is the same as text, `link` compared as
+ * text, null equal only to null, and an event or a listing that holds no
+ * `startedAt` equal to any. A later run of the check that fails at the same
+ * head is another event, since GitHub gives each run an address of its own or
+ * a start of its own, and a commit status posted failed again is another
+ * event, since its start is when it was posted.
  * `name` is the check's name as the read's list gives it; `link` its address
- * as GitHub gave it, or null; `head` the whole id of the head commit the same
- * read gave, at which it failed; `since` the daemon's clock in milliseconds
- * at the first read that listed it failed at that head and that address, so two events of one
- * check's name at one head, one after the other, hold different values and a
- * client tells them apart by it. `output` says what
+ * as GitHub gave it, or null; `startedAt` its run's start as the read's list
+ * gives it (`PullRequestCheck`), absent where the list gave none, and absent
+ * in an event a daemon of an earlier build stored until a read lists its run
+ * at its address, whose start it then takes; `head` the whole id of the head
+ * commit the same read gave, at which it failed; `since` the daemon's clock in
+ * milliseconds at the first read that listed that run failed at that head, so
+ * two events of one check's name at one head, one after the other, hold
+ * different values and a client tells them apart by it. `output` says what
  * the daemon holds of what GitHub gives of the failure
  * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
  * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
@@ -153,6 +160,7 @@ export interface CommentPlace {
 export interface FailedCheck {
   name: string;
   link: string | null;
+  startedAt?: string;
   head: string;
   since: number;
   output: "kept" | "none" | "unread";

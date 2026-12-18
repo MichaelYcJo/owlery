@@ -65,8 +65,8 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * read against the chain's base with `lists`
  * (`build-stages.ts#heavyRunsOf`), the sentence the last pass of the
  * kind `fix-pass` stopped with where the daemon's chain gives one
- * (`stopped`), and what the daemon holds of each handed check's failure where
- * the daemon's chain gives a read of it (`failureOf`,
+ * (`stopped`), and what the daemon holds of the failure of each check the
+ * batch handed where the daemon's chain gives a read of it (`failureOf`,
  * `check-output.ts#handedFailure`), read now, at the pass's start; the chain
  * command gives none. Before it lists those paths it writes the batch's record
  * over the worktree's where a line of the worktree's differs from it or none
@@ -75,7 +75,7 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * `build-stages.ts#fixPassStage` writes a round record, and the prompt then
  * says so. It gives the record it read with the prompt.
  */
-export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, lists: Lists, stopped: string | null = null, failureOf?: (check: { name: string; head: string; address: string | null }) => HandedFailure): Promise<{ prompt: StagePrompt; committed: string }> {
+export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, lists: Lists, stopped: string | null = null, failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await commentsCommitted(place, standing, step);
   const file = join(place.directory, COMMENTS_FOLDER, batchFile(step.batch));
   const path = relative(place.worktree, file);
