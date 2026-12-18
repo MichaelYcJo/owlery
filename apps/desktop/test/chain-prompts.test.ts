@@ -403,13 +403,13 @@ describe("a stage's prompt", () => {
     expect(commentsPrompt(given).diff).toBe("");
   });
 
-  it("names failed checks handed from the pull request as such, each at the pull request as a whole with the line that says it failed there and was handed, and the line of what the daemon's chain holds of its failure, whose text follows the prompt where it keeps one (#72 W3)", () => {
+  it("names failed checks handed from the pull request as such, each at the pull request as a whole with the line that says it failed there and was handed, and the line of what the daemon's chain holds of the failure the batch handed, asked by the batch's number, whose text follows the prompt where it keeps one (#72 W3, #1475 S6)", () => {
     const LINK = "https://github.com/o/p/actions/runs/7/job/21";
     const check = (number: number, name: string, address: string | null = LINK) => ({ number, heading: `### ${String(number)}. The check ${name} failed`, path: ".", first: null, last: null, side: null, handed: true, check: { name, head: HEAD, address }, body: `The check \`${name}\` failed on the pull request at its head \`${HEAD}\`: ${address ?? ""}`, close: null });
     const comment = { number: 1, heading: "### 1. Rename it", path: ".", first: null, last: null, side: null, handed: true, check: null, body: "Written on the pull request by `lee` as a request for changes: https://github.com/o/p/pull/1#pullrequestreview-9", close: null };
     const failures = { build: { text: "FAIL test/a.test.ts\n```\n", cut: false }, lint: { text: "x".repeat(10), cut: true }, docs: "none", test: "unread", deploy: "gone", records: "lost" } as const;
     const comments = [comment, check(2, "build"), check(3, "lint"), check(4, "docs"), check(5, "test", null), check(6, "deploy"), check(7, "records")];
-    const given = { batch: 3, worktree: WORKTREE, directory: DIRECTORY, comments, drafts: [], runs: NO_RUNS, failureOf: ({ name, head }: { name: string; head: string }) => (head === HEAD ? failures[name as keyof typeof failures] : "gone") };
+    const given = { batch: 3, worktree: WORKTREE, directory: DIRECTORY, comments, drafts: [], runs: NO_RUNS, failureOf: ({ name, head }: { name: string; head: string }, batch: number) => (head === HEAD && batch === 3 ? failures[name as keyof typeof failures] : "gone") };
     const prompt = commentsPrompt(given);
     expect(prompt.shown.split("\n")[0]).toContain("The fix pass of the comments and the failed checks handed from the pull request, batch 3, of the work item");
     expect(prompt.shown).toContain("Other people wrote these comments on the work item's pull request, these checks failed on it, and the person handed them to you together. Each is a finding of the record, as the record holds it:");

@@ -107,8 +107,9 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * A failed check the person handed from the pull request
  * (`comment-batch.ts#HandedCheck`) stands at the pull request as a whole,
  * with `CHECK_HANDED_SAYS` under its place and, after its section, the line
- * of `failureSays`, of what the daemon's chain holds of its failure at the
- * pass's start (`failureOf`, `check-output.ts#handedFailure`), or that the
+ * of `failureSays`, of what the daemon's chain holds at the pass's start of
+ * the failure the batch handed, asked by the check and the batch's number
+ * (`failureOf`, `check-output.ts#handedFailure`), or that the
  * prompt carries none of it where no `failureOf` is given, as in a pane's
  * chain command, which reads no run folder. The prompt then names the
  * failed checks in its first line, says `NO_RERUN` after
@@ -120,7 +121,7 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * (`gate-failure-stages.ts#failurePrompt`), so the window that shows the
  * prompt holds none of it.
  */
-export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns; failureOf?: (check: { name: string; head: string; address: string | null }) => HandedFailure }): StagePrompt {
+export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = batchRecordPath(given.directory, given.batch);
   const open = given.comments.filter(({ close }) => close === null);
@@ -129,7 +130,7 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
   const comments = given.comments.some((comment) => comment.handed && comment.check === null);
   const checks = given.comments.some((comment) => comment.check !== null);
   const what = !handed ? "the person's line comments" : mine ? `the person's line comments and ${handedWhat(comments, checks)}` : handedWhat(comments, checks);
-  const failures = open.flatMap(({ check }) => (check === null ? [] : [{ check, failure: given.failureOf === undefined ? null : given.failureOf(check) }]));
+  const failures = open.flatMap(({ check }) => (check === null ? [] : [{ check, failure: given.failureOf === undefined ? null : given.failureOf(check, given.batch) }]));
   const kept = failures.flatMap(({ check, failure }) => (failure !== null && typeof failure === "object" ? [{ check, failure }] : []));
   const said = (comment: BatchCommentRead): string[] => {
     if (comment.check === null) return [`Place: ${placeSaid(comment)}`, ...(comment.handed ? ["", HANDED_SAYS] : []), "", comment.body, ""];
