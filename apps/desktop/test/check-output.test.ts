@@ -197,23 +197,24 @@ describe("the answer to a readCheckOutput (H2)", () => {
 describe("what the daemon holds of a handed check's failure at the pass's start (#72 W3)", () => {
   const event = (output: FailedCheck["output"], more: Partial<FailedCheck> = {}): FailedCheck => ({ name: "build", link: null, head: HEAD, since: 5, output, taken: 2, ...more });
   const pullRequest = (events?: FailedCheck[]): PullRequest => ({ number: 1, url: URL, state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 5, failure: null, ...(events === undefined ? {} : { failedChecks: events }) });
-  const build = { name: "build", head: HEAD, link: null };
+  const build = { name: "build", head: HEAD };
 
-  it("gives the text kept of the event of the check's name at the head and the address it was handed at, cut where it is as long as the bound", () => {
-    expect(handedFailure(pullRequest([event("kept", { name: "lint" }), event("kept")]), build, (read) => `text of ${read.name}`)).toEqual({ text: "text of build", cut: false });
-    expect(handedFailure(pullRequest([event("kept")]), build, () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
+  it("gives the text kept of the event of the check's name at the head it was handed at that the batch marked handed, cut where it is as long as the bound", () => {
+    expect(handedFailure(pullRequest([event("kept", { name: "lint" }), event("kept")]), build, 2, (read) => `text of ${read.name}`)).toEqual({ text: "text of build", cut: false });
+    expect(handedFailure(pullRequest([event("kept")]), build, 2, () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
   });
 
   it("says why it holds none: GitHub gave none, no read succeeded, the event left the pull request or stands at another head, and the text is kept no more", () => {
-    expect(handedFailure(pullRequest([event("none")]), build, () => "text")).toBe("none");
-    expect(handedFailure(pullRequest([event("unread")]), build, () => "text")).toBe("unread");
-    for (const stored of [undefined, null, pullRequest(), pullRequest([event("kept", { head: "d".repeat(40) })])]) expect(handedFailure(stored, build, () => "text")).toBe("gone");
-    expect(handedFailure(pullRequest([event("kept")]), build, () => null)).toBe("lost");
+    expect(handedFailure(pullRequest([event("none")]), build, 2, () => "text")).toBe("none");
+    expect(handedFailure(pullRequest([event("unread")]), build, 2, () => "text")).toBe("unread");
+    for (const stored of [undefined, null, pullRequest(), pullRequest([event("kept", { head: "d".repeat(40) })])]) expect(handedFailure(stored, build, 2, () => "text")).toBe("gone");
+    expect(handedFailure(pullRequest([event("kept")]), build, 2, () => null)).toBe("lost");
   });
 
-  it("says the check is gone where a later run of it at the same head, at another address, replaced the event the batch handed (#1441 S5), and gives the later run's text for a hand of the later run", () => {
-    const later = pullRequest([event("kept", { link: "https://github.com/owner/project/runs/later", taken: undefined })]);
-    expect(handedFailure(later, { ...build, link: "https://github.com/owner/project/runs/earlier" }, () => "text")).toBe("gone");
-    expect(handedFailure(later, { ...build, link: "https://github.com/owner/project/runs/later" }, () => "later text")).toEqual({ text: "later text", cut: false });
+  it("says the check is gone where a later run of it at the same head replaced the event the batch handed, at another address or at the same with another start, and gives the later run's text to the batch that handed the later run (#1475 S6)", () => {
+    for (const later of [event("kept", { link: "https://github.com/owner/project/runs/later", taken: undefined }), event("kept", { startedAt: "2026-12-18T03:00:46Z", taken: undefined }), event("kept", { startedAt: "2026-12-18T03:00:46Z", taken: null })]) expect(handedFailure(pullRequest([later]), build, 2, () => "later text"), JSON.stringify(later)).toBe("gone");
+    const handedAgain = pullRequest([event("kept", { startedAt: "2026-12-18T03:00:46Z", taken: 3 })]);
+    expect(handedFailure(handedAgain, build, 2, () => "later text")).toBe("gone");
+    expect(handedFailure(handedAgain, build, 3, () => "later text")).toEqual({ text: "later text", cut: false });
   });
 });

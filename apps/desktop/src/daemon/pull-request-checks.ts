@@ -21,6 +21,9 @@ const textOr = (value: unknown): string | null => (typeof value === "string" ? v
 /** The state of a completed check run for each conclusion that has one of its own; every other conclusion, and none, fails it. */
 const CONCLUDED: Readonly<Record<string, PullRequestCheck["state"]>> = { SUCCESS: "passed", NEUTRAL: "neutral", SKIPPED: "skipped" };
 
+/** An entry's `startedAt` as `gh` printed it, as the field of a check (`PullRequestCheck`), or no field where the entry gives none as text. */
+const startOf = (entry: Record<string, unknown>): Pick<PullRequestCheck, "startedAt"> => (typeof entry.startedAt === "string" ? { startedAt: entry.startedAt } : {});
+
 /**
  * One entry of a `statusCheckRollup` as a check, `place` being its place in
  * the list from 1. A `CheckRun` is named by its `name` and links to its
@@ -29,16 +32,18 @@ const CONCLUDED: Readonly<Record<string, PullRequestCheck["state"]>> = { SUCCESS
  * no verdict, skipped for `SKIPPED`, a job GitHub left out and that ran
  * nothing, and failed for every other. A `StatusContext` is named by its `context` and links to its
  * `targetUrl`; it is pending for the state `PENDING` or `EXPECTED`, passed
- * for `SUCCESS`, and failed for every other. An entry that is neither, or
+ * for `SUCCESS`, and failed for every other. Each of the two takes its
+ * `startedAt` as printed (`startOf`), which for a `StatusContext` is when its
+ * newest status was posted. An entry that is neither, or
  * lacks its name or its status or state, is a failed check named by its
- * place, with no link.
+ * place, with no link and no start.
  */
 function checkOf(entry: unknown, place: number): PullRequestCheck {
   if (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" && typeof entry.status === "string") {
-    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl) };
+    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl), ...startOf(entry) };
   }
   if (isRecord(entry) && entry.__typename === "StatusContext" && typeof entry.context === "string" && typeof entry.state === "string") {
-    return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl) };
+    return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl), ...startOf(entry) };
   }
   return { name: `Check ${String(place)}`, state: "failed", link: null };
 }
