@@ -27,3 +27,10 @@ The gate at 59fa7ab35a81 ran the typecheck and 80 test files for the change sinc
 run: 59fa7ab35 against 495caa049
 plugin: 0.63.2
 ```
+
+The gate at 91e968541fdd ran the typecheck and 335 test files for the change since its last run at 59fa7ab35a81: passed. The 1-minute load was 11.46 when the run started and 9.51 when it ended, on 10 cores.
+
+```aicd
+run: 91e968541 against 7e6b8135e
+plugin: 0.63.2
+```
