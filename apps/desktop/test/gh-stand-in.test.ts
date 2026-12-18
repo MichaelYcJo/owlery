@@ -5,8 +5,9 @@
 // the lock run the stand-in as the daemon runs `gh pr view`, with a `sleep`
 // first on its `PATH` that notes its first run: before it holds the lock, the
 // stand-in runs `sleep` only in the lock's wait, so the note says the call
-// waits there. Two last cases run it as the daemon reads a failed check's
-// output and as the merge reads the rules, the runs, the base's tip and the
+// waits there. Two cases end a call by the daemon's close, one after its `mkdir`
+// made the lock and one while it waits at the lock another call holds. Two more
+// cases run it as the daemon reads a failed check's output and as the merge reads the rules, the runs, the base's tip and the
 // reviews. Two more run it as a call takes its answer: the call that the count
 // names keeps the answer that stood then, and a held call answers as the
 // answer stands at its release. Four more hold what a call notes: its body
@@ -126,6 +127,42 @@ describe("the stand-in for gh", () => {
     expect(code).not.toBe(0);
     expect(code).not.toBeNull();
     expect([out, err]).toEqual(["", ""]);
+  });
+
+  it("lets the lock go and ends the call with 143 when the daemon's close ends the call after its `mkdir` made the lock, so a later call takes it", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    const bin = join(made.base, "bin");
+    mkdirSync(bin);
+    // The call's `mkdir` makes the lock and waits at a mark, so the close ends the call between its `mkdir` and the trap that lets the lock go.
+    standIn(join(bin, "mkdir"), `/bin/mkdir "$@"; touch '${bin}/arrived'; while [ ! -e '${bin}/released' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done`);
+    const started = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    // The call's cleanup ends the stand-in and not its `mkdir`, which holds the call's output open, so a case that fails lets the `mkdir` end first.
+    cleanups.push(() => writeFileSync(join(bin, "released"), ""));
+    await until(() => (existsSync(join(bin, "arrived")) ? true : undefined), "the call after its `mkdir` made the lock");
+    signalledByClose(started.call);
+    writeFileSync(join(bin, "released"), "");
+    expect((await started.ended).code).toBe(143);
+    expect(existsSync(lock)).toBe(false);
+    expect(await startedView(gh, made.repo)).toMatchObject({ code: 0 });
+  });
+
+  it("ends a call that waits at a lock another call holds with 143 when the daemon's close ends it, and leaves the lock it did not take", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    mkdirSync(lock);
+    const bin = join(made.base, "bin");
+    const waits = join(bin, "waits");
+    mkdirSync(bin);
+    standIn(join(bin, "sleep"), `touch '${waits}'\nexec /bin/sleep "$@"`);
+    const started = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    await until(() => (existsSync(waits) ? true : undefined), "the stand-in's mark that its call waits");
+    expect((await endedByClose(started)).code).toBe(143);
+    expect([existsSync(lock), gh.calls().length]).toEqual([true, 0]);
   });
 
   it("keeps a call waiting at its lock while its folder stands, noting no call, and the call then takes its number and answers `pr view` once the lock is gone", async () => {
