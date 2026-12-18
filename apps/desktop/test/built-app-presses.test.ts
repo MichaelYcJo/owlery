@@ -413,6 +413,7 @@ describe("the presses of the built app's harness", () => {
     expect(STATE_MS).toBe(30_000);
     expect(await boundOf(() => started.until("false", "nothing"))).toEqual({ before: true, at: expect.stringMatching(/^the window never showed nothing/u) });
     expect(await boundOf(() => started.click("#nowhere"))).toEqual({ before: true, at: "the click of #nowhere was not sent in 30 s: no element of it stands in the page" });
+    expect(await boundOf(() => started.press("#nowhere"))).toEqual({ before: true, at: "the held press of #nowhere was not sent in 30 s: no element of it stands in the page" });
     expect(await boundOf(() => started.key("#field", KEYS.Enter))).toEqual({ before: true, at: expect.stringMatching(/^the key Enter of #field was not sent in 30 s: the keyboard is on /u) });
     expect(await boundOf(() => started.type("#field", "never"))).toEqual({ before: true, at: expect.stringMatching(/^the text "never" of #field was not sent in 30 s: the keyboard is on /u) });
   });
