@@ -10,6 +10,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
+import { type HeldPress, holdPress } from "./built-app-held-press";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { marks, runningCase } from "./case-mark";
 import { ownPath } from "./own-repository";
@@ -490,7 +491,8 @@ export class BuiltApp {
   /**
    * One call of the debugging port, answered with its result. It throws,
    * sending nothing, for a method of the `Input` domain: a case presses the
-   * window through `click`, `key` and `type`, which wait for what they press,
+   * window through `click`, `press`, `key` and `type`, which wait for what
+   * they press, `press` holding the button down until the case releases it,
    * and sends a press of the page as it stands through `rawInput`.
    */
   cdp<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -502,9 +504,11 @@ export class BuiltApp {
    * One call of the debugging port's `Input` domain, sent as the page stands,
    * with no wait: for a press whose fact is the page as it stands, such as a
    * press of a disabled control, a second press while the first waits for its
-   * answer, a press and its release sent apart, a hover, a drag, a wheel or a
-   * composition. A press at a point of an element is `click`'s, with the
-   * point. It throws, sending nothing, for any other method.
+   * answer, a press and its release sent apart at no element, a hover, a
+   * drag, a wheel or a composition. A press at a point of an element is
+   * `click`'s, with the point, and a press of an element whose release the
+   * case sends later is `press`'s. It throws, sending nothing, for any other
+   * method.
    */
   rawInput<T = unknown>(method: string, params: Record<string, unknown>): Promise<T> {
     if (!isInput(method)) throw new Error(NOT_INPUT_SAYS(method));
@@ -606,7 +610,7 @@ export class BuiltApp {
   /**
    * Waits until an expression of the page is true, and says `what` never came
    * where it is not within `ms`, `STATE_MS` unless the case names another.
-   * Where the last `click` did not click the
+   * Where the last `click` or `press` did not click the
    * element it aimed at, the message says so too, and where the press and the
    * release of it landed; a message that names no click is one whose last
    * click reached its element, or one whose page could not be read. Where the
@@ -637,6 +641,13 @@ export class BuiltApp {
     const refused = endedCall(`BuiltApp#click of ${JSON.stringify(selector)}`);
     if (refused !== undefined) return Promise.reject(refused);
     return pressElement(this.send, this.read, selector, press, ms);
+  }
+
+  /** A press of the main button at the middle of the element a selector finds, waited for and noted as `click`'s, whose release the case sends later with the answer's `release` (`built-app-held-press.ts#holdPress`). */
+  press(selector: string, ms = STATE_MS): Promise<HeldPress> {
+    const refused = endedCall(`BuiltApp#press of ${JSON.stringify(selector)}`);
+    if (refused !== undefined) return Promise.reject(refused);
+    return holdPress(this.send, this.read, selector, ms);
   }
 
   /** A press and a release of a key, once the element `holder` finds stands in the page, is enabled, holds still and holds the keyboard, `ms` at most (`built-app-presses.ts#pressKey`). */

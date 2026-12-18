@@ -88,7 +88,7 @@ export const isInput = (method: string): boolean => method.startsWith("Input.");
 
 /** What `BuiltApp#cdp` throws for an `Input.` method, sending nothing. */
 export function REFUSED_SAYS(method: string): string {
-  return `${method} was not sent: a case presses the window through BuiltApp's click, key and type, which wait until the element stands in the page, is enabled and holds still, and sends a press of the page as it stands, such as a press of a disabled control, a drag or a composition, through BuiltApp's rawInput (apps/desktop/test/built-app-presses.ts)`;
+  return `${method} was not sent: a case presses the window through BuiltApp's click, press, key and type, which wait until the element stands in the page, is enabled and holds still, with press holding the main button down until the case sends its release, and sends a press of the page as it stands, such as a press of a disabled control, a drag or a composition, through BuiltApp's rawInput (apps/desktop/test/built-app-presses.ts)`;
 }
 
 /** What `BuiltApp#rawInput` throws for a method outside the `Input` domain, sending nothing. */
@@ -118,7 +118,7 @@ const NAMED = `(on) => {
  * press is sent as soon as it settles, so no frame of the page stands
  * between the read and the note.
  */
-function standingExpression(selector: string, keyboard: boolean, button: "left" | "right" | undefined, point: PointOf = {}): string {
+export function standingExpression(selector: string, keyboard: boolean, button: "left" | "right" | undefined, point: PointOf = {}): string {
   return `(async () => {
     const selector = ${JSON.stringify(selector)};
     const named = ${NAMED};
@@ -208,21 +208,21 @@ function notePress(button: "left" | "right"): string {
 }
 
 /** The page's expression that answers what the last press landed on where the page was kept from it, and then ends its note, and null where it landed on its element. A press's events have all arrived once the port has answered its release. */
-const KEPT = `(() => { const press = window.__builtAppPress; if (!press || !press.kept) return null; press.stop(); return press.missed; })()`;
+export const KEPT = `(() => { const press = window.__builtAppPress; if (!press || !press.kept) return null; press.stop(); return press.missed; })()`;
 
 /** What a wait for the element `selector` finds read last: each condition that did not hold, and the point of its box it presses where none failed. */
-interface Standing {
+export interface Standing {
   unmet: string[];
   at?: Point;
 }
 
 /** The words a press that was not sent within `ms` fails with: each condition the last read found that did not hold. */
-function notSent(what: string, selector: string, ms: number, unmet: string[]): string {
+export function notSent(what: string, selector: string, ms: number, unmet: string[]): string {
   return `${what} of ${selector} was not sent in ${String(ms / 1000)} s: ${unmet.join("; ")}`;
 }
 
 /** The words a mouse press fails with at its bound where it sent presses that landed elsewhere: what they landed on, each once with its count, and each condition the last read found that did not hold. */
-function notReached(what: string, selector: string, ms: number, landed: string[], unmet: string[]): string {
+export function notReached(what: string, selector: string, ms: number, landed: string[], unmet: string[]): string {
   const counted = [...new Set(landed)].map((on) => {
     const count = landed.filter((one) => one === on).length;
     return `${on} (${String(count)} ${count === 1 ? "press" : "presses"})`;
