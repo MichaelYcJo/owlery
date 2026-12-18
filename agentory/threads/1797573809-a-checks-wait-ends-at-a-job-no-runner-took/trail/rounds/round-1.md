@@ -37,6 +37,11 @@ fix: the wait of a run on the real path ends at a job no runner took, which this
 Done when: the wait reads a check cancelled with that annotation, and each failed check of its workflow run, as pending while a rerun may still begin, with the bound #1079 set, and still ends at exit 1 at any other cancelled check.
 ```
 
+```iadd
+verdict: deferred #1528
+answer: The repository's own wait came in with #1371 after the frame was read, and the work is cut where it stands: #1528 carries the first *Done when* item of #1079 for that wait, and the correction row of *Judgments of the run* rewrites the overlap with #1371.
+```
+
 ### 2. The rerun workflow still fails its own run where GitHub answers that the run already runs again, which #1136 asks it not to do
 
 ```iadd
