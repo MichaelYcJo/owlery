@@ -8,12 +8,6 @@ import type { WorktreeFileRead } from "../../shared/protocol-files";
 import type { UnsavedEdit } from "../../shared/protocol-unsaved-edits";
 import type { WorkItem } from "../../shared/protocol-work-item";
 
-/** Whether two edits hold the same path, text and read. */
-export function sameEdit(one: UnsavedEdit | null, other: UnsavedEdit | null): boolean {
-  if (one === null || other === null) return one === other;
-  return one.path === other.path && one.text === other.text && one.read === other.read;
-}
-
 /**
  * What the window does with an edit of a work item to hand over: nothing
  * where the daemon does not know a hand-over (U11) or the daemon already
@@ -24,7 +18,8 @@ export function sameEdit(one: UnsavedEdit | null, other: UnsavedEdit | null): bo
 export function handOverDoes(next: UnsavedEdit, state: { unknown: boolean; onItsWay: boolean; kept: UnsavedEdit | null }): "send" | "wait" | null {
   if (state.unknown) return null;
   if (state.onItsWay) return "wait";
-  return sameEdit(next, state.kept) ? null : "send";
+  const kept = state.kept;
+  return kept !== null && kept.path === next.path && kept.text === next.text && kept.read === next.read ? null : "send";
 }
 
 /** Whether the daemon's lists mark the work item's tab "Files": they name the file of an edit the daemon keeps for it, and the window has not let that edit go since, so the mark leaves at the person's act and not at the daemon's next lists (U7). A daemon of an earlier build names none. */

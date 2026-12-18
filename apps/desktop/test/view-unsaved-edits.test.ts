@@ -6,7 +6,7 @@
 // says where the daemon refused a hand-over (`frame/design.md` of #1205).
 import { describe, expect, it } from "vitest";
 import { ARCHIVED_SAYS, tooLargeSays } from "../src/daemon/daemon-unsaved-edits";
-import { changedSinceKept, handOverDoes, handOverRefusalSays, listsMark, sameEdit } from "../src/renderer/view/unsaved-edits";
+import { changedSinceKept, handOverDoes, handOverRefusalSays, listsMark } from "../src/renderer/view/unsaved-edits";
 
 const READ = "a".repeat(64);
 const EDIT = { path: "notes.txt", text: "the first line typed\n", read: READ };
@@ -23,8 +23,6 @@ describe("which hand-over of an unsaved edit goes now", () => {
     expect(handOverDoes({ ...EDIT, text: "another text\n" }, { ...FREE, kept: EDIT })).toBe("send");
     expect(handOverDoes({ ...EDIT, path: "other.txt" }, { ...FREE, kept: EDIT })).toBe("send");
     expect(handOverDoes({ ...EDIT, read: "b".repeat(64) }, { ...FREE, kept: EDIT })).toBe("send");
-    expect(sameEdit(null, null)).toBe(true);
-    expect(sameEdit(EDIT, null)).toBe(false);
   });
 
   it("sends nothing to a daemon that answered a hand-over as a request it does not know, so the edit stays in the page as before (U11)", () => {
