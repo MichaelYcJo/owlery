@@ -136,8 +136,12 @@ The work changes no flow a user follows: it adds a refusal and a mark to steps t
 
 ## Removes
 
-- nothing
-  why: The work removes no file, unit, case or rule sentence. It widens the refusal and the mark to the `.env` files git does not ignore, and each case of a repository that ignores `.env` keeps what it asserts (S5, S11). No policy document asks what a new refusal takes out in return.
+| Removes | Coordinate | Where it lands, or why it can go |
+|---|---|---|
+| The four cases of the group "the ignored paths a push of a branch sends (#55, Scope item 12)" | `apps/desktop/test/commit-reads.test.ts`, the group at the base | Moved to `apps/desktop/test/env-files.test.ts`, where they call `env-files.ts#unsentPaths` and assert the old result with an empty `env` |
+| What the case of `apps/desktop/test/stage-outcome.test.ts` opening "owes a decision of the kind `local`" held of the paths' order and the hashes' comparison | `apps/desktop/test/stage-outcome.test.ts`, that case | Narrowed to a list already judged; the order and the comparison move to `apps/desktop/test/env-files.test.ts` through `env-files.ts#stageEnvEdits` |
+| `commit-reads.ts#ignoredSent` | `apps/desktop/src/daemon/commit-reads.ts` | Split into `commit-reads.ts#sentPaths` and `env-files.ts#unsentPaths`, which both pushes now call (*Scope* items 1 and 2) |
+| `commit-reads.ts#ignoredEnvFiles` | `apps/desktop/src/daemon/commit-reads.ts` | Renamed `commit-reads.ts#envFileHashes`, which hashes every `.env` file a stage may edit (*Scope* item 4) |
 
 ## What the daemon could do beyond the issue
 
