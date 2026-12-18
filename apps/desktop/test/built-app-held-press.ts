@@ -24,9 +24,9 @@ export interface HeldPress {
 /** The page's expression that answers whether the page was kept from the last press, which landed elsewhere, leaving the note to hear its release. */
 const LANDED_ELSEWHERE = `window.__builtAppPress?.kept === true`;
 
-/** The debugging port's press or release of the main button at `at`, with the buttons held after it as a person's mouse reports them. */
+/** The debugging port's press or release of the main button at `at`, as `BuiltApp#click` sends them; the page reads the main button as held from the press to the release. */
 function mainButton(type: "mousePressed" | "mouseReleased", at: Point): Record<string, unknown> {
-  return { type, ...at, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 };
+  return { type, ...at, button: "left", clickCount: 1 };
 }
 
 /**
