@@ -1,0 +1,23 @@
+# A probe of issue #1441's real path, never merged: its one job prints the
+# run's attempt number and fails at once, so a person can run the failed job
+# again at the same head with `gh run rerun --job <id>` and watch Owlery's
+# window tell the second attempt from the first. The pull request that
+# carries this file is closed unmerged and its branch deleted.
+
+name: probe-1441
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: print the attempt and fail
+        run: |
+          echo "probe-1441 run ${{ github.run_id }} attempt ${{ github.run_attempt }}"
+          exit 1
