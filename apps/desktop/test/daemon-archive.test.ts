@@ -21,7 +21,8 @@ import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { git } from "./repositories";
-import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, itemOf, logged, withDirectory } from "./daemon-run";
+import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, heldGit, itemOf, logged, withDirectory } from "./daemon-run";
+import { until } from "./waits";
 import { standIn } from "./stand-ins";
 import { lossOf, silent, withWorkItem } from "./daemon-work-items-cases";
 import { answerTo, archivePlanOf, filesOf, gitSays, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withWork } from "./daemon-archive-cases";
@@ -92,6 +93,23 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect(await decisions(1)).toEqual(["Leave the phone out."]);
     decide("Leave the tablet out.");
     expect(await decisions(2)).toEqual(["Leave the phone out.", "Leave the tablet out."]);
+  });
+
+  it("reads a work item's record while an archive that removes its folder has not yet kept its store, a block written in that wait among it (Scope item 1)", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem } = await withWorkItem(made, { commitPollMs: 30 }, null);
+    const file = join(withDirectory(workItem), RECORD_FILE);
+    const decisions = async (count: number) => itemOf(await c.message("inbox", (m) => itemOf(m, workItem.id)?.decisions.length === count), workItem.id)?.decisions.map(({ says }) => says);
+    // The keeping of the store counts the commits no other ref holds before its manifest stands (`worktree-archive.ts#keepInStore`): the archive is held there, after its request and before its store.
+    const held = heldGit(made.root, '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$*" in *" --not "*) true ;; *) false ;; esac');
+    const plan = await archivePlanOf(c, workItem.id);
+    const answered = answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } });
+    await until(() => (held.waiting() ? true : undefined), "the archive's keeping of the store, held");
+    writeFileSync(file, withDecision(existsSync(file) ? readFileSync(file, "utf8") : "", { kind: "scope", decided: "Leave the phone out.", grounds: "docs/roadmap.md." }));
+    expect(await decisions(1)).toEqual(["Leave the phone out."]);
+    held.release();
+    expect(await answered).toMatchObject({ type: "done" });
+    expect(await decisions(1)).toEqual(["Leave the phone out."]);
   });
 
   it("names a running chain in the plan, refuses an archive that does not say the person was told of it with nothing ended, and archives with it", async () => {
