@@ -9,8 +9,8 @@
 // refused end to end, the reads of the store, the worktree and git, and the
 // order of the writes. The commit of the person's word stands in
 // `daemon-word.test.ts`.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { STAGE_MODELS_FILE } from "../src/daemon/stage-models";
@@ -23,7 +23,8 @@ import { branchOf, git } from "./repositories";
 import { dayOf, judgedRoutingText, modelQuestions, routeQuestion, routingText } from "../src/daemon/chain/routing";
 import { status } from "./chain-work-item";
 import { cleanups, client, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, bytesIn, itemOf, parkedByHand, handedOver, listedAfter } from "./daemon-run";
-import { heldGit } from "./chain-run";
+import { bareRemote, heldGit } from "./chain-run";
+import { standIn } from "./stand-ins";
 import { ownPath } from "./own-repository";
 import { pause } from "./waits";
 
@@ -295,7 +296,7 @@ describe("the batch of a request", () => {
     expect(git(a.worktree, "show", "--name-only", "--format=", "HEAD").trim().split("\n")).toEqual([recordPath, frame]);
   });
 
-  it("writes an answer of the batch only once a commit under way in the worktree has ended, so that commit, which wrote the rows before the answer came, does not carry the answer without its row (#1034)", async () => {
+  it("writes an answer of the batch only once a commit under way in the worktree that stages the record has ended, so that commit, which wrote the rows before the answer came, does not carry the answer without its row (#1034)", async () => {
     const row = "| Q1 | Base | Which base does the work start from? | a person | **main**: the default. **release**: later. | **main** | open |";
     const questions = ["# Questions for the planner: b", "", "| # | Summary | Question | Who can answer | Options & what each implies | Default until answered | Status |", "|---|---|---|---|---|---|---|", row, ""].join("\n");
     // The framer's question of the batch is question 1, and a question that parks the work item is question 2.
@@ -330,6 +331,32 @@ describe("the batch of a request", () => {
     // The commit that carries the answer holds its row answered, and the worktree holds no row that no commit holds.
     expect(git(a.worktree, "show", `HEAD:${frame}`)).toBe(questions.replace("| open |", `| answered ${dayOf(CLOCK)} by the person: **release** |`));
     expect(status(a.worktree)).not.toContain(` M ${frame}`);
+  });
+
+  it("answers the batch while a push of the Changes tab is under way in a worktree of the request: a word waits only for a commit that stages the work item's record, so `done` comes while the push is still held (#1034)", async () => {
+    const { c, a, b, base } = await handed(ROUTED, TWICE);
+    bareRemote(base, a.worktree);
+    // The person's push runs the repository's `pre-push` hook, which holds it until the case lets it go.
+    const [arrived, released] = [join(base, "push-arrived"), join(base, "push-released")];
+    standIn(join(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "hooks").trim()), "pre-push"), `touch '${arrived}'\nwhile [ ! -e '${released}' ] && [ -e "$0" ]; do sleep 0.02; done`);
+    cleanups.push(() => writeFileSync(released, ""));
+    c.send({ type: "pushWorkItem", requestId: 1, workItemId: a.id });
+    await c.until(() => (existsSync(arrived) ? true : undefined));
+    c.send({
+      type: "answerBatch",
+      requestId: 2,
+      request: 1,
+      answers: [
+        { workItemId: a.id, questionId: 1, answer: WHOLE.label },
+        { workItemId: a.id, questionId: 2, answer: "No." },
+        { workItemId: b.id, questionId: 1, answer: "No." },
+        { workItemId: b.id, questionId: 2, answer: "main" },
+      ],
+    });
+    await c.message("done", (m) => m.requestId === 2);
+    expect(c.messages.some((m) => "requestId" in m && m.requestId === 1)).toBe(false);
+    writeFileSync(released, "");
+    expect(await c.message("pushed", (m) => m.requestId === 1)).toMatchObject({ workItemId: a.id, upToDate: false });
   });
 
   it("checks the answers against the record as it stands at the write: of two `answerQuestions` for the same park sent together, and of two `answerBatch` for the same request sent together, one is answered `done` and the other refused in the sentence of that check, and each question is answered once", async () => {
