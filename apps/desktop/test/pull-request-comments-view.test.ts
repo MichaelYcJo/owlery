@@ -319,6 +319,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     const rollup = (updatedAt: string, runs: unknown[]): string => JSON.stringify({ ...(JSON.parse(viewed(updatedAt)) as Record<string, unknown>), statusCheckRollup: runs });
     // The read GitHub answers with the skipped check takes its answer at once and then sleeps, so the refresh it belongs to stays under way for a while.
     gh.answer("view", { seconds: 2, out: rollup("2026-12-16T16:00:00Z", [run("unit", "SKIPPED"), run("inspection", "SUCCESS")]) });
+    await app.click(LINE);
+    await checksSay("Checks passed, 1 neutral", "the view of the first work item, which the neutral check's case left counting its check");
     const views = (): number => gh.calls().filter((args) => callKind(args) === "view").length;
     const before = views();
     await app.click("#refresh-lists");
@@ -328,9 +330,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // GitHub's answer then changes, and the press that follows is the case's next one, which meets the refresh under way unless it waits for it.
     gh.answer("view", { out: rollup("2026-12-16T16:30:00Z", [run("unit", "SUCCESS"), run("inspection", "SUCCESS")]) });
     await pressRefresh(app);
-    // The press returned with its own request ended.
+    // The press returned with its own request ended, and the request's lists reach the window before its answer, so the view already counts GitHub's later answer, with no wait for it.
     expect(await app.evaluate(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`)).toBe(false);
-    await app.click(LINE);
-    await checksSay("Checks passed", "the view's result of the checks GitHub answered at the press that followed the refresh under way");
+    expect(await app.evaluate(`document.getElementById("pull-request-checks").textContent`)).toBe("Checks passed");
   });
 });
