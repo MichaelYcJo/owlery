@@ -128,7 +128,8 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
  * A call takes the answer that stands when the count names it, so an answer
  * the case sets once `GhStandIn#calls` lists the call is for the calls after
  * it. With `held`, the next call of the kind notes its call and its process id
- * (`GhStandIn#heldBy`), then waits until the case's `release` of that kind,
+ * (`GhStandIn#heldBy`), then notes that it waits (`GhStandIn#waits`) and
+ * waits until the case's `release` of that kind,
  * and then answers as the kind's answer says at that moment, the one
  * exception to the order above. A release lets one held call go.
  */
