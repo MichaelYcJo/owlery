@@ -32,8 +32,8 @@ function jobOf(entry: unknown): { run: string; job: string } | null {
   return match === null ? null : { run: match[1] ?? "", job: match[2] ?? "" };
 }
 
-/** Whether an entry is a check run GitHub concluded `CANCELLED`. */
-const cancelled = (entry: unknown): boolean => isRecord(entry) && entry.__typename === "CheckRun" && entry.status === "COMPLETED" && entry.conclusion === "CANCELLED";
+/** Whether an entry is one GitHub concluded `CANCELLED`, which only a completed check run is. */
+const cancelled = (entry: unknown): boolean => isRecord(entry) && entry.conclusion === "CANCELLED";
 
 /**
  * The workflow runs whose checks may still wait for a rerun at `at`: of the
@@ -47,7 +47,8 @@ function waitingRuns(kept: readonly unknown[], at: number): ReadonlySet<string> 
   const running = new Set<string>();
   for (const entry of kept) {
     const of = jobOf(entry);
-    if (of === null || !isRecord(entry) || entry.__typename !== "CheckRun") continue;
+    // An entry with a job's address is a check run, as only a check run gives a `detailsUrl`.
+    if (of === null || !isRecord(entry)) continue;
     if (entry.status !== "COMPLETED") running.add(of.run);
     const end = typeof entry.completedAt === "string" ? Date.parse(entry.completedAt) : Number.NaN;
     if (!Number.isNaN(end)) ended.set(of.run, Math.max(ended.get(of.run) ?? end, end));
