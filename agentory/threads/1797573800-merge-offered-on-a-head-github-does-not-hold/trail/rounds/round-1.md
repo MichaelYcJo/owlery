@@ -28,6 +28,11 @@ Then one bullet in trail/phases/phase-2.md, labelled executed, naming the comman
 and the count of screenshots it took. Where a view's wait fails, fix the view and say in the bullet which view failed and why.
 ```
 
+```iadd
+verdict: deferred #1209
+answer: The fix pass ran `OWLERY_TEST_SLOW=1 pnpm run screenshots` twice at `b85f78add` through the launcher. In both runs the views phase 2 changed, `merge-hotfix`, `merge-conflict` and `merge-lapsed`, were drawn in both appearances of the first theme with their presses and waits; each run then ended at the whole run's limit of 300 s in `test/screenshots.test.ts`, in other views (`#accounts-button`, `#machine-cancel`), after 138 and 144 of 176 shots, while other sessions' runs held the machine. Whether the whole slowed run fits its limit is the limit #1209 holds, and a comment there names these runs. The `gaps.md` row of the run is closed as re-homed to #1209.
+```
+
 ### 2. The disabled cell of the merge button's row in `docs/design.md` restates the third case that `docs/product.md` *The inspection* now states
 
 ```iadd
@@ -58,6 +63,11 @@ In `docs/design.ko.md:477`, the matching clause becomes:
 ```
 
 In `frame/design.md` `## Rule changes`, the `to:` lines of those two operations (`frame/design.md:144` and the last operation, on `docs/design.ko.md`) take the same words through the orchestrator's correction row, so the settle finds each `to` in its document.
+
+```iadd
+verdict: fixed b85f78add
+answer: The Disabled cell of the row stands as the finding's text in both editions: `docs/design.md:477` says "the third case of [docs/product.md *The inspection*](product.md#the-inspection) holds", and `docs/design.ko.md:477` cites `product.ko.md#검수` as its twin. The two shorter clauses higher in the row, the one for "Merge" at a cleared head and the one for the hotfix branch, sit in the Default cell and say when the button reads "Merge", which is the positive side and a different statement from the refusal, so they stand. `frame/design.md` `## Rule changes` needs its two `to:` lines to follow, both at the change operation whose `from:` ends "so the body does not carry the inspection, with the control that retries": the `to:` of `docs/design.md` (line 144) and the `to:` of `docs/design.ko.md` (line 163) now read the new clause in place of "the branch's head, as Owlery last read it, is not the pull request's head on GitHub, as Owlery last read it," and its Korean twin. Executed `node scripts/test-in-electron.mjs test/citations.test.ts` in `apps/desktop`: passed.
+```
 
 ## Confirmations
 
