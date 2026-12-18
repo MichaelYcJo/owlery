@@ -106,9 +106,11 @@ export async function basePrefix(worktree: string, baseBranch: string | null): P
  * that is no JSON (`test/hotfix-prefix-cases.ts#PREFIX_OBJECTS`). A link
  * is a file whose text is its target. Git prints for each
  * line asked either `<object> <type> <size>`, the object's bytes and a line's
- * end, or the name asked and a word such as `missing` or `ambiguous`.
+ * end, or the name asked and a word such as `missing` or `ambiguous`. The
+ * key `Committed env files` is read through it too
+ * (`env-files.ts#baseCommittedEnv`).
  */
-async function fileAtName(worktree: string, name: string, path: string): Promise<{ text: string | null } | null> {
+export async function fileAtName(worktree: string, name: string, path: string): Promise<{ text: string | null } | null> {
   if (/[\r\n]/u.test(name)) return null;
   const printed = await new Promise<Buffer | null>((resolve) => {
     const child = execFile("git", ["cat-file", "--batch"], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => resolve(error ? null : stdout));

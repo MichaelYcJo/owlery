@@ -17,8 +17,8 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { bareRemote, stageWorld, standing } from "./chain-run";
-import { client, daemonWithoutBranch, heldGit, noBranchWorld } from "./daemon-run";
-import { asked, changed, committed, hunksOf, inIndex, nextRequestId, pushed, withTwoHunks } from "./hand-git-cases";
+import { client, daemonWithoutBranch, heldGit, noBranchWorld, withStoredWorkItems } from "./daemon-run";
+import { asked, changed, committed, hunksOf, inIndex, nextRequestId, pushed, stored, withTwoHunks } from "./hand-git-cases";
 import { git } from "./repositories";
 import { pause } from "./waits";
 import { world } from "./worlds";
@@ -195,6 +195,36 @@ describe("the commit and the push over the daemon's socket", () => {
     git(a.worktree, "commit", "--quiet", "-m", "a secret, from a shell");
     expect(await pushed(c, a.id)).toBe("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
     expect(git(bare, "for-each-ref", "refs/heads").trim()).toBe("");
+  });
+
+  it("refuses a push of a branch that commits a .env file the repository's ignore rules do not name, naming it and not the .env.example the base names under `Committed env files`, also once a later commit takes it out of the index, and pushes the change of .env.example alone (#547, Done when items 1 and 2, S7 and S8)", async () => {
+    const given = await withStoredWorkItems(stored(["Staged by hand"]));
+    const { c, made } = given;
+    const a = given.workItems[0]!;
+    const bare = bareRemote(made.base, made.repo);
+    // The base tracks `.env.example`, names it under the key and holds no ignore rule, and the branch takes it.
+    mkdirSync(join(made.repo, "agentory"), { recursive: true });
+    writeFileSync(join(made.repo, "agentory/config.json"), `${JSON.stringify({ "Committed env files": [".env.example"] })}\n`);
+    writeFileSync(join(made.repo, ".env.example"), "TOKEN=\n");
+    git(made.repo, "add", "agentory/config.json", ".env.example");
+    git(made.repo, "commit", "--quiet", "-m", "track and name the example");
+    git(a.worktree, "merge", "--quiet", "--no-edit", "main");
+    writeFileSync(join(a.worktree, ".env.example"), "TOKEN=example\n");
+    git(a.worktree, "commit", "--quiet", "-am", "change the example");
+    const exampleOnly = git(a.worktree, "rev-parse", "HEAD").trim();
+    writeFileSync(join(a.worktree, ".env"), "TOKEN=secret\n");
+    git(a.worktree, "add", ".env");
+    git(a.worktree, "commit", "--quiet", "-m", "a secret, from a stage");
+    const refusal = "Nothing was pushed: the branch commits `.env`, and Owlery sends no `.env` file that `Committed env files` of `agentory/config.json` at the base branch does not name as one the repository commits on purpose.";
+    expect(await pushed(c, a.id)).toBe(refusal);
+    git(a.worktree, "rm", "--quiet", "--cached", ".env");
+    git(a.worktree, "commit", "--quiet", "-m", "the secret taken out of the index");
+    expect(await pushed(c, a.id)).toBe(refusal);
+    expect(git(bare, "for-each-ref", "refs/heads").trim()).toBe("");
+    // The person rebuilds the branch without the secret's commits.
+    git(a.worktree, "reset", "--quiet", "--hard", exampleOnly);
+    expect(await pushed(c, a.id)).toMatchObject({ type: "pushed", commit: exampleOnly, upToDate: false });
+    expect(git(bare, "rev-parse", `refs/heads/${a.branch ?? ""}`).trim()).toBe(exampleOnly);
   });
 
   it("refuses a commit of an empty message and of nothing staged, a commit where the worktree is not on the branch, both acts in a work item that is archived, a push in one that has no branch, and a commit of no message at all, with the sentence why (rows 8 and 9)", async () => {

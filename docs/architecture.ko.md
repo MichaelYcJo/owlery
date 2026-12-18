@@ -401,6 +401,9 @@ check: apps/desktop/test/chain-build.test.ts apps/desktop/test/chain-judgments.t
 **저장소의 hotfix 접두사는 기록 루트의 `config.json` 키 `Hotfix prefix`에 있고, 데몬과 PR 검사는 저마다 그것을 base가 가진 그대로 읽습니다.** 검사는 앱 없이 GitHub에서 돌므로, 데몬이 간직한 설정은 어떤 검사에도 닿지 않습니다. 둘은 저마다 읽는 코드 `apps/desktop/src/daemon/hotfix-prefix.ts`와 `pr-check/lib/config.py`를 가지며, 받아들이는 검수자 목록처럼 같은 입력으로 한 가지로 읽히게 묶여 있습니다. 키의 값이 무엇을 뜻하는지는 [검수와 그 검사](aicd.ko.md#검수와-그-검사)가 말합니다. "Records and check" 대화 상자는 키가 무엇을 담았는지와, 앞선 릴리스의 검사를 가져오는 워크플로는 접두사를 읽지 않는다는 것을 말합니다.
 check: apps/desktop/test/hotfix-prefix.test.ts apps/desktop/test/view-records.test.ts
 
+**저장소는 일부러 커밋하는 `.env` 파일을 하나씩 기록 루트의 `config.json` 키 `Committed env files`에 적고, Owlery는 작업 항목 브랜치의 커밋이 더하거나 바꾼 그 밖의 `.env` 파일을 git이 무시하든 무시하지 않든 보내지 않습니다.** `.env` 파일은 이름이 `.env`이거나 `.env.`로 시작하는 파일입니다. 비밀은 커밋하지도 보내지도 않는다는 것이 owner의 규칙입니다. git의 무시 규칙만 읽던 때에는 `.env`를 무시하지 않는 저장소를 놓쳤고, 거기서는 단계가 만든 `.env`가 여느 파일처럼 커밋되어 브랜치와 함께 푸시되었습니다(#547). 키는 저장소 맨 위에서부터 적은 경로의 JSON 배열을 담고, 각 경로는 적힌 그대로 맞춰 보므로, 사람이 이름 붙이지 않은 파일을 패턴이 들여보내는 일은 없습니다. 데몬은 `Hotfix prefix`를 읽듯이 이 키를 작업 항목의 base가 가진 그대로 읽으므로, 브랜치가 제 파일을 스스로 이름 붙일 수 없습니다. 키가 없거나, `null`이거나, 값을 읽을 수 없으면 아무 파일도 이름 붙지 않으며, 값을 읽을 수 없을 때는 거절 문장이 그 까닭을 말합니다. PR 단계, PR을 여는 사람의 누름, Changes 탭의 푸시는 저마다 그런 브랜치를 아무것도 푸시하지 않고 거절하며, 경로마다와 키를 이름으로 댑니다. 키가 이름 붙인 파일을 단계가 고친 것은 무거운 결정이 아닙니다. git이 무시하는 경로는 키가 이름 붙였든 아니든 거절하고 표시합니다. GitHub의 PR 검사는 아무것도 보내지 않으므로 이 키를 읽지 않습니다. 그런 파일을 담은 커밋이 있는 브랜치는 다시 쓰는 것으로만 고칠 수 있고, 어떤 단계도 커밋을 다시 쓰지 않는다는 규칙대로 그것은 사람이 합니다.
+check: apps/desktop/test/env-files.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/hand-push.test.ts apps/desktop/test/chain-handover.test.ts
+
 ## 순서는 코드가, 판단은 orchestrator가
 
 Claude Code 세션의 orchestrator는 지금 두 가지를 함께 합니다. 하나는 정해진 순서를 돌리는 일이고, 다른 하나는 판단입니다. 순서를 코드로 옮기면, orchestrator가 매번 읽고 손으로 따라 하던 절차문이 필요 없어집니다. AgenticSeal 0.38.0이 CI 결과를 기다리는 363단어짜리 절차를 `seal pr-wait` 명령으로 바꾼 것이 같은 방향의 앞선 예입니다.
