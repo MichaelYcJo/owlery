@@ -2,7 +2,7 @@
 // pull requests, which the watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) makes and calls at each turn:
 // which work items are looked for, whether a work item's branch was pushed and
-// under which name the remote holds it, which listed pull request belongs to
+// under which name the remote holds it, and to which branch of a remote a push of it goes (`pushedTo`, which the sending calls), which listed pull request belongs to
 // a work item, and the look, one `gh pr list` of a repository at most once
 // each rest wait. A pull request a person opened outside Owlery, with `gh` or
 // on GitHub, and one a pane's session opened are found so. The look reads git
@@ -60,12 +60,31 @@ export interface BranchRefs {
  * its remote-tracking branch.
  */
 export function pushedAs(branch: string, refs: BranchRefs, base: string | null): string | null {
+  const upstream = upstreamOf(branch, refs, base);
+  if (upstream !== null) return upstream.name;
+  return refs.remotes.some((each) => refs.lines.some((line) => line.split("\t")[0] === `refs/remotes/${each}/${branch}`)) ? branch : null;
+}
+
+/**
+ * The branch of `remote` that a push of a work item's branch goes to: the
+ * name of the branch's upstream, where that upstream stands on `remote` and is
+ * not the work item's base (`pushedAs`), and otherwise the branch's own name,
+ * as an upstream on another remote, another local branch, the base or none at
+ * all leaves it. An upstream whose branch the remote no longer holds is still
+ * the name, so the push makes the branch there again.
+ */
+export function pushedTo(branch: string, refs: BranchRefs, base: string | null, remote: string): string {
+  const upstream = upstreamOf(branch, refs, base);
+  return upstream !== null && upstream.remote === remote ? upstream.name : branch;
+}
+
+/** The upstream of a branch on a remote of the clone that is not the work item's base, as `pushedAs` reads it: its remote and the name of its branch there, or null where the branch has none, its upstream is another local branch, or its upstream is the base. */
+function upstreamOf(branch: string, refs: BranchRefs, base: string | null): { remote: string; name: string } | null {
   const fields = refs.lines.map((line) => line.split("\t"));
   const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
   const upstream = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";
   const isBase = base !== null && (upstream === base || `${remote}/${upstream}` === base);
-  if (remote !== "" && remote !== "." && upstream !== "" && !isBase) return upstream;
-  return refs.remotes.some((each) => fields.some(([name]) => name === `refs/remotes/${each}/${branch}`)) ? branch : null;
+  return remote !== "" && remote !== "." && upstream !== "" && !isBase ? { remote, name: upstream } : null;
 }
 
 /** Reads from git, in the repository's folder, what `pushedAs` reads of the branches given, with two calls of git whatever their count. It throws where git fails. */

@@ -333,15 +333,26 @@ describe("where the branch goes", () => {
     // A commit that lands after the stage read the head.
     write(made.repo, "b.txt", "b\n");
     const later = commitAll(made.repo, "feat: a later change");
-    await pushBranch({ gh: ["gh"], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 20_000 }, "origin", "feat", read);
+    await pushBranch({ gh: ["gh"], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 20_000 }, "origin", "feat", read, "feat");
     expect(git(bare, "rev-parse", "refs/heads/feat").trim()).toBe(read);
     expect(git(made.repo, "rev-parse", "HEAD").trim()).toBe(later);
     expect([git(made.repo, "config", "branch.feat.remote").trim(), git(made.repo, "config", "branch.feat.merge").trim()]).toEqual(["origin", "refs/heads/feat"]);
     // A config git cannot write fails the push's step, though the commit reached the remote.
     git(made.repo, "branch", "--quiet", "feat-2", later);
     writeFileSync(join(made.repo, ".git", "config.lock"), "");
-    expect(await refusal(pushBranch({ gh: ["gh"], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 20_000 }, "origin", "feat-2", later))).toMatch(/^git config branch\.feat-2\.remote exited with code \d+: /u);
+    expect(await refusal(pushBranch({ gh: ["gh"], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 20_000 }, "origin", "feat-2", later, "feat-2"))).toMatch(/^git config branch\.feat-2\.remote exited with code \d+: /u);
     expect(git(bare, "rev-parse", "refs/heads/feat-2").trim()).toBe(later);
+  });
+
+  it("pushes the commit to the branch it is told to push to, and writes that branch as the local branch's upstream", async () => {
+    const made = repository();
+    const bare = bareRemote(made.base, made.repo);
+    git(made.repo, "switch", "--quiet", "-c", "feat");
+    write(made.repo, "a.txt", "a\n");
+    const read = commitAll(made.repo, "feat: greet the person");
+    await pushBranch({ gh: ["gh"], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 20_000 }, "origin", "feat", read, "person-named");
+    expect(git(bare, "for-each-ref", "--format=%(refname)", "refs/heads").trim()).toBe("refs/heads/person-named");
+    expect([git(made.repo, "config", "branch.feat.remote").trim(), git(made.repo, "config", "branch.feat.merge").trim()]).toEqual(["origin", "refs/heads/person-named"]);
   });
 
   it("titles the pull request with the work item's title, cut at 256 characters, and with the subject of the oldest commit after the base where the title is empty", async () => {

@@ -211,10 +211,12 @@ export class PullRequestSubject {
    * and `readLedger` give them to the window (`../shared/inspection-sheet`),
    * and sends them through `pull-request-send.ts#sendHead`, as a person's
    * press sends a cleared head: it pushes
-   * that head commit, by its id, to the branch on the remote
-   * `github.ts#pushTarget` names with the person's git and writes the
-   * branch's upstream, then asks the person's `gh` for the branch's open pull
-   * requests. Where it lists one, the stage replaces that body's inspection
+   * that head commit, by its id, with the person's git to the branch that the
+   * remote `github.ts#pushTarget` names holds the work item's branch under
+   * (`pull-request-find.ts#pushedTo`), which is the branch's own name where its
+   * upstream names no other branch on that remote, and writes that branch as
+   * the local branch's upstream, then asks the person's `gh` for that branch's
+   * open pull requests. Where it lists one, the stage replaces that body's inspection
    * section, its section of the screenshots' links and its back's section,
    * putting the back's after the inspection section where the body holds
    * none and the links after the back's, taking the links out where the
@@ -238,7 +240,7 @@ export class PullRequestSubject {
    * (`commit-reads.ts#ignoredSent`), with `chain/says.ts#ignoredSentSays` and
    * no push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
-   * the head, where the push, the writing of the upstream or a call of `gh` fails or passes its time
+   * the head, where git cannot be read for the branch's upstream, where the push, the writing of the upstream or a call of `gh` fails or passes its time
    * limit, where an answer of `gh` does not read, where `gh` lists more than
    * one open pull request of the branch, where the body it lists holds the
    * markers of any of Owlery's sections otherwise than once each, and where

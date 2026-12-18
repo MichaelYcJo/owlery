@@ -304,21 +304,21 @@ export async function pullRequestTitle(worktree: string, title: string, baseComm
 }
 
 /**
- * Pushes the commit given to the branch on the remote with the person's git,
- * from the worktree: `git push <remote> <commit>:refs/heads/<branch>`, with
+ * Pushes the commit given to the branch `as` on the remote with the person's
+ * git, from the worktree: `git push <remote> <commit>:refs/heads/<as>`, with
  * no force, with `GIT_TERMINAL_PROMPT=0` so a push that would ask for a
  * credential fails, and with the repository's own push hooks. The commit is
  * named by its id, so a commit that lands on the branch after the stage read
- * its head is not pushed. The remote's branch is then written as the local
- * branch's upstream with `git config`, which a push that names a commit does
+ * its head is not pushed. The remote's branch `as` is then written as the local
+ * branch `branch`'s upstream with `git config`, which a push that names a commit does
  * not set. It throws, with the second half of a sentence, where the push or
  * a `git config` did not end well, `cli.ended` ending each as it ends a call
  * of `gh`: for a refused push, the sentence holds
  * git's first line that is not its `To <address>` line, which names the
  * remote and not why it refused.
  */
-export async function pushBranch(cli: GitHubCli, remote: string, branch: string, commit: string): Promise<void> {
-  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${branch}`], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
+export async function pushBranch(cli: GitHubCli, remote: string, branch: string, commit: string, as: string): Promise<void> {
+  const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`git push to ${remote}`, ended, cli.limitMs);
   if (why !== null) {
     const said = gfmLines(ended.err).filter((line) => !/^To /u.test(line.trim()));
@@ -327,7 +327,7 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
   }
   for (const [key, value] of [
     [`branch.${branch}.remote`, remote],
-    [`branch.${branch}.merge`, `refs/heads/${branch}`],
+    [`branch.${branch}.merge`, `refs/heads/${as}`],
   ] as const) {
     const failed = whyFailed(`git config ${key}`, await runProcess("git", ["config", key, value], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended }), cli.limitMs);
     if (failed !== null) throw new Error(failed);

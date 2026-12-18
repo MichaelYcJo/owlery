@@ -19,6 +19,7 @@ import { ignoredSent } from "./commit-reads";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
 import { type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
 import { backRecords } from "./inspection-sheet-records";
+import { branchRefs, pushedTo } from "./pull-request-find";
 import { refuseUnlinked } from "./shot-links";
 
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
@@ -80,9 +81,11 @@ export function hotfixBody(prefix: string, head: string): string {
  * Sends the head and its pull request. It refuses a head where a commit of
  * the branch after `from` adds or changes a path the repository's ignore
  * rules ignore (`commit-reads.ts#ignoredSent`), and where no remote can be
- * told (`github.ts#pushTarget`). It then composes the body, pushes the head
- * by its id to the branch with the person's git, writes its upstream, and
- * lists the branch's open pull requests: more than one is refused. Where it
+ * told (`github.ts#pushTarget`). It then composes the body and reads the
+ * branch the remote holds the work item's branch under
+ * (`pull-request-find.ts#pushedTo`), pushes the head by its id to that
+ * branch with the person's git, writes it as the local branch's upstream, and
+ * lists that branch's open pull requests: more than one is refused. Where it
  * lists none, it opens one, ready, with the work item's title
  * (`github.ts#pullRequestTitle`), its base and the body: for a cleared head
  * the one `github.ts#pullRequestBody` composes, for a hotfix branch
@@ -102,8 +105,10 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const target = await pushTarget(worktree, sending.baseBranch);
   const body = await sending.body();
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
-  await pushBranch(cli, target.remote, branch, head);
-  const listed = await openPullRequests(cli, branch);
+  // The name is read before the push, which writes the upstream it reads, and a git that cannot be read pushes nothing, since the local name would make a second branch.
+  const sentTo = await pushName(worktree, branch, sending.baseBranch, target.remote);
+  await pushBranch(cli, target.remote, branch, head, sentTo);
+  const listed = await openPullRequests(cli, sentTo);
   if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery opens or updates one`);
   const [open] = listed;
   let url: string;
@@ -116,13 +121,23 @@ export async function sendHead(sending: Sending): Promise<Sent> {
       text = hotfixBody(body.prefix, head);
     }
     writeFileSync(sending.bodyFile, text, { mode: 0o600 });
-    url = await createPullRequest(cli, { branch, base: target.base, title: named, bodyFile: sending.bodyFile });
+    url = await createPullRequest(cli, { branch: sentTo, base: target.base, title: named, bodyFile: sending.bodyFile });
   } else {
     if (body.under === "cleared") await replaceSections(cli, worktree, head, open, body, sending.bodyFile);
     url = open.url;
   }
   const { inspected: _, ...viewed } = await viewPullRequest(cli, url);
   return { viewed, opened: open === undefined };
+}
+
+/** The branch of the remote the head is pushed to (`pull-request-find.ts#pushedTo`), read from git. It throws, with the second half of a sentence, where git cannot be read. */
+async function pushName(worktree: string, branch: string, base: string | null, remote: string): Promise<string> {
+  try {
+    return pushedTo(branch, await branchRefs(worktree, [branch]), base, remote);
+  } catch (error) {
+    const line = (error instanceof Error ? error.message : String(error)).split("\n").find((each) => each.trim() !== "");
+    throw new Error(`Owlery could not read the branch's upstream, so it pushes nothing${line === undefined ? "" : `: ${line.trim()}`}`);
+  }
 }
 
 /**

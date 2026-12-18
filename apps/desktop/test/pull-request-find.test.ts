@@ -9,7 +9,7 @@
 // stands in `daemon-pull-request.test.ts`.
 import { describe, expect, it, vi } from "vitest";
 import type { Held } from "../src/daemon/repositories";
-import { type BranchRefs, type FindUses, LIST_ARGS, LISTED_AT_MOST, PullRequestFind, belonging, listedOpen, lookedFor, pushedAs } from "../src/daemon/pull-request-find";
+import { type BranchRefs, type FindUses, LIST_ARGS, LISTED_AT_MOST, PullRequestFind, belonging, listedOpen, lookedFor, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
 
 const BRANCH = "owlery/login";
 const LOOKED = { id: 7, archivedAt: null, branch: BRANCH, pullRequest: null };
@@ -59,6 +59,24 @@ describe("whether a work item's branch was pushed", () => {
     // A base of another name, or of the same name on another remote, is not the upstream.
     expect(pushedAs(BRANCH, refs([tracksBase]), "main")).toBe("release/v0.8.0");
     expect(pushedAs(BRANCH, refs([tracksBase], ["origin", "fork"]), "fork/release/v0.8.0")).toBe("release/v0.8.0");
+  });
+});
+
+describe("which branch of a remote a push of a work item's branch goes to", () => {
+  const refs = (lines: string[], remotes = ["origin", "fork"]): BranchRefs => ({ remotes, lines });
+
+  it("goes to the branch the upstream names where it stands on the remote pushed to, the branch the remote no longer holds among them, and to the local name where the upstream is the local name", () => {
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/person-named`]), "main", "origin")).toBe("person-named");
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/person-named`, "refs/remotes/origin/other\t\t"]), "main", "origin")).toBe("person-named");
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/${BRANCH}`]), "main", "origin")).toBe(BRANCH);
+  });
+
+  it("goes to the local name where the branch has no upstream, where its upstream is the base, another remote's branch or another local branch, and where git lists no line of it", () => {
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\t\t`]), "main", "origin")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/release/v1`]), "origin/release/v1", "origin")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\tfork\trefs/heads/person-named`]), "main", "origin")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\t.\trefs/heads/other`]), "main", "origin")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([]), null, "origin")).toBe(BRANCH);
   });
 });
 
