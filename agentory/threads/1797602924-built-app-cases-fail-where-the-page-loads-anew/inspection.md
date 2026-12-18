@@ -76,3 +76,30 @@ target: ec75d299c1eb2640209efa18921410541187b0c8 against 180d4abe63fafd80e49e2ad
 confirms: round-1#1
 Verdict: withheld reason: no broad run at HEAD: `trail/gate.md`, written at ec75d299c, holds no run block, since both of its runs failed in `apps/desktop/test/daemon-files-starts.test.ts`; that file passes at ec75d299c with `/usr/bin/xattr` first on `PATH`, the `PATH` that the row of 2026-12-19 in `frame/plan.md` *Judgments of the run* gives the gate, so the gate's run either did not take that `PATH` or failed for a cause its record does not name. The audit found no other reason
 ```
+
+## The run after the verdict at `ec75d299c`
+
+The audited commit is `22443a0ab`, HEAD when this run started, against the same base `180d4abe6` (`origin/release/v0.10.4`). The block above stands on the audit its tables give, and its `target:` is an ancestor of HEAD. `git log --ignore-submodules=none --no-merges --name-only ec75d299c..HEAD ^180d4abe6` lists `22443a0ab` alone, which touches `frame/plan.md`, `inspection.md` and `trail/gate.md` of the work item. No commit touches `trail/rounds/` or a path outside the work item's directory, and no merge of the base came between. `<gate-path>` is as the run above names it. The tree under audit was not changed.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The newest block's reason, `no broad run at HEAD` | the block above | the gate's record, read below | settled: the record's last block names a run at `22443a0ab`, the audited commit |
+| The new row: pyenv's shim puts its version's `bin` first on the `PATH` of the process it starts, and that folder holds Python's `xattr`, while the version's binary leaves `<gate-path>` first | `frame/plan.md:63` | `PATH="<gate-path>:$PATH" python3 -c '…'`, which prints the first `PATH` entry and `shutil.which("xattr")`, run once through the shim and once through the binary of pyenv's version 3.12.11 | holds: through the shim, `~/.pyenv/versions/3.12.11/bin` and its own `xattr`; through the binary, `<gate-path>` and `<gate-path>/xattr` |
+| `round-1#1`'s close, confirmed in the blocks above | `trail/rounds/round-1.md:86` | the listing above | holds: `22443a0ab` touches neither `faa36370b`'s paths nor `trail/rounds/round-1.md`, so it is named again below |
+| `executed`: the four test files and the typecheck that the first block read in the broad run at `0a6d5b6a6` | `trail/rounds/round-1.md:86`; `trail/phases/phase-1.md:46` | the broad runs of `trail/gate.md` at `ec75d299c` and `22443a0ab` | holds: the run at `ec75d299c` took the typecheck and every test file, and failed only in `daemon-files-starts.test.ts`. The run at `22443a0ab`, whose code is `ec75d299c`'s, ran that file again and passed |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Judgments of the run*, the row of 2026-12-19 on how the gate is started, which `22443a0ab` added | the orchestrator and the settle | the run above | holds: its grounds stand. It corrects no frame statement, and it disagrees with no part of the frame a script reads |
+| `trail/gate.md`, written by the run of process 99779 | this verdict | `git log --ignore-submodules=none --no-merges --name-only 22443a0ab..22443a0ab ^180d4abe6` | holds: the last block's `run:` is `22443a0ab`, the audited commit, and the listing is empty. The record holds no `on-base:` or `on-base-by-hand:` line, and no line names a file `failing in one run of two` |
+| The other records that step 4 lists | as the first block reads them | `git diff ec75d299c..HEAD -- agentory/threads/1797602924-built-app-cases-fail-where-the-page-loads-anew/` | holds: the diff changes none of them, and adds only the row above and the closing records |
+
+```aicd
+target: 22443a0abebf328363ba2983136a57360655febd against 180d4abe63fafd80e49e2ad97e2f8de1725666a7
+confirms: round-1#1
+Verdict: cleared
+```
