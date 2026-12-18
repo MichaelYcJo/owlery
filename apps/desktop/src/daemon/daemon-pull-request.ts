@@ -239,9 +239,8 @@ export class PullRequestSubject {
    *
    * The stage fails where no `gh` is found, where the worktree's head moved
    * after the records were read, where a commit of the branch adds or
-   * changes a path the repository's ignore rules ignore, with
-   * `chain/says.ts#ignoredSentSays`, or a `.env` file the base's `Committed
-   * env files` does not name, with `env-files.ts#envSentSays`
+   * changes a path the repository's ignore rules ignore, with `chain/says.ts#ignoredSentSays`, or a `.env` file
+   * the base's `Committed env files` does not name, with `env-files.ts#envSentSays`
    * (`env-files.ts#unsentPaths`), and no push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
    * the head, where git cannot be read for the branch's upstream, where the push, the writing of the upstream or a call of `gh` fails or passes its time
