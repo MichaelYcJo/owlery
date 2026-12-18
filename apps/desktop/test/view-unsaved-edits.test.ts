@@ -44,13 +44,13 @@ describe('whether the daemon\'s lists mark the tab "Files"', () => {
 
 describe("whether the disk still holds the bytes a kept edit started from", () => {
   it("holds them where the read names the same bytes as the kept edit's read (U1)", () => {
-    expect(changedSinceKept({ text: "the first line\n", edit: { read: READ, readOnly: null, commits: true } }, EDIT)).toBe(false);
+    expect(changedSinceKept({ edit: { read: READ, readOnly: null, commits: true } }, EDIT)).toBe(false);
   });
 
   it("holds them no more where the bytes changed, or the file is gone, binary or past the bound, which a read gives with no text and no word on editing (U4)", () => {
-    expect(changedSinceKept({ text: "a line written by another\n", edit: { read: "b".repeat(64), readOnly: null, commits: true } }, EDIT)).toBe(true);
-    expect(changedSinceKept({ text: null, edit: null }, EDIT)).toBe(true);
-    expect(changedSinceKept({ text: "the first line\n" }, EDIT)).toBe(true);
+    expect(changedSinceKept({ edit: { read: "b".repeat(64), readOnly: null, commits: true } }, EDIT)).toBe(true);
+    expect(changedSinceKept({ edit: null }, EDIT)).toBe(true);
+    expect(changedSinceKept({}, EDIT)).toBe(true);
   });
 });
 

@@ -27,9 +27,9 @@ export function listsMark(workItem: Pick<WorkItem, "unsavedEdit">, lettingGo: bo
   return typeof workItem.unsavedEdit === "string" && !lettingGo;
 }
 
-/** Whether the disk no longer holds the bytes a kept edit started from, read at the read of its file after a load: a file that is gone, binary or past the daemon's bound, or one whose bytes changed, among it (U4). */
-export function changedSinceKept(read: Pick<WorktreeFileRead, "text" | "edit">, kept: Pick<UnsavedEdit, "read">): boolean {
-  return read.text === null || read.edit == null || read.edit.read !== kept.read;
+/** Whether the disk no longer holds the bytes a kept edit started from, read at the read of its file after a load: a file that is gone, binary or past the daemon's bound, whose read carries no word on editing as it carries no text, or one whose bytes changed, among it (U4). */
+export function changedSinceKept(read: Pick<WorktreeFileRead, "edit">, kept: Pick<UnsavedEdit, "read">): boolean {
+  return read.edit == null || read.edit.read !== kept.read;
 }
 
 /** What the file's head says where the daemon refused a hand-over of its edit: nothing where the daemon does not know a hand-over, which a daemon of an earlier build answers so (U11), and the daemon's own sentence otherwise (U12). */
