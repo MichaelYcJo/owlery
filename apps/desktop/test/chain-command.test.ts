@@ -197,6 +197,19 @@ describe("the chain command", () => {
     expect(await on.said(["owed"])).toEqual({ step: "start" });
   });
 
+  it("finds the root of a worktree whose `README.md` opens with the AICD line, as for the IADD line, and refuses one whose first line is neither (S3 and S6 of #1448)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    write(on.repo, "agentory/README.md", "# What AICD keeps in agentory/\n\nThe records.\n");
+    commitAll(on.repo, "chore: the root under the AICD line");
+    expect(await on.said(["owed"])).toEqual({ step: "start" });
+    expect(await on.said(["start"])).toMatchObject({ declared: true });
+    write(on.repo, "agentory/README.md", "# What AICD keeps in agentory\n\nThe records.\n");
+    commitAll(on.repo, "chore: a first line that is neither");
+    const refused = await on.run(["owed"]);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("place for work records");
+  });
+
   it("refuses a run with no subcommand, an unknown one, an option the subcommand does not take and a person's word that names no round, each with the usage, which names the word on `owed` and `fix-pass`", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     expect(await on.run([])).toEqual({ code: 1, out: "", err: `The chain command takes a subcommand.\n${USAGE}` });
