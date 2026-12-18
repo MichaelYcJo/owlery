@@ -364,6 +364,24 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps why Owlery did not rewrite a pull request's body, reads a store of an earlier build or a null as holding no sentence, and refuses a file where it is of another kind (#1435 S8)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, rewriteFailure: "Owlery did not rewrite the pull request's body for its head on GitHub, `ccccccc`: gh pr edit exited with code 1: HTTP 403." };
+    expect(store.setWorkItem(item.id, { pullRequest })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+    const { rewriteFailure: _said, ...older } = pullRequest;
+    const { pullRequest: _none, ...before } = { id: 1, ...OWN, createdAt: 1, ...UNSET };
+    const file = (workItem: object): string => JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [workItem] }] });
+    for (const written of [older, { ...older, rewriteFailure: null }]) {
+      writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: written }));
+      expect(new RepositoryStore(dir).workItem(1)?.item.pullRequest, JSON.stringify(written)).toEqual(older);
+    }
+    writeFileSync(join(dir, "repositories.json"), file({ ...before, pullRequest: { ...pullRequest, rewriteFailure: 1 } }));
+    expect(new RepositoryStore(dir).repositories()).toEqual([]);
+  });
+
   it("keeps what GitHub says of a pull request's merge, reads a store of an earlier build as saying nothing of it, and refuses a file where it is of another kind (#67, scenario 11)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

@@ -351,21 +351,22 @@ function pr(cli: GitHubCli, call: "list" | "create" | "edit" | "view" | "merge",
   return ghCall(cli, "pr", call, args);
 }
 
-/** An open pull request of the branch, as `gh pr list` gives it. */
+/** An open pull request of the branch, as `gh pr list` gives it, with whether its branch stands in another repository, as a fork's does (`isCrossRepository`). */
 export interface Listed {
   number: number;
   url: string;
   head: string;
   body: string;
+  fromFork: boolean;
 }
 
-/** The open pull requests whose head is the branch, through `gh pr list`. It throws where the call fails or its answer does not read. */
+/** The open pull requests whose head is the branch, through `gh pr list`, a fork's pull request of the same branch name among them, as GitHub lists it. It throws where the call fails or its answer does not read. */
 export async function openPullRequests(cli: GitHubCli, branch: string): Promise<Listed[]> {
-  const value = json(await pr(cli, "list", ["--head", branch, "--state", "open", "--json", "number,url,headRefOid,body"]));
+  const value = json(await pr(cli, "list", ["--head", branch, "--state", "open", "--json", "number,url,headRefOid,body,isCrossRepository"]));
   if (!Array.isArray(value)) throw new Error("gh pr list printed no list Owlery reads");
   return value.map((entry): Listed => {
     if (!isRecord(entry) || typeof entry.number !== "number" || typeof entry.url !== "string") throw new Error("gh pr list printed a pull request with no number or no address");
-    return { number: entry.number, url: entry.url, head: typeof entry.headRefOid === "string" ? entry.headRefOid : "", body: typeof entry.body === "string" ? entry.body : "" };
+    return { number: entry.number, url: entry.url, head: typeof entry.headRefOid === "string" ? entry.headRefOid : "", body: typeof entry.body === "string" ? entry.body : "", fromFork: entry.isCrossRepository === true };
   });
 }
 
@@ -770,6 +771,7 @@ export function isPullRequest(value: unknown): value is PullRequest {
     typeof value.listCount === "number" &&
     typeof value.readAt === "number" &&
     (value.failure === null || typeof value.failure === "string") &&
+    (value.rewriteFailure === undefined || value.rewriteFailure === null || typeof value.rewriteFailure === "string") &&
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
@@ -781,8 +783,8 @@ export function isPullRequest(value: unknown): value is PullRequest {
   );
 }
 
-/** Only the fields of a pull request, each check, each failed-check event and each comment event a copy, and the base, the draft, why Owlery holds its merge, whose request for changes holds it, what GitHub says of the merge, the events and the merge commit only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, what GitHub says of the merge, the events and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, changesHold, mergeState, failedChecks, mergeCommit, comments } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, failedChecks, mergeCommit, comments } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
 }

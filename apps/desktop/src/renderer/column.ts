@@ -396,7 +396,7 @@ export function showPullRequest(workItem: WorkItem): void {
   pullRequestUrl = facts?.url;
   for (const part of [byId("pull-request-open"), byId("pull-request-checks")]) part.hidden = facts === null;
   if (facts === null) {
-    for (const id of ["pull-request-more", "pull-request-held", "pull-request-failure"]) byId(id).textContent = "";
+    for (const id of ["pull-request-more", "pull-request-held", "pull-request-failure", "pull-request-rewrite-failure"]) byId(id).textContent = "";
     pullRequestList.replaceChildren();
     checksDrawn = undefined;
     return;
@@ -416,6 +416,7 @@ export function showPullRequest(workItem: WorkItem): void {
   byId("pull-request-more").textContent = facts.foot;
   byId("pull-request-held").textContent = facts.held;
   byId("pull-request-failure").textContent = facts.failure;
+  byId("pull-request-rewrite-failure").textContent = facts.rewriteFailure;
 }
 
 /**
