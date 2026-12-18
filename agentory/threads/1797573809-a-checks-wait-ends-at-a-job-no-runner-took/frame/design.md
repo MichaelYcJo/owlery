@@ -99,7 +99,7 @@ The work changes no flow a user follows: the line, the view and the merge read a
   file: docs/roadmap.md
   section: Releases and the tracker
   from: It reruns no job that ran, none that a newer push or a person cancelled, none of a pull request whose branch has moved, and none of an attempt numbered 5 or more, so a fifth such cancellation stays for whoever waits on the run.
-  to: Where an attempt holds one job to run again, the workflow reruns that job, with the jobs that need it. Where it holds two or more, it asks GitHub once to rerun the run's failed jobs, since GitHub refuses a second job's rerun while the first runs, and that call runs again every other job of the attempt that failed or was cancelled, which the workflow's line names. Run job by job, the second job of an attempt never ran again: release 0.10.1's pull request reached its fifth attempt on 2026-12-17 with two jobs of its first attempt never run (#1079). Outside that, it reruns no job that ran, none that a newer push or a person cancelled, none of a pull request whose branch has moved, and none of an attempt numbered 5 or more, so a fifth such cancellation stays for whoever waits on the run.
+  to: Where an attempt holds one job to run again, the workflow reruns that job, with the jobs that need it. Where it holds two or more, it asks GitHub once to rerun the run's failed jobs, since GitHub refuses a second job's rerun while the first runs, and that call runs again every other job of the attempt that failed or was cancelled, which the workflow's line names, and each job that needs one of them, whatever it concluded. Run job by job, the second job of an attempt never ran again: release 0.10.1's pull request reached its fifth attempt on 2026-12-17 with two jobs of its first attempt never run (#1079). Outside that, it reruns no job that ran, none that a newer push or a person cancelled, none of a pull request whose branch has moved, and none of an attempt numbered 5 or more, so a fifth such cancellation stays for whoever waits on the run.
 - change
   file: docs/roadmap.ko.md
   section: 릴리스와 트래커
@@ -109,7 +109,7 @@ The work changes no flow a user follows: the line, the view and the merge read a
   file: docs/roadmap.ko.md
   section: 릴리스와 트래커
   from: 실제로 실행된 job, 새 푸시나 사람이 취소한 job, 브랜치가 다른 커밋으로 옮겨 간 PR의 job, 5번째 이후 시도의 job은 다시 실행하지 않습니다. 그래서 다섯 번째로 그렇게 취소되면 그 실행을 기다리는 쪽이 처리할 몫으로 남습니다.
-  to: 한 시도에서 다시 실행할 job이 하나이면 워크플로는 그 job을, 그것을 기다리는 job과 함께 다시 실행합니다. 둘 이상이면 GitHub이 첫 job이 도는 동안 둘째 job의 재실행을 거절하므로, 워크플로는 그 실행의 실패한 job을 다시 실행해 달라고 GitHub에 한 번 요청합니다. 그 요청은 그 시도에서 실패했거나 취소된 다른 job도 모두 다시 실행하고, 워크플로의 줄이 그 job을 하나씩 밝힙니다. job을 하나씩 다시 실행하던 때는 한 시도의 둘째 job이 다시 실행되지 않았습니다. 2026-12-17에 릴리스 0.10.1의 PR은 첫 시도의 job 둘을 한 번도 돌리지 못한 채 다섯 번째 시도에 이르렀습니다(#1079). 그 밖에는 실제로 실행된 job, 새 푸시나 사람이 취소한 job, 브랜치가 다른 커밋으로 옮겨 간 PR의 job, 5번째 이후 시도의 job은 다시 실행하지 않습니다. 그래서 다섯 번째로 그렇게 취소되면 그 실행을 기다리는 쪽이 처리할 몫으로 남습니다.
+  to: 한 시도에서 다시 실행할 job이 하나이면 워크플로는 그 job을, 그것을 기다리는 job과 함께 다시 실행합니다. 둘 이상이면 GitHub이 첫 job이 도는 동안 둘째 job의 재실행을 거절하므로, 워크플로는 그 실행의 실패한 job을 다시 실행해 달라고 GitHub에 한 번 요청합니다. 그 요청은 그 시도에서 실패했거나 취소된 다른 job도 모두 다시 실행하고, 워크플로의 줄이 그 job을 하나씩 밝힙니다. 그 job들을 기다리는 job도 결과와 상관없이 함께 다시 실행됩니다. job을 하나씩 다시 실행하던 때는 한 시도의 둘째 job이 다시 실행되지 않았습니다. 2026-12-17에 릴리스 0.10.1의 PR은 첫 시도의 job 둘을 한 번도 돌리지 못한 채 다섯 번째 시도에 이르렀습니다(#1079). 그 밖에는 실제로 실행된 job, 새 푸시나 사람이 취소한 job, 브랜치가 다른 커밋으로 옮겨 간 PR의 job, 5번째 이후 시도의 job은 다시 실행하지 않습니다. 그래서 다섯 번째로 그렇게 취소되면 그 실행을 기다리는 쪽이 처리할 몫으로 남습니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
