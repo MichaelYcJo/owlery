@@ -324,6 +324,8 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // GitHub's answer then changes, and the press that follows is the case's next one, which meets the refresh under way unless it waits for it.
     gh.answer("view", { out: rollup("2026-12-16T16:30:00Z", [run("unit", "SUCCESS"), run("inspection", "SUCCESS")]) });
     await pressRefresh(app);
+    // The press returned with its own request ended.
+    expect(await app.evaluate(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`)).toBe(false);
     await app.click(LINE);
     await checksSay("Checks passed", "the view's result of the checks GitHub answered at the press that followed the refresh under way");
   });
