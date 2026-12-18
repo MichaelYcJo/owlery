@@ -3,7 +3,7 @@
 ## Not verified
 
 - nothing
-  why: phase 1 left no run of its *Verified by* cell untaken, and gave none to the orchestrator.
+  why: phases 1 and 2 left no run of their *Verified by* cells untaken, and gave none to the orchestrator.
 
 ## Not done
 
