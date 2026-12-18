@@ -2,16 +2,15 @@
 // repository's shared workflows (`adoptions`, `adoptions-plan`,
 // `adoptions-listed`, `adoptions-search`, `adoptions-counted` and
 // `adoptions-mark`), apart from ./screenshots-views.ts, which stands near its
-// limit of lines. The scene's source repository stands under `/tmp` and is
-// made at the first view of the dialog. The views commit to the scene
+// limit of lines. The scene's source repository stands under the scene's one
+// folder (./screenshots-folder.ts) and is made at the first view of the dialog. The views commit to the scene
 // repository what the dialog reads, each leave closes the dialog, and the
 // leaves take each such commit back, so every other view draws the branch as
 // the scene made it.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterAll } from "vitest";
 import { git } from "./repositories";
-import { app, made } from "./screenshots-app";
+import { app, held, made } from "./screenshots-app";
 import { OWN_MODULE, OWN_ORIGIN, SHARED_COPY_SUBJECT, SHARED_MODULE, SHARED_ON_GITHUB, SHARED_ON_GITHUB_FOLDER, SHARED_WORDS, SHARED_WORKFLOW, sharedSource } from "./screenshots-scene";
 
 /** The views this file draws. */
@@ -29,10 +28,12 @@ const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElem
 export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => void): { show: Record<AdoptionView, () => Promise<void>>; leave: Partial<Record<AdoptionView, () => Promise<void>>> } {
   /**
    * The scene's source repository, made at the first view of the dialog of the
-   * shared workflows, which every later one reads. It stands under `/tmp`, not
-   * under the scene's folder, because the dialog prints its `file://` address,
-   * and the system's temporary folder would put this machine's own folder name
-   * into a committed shot. It is removed after the run's last case.
+   * shared workflows, which every later one reads. It stands under the run's one
+   * folder, at a name no run varies, because the dialog prints its `file://`
+   * address, and a folder with a random name or under the system's temporary
+   * folder would put this machine's own folder name, or a name that differs
+   * between two runs, into a committed shot. The run's end removes it with the
+   * folder.
    */
   let shared: ReturnType<typeof sharedSource> | undefined;
   /** The title of the copy's entry in that dialog, and the expression that reads the entry of a title in one of its lists. */
@@ -67,13 +68,8 @@ export function adoptionViews(inbox: () => Promise<void>, writeAccepted: () => v
     await app.evaluate(`[...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Shared workflows…").click()`);
     await app.until(`document.getElementById("adoptions-dialog").open && ${sharedEntry("adoptions-copies-list", SHARED_COPY_TITLE)}?.querySelector(".why")?.textContent === ${JSON.stringify(`A newer version at ${shared.newer}.`)} && !document.getElementById("adoptions-own-address").hidden`, "the dialog of the shared workflows with the copy's newer version");
   };
-  /** The folder of the scene's source repository, once it is made. */
-  let sharedAt: string | undefined;
-  /** A new folder under `/tmp` for the scene's source repository. */
-  const sharedFolder = (): string => (sharedAt = mkdtempSync("/tmp/team-flows-"));
-  afterAll(() => {
-    if (sharedAt !== undefined) rmSync(sharedAt, { recursive: true, force: true });
-  });
+  /** The folder of the scene's source repository, under the run's one folder. */
+  const sharedFolder = (): string => join(held.folder, "team-flows");
   /** Closes the dialog of the shared workflows, which commits nothing. */
   const closeShared = async (): Promise<void> => {
     await app.click("#adoptions-close");

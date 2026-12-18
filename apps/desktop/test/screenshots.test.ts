@@ -244,8 +244,11 @@
 // ./screenshots-usage.ts, the hold on the usage limit's, which stand in
 // ./screenshots-held.ts, and the update's, which stand in
 // ./screenshots-update.ts, which this file joins to the others, since
-// ./screenshots-views.ts stands near its limit of lines. docs/design.md
-// states when a pull request carries the files.
+// ./screenshots-views.ts stands near its limit of lines. The scene stands
+// under one folder, which one run holds at a time (./screenshots-folder.ts),
+// and before each shot the run reads the text the page draws and fails at a
+// view that names a folder of the machine (./screenshots-drawn-paths.ts).
+// docs/design.md states when a pull request carries the files.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -257,7 +260,8 @@ import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER } from "./screenshots-scene";
-import { app, startApp } from "./screenshots-app";
+import { app, held as sceneFolder, startApp } from "./screenshots-app";
+import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
 import { readsTheFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
 import { heldViews } from "./screenshots-held";
@@ -310,6 +314,9 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
       await app.until(`document.documentElement.dataset.theme === ${JSON.stringify(shot.theme)} && document.documentElement.dataset.appearance === ${JSON.stringify(shot.appearance)}`, `the window in ${shot.theme}, ${shot.appearance}`);
       await show[shot.view]();
       await rest();
+      // A shot names no machine: the view's text, the values of its fields among it, holds no folder of this one.
+      const drawn = foldersDrawn(await app.evaluate<string>(DRAWN_TEXT), judgedHere(sceneFolder.folder));
+      if (drawn.length > 0) throw new Error(drawsMachine(shot.view, drawn, sceneFolder.folder));
       const png = await capture();
       writeFileSync(join(folder, shot.file), png);
       written.push(png);
