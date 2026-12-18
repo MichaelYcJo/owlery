@@ -43,15 +43,20 @@ export interface FailureReads {
  * that newly read the pull request at the address stored, given those the
  * daemon stored (`stored`, which `failuresCarried` gives a store of a newly
  * read pull request), and those that owe a read of their output now.
- * One event stands for each check the read lists failed, in the order of the
- * read's list, at the read's head; a second check of a name already listed
- * failed is the same event, since a client asks for an output by the name. A
- * stored event of the same name at the same head and the same address keeps
- * its `since`, its `output` and its `taken`; any other is new, with the
- * read's time as its `since` and its output `unread`, as the later run of a
- * check at the same head is, which GitHub gives an address of its own. A
- * stored event the read no longer lists failed at its head and its address,
- * because the check passed, runs again or the head moved, stands no more. An event owes a read of its output where
+ * One event stands for each name the read lists failed, in the order of the
+ * read's list, at the read's head, since a client asks for an output by the
+ * name. A stored event of the name at the read's head keeps its `since`, its
+ * `output` and its `taken` where the read lists the check failed at its
+ * address, whether or not the read lists it failed at another address too, as
+ * a read lists the earlier run of a check beside the later where the events of
+ * the head's workflow runs could not be read
+ * (`pull-request-checks.ts#newestRuns`). Where none of the read's failed
+ * listings of the name is at the stored event's address, the event is new, at
+ * the address of the first of them, with the read's time as its `since` and
+ * its output `unread`, as the later run of a check at the same head is, which
+ * GitHub gives an address of its own. A stored event the read no longer lists
+ * failed at its head and its address, because the check passed, runs again or
+ * the head moved, stands no more. An event owes a read of its output where
  * its output is `unread` and this daemon began no read of it, as for a new
  * event and one a daemon before this one stored, or began the last one
  * `restMs` or longer ago.
@@ -60,7 +65,9 @@ export function failuresAfter(read: Pick<PullRequest, "head" | "list">, stored: 
   const events: FailedCheck[] = [];
   for (const check of read.list) {
     if (check.state !== "failed" || events.some((event) => event.name === check.name)) continue;
-    const kept = stored?.find((event) => sameEvent(event, { name: check.name, head: read.head, link: check.link }));
+    // Where the read lists the check failed more than once, as where the events of the head's workflow runs could not be read (`pull-request-checks.ts#newestRuns`), the stored event stands while any of those listings is its run.
+    const listed = read.list.filter((each) => each.state === "failed" && each.name === check.name);
+    const kept = stored?.find((event) => listed.some((each) => sameEvent(event, { name: each.name, head: read.head, link: each.link })));
     events.push(kept ?? { name: check.name, link: check.link, head: read.head, since: reads.at, output: "unread" });
   }
   const owed = events.filter((event) => {

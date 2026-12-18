@@ -78,10 +78,11 @@ describe("which events stand after a read", () => {
     expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://two")] }, undefined, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
   });
 
-  it("keeps the stored event's since only where its address is the first listed one's, where the read lists a check failed twice (#1441 S7)", () => {
+  it("keeps the stored event where the read lists the check failed twice and one of the two is its address, and makes the first listed a new event where neither is (#1441 S7)", () => {
     const stored = [event("build", { link: "https://two" })];
-    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://two")] }, stored, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
+    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://two")] }, stored, reads()).events).toEqual(stored);
     expect(failuresAfter({ head: HEAD, list: [failed("build", "https://two"), failed("build", "https://one")] }, stored, reads()).events).toEqual(stored);
+    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://three")] }, stored, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
   });
 
   it("owes an unread event's output again only where this daemon began no read of it or began the last one the rest wait or longer ago (P6)", () => {
