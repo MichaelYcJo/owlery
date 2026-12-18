@@ -39,6 +39,11 @@ with
 "The work item's own pull request is no such wait, and a run that a phase gives to its checks is no run this bullet bounds: no bound is stated or set for it, `agentic pr-wait` reads those checks once the pull request opens as the plugin's gate gives it, and the run's row of `gaps.md` stays open as the plugin's order inside a ticket gives it."
 ```
 
+```iadd
+verdict: fixed ab27e7373
+answer: Replaced the sentence of `CLAUDE.md:23` up to "does not end that wait." with H2 (c)'s last sentence as the frame states it now, without its "(A4)" and with "this bullet" for "this rule". The changelog's line on the own pull request now adds that a run a phase gives to its checks takes no bound. `node apps/desktop/scripts/tests-reading.mjs CLAUDE.md` lists no test file, so none was run. Not done: the plan's correction row and the design are the orchestrator's.
+```
+
 ## Confirmations
 
 ```iadd
