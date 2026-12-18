@@ -420,7 +420,7 @@ describe("a stage's prompt", () => {
       "What GitHub gave of this failure follows this prompt, under the line that names the check.",
       `GitHub gave no text of this failure: read it at the check's address, ${LINK}.`,
       `Owlery read no text of this failure from GitHub: read it at the check's address, ${LINK}.`,
-      `The check no longer reads failed at that head, as after it passed or ran again, so Owlery holds no text of it: read it at the check's address, ${LINK}.`,
+      `The failed run the batch handed no longer stands at that head: the check passed since, or ran again, and a later run may have failed again, so Owlery holds no text of the run handed: read it at the check's address, ${LINK}.`,
       `Owlery no longer keeps the text of this failure: read it at the check's address, ${LINK}.`,
       `This prompt carries none of what the check printed: read it at the check's address, ${LINK}.`,
     ]);

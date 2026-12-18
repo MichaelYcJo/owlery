@@ -49,7 +49,7 @@ export function failureSays(failure: HandedFailure | null, address: string | nul
   if (typeof failure === "object") return "What GitHub gave of this failure follows this prompt, under the line that names the check.";
   if (failure === "none") return `GitHub gave no text of this failure: ${readAt}.`;
   if (failure === "unread") return `Owlery read no text of this failure from GitHub: ${readAt}.`;
-  if (failure === "gone") return `The check no longer reads failed at that head, as after it passed or ran again, so Owlery holds no text of it: ${readAt}.`;
+  if (failure === "gone") return `The failed run the batch handed no longer stands at that head: the check passed since, or ran again, and a later run may have failed again, so Owlery holds no text of the run handed: ${readAt}.`;
   return `Owlery no longer keeps the text of this failure: ${readAt}.`;
 }
 
