@@ -66,6 +66,11 @@ Where it holds two or more, it asks GitHub once to rerun the run's failed jobs, 
 # jobs that need them. It reruns no other job that ran
 ```
 
+```iadd
+verdict: fixed 7c00a7074
+answer: The roadmap sentence for two or more jobs and its two to: lines now name each job that needs a rerun job, whatever it concluded; the workflow header says the same for both calls; the fourth row of Judgments of the run is rewritten in place to read the clause as reruns no job that passed except one that needs a job the command reruns, and a correction row names the chosen row. The comment on #1136 is corrected by the orchestrator.
+```
+
 ### 2. No case holds that a refusal of the call for the run's failed jobs, other than the run already running, still ends the command at 1
 
 ```iadd
