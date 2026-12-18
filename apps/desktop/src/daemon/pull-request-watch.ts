@@ -70,7 +70,7 @@ export interface FailedRewrite {
 
 /** What a read of the watch takes to judge a rewrite of the body, the directory read as `rewriteOf` asks for it. */
 export interface RewriteReads {
-  /** What was read of the branch at the head git names for it at this read, or undefined where nothing was (`daemon-pull-request.ts#PullRequestSubject.followHead`). */
+  /** The daemon's last reading of the branch where it stands at GitHub's head, and otherwise what was read at the branch's head where git names GitHub's head, or undefined where neither stands (`daemon-pull-request.ts#PullRequestSubject.followHead`). */
   reading: Pick<BranchReading, "head" | "inspection"> | undefined;
   /** The rewrite of the work item's body that last failed, or undefined where none did. */
   failed: FailedRewrite | undefined;
@@ -93,8 +93,8 @@ export interface RewriteReads {
  * so a failure that holds at every try asks `gh` at most once in each rest
  * wait. It then reads the directory, and rewrites nothing where the worktree
  * holds none. The daemon's last reading of the branch can be older than the
- * branch, so the caller gives a reading only at the head git names for the
- * branch at that read (`daemon-pull-request.ts#PullRequestSubject.followHead`).
+ * branch, so the caller asks git whether the branch stands at that head
+ * before it rewrites (`daemon-pull-request.ts#PullRequestSubject.followHead`).
  */
 export function rewriteOf(read: Pick<PullRequest, "state" | "head" | "pushed">, branch: string | null, reads: RewriteReads): { branch: string; directory: string } | null {
   if (read.state !== "open" || read.head === read.pushed || branch === null) return null;
