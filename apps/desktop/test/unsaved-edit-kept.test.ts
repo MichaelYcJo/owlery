@@ -602,6 +602,8 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   };
 
   it("hands the text typed last over at the person's second word of an update, before the main process is asked for the restart into it, and asks it at once where no edit is unsaved (U10)", async () => {
+    // A new page sends its messages as the app does, whatever a case before this one changed of the page's sends.
+    await reload();
     await viewFiles();
     await open("notes.txt");
     // Each word goes at the daemon's answer, or at once where no hand-over is on its way, and not at the end of the wait for the answers, which an end that missed them would wait out from the press.
