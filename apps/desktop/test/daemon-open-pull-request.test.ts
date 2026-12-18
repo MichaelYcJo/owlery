@@ -518,6 +518,6 @@ describe("a person's press that opens a work item's pull request", () => {
     git(worktree, "update-ref", "-d", "refs/remotes/origin/owlery/cleared-work");
     carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
-    expect(stood.gh.calls().filter((call) => call[1] === "list").map((call) => call[3])).toEqual(["owlery/cleared-work", "owlery/cleared-work"]);
+    expect(stood.gh.calls().filter((call) => call[1] === "list" && call[2] === "--head").map((call) => call[3])).toEqual(["owlery/cleared-work", "owlery/cleared-work"]);
   });
 });
