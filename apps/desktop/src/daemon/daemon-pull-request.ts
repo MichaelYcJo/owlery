@@ -476,10 +476,12 @@ export class PullRequestSubject {
    * `pull-request-watch.ts#rewriteOf` rewrites it: an open one whose head on
    * GitHub is a commit the daemon did not send, as one the person pushed or
    * one the look found open (`adopt`, which stores its `pushed` as `""`),
-   * where the last read of the branch found that commit at the branch's head
-   * with a cleared inspection, the branch still stands at that commit when
-   * git is asked at this read, and the worktree holds the directory of its
-   * records. It puts that head's inspection section, its
+   * where the branch stands at that commit when git is asked at this read,
+   * the inspection at that commit is cleared, and the worktree holds the
+   * directory of its records. It asks git for the branch's head once at such
+   * a read, and reads the inspection there only where the branch stands at
+   * GitHub's head and the daemon's reading of the branch does not, as where
+   * it holds none or kept one from before the last client left. It puts that head's inspection section, its
    * section of the screenshots' links and its back's section into the body,
    * as the pull request stage does for a head it pushes
    * (`pull-request-send.ts#followCleared`), and pushes nothing. So a pull
@@ -487,25 +489,23 @@ export class PullRequestSubject {
    * no pull request carries the newest cleared inspection once its head
    * does, as one the chain opened. It gives the pull request with that head
    * as the commit sent where the body went, and as it was given otherwise.
-   * It reads the branch's head and inspection itself where the daemon holds
-   * no reading of the branch. Where the branch has more than one open pull request it rewrites none
+   * Where the branch has more than one open pull request it rewrites none
    * and reads again at the next read. A failure is logged, the body stays
    * as it was, and that head is tried again only once `prRestPollMs` has
    * passed since the failed try (`follows`).
    */
   private async followHead({ repository, item }: Held, read: PullRequest, cli: GitHubCli): Promise<PullRequest> {
-    // A daemon with no client connected has read no branch (`daemon-reads.ts#ReadsSubject.scheduleCommitRead`), so where it holds no reading and the head is one the body may be rewritten for, the branch's head and its inspection are read now, as the merge reads them (`mergeRead`).
-    let reading: RewriteReads["reading"] = this.branches.get(item.id);
-    if (reading === undefined && read.state === "open" && read.head !== read.pushed && item.branch !== null) {
-      const head = await branchHead(repository.folder, item.branch).catch(() => null);
-      if (head !== null) reading = { head, inspection: await this.inspectionOf(item, head) };
+    // The daemon reads the branch only while a client is connected (`daemon-reads.ts#ReadsSubject.scheduleCommitRead`) and keeps its last reading after the last client leaves, so that reading can stand at another head than the branch's: one a pane's session moved past with no window connected, or one GitHub still lists after the stage pushed a later one. Where the head is one the body may be rewritten for, git is asked for the branch's head once, as the merge asks it (`mergeRead`). The body is rewritten only for a head the branch stands at, and git giving no head leaves it, so the next read judges again. The inspection is the daemon's reading's where that reading stands at the branch's head, and is read at that head otherwise, and at no other head, since `rewriteOf` rewrites at GitHub's head alone.
+    let reading: RewriteReads["reading"];
+    if (read.state === "open" && read.head !== read.pushed && item.branch !== null) {
+      const head = await branchHead(repository.folder, item.branch);
+      const stored = this.branches.get(item.id);
+      if (head === read.head) reading = stored?.head === read.head ? stored : { head: read.head, inspection: await this.inspectionOf(item, read.head) };
     }
     // The wait is measured on the machine's clock, as the watch's turns are (`pullRequestDue`).
     const rewrite = rewriteOf(read, item.branch, { reading, failed: this.follows.get(item.id), now: Date.now(), restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, directory: (branch) => workItemDirectory(item.worktree, branch) });
     if (rewrite === null) return read;
     const { branch, directory } = rewrite;
-    // The reading `rewriteOf` judged from can be older than the branch, as where the stage pushed a later head while GitHub still lists the earlier one: the body is rewritten only for a head the branch still stands at, and git giving no head leaves it, so the next read judges again.
-    if ((await branchHead(repository.folder, branch)) !== read.head) return read;
     const body = this.pullRequestBodyFile(item.id);
     try {
       const sent = await followCleared({ cli, worktree: item.worktree, branch, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });

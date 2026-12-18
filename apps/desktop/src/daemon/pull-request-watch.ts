@@ -70,7 +70,7 @@ export interface FailedRewrite {
 
 /** What a read of the watch takes to judge a rewrite of the body, the directory read as `rewriteOf` asks for it. */
 export interface RewriteReads {
-  /** What the daemon last read of the branch, or undefined where it holds no reading. */
+  /** What was read of the branch at the head git names for it at this read, or undefined where nothing was (`daemon-pull-request.ts#PullRequestSubject.followHead`). */
   reading: Pick<BranchReading, "head" | "inspection"> | undefined;
   /** The rewrite of the work item's body that last failed, or undefined where none did. */
   failed: FailedRewrite | undefined;
@@ -87,14 +87,14 @@ export interface RewriteReads {
  * (`read`) for the head GitHub holds, with the branch and the directory of the
  * records the body is composed from where it does. It rewrites only an open
  * pull request whose head on GitHub is not the commit the daemon sent, as one
- * the person pushed, of a work item with a branch, where the daemon's last
- * read of that branch found that head with a cleared inspection, and, where a
+ * the person pushed, of a work item with a branch, where the reading it is
+ * given found that head with a cleared inspection, and, where a
  * rewrite at that head failed, only once `restMs` has passed since it failed,
  * so a failure that holds at every try asks `gh` at most once in each rest
  * wait. It then reads the directory, and rewrites nothing where the worktree
- * holds none. It judges from the daemon's last reading, which can be older
- * than the branch, so the caller asks git whether the branch still stands at
- * that head before it rewrites (`daemon-pull-request.ts#PullRequestSubject.followHead`).
+ * holds none. The daemon's last reading of the branch can be older than the
+ * branch, so the caller gives a reading only at the head git names for the
+ * branch at that read (`daemon-pull-request.ts#PullRequestSubject.followHead`).
  */
 export function rewriteOf(read: Pick<PullRequest, "state" | "head" | "pushed">, branch: string | null, reads: RewriteReads): { branch: string; directory: string } | null {
   if (read.state !== "open" || read.head === read.pushed || branch === null) return null;

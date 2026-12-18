@@ -363,7 +363,7 @@ describe("the pull request stage of a work item's chain", () => {
     const calls = gh.calls().length;
     const views = (): number => gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     const after = views();
-    // The watch's next two reads both judge a rewrite from the reading at the earlier head, and the second starts once the first has stored.
+    // The watch's next two reads both find the daemon's reading cleared at the earlier head GitHub lists, and the second starts once the first has stored.
     await c.until(() => (views() >= after + 2 ? true : undefined));
     return { stored: c.workItem(a.id)?.pullRequest, earlier, at, others: gh.calls().slice(calls).map((call) => call.slice(0, 2).join(" ")).filter((call) => call !== "pr view") };
   }
@@ -541,6 +541,37 @@ describe("the pull request stage of a work item's chain", () => {
     // The hold is judged before the merge's reads, so the reviews' read, the rules, the runs and the base's tip are asked of GitHub by no read.
     expect(stood.gh.calls().filter(isReviewsRead)).toEqual([]);
     expect(stood.gh.calls().some((call) => call[1] === "edit")).toBe(true);
+  });
+
+  it("writes the inspection into the body of the cleared pull request a pane's session opened, before the merge's reads, and merges it, with no client connected, where the last window read the branch at an earlier head and closed: the daemon keeps that reading, and git is asked for the branch's head (#1463, round 1 finding 1)", async () => {
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const a = stood.workItems[0]!;
+    const first = await client(await stood.start(), cleanups);
+    await first.message("ready");
+    expect(await first.startChain(a.id)).toBe("done");
+    expect((await first.chain(a.id, "stopped")).says).toMatch(/^The pull request stage failed: no gh stands on the PATH/u);
+    const at = head(a.worktree);
+    first.socket.close();
+    // The branch stands at the commit before the inspector's verdict while a window reads it, and the daemon reads git once, at the window's hello.
+    git(a.worktree, "reset", "--quiet", "--keep", "HEAD~1");
+    const earlier = head(a.worktree);
+    const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200, commitPollMs: 600_000 });
+    const window = await client({ url, d }, cleanups);
+    await window.message("ready");
+    await window.until(() => (earlier.startsWith(window.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? true : undefined));
+    window.socket.close();
+    // With no window connected, a pane's session takes the branch to the cleared commit, pushes it and opens the pull request.
+    git(a.worktree, "reset", "--quiet", "--keep", at);
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    stood.gh.answer("view", viewAt(at));
+    stood.gh.answer("repo", repoView("MERGE"));
+    const calls = stood.gh.calls().length;
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
+    await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
+    // The look may have listed no pull request once before the list's answer, so the calls are read from the adoption's view on: the view, then the branch's list and the edit, before the merge's reads.
+    const asked = stood.gh.calls().slice(calls).map((call) => call.slice(0, 2).join(" "));
+    expect(asked.slice(asked.indexOf("pr view"), asked.indexOf("repo view"))).toEqual(["pr view", "pr list", "pr edit"]);
+    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
   });
 
   it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
