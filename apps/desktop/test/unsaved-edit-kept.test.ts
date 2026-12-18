@@ -268,11 +268,13 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await drawn("notes.txt");
     expect(await lines()).toEqual(["the first line kept over a change", "a second line", "a third line"]);
     expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true, waits: true, changed: true });
-    // The kept text is no text the disk held, so a change undone back to it leaves it unsaved.
+    // The kept text is no text the disk held, so a change undone back to it leaves it unsaved, and each text typed over it is handed over.
     await typeAtFirstLine("!");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line kept over a change!"));
     await app.key(CONTENT, COMMAND.z);
     await app.until(`document.querySelector("${CONTENT} .cm-line")?.textContent === "the first line kept over a change"`, "the change undone");
     expect(await head()).toMatchObject({ unsaved: true, tab: true, waits: true, changed: true });
+    await kept("notes.txt", NOTES.replace("the first line", "the first line kept over a change"));
     await app.click(`${CHANGED} button`);
     await app.until(`!document.querySelector("${MARKED}") && document.querySelector("${CONTENT} .cm-line")?.textContent === "a line another wrote"`, "the disk's text drawn");
     await noneKept();
