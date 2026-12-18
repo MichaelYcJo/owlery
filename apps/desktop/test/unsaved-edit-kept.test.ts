@@ -649,11 +649,14 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
       chmodSync(store, 0o700);
     }
     expect(await keptEdit()).toBeNull();
+    // The page's reads of the file wait, since a read of a file whose text is unsaved hands the text over too (`src/renderer/file-edit.ts#editTakes`), so only the word hands it over.
+    await holdSends(["readWorktreeFile"]);
     const before = await wordsTaken();
     await updateWords();
     await app.click("#update-restart");
     await kept("notes.txt", NOTES.replace("the first line", "the first line refused once"));
     await wordTaken(before + 1, Date.now());
+    await releaseSends();
     await updateDone();
     await undoAll();
     await noneKept();
