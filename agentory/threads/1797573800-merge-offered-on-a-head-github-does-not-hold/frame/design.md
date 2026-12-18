@@ -141,7 +141,7 @@ The person who merges a work item's pull request from its view follows a changed
   file: docs/design.md
   section: Components and their states
   from: is not the commit the pull request stores as sent, so the body does not carry the inspection, with the control that retries
-  to: is not the commit the pull request stores as sent, so the body does not carry the inspection, or, on any branch where it would say "Merge" otherwise, the branch's head, as Owlery last read it, is not the pull request's head on GitHub, as Owlery last read it, with the control that retries
+  to: is not the commit the pull request stores as sent, so the body does not carry the inspection, or, on any branch where it would say "Merge" otherwise, the third case of [docs/product.md *The inspection*](product.md#the-inspection) holds, with the control that retries
 - change
   file: docs/design.ko.md
   section: 부분과 그 상태
@@ -160,7 +160,7 @@ The person who merges a work item's pull request from its view follows a changed
   file: docs/design.ko.md
   section: 부분과 그 상태
   from: PR이 보냈다고 저장한 커밋이 아니어서 본문이 검수를 담지 않으면, 그 단계가
-  to: PR이 보냈다고 저장한 커밋이 아니어서 본문이 검수를 담지 않거나, 어느 브랜치에서든 단추가 달리 "Merge"라고 말할 자리에서 Owlery가 마지막으로 읽은 브랜치의 head가 Owlery가 마지막으로 읽은 GitHub의 PR head가 아니면, 그 단계가
+  to: PR이 보냈다고 저장한 커밋이 아니어서 본문이 검수를 담지 않거나, 어느 브랜치에서든 단추가 달리 "Merge"라고 말할 자리에서 [docs/product.ko.md *검수*](product.ko.md#검수)의 셋째 경우에 해당하면, 그 단계가
 
 ## Removes
 
