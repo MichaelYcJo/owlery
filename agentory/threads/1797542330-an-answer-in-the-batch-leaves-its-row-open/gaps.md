@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | closed A row of an answer an earlier build committed stays `open`: only the read of the code (`frame/design.md` S10, G6) shows that an answer already at HEAD owes nothing, and no case runs a daemon of an earlier build | Answered by round 1's reading (`trail/rounds/round-1.md` *Not verified*): `frame-answers.ts#owedFramerAnswers` takes only an answer that the record at HEAD lacks, so an answer an earlier build committed owes no row, and probe P4 ran that path at the act level (read, executed by the round). |
+| closed The screenshot run owed by `Check inputs` (`screenshots` selects `apps/desktop/src/shared/`, whose `protocol.ts` comments changed): the work item changes nothing the window draws and commits no shot. | The orchestrator's run of 2026-12-18 at `82ed19322` (the branch's merge of the release branch): `pnpm --filter @owlery/desktop run screenshots` exited 0, `Test Files 1 passed`, no shot changed in the tree, and `/tmp/owlery-screenshots` did not stand after it (executed). |
 
 ## Not done
 
