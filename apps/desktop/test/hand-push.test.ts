@@ -245,6 +245,8 @@ describe("the branch the person's push goes to, by the pull request stage's rule
     const held = await pushedUnderAnotherName();
     held.gh.answer("list", { held: true });
     await expect(pushWorkItem(held.place, { ...held.bounds, limitMs: 500 })).rejects.toThrow("Nothing was pushed: Owlery pushes to person-named on origin, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: gh pr list did not end within 0.5 seconds and was stopped.");
+    // One call takes a held answer, and the call the bound ended may have taken it, so the next call is given one of its own.
+    held.gh.answer("list", { held: true });
     const ending = new AbortController();
     const pushing = pushWorkItem(held.place, { ...held.bounds, ended: ending.signal }).then(
       () => "",
