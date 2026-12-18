@@ -8,3 +8,14 @@ The gate at 72b1d6f02edd ran 2 test files again, since the run before failed: pa
 run: 72b1d6f02 against c49bb3732
 plugin: 0.61.1
 ```
+
+The gate at 3573489df961 ran the typecheck and 328 test files for the change since its last run at 72b1d6f02edd: failed in `apps/desktop/test/daemon-pull-request.test.ts`, `apps/desktop/test/machine-dialog.test.ts`. The 1-minute load was 42.79 when the run started and 19.04 when it ended, on 12 cores.
+
+The gate at 3573489df961 ran 2 test files again, since the run before failed: failed in `apps/desktop/test/machine-dialog.test.ts`. The 1-minute load was 19.04 when the run started and 24.20 when it ended, on 12 cores.
+
+The gate at 3573489df961 ran 1 test file for the change since its last run at 3573489df961: passed. The 1-minute load was 23.35 when the run started and 21.37 when it ended, on 12 cores.
+
+```iadd
+run: 3573489df against a0b3d1d42
+plugin: 0.61.1
+```
