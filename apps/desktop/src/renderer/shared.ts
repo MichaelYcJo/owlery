@@ -285,8 +285,8 @@ export function lineMarkIcons(workItem: WorkItem): HTMLElement[] {
   });
 }
 
-/** The states a mark is drawn for: an agent's three, a work item with no agent, and a headless session's failure. */
-type MarkedState = AgentState | HeadlessMark | "no-agent";
+/** The states a mark is drawn for: an agent's three, a work item with no agent, a headless session's failure, and a place of the approval line its route skips. */
+type MarkedState = AgentState | HeadlessMark | "no-agent" | "skipped";
 
 /** The parts of a state's mark: a line, a filled part, and for work the faint track and the part that turns. The page's style gives each the shape the theme in use holds for the state, so no shape stands here. */
 const MARK_PARTS = ["line", "fill", "track", "turn"] as const;
@@ -417,8 +417,8 @@ export function item(className: string, ...parts: HTMLElement[]): HTMLElement {
 /**
  * The approval line's section, or null for a work item that carries no
  * record of its chain and for one on the direct route: the route's words
- * after the heading where the work item carries a route, and the places in
- * order (./view/approval-line, `approvalPlaces`), each its mark, which says the place's
+ * after the heading where the work item carries a route, and the four places in
+ * order (./view/approval-line, `approvalPlaces`), a place its route skips among them, each its mark, which says the place's
  * whole words, the role's name and a note under the name. A rule after
  * each name but the last place's joins it to the next place, where the
  * theme draws one, and the inspector's place holds the inspection's place
@@ -428,7 +428,8 @@ export function item(className: string, ...parts: HTMLElement[]): HTMLElement {
  * (./view/approval-line, `placeStarted`) holds its mark, its name and its note in a
  * button whose words are the mark's, whose press hands `pick` the place's
  * role, and the place of the `picked` role is drawn picked. A place not
- * started stays a mark, as does every place where `pick` is not given.
+ * started and a place skipped each stay a mark, as does every place where
+ * `pick` is not given.
  */
 function approvalSection(entry: Entry, pick: ((role: Role) => void) | undefined, picked: Role | null): HTMLElement | null {
   const places = approvalPlaces(entry.workItem);
