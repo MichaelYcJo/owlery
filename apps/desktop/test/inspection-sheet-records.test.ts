@@ -7,6 +7,8 @@
 // item's commits mark. Each case commits the records to a temporary
 // repository as the daemon's writers write them, and no case starts an
 // agent or reaches a remote.
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { refusalsText } from "../src/daemon/chain/answers";
@@ -238,6 +240,24 @@ describe("the records of the inspection sheet", () => {
     git(merged.repo, "checkout", "--quiet", BRANCH);
     git(merged.repo, "merge", "--quiet", "--no-edit", "main");
     expect((await merged.read(lapsed(merged.gate))).lapsedBy).toEqual({ commit: head(merged.repo), subject: git(merged.repo, "log", "-1", "--format=%s").trim() });
+  });
+
+  it("names a signed commit that lapsed an inspection by its hash alone where the repository's git sets `log.showSignature`, whose check of the signature would stand where the commit opens (round 1, finding 1)", async () => {
+    const signed = clearedBranch();
+    // An ssh key of the case's own, which signs each commit after the cleared one, and the repository's own setting, never the person's.
+    const key = join(signed.repo, "..", "signing-key");
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test@owlery.invalid", "-f", key]);
+    writeFileSync(join(signed.repo, "..", "allowed-signers"), `test@owlery.invalid ${readFileSync(`${key}.pub`, "utf8")}`);
+    git(signed.repo, "config", "gpg.format", "ssh");
+    git(signed.repo, "config", "user.signingkey", key);
+    git(signed.repo, "config", "gpg.ssh.allowedSignersFile", join(signed.repo, "..", "allowed-signers"));
+    git(signed.repo, "config", "commit.gpgSign", "true");
+    git(signed.repo, "config", "log.showSignature", "true");
+    write(signed.repo, "feature.txt", "A greeting.\n");
+    const changed = commitAll(signed.repo, "fix: end the greeting");
+    // The setting is on: git's own log prints the signature's check.
+    expect(git(signed.repo, "log", "-1", "--format=%H", changed)).toContain("Good \"git\" signature");
+    expect((await signed.read(lapsed(signed.gate))).lapsedBy).toEqual({ commit: changed, subject: "fix: end the greeting" });
   });
 
   it("names no commit where the head does not hold the cleared commit, and where the repository holds no commit of the name the inspection gives", async () => {
