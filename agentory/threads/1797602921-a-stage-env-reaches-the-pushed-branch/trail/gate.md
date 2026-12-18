@@ -13,3 +13,10 @@ The gate at aabe5518a75b ran the typecheck and every test file for the change si
 run: aabe5518a against 02071c567
 plugin: 0.63.2
 ```
+
+The gate at 978541dc9e67 ran the typecheck and 234 test files for the change since its last run at aabe5518a75b: passed. The 1-minute load was 2.50 when the run started and 10.56 when it ended, on 10 cores.
+
+```aicd
+run: 978541dc9 against 6c98f9cc4
+plugin: 0.63.2
+```
