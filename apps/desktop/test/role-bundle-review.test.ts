@@ -93,7 +93,7 @@ describe("the role bundle", () => {
       "A `cleared` verdict confirms each of them, and one the inspector does not confirm is named in a `withheld` reason, after which the next start owes the verifying round.",
       "A `withheld` verdict stops it with the reason. What the reason names is fixed, and the chain is started again on the fixed head, in the pane's session or by Owlery's daemon.",
       "the closing records follow",
-      "The closing records are `trail/gate.md`, `inspection.md` and `trail/refusals.md`",
+      "The closing records are `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each file directly in the work item's directory whose name matches `pr.*.md`, the `pr.<lang>.md` beside `pr.md`: every other file on the branch is one the inspector audited, the rows `trail/refusals.md` gains with the verdict are Owlery's account of the inspector's own stage, and `pr.md` and `pr.<lang>.md` are a text Owlery copies into no body, which a run under the AgenticSeal plugin writes after the cleared verdict as a report that no party clears.",
       "The inspector then runs on the new head and appends its block, and the broad gate runs first only where the commits since its newest run changed a path of its input, which `Check inputs` of `agentory/config.json` names.",
     ]) expect(form, named).toContain(named);
     for (const gone of ["The broad gate and the inspector then run on the new head", "owes the gate and a new run", "No inspection without the broad run at HEAD"]) expect(`${form} ${definition} ${read("skills/core/SKILL.md")}`, gone).not.toContain(gone);
@@ -238,7 +238,7 @@ describe("the role bundle", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     const form = read("docs/forms/the-inspection.md").replace(/\s+/gu, " ");
     for (const named of [
-      "except a commit touching only the closing records, `trail/gate.md`, `inspection.md` and `trail/refusals.md`, and a merge of the base whose resolution git made, which owes no new run.",
+      "except a commit touching only the closing records, `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each `pr.<lang>.md` directly in the work item's directory, and a merge of the base whose resolution git made, which owes no new run.",
       "a merge that a person resolved by hand, and one whose resolution cannot be read, owe the run like any other commit",
     ]) expect(definition, named).toContain(named);
     for (const named of [
@@ -577,5 +577,18 @@ describe("the role bundle", () => {
       "It is a `withheld` reason, naming the record, where the diff changes what that answer says the failure stands on, such as a case it says fails at the base too, or the code that case exercises, and a row otherwise.",
     ])
       expect(rule, said).toContain(said);
+  });
+
+  it("states in the rule-change form that an operation's to stands in place of the text its from quotes and of nothing else, has the skill's sentence on the settle and the policy in force place each operation by that form and not take the latest decision as the section, and has the proofer name a later operation that places nowhere, writes an earlier addition again, or removes only part of a line an earlier addition extends (H1 and Scope items 1 to 3 of #1146)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    expect(flat("docs/forms/the-rule-changes.md")).toContain(
+      "An operation's `to` stands in place of the text its `from` quotes, and of nothing else.** Text an earlier operation wrote on the same line, beyond what the `from` quotes, stands after the later operation. Where two unsettled designs' operations quote one text in one section, or the later one's `from` quotes only part of a line the earlier one's `to` writes, the later restates nothing of the earlier: the section keeps what each `to` adds, and where both cannot stand, the code the rule names decides. A later `to` that writes again, beyond its `from`, what an earlier `to` added puts that text on the line twice. A later `remove` whose `from` quotes only part of a line an earlier `to` wrote leaves the rest of that line, the earlier addition among it, standing without the text the `remove` took. A later `from` that the earlier operations, placed in merge order, took out of its section, or left in it more than once, places nowhere. The proofer names each at review.",
+    );
+    const skill = flat("skills/implement/SKILL.md");
+    expect(skill).toContain("The settle after the release writes the released designs' operations in merge order, each placed as `docs/forms/the-rule-changes.md` *Rule changes* places it and checked against the code, and the policy in force is the baseline plus the unsettled designs' operations, placed the same way, in merge order");
+    expect(skill).not.toContain("latest decision");
+    expect(flat("agents/proofer.md")).toContain(
+      "- each `change` or `remove` of the work item's `## Rule changes`, read against the other unsettled designs under `agentory/threads/` that name the same file and section, their operations placed first in merge order as `docs/forms/the-rule-changes.md` *Rule changes* places them: where its `from` is no longer in the section or stands in it more than once, where its `to` writes again, beyond its `from`, what one of their `to`s added, or where it is a `remove` whose `from` quotes only part of a line one of their `to`s wrote, name the operation and that text as a finding, citing that form;",
+    );
   });
 });

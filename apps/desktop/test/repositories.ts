@@ -102,10 +102,14 @@ function identify(repo: string): void {
 /**
  * A temporary folder holding a repository with one commit, and the folder the
  * cases point the worktree root at, so nothing is written under ~/.owlery.
+ * Where `at` names a folder, the repository stands in it, made if it is not
+ * there, and not in a folder with a random name: the screenshot run's scene
+ * stands at one name in every run (`screenshots-folder.ts`).
  */
-export function temporaryRepository(name = "project"): { base: string; repo: string; root: string; remove: () => void } {
+export function temporaryRepository(name = "project", at?: string): { base: string; repo: string; root: string; remove: () => void } {
   // The real path, because git and a pane's `pwd -P` both print it.
-  const base = realpathSync(mkdtempSync(join(tmpdir(), "owlery-work-items-")));
+  if (at !== undefined) mkdirSync(at, { recursive: true });
+  const base = realpathSync(at ?? mkdtempSync(join(tmpdir(), "owlery-work-items-")));
   const repo = join(base, name);
   mkdirSync(repo);
   git(repo, "init", "--quiet", "--initial-branch=main");

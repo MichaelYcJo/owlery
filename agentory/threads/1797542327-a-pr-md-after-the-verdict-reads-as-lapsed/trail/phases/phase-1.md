@@ -1,0 +1,13 @@
+# Phase 1: 1797542327-a-pr-md-after-the-verdict-reads-as-lapsed
+
+## What this phase found
+
+The frame holds as built: the closing records stand in one place in `pr-check/skills/code-review/scripts/chain_check.py` and every arm that asks whether a path is one (`follows`, `since_cleared`, the broad gate's `moved` reader) reads it through `closing_records(item)`, so one change reaches all three (`frame/design.md` G1, G8). No departure from the frame, no gap of it filled, and no `left to the build` row taken in this phase.
+
+- **Built.** `closing_records(item)` returns an object that answers `path in records` and no longer a set of three paths: `trail/gate.md`, `inspection.md`, `trail/refusals.md` and `pr.md` under `<item>/`, and each name with no `/` directly in `<item>/` that `fnmatch.fnmatchcase` matches to `pr.*.md`. `since_cleared` takes the same object in place of its own set. The comment above the list and the usage text's `inspection` paragraph state the new members. Judged against `frame/design.md` H1 and G2.
+- **Seen red.** `agentic red --from HEAD~1 --tests "pnpm --filter @owlery/desktop exec node scripts/test-in-electron.mjs test/pr-check-records.test.ts -t 1189" pr-check/skills/code-review/scripts/chain_check.py`, run before the case's last edit, printed `agentic red: red (exit 1 with the paths as 7043d455f holds them, exit 0 at HEAD c37c5cda6; ...)`. The failing line was the first commit of `pr.md` after the verdict, refused as "outside the closing records".
+- **Mutation.** `agentic mutate` on the unit, three mutants, printed `mutant 1: SURVIVED`, `mutant 2: red`, `mutant 3: red`. The surviving one removed `"/" not in name`; no case held a path such as `pr.ko/x.md`, whose name matches the pattern with a `/`. The case then took that path, and the mutant alone printed `red: the cases failed against the mutation (exit 1)`.
+- **Cases not added.** `test/pr-check-gate.test.ts` compares the check with the daemon at each commit, so a `pr.md` case there stays red until phase 2 changes the daemon's list; phase 2 adds S5's row there and in `test/inspection-state.test.ts`.
+- **The frame's census of the set** (`node apps/desktop/scripts/tests-reading.mjs pr-check/skills/code-review/scripts/chain_check.py`, 21 files) ran in one command from `apps/desktop`: 21 files, 375 cases passed. `pnpm run typecheck` exit 0 after typing the case's list.
+- **Fast checks.** `agentory/config.json` holds no `Fast checks` key, so no such command ran.
+- **Not run by this phase.** The runs the *Verified by* cell gives to the orchestrator (the check from the worktree after the inspector's verdict, and the pull request's own check on GitHub) are in `gaps.md`.

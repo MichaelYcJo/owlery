@@ -15,13 +15,13 @@
 import { existsSync, lstatSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
-import { BUILT_BY_TRAILER, CLOSING_RECORDS, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
+import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
-import { type Standing, type Step, inFolder } from "./chain/step";
+import { type Standing, type Step, closingRecord, inFolder } from "./chain/step";
 import { withApplied } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, writeRecord } from "./decision-record";
 import { ISSUE_FILE } from "./issue-record";
@@ -363,7 +363,7 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
 export async function lapseOf(worktree: string, standing: Pick<Standing, "clearedCommit" | "verdicts" | "head" | "directory">): Promise<LapsedRun | null> {
   const cleared = standing.clearedCommit;
   if (cleared === null || !(await holdsCommit(worktree, standing.head, cleared))) return null;
-  const commits = await lineCommitsOutside(worktree, cleared, standing.head, CLOSING_RECORDS.map((file) => posix.join(standing.directory.split("\\").join("/"), file.split("\\").join("/"))));
+  const commits = await lineCommitsOutside(worktree, cleared, standing.head, (path) => closingRecord(path, standing.directory));
   return commits.length === 0 ? null : { run: standing.verdicts.length, commit: cleared, commits };
 }
 

@@ -309,7 +309,8 @@ no verdict where yours is one of the builders.
 after.** A commit after it owes a new run, and the gate first where it
 changes a path of the gate's input (`docs/forms/the-inspection.md` *The
 inspection*), except a commit touching only the closing records,
-`trail/gate.md`, `inspection.md` and `trail/refusals.md`, and a merge of the
+`trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each
+`pr.<lang>.md` directly in the work item's directory, and a merge of the
 base whose resolution git made, which owes no new run. A merge's resolution
 is what its commit changed against git's own merge of its two parents, so a
 merge that a person resolved by hand, and one whose resolution cannot be

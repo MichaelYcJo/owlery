@@ -147,6 +147,9 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
 /** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step stands left (`mergeOwed`). */
 export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.";
 
+/** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
+export const bodyUnwrittenSays = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";
+
 /** Why the pull request stage pushes nothing: the branch commits a path the repository's ignore rules ignore, which Owlery never sends. */
 export function ignoredSentSays(path: string): string {
   return `The branch commits ${path}, which the repository's ignore rules ignore, and Owlery sends no such file.`;
