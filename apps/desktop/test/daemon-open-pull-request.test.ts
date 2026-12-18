@@ -456,14 +456,20 @@ describe("a person's press that opens a work item's pull request", () => {
     commitAll(worktree, "fix: greet by hand");
     const { reviewed, cleared } = clear();
     await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
-    stood.gh.answer("edit", { exit: 1, err: "HTTP 403: Resource not accessible by integration (https://api.github.com/graphql)" });
+    stood.gh.answer("edit", { held: true, exit: 1, err: "HTTP 403: Resource not accessible by integration (https://api.github.com/graphql)" });
     git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
     carries(cleared, opened);
     stood.c.send({ type: "readLists", requestId: 91 });
     await stood.c.message("done", (m) => m.requestId === 91);
+    // The read whose edit is held is the one read under way, and the next read's `gh pr view` is held, so the sentence below is the store of the read that tried.
+    await stood.c.until(() => (stood.gh.calls().some((call, index) => call[1] === "edit" && stood.gh.heldBy(index + 1) !== null) ? true : undefined));
+    stood.gh.answer("view", { held: true });
+    stood.gh.release("edit");
     const says = unrewritten(cleared, "gh pr edit exited with code 1: HTTP 403: Resource not accessible by integration (https://api.github.com/graphql)");
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.rewriteFailure !== undefined ? true : undefined));
     expect([stood.c.workItem(1)?.pullRequest?.rewriteFailure, pullRequestFacts(stood.c.workItem(1)!)?.rewriteFailure]).toEqual([says, says]);
+    carries(cleared, opened);
+    stood.gh.release("view");
     // The reads within the rest wait ask gh to edit nothing, and store the failed try's sentence again.
     await twoReads();
     expect([stood.gh.calls().filter((call) => call[1] === "edit").length, stood.c.workItem(1)?.pullRequest?.rewriteFailure]).toEqual([1, says]);
