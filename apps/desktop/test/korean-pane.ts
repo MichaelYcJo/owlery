@@ -168,8 +168,33 @@ export class Typing {
    * blur was ended by the window's own code, and is not this.
    */
   async endedFromOutside(): Promise<boolean> {
-    return this.ended && (await this.app.evaluate<number>("window.__koreanInput.blurred")) === 0;
+    return this.ended && (await this.blurred()) === 0;
   }
+
+  /** What a failure of the line adds, in `conditionsSaid`'s words, read from the page as it stands. */
+  async conditions(): Promise<string> {
+    return conditionsSaid(await this.app.loadedAnew(), await this.blurred().catch(() => null));
+  }
+
+  /** How often the textarea lost the keyboard inside the window since the line started, or null where the page holds no count, as a page loaded anew since then does not. */
+  private blurred(): Promise<number | null> {
+    return this.app.evaluate<number | null>("window.__koreanInput?.blurred ?? null");
+  }
+}
+
+/**
+ * What a failure of a typed line adds, so that a page loaded anew under the
+ * case is told from a failure of the line's own (issue #1517): whether the
+ * page loaded anew since the app's start, `loaded`, null where the page could
+ * not be read, and how many times the pane's textarea lost the keyboard
+ * inside the window during the line, `blurred`, null where the page held no
+ * count of the line.
+ */
+export function conditionsSaid(loaded: boolean | null, blurred: number | null): string {
+  const page = loaded === null ? "whether the page loaded anew could not be read" : loaded ? "the page loaded anew under the case since the app's start" : "the page had not loaded anew since the app's start";
+  const times = blurred === 0 ? "never lost the keyboard" : blurred === 1 ? "lost the keyboard once" : `lost the keyboard ${String(blurred)} times`;
+  const keyboard = blurred === null ? "the page held no count of the times the pane's textarea lost the keyboard during the line" : `the pane's textarea ${times} inside the window during the line`;
+  return `; ${page}, and ${keyboard}`;
 }
 
 /**
