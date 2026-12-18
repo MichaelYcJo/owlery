@@ -57,6 +57,22 @@ describe("the inbox", () => {
     expect(inboxes(c).map((m) => m.workItems[0]?.commits?.[0]?.subject)).toEqual([undefined, undefined, "add one.txt", "add one, said better"]);
   });
 
+  it("sends the head of its reading of a work item's branch whole, with the inspection read there, and the head it sends moves with the branch (S8, #1474)", async () => {
+    const { repo, root } = repository();
+    const { url } = await daemon({ worktreesRoot: root, commitPollMs: 20 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Headed", cols: 80, rows: 24 });
+    const workItem = await branchedByRename(c, (await c.message("workItemCreated")).workItem, 2);
+    commit(workItem.worktree, "one.txt");
+    const first = git(workItem.worktree, "rev-parse", "HEAD").trim();
+    expect(first).toHaveLength(40);
+    expect((await c.message("inbox", (m) => m.workItems[0]?.branchHead === first)).workItems[0]).toMatchObject({ branchHead: first, inspection: null });
+    commit(workItem.worktree, "two.txt");
+    const second = git(workItem.worktree, "rev-parse", "HEAD").trim();
+    expect((await c.message("inbox", (m) => m.workItems[0]?.branchHead === second)).workItems[0]?.branchHead).toBe(second);
+  });
+
   it("reads the branches of a repository's two work items with one git process at each read where nothing moved, and every client keeps the counts it holds", async () => {
     const { repo, root, base } = repository();
     const runDir = join(base, "run");
@@ -169,8 +185,8 @@ describe("the inbox", () => {
     git(repo, "worktree", "remove", "--force", workItem.worktree);
     git(repo, "branch", "--quiet", "-D", branchOf(workItem));
     const gone = await c.message("inbox", (m) => m.workItems[0]?.newCommits === null);
-    // Nor an inspection, nor what came back on a way back, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`.
-    const { inspection: _inspection, cameBack: _cameBack, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, hotfix: _hotfix, ...read } = workItem;
+    // Nor an inspection, nor the head it was read at, nor what came back on a way back, nor the work it took, nor who plans and who builds, nor its workflow's skeleton, nor the build's commits, nor its hotfix reading: what was read of the branch went with it, so the work item carries no `inspection`, no `cameBack`, no `took`, no `roles`, no `skeleton`, no `buildCommits` and no `hotfix`.
+    const { inspection: _inspection, branchHead: _branchHead, cameBack: _cameBack, took: _took, roles: _roles, skeleton: _skeleton, buildCommits: _built, hotfix: _hotfix, ...read } = workItem;
     // Its folder went with the worktree, so nothing runs in it and a hand act is held for that reason.
     expect(gone.workItems).toEqual([{ ...read, aheadOfBase: null, behindBase: null, newCommits: null, commits: null, changes: null, handHeld: `The folder of work item ${String(workItem.id)} is gone: ${workItem.worktree}.` }]);
     expect("inspection" in gone.workItems[0]!).toBe(false);
@@ -366,9 +382,11 @@ describe("the inbox", () => {
     const ready = await c.message("ready");
     expect(ready.workItems.map((w) => [w.baseCommit, w.newCommits, w.commits?.length ?? null, w.changes?.files ?? null])).toEqual([[null, null, null, null], [after.baseCommit, 1, 1, 1]]);
     expect(ready.workItems.map((w) => ("inspection" in w ? w.inspection : "none"))).toEqual(["none", null]);
+    expect(ready.workItems.map((w) => ("branchHead" in w ? "head" : "none"))).toEqual(["none", "head"]);
     commit(after.worktree, "again.txt");
     const inbox = await c.message("inbox", (m) => m.workItems[1]?.newCommits === 2);
     expect(inbox.workItems[0]).toMatchObject({ id: 1, baseCommit: null, newCommits: null, commits: null, changes: null });
     expect("inspection" in inbox.workItems[0]!).toBe(false);
+    expect("branchHead" in inbox.workItems[0]!).toBe(false);
   });
 });
