@@ -1,6 +1,8 @@
 // layer: logic
 // The record the reporter `scripts/test-failures.mjs` writes of a run's
-// failures to the file `OWLERY_TEST_FAILURES` names. Each case hands the
+// failures to the file `OWLERY_TEST_FAILURES` names, and the failures with
+// their messages it hands `scripts/kept-failures.mjs#keep` for the run the
+// launcher names (issue #1517). Each case hands the
 // reporter the modules vitest would and an environment of its own, and
 // starts no process. The run the launcher starts, and what a case of that
 // run saw, stand in `apps/desktop/test/test-failures.test.ts`.
@@ -8,6 +10,7 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { keptRun } from "../scripts/kept-failures.mjs";
 import TestFailures from "../scripts/test-failures.mjs";
 import { ownPath } from "./own-repository";
 
@@ -98,5 +101,74 @@ describe("the record of a run's failures", () => {
   it("is a reporter of the suite's configuration, so each run the launcher starts in the app's folder writes it", async () => {
     const { default: config } = await import("../vitest.config.mjs");
     expect(config.test?.reporters).toContain(REPORTER);
+  });
+});
+
+describe("the run's failures it keeps", () => {
+  const RUN = { folder: "/the/worktree", started: 1_797_602_923_000, pid: 4242, words: ["--project", "app", "--all"] };
+  const failure = (message: string) => ({ message });
+
+  /** A module as vitest hands it, with the messages of its errors outside a case, its suites' and its failed cases'. */
+  function failing(moduleId: string, state: string, own: string[], suites: string[][], cases: [string, string[]][]) {
+    return {
+      moduleId,
+      state: () => state,
+      errors: () => own.map(failure),
+      children: {
+        allTests: (wanted?: string) => (wanted === "failed" ? cases.map(([fullName, errors]) => ({ fullName, result: () => ({ state: "failed", errors: errors.map(failure) }) })) : [])[Symbol.iterator](),
+        allSuites: () => suites.map((errors) => ({ errors: () => errors.map(failure) }))[Symbol.iterator](),
+      },
+    };
+  }
+
+  /** Runs the reporter with the run named, as the launcher names it, and gives what it handed `keep` and what it printed. */
+  function kept(modules: unknown[], unhandled: unknown[], reason: string, answer: { path: string } | { problem: string } = { path: "/the/kept/record.json" }, env: Record<string, string> = {}) {
+    const handed: unknown[][] = [];
+    const printed = report({ env: { ...env, OWLERY_KEPT_RUN: keptRun(RUN) }, keep: ((...args: unknown[]) => (handed.push(args), answer)) as never }, modules, unhandled, reason);
+    return { handed, printed };
+  }
+
+  it("hands `keep` each failed file from the repository's top, sorted, with each error outside a case and each failed case's messages, and the unhandled errors' messages, and prints the record's path", () => {
+    const { handed, printed } = kept(
+      [
+        failing(join(APP_DIR, "test", "c.test.ts"), "failed", [], [["beforeAll of a group failed"], []], [["a group > its case", ["expected 1 to be 2", "and a second error"]]]),
+        failing(join(APP_DIR, "test", "a.test.ts"), "passed", [], [], []),
+        failing(join(APP_DIR, "test", "b.test.ts"), "failed", ["broken at its collection"], [], []),
+      ],
+      [failure("an error no case caught"), "a thrown string"],
+      "failed",
+    );
+    expect(handed).toEqual([
+      [
+        RUN,
+        {
+          reason: "failed",
+          unhandled: ["an error no case caught", "a thrown string"],
+          files: [
+            { file: "apps/desktop/test/b.test.ts", errors: ["broken at its collection"], cases: [] },
+            { file: "apps/desktop/test/c.test.ts", errors: ["beforeAll of a group failed"], cases: [{ name: "a group > its case", errors: ["expected 1 to be 2", "and a second error"] }] },
+          ],
+        },
+      ],
+    ]);
+    expect(printed).toBe("The run's failures are kept in /the/kept/record.json\n");
+  });
+
+  it("keeps a run whose only failure is an unhandled error, and keeps nothing and prints nothing for a run that passed", () => {
+    expect(kept([failing(join(APP_DIR, "test", "a.test.ts"), "passed", [], [], [])], [failure("an error no case caught")], "failed").handed).toEqual([[RUN, { reason: "failed", unhandled: ["an error no case caught"], files: [] }]]);
+    expect(kept([failing(join(APP_DIR, "test", "a.test.ts"), "passed", [], [], [])], [], "passed")).toEqual({ handed: [], printed: "" });
+  });
+
+  it("prints why no record was kept, and still writes the gate's record, whose shape keeps no message", () => {
+    const record = join(folder(), "record.json");
+    const { printed } = kept([failing(join(APP_DIR, "test", "c.test.ts"), "failed", [], [], [["its case", ["expected 1 to be 2"]]])], [], "failed", { problem: "no shared git folder stands for /x: fatal: not a git repository" }, { OWLERY_TEST_FAILURES: record });
+    expect(printed).toBe("The run's failures were not kept: no shared git folder stands for /x: fatal: not a git repository\n");
+    expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ reason: "failed", unhandled: 0, files: [{ file: "apps/desktop/test/c.test.ts", cases: ["its case"] }] });
+  });
+
+  it("takes the run's variable out of the environment it was given, so a launcher a case of the run starts keeps nothing in this run's record", () => {
+    const env: Record<string, string> = { OWLERY_KEPT_RUN: keptRun(RUN), PATH: "/bin" };
+    new TestFailures({ env });
+    expect(env).toEqual({ PATH: "/bin" });
   });
 });
