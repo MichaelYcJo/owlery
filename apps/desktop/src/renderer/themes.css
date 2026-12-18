@@ -151,6 +151,8 @@
   --shape-no-agent-fill: path("M8 2.4A5.6 5.6 0 0 1 8 13.6A7 7 0 0 0 8 2.4z");
   --shape-failed: none;
   --shape-failed-fill: path("M8 2.3l6 10.5H2z");
+  --shape-skipped: path("M2.4 8h11.2");
+  --shape-skipped-fill: none;
 }
 
 /* Night watch, light: the same two turned over, with the yellow darkened for words and kept bright for a mark's fill. A failure's triangle has a line of the darkened yellow around its fill, which alone does not stand apart from the ground. */
@@ -270,6 +272,8 @@
   --shape-no-agent-fill: path("M8 2.4A5.6 5.6 0 0 1 8 13.6A7 7 0 0 0 8 2.4z");
   --shape-failed: path("M8 2.3l6 10.5H2z");
   --shape-failed-fill: path("M8 2.3l6 10.5H2z");
+  --shape-skipped: path("M2.4 8h11.2");
+  --shape-skipped-fill: none;
 }
 
 /* Register, dark: a ruled book of records. Square corners, a rule under each line, a button drawn by its edge, and every fact a person compares down a list in the fixed-width face. */
@@ -389,6 +393,8 @@
   --shape-no-agent-fill: none;
   --shape-failed: path("M8 2.3l6 10.5H2zM8 6.6v2.8M8 11.1v.1");
   --shape-failed-fill: none;
+  --shape-skipped: path("M3 3h10v10H3zM5.5 8h5");
+  --shape-skipped-fill: none;
 }
 
 /* Register, light: the ruled book on paper, with the main button in the ink. */
@@ -508,6 +514,8 @@
   --shape-no-agent-fill: none;
   --shape-failed: path("M8 2.3l6 10.5H2zM8 6.6v2.8M8 11.1v.1");
   --shape-failed-fill: none;
+  --shape-skipped: path("M3 3h10v10H3zM5.5 8h5");
+  --shape-skipped-fill: none;
 }
 
 /* Desk, dark: a warm desk at night, the window as it stood before it had themes. */
@@ -627,6 +635,8 @@
   --shape-no-agent-fill: none;
   --shape-failed: path("M8 2.3l6 10.5H2zM8 6.6v2.8M8 11.1v.1");
   --shape-failed-fill: none;
+  --shape-skipped: path("M2.4 8h11.2");
+  --shape-skipped-fill: none;
 }
 
 /* Desk, light: a sheet of letter paper. The serif sets the titles, and the main button is ink blue. */
@@ -746,4 +756,6 @@
   --shape-no-agent-fill: none;
   --shape-failed: path("M8 2.3l6 10.5H2zM8 6.6v2.8M8 11.1v.1");
   --shape-failed-fill: none;
+  --shape-skipped: path("M2.4 8h11.2");
+  --shape-skipped-fill: none;
 }

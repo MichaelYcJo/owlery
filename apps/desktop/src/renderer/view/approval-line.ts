@@ -1,7 +1,7 @@
 // The approval line, apart from the page that draws it: the roles each
-// route draws, how far each role came and the words of its place, and the
-// words of the route on the line's head. Like every module of this folder, it
-// draws nothing.
+// route runs, how far each role came and the words of its place, a skip for
+// a role the route does not run, and the words of the route on the line's
+// head. Like every module of this folder, it draws nothing.
 import type { Recorded } from "../../shared/protocol-chain";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import { isSkeletonName, skeletonRuns } from "../../shared/protocol-skeletons";
@@ -14,7 +14,7 @@ import { chainOf, parkedWith, runningStage } from "../../shared/work-item-reads"
 /** The heading of the approval line's section in the preview and in a view's right column. */
 export const APPROVAL_HEAD = "Approval line";
 
-/** The roles whose stages each route runs, in the line's order (`docs/aicd.md` *A work item's route*). No route holds the framer: whether a frame stage runs is the routing's `Planning` row's to say, which no route names, and `approvalPlaces` adds the framer's place where that row names the framer (`WorkItem.roles`). The direct route holds the crafter's place, which a routing's direct draws, the one the orchestrator judged and the one whose block the person removed alike, since its records stand; the direct route the person chooses makes no records and draws no line. The two are told apart by the destination: a route read from a routing carries the one its rows give (`daemon/chain/routing.ts#routeChoiceOf`), and the direct route the person chose is the stored answer, which takes none (`shared/protocol-route.ts#isRouteChoice`). A route added to `RouteName` without its row here does not compile. */
+/** The roles whose stages each route runs, in the line's order (`docs/aicd.md` *A work item's route*): the places in the route, where every other place of the line is skipped until something says of it (`approvalPlaces`). No route holds the framer: whether a frame stage runs is the routing's `Planning` row's to say, which no route names, and `approvalPlaces` puts the framer's place in the route where that row names the framer (`WorkItem.roles`). The direct route holds the crafter's place, which a routing's direct draws, the one the orchestrator judged and the one whose block the person removed alike, since its records stand; the direct route the person chooses makes no records and draws no line. The two are told apart by the destination: a route read from a routing carries the one its rows give (`daemon/chain/routing.ts#routeChoiceOf`), and the direct route the person chose is the stored answer, which takes none (`shared/protocol-route.ts#isRouteChoice`). A route added to `RouteName` without its row here does not compile. */
 export const ROUTE_PLACES: Record<RouteName, readonly Role[]> = {
   whole: ["crafter", "proofer", "inspector"],
   left: ["crafter", "proofer", "inspector"],
@@ -41,6 +41,9 @@ const USAGE_LIMIT: Pick<ApprovalPlace, "state" | "note" | "label"> = { state: "w
 
 /** The crafter's place not started where the routing's `Implementation` row names the session: the person's session builds the work, and no crafter of the daemon's starts. It has not started, as `NOT_STARTED` has not. */
 const YOUR_SESSION: Reached = { state: "no-agent", note: "Your session", label: "Your session builds the work", since: null, text: null };
+
+/** A place out of the route that nothing says of: its role's stages are not the route's, so it is not waiting to start, and it takes the mark of a skip, which no other state draws (`docs/design.md` *The themes*). */
+const SKIPPED: Reached = { state: "skipped", note: "Skipped", label: "Skipped", since: null, text: null };
 
 /** How far a role came by what the work item's records say; for the crafter by the branch's commits that are not the records' alone (`WorkItem.buildCommits`), so a branch that holds commits of the records alone has not started its build, and by every commit of the branch (`WorkItem.newCommits`) where the daemon sent no such count or a null one; and for the inspector by the inspection the branch's head holds before the verdict the worktree holds. */
 function byRecords(role: Role, workItem: WorkItem, recorded: Recorded): Reached {
@@ -117,25 +120,29 @@ function byPane(role: Role, workItem: WorkItem): Reached | null {
  * for a work item on the direct route the person chose, which makes no
  * records, which carries no destination. A routing's direct, the one the
  * orchestrator judged and the one whose block the person removed alike,
- * keeps its records and holds the crafter's place (`ROUTE_PLACES`). A work item that carries no route,
- * as one made before routes were offered or in a repository not on the Owl
- * Chain, holds the places of the whole Owl Chain's roles, the crafter's, the
- * proofer's and the inspector's. A work
- * item whose `route` names one holds the place of each role whose stages
- * the route runs (`ROUTE_PLACES`). A role whose stages the skeleton of the
- * work item's workflow does not run (`WorkItem.skeleton`,
- * `protocol-skeletons.ts#skeletonRuns`) holds no place of the route, as a
- * role out of the route holds none: under `inspection-alone`, which runs no
- * review round, that is the proofer, whatever route the routing names and
- * where it carries none. A work item that carries no skeleton, as one of a
- * daemon of an earlier build, holds the places of its route alone. Where the routing at the branch's head
- * names the framer in its `Planning` row (`WorkItem.roles`), the work item
- * also holds the framer's place, first and from the start, since its chain
- * runs a frame stage before the build. Every other role's place, the
- * framer's under any other answer of that row or none, stands where
- * something says of it: every state below but the records' "Not started"
- * (`NOT_STARTED`), so a frame, an inspection, a gate's run, a question or a
- * stage of a role out of the route still stands. Where the routing names
+ * keeps its records and has the crafter's place in its route (`ROUTE_PLACES`).
+ * Every line holds the four places. A work item that carries no route, as
+ * one made before routes were offered or in a repository not on the Owl
+ * Chain, has the places of the whole Owl Chain's roles in its route, the
+ * crafter's, the proofer's and the inspector's. A work item whose `route`
+ * names one has the place of each role whose stages the route runs in its
+ * route (`ROUTE_PLACES`). A role whose stages the skeleton of the work
+ * item's workflow does not run (`WorkItem.skeleton`,
+ * `protocol-skeletons.ts#skeletonRuns`) has its place out of the route:
+ * under `inspection-alone`, which runs no review round, that is the
+ * proofer, whatever route the routing names and where it carries none. A
+ * work item that carries no skeleton, as one of a daemon of an earlier
+ * build, has the places of its route alone in its route. Where the routing
+ * at the branch's head names the framer in its `Planning` row
+ * (`WorkItem.roles`), the framer's place is in the route too, since its
+ * chain runs a frame stage before the build; under any other answer of that
+ * row, the session's among them, and under none, it is out of the route. A
+ * place out of the route is skipped (`SKIPPED`) where nothing says of it,
+ * which is where the records' "Not started" (`NOT_STARTED`) would stand, so
+ * a finished line holds no place that waits to start; every other state
+ * below stands as it does in the route, so a frame, an inspection, a gate's
+ * run, a question or a stage of a role out of the route says the place.
+ * Where the routing names
  * the session in its `Implementation` row, the crafter's place the records
  * leave not started says "Your session" (`YOUR_SESSION`), since the
  * person's session builds the work, and it has not started either. A null
@@ -165,13 +172,12 @@ export function approvalPlaces(workItem: WorkItem): ApprovalPlace[] | null {
   const skeleton = isSkeletonName(workItem.skeleton) ? workItem.skeleton : null;
   const inRoute: readonly Role[] = [...(roles?.planning === "framer" ? (["framer"] as const) : []), ...ROUTE_PLACES[route ?? "whole"]].filter((role) => skeleton === null || skeletonRuns(skeleton, role));
   const open = parkedWith(workItem) ?? [];
-  return ROLES.flatMap((role) => {
+  return ROLES.map((role) => {
     const asked = open.find(({ by }) => by === role);
     const reached: Reached = asked ? { state: "waiting", note: "Needs you", label: "Needs you", since: asked.since, text: asked.asks } : (byChain(role, workItem, "working") ?? byPane(role, workItem) ?? byChain(role, workItem, "failed") ?? byRecords(role, workItem, recorded));
-    if (!inRoute.includes(role) && reached === NOT_STARTED) return [];
     const name = ROLE_NAME[role];
-    const { text, ...shown } = role === "crafter" && reached === NOT_STARTED && roles?.implementation === "the session" ? YOUR_SESSION : reached;
-    return [{ role, name, ...shown, under: text === null ? null : `${name}: ${text}` }];
+    const { text, ...shown } = reached !== NOT_STARTED ? reached : !inRoute.includes(role) ? SKIPPED : role === "crafter" && roles?.implementation === "the session" ? YOUR_SESSION : reached;
+    return { role, name, ...shown, under: text === null ? null : `${name}: ${text}` };
   });
 }
 
@@ -183,9 +189,9 @@ export function approvalRoute(workItem: WorkItem): string | null {
   return ROUTE_OPTIONS.find((option) => option.value === route)?.label ?? null;
 }
 
-/** Whether a place has started, which every state but the records' "Not started" (`NOT_STARTED`) and the crafter's "Your session" (`YOUR_SESSION`) says: in a work item's view such a place is a button. */
+/** Whether a place has started, which every state but the records' "Not started" (`NOT_STARTED`), the crafter's "Your session" (`YOUR_SESSION`) and a skip (`SKIPPED`) says: in a work item's view such a place is a button. */
 export function placeStarted(place: ApprovalPlace): boolean {
-  return place.note !== NOT_STARTED.note && place.note !== YOUR_SESSION.note;
+  return place.note !== NOT_STARTED.note && place.note !== YOUR_SESSION.note && place.note !== SKIPPED.note;
 }
 
 /** What a place's mark says to a pointer and to a screen reader: the role's name, a colon, and its words, with the age where it has one, as in "Proofer: Needs you, 12 min". */

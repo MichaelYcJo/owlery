@@ -31,6 +31,15 @@ describe("the approval line", () => {
     ["proofer", "no-agent", "Not started", "Proofer: Not started"],
     ["inspector", "no-agent", "Not started", "Inspector: Not started"],
   ];
+  /** Each place skipped: out of the route, and nothing says of it. */
+  const SKIPPED = [
+    ["framer", "skipped", "Skipped", "Framer: Skipped"],
+    ["crafter", "skipped", "Skipped", "Crafter: Skipped"],
+    ["proofer", "skipped", "Skipped", "Proofer: Skipped"],
+    ["inspector", "skipped", "Skipped", "Inspector: Skipped"],
+  ];
+  /** The line of a work item whose records and route say nothing, with the framer's place skipped, as under every route but one whose routing names the framer. */
+  const UNSAID = [SKIPPED[0]!, ...NONE_STARTED.slice(1)];
   const ASKS: Question = { id: 1, asks: "Does a stopped round count as a round?", grounds: "No document says.", by: "proofer", options: [], default: null, answer: null, since: NOW - 12 * MINUTE };
 
   /** A stage of a chain: round 2, at work for 4 minutes, but for the fields given. */
@@ -47,7 +56,7 @@ describe("the approval line", () => {
   /** The lines of text under the places. */
   const under = (workItem: WorkItem): string[] | null => approvalPlaces(workItem)?.flatMap((place) => (place.under === null ? [] : [place.under])) ?? null;
 
-  it("fills the places of a work item that carries no route, in the order framer, crafter, proofer, inspector, the framer's where its records hold a frame, from what the records say and the branch's commits, and leaves each place of the crafter, the proofer and the inspector not started where they say nothing", () => {
+  it("fills the places of a work item that carries no route, in the order framer, crafter, proofer, inspector, the framer's where its records hold a frame, from what the records say and the branch's commits, and leaves each place of the crafter, the proofer and the inspector not started and the framer's skipped where they say nothing", () => {
     expect(read(RECORDED)).toEqual([
       ["framer", "finished", "Framed", "Framer: Framed"],
       ["crafter", "finished", "1 commit", "Crafter: 1 commit"],
@@ -60,13 +69,13 @@ describe("the approval line", () => {
       ["crafter", "finished", "3 commits", "Crafter: 3 commits"],
       ["proofer", "finished", "1 round", "Proofer: 1 round"],
     ]);
-    expect(read(EMPTY)).toEqual(NONE_STARTED.slice(1));
+    expect(read(EMPTY)).toEqual(UNSAID);
     expect(under(EMPTY)).toEqual([]);
     // A count of commits the daemon has not read leaves the crafter's place not started.
-    expect(read({ ...EMPTY, newCommits: null })).toEqual(NONE_STARTED.slice(1));
+    expect(read({ ...EMPTY, newCommits: null })).toEqual(UNSAID);
   });
 
-  it("makes a button of each place that has started, the inspector's that says a gate's run among them, and of no place not started (#425)", () => {
+  it("makes a button of each place that has started, the inspector's that says a gate's run among them, and of no place not started or skipped (#425)", () => {
     const started = (workItem: WorkItem): [string, boolean][] | undefined => approvalPlaces(workItem)?.map((place) => [place.role, placeStarted(place)]);
     expect(started(RECORDED)).toEqual([
       ["framer", true],
@@ -75,6 +84,7 @@ describe("the approval line", () => {
       ["inspector", true],
     ]);
     expect(started(EMPTY)).toEqual([
+      ["framer", false],
       ["crafter", false],
       ["proofer", false],
       ["inspector", false],
@@ -97,8 +107,8 @@ describe("the approval line", () => {
     // A verdict stands over the gate's run, and a verdict whose record gives no text puts no line under the places.
     expect(read({ ...withheld, recorded: { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: null } } })?.[3]).toEqual(["inspector", "failed", "Withheld", "Inspector: Withheld at 2222222"]);
     expect(under({ ...withheld, recorded: { ...CLEARED, verdict: { is: "withheld", commit: TARGET, says: null } } })).toEqual([]);
-    // The crafter's and the proofer's places are as the records give them, and the records hold no frame, so no framer's place stands.
-    expect(read(withheld)?.slice(0, -1)).toEqual(NONE_STARTED.slice(1, 3));
+    // The crafter's and the proofer's places are as the records give them, and the records hold no frame, so the framer's place is skipped.
+    expect(read(withheld)?.slice(0, -1)).toEqual(UNSAID.slice(0, 3));
   });
 
   it("marks the inspector's place finished with the cleared commit where the inspection holds at the branch's head, waiting with the note Inspection lapsed and the inspection's sentence under the line where a later commit lapsed it, and reads a verdict that clears in the worktree while the head holds no inspection as no verdict", () => {
@@ -170,20 +180,21 @@ describe("the approval line", () => {
   const CRAFTED = ["crafter", "finished", "1 commit", "Crafter: 1 commit"];
   const PROOFED = ["proofer", "finished", "1 round", "Proofer: 1 round"];
 
-  it("draws, for a work item whose route names one, the place of each role whose stages the route runs, in the line's order and with no framer, and names the route in the words of the form's Route field", () => {
-    expect(read(routed(UNFRAMED, "whole"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed(UNFRAMED, "left"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed({ ...UNFRAMED, recorded: NOTHING }, "inspection"))).toEqual([CRAFTED, NONE_STARTED[3]]);
-    expect(read(routed(UNFRAMED, "review"))).toEqual([CRAFTED, PROOFED]);
-    // A place of the route stands where nothing says of it yet.
-    expect(read(routed(EMPTY, "whole"))).toEqual(NONE_STARTED.slice(1));
-    expect(read(routed(EMPTY, "left"))).toEqual(NONE_STARTED.slice(1));
-    expect(read(routed(EMPTY, "inspection"))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
-    expect(read(routed(EMPTY, "review"))).toEqual(NONE_STARTED.slice(1, 3));
+  it("draws, for a work item whose route names one, the four places in the line's order: the place of each role whose stages the route runs as its records say, and every other place, the framer's among them, skipped as no place not started is; and names the route in the words of the form's Route field (S1, S2)", () => {
+    expect(read(routed(UNFRAMED, "whole"))).toEqual([SKIPPED[0], CRAFTED, PROOFED, NONE_STARTED[3]]);
+    expect(read(routed(UNFRAMED, "left"))).toEqual([SKIPPED[0], CRAFTED, PROOFED, NONE_STARTED[3]]);
+    expect(read(routed({ ...UNFRAMED, recorded: NOTHING }, "inspection"))).toEqual([SKIPPED[0], CRAFTED, SKIPPED[2], NONE_STARTED[3]]);
+    // A finished line on the review alone holds no place that reads as waiting to start.
+    expect(read(routed(UNFRAMED, "review"))).toEqual([SKIPPED[0], CRAFTED, PROOFED, SKIPPED[3]]);
+    // A place of the route stands not started where nothing says of it yet, and a place out of it skipped.
+    expect(read(routed(EMPTY, "whole"))).toEqual(UNSAID);
+    expect(read(routed(EMPTY, "left"))).toEqual(UNSAID);
+    expect(read(routed(EMPTY, "inspection"))).toEqual([SKIPPED[0], NONE_STARTED[1], SKIPPED[2], NONE_STARTED[3]]);
+    expect(read(routed(EMPTY, "review"))).toEqual([SKIPPED[0], NONE_STARTED[1], NONE_STARTED[2], SKIPPED[3]]);
     expect((["whole", "left", "inspection", "review"] as const).map((route) => approvalRoute(routed(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Leave it to the orchestrator", "Inspection only", "Review only"]);
   });
 
-  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places, and the framer's only where something says of it, as a frame its records hold or a question the framer asks, and names no route", () => {
+  it("draws, for a work item that carries no route, as one made before routes were offered, in a repository not on the Owl Chain, or by a client or a daemon that sends none, the crafter's, the proofer's and the inspector's places in the route and the framer's skipped, but where something says of it, as a frame its records hold or a question the framer asks, and names no route (S4, S5)", () => {
     const { route: _route, ...unrouted } = routed(RECORDED, "review");
     for (const none of [RECORDED, { ...RECORDED, route: null }, unrouted as WorkItem]) {
       expect(read(none)?.map(([role]) => role)).toEqual(["framer", "crafter", "proofer", "inspector"]);
@@ -191,10 +202,11 @@ describe("the approval line", () => {
     }
     const { route: _none, ...unroutedEmpty } = routed(EMPTY, "review");
     for (const none of [EMPTY, { ...EMPTY, route: null }, unroutedEmpty as WorkItem]) {
-      expect(read(none)).toEqual(NONE_STARTED.slice(1));
+      expect(read(none)).toEqual(UNSAID);
       expect(approvalRoute(none)).toBeNull();
     }
-    // A question the framer asks draws the framer's place on a line with no route.
+    // A frame the records hold and a question the framer asks say the framer's place on a line with no route.
+    expect(read(RECORDED)?.[0]).toEqual(["framer", "finished", "Framed", "Framer: Framed"]);
     expect(read({ ...EMPTY, questions: [{ ...ASKS, by: "framer" }] })).toEqual([["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"], ...NONE_STARTED.slice(1)]);
   });
 
@@ -205,22 +217,22 @@ describe("the approval line", () => {
     }
   });
 
-  it("draws the crafter's place for a route the orchestrator judged direct, which keeps its records, and names each judged route by its judged words", () => {
+  it("draws the crafter's place in the route and the three others skipped for a route the orchestrator judged direct, which keeps its records, and names each judged route by its judged words (S6)", () => {
     const judged = { day: "2026-11-29", read: "c".repeat(40), by: "orchestrator" as const, grounds: "Done is the person's eye." };
     const judgedAs = (workItem: WorkItem, route: Exclude<RouteName, "left">): WorkItem => ({ ...workItem, route: { route, destination: "pull-request", left: { judged } } });
-    expect(read(judgedAs({ ...UNFRAMED, recorded: NOTHING }, "direct"))).toEqual([CRAFTED]);
-    // A round its records hold draws the proofer's place, out of the route.
-    expect(read(judgedAs(UNFRAMED, "direct"))).toEqual([CRAFTED, PROOFED]);
-    expect(read(judgedAs(EMPTY, "direct"))).toEqual([NONE_STARTED[1]]);
-    // A place out of the route stands where something says of it, as under every other route.
-    expect(read(judgedAs({ ...EMPTY, questions: [ASKS] }, "direct"))?.map(([role]) => role)).toEqual(["crafter", "proofer"]);
+    expect(read(judgedAs({ ...UNFRAMED, recorded: NOTHING }, "direct"))).toEqual([SKIPPED[0], CRAFTED, SKIPPED[2], SKIPPED[3]]);
+    // A round its records hold says the proofer's place, out of the route.
+    expect(read(judgedAs(UNFRAMED, "direct"))).toEqual([SKIPPED[0], CRAFTED, PROOFED, SKIPPED[3]]);
+    expect(read(judgedAs(EMPTY, "direct"))).toEqual([SKIPPED[0], NONE_STARTED[1], SKIPPED[2], SKIPPED[3]]);
+    // A place out of the route says what says of it, as under every other route.
+    expect(read(judgedAs({ ...EMPTY, questions: [ASKS] }, "direct"))?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
     expect((["whole", "inspection", "review", "direct"] as const).map((route) => approvalRoute(judgedAs(UNFRAMED, route)))).toEqual(["Whole Owl Chain", "Inspection only", "Review only", "Direct, left to your look"]);
     expect(JUDGED_LABEL).toEqual({ whole: "Whole Owl Chain", inspection: "Inspection only", review: "Review only", direct: "Direct, left to your look" });
   });
 
-  it("draws the crafter's place and names direct by its judged words for a routing whose rows read direct and that holds no `route` block, as after the person removed the block of a judged direct, since its records stand; the direct route the person chose carries no destination", () => {
+  it("draws the crafter's place in the route and the three others skipped, and names direct by its judged words, for a routing whose rows read direct and that holds no `route` block, as after the person removed the block of a judged direct, since its records stand; the direct route the person chose carries no destination", () => {
     const rowsDirect = (workItem: WorkItem): WorkItem => ({ ...workItem, route: { route: "direct", destination: "pull-request" } });
-    expect(read(rowsDirect({ ...UNFRAMED, recorded: NOTHING }))).toEqual([CRAFTED]);
+    expect(read(rowsDirect({ ...UNFRAMED, recorded: NOTHING }))).toEqual([SKIPPED[0], CRAFTED, SKIPPED[2], SKIPPED[3]]);
     expect(approvalRoute(rowsDirect(UNFRAMED))).toBe(JUDGED_LABEL.direct);
     expect(routeFact({ route: "direct", destination: "stop" })).toBe(JUDGED_LABEL.direct);
     const reviewed = rowsDirect({ ...UNFRAMED, inspection: null, reviewed: "c".repeat(40) });
@@ -229,66 +241,72 @@ describe("the approval line", () => {
     expect([approvalPlaces(routed(UNFRAMED, "direct")), approvalRoute(routed(UNFRAMED, "direct")), routeFact({ route: "direct", destination: null })]).toEqual([null, null, "Direct, no records"]);
   });
 
-  it("draws a place out of the route where something says of it, in the line's order: a frame the records hold, an inspection, a gate's run, an open question of the role, and a stage a pane's session runs", () => {
+  it("says, at a place out of the route, what says of it in place of Skipped, in the line's order: a frame the records hold, an inspection, a gate's run, an open question of the role, a stage of the role that runs, failed or ended at the usage limit, and a stage a pane's session runs (S5)", () => {
     const framed: WorkItem = { ...UNFRAMED, recorded: { ...NOTHING, framed: true, rounds: 1 } };
     const FRAMED = ["framer", "finished", "Framed", "Framer: Framed"];
     expect(read(routed(framed, "whole"))).toEqual([FRAMED, CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed(framed, "review"))).toEqual([FRAMED, CRAFTED, PROOFED]);
+    expect(read(routed(framed, "review"))).toEqual([FRAMED, CRAFTED, PROOFED, SKIPPED[3]]);
     // A routing edited to the review alone after an inspection cleared keeps the inspector's place, with the inspection.
-    expect(read(routed({ ...UNFRAMED, inspection: HOLDS }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]]);
+    expect(read(routed({ ...UNFRAMED, inspection: HOLDS }, "review"))).toEqual([SKIPPED[0], CRAFTED, PROOFED, ["inspector", "finished", "Cleared", "Inspector: Cleared at 2222222"]]);
     // A gate's run says the inspector's place, which has started though it takes the mark of a place not started.
-    expect(read(routed({ ...UNFRAMED, recorded: { ...NOTHING, rounds: 1, gate: GATE } }, "review"))).toEqual([CRAFTED, PROOFED, ["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]]);
-    // An open question of a role out of the route stands, with its text under the line.
+    expect(read(routed({ ...UNFRAMED, recorded: { ...NOTHING, rounds: 1, gate: GATE } }, "review"))).toEqual([SKIPPED[0], CRAFTED, PROOFED, ["inspector", "no-agent", "Gate passed", "Inspector: Gate passed at 3333333"]]);
+    // An open question of a role out of the route says its place, with its text under the line.
     const asked = routed({ ...UNFRAMED, questions: [ASKS] }, "inspection");
-    expect(read(asked)).toEqual([CRAFTED, ["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"], NONE_STARTED[3]]);
+    expect(read(asked)).toEqual([SKIPPED[0], CRAFTED, ["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"], NONE_STARTED[3]]);
     expect(under(asked)).toEqual(["Proofer: Does a stopped round count as a round?"]);
     expect(read(routed({ ...UNFRAMED, questions: [{ ...ASKS, by: "framer" }] }, "whole"))?.[0]).toEqual(["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"]);
     // Round records on the inspection alone, and a round a pane's session runs there.
-    expect(read(routed(UNFRAMED, "inspection"))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
-    expect(read(routed({ ...EMPTY, paneStage: { kind: "round", round: 1, since: NOW - 4 * MINUTE } }, "inspection"))).toEqual([NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
+    expect(read(routed(UNFRAMED, "inspection"))).toEqual([SKIPPED[0], CRAFTED, PROOFED, NONE_STARTED[3]]);
+    expect(read(routed({ ...EMPTY, paneStage: { kind: "round", round: 1, since: NOW - 4 * MINUTE } }, "inspection"))).toEqual([SKIPPED[0], NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
+    // A round the daemon's chain runs on the inspection alone, one that failed, and one that ended at the usage limit.
+    const chainOf = (state: Chain["state"], round: ChainStage): WorkItem => routed({ ...EMPTY, chain: { state, says: "", stages: [round], since: NOW - 4 * MINUTE } }, "inspection");
+    expect(read(chainOf("running", stage({})))?.[2]).toEqual(["proofer", "working", "Round 2", "Proofer: Round 2, 4 min"]);
+    expect(read(chainOf("stopped", stage({ state: "failed", failure: "stopped", endedAt: NOW - MINUTE })))?.[2]).toEqual(["proofer", "failed", "Failed", "Proofer: Round 2 failed"]);
+    expect(read(chainOf("rested", stage({ state: "failed", failure: "the usage limit of Work was reached", endedAt: NOW - MINUTE, reached: "usage" })))?.[2]).toEqual(["proofer", "waiting", "Usage limit", "Proofer: Ended at the usage limit"]);
   });
 
   /** The work item on a route, with who plans and who builds as the routing at its head says. */
-  it("draws no proofer's place for a work item whose skeleton is `inspection-alone` under any route and under none, unless something says of that role, and draws the places it drew before for the Owl Chain's skeleton, for a null skeleton, for a work item that carries none and for a name this build does not know (H5, acceptance row 12)", () => {
+  it("draws the proofer's place skipped for a work item whose skeleton is `inspection-alone` under any route and under none, unless something says of that role, and draws the places it drew before for the Owl Chain's skeleton, for a null skeleton, for a work item that carries none and for a name this build does not know (H5, acceptance row 12; S7)", () => {
     const alone = (workItem: WorkItem): WorkItem => ({ ...workItem, skeleton: "inspection-alone" });
-    // The whole Owl Chain's rows under `inspection-alone`, as the routing a chain stopped on: the crafter's and the inspector's places.
-    expect(read(alone(routed(EMPTY, "whole")))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
-    expect(read(alone(routed(EMPTY, "left")))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
-    expect(read(alone(routed(EMPTY, "review")))).toEqual([NONE_STARTED[1]]);
-    expect(read(alone(routed(EMPTY, "inspection")))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
-    // A work item that carries no route holds the whole Owl Chain's places, less the proofer's.
-    expect(read(alone(EMPTY))).toEqual([NONE_STARTED[1], NONE_STARTED[3]]);
-    // The framer's place stands where the routing names the framer, as it stands under the Owl Chain.
-    expect(read(alone(roled(routed(EMPTY, "whole"), "whole", { planning: "framer", implementation: "crafter" })))?.map(([role]) => role)).toEqual(["framer", "crafter", "inspector"]);
-    // Something says of the role: a question that names it, and a round record, still draw its place.
-    expect(read(alone(routed({ ...EMPTY, questions: [ASKS] }, "inspection")))?.map(([role]) => role)).toEqual(["crafter", "proofer", "inspector"]);
-    expect(read(alone(routed(UNFRAMED, "inspection")))).toEqual([CRAFTED, PROOFED, NONE_STARTED[3]]);
+    // The whole Owl Chain's rows under `inspection-alone`, as the routing a chain stopped on: the crafter's and the inspector's places in the route.
+    const ALONE = [SKIPPED[0], NONE_STARTED[1], SKIPPED[2], NONE_STARTED[3]];
+    expect(read(alone(routed(EMPTY, "whole")))).toEqual(ALONE);
+    expect(read(alone(routed(EMPTY, "left")))).toEqual(ALONE);
+    expect(read(alone(routed(EMPTY, "review")))).toEqual([SKIPPED[0], NONE_STARTED[1], SKIPPED[2], SKIPPED[3]]);
+    expect(read(alone(routed(EMPTY, "inspection")))).toEqual(ALONE);
+    // A work item that carries no route has the whole Owl Chain's places in its route, less the proofer's.
+    expect(read(alone(EMPTY))).toEqual(ALONE);
+    // The framer's place is in the route where the routing names the framer, as under the Owl Chain.
+    expect(read(alone(roled(routed(EMPTY, "whole"), "whole", { planning: "framer", implementation: "crafter" })))).toEqual([NONE_STARTED[0], NONE_STARTED[1], SKIPPED[2], NONE_STARTED[3]]);
+    // Something says of the role: a question that names it, and a round record, still say its place.
+    expect(read(alone(routed({ ...EMPTY, questions: [ASKS] }, "inspection")))?.[2]).toEqual(["proofer", "waiting", "Needs you", "Proofer: Needs you, 12 min"]);
+    expect(read(alone(routed(UNFRAMED, "inspection")))).toEqual([SKIPPED[0], CRAFTED, PROOFED, NONE_STARTED[3]]);
     // The Owl Chain's skeleton, no skeleton and a name this build does not know hold the places the route gives.
     const unknown = { ...routed(EMPTY, "whole"), skeleton: "rounds-alone" } as unknown as WorkItem;
-    for (const same of [{ ...routed(EMPTY, "whole"), skeleton: "rounds-then-inspection" as const }, { ...routed(EMPTY, "whole"), skeleton: null }, routed(EMPTY, "whole"), unknown]) expect(read(same)).toEqual(NONE_STARTED.slice(1));
-    expect(read({ ...EMPTY, skeleton: "rounds-then-inspection" })).toEqual(NONE_STARTED.slice(1));
+    for (const same of [{ ...routed(EMPTY, "whole"), skeleton: "rounds-then-inspection" as const }, { ...routed(EMPTY, "whole"), skeleton: null }, routed(EMPTY, "whole"), unknown]) expect(read(same)).toEqual(UNSAID);
+    expect(read({ ...EMPTY, skeleton: "rounds-then-inspection" })).toEqual(UNSAID);
   });
 
   const roled = (workItem: WorkItem, route: RouteName | null, roles: WorkItem["roles"]): WorkItem => ({ ...(route === null ? workItem : routed(workItem, route)), roles });
   /** The rows a hand-over writes, and the rows a pane's work item writes. */
   const HANDED_ROWS = { planning: "framer", implementation: "crafter" } as const;
   const SESSION_ROWS = { planning: "the session", implementation: "the session" } as const;
-  /** The places each route draws where nothing says of any, as `ROUTE_PLACES` gives them, and a routing's direct, which carries a destination. */
+  /** The places each route draws where nothing says of any and the routing names no framer, as `ROUTE_PLACES` gives them: not started in the route and skipped out of it. */
   const ROUTE_LINES: [RouteName | null, string[][]][] = [
-    ["whole", NONE_STARTED.slice(1)],
-    ["left", NONE_STARTED.slice(1)],
-    ["inspection", [NONE_STARTED[1]!, NONE_STARTED[3]!]],
-    ["review", NONE_STARTED.slice(1, 3)],
-    [null, NONE_STARTED.slice(1)],
+    ["whole", UNSAID],
+    ["left", UNSAID],
+    ["inspection", [SKIPPED[0]!, NONE_STARTED[1]!, SKIPPED[2]!, NONE_STARTED[3]!]],
+    ["review", [SKIPPED[0]!, NONE_STARTED[1]!, NONE_STARTED[2]!, SKIPPED[3]!]],
+    [null, UNSAID],
   ];
   const rowsDirect = (workItem: WorkItem, roles: WorkItem["roles"]): WorkItem => ({ ...workItem, route: { route: "direct", destination: "pull-request" }, roles });
 
   it("draws the framer's place first and not started, before the crafter's, where the routing's Planning row names the framer, under every route that draws a line and on a line with no route, as no button; and says the frame's stage, its failure, its question and its record there as before; and draws no line for the direct route the person chose (#558 S2, S7)", () => {
     for (const [route, line] of ROUTE_LINES) {
-      expect(read(roled(EMPTY, route, HANDED_ROWS)), String(route)).toEqual([NONE_STARTED[0], ...line]);
-      expect(approvalPlaces(roled(EMPTY, route, HANDED_ROWS))?.map(placeStarted), String(route)).toEqual([false, ...line.map(() => false)]);
+      expect(read(roled(EMPTY, route, HANDED_ROWS)), String(route)).toEqual([NONE_STARTED[0], ...line.slice(1)]);
+      expect(approvalPlaces(roled(EMPTY, route, HANDED_ROWS))?.map(placeStarted), String(route)).toEqual(line.map(() => false));
     }
-    expect(read(rowsDirect(EMPTY, HANDED_ROWS))).toEqual([NONE_STARTED[0], NONE_STARTED[1]]);
+    expect(read(rowsDirect(EMPTY, HANDED_ROWS))).toEqual([NONE_STARTED[0], NONE_STARTED[1], SKIPPED[2], SKIPPED[3]]);
     // Once something says of the place, it says that.
     const handed = roled(EMPTY, "whole", HANDED_ROWS);
     expect(read({ ...handed, chain: { state: "running", says: "", stages: [stage({ kind: "frame", round: 0 })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["framer", "working", "Framing", "Framer: Framing, 4 min"]);
@@ -299,9 +317,18 @@ describe("the approval line", () => {
     expect(approvalPlaces(roled(EMPTY, "direct", HANDED_ROWS))).toBeNull();
   });
 
-  it("draws the framer's place only where something says of it where the routing's Planning row names the session, as on a line whose work item carries no rows (#558 S3)", () => {
-    for (const [route, line] of ROUTE_LINES) expect(read(roled(EMPTY, route, { planning: "the session", implementation: "crafter" })), String(route)).toEqual(line);
-    expect(read(roled({ ...EMPTY, recorded: { ...NOTHING, framed: true } }, "whole", { planning: "the session", implementation: "crafter" }))?.[0]).toEqual(["framer", "finished", "Framed", "Framer: Framed"]);
+  it("draws the framer's place skipped, as no button, where the routing's Planning row names the session, under every route that draws a line and on a line with no route, as on a line whose work item carries no rows; and says there a frame the records hold, a question the framer asks, and a frame stage that runs or failed (#558 S3; S3)", () => {
+    const PLANS = { planning: "the session", implementation: "crafter" } as const;
+    for (const [route, line] of ROUTE_LINES) {
+      expect(read(roled(EMPTY, route, PLANS)), String(route)).toEqual(line);
+      expect(approvalPlaces(roled(EMPTY, route, PLANS))?.map(placeStarted), String(route)).toEqual(line.map(() => false));
+    }
+    expect(read(rowsDirect(EMPTY, PLANS))).toEqual([SKIPPED[0], NONE_STARTED[1], SKIPPED[2], SKIPPED[3]]);
+    const planned = roled(EMPTY, "whole", PLANS);
+    expect(read({ ...planned, recorded: { ...NOTHING, framed: true } })?.[0]).toEqual(["framer", "finished", "Framed", "Framer: Framed"]);
+    expect(read({ ...planned, questions: [{ ...ASKS, by: "framer" }] })?.[0]).toEqual(["framer", "waiting", "Needs you", "Framer: Needs you, 12 min"]);
+    expect(read({ ...planned, chain: { state: "running", says: "", stages: [stage({ kind: "frame", round: 0 })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["framer", "working", "Framing", "Framer: Framing, 4 min"]);
+    expect(read({ ...planned, chain: { state: "stopped", says: "", stages: [stage({ kind: "frame", round: 0, state: "failed", failure: "no plan", endedAt: NOW - MINUTE })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["framer", "failed", "Failed", "Framer: Framing failed"]);
   });
 
   const YOUR_SESSION = ["crafter", "no-agent", "Your session", "Crafter: Your session builds the work"];
@@ -313,15 +340,15 @@ describe("the approval line", () => {
       expect(places?.find(({ role }) => role === "crafter")?.state, String(route)).toBe("no-agent");
       expect(places?.map(placeStarted), String(route)).toEqual(line.map(() => false));
     }
-    expect(read(rowsDirect(EMPTY, SESSION_ROWS))).toEqual([YOUR_SESSION]);
+    expect(read(rowsDirect(EMPTY, SESSION_ROWS))).toEqual([SKIPPED[0], YOUR_SESSION, SKIPPED[2], SKIPPED[3]]);
     // A count of commits the daemon has not read says nothing of the place either.
-    expect(read(roled({ ...EMPTY, newCommits: null }, "whole", SESSION_ROWS))?.[0]).toEqual(YOUR_SESSION);
+    expect(read(roled({ ...EMPTY, newCommits: null }, "whole", SESSION_ROWS))?.[1]).toEqual(YOUR_SESSION);
     const session = roled(EMPTY, "whole", SESSION_ROWS);
-    expect(read({ ...session, newCommits: 1 })?.[0]).toEqual(CRAFTED);
-    expect(read({ ...session, questions: [{ ...ASKS, by: "crafter" }] })?.[0]).toEqual(["crafter", "waiting", "Needs you", "Crafter: Needs you, 12 min"]);
-    expect(read({ ...session, chain: { state: "running", says: "", stages: [stage({ kind: "build", round: 2 })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
-    expect(read({ ...session, chain: { state: "stopped", says: "", stages: [stage({ kind: "build", round: 1, state: "failed", failure: "no commit", endedAt: NOW - MINUTE })], since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
-    expect(read({ ...session, paneStage: { kind: "fix-pass", round: 1, since: NOW - 4 * MINUTE } })?.[0]).toEqual(["crafter", "working", "Fix pass", "Crafter: Fix pass on round 1, 4 min"]);
+    expect(read({ ...session, newCommits: 1 })?.[1]).toEqual(CRAFTED);
+    expect(read({ ...session, questions: [{ ...ASKS, by: "crafter" }] })?.[1]).toEqual(["crafter", "waiting", "Needs you", "Crafter: Needs you, 12 min"]);
+    expect(read({ ...session, chain: { state: "running", says: "", stages: [stage({ kind: "build", round: 2 })], since: NOW - 4 * MINUTE } })?.[1]).toEqual(["crafter", "working", "Phase 2", "Crafter: Building phase 2, 4 min"]);
+    expect(read({ ...session, chain: { state: "stopped", says: "", stages: [stage({ kind: "build", round: 1, state: "failed", failure: "no commit", endedAt: NOW - MINUTE })], since: NOW - 4 * MINUTE } })?.[1]).toEqual(["crafter", "failed", "Failed", "Crafter: Building phase 1 failed"]);
+    expect(read({ ...session, paneStage: { kind: "fix-pass", round: 1, since: NOW - 4 * MINUTE } })?.[1]).toEqual(["crafter", "working", "Fix pass", "Crafter: Fix pass on round 1, 4 min"]);
   });
 
   it("reads the crafter's place by the count of the build's commits, which leaves out the commits of the records alone: not started, or the session's, on a branch of records alone, and that count beside the records' commits; and by the count of every commit where the daemon sent no count of the build's commits or a null one (#570 S1, S2, S3, S6)", () => {
@@ -330,7 +357,7 @@ describe("the approval line", () => {
     expect(read(handed)).toEqual(NONE_STARTED);
     expect(approvalPlaces(handed)?.map(placeStarted)).toEqual([false, false, false, false]);
     // A pane's work item before its build: its routing's commit alone, or that and other commits of the records.
-    for (const newCommits of [1, 3]) expect(read(roled({ ...EMPTY, newCommits, buildCommits: 0 }, "whole", SESSION_ROWS))?.[0], String(newCommits)).toEqual(YOUR_SESSION);
+    for (const newCommits of [1, 3]) expect(read(roled({ ...EMPTY, newCommits, buildCommits: 0 }, "whole", SESSION_ROWS))?.[1], String(newCommits)).toEqual(YOUR_SESSION);
     // A build beside the records: the note counts the build's commits alone, and a commit of the records after the build changes neither the note nor the mark.
     const THREE = ["crafter", "finished", "3 commits", "Crafter: 3 commits"];
     expect(read({ ...handed, newCommits: 4, buildCommits: 1 })?.[1]).toEqual(CRAFTED);
@@ -345,14 +372,14 @@ describe("the approval line", () => {
     }
   });
 
-  it("draws the line as a work item that carries no rows draws it where the rows are absent, null, or each row null: the crafter's place not started and the framer's only where something says of it (#558 S5)", () => {
+  it("draws the line as a work item that carries no rows draws it where the rows are absent, null, or each row null: the crafter's place not started and the framer's skipped (#558 S5; S4)", () => {
     const { roles: _roles, ...absent } = roled(EMPTY, "whole", HANDED_ROWS);
     for (const [route, line] of ROUTE_LINES) {
       for (const roles of [null, { planning: null, implementation: null }, { planning: null, implementation: "crafter" as const }, { planning: "the session" as const, implementation: null }]) {
         expect(read(roled(EMPTY, route, roles)), `${String(route)} ${JSON.stringify(roles)}`).toEqual(line);
       }
     }
-    expect(read(absent as WorkItem)).toEqual(NONE_STARTED.slice(1));
+    expect(read(absent as WorkItem)).toEqual(UNSAID);
   });
 
   it("marks the proofer's place working at the round a running chain's newest stage is, and the crafter's at its fix pass, each with the stage's age in the mark's words, and marks no place for a judgment, for a ruling, for a stage that is not the newest, or for a chain that does not run", () => {
@@ -489,7 +516,7 @@ describe("the approval line", () => {
     expect(read(gate)?.[3]).toEqual(["inspector", "working", "Broad gate", "Inspector: Broad gate, 4 min"]);
     expect(read(gate)?.slice(0, 3)).toEqual(read(RECORDED)?.slice(0, 3));
     // A work item whose records hold nothing yet: the pane's round stands where the place said "Not started".
-    expect(read(inPane(EMPTY))).toEqual([NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
+    expect(read(inPane(EMPTY))).toEqual([SKIPPED[0], NONE_STARTED[1], ["proofer", "working", "Round 1", "Proofer: Round 1, 4 min"], NONE_STARTED[3]]);
     // No stage, and a daemon of an earlier build, which sends no such field: the records say every place.
     expect(read({ ...RECORDED, paneStage: null })).toEqual(read(RECORDED));
     const { paneStage: _paneStage, ...earlier } = round;
