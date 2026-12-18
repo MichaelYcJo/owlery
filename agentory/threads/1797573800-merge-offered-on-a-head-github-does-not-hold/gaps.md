@@ -10,4 +10,4 @@
 
 ## Not done
 
-Nothing of phase 1's scope. `frame/design.md` *Scope* item 5, the screenshot run's view `merge-hotfix`, is phase 2's.
+Nothing of the frame's scope.
