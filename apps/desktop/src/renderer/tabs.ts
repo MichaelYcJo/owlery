@@ -265,13 +265,11 @@ export function placeTab(place: Place, active: boolean, unsaved = false): HTMLEl
   return tab;
 }
 
-/** Puts the unsaved mark after a place's tab's label where `unsaved`, and takes it away where not, and answers whether the tab changed. */
-export function markPlaceTab(tab: HTMLElement, unsaved: boolean): boolean {
+/** Puts the unsaved mark after a place's tab's label where `unsaved`, where it carries none, and takes it away where not. */
+export function markPlaceTab(tab: HTMLElement, unsaved: boolean): void {
   const mark = tab.querySelector(":scope > .unsaved-mark");
-  if ((mark !== null) === unsaved) return false;
-  if (mark === null) tab.append(unsavedMark());
-  else mark.remove();
-  return true;
+  if (unsaved && mark === null) tab.append(unsavedMark());
+  else if (!unsaved) mark?.remove();
 }
 
 /** Wires the buttons and the close of the dialog that asks before a close of panes, of the dialog that changes a pane's account and of the dialog that renames a pane's tab. */
