@@ -70,6 +70,11 @@ The fix removes the cover when the press it took is released, and not by a timer
 
 The two calls become `coveredAtTheNote(false)` at `:339` and `coveredAtTheNote(true)` at `:357`. The A20 helper `coveredAtThePress` needs the same change, with one difference: its cover appears at the `pointermove` that `pointerFirst` sends. Its `__heard` listeners are document listeners, which hear nothing of a kept press, so its removal listener too is a window capture listener registered at the stage. The fix pass owes that helper as well, or says why it leaves it.
 
+```iadd
+verdict: fixed ec05601aa
+answer: Both helpers, `coveredAtTheNote` and `coveredAtThePress`, no longer take a time: each registers a window capture listener at the stage that removes the cover at the `pointerup` of the press it took, and `stage` clears the flag that enables it, so the listener stays inert outside these cases. The probe with a pause of 150 ms between the check and the press, added to `holdPress` and to the click's step after its pointer move, ran the cases at `built-app-presses.test.ts` for A20 and H1, S1 and all five passed, where the record's probe failed the second case; the pause was removed after the run. `git grep -n "setTimeout(() => cover.remove"` over `apps` prints nothing now.
+```
+
 ### 2. The refusal of a raw press sends a case writer to `rawInput` for a held press, the route the new rule closes
 
 ```iadd
@@ -100,6 +105,11 @@ export function REFUSED_SAYS(method: string): string {
    * they press, `press` holding the button down until the case releases it,
    * and sends a press of the page as it stands through `rawInput`.
    */
+```
+
+```iadd
+verdict: fixed ec05601aa
+answer: `REFUSED_SAYS` and the doc comment of `BuiltApp#cdp` now name `press` beside `click`, `key` and `type`, with `press` holding the main button down until the case releases it, in the text of the record's paste-ready fix. `git grep -n -F "click, key and type" -- apps docs` prints nothing now. Case A4 compares against `REFUSED_SAYS(...)` itself and passes.
 ```
 
 ## Confirmations
