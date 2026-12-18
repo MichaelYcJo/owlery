@@ -75,7 +75,7 @@ Out:
 
 ## User flow
 
-The work changes no flow a user follows: the person answers the batch on the same screen with the same choices, and only a file the run's parties read changes. The answer to "Send answers" may wait for a commit under way that stages the work item's record, while the button stays off as it does while its answers are on their way.
+The work changes no flow a user follows: the person answers the batch on the same screen with the same choices, and only a file the run's parties read changes. The answer to "Send answers" may wait for a commit under way that stages the work item's record or for the chain's merge of the base, while the button stays off as it does while its answers are on their way.
 
 ## Data & interfaces
 
@@ -100,7 +100,7 @@ The work changes no flow a user follows: the person answers the batch on the sam
   file: docs/architecture.md
   section: Records are committed to the repository
   from: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts
-  to: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts apps/desktop/test/frame-answers.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/daemon-word-questions.test.ts
+  to: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts apps/desktop/test/frame-answers.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-prerequisites.test.ts
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -117,7 +117,7 @@ The work changes no flow a user follows: the person answers the batch on the sam
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
   from: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts
-  to: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts apps/desktop/test/frame-answers.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/daemon-word-questions.test.ts
+  to: check: apps/desktop/test/worktree-stands.test.ts apps/desktop/test/daemon-word.test.ts apps/desktop/test/word-tries.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/records-place.test.ts apps/desktop/test/daemon-word-panes.test.ts apps/desktop/test/word-commit.test.ts apps/desktop/test/frame-answers.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/daemon-word-questions.test.ts apps/desktop/test/daemon-prerequisites.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
