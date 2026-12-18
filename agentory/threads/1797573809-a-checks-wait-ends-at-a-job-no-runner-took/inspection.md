@@ -73,3 +73,24 @@ The audited commit is `458bdfb8e`, the clone's HEAD when this run started. The b
 target: 458bdfb8e against 11e63369b
 Verdict: withheld reason: frame/plan.md:44, phase 2's Verified by cell in Phases (the framer's, which the orchestrator rewrites in place), still says "the orchestrator takes it at the first such cancellation, as frame/questions.md Q1 states", but Q1 (frame/questions.md:12) and gaps.md:8 now give S8's reading at the first cancellation for want of a runner to the owner, and the correction row at frame/plan.md:73 says that run is a person's; the correction row disagrees with a part of the frame a script reads, so the cell is to be rewritten in place to name the owner; the block at 29eb47519's reasons (1) and (2) are settled by Q1, gaps.md:8 and Q2
 ```
+
+The audited commit is `62c84ec17`, the clone's HEAD when this run started. The base `release/v0.10.3` resolved through `origin/release/v0.10.3` to `11e63369b`, the same commit as at the blocks above. `inspection.md` held a verdict block at `458bdfb8e` when this run started, and HEAD descends from it. No commit since that block touches `trail/rounds/`, so this run reads that block's reason, the gate's record and what changed since the block. No `Answered` line stands below the block. `<root>`, `<base>`, `<item>` and `<plugin>` mean what they mean in the block above.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Only the work item's records changed after the block at `458bdfb8e`, and the earlier blocks of `inspection.md` stand as written. | the spawn prompt | `git -C <root> log --ignore-submodules=none --no-merges --name-only 458bdfb8e..HEAD ^<base>`; `git -C <root> diff --ignore-submodules=none 458bdfb8e..HEAD -- agentory/threads/<item>/` | holds (executed): one commit, `62c84ec17`, touches `frame/plan.md` and `inspection.md` alone. Its `plan.md` change is the last sentence of phase 2's *Verified by* cell. Its `inspection.md` change adds the block at `458bdfb8e` and removes no line. No code claim is re-run. |
+| The broad run at `237cdb141` stands for the audited commit. | `trail/gate.md:10-15` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 237cdb141..62c84ec17 ^<base>` | holds (executed): `458bdfb8e` and `62c84ec17` follow it, and each touches only paths under `agentory/threads/<item>/`. The run passed. Its block holds no `on-base:` or `on-base-by-hand:` line, and the file names no file `failing in one run of two`. No PID was named, so the record was read at once. |
+| No close owes the inspector's confirmation. | `trail/rounds/round-4.md` | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline <base> --root <root> --inspecting` | holds (executed): exit 0, and no finding is named in the words of `CONFIRMATION_OWED`. |
+
+## The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md:44`, phase 2's *Verified by* cell, its last sentence | `agentic path`, the pull request body and the settle | `frame/questions.md:12` Q1, `gaps.md:8` and the correction row at `frame/plan.md:73` at HEAD | holds: the cell now says the owner reads S8 at the first such cancellation on a pull request the daemon follows, as Q1 states. That agrees with Q1, `gaps.md:8` and the correction row. A search of the records for `first such cancellation` and `orchestrator takes` finds only these three statements, a sample, and each names the owner. The reason of the block at `458bdfb8e` is settled. |
+
+```iadd
+target: 62c84ec17 against 11e63369b
+Verdict: cleared
+```
