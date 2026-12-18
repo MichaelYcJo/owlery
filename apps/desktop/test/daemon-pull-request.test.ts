@@ -86,7 +86,7 @@ describe("the watch of an open pull request", () => {
     const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "IN_PROGRESS")]));
     const c = await client(w.url);
     const pending = await c.until(() => (pullRequestIn(c)?.checks === "pending" ? pullRequestIn(c) : undefined));
-    expect(pending).toEqual({ ...w.stored, checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/inspection" }], listCount: 1, readAt: 7 });
+    expect(pending).toEqual({ ...w.stored, checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/inspection" }], listCount: 1, readAt: 7, inspectionCheck: { state: "pending", link: "https://github.com/owner/project/runs/inspection" } });
     expect(w.gh.calls()[0]).toEqual(VIEW);
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
     const passed = await c.until(() => (pullRequestIn(c)?.checks === "passed" ? pullRequestIn(c) : undefined));
@@ -166,7 +166,7 @@ describe("the watch of an open pull request", () => {
   it("reads the pull request from the daemon's start and again while its checks run with no client connected, and a new daemon on the same folders reads it from its start too (P1, P2)", async () => {
     const w = await watched({}, {}, null, ({ answer }) => answer([run("inspection", "IN_PROGRESS")]));
     await until(() => (w.gh.calls().length >= 2 && w.inStore()?.checks === "pending" ? true : undefined), "two reads with no client");
-    expect(w.inStore()).toEqual({ ...w.stored, checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/inspection" }], listCount: 1, readAt: 7 });
+    expect(w.inStore()).toEqual({ ...w.stored, checks: "pending", list: [{ name: "inspection", state: "pending", link: "https://github.com/owner/project/runs/inspection" }], listCount: 1, readAt: 7, inspectionCheck: { state: "pending", link: "https://github.com/owner/project/runs/inspection" } });
     // The checks pass, so the next read waits a minute and no call is under way when the daemon closes: the close would end such a call inside the stand-in's lock.
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
     await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the checks passed");
@@ -307,7 +307,7 @@ describe("the watch of an open pull request", () => {
       w_checks(gh);
     });
     const read = await until(() => (w.inStore()?.url === PULL_REQUEST_URL && w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the new event whose output is read");
-    expect(read?.failedChecks).toEqual([buildEvent(w.at, 7, "kept")]);
+    expect(read?.failedChecks).toEqual([buildEvent(w.at, 7, "kept", "Tests failed")]);
   });
 
   it("owes one read of the output of a carried failed-check event whose output was unread, keeping its time (#1346 R9)", async () => {
@@ -318,7 +318,7 @@ describe("the watch of an open pull request", () => {
       w_checks(gh);
     });
     const read = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the carried event whose output is read");
-    expect(read?.failedChecks).toEqual([buildEvent(w.at, 3, "kept")]);
+    expect(read?.failedChecks).toEqual([buildEvent(w.at, 3, "kept", "Tests failed")]);
   });
 
   it("stores no pull request the look found for a work item archived while gh read it (P3)", async () => {
@@ -364,10 +364,10 @@ describe("the watch of an open pull request", () => {
 
   /** The `gh api` of the check runs of the check's name at the head given, as the read of a failed check's output asks it (`src/daemon/check-output.ts#readCheckOutput`). */
   const checksCall = (head: string, name: string) => ["api", `repos/owner/project/commits/${head}/check-runs?check_name=${name}&per_page=100`, "--hostname", "github.com"];
-  /** The check runs GitHub lists of the check `build`, which the `run` above links to: one GitHub's Actions ran, or another app where `app` is null, with the output's title given. */
-  const buildRuns = (title: string, app: string | null = "github-actions") => JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: "https://github.com/owner/project/runs/build", html_url: null, app: app === null ? null : { slug: app }, output: { title, summary: null, text: null, annotations_count: 0 } }] });
-  /** The event of the check `build` failed at the head given, with its time and its output. */
-  const buildEvent = (head: string, since: number, output: string) => ({ name: "build", link: "https://github.com/owner/project/runs/build", head, since, output });
+  /** The check runs GitHub lists of the check `build`, which the `run` above links to: a job of a run of GitHub's Actions, whose page GitHub gives at a job's address, or another app's check run where `app` is null, with the output's title given. */
+  const buildRuns = (title: string, app: string | null = "github-actions") => JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: "https://github.com/owner/project/runs/build", html_url: "https://github.com/owner/project/actions/runs/7/job/21", app: app === null ? null : { slug: app }, output: { title, summary: null, text: null, annotations_count: 0 } }] });
+  /** The event of the check `build` failed at the head given, with its time, its output, and the title a read of its output stored where one is given. */
+  const buildEvent = (head: string, since: number, output: string, title?: string | null) => ({ name: "build", link: "https://github.com/owner/project/runs/build", head, since, output, ...(title === undefined ? {} : { title }) });
 
   it("stores a check failed at the head as an event at the time of the read that found it, reads its output once and answers a readCheckOutput with it, makes a second check's failure a second event, and lets both go with their texts once the checks pass, starting no session (P4, P5, P7, P8)", async () => {
     const clock = { at: 7 };
@@ -377,7 +377,7 @@ describe("the watch of an open pull request", () => {
       gh.answer("log", { out: "FAIL test/a.test.ts\n" });
     });
     const kept = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the event whose output is kept");
-    expect(kept?.failedChecks).toEqual([buildEvent(w.at, 7, "kept")]);
+    expect(kept?.failedChecks).toEqual([buildEvent(w.at, 7, "kept", "Tests failed")]);
     expect(w.gh.calls()).toEqual([VIEW, checksCall(w.at, "build"), ["run", "view", "--job", "21", "--log-failed", "--repo", "github.com/owner/project"]]);
     const c = await client(w.url);
     await c.message("ready");
@@ -389,7 +389,7 @@ describe("the watch of an open pull request", () => {
     c.send({ type: "readLists", requestId: 2 });
     // The read of the output sends the lists again, which carry what it gave.
     const both = await c.until(() => (pullRequestIn(c)?.failedChecks?.[1]?.output === "none" ? pullRequestIn(c) : undefined));
-    expect(both?.failedChecks).toEqual([buildEvent(w.at, 7, "kept"), { name: "lint", link: "https://github.com/owner/project/runs/lint", head: w.at, since: 8, output: "none" }]);
+    expect(both?.failedChecks).toEqual([buildEvent(w.at, 7, "kept", "Tests failed"), { name: "lint", link: "https://github.com/owner/project/runs/lint", head: w.at, since: 8, output: "none", title: null }]);
     // The checks pass: both events go, and the text with them.
     w.answer([run("inspection", "COMPLETED", "SUCCESS"), run("build", "COMPLETED", "SUCCESS"), run("lint", "COMPLETED", "SUCCESS")]);
     c.send({ type: "readLists", requestId: 3 });
@@ -403,7 +403,7 @@ describe("the watch of an open pull request", () => {
     w.answer([run("build", "COMPLETED", "FAILURE")]);
     c.send({ type: "readLists", requestId: 5 });
     const again = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the new event whose output is kept");
-    expect(again?.failedChecks).toEqual([buildEvent(w.at, 9, "kept")]);
+    expect(again?.failedChecks).toEqual([buildEvent(w.at, 9, "kept", "Tests failed")]);
     // Each new event's output was read once: twice for build, once for lint, whose check runs named no check run of it, so its statuses were read.
     const reads = w.gh.calls().filter(([group]) => group !== "pr");
     expect(reads.map(([group, call = ""]) => (group === "run" ? "log" : call.split("/").at(-1)?.split("&")[0]))).toEqual(["check-runs?check_name=build", "log", "check-runs?check_name=lint", "status?per_page=100", "check-runs?check_name=build", "log"]);
@@ -425,7 +425,7 @@ describe("the watch of an open pull request", () => {
     clock.at = 50;
     const { url } = await w.restart();
     const read = await until(() => (w.inStore()?.readAt === 50 ? w.inStore() : undefined), "the read at the new daemon's start");
-    expect(read?.failedChecks).toEqual([buildEvent(w.at, 7, "kept")]);
+    expect(read?.failedChecks).toEqual([buildEvent(w.at, 7, "kept", "Tests failed")]);
     expect(w.gh.calls().slice(before)).toEqual([VIEW]);
     const c = await client(url);
     await c.message("ready");
@@ -585,7 +585,7 @@ describe("the watch of an open pull request", () => {
       gh.answer("status", posted("attempt 1"));
     });
     await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the first post's event whose output is kept");
-    expect(w.inStore()?.failedChecks).toEqual([{ name: "probe", link: PROBE_PAGE, startedAt: EARLIER, head: w.at, since: 7, output: "kept" }]);
+    expect(w.inStore()?.failedChecks).toEqual([{ name: "probe", link: PROBE_PAGE, startedAt: EARLIER, head: w.at, since: 7, output: "kept", title: null }]);
     expect(textsOf(w)).toHaveLength(1);
     // The service posts the status failed again at the same head with the same page; the read of its text fails first.
     clock.at = 9;
@@ -627,6 +627,43 @@ describe("the watch of an open pull request", () => {
     expect(again?.failedChecks).toEqual([taken]);
     expect(textsOf(w)).toHaveLength(1);
     expect(w.gh.calls()).toEqual([VIEW, VIEW]);
+  });
+
+  it("reads the output of the check inspection a workflow posted with no log asked, stores it kept with its title and the newest run of the check beside the pull request, sends both in the lists, keeps both across a restart, and lets the newest run go at a read that lists none (#1387 S2, S6, S8, H1, H2)", async () => {
+    const clock = { at: 7 };
+    const posted = "https://github.com/owner/project/runs/153371347421";
+    const title = "Inspection of the Owl Chain lapsed: a commit landed after b61c80d";
+    const failedPost = { __typename: "CheckRun", name: "inspection", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: posted, workflowName: "check", startedAt: EARLIER };
+    const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
+      answer([failedPost, run("records", "COMPLETED", "SUCCESS")]);
+      gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 153371347421, name: "inspection", details_url: posted, html_url: posted, app: { slug: "github-actions" }, output: { title, summary: "What the check refuses:\n- gaps.md names no one", text: null, annotations_count: 0 } }] }) });
+    });
+    const event = { name: "inspection", link: posted, startedAt: EARLIER, head: w.at, since: 7, output: "kept", title };
+    const kept = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the posted check's event whose output is kept");
+    expect(kept?.failedChecks).toEqual([event]);
+    expect(kept?.inspectionCheck).toEqual({ state: "failed", link: posted });
+    // The read asked GitHub for the check run alone, and for no log of a run that is no job.
+    expect(w.gh.calls()).toEqual([VIEW, checksCall(w.at, "inspection")]);
+    const c = await client(w.url);
+    await c.message("ready");
+    const sent = await c.until(() => (pullRequestIn(c)?.failedChecks?.[0]?.title === title ? pullRequestIn(c) : undefined));
+    expect(sent?.inspectionCheck).toEqual({ state: "failed", link: posted });
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "inspection" });
+    expect(await c.message("checkOutput", (m) => m.requestId === 1)).toMatchObject({ name: "inspection", head: w.at, text: `${title}\n\nWhat the check refuses:\n- gaps.md names no one`, cut: false });
+    clock.at = 50;
+    const { url } = await w.restart();
+    const again = await until(() => (w.inStore()?.readAt === 50 ? w.inStore() : undefined), "the read at the new daemon's start");
+    expect([again?.failedChecks, again?.inspectionCheck]).toEqual([[event], { state: "failed", link: posted }]);
+    // The output was read once, before the restart.
+    expect(w.gh.calls().filter(([group]) => group !== "pr")).toEqual([checksCall(w.at, "inspection")]);
+    // A read that lists no run of the check stores none of it.
+    w.answer([run("records", "COMPLETED", "SUCCESS")]);
+    const d = await client(url);
+    await d.message("ready");
+    d.send({ type: "readLists", requestId: 2 });
+    const passed = await until(() => (w.inStore()?.checks === "passed" ? w.inStore() : undefined), "the read that lists no run of inspection");
+    expect(passed).not.toHaveProperty("inspectionCheck");
+    expect(passed).not.toHaveProperty("failedChecks");
   });
 
   it("stores an event for each check failed at the head of a pull request the look found, and reads its output (P3, P4)", async () => {

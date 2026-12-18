@@ -49,7 +49,7 @@ export interface FailureReads {
  * One event stands for each name the read lists failed, in the order of the
  * read's list, at the read's head, since a client asks for an output by the
  * name. A stored event of the name at the read's head keeps its `since`, its
- * `output` and its `taken` where the read lists the check failed as its run
+ * `output`, its `title` and its `taken` where the read lists the check failed as its run
  * (`sameEvent`), at its address with its start, whether or not the read lists
  * it failed otherwise too, as a read lists the earlier run of a check beside
  * the later where the events of the head's workflow runs could not be read
@@ -100,9 +100,9 @@ export function withFailures(pullRequest: PullRequest, events: readonly FailedCh
 /**
  * The events a read of the watch stores (`read`), given the events the pull
  * request stored meanwhile holds (`current`), which differs from the one the
- * read began from in its events' outputs and hands alone: an event the read
- * gives `unread` takes the output `current` holds of the same event, as a read
- * of its output stored it, and an event that stands in `current` takes its
+ * read began from in its events' outputs, titles and hands alone: an event the read
+ * gives `unread` takes the output and the title `current` holds of the same
+ * event, as a read of its output stored them, and an event that stands in `current` takes its
  * `taken`, so a hand that landed while `gh` was asked stands (`frame/design.md`
  * W10 of #72). The rest stands as the read gave it.
  */
@@ -111,15 +111,16 @@ export function failuresKept(read: readonly FailedCheck[], current: readonly Fai
     const stands = current?.find((each) => sameEvent(each, event));
     if (stands === undefined) return event;
     const { taken: _, ...rest } = event;
-    return { ...rest, output: event.output === "unread" ? stands.output : event.output, ...("taken" in stands ? { taken: stands.taken } : {}) };
+    const read = event.output === "unread" ? { output: stands.output, ...(stands.title === undefined ? {} : { title: stands.title }) } : {};
+    return { ...rest, ...read, ...("taken" in stands ? { taken: stands.taken } : {}) };
   });
 }
 
-/** The stored pull request with what a read of the event's output gave as its `output`, or null where the event no longer stands in it with its output `unread`, as after a later read cleared it or a store replaced the pull request while `gh` was asked. */
-export function withOutput(pullRequest: PullRequest | null | undefined, event: EventRun, output: "kept" | "none"): PullRequest | null {
+/** The stored pull request with what a read of the event's output gave as its `output` and its `title` (`FailedCheck.title`), or null where the event no longer stands in it with its output `unread`, as after a later read cleared it or a store replaced the pull request while `gh` was asked. */
+export function withOutput(pullRequest: PullRequest | null | undefined, event: EventRun, output: "kept" | "none", title: string | null): PullRequest | null {
   const events = pullRequest?.failedChecks;
   if (pullRequest == null || events === undefined || !events.some((each) => sameEvent(each, event) && each.output === "unread")) return null;
-  return { ...pullRequest, failedChecks: events.map((each) => (sameEvent(each, event) ? { ...each, output } : each)) };
+  return { ...pullRequest, failedChecks: events.map((each) => (sameEvent(each, event) ? { ...each, output, title } : each)) };
 }
 
 /**
@@ -151,14 +152,14 @@ export function checksHandedIn(pullRequest: PullRequest, events: readonly EventR
 
 const OUTPUTS: readonly unknown[] = ["kept", "none", "unread"];
 
-/** Whether a value is an event as the store writes one: its start absent or text, and its hand absent, null or a whole number. */
+/** Whether a value is an event as the store writes one: its start absent or text, its title absent, null or text, and its hand absent, null or a whole number. */
 export function isFailedCheck(value: unknown): value is FailedCheck {
   if (typeof value !== "object" || value === null) return false;
   const event = value as Record<string, unknown>;
-  return typeof event.name === "string" && (event.link === null || typeof event.link === "string") && (event.startedAt === undefined || typeof event.startedAt === "string") && typeof event.head === "string" && typeof event.since === "number" && OUTPUTS.includes(event.output) && (event.taken === undefined || event.taken === null || Number.isSafeInteger(event.taken));
+  return typeof event.name === "string" && (event.link === null || typeof event.link === "string") && (event.startedAt === undefined || typeof event.startedAt === "string") && typeof event.head === "string" && typeof event.since === "number" && OUTPUTS.includes(event.output) && (event.title === undefined || event.title === null || typeof event.title === "string") && (event.taken === undefined || event.taken === null || Number.isSafeInteger(event.taken));
 }
 
-/** Only the fields of an event, as the store keeps it, its start where it holds one and its hand where it holds a batch's number. */
-export function failedCheckOf({ name, link, startedAt, head, since, output, taken }: FailedCheck): FailedCheck {
-  return { name, link, ...(typeof startedAt === "string" ? { startedAt } : {}), head, since, output, ...(typeof taken === "number" ? { taken } : {}) };
+/** Only the fields of an event, as the store keeps it, its start where it holds one, its title where a read of its output gave one or none, and its hand where it holds a batch's number. */
+export function failedCheckOf({ name, link, startedAt, head, since, output, title, taken }: FailedCheck): FailedCheck {
+  return { name, link, ...(typeof startedAt === "string" ? { startedAt } : {}), head, since, output, ...(title === undefined ? {} : { title }), ...(typeof taken === "number" ? { taken } : {}) };
 }

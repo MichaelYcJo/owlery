@@ -47,7 +47,7 @@ describe("the reads of a failure's output (H3)", () => {
       { path: ".github", start_line: null, annotation_level: "failure", message: "Process completed with exit code 1." },
     ];
     const read = gh({ [`api ${CHECKS}`]: { total_count: 1, check_runs: [checkRun({}, { title: "Tests failed", summary: "2 of 9", text: "", annotations_count: 3 })] }, "api repos/owner/project/check-runs/21/annotations?per_page=100": annotations, "run view": "app\ttest\t2026-12-12T10:00:00Z \u001b[31mFAIL\u001b[0m test/a.test.ts\n" });
-    expect(await readCheckOutput(read, URL, EVENT)).toBe("Tests failed\n\n2 of 9\n\nsrc/a.ts:4: Expected 2, got 3\n\n.github: Process completed with exit code 1.\n\napp\ttest\t2026-12-12T10:00:00Z FAIL test/a.test.ts\n");
+    expect((await readCheckOutput(read, URL, EVENT)).text).toBe("Tests failed\n\n2 of 9\n\nsrc/a.ts:4: Expected 2, got 3\n\n.github: Process completed with exit code 1.\n\napp\ttest\t2026-12-12T10:00:00Z FAIL test/a.test.ts\n");
     expect(read.calls).toEqual([
       ["api", CHECKS, ...HOST],
       ["api", "repos/owner/project/check-runs/21/annotations?per_page=100", ...HOST],
@@ -63,32 +63,46 @@ describe("the reads of a failure's output (H3)", () => {
 
   it("asks no annotations of a check run that counts none and no log of one another app ran, and gives an empty text where its output holds nothing", async () => {
     const read = gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({ app: { slug: "another-app" } }, { summary: "   " })] } });
-    expect(await readCheckOutput(read, URL, EVENT)).toBe("");
+    expect((await readCheckOutput(read, URL, EVENT)).text).toBe("");
     expect(read.calls).toEqual([["api", CHECKS, ...HOST]]);
+  });
+
+  it("asks no log of a check run a workflow posted through GitHub's API, whose address is the check run's own and names no job, and gives its title and summary as the text with the title apart (#1387 S6)", async () => {
+    const posted = "https://github.com/owner/project/runs/153371347421";
+    const title = "Inspection of the Owl Chain lapsed: a commit landed after b61c80d";
+    const run = checkRun({ id: 153371347421, name: "inspection", details_url: posted, html_url: posted }, { title, summary: "What the check refuses:\n- gaps.md names no one" });
+    const read = gh({ [`api repos/owner/project/commits/${HEAD}/check-runs?check_name=inspection&per_page=100`]: { check_runs: [run] } });
+    expect(await readCheckOutput(read, URL, { name: "inspection", link: posted, head: HEAD })).toEqual({ text: `${title}\n\nWhat the check refuses:\n- gaps.md names no one`, title });
+    expect(read.calls.map(([group]) => group)).toEqual(["api"]);
+    // A job's address with a query after it still names the job, whose log is read, and its title is given apart too.
+    const job = gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({ details_url: `${LINK}?pr=12`, html_url: null }, { title: "Tests failed" })] }, "run view": "FAIL\n" });
+    expect(await readCheckOutput(job, URL, EVENT)).toEqual({ text: "Tests failed\n\nFAIL\n", title: "Tests failed" });
+    // A commit status has no title.
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [{ context: "app", description: "refused", target_url: LINK }] } }), URL, EVENT)).toEqual({ text: "refused", title: null });
   });
 
   it("takes the check run of the event's address among those of its name, and the first of its name where no address matches or the event has none", async () => {
     const runs = { check_runs: [checkRun({ id: 1, details_url: "https://elsewhere/1", html_url: null, app: null }, { text: "first" }), checkRun({ id: 2, details_url: null, html_url: LINK, app: null }, { text: "second" })] };
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, EVENT)).toBe("second");
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: "https://another" })).toBe("first");
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: null })).toBe("first");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, EVENT)).text).toBe("second");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: "https://another" })).text).toBe("first");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: null })).text).toBe("first");
   });
 
   it("reads a commit status's description where no check run is the event's, the status of its address first and of its name otherwise, and gives an empty text where none is", async () => {
     const statuses = { statuses: [{ context: "app", description: "by name", target_url: "https://ci.example/1" }, { context: "other", description: "by address", target_url: LINK }, { context: "app", description: null, target_url: null }] };
     const read = gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses });
-    expect(await readCheckOutput(read, URL, EVENT)).toBe("by address");
+    expect((await readCheckOutput(read, URL, EVENT)).text).toBe("by address");
     expect(read.calls).toEqual([
       ["api", CHECKS, ...HOST],
       ["api", STATUS, ...HOST],
     ]);
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses }), URL, { ...EVENT, link: null })).toBe("by name");
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [] } }), URL, EVENT)).toBe("");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses }), URL, { ...EVENT, link: null })).text).toBe("by name");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [] } }), URL, EVENT)).text).toBe("");
   });
 
   it("asks for the check name as a query's value, and for the host, the owner and the repository of the pull request's address", async () => {
     const read = gh({ "api repos/team/tool/commits/c/check-runs?check_name=ci%2Flint%20%26%20more&per_page=100": { check_runs: [checkRun({ name: "ci/lint & more", app: null }, { title: "t" })] } });
-    expect(await readCheckOutput(read, "https://git.example.com/team/tool/pull/3", { name: "ci/lint & more", link: null, head: "c" })).toBe("t");
+    expect((await readCheckOutput(read, "https://git.example.com/team/tool/pull/3", { name: "ci/lint & more", link: null, head: "c" })).text).toBe("t");
     expect(read.calls[0]?.slice(2)).toEqual(["--hostname", "git.example.com"]);
     expect(repositoryOf("https://github.com/owner/project/pull/12/")).toEqual({ host: "github.com", owner: "owner", name: "project" });
     expect(() => repositoryOf("https://github.com/owner/project/issues/12")).toThrow("the address https://github.com/owner/project/issues/12 names no pull request of a repository");
