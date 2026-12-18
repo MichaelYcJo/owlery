@@ -67,6 +67,16 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(checksOf([{ ...run("build", "COMPLETED", "SUCCESS"), detailsUrl: 3 }], NONE).list).toEqual([{ name: "build", state: "passed", link: null }]);
   });
 
+  it("gives a check run and a status context the start gh prints as its startedAt, as printed, the zero date of a run that has not begun among them, and none to an entry that gives none as text or that it cannot read (#1475 S2)", () => {
+    const start = "2026-12-18T03:00:46Z";
+    expect(checksOf([{ ...run("build", "COMPLETED", "FAILURE"), startedAt: start }, { ...context("ci/lint", "FAILURE"), startedAt: start }, { ...run("queued", "QUEUED"), startedAt: "0001-01-01T00:00:00Z" }], NONE).list).toEqual([
+      { name: "build", state: "failed", link: "https://github.com/owner/project/runs/build", startedAt: start },
+      { name: "ci/lint", state: "failed", link: "https://ci.example/ci/lint", startedAt: start },
+      { name: "queued", state: "pending", link: "https://github.com/owner/project/runs/queued", startedAt: "0001-01-01T00:00:00Z" },
+    ]);
+    for (const entry of [run("build", "COMPLETED", "FAILURE"), { ...run("build", "COMPLETED", "FAILURE"), startedAt: 5 }, { ...context("ci/lint", "FAILURE"), startedAt: null }, { __typename: "StatusContext", startedAt: start }]) expect(checksOf([entry], NONE).list[0], JSON.stringify(entry)).not.toHaveProperty("startedAt");
+  });
+
   it(`keeps ${String(CHECKS_KEPT)} checks at most and counts them all, the failed ones first and the pending ones next, each kind in the order GitHub lists them`, () => {
     expect(CHECKS_KEPT).toBe(50);
     const rollup = [...Array.from({ length: 60 }, (_, index) => run(`passed-${String(index)}`, "COMPLETED", "SUCCESS")), run("pending-1", "IN_PROGRESS"), context("failed-1", "FAILURE"), run("failed-2", "COMPLETED", "FAILURE")];
@@ -107,7 +117,7 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     for (const rollup of [[CANCELLED, PASSED], [PASSED, CANCELLED]]) {
       const read = checksOf(rollup, EVENTS);
       expect(read.checks).toBe("passed");
-      expect(read.list).toEqual([{ name: "records", state: "passed", link: PASSED.detailsUrl }]);
+      expect(read.list).toEqual([{ name: "records", state: "passed", link: PASSED.detailsUrl, startedAt: PASSED.startedAt }]);
       expect(read.listCount).toBe(1);
     }
     // Where the later run is the one that failed, the check failed.
