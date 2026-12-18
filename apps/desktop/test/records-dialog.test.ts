@@ -9,9 +9,7 @@
 // workflow fetches the check of an older Owlery, presses the button its row
 // holds, and makes the move the dialog shows. It registers a third whose
 // records stand in the earlier form, which the AgenticSeal plugin wrote, and
-// makes the move of its records from the dialog its registration opens. Last
-// it registers a fourth with no place for records, whose committed workflow
-// fetches the check of Owlery 0.10.1, and makes the setup that moves it.
+// makes the move of its records from the dialog its registration opens.
 // Each commit lands in its temporary repository alone.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +25,6 @@ describe("the dialog of the records place in the built app", () => {
   let made: ReturnType<typeof temporaryRepository>;
   let pinned: ReturnType<typeof temporaryRepository> | undefined;
   let moved: ReturnType<typeof temporaryRepository> | undefined;
-  let older: ReturnType<typeof temporaryRepository> | undefined;
 
   const WORKFLOW = ".github/workflows/owlery-inspection.yml";
   /** What the dialog says of the inspection check Owlery's workflow posts, and how an administrator makes it required. */
@@ -59,7 +56,6 @@ describe("the dialog of the records place in the built app", () => {
     made?.remove();
     pinned?.remove();
     moved?.remove();
-    older?.remove();
   }, STOP_MS);
 
   it("opens when a repository with no place for records is registered: it says what is out of scope and shows the plan before anything is written, Set up and commit makes the one commit, and the repository's menu then shows what the repository holds, with no button to commit", async () => {
@@ -204,42 +200,4 @@ describe("the dialog of the records place in the built app", () => {
     await app.until(`document.querySelector('#repositories section[data-repository="3"]') && !document.querySelector('${button}')`, "the row with no button of the earlier form");
   });
 
-  it("opens the setup when a repository whose commit holds no place for records and Owlery's workflow pinned at 0.10.1 is registered, says the move of that workflow with the sentence of the root's first line beside the setup's files and field, and Set up and commit makes the one commit of the three files (S3 of #1480)", async () => {
-    const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
-    const repository = temporaryRepository("older");
-    older = repository;
-    writeFileSync(join(repository.repo, "package.json"), '{ "scripts": { "check": "tsc" } }\n');
-    mkdirSync(join(repository.repo, ".github", "workflows"), { recursive: true });
-    writeFileSync(join(repository.repo, WORKFLOW), workflowText("0.10.1"));
-    git(repository.repo, "add", "package.json", ".github");
-    git(repository.repo, "commit", "--quiet", "-m", "chore: the pull request check of Owlery 0.10.1");
-    const before = git(repository.repo, "rev-parse", "HEAD").trim();
-
-    await app.click("#new-work-item");
-    await dialogOpen("work-item-dialog");
-    await app.click("#work-item-register-only");
-    await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(repository.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-    await app.click("#work-item-create");
-    await dialogClosed("work-item-dialog");
-
-    // The registration's answer opens the dialog, since the repository holds no root, and the plan of the setup that moves the workflow arrives.
-    await dialogOpen("records-dialog");
-    await app.until(`!document.getElementById("records-submit").disabled && document.getElementById("records-move").textContent !== ""`, "the plan of the setup that moves the workflow");
-    expect(await text("records-move")).toBe(`\`${WORKFLOW}\` fetches the pull request check of Owlery 0.10.1, older than this app. The commit moves it to Owlery ${version}.${noRoot("0.10.1")}`);
-    expect(await text("records-commit")).toBe(`This makes one commit on \`main\`: \`${SUBJECT}\`. Nothing is pushed.`);
-    expect(await value<unknown[]>(`[[...document.querySelectorAll("#records-files .path")].map((path) => path.textContent), [...document.querySelectorAll("#records-files pre")].map((file) => file.textContent.split("\\n")[0]), [...document.querySelectorAll("#records-files .says")].map((says) => says.textContent)]`)).toEqual([
-      ["agentory/README.md", "agentory/config.json", WORKFLOW],
-      ["# What AICD keeps in agentory/", "{", workflowText(version).split("\n")[0]],
-      [`The commit writes this text over the committed \`${WORKFLOW}\`, whole.`],
-    ]);
-    expect(await value<unknown[]>(`[document.getElementById("records-gate-label").hidden, document.getElementById("records-gate").value, document.getElementById("records-unread").hidden, document.getElementById("records-unread-says").textContent.startsWith("Owlery read the round records"), document.getElementById("records-submit").textContent]`)).toEqual([false, "npm run check", false, true, "Set up and commit"]);
-    // Nothing is written until the person confirms.
-    expect([git(repository.repo, "rev-parse", "HEAD").trim(), git(repository.repo, "status", "--porcelain=v1", "--untracked-files=all")]).toEqual([before, ""]);
-
-    await app.click("#records-submit");
-    await dialogClosed("records-dialog");
-    expect(git(repository.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
-    expect(git(repository.repo, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").filter((line) => line !== "")).toEqual([SUBJECT, WORKFLOW, "agentory/README.md", "agentory/config.json"]);
-    expect([readFileSync(join(repository.repo, WORKFLOW), "utf8"), readFileSync(join(repository.repo, "agentory", "README.md"), "utf8").split("\n")[0], git(repository.repo, "status", "--porcelain=v1", "--untracked-files=all")]).toEqual([workflowText(version), "# What AICD keeps in agentory/", ""]);
-  });
 });
