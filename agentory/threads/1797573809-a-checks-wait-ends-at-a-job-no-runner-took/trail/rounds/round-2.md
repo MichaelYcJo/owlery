@@ -99,6 +99,11 @@ The new case's name at `:443` claims "a 403 for another reason still ends it at 
   it("of the one job's rerun because the run already runs again is said and ends the command at 0", () => {
 ```
 
+```iadd
+verdict: fixed 2814122c1
+answer: The case at rerun-unstarted.test.ts:349 now also answers the call for the run's failed jobs with a 403 that says Resource not accessible and asserts exit 1 and the line of the call and what gh wrote; its name says so, and the name at :443 no longer claims the 403 clause the case at :434 holds. Shown red with rerun-unstarted.mjs:194 reading every refusal as the run already running, green after restoring it.
+```
+
 ## Confirmations
 
 What matched: the change does what #1136's second *Done when* item asks (executed and read). Where GitHub refuses either rerun with `HTTP 403` and `already running`, `rerun-unstarted.mjs:182-185` and `:194-197` print a line that says the job or the jobs are left to the attempt that runs, and the command exits 0. The two cases at `rerun-unstarted.test.ts:363-366` and `:443-449` hold both calls. The close of round 1's second finding claims no `seen red`, so the round broke `alreadyRunning` to answer false, and both cases failed (`## Probes`). The wording GitHub gives the call for a run's failed jobs is `## Not judged`.
