@@ -77,4 +77,18 @@ describe("the user data folder the built app's harness removes", () => {
     // The stand-in for `gh` the start writes under the app's folder (`built-app.ts#ghFolderOf`).
     expect(existsSync(join(named, "suite-gh", "gh"))).toBe(true);
   });
+
+  it("removes the folder of a random name it made, at the stop of a run that a signal ends", async () => {
+    const { worktrees } = ownGround();
+    const started = await BuiltApp.start({ OWLERY_WORKTREES: worktrees });
+    started.stopNow();
+    expect(existsSync(started.userData)).toBe(false);
+  });
+
+  it("leaves the folder the caller named at the stop of a run that a signal ends", async () => {
+    const { named, worktrees } = ownGround();
+    const started = await BuiltApp.start({ OWLERY_WORKTREES: worktrees }, { userDataAt: named });
+    started.stopNow();
+    expect(existsSync(join(named, "suite-gh", "gh"))).toBe(true);
+  });
 });
