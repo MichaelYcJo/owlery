@@ -54,6 +54,12 @@ The tree as read at `d0c815568`, the base of `release/v0.10.3`. On 2026-12-18 th
   from: so that its upstream is a remote's branch and not the work item's base
   to: so that its upstream is a remote's branch that is neither the work item's base nor the branch it was cut from, as the oldest entry of its reflog names it
 
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: upstream이 작업의 base가 아닌 리모트의 브랜치이거나
+  to: upstream이 작업의 base도, reflog의 가장 오래된 항목이 가리키는 잘라 온 브랜치도 아닌 리모트의 브랜치이거나
+
 ## Scope
 
 In:
