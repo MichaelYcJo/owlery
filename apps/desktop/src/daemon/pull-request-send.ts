@@ -83,12 +83,12 @@ export function hotfixBody(prefix: string, head: string): string {
  * rules ignore (`commit-reads.ts#ignoredSent`), and where no remote can be
  * told (`github.ts#pushTarget`). It then composes the body and reads the
  * branch the remote holds the work item's branch under: the branch the local
- * branch's upstream names on the remote pushed to, where it is neither the
- * base nor the branch the local branch was cut from, as the oldest entry of
- * its reflog names it, which must stand (`pull-request-find.ts#pushedTo`),
- * and `gh` lists exactly one open pull request of this repository with it as
- * its head, a list it makes before the push, and otherwise the branch of the
- * local branch's own name. It pushes the
+ * branch's upstream names on the remote pushed to, where it is not the base,
+ * its remote-tracking branch holds the work item's own `routing.md`, which a
+ * branch the work item's branch was cut from does not hold
+ * (`pull-request-find.ts#pushedTo`), and `gh` lists exactly one open pull
+ * request of this repository with it as its head, a list it makes before the
+ * push, and otherwise the branch of the local branch's own name. It pushes the
  * head by its id to that branch with the person's git, writes it as the local
  * branch's upstream, and takes that branch's open pull requests, the list made
  * before the push or one made after it: more than one is refused. Where it
@@ -112,8 +112,8 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const body = await sending.body();
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
   // The name is read before the push, which writes the upstream it reads, and a git that cannot be read pushes nothing, since the local name would make a second branch.
-  const upstream = await pushName(worktree, branch, sending.baseBranch, target.remote);
-  // An upstream of another name, which `pushName` gives only where the branch's reflog shows it was not cut from it (#1473, round 2), is taken only where the person's one pull request stands on it: a shared branch with no pull request of its own, or with several, would move with no pull request of the work item (#1473, round 1).
+  const upstream = await pushName(worktree, branch, sending.baseBranch);
+  // An upstream of another name, which `pushName` gives only where its remote-tracking branch holds the work item's records (#1473, round 3), is taken only where the person's one pull request stands on it: a branch the person deleted on GitHub may still be the upstream, and a branch with several pull requests holds none that is the work item's alone (#1473, round 1).
   const there = upstream === branch ? [] : await openPullRequests(cli, upstream);
   const taken = there.filter((each) => !each.fromFork).length === 1;
   const sentTo = taken ? upstream : branch;
@@ -141,10 +141,10 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   return { viewed, opened: open === undefined };
 }
 
-/** The branch of the remote the branch's upstream names for a push of the head (`pull-request-find.ts#pushedTo`), read from git, which gives the local name for a branch cut from its upstream or whose reflog names no start point, and which `sendHead` takes only where its one open pull request stands on it. It throws, with the second half of a sentence, where git cannot be read. */
-async function pushName(worktree: string, branch: string, base: string | null, remote: string): Promise<string> {
+/** The branch of the remote the branch's upstream names for a push of the head (`pull-request-find.ts#pushedTo`), read from git, which gives the local name for an upstream of another name whose remote-tracking branch does not hold the work item's records, as a branch the work item's branch was cut from, and which `sendHead` takes only where its one open pull request stands on it. It throws, with the second half of a sentence, where git cannot be read for the branch's refs. */
+async function pushName(worktree: string, branch: string, base: string | null): Promise<string> {
   try {
-    return pushedTo(branch, await branchRefs(worktree, [branch]), base, remote);
+    return pushedTo(branch, await branchRefs(worktree, [{ branch, base, worktree }]), base);
   } catch (error) {
     const line = (error instanceof Error ? error.message : String(error)).split("\n").find((each) => each.trim() !== "");
     throw new Error(`Owlery could not read the branch's upstream, so it pushes nothing${line === undefined ? "" : `: ${line.trim()}`}`);

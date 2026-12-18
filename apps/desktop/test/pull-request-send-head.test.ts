@@ -8,7 +8,7 @@
 // runs from `Daemon#startChain`, which writes that sentence and keeps the
 // pull request as it was, stands in `chain-pull-request.test.ts`, and the
 // calls of gh one by one in `pull-request.test.ts`.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSentSays } from "../src/daemon/chain/says";
@@ -53,11 +53,13 @@ async function cleared() {
   git(repo, "push", "--quiet", "origin", "main");
   const gh = ghStandIn(cleanups, base);
   const cli: GitHubCli = { gh: gh.gh as GitHubCli["gh"], env: ghEnvironment({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), cwd: repo, limitMs: 20_000 };
-  /** The person's push of the branch under another name, as `git push --set-upstream origin <branch>:<name>` leaves the remote and the clone: the remote holds `name` at the base commit, and the branch's upstream names it. */
-  const pushedUnder = (name: string): void => {
-    git(repo, "push", "--quiet", "origin", `main:refs/heads/${name}`);
+  /** The person's push of the branch under another name, as `git push --set-upstream origin <commit>:<name>` leaves the remote and the clone: the remote and the clone's remote-tracking branch hold `name` at the commit given, by default the branch's commit before its inspection, which holds the work item's records, and the branch's upstream names it. It gives that commit. */
+  const pushedUnder = (name: string, at = `${BRANCH}~1`): string => {
+    const commit = git(repo, "rev-parse", at).trim();
+    git(repo, "push", "--quiet", "origin", `${commit}:refs/heads/${name}`);
     git(repo, "config", `branch.${BRANCH}.remote`, "origin");
     git(repo, "config", `branch.${BRANCH}.merge`, `refs/heads/${name}`);
+    return commit;
   };
   const upstream = (): string => git(repo, "config", `branch.${BRANCH}.merge`).trim();
   const send = async (baseBranch = "main"): Promise<string> => {
@@ -108,30 +110,33 @@ describe("the sending of a cleared head", () => {
 
   it("pushes to the local name and opens the pull request from it where no open pull request of this repository, or more than one, stands on the branch the upstream names, and leaves that branch where it stood, as where the upstream is another remote's (#1473)", async () => {
     const on = await cleared();
-    on.pushedUnder("person-named");
+    const recordsAt = on.pushedUnder("person-named");
     expect(await on.send()).toBe("sent");
     expect(on.gh.calls().map(heads)).toEqual(["pr list --head person-named", `pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
-    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`, `person-named ${on.main}`]);
+    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`, `person-named ${recordsAt}`]);
     expect(on.upstream()).toBe(`refs/heads/${BRANCH}`);
 
     // A fork's pull request of that name is no pull request of this repository, and two of this repository's are not the person's one.
     const pull = (number: number, fork: boolean) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: on.main, body: "", isCrossRepository: fork });
     for (const listed of [[pull(6, true)], [pull(3, false), pull(5, false)]]) {
       const other = await cleared();
-      other.pushedUnder("person-named");
+      const otherAt = other.pushedUnder("person-named");
       other.gh.answer("list", { out: JSON.stringify(listed) });
       await other.send();
       expect(other.gh.calls().slice(0, 2).map(heads), JSON.stringify(listed)).toEqual(["pr list --head person-named", `pr list --head ${BRANCH}`]);
-      expect(branchesOf(other.remote), JSON.stringify(listed)).toEqual([`${BRANCH} ${head(other.repo)}`, `main ${other.main}`, `person-named ${other.main}`]);
+      expect(branchesOf(other.remote), JSON.stringify(listed)).toEqual([`${BRANCH} ${head(other.repo)}`, `main ${other.main}`, `person-named ${otherAt}`]);
     }
 
-    // An upstream on a remote other than the one pushed to is no name on this one.
+    // An upstream on a remote other than the one pushed to is no name on this one, though its branch there holds the work item's records and one pull request of this repository is listed on that name.
     const fork = await cleared();
-    bareRemote(fork.base, fork.repo, "fork");
+    const forkRemote = bareRemote(fork.base, fork.repo, "fork");
+    const forkAt = git(fork.repo, "rev-parse", `${BRANCH}~1`).trim();
+    git(fork.repo, "push", "--quiet", "fork", `${forkAt}:refs/heads/person-named`);
     git(fork.repo, "config", `branch.${BRANCH}.remote`, "fork");
     git(fork.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/person-named");
-    expect(await fork.send()).toBe("sent");
-    expect(branchesOf(fork.remote)).toEqual([`${BRANCH} ${head(fork.repo)}`, `main ${fork.main}`]);
+    expect(await fork.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: forkAt, body: "The person's words\n", isCrossRepository: false }])).toBe("sent");
+    expect([branchesOf(fork.remote), branchesOf(forkRemote)]).toEqual([[`${BRANCH} ${head(fork.repo)}`, `main ${fork.main}`], [`person-named ${forkAt}`]]);
+    expect(fork.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
     expect(fork.upstream()).toBe(`refs/heads/${BRANCH}`);
   });
 
@@ -151,13 +156,40 @@ describe("the sending of a cleared head", () => {
     expect(on.upstream()).toBe(`refs/heads/${BRANCH}`);
   });
 
-  it("pushes to the local name where the branch's upstream names another branch and its reflog names no start point, as one git pruned, though the person's one pull request stands open on that branch (#1473, round 2)", async () => {
+  it("lists no pull request of a shared branch and pushes to the local name where the work item's branch was cut under git's `inherit` tracking from a local branch that tracks it, so its upstream is that branch and its reflog names `HEAD`, and that branch's one pull request stands open, and leaves that branch and that pull request as they stood (#1473, round 3)", async () => {
     const on = await cleared();
-    on.pushedUnder("person-named");
-    git(on.repo, "reflog", "expire", "--expire=now", "--expire-unreachable=now", `refs/heads/${BRANCH}`);
-    expect(await on.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: on.main, body: "The person's words\n", isCrossRepository: false }])).toBe("sent");
-    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`, `person-named ${on.main}`]);
+    const at = head(on.repo);
+    // `release` stands one commit past `main`, at a commit of the cleared branch from before its records, so a push of the cleared head onto it is a fast-forward.
+    const greeted = git(on.repo, "rev-parse", `${at}~4`).trim();
+    git(on.repo, "push", "--quiet", "origin", `${greeted}:refs/heads/release`);
+    git(on.repo, "branch", "--quiet", "--track", "release", "origin/release");
+    git(on.repo, "branch", "--quiet", "-m", BRANCH, "built");
+    git(on.repo, "switch", "--quiet", "release");
+    git(on.repo, "switch", "--quiet", "--track=inherit", "-c", BRANCH);
+    git(on.repo, "reset", "--quiet", "--hard", at);
+    git(on.repo, "branch", "--quiet", "-D", "built");
+    expect([on.upstream(), git(on.repo, "reflog", "show", "--format=%gs", `refs/heads/${BRANCH}`, "--").trim().split("\n").at(-1)]).toEqual(["refs/heads/release", "branch: Created from HEAD"]);
+    expect(await on.sendListing("release", [{ number: 9, url: "https://github.com/owner/project/pull/9", headRefOid: greeted, body: "The release\n", isCrossRepository: false }])).toBe("sent");
+    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${at}`, `main ${on.main}`, `release ${greeted}`]);
     expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
+    expect(on.upstream()).toBe(`refs/heads/${BRANCH}`);
+  });
+
+  it("lists no pull request of the branch the upstream names and pushes to the local name where the person pushed the branch under another name before the work item's records were committed on it, where the clone holds no remote-tracking branch of that name, and where the worktree holds two directories of records that name the branch, though the person's one pull request stands open on that name (#1473, round 3)", async () => {
+    const pull = (at: string) => [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: at, body: "The person's words\n", isCrossRepository: false }];
+    const early = await cleared();
+    const earlyAt = early.pushedUnder("person-named", `${BRANCH}~4`);
+    const pruned = await cleared();
+    const prunedAt = pruned.pushedUnder("person-named");
+    git(pruned.repo, "update-ref", "-d", "refs/remotes/origin/person-named");
+    const twice = await cleared();
+    const twiceAt = twice.pushedUnder("person-named");
+    write(twice.repo, "agentory/threads/1795388701-cleared-work-again/routing.md", readFileSync(join(twice.repo, DIRECTORY, "routing.md"), "utf8"));
+    for (const [on, at] of [[early, earlyAt], [pruned, prunedAt], [twice, twiceAt]] as const) {
+      expect(await on.sendListing("person-named", pull(at)), at).toBe("sent");
+      expect(branchesOf(on.remote), at).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`, `person-named ${at}`]);
+      expect(on.gh.calls().map(heads), at).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
+    }
   });
 
   it("lists no pull request of the base and pushes to the local name where the branch's upstream is the work item's base, as a branch cut from the base's remote-tracking branch has, calling gh as a branch with no upstream does (#1473)", async () => {
@@ -169,7 +201,7 @@ describe("the sending of a cleared head", () => {
     expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
   });
 
-  it("sends to the local name where an earlier send wrote it as the upstream, and pushes nothing and calls no gh where git cannot be read for the upstream, or for the reflog of a branch whose upstream names another branch, saying so (#1473)", async () => {
+  it("sends to the local name where an earlier send wrote it as the upstream, pushes nothing and calls no gh where git cannot list the branch's refs, saying so, and pushes to the local name where git cannot read the work item's record on the branch the upstream names (#1473)", async () => {
     const earlier = await cleared();
     earlier.pushedUnder(BRANCH);
     expect(await earlier.send()).toBe("sent");
@@ -191,27 +223,21 @@ describe("the sending of a cleared head", () => {
     expect(said).toBe("Owlery could not read the branch's upstream, so it pushes nothing: fatal: the refs cannot be listed");
     expect([broken.gh.calls(), branchesOf(broken.remote)]).toEqual([[], ["main " + broken.main]]);
 
-    // A git that cannot read the reflog stops only a branch whose upstream names another branch on a remote, which alone has its reflog read.
-    const noReflog = `case "$1" in reflog) echo 'fatal: the reflog cannot be read' >&2; exit 128 ;; esac\nexec /usr/bin/git "$@"`;
-    const own = await cleared();
-    own.pushedUnder(BRANCH);
-    const local = await cleared();
-    git(local.repo, "config", `branch.${BRANCH}.remote`, ".");
-    git(local.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/main");
+    // git exits 128 both where the record does not stand and where it cannot read it, so a read that fails is a record that does not stand, and the branch goes under the local name.
     const named = await cleared();
-    named.pushedUnder("person-named");
-    const reflogBin = join(named.base, "bin");
-    mkdirSync(reflogBin);
-    standIn(join(reflogBin, "git"), noReflog);
-    process.env.PATH = `${reflogBin}:${path ?? "/usr/bin:/bin"}`;
-    let sent: string[];
+    const namedAt = named.pushedUnder("person-named");
+    const recordBin = join(named.base, "bin");
+    mkdirSync(recordBin);
+    standIn(join(recordBin, "git"), `case "$1 $2" in "cat-file -e") echo 'fatal: the object cannot be read' >&2; exit 128 ;; esac\nexec /usr/bin/git "$@"`);
+    process.env.PATH = `${recordBin}:${path ?? "/usr/bin:/bin"}`;
+    let sent: string;
     try {
-      sent = [await own.send(), await local.send(), await named.send()];
+      sent = await named.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: namedAt, body: "The person's words\n", isCrossRepository: false }]);
     } finally {
       process.env.PATH = path;
     }
-    expect(sent).toEqual(["sent", "sent", "Owlery could not read the branch's upstream, so it pushes nothing: fatal: the reflog cannot be read"]);
-    expect([named.gh.calls(), branchesOf(named.remote)]).toEqual([[], [`main ${named.main}`, `person-named ${named.main}`]]);
+    expect(sent).toBe("sent");
+    expect([named.gh.calls().map(heads), branchesOf(named.remote)]).toEqual([[`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`], [`${BRANCH} ${head(named.repo)}`, `main ${named.main}`, `person-named ${namedAt}`]]);
   });
 
   it("calls no gh where the push fails, and says why: a push the remote refuses, a branch of the remote another clone moved, and a clone whose remotes name none to push to", async () => {
@@ -247,10 +273,10 @@ describe("the sending of a cleared head", () => {
     expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`]);
 
     const named = await cleared();
-    named.pushedUnder("person-named");
+    const namedAt = named.pushedUnder("person-named");
     named.gh.answer("list", { err: "HTTP 502\n", exit: 1 });
     expect(await named.send()).toBe("gh pr list exited with code 1: HTTP 502");
-    expect([named.gh.calls().map(heads), branchesOf(named.remote)]).toEqual([["pr list --head person-named"], [`main ${named.main}`, `person-named ${named.main}`]]);
+    expect([named.gh.calls().map(heads), branchesOf(named.remote)]).toEqual([["pr list --head person-named"], [`main ${named.main}`, `person-named ${namedAt}`]]);
   });
 
   it("calls gh no more after a list it does not take, and says why: two open pull requests of the branch, and a listed body with two inspection sections and one with two sections of the back", async () => {

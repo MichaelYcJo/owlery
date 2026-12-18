@@ -8,10 +8,12 @@
 // on GitHub, and one a pane's session opened are found so. The look reads git
 // and lists; the subject reads, merges and stores what it found
 // (`PullRequestSubject.adopt`), as it does at each read of the watch.
+import { join, relative } from "node:path";
 import type { PullRequest } from "../shared/protocol-github";
-import { type GitHubCli, ghCall } from "./github";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
+import { type GitHubCli, ghCall, pushTarget } from "./github";
 import type { Held } from "./repositories";
-import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
+import { BRANCH_OUTPUT_BYTES, git, gitIn } from "./worktree-git";
 
 /** How many of a repository's open pull requests one look lists, the newest first, as `gh pr list --limit` takes it: ten of GitHub's pages of 100. */
 export const LISTED_AT_MOST = 1000;
@@ -43,17 +45,19 @@ export function lookedFor(item: LookedItem, chainRuns: (id: number) => boolean):
  * What git holds of the branches of a repository's work items, as
  * `branchRefs` reads it: the clone's remotes; one line of `git for-each-ref`
  * for each ref read, its name, its upstream's remote and its upstream's ref,
- * split by a tab; and, by branch, the start point the oldest entry of the
- * branch's reflog names where that entry is the one git writes as it cuts a
- * branch (`branch: Created from <start point>`), read only for a branch whose
- * upstream on a remote names another branch than its own. A branch read so
- * whose oldest entry is no such entry, or whose reflog git pruned or never
- * wrote, has no start point here.
+ * split by a tab; and the branches whose upstream names another branch than
+ * their own on the remote the daemon pushes to (`github.ts#pushTarget`) and
+ * whose upstream's remote-tracking branch holds the work item's own
+ * `routing.md`, at the path its worktree holds it under
+ * (`decision-record.ts#workItemDirectory`). A shared branch the work item's
+ * branch was cut from holds none of it, since the work item's records are
+ * written on its own branch after the cut, whatever start point and tracking
+ * setting cut it.
  */
 export interface BranchRefs {
   remotes: readonly string[];
   lines: readonly string[];
-  cutFrom: ReadonlyMap<string, string>;
+  recorded: ReadonlySet<string>;
 }
 
 /**
@@ -75,20 +79,21 @@ export function pushedAs(branch: string, refs: BranchRefs, base: string | null):
 }
 
 /**
- * The branch of `remote` that the upstream of a work item's branch names for
- * a push of it: the name of the branch's upstream, where that upstream stands
- * on `remote` and `upstreamOf` takes it, and otherwise the branch's own name,
- * as an upstream on another remote, another local branch, the base, a branch
- * the work item's branch was cut from, an upstream of another name whose
- * reflog shows no start point, or none at all leaves it. An upstream whose
- * branch the remote no longer holds is still the name. The sending pushes to
- * a name other than the branch's own only where one open pull request of the
- * repository stands on it (`pull-request-send.ts#sendHead`), since a branch
- * the person deleted on GitHub may still be the upstream.
+ * The branch of the remote the daemon pushes to that the upstream of a work
+ * item's branch names for a push of it: the name of the branch's upstream,
+ * where `upstreamOf` takes that upstream, and otherwise the branch's own
+ * name, as an upstream of another name on another remote, whose
+ * remote-tracking branch does not hold the work item's records, as a branch
+ * the work item's branch was cut from or one the remote no longer holds,
+ * another local branch, the base, or none at all leaves it. An upstream of
+ * the branch's own name on another remote names the branch's own name too.
+ * The sending pushes to a name other than the branch's own only where one
+ * open pull request of the repository stands on it
+ * (`pull-request-send.ts#sendHead`), since a branch the person deleted on
+ * GitHub may still be the upstream.
  */
-export function pushedTo(branch: string, refs: BranchRefs, base: string | null, remote: string): string {
-  const upstream = upstreamOf(branch, refs, base);
-  return upstream !== null && upstream.remote === remote ? upstream.name : branch;
+export function pushedTo(branch: string, refs: BranchRefs, base: string | null): string {
+  return upstreamOf(branch, refs, base)?.name ?? branch;
 }
 
 /**
@@ -98,37 +103,55 @@ export function pushedTo(branch: string, refs: BranchRefs, base: string | null, 
  * where its upstream is the work item's base, given as
  * `repositories.ts#StoredWorkItem.baseBranch` holds it, a local branch's name
  * or `<remote>/<branch>`, and, for an upstream of another name than the
- * branch's own, where the start point the oldest entry of the branch's reflog
- * names (`BranchRefs.cutFrom`) is that upstream, by its remote's name, its
- * ref's or its local branch's, or where the reflog names no start point.
+ * branch's own, where `BranchRefs.recorded` does not hold the branch: its
+ * upstream stands on another remote than the one the daemon pushes to, or
+ * its upstream's remote-tracking branch does not hold the work item's
+ * records.
  */
 function upstreamOf(branch: string, refs: BranchRefs, base: string | null): { remote: string; name: string } | null {
   const fields = refs.lines.map((line) => line.split("\t"));
   const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
   const upstream = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";
   const isBase = base !== null && (upstream === base || `${remote}/${upstream}` === base);
-  // A branch cut from a remote's branch, as `git switch -c <branch> origin/<name>` cuts one from the release branch or from another person's, tracks that branch by git's defaults, and the remote holds nothing of the work item there; a branch whose reflog shows no start point may be one (#1473, round 2).
-  const cut = refs.cutFrom.get(branch);
-  const isCut = upstream !== branch && (cut === undefined || [`${remote}/${upstream}`, `remotes/${remote}/${upstream}`, `refs/remotes/${remote}/${upstream}`, upstream, `refs/heads/${upstream}`].includes(cut));
-  return remote !== "" && remote !== "." && upstream !== "" && !isBase && !isCut ? { remote, name: upstream } : null;
+  // A branch cut from a shared branch tracks it by git's defaults, or by `inherit`, and that branch holds none of the work item's records, which a person who pushed the work item's branch under another name pushed with it (#1473, round 3).
+  const isOthers = upstream !== branch && !refs.recorded.has(branch);
+  return remote !== "" && remote !== "." && upstream !== "" && !isBase && !isOthers ? { remote, name: upstream } : null;
 }
 
-/** Reads from git, in the repository's folder, what `pushedAs` reads of the branches given: with two calls of git whatever their count, and one more for each branch whose upstream on a remote names another branch than its own. It throws where git fails. */
-export async function branchRefs(folder: string, branches: readonly string[]): Promise<BranchRefs> {
+/**
+ * Reads from git, in the repository's folder, what `pushedAs` and `pushedTo`
+ * read of the work items' branches given, each with its base, as
+ * `repositories.ts#StoredWorkItem.baseBranch` holds it, and its worktree:
+ * with two calls of git whatever their count. For each branch whose upstream
+ * on a remote names another branch than its own and whose worktree holds one
+ * directory of the work item's records that names it
+ * (`decision-record.ts#workItemDirectory`), it adds one `git cat-file -e` of
+ * that directory's `routing.md` on the upstream's remote-tracking branch,
+ * which reaches no network, and, where the record stands there, the reads of
+ * git `github.ts#pushTarget` makes for the remote the daemon pushes to. It
+ * throws where either of the first two calls fails. A `git cat-file -e` that
+ * exits other than 0 reads as a record that does not stand, since git exits
+ * 128 both where the record does not stand and where it fails, and a base
+ * from which `pushTarget` cannot tell the remote reads as one with no remote.
+ */
+export async function branchRefs(folder: string, items: readonly { branch: string; base: string | null; worktree: string }[]): Promise<BranchRefs> {
+  const branches = items.map(({ branch }) => branch);
   const remotes = (await git(folder, ["remote"])).split("\n").filter((name) => name !== "");
   // A pattern also matches the refs under it, so `pushedAs` compares each line's ref whole.
   const patterns = [...branches.map((branch) => `refs/heads/${branch}`), ...remotes.flatMap((remote) => branches.map((branch) => `refs/remotes/${remote}/${branch}`))];
   const lines = (await git(folder, ["for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", ...patterns], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
   const fields = lines.map((line) => line.split("\t"));
-  const named = branches.filter((branch) => {
+  const recorded = await Promise.all(items.map(async ({ branch, base, worktree }) => {
     const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
-    return remote !== "" && remote !== "." && ref !== "" && ref !== `refs/heads/${branch}`;
-  });
-  // git writes this entry, untranslated, where `git branch`, `git switch -c`, `git checkout -b` or `git worktree add -b` cuts a branch, and its reflog lists the newest entry first.
-  const created = "branch: Created from ";
-  const oldest = await Promise.all(named.map(async (branch) => (await git(folder, ["reflog", "show", "--format=%gs", `refs/heads/${branch}`, "--"], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "").at(-1) ?? ""));
-  const cutFrom = new Map(named.flatMap((branch, index) => (oldest[index]?.startsWith(created) === true ? [[branch, (oldest[index] ?? "").slice(created.length)] as const] : [])));
-  return { remotes, lines, cutFrom };
+    if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return false;
+    const directory = workItemDirectory(worktree, branch);
+    if (directory === null) return false;
+    // The path is read from the worktree's top, where the records root stands (`records-place.ts#rootOf`), and the remote-tracking branch is the clone's own, so no call reaches the network.
+    const record = await gitIn(folder, ["cat-file", "-e", `refs/remotes/${remote}/${ref.slice("refs/heads/".length)}:${relative(worktree, join(directory, ROUTING_FILE))}`]);
+    if (record.failed) return false;
+    return (await pushTarget(folder, base).then(({ remote: pushed }) => pushed, () => null)) === remote;
+  }));
+  return { remotes, lines, recorded: new Set(branches.filter((_, index) => recorded[index] === true)) };
 }
 
 /** An open pull request of a repository, as a look lists it: its number, its address, the name of its head branch, and whether that branch stands in another repository, as a fork's does. */
@@ -169,8 +192,8 @@ export interface FindUses {
   chainRuns: (id: number) => boolean;
   /** How long a repository waits between two looks, the watch's rest wait. */
   restMs: () => number;
-  /** Reads what git holds of the branches in the repository's folder (`branchRefs`). */
-  refs: (folder: string, branches: readonly string[]) => Promise<BranchRefs>;
+  /** Reads what git holds of the work items' branches in the repository's folder (`branchRefs`). */
+  refs: (folder: string, items: readonly { branch: string; base: string | null; worktree: string }[]) => Promise<BranchRefs>;
   /** What `gh pr list` printed for a look in the repository's folder (`listOpen`). */
   list: (folder: string) => Promise<string>;
   /** Reads and stores the pull request at the address for the work item, and answers whether it stored it (`daemon-pull-request.ts#PullRequestSubject.adopt`). */
@@ -224,7 +247,7 @@ export class PullRequestFind {
   private async lookIn(folder: string, held: readonly Held[]): Promise<boolean> {
     this.due.set(folder, Date.now() + this.uses.restMs());
     try {
-      const refs = await this.uses.refs(folder, held.map(({ item }) => item.branch ?? ""));
+      const refs = await this.uses.refs(folder, held.map(({ item }) => ({ branch: item.branch ?? "", base: item.baseBranch, worktree: item.worktree })));
       const pushed = held.flatMap((each) => {
         const as = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
         return as === null ? [] : [{ each, as }];

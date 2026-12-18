@@ -214,9 +214,9 @@ export class PullRequestSubject {
    * that head commit, by its id, with the person's git to the branch that the
    * remote `github.ts#pushTarget` names holds the work item's branch under: the
    * branch's own name, unless its upstream names another branch on that remote
-   * that its reflog shows it was not cut from (`pull-request-find.ts#pushedTo`)
-   * and on which the person's `gh` lists exactly one open pull request of the
-   * repository before the push. It writes that branch as the local branch's
+   * whose remote-tracking branch holds the work item's own `routing.md`
+   * (`pull-request-find.ts#pushedTo`) and on which the person's `gh` lists
+   * exactly one open pull request of the repository before the push. It writes that branch as the local branch's
    * upstream, and takes that branch's open pull requests from the person's
    * `gh`. Where it lists one, the stage replaces that body's inspection
    * section, its section of the screenshots' links and its back's section,
@@ -533,7 +533,7 @@ export class PullRequestSubject {
     const body = this.pullRequestBodyFile(item.id);
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
-      const remote = pushedAs(branch, await branchRefs(repository.folder, [branch]), item.baseBranch) ?? branch;
+      const remote = pushedAs(branch, await branchRefs(repository.folder, [{ branch, base: item.baseBranch, worktree: item.worktree }]), item.baseBranch) ?? branch;
       const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {
