@@ -8,6 +8,6 @@
 
 ## Not done
 
-The fix pass of round 2 left one path of `daemon-word.ts#WordSubject.tryWord` held by no case: a word's call that returns because a try of the pass is queued, which under the order of the commits that stage the record a write meets only where that try waits behind an act of the worktree's turn that takes no such order, such as a push of the Changes tab. The guard stands as the base wrote it, and the pass's own check reads the same two sets before it queues a try. The next round reads whether a case is owed.
+The fix pass of round 2 left one path of `daemon-word.ts#WordSubject.tryWord` held by no case: a word's call that returns because a try is queued. The queued try can be the pass's or an earlier word's. A write meets it where that try waits in the worktree's turn: behind an act of the turn that takes no order of the commits that stage the record, such as a push of the Changes tab, or behind a stage's commit or the chain's merge of the base, which holds the turn while it waits for that order behind the write. The guard stands as the base wrote it, and the queued try reads the record when it runs. Round 3 read that no case is owed, since the change left what that path does as the base had it (its confirmation of `round-2#2`).
 
 Items 2 and 3 of `frame/design.md` *What the daemon could do beyond the issue* were not built (item 1, the log line, was): each owes a new state of the view or a new section of the settle, and the frame places them outside the scope.
