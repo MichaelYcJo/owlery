@@ -1,5 +1,5 @@
 // layer: app
-// What the harness of the built app does where the window's page navigates: a reload the case asks for returns once the new page has loaded, even where the page is slow, a navigation the case did not ask for fails the call that meets it and names that call, and a failed wait says whether the page loaded anew (issue #636).
+// What the harness of the built app does where the window's page navigates: a reload the case asks for returns once the new page has loaded, even where the page is slow, a navigation the case did not ask for fails the call that meets it and names that call, and a failed wait says whether the page loaded anew (issue #636), and how the new page came (issue #1315), and the harness's read of whether the page loaded anew, which a failed Korean line's message takes (issue #1517), says what the failed wait says.
 import { afterEach, describe, expect, it } from "vitest";
 import { runRate } from "./slowed-page";
 import { app, SCREEN_IN_FRONT, startApp } from "./terminal-pane";
@@ -46,6 +46,14 @@ describe("the built app's harness where the window's page navigates", () => {
     );
   }
 
+  // The first case, so it reads the page the start left, before any case reloads it.
+  it("starts in the window's own page, loaded and marked, so a failed call after the start says nothing of a new page", async () => {
+    expect(await app.evaluate<string>("location.protocol")).toBe("file:");
+    expect(await app.evaluate<string>("document.readyState")).toBe("complete");
+    expect(await app.evaluate<string>("typeof window.__builtAppDocument")).toBe("string");
+    await expect(app.evaluate("null.nothing")).rejects.toThrow(/^(?![\s\S]*loaded anew)/);
+  });
+
   // The page is throttled `THROTTLE` times and reloaded `RELOADS` times or for `RELOADING_MS`, whichever ends first; the hook above sets the rate back.
   it("reloads a page that is slow, again and again, and no call fails because of the reload it asked for", { timeout: 120_000 }, async () => {
     const deadline = Date.now() + RELOADING_MS;
@@ -74,15 +82,26 @@ describe("the built app's harness where the window's page navigates", () => {
     await untilLoadedElsewhere();
   });
 
-  it("says in a failed wait and in a failed evaluate that the page loaded anew, where it did", async () => {
+  it("says in a failed wait and in a failed evaluate that the page loaded anew, where it did, and that a reload the page asked for brought it, and the harness's read `loadedAnew` says it loaded anew", async () => {
     await app.evaluate("void location.reload()");
     await untilLoadedElsewhere();
-    await expect(app.until("false", "nothing", 300)).rejects.toThrow(/the window never showed nothing; the page loaded anew under the case/);
-    await expect(app.evaluate("null.nothing")).rejects.toThrow(/the page loaded anew under the case/);
+    // The read a failed Korean line's message takes (`korean-pane.ts#Typing.conditions`) says what the clause says: the page loaded anew.
+    expect(await app.loadedAnew()).toBe(true);
+    await expect(app.until("false", "nothing", 300)).rejects.toThrow(/the window never showed nothing; the page loaded anew under the case, .*, by a reload the page asked for$/);
+    await expect(app.evaluate("null.nothing")).rejects.toThrow(/; the page loaded anew under the case, .*, by a reload the page asked for$/);
   });
 
-  it("says nothing of a new page in a failed wait or a failed evaluate where the page did not load anew, and where the case reloaded it through `reload`", async () => {
+  it("says in a failed evaluate that the case asked for the reload that brought the page through the debugging port, where it sent `Page.reload`", async () => {
+    // The case before this one left a page with no mark, so the harness's reload marks one first, and the wait below then reads the page `Page.reload` brought.
     await app.reload(SHOWN, SHOWN_WHAT);
+    await app.cdp("Page.reload");
+    await untilLoadedElsewhere();
+    await expect(app.evaluate("null.nothing")).rejects.toThrow(/; the page loaded anew under the case, .*, by a reload the case asked for through the debugging port's `Page\.reload`$/);
+  });
+
+  it("says nothing of a new page in a failed wait or a failed evaluate where the page did not load anew, and where the case reloaded it through `reload`, and the harness's read `loadedAnew` says it did not", async () => {
+    await app.reload(SHOWN, SHOWN_WHAT);
+    expect(await app.loadedAnew()).toBe(false);
     await expect(app.until("false", "nothing", 300)).rejects.toThrow(/^the window never showed nothing$/);
     await expect(app.evaluate("null.nothing")).rejects.toThrow(/^(?![\s\S]*loaded anew)/);
   });

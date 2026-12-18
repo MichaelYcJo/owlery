@@ -33,7 +33,7 @@ describe("a call of the built app that an ended case makes (A21)", () => {
   const ENDED_MS = 1_000;
   /** The limit of the case whose body starts and stops the late app after Vitest has ended it. */
   const LATE_START_MS = 200;
-  /** The limit of the fixture's start hook: past the start's two waits for a debugging target, the window's and the main process's inspector's, each `STATE_MS` (`built-app.ts#listed`), and the wait of `APP_END_MS` with which the start ends its app where either wait runs out. */
+  /** The limit of the fixture's start hook: past the start's two waits, each `STATE_MS`: the window's, which holds the listing of its page (`built-app.ts#listed`) and the load of the window's own page (`page-documents.ts#PageDocuments.untilOwnPage`) under one deadline, and the main process's inspector's (`built-app.ts#listed`); and past the wait of `APP_END_MS` with which the start ends its app where either wait runs out. */
   const START_HOOK_MS = 2 * STATE_MS + APP_END_MS + MARGIN_MS;
   /** The bound of the wait for the late start: past the late start's wait for its window, `STATE_MS`, and its stop's own bound, `STOP_MS`, which the wait encloses in turn. */
   const LATE_WAIT_MS = STATE_MS + STOP_MS + MARGIN_MS;
