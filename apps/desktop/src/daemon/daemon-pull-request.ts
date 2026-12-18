@@ -24,10 +24,10 @@ import { join, relative } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { Chain, ChainStage } from "../shared/protocol-chain";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
-import { failuresAfter, failuresCarried, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
+import { eventKey, failuresAfter, failuresCarried, failuresKept, sameEvent, withFailures, withOutput } from "./check-failures";
 import { commentsCarried, withComments } from "./comment-events";
 import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
-import { type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, outputFileName, readCheckOutput } from "./check-output";
+import { type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, readCheckOutput } from "./check-output";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
@@ -150,11 +150,11 @@ export class PullRequestSubject {
   private readonly find: PullRequestFind;
   // The texts of the failed-check events, in the run folder, or in memory for a daemon given none.
   private readonly outputs: KeptOutputs;
-  // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's file name (`check-output.ts#outputFileName`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
+  // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's name, head and address (`check-failures.ts#eventKey`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
   private readonly outputTries = new Map<number, Map<string, number>>();
   // The outputs the turns' reads owe whose read has not started, keyed as `outputReads` is, in the order each was first owed, with the machine's clock it was judged owed at, which are read a few at once (`readOutputs`). An output owed again while it waits keeps its place and takes the newer event and clock, so it is read once.
   private readonly owedOutputs = new Map<string, { workItemId: number; event: FailedCheck; clock: number }>();
-  // The reads of outputs under way, by the work item's id and the event's file name, which no turn waits for and the close does (`watching`).
+  // The reads of outputs under way, by the work item's id and the event's name, head and address (`check-failures.ts#eventKey`), which no turn waits for and the close does (`watching`).
   private readonly outputReads = new Map<string, Promise<void>>();
   // The comments reads of the followed pull requests, their events' store and their texts (`daemon-pull-request-comments.ts`).
   private readonly comments: PullRequestCommentsSubject;
@@ -702,25 +702,27 @@ export class PullRequestSubject {
   private judgeFailures(workItemId: number, stored: readonly FailedCheck[] | undefined, read: PullRequest): { read: PullRequest; owed: OwedOutputs } {
     const tries = this.outputTries.get(workItemId);
     const clock = Date.now();
-    const { events, owed } = failuresAfter(read, stored, { at: read.readAt, clock, restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, tried: (event) => tries?.get(outputFileName(event)) });
+    const { events, owed } = failuresAfter(read, stored, { at: read.readAt, clock, restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, tried: (event) => tries?.get(eventKey(event)) });
     return { read: withFailures(read, events), owed: { events: owed, clock } };
   }
 
   /**
    * After the store of a read: removes the text kept of each event of the
-   * work item that does not stand (`check-output.ts#KeptOutputs.keepOnly`),
-   * as one that cleared and one of a pull request a stage or the press that
-   * opens a pull request replaced, and forgets its tries; and notes each output owed, with the
+   * work item that does not stand with its output `kept`
+   * (`check-output.ts#KeptOutputs.keepOnly`), as one that cleared, one of an
+   * earlier run of a check a later run's event replaced, and one of a pull
+   * request a stage or the press that opens a pull request replaced, and forgets its tries; and notes each output owed, with the
    * clock it was judged owed at, for its read (`readOutputs`), once: an
    * output that already waits for its read keeps its place.
    */
   private settleFailures(workItemId: number, standing: readonly FailedCheck[], owed: OwedOutputs): void {
-    this.outputs.keepOnly(workItemId, standing);
-    const kept = new Set(standing.map(outputFileName));
+    // The text of an event whose output is not `kept` goes too: the file of a later run of a check at the same head is named as the earlier run's was, and holds the earlier run's text until it goes here.
+    this.outputs.keepOnly(workItemId, standing.filter((event) => event.output === "kept"));
+    const kept = new Set(standing.map(eventKey));
     const tries = this.outputTries.get(workItemId);
     for (const file of tries?.keys() ?? []) if (!kept.has(file)) tries?.delete(file);
     if (tries?.size === 0) this.outputTries.delete(workItemId);
-    for (const event of owed.events) this.owedOutputs.set(JSON.stringify([workItemId, outputFileName(event)]), { workItemId, event, clock: owed.clock });
+    for (const event of owed.events) this.owedOutputs.set(JSON.stringify([workItemId, eventKey(event)]), { workItemId, event, clock: owed.clock });
   }
 
   /**
@@ -746,7 +748,7 @@ export class PullRequestSubject {
       const stands = this.store.workItem(workItemId)?.item.pullRequest?.failedChecks?.some((each) => sameEvent(each, event) && each.output === "unread") === true;
       if (!stands || this.outputReads.has(key)) continue;
       const tries = this.outputTries.get(workItemId) ?? new Map<string, number>();
-      tries.set(outputFileName(event), clock);
+      tries.set(eventKey(event), clock);
       this.outputTries.set(workItemId, tries);
       const reading = this.readOutput(workItemId, event).then((changed) => {
         if (changed) this.broadcastInbox();
@@ -804,9 +806,9 @@ export class PullRequestSubject {
     return checkOutputAnswer(message, held === undefined ? undefined : held.item.pullRequest, (event) => this.outputs.read(message.workItemId, event));
   }
 
-  /** What the daemon holds of the failure of a check a batch of the work item handed at the head given, which the pass of that batch's prompt carries (`check-output.ts#handedFailure`). */
-  handedFailure(workItemId: number, check: { name: string; head: string }): HandedFailure {
-    return handedFailure(this.store.workItem(workItemId)?.item.pullRequest, check, (event) => this.outputs.read(workItemId, event));
+  /** What the daemon holds of the failure of a check a batch of the work item handed at the head and the address given, which the pass of that batch's prompt carries (`check-output.ts#handedFailure`). */
+  handedFailure(workItemId: number, check: { name: string; head: string; address: string | null }): HandedFailure {
+    return handedFailure(this.store.workItem(workItemId)?.item.pullRequest, { name: check.name, head: check.head, link: check.address }, (event) => this.outputs.read(workItemId, event));
   }
 
   /** The answer to a client's `readPullRequestComments` (`daemon-pull-request-comments.ts#PullRequestCommentsSubject.answerTexts`). */

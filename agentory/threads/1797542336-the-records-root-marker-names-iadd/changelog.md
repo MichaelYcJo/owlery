@@ -1,0 +1,8 @@
+# Changelog: a records root whose `README.md` opens with the AICD marker is read as a root
+
+Issue #1448: the first line of a records root's `README.md` named the method by its old name, and no reader of Owlery took the method's new name, so a root written under the new marker was no root to the daemon, the chain command or the pull request check.
+
+- **The daemon, the chain command and the pull request check read a records root whose `README.md` opens with `# What AICD keeps in agentory/` as well as one that opens with `# What IADD keeps in agentory/`.** The records place the window shows, the chain command's finding of the root, the plan of a setup and the plan of the move from the earlier form take the two lines alike, from one list in the daemon. The check takes them in its one comparison, for the committed root and for a local root under the git directory. A first line that differs by its case, a space, a byte order mark or another word is no root's, as before.
+- **Owlery still writes the IADD line.** The setup of a root, the move from the earlier form and this repository's own root are unchanged, so a check of an earlier release and an earlier release of the plugin read every root Owlery writes. The move of the written line to the AICD marker is a later issue's.
+- **A connected repository's check takes the AICD line once its workflow names a release of Owlery that carries this change.** The setup's plan already moves a workflow pinned to an older release.
+- **`docs/aicd.md` *The root and its configuration* and its Korean edition state the two lines**, and the role bundle's core says a root is told by either line and that Owlery writes the IADD one.

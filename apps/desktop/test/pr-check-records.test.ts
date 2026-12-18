@@ -27,7 +27,7 @@ import { commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-com
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { world } from "./worlds";
-import { bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
+import { AICD_MARKER, bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 import { configWith, LIST_INPUTS, type ListUnread } from "./accepted-inspectors-cases";
 
 const PR_CHECK = ownPath("pr-check", __filename);
@@ -59,6 +59,20 @@ const DECISIONS = [
   "",
 ].join("\n");
 
+/**
+ * A root's `config.json` whose `Policy root` names `rules`, and a design whose
+ * one rule change is in `rules/x.md`. The check reads that key only through
+ * the root `optin.home_at` finds, so the design parses where the root's first
+ * line is a marker the check takes, and is refused as outside `docs/` where it
+ * is not.
+ */
+const POLICY_ROOTED: Record<string, string> = {
+  "agentory/config.json": configWith({ "Policy root": "rules" }),
+  "agentory/threads/1-x/frame/design.md": ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: rules/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by the session, before the build.", ""].join("\n"),
+};
+/** What the check says of the design `POLICY_ROOTED` writes where it reads the policy root as `docs`. */
+const OUTSIDE_POLICY = "`rules/x.md` is not a `.md` of docs/ or of one group directory in it";
+
 describe("the pull request check", () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -70,6 +84,8 @@ describe("the pull request check", () => {
   const declaredWork = world(() => declaredBuild());
   const reviewedWork = world(() => reviewedBuild());
   const clearedWork = world(() => clearedBuild());
+  const aicdDeclaredWork = world(() => declaredBuild(POLICY_ROOTED, AICD_MARKER));
+  const aicdClearedWork = world(() => clearedBuild(POLICY_ROOTED, AICD_MARKER));
 
   /** A copy of a temporary repository with one commit on `main`. */
   const repository = (): Promise<{ base: string; repo: string }> => bareWork.copy(cleanups);
@@ -177,6 +193,36 @@ describe("the pull request check", () => {
     // The root names both languages, so no refusal is about the root's `config.json`.
     expect(ready.output).not.toContain("config.json");
     expect(check(made, "draft").exit).toBe(0);
+  });
+
+  it("reads the root's config.json where the committed root opens with the AICD line, as it does where it opens with the IADD line: the root's `Policy root` places the design's rule change, a ready pull request with no round record fails at its routing.md alone, and one cleared at its head passes; with a first line that is neither, the design is refused (S1 of #1448)", async () => {
+    const declaredAicd = await aicdDeclaredWork.copy(cleanups);
+    const ready = check(declaredAicd, "ready");
+    expect(ready.output).toContain("agentory/threads/1-x/routing.md:0  declares `through the review chain` and agentory/threads/1-x/trail/rounds/ holds no `round-N.md`");
+    expect(ready.output).not.toContain(OUTSIDE_POLICY);
+    expect(ready.exit).toBe(1);
+    expect(check(declaredAicd, "draft").exit).toBe(0);
+    const cleared = await aicdClearedWork.copy(cleanups);
+    const passed = check(cleared, "ready");
+    expect([passed.exit, passed.output]).toEqual([0, expect.not.stringContaining("agentory/threads/1-x/routing.md:0  declares")]);
+    // The same branch, its root's first line one the check does not take: `config.json` is not read, so the policy root is `docs`.
+    write(declaredAicd.repo, "agentory/README.md", "# Our own agentory\n\nThe records.\n");
+    commitAll(declaredAicd.repo, "chore: x", "1-x");
+    expect(check(declaredAicd, "draft").output).toContain(OUTSIDE_POLICY);
+  });
+
+  it("tells a root, in the check's one comparison, by the IADD line or the AICD line, a line end of `\\r\\n` taken off, for the shared root and for a local one under the git directory, and by no other first line (S6 of #1448)", async () => {
+    const told = async (first: string | null, place: "agentory" | ".git/agentory"): Promise<string> => {
+      const made = await bareWork.copy(cleanups);
+      if (first !== null) write(made.repo, `${place}/README.md`, `${first}\n\nThe records.\n`);
+      const run = spawnSync("python3", ["-B", "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import optin; print(optin.home(sys.argv[2]))", join(PR_CHECK, "lib"), made.repo], { encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: made.base } });
+      if (run.error) throw run.error;
+      return run.stdout.trim().replace(made.repo, "<repo>");
+    };
+    for (const [place, home] of [["agentory", "<repo>/agentory"], [".git/agentory", "<repo>/.git/agentory"]] as const)
+      for (const first of ["# What IADD keeps in agentory/", "# What AICD keeps in agentory/", "# What AICD keeps in agentory/\r"]) expect(await told(first, place), `${place} ${JSON.stringify(first)}`).toBe(home);
+    for (const first of ["# What aicd keeps in agentory/", "# What AICD keeps in agentory/ ", "\uFEFF# What AICD keeps in agentory/", "# What AICD keeps in seal/", "# What AICD keeps in agentory", ""]) expect(await told(first, "agentory"), JSON.stringify(first)).toBe("");
+    expect(await told(null, "agentory")).toBe("");
   });
 
   it("reads the root a setup of the records place wrote: a branch that declares a work item with no round record fails as a ready pull request, and no refusal names a key of config.json", async () => {
@@ -433,6 +479,49 @@ describe("the pull request check", () => {
     const behind = check(made, "ready", false, false);
     expect(behind.output).toContain(`agentory/threads/1-x/inspection.md:0  the inspection lapsed: \`agentory/threads/1-x/decisions.md\` changed after the cleared commit \`${made.gate.slice(0, 7)}\`, outside the closing records; a new inspection is owed at HEAD\n`);
     expect(behind.exit).toBe(1);
+  });
+
+  it("keeps the inspection cleared across a `pr.md` and each `pr.<lang>.md` directly in the work item's directory committed, edited or removed after the verdict, and lapses it at a name that only looks like one, or at one beside another file outside the closing records (S1, S2, S3, S4 of #1189)", async () => {
+    const WORK = "agentory/threads/1-x";
+    const cleared = async (): Promise<{ base: string; repo: string; gate: string }> => {
+      const made = await reviewed();
+      gated(made);
+      inspected(made, section(1, made.gate, ...DAEMONS_LINES));
+      return made;
+    };
+    const after = (made: { repo: string }, files: Record<string, string | null>): void => {
+      for (const [path, text] of Object.entries(files)) {
+        if (text === null) git(made.repo, "rm", "--quiet", path);
+        else write(made.repo, path, text);
+      }
+      commitAll(made.repo, "chore: write the pull request's report", "1-x");
+    };
+
+    // The order the plugin's run writes them in, one commit after another, each read by the check at HEAD.
+    const made = await cleared();
+    const written: Record<string, string | null>[] = [{ [`${WORK}/pr.md`]: "Report\n" }, { [`${WORK}/pr.md`]: "Report, edited\n" }, { [`${WORK}/pr.ko.md`]: "보고\n" }, { [`${WORK}/pr.ko.md`]: "보고, 고침\n", [`${WORK}/pr.md`]: null }];
+    for (const files of written) {
+      after(made, files);
+      const result = check(made, "ready", false, false);
+      expect(result.output).not.toContain("inspection lapsed");
+      expect(result.exit, result.output).toBe(0);
+    }
+
+    // A path that is no closing record lapses it, and the refusal names the path.
+    for (const path of [`${WORK}/trail/pr.md`, `${WORK}/PR.md`, `${WORK}/pr.md.txt`, `${WORK}/trail/pr.ko.md`, `${WORK}/pr.ko/x.md`, `${WORK}/pr.ko.txt`, "agentory/threads/2-y/pr.md", "pr.md"]) {
+      const behind = await cleared();
+      after(behind, { [path]: "Report\n" });
+      const lapsed = check(behind, "ready", false, false);
+      expect(lapsed.output, path).toContain(`inspection.md:0  the inspection lapsed: \`${path}\` changed after the cleared commit \`${behind.gate.slice(0, 7)}\`, outside the closing records; a new inspection is owed at HEAD\n`);
+      expect(lapsed.exit, path).toBe(1);
+    }
+
+    // A commit that changes `pr.md` and another file lapses it at the other file.
+    const beside = await cleared();
+    after(beside, { [`${WORK}/pr.md`]: "Report\n", "README.md": "# Read me\n" });
+    const mixed = check(beside, "ready", false, false);
+    expect(mixed.output).toContain(`the inspection lapsed: \`README.md\` changed after the cleared commit \`${beside.gate.slice(0, 7)}\`, outside the closing records`);
+    expect(mixed.exit).toBe(1);
   });
 
   it("refuses a verdict block whose judge is one of its builders, at the inspected-by line, and reads the newest block alone: a judge that built none of the work passes, and so does a block that names no builder", async () => {

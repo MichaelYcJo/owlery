@@ -95,14 +95,31 @@ export function reframeSubject(round: number): string {
   return `chore: record the reframe after round ${String(round)}`;
 }
 
+/** The work item's report of the result, which a run under the AgenticSeal plugin writes after the cleared verdict and no party clears, and which Owlery copies into no body. */
+export const PR_FILE = "pr.md";
+
 /**
- * The closing records of a work item's directory: the files that may follow
- * the commit an inspection names, and that are never input of the broad
- * gate, whatever `Check inputs` names. The pull request check holds the same
- * list
- * (`pr-check/skills/code-review/scripts/chain_check.py#CLOSING_RECORDS`).
+ * The closing records of a work item's directory that are named one by one:
+ * the gate's record, the inspection, the calls the inspector's role was
+ * refused, and `pr.md`. With each `pr.<lang>.md` beside `pr.md`
+ * (`closingRecordName`), they are the files that may follow the commit an
+ * inspection names, and that are never input of the broad gate, whatever
+ * `Check inputs` names. The pull request check holds the same members
+ * (`pr-check/skills/code-review/scripts/chain_check.py#ClosingRecords`), and
+ * a case holds the two to one answer (`test/inspection-state.test.ts`).
  */
-export const CLOSING_RECORDS: readonly string[] = [GATE_FILE, INSPECTION_FILE, REFUSALS_FILE];
+export const CLOSING_RECORDS: readonly string[] = [GATE_FILE, INSPECTION_FILE, REFUSALS_FILE, PR_FILE];
+
+/**
+ * Whether a path in a work item's directory, with `/` between its parts, is
+ * a closing record: one of `CLOSING_RECORDS`, or a name that holds no `/`
+ * and matches `pr.*.md` as `chain_check.py#ClosingRecords` matches it with
+ * Python's `fnmatch.fnmatchcase`, letter for letter, `*` standing for any
+ * run of characters, the empty run among them.
+ */
+export function closingRecordName(name: string): boolean {
+  return CLOSING_RECORDS.some((file) => name === file.split("\\").join("/")) || /^pr\.[^/]*\.md$/u.test(name);
+}
 
 /** The subject of the commit that records a passed run of the broad gate. */
 export const GATE_SUBJECT = "chore: record the broad gate's run";

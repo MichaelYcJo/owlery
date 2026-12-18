@@ -9,8 +9,10 @@ export interface Group {
   name: string;
 }
 
-/** The first line of a records root's `README.md`, which the pull request check tells a root by (`pr-check/lib/optin.py`, `MARKER`). */
+/** The first line of the `README.md` Owlery writes into a records root, in its setup and in the move from the earlier form. It is no reader's list: what tells a root is `ROOT_MARKERS`. */
 export const MARKER = "# What IADD keeps in agentory/";
+/** The first lines of a root's `README.md` that tell a records root, each spelt as its own literal and apart from `MARKER`, so a change of the line written changes no line read. The pull request check reads the same two lines (`pr-check/lib/optin.py`, `MARKERS`). */
+export const ROOT_MARKERS: readonly string[] = ["# What IADD keeps in agentory/", "# What AICD keeps in agentory/"];
 /** The one name a records root takes. A repository that keeps an `agentory/` of its own has no place for the records. */
 export const ROOT = "agentory";
 
