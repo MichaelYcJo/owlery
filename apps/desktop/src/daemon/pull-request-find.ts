@@ -134,14 +134,14 @@ function upstreamOf(branch: string, refs: BranchRefs, base: string | null): { re
  * 128 both where the record does not stand and where it fails, and a base
  * from which `pushTarget` cannot tell the remote reads as one with no remote.
  */
-export async function branchRefs(folder: string, items: readonly { branch: string; base: string | null; worktree: string }[]): Promise<BranchRefs> {
+export async function branchRefs(folder: string, items: readonly { branch: string; baseBranch: string | null; worktree: string }[]): Promise<BranchRefs> {
   const branches = items.map(({ branch }) => branch);
   const remotes = (await git(folder, ["remote"])).split("\n").filter((name) => name !== "");
   // A pattern also matches the refs under it, so `pushedAs` compares each line's ref whole.
   const patterns = [...branches.map((branch) => `refs/heads/${branch}`), ...remotes.flatMap((remote) => branches.map((branch) => `refs/remotes/${remote}/${branch}`))];
   const lines = (await git(folder, ["for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", ...patterns], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
   const fields = lines.map((line) => line.split("\t"));
-  const recorded = await Promise.all(items.map(async ({ branch, base, worktree }) => {
+  const recorded = await Promise.all(items.map(async ({ branch, baseBranch, worktree }) => {
     const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
     if (remote === "" || remote === "." || !ref.startsWith("refs/heads/") || ref === `refs/heads/${branch}`) return false;
     const directory = workItemDirectory(worktree, branch);
@@ -149,7 +149,7 @@ export async function branchRefs(folder: string, items: readonly { branch: strin
     // The path is read from the worktree's top, where the records root stands (`records-place.ts#rootOf`), and the remote-tracking branch is the clone's own, so no call reaches the network.
     const record = await gitIn(folder, ["cat-file", "-e", `refs/remotes/${remote}/${ref.slice("refs/heads/".length)}:${relative(worktree, join(directory, ROUTING_FILE))}`]);
     if (record.failed) return false;
-    return (await pushTarget(folder, base).then(({ remote: pushed }) => pushed, () => null)) === remote;
+    return (await pushTarget(folder, baseBranch).then(({ remote: pushed }) => pushed, () => null)) === remote;
   }));
   return { remotes, lines, recorded: new Set(branches.filter((_, index) => recorded[index] === true)) };
 }
@@ -193,7 +193,7 @@ export interface FindUses {
   /** How long a repository waits between two looks, the watch's rest wait. */
   restMs: () => number;
   /** Reads what git holds of the work items' branches in the repository's folder (`branchRefs`). */
-  refs: (folder: string, items: readonly { branch: string; base: string | null; worktree: string }[]) => Promise<BranchRefs>;
+  refs: (folder: string, items: readonly { branch: string; baseBranch: string | null; worktree: string }[]) => Promise<BranchRefs>;
   /** What `gh pr list` printed for a look in the repository's folder (`listOpen`). */
   list: (folder: string) => Promise<string>;
   /** Reads and stores the pull request at the address for the work item, and answers whether it stored it (`daemon-pull-request.ts#PullRequestSubject.adopt`). */
@@ -247,7 +247,7 @@ export class PullRequestFind {
   private async lookIn(folder: string, held: readonly Held[]): Promise<boolean> {
     this.due.set(folder, Date.now() + this.uses.restMs());
     try {
-      const refs = await this.uses.refs(folder, held.map(({ item }) => ({ branch: item.branch ?? "", base: item.baseBranch, worktree: item.worktree })));
+      const refs = await this.uses.refs(folder, held.map(({ item }) => ({ ...item, branch: item.branch ?? "" })));
       const pushed = held.flatMap((each) => {
         const as = pushedAs(each.item.branch ?? "", refs, each.item.baseBranch);
         return as === null ? [] : [{ each, as }];

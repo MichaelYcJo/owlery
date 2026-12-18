@@ -4,15 +4,18 @@
 // cleared, with a bare remote and a stand-in for the person's `gh`: what it
 // refuses before the push, at the push and at each call of gh, each with the
 // second half of the sentence the pull request stage fails with, and that a
-// refusal before the push sends nothing and calls no gh. The stage the daemon
-// runs from `Daemon#startChain`, which writes that sentence and keeps the
-// pull request as it was, stands in `chain-pull-request.test.ts`, and the
-// calls of gh one by one in `pull-request.test.ts`.
+// refusal before the push sends nothing and calls no gh; and which branch it
+// pushes to, read as the look reads it (`pull-request-find.ts#branchRefs`).
+// The stage the daemon runs from `Daemon#startChain`, which writes that
+// sentence and keeps the pull request as it was, stands in
+// `chain-pull-request.test.ts`, and the calls of gh one by one in
+// `pull-request.test.ts`.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSentSays } from "../src/daemon/chain/says";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
+import { branchRefs, pushedAs } from "../src/daemon/pull-request-find";
 import { clearedBody, sendHead } from "../src/daemon/pull-request-send";
 import { commitInspection } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
@@ -72,9 +75,9 @@ async function cleared() {
     return "sent";
   };
   /** `send`, with gh listing the open pull requests given for `listedOn` alone, as GitHub lists by head branch: the stand-in holds the first list until the case reads the branch it names, and lists none there or after it where that branch is another. */
-  const sendListing = async (listedOn: string, pulls: readonly object[]): Promise<string> => {
+  const sendListing = async (listedOn: string, pulls: readonly object[], baseBranch = "main"): Promise<string> => {
     gh.answer("list", { held: true, out: JSON.stringify(pulls) });
-    const sending = send();
+    const sending = send(baseBranch);
     const first = await until(() => gh.calls()[0], "the sending's first call of gh");
     if (heads(first) !== `pr list --head ${listedOn}`) gh.answer("list", {});
     gh.release("list");
@@ -138,6 +141,21 @@ describe("the sending of a cleared head", () => {
     expect([branchesOf(fork.remote), branchesOf(forkRemote)]).toEqual([[`${BRANCH} ${head(fork.repo)}`, `main ${fork.main}`], [`person-named ${forkAt}`]]);
     expect(fork.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
     expect(fork.upstream()).toBe(`refs/heads/${BRANCH}`);
+  });
+
+  it("takes the upstream of another name on the remote the base names, where the clone has several remotes and none named origin, and reads it as no name of the branch where no remote to push to can be told, as the look reads it with a base of no remote (#1473, round 3)", async () => {
+    const on = await cleared();
+    git(on.repo, "remote", "rename", "origin", "upstream");
+    bareRemote(on.base, on.repo, "fork");
+    const recordsAt = git(on.repo, "rev-parse", `${BRANCH}~1`).trim();
+    git(on.repo, "push", "--quiet", "upstream", `${recordsAt}:refs/heads/person-named`);
+    git(on.repo, "config", `branch.${BRANCH}.remote`, "upstream");
+    git(on.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/person-named");
+    const read = async (baseBranch: string): Promise<string | null> => pushedAs(BRANCH, await branchRefs(on.repo, [{ branch: BRANCH, baseBranch, worktree: on.repo }]), baseBranch);
+    expect([await read("main"), await read("upstream/main")]).toEqual([null, "person-named"]);
+    expect(await on.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: recordsAt, body: "The person's words\n", isCrossRepository: false }], "upstream/main")).toBe("sent");
+    expect(branchesOf(on.remote)).toEqual([`main ${on.main}`, `person-named ${head(on.repo)}`]);
+    expect(on.gh.calls().map(heads)).toEqual(["pr list --head person-named", "pr edit https://github.com/owner/project/pull/4 --body-file", "pr view https://github.com/owner/project/pull/4 --json"]);
   });
 
   it("lists no pull request of a shared branch the work item's branch was cut from and pushes to the local name, where `git switch -c <branch> origin/release` cut it under a work item based on `main` and the release's one pull request stands open on `release`, and leaves that branch and that pull request as they stood (#1473, round 2)", async () => {

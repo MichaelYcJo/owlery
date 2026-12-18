@@ -533,7 +533,7 @@ export class PullRequestSubject {
     const body = this.pullRequestBodyFile(item.id);
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
-      const remote = pushedAs(branch, await branchRefs(repository.folder, [{ branch, base: item.baseBranch, worktree: item.worktree }]), item.baseBranch) ?? branch;
+      const remote = pushedAs(branch, await branchRefs(repository.folder, [{ ...item, branch }]), item.baseBranch) ?? branch;
       const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {

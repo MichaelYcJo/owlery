@@ -144,7 +144,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
 /** The branch of the remote the branch's upstream names for a push of the head (`pull-request-find.ts#pushedTo`), read from git, which gives the local name for an upstream of another name whose remote-tracking branch does not hold the work item's records, as a branch the work item's branch was cut from, and which `sendHead` takes only where its one open pull request stands on it. It throws, with the second half of a sentence, where git cannot be read for the branch's refs. */
 async function pushName(worktree: string, branch: string, base: string | null): Promise<string> {
   try {
-    return pushedTo(branch, await branchRefs(worktree, [{ branch, base, worktree }]), base);
+    return pushedTo(branch, await branchRefs(worktree, [{ branch, baseBranch: base, worktree }]), base);
   } catch (error) {
     const line = (error instanceof Error ? error.message : String(error)).split("\n").find((each) => each.trim() !== "");
     throw new Error(`Owlery could not read the branch's upstream, so it pushes nothing${line === undefined ? "" : `: ${line.trim()}`}`);
