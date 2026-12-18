@@ -151,11 +151,11 @@ export class PullRequestSubject {
   private readonly find: PullRequestFind;
   // The texts of the failed-check events, in the run folder, or in memory for a daemon given none.
   private readonly outputs: KeptOutputs;
-  // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's name, head and address (`check-failures.ts#eventKey`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
+  // When this daemon last began a read of each event's output, on the machine's clock, by the work item's id and the event's name, head, address and start (`check-failures.ts#eventKey`), so a read that did not succeed is tried again only once `prRestPollMs` has passed.
   private readonly outputTries = new Map<number, Map<string, number>>();
   // The outputs the turns' reads owe whose read has not started, keyed as `outputReads` is, in the order each was first owed, with the machine's clock it was judged owed at, which are read a few at once (`readOutputs`). An output owed again while it waits keeps its place and takes the newer event and clock, so it is read once.
   private readonly owedOutputs = new Map<string, { workItemId: number; event: FailedCheck; clock: number }>();
-  // The reads of outputs under way, by the work item's id and the event's name, head and address (`check-failures.ts#eventKey`), which no turn waits for and the close does (`watching`).
+  // The reads of outputs under way, by the work item's id and the event's name, head, address and start (`check-failures.ts#eventKey`), which no turn waits for and the close does (`watching`).
   private readonly outputReads = new Map<string, Promise<void>>();
   // The comments reads of the followed pull requests, their events' store and their texts (`daemon-pull-request-comments.ts`).
   private readonly comments: PullRequestCommentsSubject;
@@ -722,8 +722,8 @@ export class PullRequestSubject {
    * comment events stand as they were (`comment-events.ts#commentsCarried`),
    * and its failed-check events, which `check-failures.ts#failuresCarried`
    * gives, are judged against the read as a watch's read judges them
-   * (`check-failures.ts#failuresAfter`), so a check failed at the
-   * same head keeps its `since`, its `output` and its `taken`. At another
+   * (`check-failures.ts#failuresAfter`), so the same run of a check failed at
+   * the same head keeps its `since`, its `output` and its `taken`. At another
    * address, or with nothing stored, each check failed at the head is a new
    * event. It then removes the text of each event that does not stand and
    * notes each output owed (`settleFailures`).
@@ -845,9 +845,9 @@ export class PullRequestSubject {
     return checkOutputAnswer(message, held === undefined ? undefined : held.item.pullRequest, (event) => this.outputs.read(message.workItemId, event));
   }
 
-  /** What the daemon holds of the failure of a check a batch of the work item handed at the head and the address given, which the pass of that batch's prompt carries (`check-output.ts#handedFailure`). */
-  handedFailure(workItemId: number, check: { name: string; head: string; address: string | null }): HandedFailure {
-    return handedFailure(this.store.workItem(workItemId)?.item.pullRequest, { name: check.name, head: check.head, link: check.address }, (event) => this.outputs.read(workItemId, event));
+  /** What the daemon holds of the failure of a check the batch `batch` of the work item handed at the head given, which the pass of that batch's prompt carries (`check-output.ts#handedFailure`). */
+  handedFailure(workItemId: number, check: { name: string; head: string }, batch: number): HandedFailure {
+    return handedFailure(this.store.workItem(workItemId)?.item.pullRequest, check, batch, (event) => this.outputs.read(workItemId, event));
   }
 
   /** The answer to a client's `readPullRequestComments` (`daemon-pull-request-comments.ts#PullRequestCommentsSubject.answerTexts`). */
