@@ -254,7 +254,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
 
   // A case that fails while the page holds its sends, as at a read between a hold and its release, would leave them held under the cases after it, which would then fail at a wait and name themselves in its place (#1581). After a failed case the page sends what it held. A case whose app has quit leaves no page to ask, and a page loading anew holds nothing.
   afterEach(async ({ task }) => {
-    if (task.result?.state !== "fail" || app === undefined || !alive(app.pid)) return;
+    if (task.result?.state !== "fail" || !alive(app.pid)) return;
     await releaseSends().catch(() => undefined);
   });
 
