@@ -639,10 +639,12 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     mkdirSync(store, { recursive: true, mode: 0o700 });
     await viewFiles();
     await open("notes.txt");
+    // Each hand-over the page sends and each refusal it takes are counted, so the store is made writable again only once the daemon refused every hand-over of the typing.
+    await app.evaluate(`(() => { window.keeps = 0; window.refusals = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (!this.countedRefusals) { this.countedRefusals = true; this.addEventListener("message", (event) => { if (JSON.parse(event.data).type === "error") window.refusals += 1; }); } if (JSON.parse(data).type === "keepUnsavedEdit") window.keeps += 1; send.call(this, data); }; })()`);
     chmodSync(store, 0o500);
     try {
       await typeAtFirstLine(" refused once");
-      await app.until(`document.querySelector("#files .file-said.refused")`, "the refusal in the head");
+      await app.until(`document.querySelector("#files .file-said.refused") && window.keeps > 0 && window.refusals === window.keeps`, "the refusal of every hand-over in the head");
     } finally {
       chmodSync(store, 0o700);
     }
