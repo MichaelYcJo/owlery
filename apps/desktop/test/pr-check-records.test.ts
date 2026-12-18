@@ -758,4 +758,11 @@ describe("the pr-check folder", () => {
       { ops: [], errors: [], unread: [] },
     ]);
   });
+
+  it("holds no placement of an operation in the reader of `## Rule changes`: the substring placement of a `from` and its helpers left, and the reader keeps what the check calls (#1146)", () => {
+    const source = readFileSync(join(PR_CHECK, "skills", "settle", "scripts", "rule_changes.py"), "utf8");
+    for (const unit of ["apply_op", "_last_row", "def _cut(", "def tables(", "TABLES"]) expect(source, unit).not.toContain(unit);
+    // What the check and the settle's readers still call stands.
+    for (const unit of ["def parse(", "def pattern(", "def section_lines(", "def copies(", "def pending(", "def removed_by("]) expect(source, unit).toContain(unit);
+  });
 });
