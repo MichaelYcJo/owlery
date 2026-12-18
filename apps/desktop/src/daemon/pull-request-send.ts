@@ -19,6 +19,7 @@ import { ignoredSent } from "./commit-reads";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
 import { type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
 import { backRecords } from "./inspection-sheet-records";
+import { branchRefs, pushedTo } from "./pull-request-find";
 import { refuseUnlinked } from "./shot-links";
 
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
@@ -80,9 +81,17 @@ export function hotfixBody(prefix: string, head: string): string {
  * Sends the head and its pull request. It refuses a head where a commit of
  * the branch after `from` adds or changes a path the repository's ignore
  * rules ignore (`commit-reads.ts#ignoredSent`), and where no remote can be
- * told (`github.ts#pushTarget`). It then composes the body, pushes the head
- * by its id to the branch with the person's git, writes its upstream, and
- * lists the branch's open pull requests: more than one is refused. Where it
+ * told (`github.ts#pushTarget`). It then composes the body and reads the
+ * branch the remote holds the work item's branch under: the branch the local
+ * branch's upstream names on the remote pushed to, where it is not the base,
+ * its remote-tracking branch holds the work item's own `routing.md`, which a
+ * branch the work item's branch was cut from does not hold
+ * (`pull-request-find.ts#pushedTo`), and `gh` lists exactly one open pull
+ * request of this repository with it as its head, a list it makes before the
+ * push, and otherwise the branch of the local branch's own name. It pushes the
+ * head by its id to that branch with the person's git, writes it as the local
+ * branch's upstream, and takes that branch's open pull requests, the list made
+ * before the push or one made after it: more than one is refused. Where it
  * lists none, it opens one, ready, with the work item's title
  * (`github.ts#pullRequestTitle`), its base and the body: for a cleared head
  * the one `github.ts#pullRequestBody` composes, for a hotfix branch
@@ -102,8 +111,15 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const target = await pushTarget(worktree, sending.baseBranch);
   const body = await sending.body();
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
-  await pushBranch(cli, target.remote, branch, head);
-  const listed = await openPullRequests(cli, branch);
+  // The name is read before the push, which writes the upstream it reads, and a git that cannot be read pushes nothing, since the local name would make a second branch.
+  const upstream = await pushName(worktree, branch, sending.baseBranch);
+  // An upstream of another name, which `pushName` gives only where its remote-tracking branch holds the work item's records (#1473, round 3), is taken only where the person's one pull request stands on it: a branch the person deleted on GitHub may still be the upstream, and a branch with several pull requests holds none that is the work item's alone (#1473, round 1).
+  const there = upstream === branch ? [] : await openPullRequests(cli, upstream);
+  const taken = there.filter((each) => !each.fromFork).length === 1;
+  const sentTo = taken ? upstream : branch;
+  await pushBranch(cli, target.remote, branch, head, sentTo);
+  // The list of the upstream's branch, read before the push, is that branch's list: the sending lists it once.
+  const listed = taken ? there : await openPullRequests(cli, branch);
   if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery opens or updates one`);
   const [open] = listed;
   let url: string;
@@ -116,13 +132,23 @@ export async function sendHead(sending: Sending): Promise<Sent> {
       text = hotfixBody(body.prefix, head);
     }
     writeFileSync(sending.bodyFile, text, { mode: 0o600 });
-    url = await createPullRequest(cli, { branch, base: target.base, title: named, bodyFile: sending.bodyFile });
+    url = await createPullRequest(cli, { branch: sentTo, base: target.base, title: named, bodyFile: sending.bodyFile });
   } else {
     if (body.under === "cleared") await replaceSections(cli, worktree, head, open, body, sending.bodyFile);
     url = open.url;
   }
   const { inspected: _, ...viewed } = await viewPullRequest(cli, url);
   return { viewed, opened: open === undefined };
+}
+
+/** The branch of the remote the branch's upstream names for a push of the head (`pull-request-find.ts#pushedTo`), read from git, which gives the local name for an upstream of another name whose remote-tracking branch does not hold the work item's records, as a branch the work item's branch was cut from, and which `sendHead` takes only where its one open pull request stands on it. It throws, with the second half of a sentence, where git cannot be read for the branch's refs. */
+async function pushName(worktree: string, branch: string, base: string | null): Promise<string> {
+  try {
+    return pushedTo(branch, await branchRefs(worktree, [{ branch, baseBranch: base, worktree }]), base);
+  } catch (error) {
+    const line = (error instanceof Error ? error.message : String(error)).split("\n").find((each) => each.trim() !== "");
+    throw new Error(`Owlery could not read the branch's upstream, so it pushes nothing${line === undefined ? "" : `: ${line.trim()}`}`);
+  }
 }
 
 /**
