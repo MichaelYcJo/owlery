@@ -35,6 +35,11 @@ The `gaps.md` line then reads, in place of the sentence on `changelog.md`:
 Nothing of the frame's scope.
 ```
 
+```iadd
+verdict: fixed 3f570c4a2
+answer: Wrote `changelog.md` from the round's paste-ready entry, with the second bullet extended by the clause the frame's *What the daemon could do beyond the issue* item 2 asks, and replaced the `gaps.md` sentence on `changelog.md` with "Nothing of the frame's scope." The fix reads no mechanism and adds no unit. The read of the range ran at 3f570c4a2 as `agentic range <item> --from 9fef0d291 --out <scratch>/range.txt`, which wrote 163 lines, and the read reached the last line. It shows no statement HEAD contradicts. The same commit corrects the nits: the G2 probe row of `gaps.md` closes on the round's probe, and the screenshot run (command, 198 s, no shot changed) stands in `gaps.md` `## Not done`. The `Status` cell of `frame/plan.md` is the orchestrator's.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. Both *Done when* items hold in all four lines, read at `docs/product.md:112`, `docs/product.ko.md:112`, `docs/design.md:477` and `docs/design.ko.md:477`. Each names the view's comparison, GitHub's head as Owlery last read it against the stored commit, and cites item 7 for the condition on the chain alone. Each says once that the button does not compare GitHub's head with the branch's head, and that a move of the branch's head alone leaves it pressable while the press refuses. Against the code: `merge-offer.ts:87-90` refuses a cleared head on `pullRequestRetry` and on `head !== pushed` and reads no commit of the branch's head, and `merge-pull-request.ts:88` and `:94` disable the button on `refused` alone. The press reads the branch's head at `daemon-merge-pull-request.ts:153` and refuses at `:176` with a sentence naming both heads, after `:161` read the offer with GitHub's head taken as `pushed`. The round's probe (`## Probes`) ran `mergeOffer` and `mergeShown` in the issue's state and in the two refused ones, executed. `pushed` is the commit Owlery last sent with the body, `""` for a pull request found open, read at `apps/desktop/src/shared/protocol-github.ts:53`, which the sentences' gloss and `docs/aicd.md:247` state alike.
