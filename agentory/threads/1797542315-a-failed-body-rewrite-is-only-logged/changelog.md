@@ -1,0 +1,9 @@
+# Changelog: a failed rewrite of a pull request's body is said in the view
+
+Issue #1435: where Owlery's watch could not rewrite a pull request's body for the head a person pushed, it wrote the failure to the daemon's log alone, so the view never said why the body stayed stale and "Merge" stayed refused.
+
+- **The daemon stores why the watch did not rewrite the body.** Where the read of an open pull request owes a rewrite, because its head on GitHub is a commit Owlery did not send and the inspection is cleared there, and the rewrite does not go, the stored pull request holds one sentence that says why: the first line `gh` printed where `gh pr edit` failed, that the worktree holds no one directory of the work item's records that names the branch, or that GitHub lists no open pull request or more than one open pull request of the branch.
+- **The view says it under the open pull request.** The sentence stands under the pull request's facts, after the sentence of a failed read, before "Retry pull request" and "Merge", in the colour of a failure, wrapped and selectable. It goes once a read sends the body or owes no rewrite at GitHub's head, and it shows under no merged or closed pull request.
+- **A rewrite that failed is not tried again at each read, and the sentence stays meanwhile.** Each read within the rest wait of the failed try stores the same sentence without asking `gh` again.
+- **The screenshot run shows the view.** The run's scene holds one more work item, whose pull request's body the watch did not rewrite, and the view `rewrite-failed` shows the sentence under the pull request above "Merge" standing disabled.
+- **The documents say it.** `docs/architecture.md` *Records are committed to the repository*, `docs/design.md` *Components and their states* and `docs/design.md` *A pull request that changes the window carries its screenshots* hold the sentences, each with its Korean edition.
