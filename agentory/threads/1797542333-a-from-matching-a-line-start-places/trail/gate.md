@@ -17,3 +17,12 @@ The gate at 71629cb11165 ran 2 test files again, since the run before failed: pa
 run: 71629cb11 against 5ffeda861
 plugin: 0.61.1
 ```
+
+The gate at cc0ba97ccd0d ran the typecheck and 261 test files for the change since its last run at 71629cb11165: failed in `apps/desktop/test/file-edit.test.ts`. The 1-minute load was 7.06 when the run started and 5.64 when it ended, on 12 cores.
+
+The gate at cc0ba97ccd0d ran 1 test file again, since the run before failed: passed. The 1-minute load was 5.64 when the run started and 62.62 when it ended, on 12 cores.
+
+```iadd
+run: cc0ba97cc against 9998a799b
+plugin: 0.61.1
+```
