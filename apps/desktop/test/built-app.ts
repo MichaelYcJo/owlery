@@ -426,6 +426,15 @@ export class BuiltApp {
     if (userDataAt !== undefined) mkdirSync(userDataAt, { recursive: true });
     const userData = realpathSync(userDataAt ?? mkdtempSync(join(tmpdir(), "owlery-app-")));
     const madeUserData = userDataAt === undefined;
+    /** Ends a start that failed: the app stopped where it was spawned, and the user data folder removed where the start made it. It throws what failed. */
+    const failed = async (error: unknown, child?: ChildProcess): Promise<never> => {
+      if (child !== undefined) {
+        child.kill("SIGTERM");
+        if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
+      }
+      removeUserData(userData, madeUserData);
+      throw error;
+    };
     // The Claude Code config folder of the app's own, which holds nothing unless the caller names another. The stand-in for the login shell prints it as the folder the shell names, so no case reads the person's settings.
     // The daemon reads `SUITE_MACHINE` in place of the machine, unless the caller names another.
     const appEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(userData, "claude"), OWLERY_MACHINE: JSON.stringify(SUITE_MACHINE), ...env };
@@ -439,8 +448,7 @@ export class BuiltApp {
       appEnv.SHELL = shellFinding(userData, appEnv.SHELL || "/bin/zsh", ghFolder);
       appEnv.PATH = `${ghFolder}${delimiter}${appEnv.PATH ?? ""}`;
     } catch (error) {
-      removeUserData(userData, madeUserData);
-      throw error;
+      return failed(error);
     }
     const port = await freePort();
     const mainPort = inspectMain ? await freePort() : undefined;
@@ -465,10 +473,7 @@ export class BuiltApp {
       }
       return started;
     } catch (error) {
-      child.kill("SIGTERM");
-      if (child.pid !== undefined) for (const pid of await untilGone([child.pid], APP_END_MS)) process.kill(pid, "SIGKILL");
-      removeUserData(userData, madeUserData);
-      throw error;
+      return failed(error, child);
     }
   }
 
