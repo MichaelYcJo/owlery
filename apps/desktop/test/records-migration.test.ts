@@ -353,6 +353,18 @@ describe("the move of the records from the earlier form", () => {
     expect(earlierRecordsSays(repo, "feature")).toBeNull();
   });
 
+  it("plans the move of the threads/ a branch kept under the earlier root where the commit's root at agentory/ opens with the AICD line, as it does under the IADD line (S5 of #1448)", async () => {
+    for (const first of ["# What IADD keeps in agentory/", "# What AICD keeps in agentory/"]) {
+      const repo = earlier();
+      write(repo, "seal/README.md", "# A project's own seal/\n");
+      write(repo, "agentory/README.md", `${first}\n`);
+      write(repo, "agentory/config.json", CONFIG);
+      commitAll(repo, "chore: a root beside the earlier threads");
+      const plan = await planMigration(repo, VERSION);
+      expect([plan.from, plan.blocked, plan.moves.map((move) => move.from)], first).toEqual(["seal", null, expect.arrayContaining(["seal/threads/1-x/routing.md"])]);
+    }
+  });
+
   it("moves the threads/ a branch kept under agentic-seal/ beside a project's own seal/, whether or not that seal/ holds a README.md of its own, and leaves the project's seal/ and every other file of agentic-seal/ as they stood", async () => {
     for (const own of [{ "seal/notes.txt": "Our notes.\n" }, { "seal/README.md": "# Our seal\n", "seal/notes.txt": "Our notes.\n" }]) {
       const repo = earlier("agentic-seal");

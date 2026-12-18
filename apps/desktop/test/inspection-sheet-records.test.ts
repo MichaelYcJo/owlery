@@ -7,6 +7,8 @@
 // item's commits mark. Each case commits the records to a temporary
 // repository as the daemon's writers write them, and no case starts an
 // agent or reaches a remote.
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { refusalsText } from "../src/daemon/chain/answers";
@@ -198,10 +200,15 @@ describe("the records of the inspection sheet", () => {
   });
 
   it("names the oldest commit on the branch's own line that changes a path that is no closing record, as the commit that lapsed a lapsed inspection, with its subject", async () => {
-    // A closing record alone, then a commit that changes a source file and one that changes a closing record and a source file.
+    // Closing records alone, then a commit that changes a source file and one that changes a closing record and a source file.
     const source = clearedBranch();
     write(source.repo, `${DIRECTORY}/trail/refusals.md`, refusalsText(null, NAME, { kind: "inspection", round: 1, role: "inspector", calls: [] }));
     commitAll(source.repo, "chore: record the refusals");
+    expect((await source.read(lapsed(source.gate))).lapsedBy).toBeNull();
+    // The work item's `pr.md` and a `pr.<lang>.md` beside it are closing records too (#1189).
+    write(source.repo, `${DIRECTORY}/pr.md`, "The report\n");
+    write(source.repo, `${DIRECTORY}/pr.ko.md`, "보고\n");
+    commitAll(source.repo, "chore: write the pull request's report");
     expect((await source.read(lapsed(source.gate))).lapsedBy).toBeNull();
     write(source.repo, "feature.txt", "A greeting.\n");
     const changed = commitAll(source.repo, "fix: end the greeting");
@@ -219,6 +226,12 @@ describe("the records of the inspection sheet", () => {
     const both = commitAll(together.repo, "fix: end the greeting and note it");
     expect((await together.read(lapsed(together.gate))).lapsedBy).toEqual({ commit: both, subject: "fix: end the greeting and note it" });
 
+    // A commit that moves a source file, named by both its paths, git's detection of a move kept out.
+    const moved = clearedBranch();
+    git(moved.repo, "mv", "feature.txt", "greeting.txt");
+    const move = commitAll(moved.repo, "refactor: move the greeting");
+    expect((await moved.read(lapsed(moved.gate))).lapsedBy).toEqual({ commit: move, subject: "refactor: move the greeting" });
+
     // A merge of the base is named by its merge commit, and not by the base's own commit.
     const merged = clearedBranch();
     git(merged.repo, "checkout", "--quiet", "main");
@@ -227,6 +240,24 @@ describe("the records of the inspection sheet", () => {
     git(merged.repo, "checkout", "--quiet", BRANCH);
     git(merged.repo, "merge", "--quiet", "--no-edit", "main");
     expect((await merged.read(lapsed(merged.gate))).lapsedBy).toEqual({ commit: head(merged.repo), subject: git(merged.repo, "log", "-1", "--format=%s").trim() });
+  });
+
+  it("names a signed commit that lapsed an inspection by its hash alone where the repository's git sets `log.showSignature`, whose check of the signature would stand where the commit opens (round 1, finding 1)", async () => {
+    const signed = clearedBranch();
+    // An ssh key of the case's own, which signs each commit after the cleared one, and the repository's own setting, never the person's.
+    const key = join(signed.repo, "..", "signing-key");
+    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test@owlery.invalid", "-f", key]);
+    writeFileSync(join(signed.repo, "..", "allowed-signers"), `test@owlery.invalid ${readFileSync(`${key}.pub`, "utf8")}`);
+    git(signed.repo, "config", "gpg.format", "ssh");
+    git(signed.repo, "config", "user.signingkey", key);
+    git(signed.repo, "config", "gpg.ssh.allowedSignersFile", join(signed.repo, "..", "allowed-signers"));
+    git(signed.repo, "config", "commit.gpgSign", "true");
+    git(signed.repo, "config", "log.showSignature", "true");
+    write(signed.repo, "feature.txt", "A greeting.\n");
+    const changed = commitAll(signed.repo, "fix: end the greeting");
+    // The setting is on: git's own log prints the signature's check.
+    expect(git(signed.repo, "log", "-1", "--format=%H", changed)).toContain("Good \"git\" signature");
+    expect((await signed.read(lapsed(signed.gate))).lapsedBy).toEqual({ commit: changed, subject: "fix: end the greeting" });
   });
 
   it("names no commit where the head does not hold the cleared commit, and where the repository holds no commit of the name the inspection gives", async () => {
@@ -424,6 +455,13 @@ describe("the earlier inspections of the inspection sheet (#66, H3)", () => {
     commitAll(elsewhere.repo, "chore: record a verdict of the base's commit");
     appendRun(elsewhere.repo, 2, elsewhere.gate);
     expect((await elsewhere.read(null)).earlier).toEqual([{ run: 1, commit: based, lapsedBy: null, wayBack: [], cameBack: [] }]);
+    // A `pr.md` and a `pr.<lang>.md` committed after an earlier run, whose commit a later run cleared, lapse nothing (#1189).
+    const reported = clearedBranch();
+    write(reported.repo, `${DIRECTORY}/pr.md`, "The report\n");
+    write(reported.repo, `${DIRECTORY}/pr.ko.md`, "보고\n");
+    const report = commitAll(reported.repo, "chore: write the pull request's report");
+    appendRun(reported.repo, 2, report);
+    expect((await reported.read(null)).earlier).toEqual([{ run: 1, commit: reported.gate, lapsedBy: null, wayBack: [], cameBack: [] }]);
 
     expect((await clearedBranch().read(null)).earlier).toEqual([]);
     expect((await clearedBranch({ inspection: false }).read(null)).earlier).toEqual([]);

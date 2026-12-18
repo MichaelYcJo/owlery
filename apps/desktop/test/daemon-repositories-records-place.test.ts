@@ -151,6 +151,17 @@ describe("the records place of a repository", () => {
     expect(await c.message("error", (m) => m.requestId === 2)).toMatchObject({ message: "This build of Owlery names no version, so it cannot write the workflow of the pull request check." });
   });
 
+  it("reads the records place of a repository whose working tree holds a root that opens with the AICD line, as the daemon does one that opens with the IADD line (S2 of #1448)", async () => {
+    const made = repository();
+    mkdirSync(join(made.repo, "agentory"));
+    writeFileSync(join(made.repo, "agentory", "README.md"), "# What AICD keeps in agentory/\n");
+    const { url } = await daemon({ worktreesRoot: made.root, commitPollMs: 60_000 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "addRepository", requestId: 1, folder: made.repo });
+    expect((await c.message("inbox")).repositories[0]?.records).toEqual({ root: "agentory", check: null, broadGate: null, olderCheck: null, earlier: null, inspectors: { is: "unset" }, hotfix: { is: "unset", prefix: "hotfix/" } });
+  });
+
   it("reads the records place of a repository a creation adds, so the inbox that lists the repository says what it holds", async () => {
     const made = repository();
     mkdirSync(join(made.repo, "agentory"));

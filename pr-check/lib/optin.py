@@ -5,7 +5,7 @@ moves, divergent copies are how half of them keep the old one.
 
 The signal is `agentory/`, the records root, whose existence is the declaration,
 at the first of two places that has it with its `README.md` opening with
-`MARKER`: `<repo>/agentory/`, which shared mode commits, then
+one of `MARKERS`: `<repo>/agentory/`, which shared mode commits, then
 `<git-common-dir>/agentory/`, where local mode keeps it. One root, read one
 way, under one name, and no config key. An `agentory/` without the marker is a
 directory the project keeps for itself and declares nothing, and the root
@@ -56,10 +56,13 @@ PARITY_CONFIG = "parity.json"
 # file because every gate would then parse one to answer what is a directory
 # test. A directory of this name is not the opt-out — see `home_at()` below.
 SCRATCH = "agentic-scratch"
-# The first line of the `README.md` Owlery's setup writes into every root
-# (`apps/desktop/src/shared/protocol-repository.ts#MARKER`): an `agentory/`
-# is the records root only where its `README.md` opens with this line.
-MARKER = "# What IADD keeps in agentory/"
+# The first lines of a root's `README.md` that tell a records root
+# (`apps/desktop/src/shared/protocol-repository.ts#ROOT_MARKERS` reads the
+# same two): an `agentory/` is the records root only where its `README.md`
+# opens with one of them. Each is spelt as its own literal and none is built
+# from the line Owlery's setup writes (`#MARKER` there, the IADD one), so a
+# change of the line written changes no line read here.
+MARKERS = ("# What IADD keeps in agentory/", "# What AICD keeps in agentory/")
 README = "README.md"
 
 
@@ -175,7 +178,7 @@ def home_name_in(read):
     returns that file's text, or None where there is none: the working tree
     through `_on_disk` below, or a commit through a caller's own reader, as
     `chain_check.py` reads one. The answer is `HOME` where its `README.md`
-    opens with `MARKER`, so the marker comparison has this one home for every
+    opens with one of `MARKERS`, so the marker comparison has this one home for every
     reader.
     """
     return HOME if _opens_with_marker(read(f"{HOME}/{README}")) else ""
@@ -206,31 +209,31 @@ def _on_disk(root):
 
 
 def _first_line(path):
-    """The first line of the file at `path`, bounded at the marker's length
-    and the two characters a line end can take, or None where it cannot be
-    read: absent, a directory, or no file at all."""
+    """The first line of the file at `path`, bounded at the longest marker's
+    length and the two characters a line end can take, or None where it
+    cannot be read: absent, a directory, or no file at all."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
-            return f.readline(len(MARKER) + 2)
+            return f.readline(max(len(m) for m in MARKERS) + 2)
     except OSError:
         return None
 
 
 def _opens_with_marker(text):
-    """True where TEXT's first line, its line end taken off, is `MARKER`;
-    False for None."""
+    """True where TEXT's first line, its line end taken off, is one of
+    `MARKERS`; False for None."""
     if text is None:
         return False
-    return text.split("\n", 1)[0].rstrip("\r") == MARKER
+    return text.split("\n", 1)[0].rstrip("\r") in MARKERS
 
 
 def marked(path):
-    """True where `<path>/README.md` opens with `MARKER`.
+    """True where `<path>/README.md` opens with one of `MARKERS`.
 
     The first line is compared with its line end stripped, and nothing past
-    it is read: the read is bounded at the marker's length and the two
+    it is read: the read is bounded at the longest marker's length and the two
     characters a line end can take, because every gated command pays for it,
-    and a longer first line is not the marker anyway. A file that is absent
+    and a longer first line is not a marker anyway. A file that is absent
     or is a directory is not the marker, and neither is a first line that
     does not decode: `errors="replace"` turns its bytes into a character the
     marker does not hold, where a strict decode would also refuse a marked
@@ -249,7 +252,7 @@ def home_at(root, common=None):
 
     The places are read in order, `<root>/agentory/`, then
     `<git-common-dir>/agentory/`, and the first that is a directory whose
-    `README.md` opens with `MARKER` is the answer; nothing else is read. A
+    `README.md` opens with one of `MARKERS` is the answer; nothing else is read. A
     `<root>/agentory/` without the marker is passed over, so a project that keeps
     a directory of that name for itself keeps no shared root, and its local
     root under the git directory. The opt-out is read once, here, so it

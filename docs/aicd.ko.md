@@ -52,7 +52,7 @@ check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.
 
 ### 루트와 그 설정
 
-- **`agentory/README.md`는 `# What IADD keeps in agentory/` 줄로 시작합니다.** 이 줄이 표식이고, 이 줄 없이 자기 `agentory/`를 두는 저장소는 설정에서 거절됩니다. 저장소를 연결하면 이 폴더와 그 안의 `README.md`, `config.json`을 씁니다. 루트는 커밋되고, Owlery는 트리 밖에 루트를 두지 않습니다.
+- **`agentory/README.md`는 `# What IADD keeps in agentory/` 줄로 시작합니다.** 이 줄이 Owlery가 쓰는 표식입니다. 데몬과 체인 명령, PR 검사는 방법론의 새 이름으로 쓴 표식인 `# What AICD keeps in agentory/` 줄로 시작하는 `README.md`도 루트의 것으로 읽고, 저마다 읽는 두 줄을 Owlery가 쓰는 줄과 따로 적습니다. 자기 `agentory/`를 두면서 그 `README.md`가 두 줄 어느 것으로도 시작하지 않는 저장소는 설정에서 거절됩니다. 저장소를 연결하면 이 폴더와 그 안의 `README.md`, `config.json`을 씁니다. 루트는 커밋되고, Owlery는 트리 밖에 루트를 두지 않습니다.
 - **`agentory/config.json`**에는 항목마다 키 하나가 있습니다. Owlery는 `Commit and pull request language`, `Record language`, `Broad gate`를 쓰고, `Broad gate`, `Heavy commands`(기기에서 차례를 기다리는 명령), `Check inputs`(검사마다 읽는 경로), `Tests reading paths`(주어진 경로를 읽는 테스트 파일을 꼽는 명령), `Workflow`(작업의 routing이 워크플로를 밝히지 않을 때 저장소의 작업이 도는 워크플로의 이름)를 읽습니다. `Workflow`는 [워크플로를 두는 곳과 나누는 법](#워크플로를-두는-곳과-나누는-법)에 있습니다. `Check inputs` 가운데 데몬과 PR 검사는 전체 검사의 항목을 읽고, 데몬은 무거운 명령마다의 항목도 읽습니다. PR 검사는 `Policy root`와, 작은 마지막 수정 패스의 한도인 `Small change`도 읽습니다. 이 한도는 [검수와 그 검사](#검수와-그-검사)에 있습니다. PR 검사와 Owlery의 체인은 저장소가 받아들이는 검수자 모듈인 `Accepted inspectors`를 작업의 기준이 담은 그대로 읽고, 이것도 같은 절에 있습니다.
 - `agentory/workflows/<이름>.json`에는 저장소가 직접 둔 워크플로가 있고, 폴더 `agentory/workflows/<이름>/`에는 그 워크플로가 밝히는 자체 문서가 있습니다([워크플로를 두는 곳과 나누는 법](#워크플로를-두는-곳과-나누는-법)). `agentory/inspectors/<이름>.json`에는 저장소가 직접 둔 검수자 모듈이 있고, 폴더 `agentory/inspectors/<이름>/`에는 그 모듈이 밝히는 자체 문서와 기록 템플릿이 있습니다([워크플로를 두는 곳과 나누는 법](#워크플로를-두는-곳과-나누는-법)).
 - **`agentory/parity.json`**은 마이그레이션을 선언하고, PR 검사만 이 파일을 읽습니다. 이 파일이 있고 PR이 `docs/`와 `agentory/` 밖의 경로를 바꾸면, 검사는 이 파일의 `Baseline commit`을 가리키는 `original:` 줄이 없는 회차 블록을 하나하나 거절하고, `straight to the PR`로 가는 작업의 가장 새 판정 블록도 그렇게 거절합니다. Owlery는 `original:` 줄을 쓰지 않습니다([기록은 저장소에 커밋합니다](architecture.ko.md#기록은-저장소에-커밋합니다)).
@@ -106,7 +106,8 @@ check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgmen
 | `inspection.md` | 검수 |
 | `issue.md` | 작업을 고른 이슈. 작업을 만들 때 `gh`가 준 그대로이며, `issue: <number>`로 열고 `url:`, `title:`, `state:`, `picked:`를 담는 `aicd` 블록, 이어서 이슈의 본문과, GitHub가 숨기지 않은 댓글 가운데 데몬이 읽는 기록의 크기 한도에 드는 것을 하나하나 저마다의 울타리 안에 두고, 빠뜨린 댓글의 수를 적습니다 |
 
-**마감 기록은 `trail/gate.md`, `inspection.md`, `trail/refusals.md`입니다.**
+**마감 기록은 `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`, 그리고 작업 디렉터리 바로 아래에서 이름이 `pr.*.md`에 맞는 파일, 곧 `pr.md` 옆의 `pr.<lang>.md`이며, 경로는 글자 그대로 맞춰 봅니다.** 앞의 셋은 Owlery의 코드가 씁니다. 전체 검사의 실행, 판정, 그리고 검수자의 역할이 거절당한 호출입니다. `pr.md`와 `pr.<lang>.md`는 Owlery가 어느 본문에도 옮기지 않는 글이고, AgenticSeal 플러그인 아래의 실행은 합격 판정 뒤에 어느 쪽도 검수하지 않는 보고로 이것을 씁니다. PR의 검사와 데몬은 같은 목록을 읽으므로, 판정 뒤에 커밋한 `pr.md`는 GitHub에서도 창에서도 검수를 그대로 둡니다(#1189).
+check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-hand-save.test.ts
 
 **`trail/comments/batch-N.md`는 사람의 줄 댓글 한 묶음이나, 다른 사람이 PR에 쓴 댓글과 PR에서 실패한 검사 가운데 사람이 넘긴 것의 한 묶음을 담습니다.** 댓글은 crafter의 패스가 닫는 지적 사항입니다. 순서는 보류, 경로의 판단, 설계 다음에, 그리고 다른 모든 단계보다 먼저 그 패스를 빚지며, 모든 댓글에 닫는 블록이 설 때까지 빚집니다. 작업 항목의 워크플로가 수정 패스가 없는 뼈대를 돌리면, 묶음은 그 이유를 말하며 체인을 멈춥니다. PR 검사는 이 폴더를 읽지 않습니다.
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/comment-batch.test.ts
