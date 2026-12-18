@@ -105,3 +105,28 @@ OWLERY_BACKGROUND=1 pnpm run screenshots      (at bcedddb68)
 ```
 
 No `Fast checks` key stands in `agentory/config.json`, so no such run was taken.
+
+**After round 1, a case of the built app runs "Quit Owlery Completely…" with an unsaved edit, which `gaps.md` *Not verified* had read and not run.** The orchestrator asked for it after round 1's fix pass. `00df820d8` adds it as the last case of `apps/desktop/test/unsaved-edit-kept.test.ts`. The case types an edit and holds the next hand-over in the page. It then chooses the menu's entry `quit-completely` in the main process and presses the dialog's button. After 500 ms it reads that the daemon still runs, lets the hand-over go, and waits until the app and the daemon have ended. A third start of the app on the same folder of user data then starts a daemon, which reads the store at its start, and the case reads the edit coming back with the text typed last. The press runs with no stand-in: the menu's click, the dialog, the main process's stop of the daemon and its quit (`apps/desktop/src/main/daemon-control.ts#daemonControl`). So the run is on the real path. The second start, the one of U2's case, now opens the main process's inspector too, because the menu's entry is reached through it. The grounds are U2 and U10 of `frame/design.md`.
+
+A break of the hand-over on the quit's path alone was red under the new case, at the read that the daemon still ran after 500 ms. The same break survived the restart's case, so that case did not hold the quit's path. Both ran at `00df820d8`, in `apps/desktop`; `<scratch>` is the crafter's scratch folder of this run.
+
+```
+agentic mutate src/renderer/removal.ts --replace 'void handedOverBeforeEnd().then(async () => {' 'void (then === "quit" ? Promise.resolve() : handedOverBeforeEnd()).then(async () => {' --tests 'env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/unsaved-edit-kept.test.ts -t "Quit Owlery Completely"' --out <scratch>/mutants-quit
+red: the cases failed against the mutation (exit 1) (7.9s)
+agentic mutate src/renderer/removal.ts --replace (the same pair) --tests 'env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/unsaved-edit-kept.test.ts -t "Restart Daemon"' --out <scratch>/mutants-quit-restart
+SURVIVED: the cases passed against the mutation, so nothing they run watches this unit (7.7s)
+```
+
+The runs of the cell over that commit, in `apps/desktop`:
+
+```
+OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/unsaved-edit-kept.test.ts      (at 00df820d8)
+      Tests  19 passed (19)
+OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/unsaved-edit-kept.test.ts      (at 00df820d8)
+      Tests  19 passed (19)
+pnpm run typecheck      (at 00df820d8)
+> tsc --noEmit
+(the last line, with exit 0)
+```
+
+The same spawn measured the cost of a hand-over of a text near the bound, with a probe file that ran once and was removed. `gaps.md` *Not done* holds the readings.
