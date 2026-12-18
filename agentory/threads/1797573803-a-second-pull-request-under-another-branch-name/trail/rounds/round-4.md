@@ -49,6 +49,11 @@ it("hands `branchRefs` each work item's base and worktree as the store holds the
 
 The rewrite's half needs a case in `apps/desktop/test/daemon-pull-request.test.ts`. Its world has two remotes, none named `origin`, and a stored base that names one of them. The person pushes the branch, records and all, under another name to that remote. The case reads that the rewrite lists under that name. The file stands at 920 lines, past the guide of 800, so the fix pass may place the case where `scripts/file-sizes.mjs` allows it.
 
+```iadd
+verdict: deferred #1533
+answer: The finding stands at the fourth of its chain (round-1#1 to round-4#1), so under CLAUDE.md Review the fix passes from round 3 take the open must findings alone; #1533 carries both cases the round wrote, each shown red with the base set to null.
+```
+
 ## Confirmations
 
 ```iadd
