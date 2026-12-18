@@ -71,3 +71,29 @@ target: fd0e48b8ef1254acfcf961403ec091ae3fc657db against 180d4abe63fafd80e49e2ad
 confirms: round-1#1
 Verdict: withheld reason: `gaps.md` `## Not verified`, its row closed by the orchestrator at fd0e48b8e, closes "The screenshot run in every theme ending with exit 0, and the checks its case makes after the last shot" on a run of Night watch alone, which showed neither a run of every theme ending with exit 0 nor the case's checks over Register's and Desk's shots, so its cell says more than its run showed (`skills/implement/SKILL.md` *The second cell of a closed row names exactly what closed the item*); and its sentence "The runs of the other themes stand within #1209's limit" is contradicted by `trail/phases/phase-2.md`, whose runs `=register` and `=desk` each exited 1 at the 300 s limit. The row's item and cell are to name only what the run showed, with each other part in a row of its own or out of the item where no promise of the frame holds it; the size and bytes of the 48 committed shots read 1440 by 900 and pairwise distinct by `sips` and `shasum` at this audit
 ```
+
+## The audit at `8388cefef`, after the verdict at `fd0e48b8e`
+
+This run reads the newest block's reason, the gate's record, and the branch's one commit since `fd0e48b8e`, `8388cefef`, which changes `gaps.md`, `inspection.md` and `trail/gate.md` of the work item alone, and no round record. No gate ran beside this spawn.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The broad run stands at a commit only the work item's records follow | `trail/gate.md` | read once; `git log --ignore-submodules=none --no-merges --name-only fd0e48b8e..8388cefef ^180d4abe6` | Holds, executed: the last block reads `run: fd0e48b8e against 180d4abe6`, its run passed, and the listing names only paths under `agentory/threads/1797602919-a-skipped-framer-reads-as-no-framer/`. No `on-base:` line and no line naming a file `failing in one run of two` stands |
+| The case passed with its checks after the last shot over Night watch's 176 files | `gaps.md` `## Not verified`, its first row | The run's output under the scratch directory, read at the audit at `fd0e48b8e` (the rows above) | Holds, executed then: `Tests 1 passed (1)` and 176 files named `night-watch-…` |
+| The 48 committed shots, 16 of each theme, are 1440 by 900 and no two alike | `gaps.md` `## Not verified`, its second row | `git diff --stat 8fa4d6e94 HEAD -- <the work item>/screenshots`, empty; the files of `screenshots/` counted by theme; `sips` and `shasum -a 256` of the audit at `fd0e48b8e` | Holds, executed: the shots are unchanged since that reading, 16 of each of Night watch, Register and Desk, each 1440 by 900 and none sharing bytes with another |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `gaps.md` `## Not verified`, the first closed row | The pull request body quotes it as closed | `skills/implement/SKILL.md` *The second cell of a closed row names exactly what closed the item*; the run's output | Holds: its item is the case's pass with its checks after the last shot, and its cell names the command, the commit, the first theme alone and what the run showed, and nothing it did not |
+| `gaps.md` `## Not verified`, the second closed row | The same | The same rule; `screenshots/`; `frame/plan.md` *Phases* row 2; `trail/phases/phase-2.md` | Holds: its item is the size and bytes of Register's and Desk's committed shots, and its cell names the reading that showed them. Its sentence that a run of every theme ending with exit 0 is no promise of the frame holds against *Phases* row 2, which takes each theme's shots from the run that wrote them and gives the checks after the last shot to the first theme's run, and its sentence on the runs of Register and Desk holds against `trail/phases/phase-2.md`, each of which asked for Night watch too and ended at 300 s |
+| The other records of step 4 | as the audits' rows above | `git diff fd0e48b8e..8388cefef -- agentory/threads/1797602919-a-skipped-framer-reads-as-no-framer/` | Unchanged since the audits that read each, and they hold as those rows say. No row of `## Not verified` stands open |
+
+```aicd
+target: 8388cefefa69dbb8c578cbde9712d63bf49773f4 against 180d4abe63fafd80e49e2ad97e2f8de1725666a7
+confirms: round-1#1
+Verdict: cleared
+```
