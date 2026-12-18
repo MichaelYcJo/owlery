@@ -116,6 +116,7 @@ export const PATH_READERS = {
   "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
+  "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole, and a case reads the licence and the notice beside them.
   "pr-check": [
