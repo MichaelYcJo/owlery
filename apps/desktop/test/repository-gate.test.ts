@@ -92,7 +92,7 @@ function gate(copy: { base: string; repo: string; bin: string }, args: string[] 
 }
 
 /** The leg's line for the built repository's three documents. */
-const LEG = "The documents' leg passed: 3 documents, each with its Korean twin.\n";
+const LEG = "The documents' leg passed: 4 documents, each with its Korean twin.\n";
 
 /** The course's line where the run of test files failed with the code 3 and wrote no record of its failures (`scripts/gate-course.mjs`). */
 const NO_RECORD = "The run left no record of its failures, so no file runs again, and the gate writes no line and fails with the run's code, 3.\n";
