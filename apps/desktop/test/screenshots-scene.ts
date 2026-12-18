@@ -313,8 +313,8 @@ export const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
  * a routing that holds the whole Owl Chain's rows, which the skeleton holds
  * no route of, and stores its chain stopped on that routing, as the daemon's
  * chain stops (`chain/skeletons.ts#skeletonRefusesSays`). So its approval
- * line holds the crafter's and the inspector's places and no proofer's. Its
- * view is the view "inspection-alone".
+ * line holds the crafter's and the inspector's places, with the framer's
+ * and the proofer's skipped. Its view is the view "inspection-alone".
  */
 export const ALONE = "Rename the export's columns";
 export const ALONE_RECORDS = "1795396359-rename-the-exports-columns";
@@ -449,7 +449,7 @@ export const BY_HAND_MESSAGE = "Size the avatars at 64 pixels";
 /** The work item the run makes through the form on "Review only": the run commits its routing and a round that left no finding in its worktree, in the folder of the records this name gives, so its line says that its route took no inspection. */
 export const REVIEWED = "Trim the log's timestamps";
 export const REVIEWED_RECORDS = "1795396355-trim-the-logs-timestamps";
-/** The work item the run makes through the form on "Inspection only": the run commits its routing in its worktree, in the folder of the records this name gives, so its approval line holds the crafter's and the inspector's places. Its view is the view "inspection-only". */
+/** The work item the run makes through the form on "Inspection only": the run commits its routing in its worktree, in the folder of the records this name gives, so its approval line holds the crafter's and the inspector's places, with the framer's and the proofer's skipped. Its view is the view "inspection-only". */
 export const INSPECTED = "Check the columns of the export";
 export const INSPECTED_RECORDS = "1795396356-check-the-columns-of-the-export";
 /** The work item the run makes through the form on "Direct, no records": the run commits one file in its worktree and no records, so its view draws no approval line. Its view is the view "direct". */
@@ -460,7 +460,7 @@ export const OFFERED_RECORDS = "1795396362-group-the-history-by-week";
 /** The work item the run makes on a branch of the repository whose name starts with the default hotfix prefix, `hotfix/`, which holds no record, so its view's pull request section offers "Open pull request" under the hotfix exception (H3 and H7 of #64). Its view is the view "pull-request-hotfix". */
 export const HOTFIXED = "Stop the export dropping the last row";
 export const HOTFIX_BRANCH = "hotfix/export-last-row";
-/** The work item whose route was left to the orchestrator, which judged it direct on its built branch: the run commits one file in its worktree, then its routing, judged direct with the grounds and the look below, and the step that look leaves in its record of decisions, in one commit as the judgment commits them, in the folder of the records this name gives. So its approval line holds the crafter's place, its foot says that the person's look decides it is done, and its view lists the step. Its view is the view "judged-direct". */
+/** The work item whose route was left to the orchestrator, which judged it direct on its built branch: the run commits one file in its worktree, then its routing, judged direct with the grounds and the look below, and the step that look leaves in its record of decisions, in one commit as the judgment commits them, in the folder of the records this name gives. So its approval line holds the crafter's place, with the framer's, the proofer's and the inspector's skipped, its foot says that the person's look decides it is done, and its view lists the step. Its view is the view "judged-direct". */
 export const JUDGED_DIRECT = "Reword the hero's two lines";
 export const JUDGED_DIRECT_RECORDS = "1795396358-reword-the-heros-two-lines";
 export const JUDGED_DIRECT_GROUNDS = "The issue's done is how the hero's two lines read, which no test or script reads.";

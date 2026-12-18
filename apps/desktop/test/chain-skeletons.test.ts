@@ -94,7 +94,7 @@ describe("the skeletons Owlery holds", () => {
     expect(stagesRun("inspection-alone")).toEqual(["frame", "build", "judgment", "inspection"]);
   });
 
-  it("runs a role's stage where the skeleton holds a stage kind of that role, and the inspector's in each, so the approval line draws a role's place from the stages the skeleton runs (H5)", () => {
+  it("runs a role's stage where the skeleton holds a stage kind of that role, and the inspector's in each, so the approval line puts a role's place in the route from the stages the skeleton runs (H5)", () => {
     const roles = ["framer", "crafter", "proofer", "orchestrator", "inspector"] as const;
     expect(roles.map((role) => skeletonRuns("rounds-then-inspection", role))).toEqual([true, true, true, true, true]);
     expect(roles.map((role) => skeletonRuns("inspection-alone", role))).toEqual([true, true, false, true, true]);
