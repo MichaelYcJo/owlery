@@ -49,7 +49,7 @@ Out:
 1. **The record of an archived work item whose folder an archive removed, after the daemon starts again.** The daemon holds what it read of each record in memory and reads it again at its start from the folder (G5). #1323 accepted that limit, the issue names a read during the archive alone, and keeping the record across a start needs a stored copy of it, a change of the archive's store. It is drafted as a follow-up (*What the daemon could do beyond the issue*).
 2. **A write into the record during the window**, such as a decision a stage writes while git removes the folder (G4). No read and no probe showed one, and the issue names the read. The write goes on as it stands, and the read after it keeps the record last read, as item 1 says.
 3. **The order of the hold's places to look for an issue** in `apps/desktop/src/daemon/daemon-prerequisites.ts`. It already falls back to the record last read (G5), and keeping that record whole is what the issue asks.
-4. **The case of the same file that passes on the record last read** stays as it is. It holds the fallback, and the case of item 2 holds the window.
+4. **The case of the same file that passes on the record last read** is removed, and its tags move to the case of item 2, which runs each of its steps in the same order and ends on its assertion, so it fails under every mutant the old case fails under (`docs/testing.md` *The layers*).
 
 No stored file and no message of the protocol changes its form, so a daemon or a window of an earlier build reads nothing new from this one.
 
@@ -85,7 +85,7 @@ The work has no handover: no format, field, grammar, default or interface that a
 
 ## Removes
 
-- nothing
-  why: The work adds a judgment to the record's read and cases of the layer `daemon`, and takes no unit, file, case or rule out of the tree. The case of the same file that holds the fallback to the record last read stays (*Scope*, out item 4).
+- `apps/desktop/test/daemon-prerequisites.test.ts`, the case whose title ends "by the issue the first's record last read (H1, P4)"
+  why: The case of *Scope* item 2 runs each of its steps in the same order and ends on its assertion, so it fails under every mutant the removed case fails under (`docs/testing.md` *The layers*); its tags move to that case.
 
 Framed 2026-12-18 by framer, before the build.
