@@ -365,7 +365,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await noneKept();
   });
 
-  it('asks before another file opens over the kept edit, before the Files tab took it back and after, and lets it go at the daemon at "Discard" (U6)', async () => {
+  it('asks before another file opens over the kept edit, before the Files tab took it back and after, and lets it go at the daemon at "Discard", the tab "Files" losing its mark at that press (U6, U7)', async () => {
     await open("notes.txt");
     await typeAtFirstLine(" before");
     await kept("notes.txt", NOTES.replace("the first line", "the first line before"));
@@ -397,7 +397,13 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await drawn("notes.txt");
     await app.click(`#files .tree-row[data-path="long.txt"]`);
     await app.until(`document.querySelector("${DISCARD_DIALOG}").open`, "the dialog that asks before long.txt opens over the edit taken back");
+    // The page's sends are held, the read of long.txt and the letting go among them, so no answer draws the view again before the mark is read.
+    await holdSends();
     await app.click("#discard-edit-confirm");
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === "long.txt"`, "long.txt asked");
+    expect(await app.evaluate(`document.querySelector("#files .file-reading") !== null`)).toBe(true);
+    expect(await head()).toMatchObject({ unsaved: false, tab: false });
+    await releaseSends();
     await drawn("long.txt");
     await noneKept();
     expect(readFileSync(join(item.worktree, "notes.txt"), "utf8")).toBe(NOTES);
@@ -445,7 +451,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await noneKept();
   });
 
-  it('marks the tab "Files" where another client hands over an edit after this window let its own go, and lets go a kept text that is the text the disk holds once the tab takes it back (U7, U13)', async () => {
+  it('marks the tab "Files" where another client hands over an edit after this window let its own go, and lets go a kept text that is the text the disk holds once the tab takes it back, the mark leaving at the drawing that takes it back (U7, U13)', async () => {
     await open("notes.txt");
     await typeAtFirstLine(" mine");
     await kept("notes.txt", NOTES.replace("the first line", "the first line mine"));
@@ -457,10 +463,13 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     if (read.type !== "worktreeFile" || read.edit == null) throw new Error(`the file was not read: ${JSON.stringify(read)}`);
     expect(await asked({ type: "keepUnsavedEdit", workItemId: item.id, path: "notes.txt", text: NOTES, read: read.edit.read })).toMatchObject({ type: "unsavedEditKept" });
     await app.until(`document.querySelector("${MARKED}")`, 'the tab "Files" marked from the lists');
+    // The tree's read and the letting go are held, so neither answer, nor the lists after the letting go, draws the view again before the mark is read.
+    await holdSends(["readFolder", "dropUnsavedEdit"]);
     await app.click("#place-tabs .tab.files .label");
     await drawn("notes.txt");
     expect(await lines()).toEqual(["the first line", "a second line", "a third line"]);
     expect(await head()).toMatchObject({ unsaved: false, tab: false });
+    await releaseSends();
     await noneKept();
   });
 

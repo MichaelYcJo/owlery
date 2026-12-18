@@ -34,7 +34,7 @@ import { setPicked, pickPlace, picked, back, showBack, dropBack, backAsked } fro
 import { showQuestions, showBatch, showInspection, showPullRequest, showChainList, initColumn } from "./column";
 import { initLinks } from "./links";
 import { initFindBar } from "./find-bar";
-import { placeTab, tabElement, initTabs } from "./tabs";
+import { markPlaceTab, placeTab, tabElement, initTabs } from "./tabs";
 import { initStrip, showStrip } from "./tab-strip";
 import { changes, dropChanges, openChanges, showChanges } from "./diff-view";
 import { dropFiles, files, openFile, showFiles } from "./files-view";
@@ -202,10 +202,12 @@ export function showView(): void {
   const cap = paneCap(held.machine);
   sideBySideButton.title = sideBySideTitle(cap);
   const { front: target, shown } = placeInFront !== null ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
-  placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), placeTab("files", placeInFront === "files", unsavedIn(workItem)));
+  const filesTab = placeTab("files", placeInFront === "files", unsavedIn(workItem));
+  placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), filesTab);
   tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
   // The pane's tab that comes in front, or stands in front of a view entered, is scrolled into the panes' part of the strip (./tab-strip). A view entered holds no pane in front until this drawing sets one (`enterView`), so its pane in front is set anew here, also where the view stood on screen with that same pane in front.
-  showStrip(placeInFront ?? String(target), target !== front);
+  const inFront = placeInFront ?? String(target);
+  showStrip(inFront, target !== front);
   // The Files tab lets its file go while its drawing still stands in the page, so it reads the line in sight of an unsaved edit it keeps (E15).
   if (placeInFront !== "files") dropFiles();
   noPanes.hidden = listed.length > 0 || placeInFront !== null;
@@ -218,6 +220,8 @@ export function showView(): void {
   if (placeInFront === "changes") showChanges(workItem);
   else dropChanges();
   if (placeInFront === "files") showFiles(workItem);
+  // The Files tab's drawing can let its edit go, as where it takes back a kept text the file holds or draws another file after "Discard", and its letting go of its file can leave the mark to the daemon's lists, so the tab "Files"'s mark is read again once they ran, and the strip fitted to its width again where it changed (U7 of #1205, #1581).
+  if (markPlaceTab(filesTab, unsavedIn(workItem))) showStrip(inFront, false);
   stageShows(shown);
   showOffers();
   if (target !== front) {

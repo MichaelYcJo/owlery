@@ -260,8 +260,18 @@ export function placeTab(place: Place, active: boolean, unsaved = false): HTMLEl
   });
   // The place has no pane, so a press of the right button on its tab opens no menu, and not the system's either.
   tab.addEventListener("contextmenu", (event) => event.preventDefault());
-  tab.append(label, ...(unsaved ? [unsavedMark()] : []));
+  tab.append(label);
+  markPlaceTab(tab, unsaved);
   return tab;
+}
+
+/** Puts the unsaved mark after a place's tab's label where `unsaved`, and takes it away where not, and answers whether the tab changed. */
+export function markPlaceTab(tab: HTMLElement, unsaved: boolean): boolean {
+  const mark = tab.querySelector(":scope > .unsaved-mark");
+  if ((mark !== null) === unsaved) return false;
+  if (mark === null) tab.append(unsavedMark());
+  else mark.remove();
+  return true;
 }
 
 /** Wires the buttons and the close of the dialog that asks before a close of panes, of the dialog that changes a pane's account and of the dialog that renames a pane's tab. */
