@@ -311,12 +311,10 @@ export async function pullRequestTitle(worktree: string, title: string, baseComm
  * credential fails, and with the repository's own push hooks. The commit is
  * named by its id, so a commit that lands on the branch after the stage read
  * its head is not pushed. The remote's branch `as` is then written as the local
- * branch `branch`'s upstream with `git config`, which a push that names a commit does
- * not set. It throws, with the second half of a sentence, where the push or
- * a `git config` did not end well, `cli.ended` ending each as it ends a call
- * of `gh`: for a refused push, the sentence holds
- * git's first line that is not its `To <address>` line, which names the
- * remote and not why it refused.
+ * branch `branch`'s upstream (`writeUpstream`). It throws, with the second half
+ * of a sentence, where the push or a `git config` did not end well, `cli.ended`
+ * ending each as it ends a call of `gh`: for a refused push, the sentence holds
+ * git's first line that is not its `To <address>` line, which names the remote and not why it refused.
  */
 export async function pushBranch(cli: GitHubCli, remote: string, branch: string, commit: string, as: string): Promise<void> {
   const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
@@ -326,11 +324,16 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
     const line = ended.code === null ? null : firstLine(said.join("\n"));
     throw new Error(line === null ? why : `git push to ${remote} failed: ${line}`);
   }
+  await writeUpstream(cli, remote, branch, as);
+}
+
+/** Writes the remote's branch `as` as the local branch `branch`'s upstream with `git config`, which a push that names a commit does not set, in the folder and under the bounds given. It throws, with the second half of a sentence, where a `git config` did not end well. */
+export async function writeUpstream(run: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, branch: string, as: string): Promise<void> {
   for (const [key, value] of [
     [`branch.${branch}.remote`, remote],
     [`branch.${branch}.merge`, `refs/heads/${as}`],
   ] as const) {
-    const failed = whyFailed(`git config ${key}`, await runProcess("git", ["config", key, value], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended }), cli.limitMs);
+    const failed = whyFailed(`git config ${key}`, await runProcess("git", ["config", key, value], { cwd: run.cwd, env: run.env, limitMs: run.limitMs, ended: run.ended }), run.limitMs);
     if (failed !== null) throw new Error(failed);
   }
 }

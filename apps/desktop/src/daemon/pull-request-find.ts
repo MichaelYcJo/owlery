@@ -2,7 +2,7 @@
 // pull requests, which the watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) makes and calls at each turn:
 // which work items are looked for, whether a work item's branch was pushed and
-// under which name the remote holds it, and which branch of a remote its upstream names for a push of it (`pushedTo`, which the sending calls), which listed pull request belongs to
+// under which name the remote holds it, and which branch of a remote its upstream names for a push of it (`pushedTo`, which the rule both of Owlery's pushes of a work item's branch read calls, `push-name.ts#pushName`), which listed pull request belongs to
 // a work item, and the look, one `gh pr list` of a repository at most once
 // each rest wait. A pull request a person opened outside Owlery, with `gh` or
 // on GitHub, and one a pane's session opened are found so. The look reads git
@@ -88,10 +88,10 @@ export function pushedAs(branch: string, refs: BranchRefs, base: string | null):
  * holds, another local branch, the base, or none at all leaves it. An
  * upstream of the branch's own name on another remote names the branch's own
  * name too.
- * The sending pushes to a name other than the branch's own only where one
- * open pull request of the repository stands on it
- * (`pull-request-send.ts#sendHead`), since a branch the person deleted on
- * GitHub may still be the upstream.
+ * A push of the branch goes to a name other than the branch's own only where
+ * one open pull request of the repository stands on it
+ * (`push-name.ts#pushName`), since a branch the person deleted on GitHub may
+ * still be the upstream.
  */
 export function pushedTo(branch: string, refs: BranchRefs, base: string | null): string {
   return upstreamOf(branch, refs, base)?.name ?? branch;

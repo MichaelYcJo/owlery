@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { bareRemote, stageWorld, standing } from "./chain-run";
+import { PULL_REQUEST_URL, bareRemote, stageWorld, standing } from "./chain-run";
 import { client, daemonWithoutBranch, heldGit, noBranchWorld, withStoredWorkItems } from "./daemon-run";
 import { asked, changed, committed, hunksOf, inIndex, nextRequestId, pushed, stored, withTwoHunks } from "./hand-git-cases";
 import { git } from "./repositories";
@@ -256,6 +256,24 @@ describe("the commit and the push over the daemon's socket", () => {
     await d.close();
     expect([git(a.worktree, "rev-parse", "HEAD").trim(), inIndex(a.worktree)]).toEqual([head, index]);
     expect(c.messages.filter((m) => "requestId" in m && m.requestId === requestId)).toEqual([]);
+  });
+
+  it("pushes a later commit to the branch the person pushed the work item's branch under with --set-upstream, whose pull request the look adopted, so that pull request's branch moves, the remote gains no branch of the local name, the upstream still names that branch and the answer names it (#1509)", async () => {
+    const chainCleanups: (() => Promise<void> | void)[] = [];
+    cleanupsAfter.push(chainCleanups);
+    // The look reads again 200 ms after the start's, which found the branch not pushed.
+    const stood = await standing(chainCleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 200 });
+    const { id, worktree, branch } = stood.workItems[0]!;
+    // One answer of the stand-in serves the look's list of the repository and the push's list of the branch's open pull requests.
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: "cleared-elsewhere", isCrossRepository: false, headRefOid: git(worktree, "rev-parse", "HEAD").trim(), body: "" }]) });
+    git(worktree, "push", "--quiet", "--set-upstream", "origin", "HEAD:refs/heads/cleared-elsewhere");
+    await stood.c.until(() => (stood.c.workItem(id)?.pullRequest?.url === PULL_REQUEST_URL ? true : undefined));
+    writeFileSync(join(worktree, "feature.txt"), "A greeting, pushed by hand\n");
+    git(worktree, "commit", "--quiet", "--all", "-m", "Change the greeting by hand");
+    const tip = git(worktree, "rev-parse", "HEAD").trim();
+    expect(await pushed(stood.c, id)).toEqual({ type: "pushed", requestId: expect.any(Number), workItemId: id, remote: "origin", branch: "cleared-elsewhere", commit: tip, upToDate: false });
+    expect(git(stood.remote, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").trim()).toBe(`refs/heads/cleared-elsewhere ${tip}`);
+    expect(git(worktree, "config", `branch.${branch}.merge`).trim()).toBe("refs/heads/cleared-elsewhere");
   });
 
   it("keeps a cleared work item cleared where an ignored .env changes, and lapses it on the lists once a commit by hand stands (row 6 and row 13)", async () => {
