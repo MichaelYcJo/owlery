@@ -30,7 +30,8 @@ import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { IndexAct } from "../shared/protocol-hand-git";
 import { ACT_WORDS, type HandAct, actTurn, commitMessageTaken, indexRequestTaken, saveTurn, whyNoCommitSays } from "./hand-git-act";
 import { commitStaged } from "./hand-commit";
-import { pushWorkItem } from "./hand-push";
+import type { GitHubCli } from "./github";
+import { PUSH_DOES, type PushDoes, pushWorkItem } from "./hand-push";
 import { saveFile, saveTaken } from "./hand-save";
 import { changeIndex } from "./index-acts";
 import type { Held, RepositoryStore } from "./repositories";
@@ -51,6 +52,8 @@ export interface HandGitUses {
   commitBounds: () => CommitBounds;
   /** The environment the pull request stage's push runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), which the commit and the push run with. */
   commandEnvironment: () => Promise<Record<string, string>>;
+  /** The person's `gh` in a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`), which the push asks for only where it lists the pull requests of the branch the upstream names. */
+  githubCli: (env: Record<string, string>, worktree: string, does: PushDoes) => GitHubCli;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Sends one client a message. */
@@ -64,6 +67,7 @@ export class HandGitSubject {
   private readonly whatRuns: HandGitUses["whatRuns"];
   private readonly commitBounds: HandGitUses["commitBounds"];
   private readonly commandEnvironment: HandGitUses["commandEnvironment"];
+  private readonly githubCli: HandGitUses["githubCli"];
   private readonly isClosed: HandGitUses["isClosed"];
   private readonly send: HandGitUses["send"];
 
@@ -74,6 +78,7 @@ export class HandGitSubject {
     this.whatRuns = uses.whatRuns;
     this.commitBounds = uses.commitBounds;
     this.commandEnvironment = uses.commandEnvironment;
+    this.githubCli = uses.githubCli;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
   }
@@ -113,8 +118,10 @@ export class HandGitSubject {
 
   /**
    * Pushes the branch at a client's `pushWorkItem`, in the worktree's turn,
-   * and answers `pushed`, or an `error` whose message is why nothing was
-   * pushed (`hand-push.ts#pushWorkItem`). The work item is read in that
+   * to the branch of the remote the pull request stage pushes to, with the
+   * person's `gh` where that rule lists pull requests, and answers `pushed`
+   * with that branch, or an `error` whose message is why nothing was pushed,
+   * or that the upstream was not written (`hand-push.ts#pushWorkItem`). The work item is read in that
    * turn; what holds a change of its route does not hold the push, and
    * neither does where the worktree's `HEAD` stands, since the push names
    * the branch's tip by its commit.
@@ -124,7 +131,8 @@ export class HandGitSubject {
       const { item } = this.readAgain(message.workItemId, "push");
       const { branch, worktree, baseCommit, baseBranch } = item;
       const { limitMs, ended } = this.commitBounds();
-      const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch }, { env: await this.commandEnvironment(), limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }) });
+      const env = await this.commandEnvironment();
+      const pushed = await pushWorkItem({ worktree, branch, baseCommit, baseBranch }, { env, limitMs: limitMs ?? COMMIT_LIMIT_MS, ...(ended === undefined ? {} : { ended }), github: () => this.githubCli(env, worktree, PUSH_DOES) });
       return { type: "pushed", requestId: message.requestId, workItemId: item.id, ...pushed };
     });
   }
