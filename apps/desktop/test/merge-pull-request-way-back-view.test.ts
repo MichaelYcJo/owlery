@@ -93,7 +93,7 @@ describe("#66's control beside the merge button of a work item's view in the bui
   /** The control hidden and drawn as nothing, and its place drawn as nothing too, so the section holds no empty place of the way back. */
   const GONE = `(${WAY_BACK}.hidden && getComputedStyle(${WAY_BACK}).display === "none" && getComputedStyle(${WAY_BACK}.parentElement).display === "none")`;
 
-  it("stands New inspection beside the sentence of the disabled Merge of a lapsed head, after the pull request's rows and with no Open pull request; a press of New inspection brings the inspection back to cleared, and Merge stands disabled at the cleared head, since the commits the way back left were pushed nowhere, with the sentence that names both heads and says to push the branch, and its press runs nothing (acceptance row 3, S1 of #1474)", async () => {
+  it("stands New inspection beside the sentence of the disabled Merge of a lapsed head, after the pull request's rows and with no Open pull request; a press of New inspection brings the inspection back to cleared, and Merge stands disabled at the cleared head, since the commits the way back left were pushed nowhere, with the sentence that names both heads and says to push the branch, and no `gh pr merge` ran (acceptance row 3, S1 of #1474)", async () => {
     await app.until(`document.querySelector('#repositories button[data-work-item="1"]') !== null`, `the line of ${TITLE} in the sidebar`);
     await app.click(`#repositories button[data-work-item="1"]`);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(TITLE)} && document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed")`, `the view of ${TITLE}, lapsed`);
@@ -108,11 +108,10 @@ describe("#66's control beside the merge button of a work item's view in the bui
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.getElementById("inspection-says").textContent.startsWith("The inspector cleared ") && ${GONE}`, "the inspection cleared again with the chain rested and the control gone");
     expect(git(worktree, "show", `HEAD:agentory/threads/${RECORDS}/inspection.md`)).toContain(`target: ${lapsedBy} against`);
 
-    // Nothing pushed the way back's commits: the stored pull request still holds the commit that lapsed the inspection, which is the pull request's head on GitHub as Owlery last read it, and the branch's head is the commit the way back left. The button stands disabled with the sentence that names both and says to push the branch, and the press of a disabled button runs nothing.
+    // Nothing pushed the way back's commits: the stored pull request still holds the commit that lapsed the inspection, which is the pull request's head on GitHub as Owlery last read it, and the branch's head is the commit the way back left. The button stands disabled with the sentence that names both and says to push the branch, which the app's click refuses to press.
     const head = git(worktree, "rev-parse", "HEAD").trim();
     expect(head).not.toBe(lapsedBy);
     await app.until(`${MERGE} === "merge|Merge|true" && ${SAYS} === ${JSON.stringify(branchNotPushedSays(head, lapsedBy))}`, "the disabled Merge with the sentence of the branch that is not pushed");
-    await app.click("#pull-request-act");
     expect(await app.evaluate(`document.getElementById("pull-request-refused").textContent`)).toBe("");
     expect(gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([]);
   });
