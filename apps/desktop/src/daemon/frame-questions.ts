@@ -11,7 +11,9 @@
 // by its `Summary` cell; the batch is refused only for a table it cannot read
 // and for a row that holds a question in neither cell.
 //
-// The module reads the text it is given, and writes nothing.
+// The module reads the text it is given, and writes nothing; the write of a
+// person's answer back into its row is `frame-answers.ts`'s, which finds the
+// row again by this reading.
 import { type NewBatchQuestion, oneLine } from "./decision-record-text";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 
@@ -27,12 +29,25 @@ const SUMMARY_COLUMN = "Summary";
 /** A span in bold, `**<text>**`, with its text, the shortest such span from where the last one ended. */
 const BOLD = /\*\*(.*?)\*\*/gu;
 
-/** An open row a person answers: its cells the batch reads, the `Summary` cell empty where the table's head holds no such column. */
-interface OpenRow {
+/** A row of a table of questions: the 0-based line it stands on, its `Status` cell, and, for an open row a person answers, the cells the batch reads, the `Summary` cell empty where the table's head holds no such column. */
+export interface OpenRow {
+  line: number;
+  /** The index of the options cell and of the `Status` cell among the row's cells. */
+  optionsAt: number;
+  statusAt: number;
+  status: string;
   summary: string;
   question: string;
   options: string;
   fallback: string;
+}
+
+/** The cells of a table's row as `cellsOf` splits them, and each cell as the line writes it, `\|` included and the white space at its ends too, with what stands before the first cell and after the last, so that `lead + raw.join("|") + tail` is the line. */
+export function rawCellsOf(line: string): { lead: string; raw: string[]; tail: string } {
+  const lead = /^\s*\|?/u.exec(line)?.[0] ?? "";
+  const rest = line.slice(lead.length);
+  const tail = /(?<!\\)\|\s*$/u.exec(rest)?.[0] ?? "";
+  return { lead, raw: rest.slice(0, rest.length - tail.length).split(/(?<!\\)\|/u), tail };
 }
 
 /** The cells of a table's row, a line that opens with `|`, split at each `|` not written `\|`, with the white space at each cell's ends removed and each `\|` read as `|`. */
@@ -54,9 +69,19 @@ function cellsOf(line: string): string[] {
  * holds none).
  */
 function openRows(questions: string): OpenRow[] {
+  return tableRows(questions).filter(({ answerer, status }) => answerer === "a person" && status === "open");
+}
+
+/**
+ * Every row of the tables `openRows` reads, with the cells it reads, in the
+ * file's order, each throw of `openRows` included for an open row a person
+ * answers; a row a measurement or the work answers, and a row whose `Status`
+ * is not `open`, is returned too, with the cells it holds.
+ */
+export function tableRows(questions: string): (OpenRow & { answerer: string })[] {
   const lines = gfmLines(questions);
   const { kinds } = walk(lines);
-  const rows: OpenRow[] = [];
+  const rows: (OpenRow & { answerer: string })[] = [];
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at] ?? "";
     if (kinds[at] !== "live" || !stripped(line).startsWith("|")) continue;
@@ -77,10 +102,10 @@ function openRows(questions: string): OpenRow[] {
       const answerer = cells[who] ?? "";
       if (!(ANSWERERS as readonly string[]).includes(answerer)) throw new Error(`line ${String(row + 1)} answers \`Who can answer\` with ${answerer === "" ? "nothing" : `\`${answerer}\``}, and the cell takes \`a person\`, \`a measurement\` or \`the work\``);
       // A head with no `Summary` column gives the index -1, at which a row holds no cell.
-      if (answerer !== "a person" || cells[status] !== "open") continue;
-      const open: OpenRow = { summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" };
-      if (open.question === "" && open.summary === "") throw new Error(`line ${String(row + 1)} holds no question: its \`Question\` cell is empty, and so is its \`Summary\` cell or the table's head has no such column`);
+      const open = { answerer, line: row, optionsAt: options, statusAt: status, status: cells[status] ?? "", summary: cells[summary] ?? "", question: cells[question] ?? "", options: cells[options] ?? "", fallback: cells[fallback] ?? "" };
       rows.push(open);
+      if (answerer !== "a person" || open.status !== "open") continue;
+      if (open.question === "" && open.summary === "") throw new Error(`line ${String(row + 1)} holds no question: its \`Question\` cell is empty, and so is its \`Summary\` cell or the table's head has no such column`);
     }
     at = row - 1;
   }
@@ -141,12 +166,20 @@ function namedOptions(options: string, fallback: string): (Pick<NewBatchQuestion
  * answered` cell and is the default. It throws what `openRows` throws.
  */
 export function framerQuestions(questions: string): NewBatchQuestion[] {
-  return openRows(questions).map((row): NewBatchQuestion => {
-    const question = row.question === "" ? row.summary : row.question;
-    const named = namedOptions(row.options, row.fallback);
-    if (named === null) return { asks: question, grounds: row.options === "" ? question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" };
-    const { before, ...chosen } = named;
-    const summarised = row.summary !== "" && row.question !== "";
-    return { asks: summarised ? row.summary : question, grounds: summarised ? oneLine(`${row.question} ${before}`) : row.options, by: "framer", ...chosen };
-  });
+  return openRows(questions).map(rowQuestion);
+}
+
+/** The open rows a person answers, as `framerQuestions` reads them, each with its question (`rowQuestion`). It throws what `openRows` throws. */
+export function openQuestions(questions: string): { row: OpenRow; question: NewBatchQuestion }[] {
+  return openRows(questions).map((row) => ({ row, question: rowQuestion(row) }));
+}
+
+/** The question of the batch an open row a person answers is asked as (`framerQuestions`). */
+function rowQuestion(row: OpenRow): NewBatchQuestion {
+  const question = row.question === "" ? row.summary : row.question;
+  const named = namedOptions(row.options, row.fallback);
+  if (named === null) return { asks: question, grounds: row.options === "" ? question : row.options, by: "framer", options: [{ label: "Default", implies: row.fallback }], default: "Default" };
+  const { before, ...chosen } = named;
+  const summarised = row.summary !== "" && row.question !== "";
+  return { asks: summarised ? row.summary : question, grounds: summarised ? oneLine(`${row.question} ${before}`) : row.options, by: "framer", ...chosen };
 }

@@ -24,7 +24,7 @@ import { client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until, within } from "./waits";
+import { pause, until, within } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -338,6 +338,30 @@ describe("a build waits for the work it is built after, and starts once that wor
     git(made.repo, "merge", "--quiet", "--ff-only", merge);
     expect(await c().startChain(second)).toBe("done");
     await c().until(() => (kinds(c().workItem(second)?.chain).includes("build") ? true : undefined));
+  });
+
+  it("writes a person's word sent while the chain's merge of the base is under way only once that merge has ended, since the merge takes the order of the commits that stage the record (#1034)", async () => {
+    const { adapter } = noted(framesAfterFirst());
+    const { c, gh, made, daemon, handMany } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await restsOn(c, second, "The build waits for the work it is built after: #7 (First work) has not merged into `main`.");
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" ? true : undefined));
+    git(made.repo, "branch", "--quiet", "landed", "main");
+    const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "landed", "landed^{tree}").trim();
+    gh.answer("view", mergedView(merge));
+    await restsOn(c, second, `The build waits for the work it is built after: #7 (First work) merged as ${merge.slice(0, 7)}, which the local branch \`main\` does not hold: Owlery fetches no local branch, so it waits until that branch is brought up to hold it, and a start of the chain reads it again.`);
+    const decision = daemon().decided(second, { kind: "default", says: "Start from main.", grounds: "The default base." });
+    // The chain's merge of the base is held before git starts it, so no merge is under way in the worktree while it waits; the case's own merge below runs at once.
+    const held = heldGit(cleanups, made.base, '[ "$1" = merge ] && [ "$2" = --no-ff ]');
+    git(made.repo, "merge", "--quiet", "--ff-only", merge);
+    expect(await c().startChain(second)).toBe("done");
+    await until(() => (held.waiting() ? true : undefined), "the chain's merge of the base, held");
+    c().send({ type: "reverseDecision", requestId: 2, workItemId: second, decisionId: decision?.id ?? 0, message: "Start from the release branch." });
+    // A wait that measures time on purpose: a word written without waiting for the merge is answered within it.
+    await pause(300, "a word written while the chain's merge of the base is held");
+    expect(c().messages.some((m) => m.type === "done" && m.requestId === 2)).toBe(false);
+    held.release();
+    await c().message("done", (m) => m.requestId === 2);
   });
 
   it("builds the second once the first's pull request merged with a merge commit the base holds, though the first was archived with its folder removed and the daemon started again, by reading the first's records at its branch among other work items' records there; the daemon's close waits for the turn of the hold that reads them, a write while that turn reads asks for no second turn until it ends, and its start waits behind a creation queued while it read (H1, P4, P18)", async () => {
