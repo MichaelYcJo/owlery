@@ -368,7 +368,7 @@ describe("RepositoryStore", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);
     const { item } = store.addWorkItem(PLACE);
-    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, rewriteFailure: "Owlery did not rewrite the pull request's body for its head on GitHub, `ccccccc`, so the body does not carry the inspection cleared there: gh pr edit exited with code 1: HTTP 403." };
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "a".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, rewriteFailure: "Owlery did not rewrite the pull request's body for its head on GitHub, `ccccccc`: gh pr edit exited with code 1: HTTP 403." };
     expect(store.setWorkItem(item.id, { pullRequest })).toBe(true);
     expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
     const { rewriteFailure: _said, ...older } = pullRequest;

@@ -448,7 +448,7 @@ describe("a person's press that opens a work item's pull request", () => {
   });
 
   /** The sentence the watch stores where its rewrite of the body for `head` did not go, `why` being the second half the outcome gives (`pull-request-watch.ts#rewriteFailureSays`). */
-  const unrewritten = (head: string, why: string): string => `Owlery did not rewrite the pull request's body for its head on GitHub, \`${head.slice(0, 7)}\`, so the body does not carry the inspection cleared there: ${why}.`;
+  const unrewritten = (head: string, why: string): string => `Owlery did not rewrite the pull request's body for its head on GitHub, \`${head.slice(0, 7)}\`: ${why}.`;
 
   it("stores why the watch's rewrite did not go where gh pr edit refused it, which the view says under the pull request, keeps it through each read within the rest wait and a read that failed, and stores none once a later cleared head's body is sent (#1435 *Done when*, S1, S4, S5)", async () => {
     const { stood, worktree, opened, carries, clear, twoReads } = await pressedForTheWatch(60_000);
@@ -501,9 +501,23 @@ describe("a person's press that opens a work item's pull request", () => {
     carries(cleared, opened);
     stood.gh.answer("list", { out: JSON.stringify([1, 2].map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: cleared, body: opened }))) });
     const says = await stood.c.until(() => stood.c.workItem(1)?.pullRequest?.rewriteFailure);
-    expect(says).toBe(unrewritten(cleared, "GitHub lists 2 open pull requests of the branch, and Owlery rewrites the body only where it lists one"));
+    expect(says).toBe(unrewritten(cleared, "GitHub lists 2 open pull requests of the branch `owlery/cleared-work`, and Owlery rewrites the body only where it lists one"));
     carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
     expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
+  });
+
+  it("lists the branch's open pull requests under its own name where git holds no name of it on a remote, as once its upstream and its remote-tracking branch are gone, and rewrites the body (#1435 round 1 finding 1)", async () => {
+    const { stood, worktree, opened, carries, clear } = await pressedForTheWatch();
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    commitAll(worktree, "fix: greet by hand");
+    const { reviewed, cleared } = clear();
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    git(worktree, "branch", "--unset-upstream");
+    git(worktree, "update-ref", "-d", "refs/remotes/origin/owlery/cleared-work");
+    carries(cleared, opened);
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
+    expect(stood.gh.calls().filter((call) => call[1] === "list").map((call) => call[3])).toEqual(["owlery/cleared-work", "owlery/cleared-work"]);
   });
 });

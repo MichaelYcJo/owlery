@@ -120,8 +120,8 @@ function rests(head: string, reads: Pick<RewriteReads, "failed" | "now" | "restM
   return reads.failed?.head === head && reads.now - reads.failed.at < reads.restMs;
 }
 
-/** Why a rewrite of the body a read owed did not go: a step failed, with its error; the worktree holds no one directory of the work item's records that names the branch; or GitHub listed other than one open pull request of the branch, with how many. */
-export type Unrewritten = { failed: unknown } | { directory: null } | { listed: number };
+/** Why a rewrite of the body a read owed did not go: a step failed, with its error; the worktree holds no one directory of the work item's records that names the branch; or GitHub listed other than one open pull request of the branch, with how many and the name it listed them under. */
+export type Unrewritten = { failed: unknown } | { directory: null } | { listed: number; branch: string };
 
 /**
  * The sentence a read of the watch stores with the pull request
@@ -129,7 +129,8 @@ export type Unrewritten = { failed: unknown } | { directory: null } | { listed: 
  * GitHub's head and the rewrite did not go: it names that head by its first
  * seven characters, says Owlery did not rewrite the body for it, and gives
  * why, a failed step's own sentence, `gh`'s first line where `gh` failed,
- * with one full stop at its end.
+ * with one full stop at its end. Where GitHub listed other than one open
+ * pull request, it names the branch it listed them under.
  */
 export function rewriteFailureSays(head: string, why: Unrewritten): string {
   const because =
@@ -137,8 +138,8 @@ export function rewriteFailureSays(head: string, why: Unrewritten): string {
       ? (why.failed instanceof Error ? why.failed.message : String(why.failed)).replace(/\.+$/u, "")
       : "directory" in why
         ? "the worktree holds no one directory of the work item's records that names the branch"
-        : `GitHub lists ${why.listed === 0 ? "no open pull request" : `${String(why.listed)} open pull requests`} of the branch, and Owlery rewrites the body only where it lists one`;
-  return `Owlery did not rewrite the pull request's body for its head on GitHub, \`${head.slice(0, 7)}\`, so the body does not carry the inspection cleared there: ${because}.`;
+        : `GitHub lists ${why.listed === 0 ? "no open pull request" : `${String(why.listed)} open pull requests`} of the branch \`${why.branch}\`, and Owlery rewrites the body only where it lists one`;
+  return `Owlery did not rewrite the pull request's body for its head on GitHub, \`${head.slice(0, 7)}\`: ${because}.`;
 }
 
 /**

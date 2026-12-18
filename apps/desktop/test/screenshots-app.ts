@@ -87,6 +87,8 @@ export let lapsedBy = "";
 /** The commit the first inspection of the work item cleared again names, and the commit by hand that lapsed it, once the run has committed them. */
 export let againClearedAt = "";
 export let againLapsedBy = "";
+/** The branch of the work item whose pull request's body the watch did not rewrite, which its sentence names, once the run has made it. */
+export let unrewrittenBranch = "";
 /** A role's place of the approval line in the view's right column. */
 export const place = (role: string): string => `#view-detail section.approval .place[data-role="${role}"]`;
 /** The work items, the sessions and the machine the daemon lists, read as a second client of it, which then hands the daemon `told` where it is given. */
@@ -357,6 +359,7 @@ export function startApp(): void {
     const stoppedChain: Chain = { state: "stopped", says: stoppedSays("pull-request", 1, STOPPED_FAILURE), since: failedEdit.endedAt ?? stored, stages: [ran("round", 1, 0), ran("gate", 1, 1), ran("inspection", 1, 2), failedEdit] };
     // The work item whose pull request's body the watch did not rewrite: one commit, the commit Owlery sent with the body (`pushed`), then a second a person pushed and the records of a cleared inspection at it, committed with git, its pull request stored open at that head with no sentence and no chain, so the daemon's first read of it owes a rewrite of the body, the stand-in for `gh` lists no open pull request of the branch, and the read stores why the rewrite did not go.
     const unrewrittenAt = await branchedWorktree({ folder: made.repo, title: UNREWRITTEN, root: made.root });
+    unrewrittenBranch = unrewrittenAt.branch;
     commitFile(unrewrittenAt.worktree, "changelog.ts");
     const unrewrittenSent = git(unrewrittenAt.worktree, "rev-parse", "HEAD").trim();
     commitFile(unrewrittenAt.worktree, "changelog-edit.ts");

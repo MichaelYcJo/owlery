@@ -47,7 +47,7 @@ import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, mergePullRequest, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
-import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request-find";
+import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
 import { readBaseTip } from "./base-tip";
 import { readHeadRuns } from "./head-runs";
 import { readMergeMethod } from "./merge-method";
@@ -492,8 +492,11 @@ export class PullRequestSubject {
    * no pull request carries the newest cleared inspection once its head
    * does, as one the chain opened. It gives the pull request with that head
    * as the commit sent where the body went, and as it was given otherwise.
-   * Where the branch has other than one open pull request it rewrites none
-   * and reads again at the next read. A failure is logged, the body stays
+   * It lists the branch's open pull requests under the name the remote holds
+   * the branch under, as the look finds a pull request
+   * (`pull-request-find.ts#pushedAs`), and under the local name where git
+   * holds none. Where it lists other than one it rewrites none and reads
+   * again at the next read. A failure is logged, the body stays
    * as it was, and that head is tried again only once `prRestPollMs` has
    * passed since the failed try (`follows`). Where the rewrite was owed and
    * did not go, because a step failed, the worktree holds no directory of
@@ -523,8 +526,10 @@ export class PullRequestSubject {
     if (head === undefined && (await branchHead(repository.folder, branch)) !== read.head) return read;
     const body = this.pullRequestBodyFile(item.id);
     try {
-      const listed = await followCleared({ cli, worktree: item.worktree, branch, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
-      return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed }) };
+      // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
+      const remote = pushedAs(branch, await branchRefs(repository.folder, [branch]), item.baseBranch) ?? branch;
+      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
+      return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });
       this.follows.set(item.id, { head: read.head, at: Date.now(), says });

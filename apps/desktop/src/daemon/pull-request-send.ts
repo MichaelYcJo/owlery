@@ -150,8 +150,10 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
 /**
  * Rewrites the sections of the branch's open pull request for the cleared
  * head `head`, which its head on GitHub already is, and pushes nothing: the
- * watch's answer to a head the person pushed. It lists the branch's open
- * pull requests for the body, rewrites only where it lists one, as
+ * watch's answer to a head the person pushed. It lists the open pull
+ * requests of `branch`, the name the watch gives as the remote holds the
+ * branch (`daemon-pull-request.ts#PullRequestSubject.followHead`), for the
+ * body, rewrites only where it lists one, as
  * `sendHead` ties no more than one, and answers how many it listed, so it
  * sent a body where that is one, and the watch says how many where it is
  * not (`pull-request-watch.ts#rewriteFailureSays`). It throws, with the

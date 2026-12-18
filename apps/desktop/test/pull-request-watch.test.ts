@@ -138,13 +138,13 @@ describe("whether a read of the watch rewrites the body for the head GitHub hold
 describe("the sentence a read stores where the rewrite it owed at GitHub's head did not go", () => {
   const read = { state: "open", head: PUSHED, pushed: SENT } as const;
   const reads = (given: Partial<Parameters<typeof unrewrittenSays>[2]> = {}): Parameters<typeof unrewrittenSays>[2] => ({ reading: "reading" in given ? given.reading : { head: PUSHED, inspection: CLEARED }, failed: given.failed, now: given.now ?? 1_000, restMs: given.restMs ?? 200 });
-  const head = "Owlery did not rewrite the pull request's body for its head on GitHub, `ccccccc`, so the body does not carry the inspection cleared there:";
+  const head = "Owlery did not rewrite the pull request's body for its head on GitHub, `ccccccc`:";
 
-  it("names GitHub's head by its first seven characters and says why: a failed step with gh's first line and one full stop, no directory, or how many open pull requests GitHub lists (S1 to S3)", () => {
+  it("names GitHub's head by its first seven characters and says why: a failed step with gh's first line and one full stop, no directory, or how many open pull requests GitHub lists of the branch it names (S1 to S3)", () => {
     expect(rewriteFailureSays(PUSHED, { failed: new Error("gh pr edit exited with code 1: GraphQL: something went wrong.") })).toBe(`${head} gh pr edit exited with code 1: GraphQL: something went wrong.`);
     expect(rewriteFailureSays(PUSHED, { directory: null })).toBe(`${head} the worktree holds no one directory of the work item's records that names the branch.`);
-    expect(rewriteFailureSays(PUSHED, { listed: 2 })).toBe(`${head} GitHub lists 2 open pull requests of the branch, and Owlery rewrites the body only where it lists one.`);
-    expect(rewriteFailureSays(PUSHED, { listed: 0 })).toBe(`${head} GitHub lists no open pull request of the branch, and Owlery rewrites the body only where it lists one.`);
+    expect(rewriteFailureSays(PUSHED, { listed: 2, branch: BRANCH })).toBe(`${head} GitHub lists 2 open pull requests of the branch \`${BRANCH}\`, and Owlery rewrites the body only where it lists one.`);
+    expect(rewriteFailureSays(PUSHED, { listed: 0, branch: BRANCH })).toBe(`${head} GitHub lists no open pull request of the branch \`${BRANCH}\`, and Owlery rewrites the body only where it lists one.`);
   });
 
   it("stores none where the read owes no rewrite at GitHub's head: a pull request not open, the head the daemon sent, no branch, and a reading at another head, with no cleared inspection or none (S4)", () => {

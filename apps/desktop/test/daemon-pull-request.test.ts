@@ -12,7 +12,9 @@ import { type DaemonOptions } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
-import { COMMENTS_CALL, type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
+import { COMMENTS_CALL, type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL, stageWorld, standing } from "./chain-run";
+import { head } from "./chain-work-item";
+import { world } from "./worlds";
 import { outputFileName } from "../src/daemon/check-output";
 import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
@@ -825,5 +827,22 @@ describe("the watch of an open pull request", () => {
     await pause(300, "no call takes the release");
     expect(existsSync(join(dirname(w.gh.gh[0]), "released-view"))).toBe(true);
     expect(w.gh.calls()).toHaveLength(1);
+  });
+});
+
+describe("the watch's rewrite of the body of a pull request the look found", () => {
+  /** The work item `Cleared work` once its chain cleared, its pull request stage stopped with no gh on its PATH, so it stores no pull request and its branch never left the Mac. */
+  const clearedWork = world(() => stageWorld("cleared"));
+
+  it("lists the branch's open pull requests under the name the remote holds the branch under, where the person pushed it under another name, and rewrites the body for its cleared head with no sentence of a rewrite that did not go (#1435 round 1 finding 1)", async () => {
+    // The look reads again 200 ms after the start's, which found the branch not pushed.
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 200 });
+    const { worktree } = stood.workItems[0]!;
+    const at = head(worktree);
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: "cleared-elsewhere", isCrossRepository: false, headRefOid: at, body: "" }]) });
+    git(worktree, "push", "--quiet", "-u", "origin", "HEAD:refs/heads/cleared-elsewhere");
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === at ? true : undefined));
+    expect(stood.gh.calls().filter((call) => call[1] === "list" && call[2] === "--head")).toEqual([["pr", "list", "--head", "cleared-elsewhere", "--state", "open", "--json", "number,url,headRefOid,body"]]);
+    expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
   });
 });

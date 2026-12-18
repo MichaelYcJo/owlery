@@ -805,7 +805,7 @@ describe("a work item's pull request", () => {
   });
 
   it("says under an open pull request, after the failed read's sentence, why Owlery did not rewrite its body for its head on GitHub, as the daemon said it, and nothing under a merged or closed one (S6, S8)", () => {
-    const says = "Owlery did not rewrite the pull request's body for its head on GitHub, `3f2a9c1`, so the body does not carry the inspection cleared there: gh pr edit exited with code 1: HTTP 403.";
+    const says = "Owlery did not rewrite the pull request's body for its head on GitHub, `3f2a9c1`: gh pr edit exited with code 1: HTTP 403.";
     expect(pullRequestFacts(with_({ failure: "gh pr view exited with code 1: HTTP 502", rewriteFailure: says }))).toMatchObject({ failure: "The last read failed, so the facts above are from the read before it: gh pr view exited with code 1: HTTP 502.", rewriteFailure: says });
     for (const state of ["merged", "closed"] as const) expect(pullRequestFacts(with_({ state, rewriteFailure: says }))?.rewriteFailure, state).toBe("");
   });
