@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SUBJECT, moveSubject, onOwlChain, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
+import { FIRST_AICD_ROOT_VERSION, SUBJECT, moveSubject, onOwlChain, planRecords, readRecordsPlace, setUpRecords, workflowText } from "../src/daemon/records-place";
 import { MARKER } from "../src/shared/protocol-repository";
 import { FIRST_LIST_VERSION } from "../src/daemon/accepted-inspectors";
 import { LIST_INPUTS } from "./accepted-inspectors-cases";
@@ -71,7 +71,7 @@ describe("the records place", () => {
       { path: "agentory/config.json", text: null },
       { path: WORKFLOW, text: workflowText(VERSION) },
     ]);
-    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true });
+    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true });
     expect(plan.subject).toBe(moveSubject(VERSION));
     expect(plan.subject).toBe("chore: move the pull request check to Owlery 1.2.3");
     expect(plan.proposedBroadGate).toBeNull();
@@ -98,7 +98,7 @@ describe("the records place", () => {
     for (const [pinned, readsList] of [["0.3.9", false], [FIRST_LIST_VERSION, true]] as const) {
       const moved = repository();
       placed(moved, pinned);
-      expect((await planRecords(moved, "", VERSION)).move).toEqual({ from: pinned, to: VERSION, readsList, readsPrefix: false, readsAicd: false });
+      expect((await planRecords(moved, "", VERSION)).move).toEqual({ from: pinned, to: VERSION, readsList, readsPrefix: false, readsAicd: false, readsRoot: false });
     }
   });
 
@@ -129,7 +129,82 @@ describe("the records place", () => {
     }
   });
 
-  it("offers no move where the plan writes a file of the setup, and none where the commit's workflow pins no version the daemon reads: the workflow is kept as it is", async () => {
+  it("says of a move whether the check of the version it moves from takes the first line of the root's README.md as a root's: the IADD line at every version, and the AICD line from the first version that takes it (S6 of #1480)", async () => {
+    const cases = [
+      ["# What AICD keeps in agentory/", "0.10.1", false],
+      ["# What AICD keeps in agentory/", FIRST_AICD_ROOT_VERSION, true],
+      ["# What IADD keeps in agentory/", "0.10.1", true],
+    ] as const;
+    for (const [line, pinned, readsRoot] of cases) {
+      const moved = repository();
+      write(moved, "agentory/README.md", `${line}\n`);
+      write(moved, "agentory/config.json", '{ "Broad gate": "make check" }\n');
+      write(moved, WORKFLOW, workflowText(pinned));
+      commitAll(moved, `chore: a root under ${line} and the check of ${pinned}`);
+      const plan = await planRecords(moved, "", "9.9.9");
+      expect([plan.move, plan.subject]).toEqual([{ from: pinned, to: "9.9.9", readsList: true, readsPrefix: true, readsAicd: true, readsRoot }, moveSubject("9.9.9")]);
+    }
+  });
+
+  /** Commits in the repository Owlery's workflow pinned at `pinned` and nothing at `agentory/`. */
+  const pinnedAlone = (repo: string, pinned: string): void => {
+    write(repo, WORKFLOW, workflowText(pinned));
+    commitAll(repo, `chore: the pull request check of ${pinned}`);
+  };
+
+  it("moves, in a setup that creates the root, Owlery's workflow pinned before the first version whose check takes the line the setup writes: the plan writes the root's README.md and config.json and the workflow for the version given over the committed one, carries the move under the setup's subject, and its one commit holds the three files (S3 of #1480)", async () => {
+    const repo = repository();
+    pinnedAlone(repo, "0.10.1");
+    const before = head(repo);
+    const plan = await planRecords(repo, "make check", VERSION);
+    expect([plan.blocked, plan.subject, plan.move]).toEqual([null, SUBJECT, { from: "0.10.1", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true, readsRoot: false }]);
+    expect(plan.files.map((file) => [file.path, file.text?.split("\n")[0] ?? null])).toEqual([
+      ["agentory/README.md", "# What AICD keeps in agentory/"],
+      ["agentory/config.json", "{"],
+      [WORKFLOW, workflowText(VERSION).split("\n")[0]],
+    ]);
+    expect(plan.files[2]?.text).toBe(workflowText(VERSION));
+    await setUpRecords(repo, "make check", VERSION, plan.stamp);
+    expect(git(repo, "rev-parse", "HEAD~1").trim()).toBe(before);
+    expect(git(repo, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").filter((line) => line !== "")).toEqual([SUBJECT, WORKFLOW, "agentory/README.md", "agentory/config.json"]);
+    expect([git(repo, "show", `HEAD:${WORKFLOW}`), status(repo)]).toEqual([workflowText(VERSION), ""]);
+    expect(readRecordsPlace(repo, VERSION).olderCheck).toBeNull();
+  });
+
+  it("keeps, in a setup that creates the root, Owlery's workflow pinned at the first version whose check takes the line the setup writes or later, and one whose clone step a person rewrote, and the row then names a pin older than the app (S4 and S5 of #1480)", async () => {
+    const taking = repository();
+    pinnedAlone(taking, FIRST_AICD_ROOT_VERSION);
+    const kept = await planRecords(taking, "make check", VERSION);
+    expect([kept.files.map((file) => file.text === null), kept.move, kept.subject, kept.blocked]).toEqual([[false, false, true], null, SUBJECT, null]);
+    await setUpRecords(taking, "make check", VERSION, kept.stamp);
+    expect([git(taking, "show", `HEAD:${WORKFLOW}`), readRecordsPlace(taking, VERSION).olderCheck]).toEqual([workflowText(FIRST_AICD_ROOT_VERSION), FIRST_AICD_ROOT_VERSION]);
+    const rewritten = repository();
+    write(rewritten, WORKFLOW, workflowText("0.10.1").replace("--branch v0.10.1 \\", "--branch main \\"));
+    commitAll(rewritten, "chore: a clone step the person rewrote");
+    const unread = await planRecords(rewritten, "make check", VERSION);
+    expect([unread.files.map((file) => file.text === null), unread.move, unread.subject, unread.blocked]).toEqual([[false, false, true], null, SUBJECT, null]);
+  });
+
+  it("refuses a setup that would move the workflow where its commit fails or the person edited the workflow after the plan was read: the workflow stands as it stood, and the files and folders the setup created are gone (S11 of #1480)", async () => {
+    const hooked = repository();
+    pinnedAlone(hooked, "0.10.1");
+    standIn(join(hooked, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
+    const before = [head(hooked), tree(hooked)];
+    const plan = await planRecords(hooked, "make check", VERSION);
+    expect(plan.move).toMatchObject({ from: "0.10.1", readsRoot: false });
+    await expect(setUpRecords(hooked, "make check", VERSION, plan.stamp)).rejects.toThrow("the hook says no");
+    expect([head(hooked), tree(hooked), status(hooked)]).toEqual([...before, ""]);
+    expect(readFileSync(join(hooked, WORKFLOW), "utf8")).toBe(workflowText("0.10.1"));
+    const edited = repository();
+    pinnedAlone(edited, "0.10.1");
+    const read = await planRecords(edited, "make check", VERSION);
+    // The edit stands in the checkout before the setup makes the plan again, so the plan names the workflow as one the checkout does not hold as the commit does.
+    write(edited, WORKFLOW, `${workflowText("0.10.1")}# the person's line\n`);
+    await expect(setUpRecords(edited, "make check", VERSION, read.stamp)).rejects.toThrow(differs(WORKFLOW));
+    expect([readFileSync(join(edited, WORKFLOW), "utf8"), existsSync(join(edited, "agentory")), status(edited)]).toEqual([`${workflowText("0.10.1")}# the person's line\n`, false, ` M ${WORKFLOW}\n`]);
+  });
+
+  it("offers no move where the plan keeps the root and writes its config.json, and none where the commit's workflow pins no version the daemon reads: the workflow is kept as it is", async () => {
     const lacking = repository();
     write(lacking, "agentory/README.md", `${MARKER}\n`);
     write(lacking, WORKFLOW, workflowText("1.2.2"));
@@ -158,7 +233,7 @@ describe("the records place", () => {
     placed(repo, "1.2.2");
     write(repo, WORKFLOW, `${workflowText("1.2.2")}# the person's line\n`);
     const edited = await planRecords(repo, "", VERSION);
-    expect([edited.move, edited.blocked]).toEqual([{ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true }, differs(WORKFLOW)]);
+    expect([edited.move, edited.blocked]).toEqual([{ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true }, differs(WORKFLOW)]);
     await expect(setUpRecords(repo, "", VERSION, edited.stamp)).rejects.toThrow(differs(WORKFLOW));
     expect(readFileSync(join(repo, WORKFLOW), "utf8")).toBe(`${workflowText("1.2.2")}# the person's line\n`);
     git(repo, "add", WORKFLOW);
@@ -204,7 +279,7 @@ describe("the records place", () => {
     standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook says no'\nexit 1");
     const before = [head(repo), tree(repo)];
     const plan = await planRecords(repo, "", VERSION);
-    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true });
+    expect(plan.move).toEqual({ from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true });
     await expect(setUpRecords(repo, "", VERSION, plan.stamp)).rejects.toThrow("the hook says no");
     expect([head(repo), tree(repo)]).toEqual(before);
     expect(readFileSync(join(repo, WORKFLOW), "utf8")).toBe(workflowText("1.2.2"));
