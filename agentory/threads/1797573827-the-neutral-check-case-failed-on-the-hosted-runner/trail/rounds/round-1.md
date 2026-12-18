@@ -43,6 +43,11 @@ fact is the lists the press brings and not the press.
 changelog.md, first bullet: add `apps/desktop/test/question-screen.test.ts` to the files whose presses go through it.
 ```
 
+```iadd
+verdict: fixed 6600b450c
+answer: question-screen.test.ts now presses through pressRefresh (import added); the changelog's first item names the file. The press's old wait on the screen drawn anew stays after it. docs/testing.md, docs/testing.ko.md and the chosen row stand as written. Run: question-screen.test.ts passed with the two other changed files (17 cases). The other raw presses left are the three the rule's exception covers.
+```
+
 ### 2. The case of *Scope* item 5 reads the view once with no wait, and that read holds only where the daemon's reads end inside its own 5 s cap
 
 ```iadd
@@ -69,6 +74,11 @@ The stand-in's count can. A call is counted as it starts, before it answers (`ch
     await checksSay("Checks passed", "the view counting GitHub's later answer");
 ```
 
+```iadd
+verdict: fixed 6600b450c
+answer: after pressRefresh the case asserts aria-busy is off and the stand-in's view count is at least before + 4, then awaits checksSay("Checks passed") in place of one read. Seen red with the count line alone moved to before + 5: the case failed with "expected 24 to be greater than or equal to 25", the file's other 7 cases passed. A second mutant that replaced the press by a raw click was not run valid (my mutant misused the pause helper), so the dropped-press break is not shown by this pass; the phase record's first mutant covers it.
+```
+
 ### 3. `checksSay` replaces `BuiltApp#until`'s failure, and so drops the missed press that the old message named
 
 ```iadd
@@ -90,6 +100,11 @@ import { missedPress } from "./built-app-presses";
     const held = (): Promise<string | null> => app.evaluate(`document.getElementById("pull-request-checks")?.textContent ?? null`);
     return until(async () => ((await held()) === text ? true : undefined), what, { poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}; #pull-request-checks held ${JSON.stringify(await held())}${await missedPress(<T,>(expression: string) => app.evaluate<T>(expression))}` }).then(() => undefined);
   };
+```
+
+```iadd
+verdict: fixed 6600b450c
+answer: checksSay's failure now ends with missedPress through app.evaluate, as BuiltApp#until does, and its doc line says so. Typecheck passes. No case drives a missed click into this message, so the appended text is read, not executed. The page-loaded-anew part stays out, as the record says.
 ```
 
 ## Confirmations
