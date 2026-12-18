@@ -19,3 +19,12 @@ The gate at 9c19778d1b25 ran 2 test files again, since the run before failed: pa
 run: 9c19778d1 against 02071c567
 plugin: 0.63.2
 ```
+
+The gate at a68e79a04163 ran the typecheck and 234 test files for the change since its last run at 9c19778d1b25: failed in `apps/desktop/test/running-case.test.ts`. The 1-minute load was 4.57 when the run started and 4.58 when it ended, on 10 cores.
+
+The gate at a68e79a04163 ran 1 test file again, since the run before failed: passed. The 1-minute load was 4.58 when the run started and 13.61 when it ended, on 10 cores.
+
+```aicd
+run: a68e79a04 against 6c98f9cc4
+plugin: 0.63.2
+```
