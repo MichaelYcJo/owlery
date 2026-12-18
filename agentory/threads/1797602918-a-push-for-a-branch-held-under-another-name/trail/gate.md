@@ -1,0 +1,5 @@
+# Broad gate: 1797602918-a-push-for-a-branch-held-under-another-name
+
+The gate at 37e4b225feb3 ran the typecheck and every test file for the change since origin/main at 180d4abe63fa: failed in `apps/desktop/test/daemon-files-starts.test.ts`, `apps/desktop/test/pane-links.test.ts`, `apps/desktop/test/slowed-page.test.ts`. The 1-minute load was 26.68 when the run started and 29.85 when it ended, on 10 cores.
+
+The gate at 37e4b225feb3 ran 3 test files again, since the run before failed: failed in `apps/desktop/test/daemon-files-starts.test.ts`. The 1-minute load was 29.85 when the run started and 20.26 when it ended, on 10 cores.
