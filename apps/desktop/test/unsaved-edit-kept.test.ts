@@ -455,21 +455,27 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     expect(await head()).toMatchObject({ unsaved: false, tab: false });
   });
 
-  it("says the daemon's refusal of a hand-over in the file's head, keeps the edit in the page, and takes the sentence away once a later hand-over is kept (U12)", async () => {
+  it("says the daemon's refusal of a hand-over in the file's head, keeps the edit in the page, hands over the text that waited for that answer, and takes the sentence away once a later hand-over is kept (U12)", async () => {
     const store = join(app.userData, "run", "unsaved-edits");
     mkdirSync(store, { recursive: true, mode: 0o700 });
     chmodSync(store, 0o500);
     try {
       await open("notes.txt");
+      await app.evaluate(`(() => { window.keeps = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (JSON.parse(data).type === "keepUnsavedEdit") window.keeps += 1; send.call(this, data); }; })()`);
+      // The first hand-over waits in the page while more is typed, so the text typed after it waits for its answer.
+      await holdSends(["keepUnsavedEdit"]);
       await typeAtFirstLine(" refused");
+      await app.type(CONTENT, " twice");
+      await releaseSends();
       await app.until(`document.querySelector("#files .file-said.refused")?.textContent?.startsWith("Owlery kept no copy of the unsaved edit: Owlery could not write it:")`, "the refusal in the head");
+      await until(async () => ((await app.evaluate<number>("window.keeps")) === 2 ? true : undefined), "the text that waited handed over after the refusal");
       expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true });
       expect(await keptEdit()).toBeNull();
     } finally {
       chmodSync(store, 0o700);
     }
     await app.type(CONTENT, " then kept");
-    await kept("notes.txt", NOTES.replace("the first line", "the first line refused then kept"));
+    await kept("notes.txt", NOTES.replace("the first line", "the first line refused twice then kept"));
     await app.until(`!document.querySelector("#files .file-said.refused") && document.querySelector("#files .file-said")?.textContent === ""`, "the refusal taken away");
     await undoAll();
     await noneKept();
@@ -478,7 +484,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   it("keeps the edit in the page alone, says nothing of it and hands nothing over again, where the daemon answers a hand-over as a request it does not know (U11)", async () => {
     await open("notes.txt");
     // The page names its hand-overs with a type no build knows, so the daemon answers each as a daemon of an earlier build answers a hand-over.
-    await app.evaluate(`(() => { window.unknownSent = 0; window.unknownAnswered = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (!this.notedUnknown) { this.notedUnknown = true; this.addEventListener("message", (event) => { const message = JSON.parse(event.data); if (message.type === "error" && message.unknown === true) window.unknownAnswered += 1; }); } const message = JSON.parse(data); if (message.type === "keepUnsavedEdit") { window.unknownSent += 1; data = JSON.stringify({ ...message, type: "keepUnsavedEditOfALaterBuild" }); } send.call(this, data); }; })()`);
+    await app.evaluate(`(() => { window.unknownSent = 0; window.unknownAnswered = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (!this.notedUnknown) { this.notedUnknown = true; this.addEventListener("message", (event) => { const message = JSON.parse(event.data); if (message.type === "error" && message.unknown === true) window.unknownAnswered += 1; }); } const message = JSON.parse(data); if (message.type === "keepUnsavedEdit") { window.unknownSent += 1; data = JSON.stringify({ ...message, type: "keepUnsavedEditOfALaterBuild" }); } if (message.type === "dropUnsavedEdit") window.dropsSent = (window.dropsSent ?? 0) + 1; send.call(this, data); }; })()`);
     await typeAtFirstLine(" unknown");
     await until(async () => ((await app.evaluate<number>("window.unknownAnswered")) === 1 ? true : undefined), "the hand-over answered as a request the daemon does not know");
     // A change of the text hands it over within the page's handler of the typing, so a hand-over the page would send stands counted once the typing returns.
@@ -488,8 +494,39 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true });
     expect(await app.evaluate(`document.querySelector("#files .file-said")?.textContent ?? ""`)).toBe("");
     expect(await app.evaluate(`document.getElementById("status").textContent`)).not.toContain("does not know this request");
+    // The daemon knows no hand-over, so the undo back to the text read sends no letting go.
     await undoAll();
+    expect(await app.evaluate("window.dropsSent ?? 0")).toBe(0);
     // A load of the page knows the daemon anew.
     await reload();
+  });
+
+  it("says the daemon's refusal of the read of a kept edit in the file's place, as the tab starts after a reload, and says a refused letting go nowhere (U1, U7)", async () => {
+    await viewFiles();
+    await open("notes.txt");
+    await typeAtFirstLine(" unread");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line unread"));
+    await reload();
+    // The page names its read of a kept edit with a type no build knows, so the daemon refuses it.
+    await app.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { const message = JSON.parse(data); if (message.type === "readUnsavedEdit") data = JSON.stringify({ ...message, type: "readUnsavedEditOfALaterBuild" }); send.call(this, data); }; })()`);
+    await viewFiles();
+    await app.until(`document.querySelector("#files .file-refused")`, "the refusal in the file's place");
+    expect(await app.evaluate(`document.querySelector("#files .file-head .path").textContent`)).toBe("notes.txt");
+    expect(await app.evaluate(`document.querySelector("${CONTENT}") === null`)).toBe(true);
+    // The edit stays at the daemon, and a load that reads it takes it back.
+    expect(await keptEdit()).toMatchObject({ path: "notes.txt" });
+    await reload();
+    await viewFiles();
+    await drawn("notes.txt");
+    // The page names its letting go with a type no build knows, so the daemon refuses it, and notes each refusal it takes.
+    await app.evaluate(`(() => { window.refusals = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (!this.notedRefusals) { this.notedRefusals = true; this.addEventListener("message", (event) => { if (JSON.parse(event.data).type === "error") window.refusals += 1; }); } const message = JSON.parse(data); if (message.type === "dropUnsavedEdit") data = JSON.stringify({ ...message, type: "dropUnsavedEditOfALaterBuild" }); send.call(this, data); }; })()`);
+    await app.click(`${CONTENT} > .cm-line:first-child`);
+    await app.key(CONTENT, COMMAND.z);
+    await app.until(`!document.querySelector("${MARKED}")`, "the edit undone");
+    await until(async () => ((await app.evaluate<number>("window.refusals")) === 1 ? true : undefined), "the letting go refused");
+    expect(await app.evaluate(`document.getElementById("status").textContent`)).not.toContain("does not know this request");
+    // The case's client lets the edit go in the page's place.
+    expect(await asked({ type: "dropUnsavedEdit", workItemId: item.id })).toMatchObject({ type: "unsavedEditDropped" });
+    await noneKept();
   });
 });
