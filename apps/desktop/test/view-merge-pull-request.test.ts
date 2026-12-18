@@ -3,7 +3,7 @@
 // (`src/renderer/view/merge-pull-request.ts`).
 import { describe, expect, it } from "vitest";
 import { githubSentence, mergeShown } from "../src/renderer/view/merge-pull-request";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays } from "../src/shared/merge-offer";
+import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, branchNotPushedSays } from "../src/shared/merge-offer";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -69,6 +69,16 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ chain: { ...STOPPED, state: "rested", stages: [...STOPPED.stages, { ...FAILED_STAGE, state: "finished", failure: null }] } }), IDLE)).toMatchObject({ disabled: false, says: MERGES });
     // The daemon's refusal of the last press stands beside the sentence.
     expect(mergeShown(item({ chain: STOPPED }), { pressing: false, refusal: STAGE_STOPPED_SAYS })).toMatchObject({ disabled: true, says: STAGE_STOPPED_SAYS, refused: STAGE_STOPPED_SAYS });
+  });
+
+  it("stands Merge disabled where the branch's head is not the pull request's head on GitHub, at a cleared head and on a hotfix branch, saying to push the branch, and offers it again once the two are one (S1, S3)", () => {
+    const branch = "d4e5f6a".padEnd(40, "0");
+    const says = branchNotPushedSays(branch, OPEN.head);
+    expect(mergeShown(item({ branchHead: branch }), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: true, says, refused: "", wayBack: true });
+    expect(mergeShown(item({ hotfix: { prefix: "hotfix/" }, inspection: null, branchHead: branch }), IDLE)).toEqual({ act: "merge", label: "Merge", disabled: true, says, refused: "", wayBack: true });
+    expect(mergeShown(item({ branchHead: OPEN.head }), IDLE)).toMatchObject({ disabled: false, says: MERGES });
+    // The daemon's refusal of the last press stands beside the sentence.
+    expect(mergeShown(item({ branchHead: branch }), { pressing: false, refusal: "refused" })).toMatchObject({ disabled: true, says, refused: "refused" });
   });
 
   it("offers Merge on a hotfix branch with no cleared inspection, with a sentence that says it merges without one because of the branch's prefix and how many pull requests merged that way in the repository, then what GitHub says (acceptance row 6)", () => {
