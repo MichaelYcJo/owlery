@@ -279,7 +279,7 @@ export class WordSubject {
    * under a subject made from what is owed. It first asks git where the worktree stands
    * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
    * and written one after another, in the order they came, each once a commit
-   * under way in the worktree has ended (`inWorktree`). It throws, with the
+   * the daemon has under way in the worktree has ended (`inWorktree`). It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
    * keep, for one with no branch yet (`NO_BRANCH_TO_WRITE`), for a worktree
    * that is not on the work item's branch or has a rebase, a merge, a
