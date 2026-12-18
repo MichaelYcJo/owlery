@@ -6,16 +6,18 @@
 // real git, with a bare remote the world made and a stand-in for `gh` that
 // lists the fork's pull request as GitHub lists one, with
 // `isCrossRepository` true; no case starts an agent, and nothing reaches
-// GitHub. Which listed pull requests the sending keeps, the one the work
-// item stores among them, stands in `pull-request-send-head.test.ts`, and the
-// stage's other calls of `gh` in `chain-pull-request.test.ts`.
-import { readFileSync } from "node:fs";
+// GitHub. A case here also holds that both callers give the sending the
+// pull request the work item stores, which the sending keeps though GitHub
+// lists it from a fork. Which listed pull requests the sending keeps stands in
+// `pull-request-send-head.test.ts`, and the stage's other calls of `gh` in
+// `chain-pull-request.test.ts`.
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { clean, roles } from "./chain-roles";
-import { PULL_REQUEST_URL, standing, stageWorld } from "./chain-run";
-import { type Cleanups, commitAll, write } from "./chain-work-item";
+import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
+import { type Cleanups, commitAll, head, write } from "./chain-work-item";
 import { branchOf } from "./repositories";
 import { world } from "./worlds";
 
@@ -78,5 +80,32 @@ describe("a stranger's fork pull request of the work item's branch name", () => 
     const store = JSON.parse(readFileSync(join(hot.runDir, "repositories.json"), "utf8")) as { repositories: { hotfixPullRequests?: { url: string }[] }[] };
     expect(store.repositories[0]?.hotfixPullRequests?.map(({ url }) => url)).toEqual([PULL_REQUEST_URL]);
     expect(await hot.c.until(() => hot.c.workItem(1)?.pullRequest ?? undefined)).toMatchObject({ number: 1, url: PULL_REQUEST_URL });
+  });
+
+  it("is told from the pull request the work item stores, which GitHub lists from a fork too: the stage and the press tie the stored one, reopened on GitHub, and leave the stranger's alone (#1510, scenario S4)", async () => {
+    // The work item stores its pull request #1 closed, as a daemon started on that store reads it, and GitHub lists it open again beside the stranger's, both from a fork.
+    const stored = async (stood: Awaited<ReturnType<typeof standing>>): Promise<Awaited<ReturnType<typeof client>>> => {
+      const at = head(stood.workItems[0]!.worktree);
+      await stood.d.close();
+      const file = join(stood.runDir, "repositories.json");
+      const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+      store.repositories[0]!.workItems[0]!.pullRequest = { number: 1, url: PULL_REQUEST_URL, state: "closed", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+      writeFileSync(file, JSON.stringify(store));
+      stood.gh.answer("list", { out: JSON.stringify([{ number: 7, url: FORK_URL, headRefOid: "f".repeat(40), body: FORK_BODY, isCrossRepository: true }, { number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "", isCrossRepository: true }]) });
+      const c = await client(await stood.start(), cleanups);
+      await c.message("ready");
+      expect(c.workItem(1)?.pullRequest?.state).toBe("closed");
+      return c;
+    };
+    const staged = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }) });
+    const c = await stored(staged);
+    expect(await c.startChain(1)).toBe("done");
+    await c.chain(1, "rested");
+    const pressed = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    expect(await (await stored(pressed)).asked({ type: "openPullRequest", requestId: 90, workItemId: 1 })).toMatchObject({ type: "pullRequestOpened", url: PULL_REQUEST_URL, opened: false });
+    for (const stood of [staged, pressed]) {
+      expect(stood.gh.calls().slice(0, 3).map((call) => call.slice(0, 3).join(" "))).toEqual(["pr list --head", `pr edit ${PULL_REQUEST_URL}`, `pr view ${PULL_REQUEST_URL}`]);
+      expect(stood.gh.calls().filter((call) => call.includes(FORK_URL))).toEqual([]);
+    }
   });
 });
