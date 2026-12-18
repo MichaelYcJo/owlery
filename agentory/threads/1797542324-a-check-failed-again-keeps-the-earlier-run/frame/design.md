@@ -39,7 +39,7 @@ The tree as read at `90c6132ee`.
 
 In:
 
-1. **A later run of a check is a new event.** A failed-check event stands while the check's name, its head and its address stay the same across reads (H1). `apps/desktop/src/daemon/check-failures.ts` judges this, as it judges the events now. A read that lists the check failed at the same head at another address ends the stored event and starts a new one (S1). Where a read lists two failed checks of one name (G9), the event stays the first of them, as now, and H1 compares that one with the stored event (S7).
+1. **A later run of a check is a new event.** A failed-check event stands while the check's name, its head and its address stay the same across reads (H1). `apps/desktop/src/daemon/check-failures.ts` judges this, as it judges the events now. A read that lists the check failed at the same head at another address and not at its own ends the stored event and starts a new one (S1). Where a read lists two failed checks of one name (G9), the stored event stands where either of them is its address, and where neither is, the first listed is the new event (S7).
 2. **Every place that matches an event matches it by H1.** These are the places G4 lists in `apps/desktop/src/daemon/check-failures.ts` and `apps/desktop/src/daemon/check-output.ts`, and the check in `apps/desktop/src/daemon/daemon-pull-request.ts` before a read of an output. Then a read of an earlier run's output that ends after a later run's event is stored keeps nothing (S3). A read whose call of `gh` spans the store of the earlier run's output leaves the later run's event unread and open (S4). A hand of an earlier run reads as gone once a later run's event replaces it (S5).
 3. **A later run's output is read at once.** `apps/desktop/src/daemon/daemon-pull-request.ts` holds the time of an output's last read, the outputs owed and the reads under way for each run, and not for each name and head. So the read that stores a later run's event owes its output, whatever read of the earlier run's output began or still runs (S3).
 4. **The earlier run's text goes when its event ends.** The store that replaces an event with a later run's removes the text kept of the earlier one from the run folder (S1). The file keeps its name (H2).
@@ -65,7 +65,7 @@ Out:
 | S4 A read whose call of `gh` spans an output's store | Given a read of the pull request under way while a read of the earlier run's output stores `kept` and a hand marks it, when that read ends listing the later run, then the event it stores is the later run's, `unread` and open. | a case of `apps/desktop/test/check-failures.test.ts` |
 | S5 A hand of the earlier run | Given a batch that handed `build` at H at the earlier run's address, when a later run's event has replaced it at the pass's start, then the pass's prompt says that the check no longer reads failed at that head, as after it passed or ran again, and names the earlier run's address. A hand of the later run carries the later run's text once it is read. | a case of `apps/desktop/test/check-output.test.ts` |
 | S6 The window notifies the later failure | Given the window holds the earlier event of `build` at H, when the lists bring the later event, then the window raises one notification that names `build`. A list that keeps the earlier event raises none. | a case of `apps/desktop/test/view-notifications.test.ts` |
-| S7 Two failed checks of one name in one read | Given a read that lists `build` failed twice at two addresses, when it is judged, then one event of `build` stands, the first listed. It keeps the stored event's `since` only where the stored event's address is that first one's. | a case of `apps/desktop/test/check-failures.test.ts` |
+| S7 Two failed checks of one name in one read | Given a read that lists `build` failed twice at two addresses, when it is judged, then one event of `build` stands. It is the stored event, with its `since`, where either listing is the stored event's address, and the first listed, as a new event, where neither is. | a case of `apps/desktop/test/check-failures.test.ts` |
 | S8 No address | Given a stored event whose address is null, when a read at H lists the check failed with no address, then the event stands as it was. A read that gives it an address, or one that takes its address away, starts a new event. | a case of `apps/desktop/test/check-failures.test.ts` |
 | S9 An event an earlier build stored | Given an event an earlier build stored, holding the last read's address, when this build's first read lists the check failed at that address, then the event stands as it was and no output is read again. | the restart case of S2 |
 
@@ -96,12 +96,12 @@ The work changes no flow a user follows. The person presses "Show output" and ha
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: A read that no longer lists the check failed at the head, because it passed, runs again or the head moved, clears the event and removes its text.
-  to: A read that no longer lists the check failed at the head, because it passed, runs again or the head moved, clears the event and removes its text. A read that lists the check failed at the same head at another address, as a run of the check started again on GitHub gives, clears the event and removes its text the same way, and the later run is a new event, whether or not a read between the two saw it run.
+  to: A read that no longer lists the check failed at the head, because it passed, runs again or the head moved, clears the event and removes its text. A read that lists the check failed at the same head at another address and not at its own, as a run of the check started again on GitHub gives, clears the event and removes its text the same way, and the later run is a new event, whether or not a read between the two saw it run.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 그 검사가 통과했거나 다시 돌거나 head가 움직여서 읽기가 더는 head에서 그 검사를 실패로 보이지 않으면, 사건은 사라지고 그 글도 지워집니다.
-  to: 그 검사가 통과했거나 다시 돌거나 head가 움직여서 읽기가 더는 head에서 그 검사를 실패로 보이지 않으면, 사건은 사라지고 그 글도 지워집니다. 읽기가 같은 head에서 그 검사를 다른 주소로 실패라고 보이면, GitHub에서 검사를 다시 돌린 실행이 그렇듯, 사건은 같은 식으로 사라지고 그 글도 지워지며, 뒤의 실행은 그 사이의 읽기가 그 실행이 도는 것을 보았든 보지 않았든 새 사건입니다.
+  to: 그 검사가 통과했거나 다시 돌거나 head가 움직여서 읽기가 더는 head에서 그 검사를 실패로 보이지 않으면, 사건은 사라지고 그 글도 지워집니다. 읽기가 같은 head에서 그 검사를 제 주소로는 실패라고 보이지 않고 다른 주소로 실패라고 보이면, GitHub에서 검사를 다시 돌린 실행이 그렇듯, 사건은 같은 식으로 사라지고 그 글도 지워지며, 뒤의 실행은 그 사이의 읽기가 그 실행이 도는 것을 보았든 보지 않았든 새 사건입니다.
 
 ## Removes
 
