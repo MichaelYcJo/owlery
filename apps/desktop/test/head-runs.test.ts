@@ -33,7 +33,7 @@ describe("whether every run of the head ended and passed (H3)", () => {
 
   it("holds while a run has not ended, each status of one that has not among them, with a sentence that names the workflow and its status", () => {
     for (const status of ["queued", "in_progress", "waiting", "pending", "requested"]) {
-      expect(headRunsOf(answer([run(1, 10, "check", "completed", "success"), run(2, 11, "inspection", status, null)])), status).toEqual({ ended: false, reason: "running", why: `The workflow inspection is ${status} on the pull request's head, and Owlery merges once every run has ended and passed.` });
+      expect(headRunsOf(answer([run(1, 10, "check", "completed", "success"), run(2, 11, "inspection", status, null)])), status).toEqual({ ended: false, reason: "running", why: `The workflow inspection is ${status} on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.` });
     }
   });
 
