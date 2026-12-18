@@ -9,7 +9,7 @@
 // stands in `daemon-pull-request.test.ts`.
 import { describe, expect, it, vi } from "vitest";
 import type { Held } from "../src/daemon/repositories";
-import { type BranchRefs, type FindUses, LIST_ARGS, LISTED_AT_MOST, PullRequestFind, belonging, listedOpen, lookedFor, pushedAs } from "../src/daemon/pull-request-find";
+import { type BranchRefs, type FindUses, LIST_ARGS, LISTED_AT_MOST, PullRequestFind, belonging, listedOpen, lookedFor, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
 
 const BRANCH = "owlery/login";
 const LOOKED = { id: 7, archivedAt: null, branch: BRANCH, pullRequest: null };
@@ -31,8 +31,11 @@ describe("which work items are looked for", () => {
   });
 });
 
+/** `BRANCH` as `branchRefs` reads it where its upstream names another branch on the remote pushed to, whose remote-tracking branch holds the work item's own `routing.md`. */
+const RECORDED: ReadonlySet<string> = new Set([BRANCH]);
+
 describe("whether a work item's branch was pushed", () => {
-  const refs = (lines: string[], remotes = ["origin"]): BranchRefs => ({ remotes, lines });
+  const refs = (lines: string[], remotes = ["origin"], recorded = RECORDED): BranchRefs => ({ remotes, lines, recorded });
 
   it("names the branch as its upstream's ref on a remote names it, which may differ from the local name", () => {
     expect(pushedAs(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/feat/login`]), null)).toBe("feat/login");
@@ -59,6 +62,40 @@ describe("whether a work item's branch was pushed", () => {
     // A base of another name, or of the same name on another remote, is not the upstream.
     expect(pushedAs(BRANCH, refs([tracksBase]), "main")).toBe("release/v0.8.0");
     expect(pushedAs(BRANCH, refs([tracksBase], ["origin", "fork"]), "fork/release/v0.8.0")).toBe("release/v0.8.0");
+  });
+});
+
+describe("which branch of a remote the upstream of a work item's branch names for a push of it", () => {
+  const refs = (lines: string[], remotes = ["origin", "fork"], recorded = RECORDED): BranchRefs => ({ remotes, lines, recorded });
+
+  it("goes to the branch the upstream names where `branchRefs` read the work item's records on it, and to the local name where the upstream is the local name, on the remote pushed to or another", () => {
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/person-named`]), "main")).toBe("person-named");
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/person-named`, "refs/remotes/origin/other\t\t"]), "main")).toBe("person-named");
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/${BRANCH}`]), "main")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\tfork\trefs/heads/${BRANCH}`], ["origin", "fork"], new Set()), "main")).toBe(BRANCH);
+  });
+
+  it("goes to the local name where the branch has no upstream, where its upstream is the base or another local branch, and where git lists no line of it", () => {
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\t\t`]), "main")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/release/v1`]), "origin/release/v1")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\t.\trefs/heads/other`]), "main")).toBe(BRANCH);
+    expect(pushedTo(BRANCH, refs([]), null)).toBe(BRANCH);
+  });
+});
+
+describe("an upstream of another name, taken only where its remote-tracking branch on the remote pushed to holds the work item's records (#1473, round 3)", () => {
+  const tracksRelease = `refs/heads/${BRANCH}\torigin\trefs/heads/release`;
+  const refs = (recorded: readonly string[], lines = [tracksRelease]): BranchRefs => ({ remotes: ["origin", "fork"], lines, recorded: new Set(recorded) });
+
+  it("takes the upstream where `branchRefs` read the work item's records on its remote-tracking branch, as a person's push of the branch under another name leaves it", () => {
+    expect([pushedAs(BRANCH, refs([BRANCH]), "main"), pushedTo(BRANCH, refs([BRANCH]), "main")]).toEqual(["release", "release"]);
+  });
+
+  it("takes no upstream of another name whose remote-tracking branch holds none of the work item's records, or stands on another remote, as a shared branch the work item's branch was cut from, whatever cut it, so the look reads the branch by a remote-tracking branch of its own name and the push goes to the local name, and still takes an upstream of the branch's own name", () => {
+    for (const recorded of [[], ["owlery/other"]]) {
+      expect([pushedAs(BRANCH, refs(recorded), "main"), pushedAs(BRANCH, refs(recorded, [tracksRelease, `refs/remotes/origin/${BRANCH}\t\t`]), "main"), pushedTo(BRANCH, refs(recorded), "main")], recorded.join(" ")).toEqual([null, BRANCH, BRANCH]);
+    }
+    expect(pushedAs(BRANCH, refs([], [`refs/heads/${BRANCH}\torigin\trefs/heads/${BRANCH}`]), "main")).toBe(BRANCH);
   });
 });
 
@@ -103,7 +140,7 @@ describe("which listed pull request belongs to a work item", () => {
 describe("the look of a repository", () => {
   const REPO = "/repositories/project";
   const held = (id: number, item: Partial<Held["item"]> = {}, folder = REPO): Held => ({ repository: { folder }, item: { ...LOOKED, id, branch: `owlery/${String(id)}`, ...item } }) as unknown as Held;
-  const pushed = (branches: readonly string[]): BranchRefs => ({ remotes: ["origin"], lines: branches.map((branch) => `refs/remotes/origin/${branch}\t\t`) });
+  const pushed = (branches: readonly string[]): BranchRefs => ({ remotes: ["origin"], lines: branches.map((branch) => `refs/remotes/origin/${branch}\t\t`), recorded: new Set() });
   const listing = (...heads: string[]): string => JSON.stringify(heads.map((head, index) => ({ number: index + 1, url: `https://github.com/owner/project/pull/${String(index + 1)}`, headRefName: head, isCrossRepository: false })));
 
   /** A look over the work items given, with each read and act it asks for noted in `asked`. */
@@ -113,7 +150,7 @@ describe("the look of a repository", () => {
       workItems: () => items,
       chainRuns: () => false,
       restMs: () => given.restMs ?? 60_000,
-      refs: (folder, branches) => (asked.push(`refs ${folder} ${branches.join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
+      refs: (folder, items) => (asked.push(`refs ${folder} ${items.map(({ branch }) => branch).join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
       list: (folder) => (asked.push(`list ${folder}`), given.listFails === true ? Promise.reject(new Error("gh pr list exited with code 1: HTTP 502")) : Promise.resolve(given.listed ?? "[]")),
       adopt: (each, url) => (asked.push(`adopt ${String(each.item.id)} ${url}`), Promise.resolve(true)),
     };
@@ -138,7 +175,7 @@ describe("the look of a repository", () => {
   });
 
   it("reads no branch as pushed by an upstream that is its work item's base, so it lists nothing and adopts no pull request whose head is the base (P3)", async () => {
-    const tracksBase: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/release/v0.8.0"] };
+    const tracksBase: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/release/v0.8.0"], recorded: new Set(["owlery/1"]) };
     const { find, asked } = look([held(1, { baseBranch: "origin/release/v0.8.0" })], { refs: tracksBase, listed: listing("release/v0.8.0") });
     expect(await find.look()).toBe(false);
     expect(asked).toEqual([`refs ${REPO} owlery/1`]);
