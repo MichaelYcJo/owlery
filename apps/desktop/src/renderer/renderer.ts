@@ -72,6 +72,7 @@ import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { takeFilesRefusal, takeFolderRead, takeWorktreeFile } from "./files-view";
 import { forgetEdits, takeFileSaved, takeSaveRefusal } from "./file-edit";
+import { takeUnsavedEdit, takeUnsavedEditDropped, takeUnsavedEditKept, takeUnsavedEditRefusal } from "./unsaved-edits";
 import { takeCommentKey, takeLineComments, takeLineCommentsChanged, takeLineCommentsRefusal, takeLineCommentsSent } from "./line-comments";
 import { takeIndexChanged, takeIndexRefusal } from "./stage-controls";
 import { takeCommitted, takeHandRefusal, takePushed } from "./commit-bar";
@@ -422,9 +423,6 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
 /** The handler of each kind of message the daemon sends, which `onMessage` calls. A kind that several parts read has one handler, which calls each part in a fixed order. */
 type Handlers = { [Kind in ServerMessage["type"]]: (message: Extract<ServerMessage, { type: Kind }>) => void };
 
-/** Lets a message go. */
-const letGo = (): void => undefined;
-
 /** Takes an answer to the "Issue" field's list, read or search of a repository's issues. */
 function takeIssues(message: Extract<ServerMessage, { type: "issues" | "issue" | "foundIssues" }>): void {
   issues.take(message);
@@ -668,10 +666,10 @@ const HANDLERS: Handlers = {
   pushed: takePushed,
   // The answer to a save of the Files tab, after which its file is read again. An answer to a save of an edit the tab let go is let go.
   worktreeFileSaved: takeFileSaved,
-  // The answers to a hand-over, a letting go and a read of a work item's unsaved edit at the daemon. This window sends none of those requests, so it lets each answer go.
-  unsavedEditKept: letGo,
-  unsavedEditDropped: letGo,
-  unsavedEdit: letGo,
+  // The answers to a hand-over, a letting go and a read of a work item's unsaved edit at the daemon, which the Files tab's edit sends and takes back after a load. An answer to another client's request is let go.
+  unsavedEditKept: takeUnsavedEditKept,
+  unsavedEditDropped: takeUnsavedEditDropped,
+  unsavedEdit: takeUnsavedEdit,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },
@@ -723,6 +721,8 @@ const HANDLERS: Handlers = {
     if (takeChangesRefusal(message.requestId, said)) return;
     // So is the refusal of a read of the Files tab, in the place of the folder or the file, with the tab's own sentence for a daemon that reads no worktree's files, and the refusal of a save, in the file's head, with its own sentence for a daemon that saves none.
     if (takeFilesRefusal(message.requestId, message) || takeSaveRefusal(message.requestId, message)) return;
+    // So is the refusal of a hand-over of an unsaved edit, in the file's head, and nowhere for a daemon that does not know it; a refused letting go or read of one is the edit's own.
+    if (takeUnsavedEditRefusal(message.requestId, message)) return;
     // So is the refusal of a comment's request, in the composer, the edit or the bar.
     if (takeLineCommentsRefusal(message.requestId, said)) return;
     // So is a staging control's refused act, in the tab's bar, and a refused commit or push, in its commit bar.

@@ -367,8 +367,10 @@ export interface TextEdit {
 export interface EditableDrawing extends TextDrawing {
   /** Takes typing where `on`, and draws the text read-only otherwise, in place, at the lines in sight. */
   editable(on: boolean): void;
-  /** Whether the text differs from the text it was drawn with, or last settled at. */
+  /** Whether the text differs from the text it was drawn with, or last settled at; always, until a text is settled, where it was drawn from no text the edit started from. */
   edited(): boolean;
+  /** Replaces the whole text with a file's whole text, as one change the history undoes, keeping the text `edited` compares against. */
+  retype(text: string): void;
   /** The file's whole text now, and what makes that text the one `edited` compares against. */
   taken(): { text: string; settle(): void };
   /** The file's whole text now. */
@@ -391,9 +393,11 @@ export interface EditableDrawing extends TextDrawing {
  * on each line. It undoes and redoes, and gives ⌘S to `edit.saveKey`;
  * every other key is the page's own, as in a field, so Tab leaves it. Let go
  * (`destroy`), it keeps its text and its history, and draws them again where
- * `drawAgain` puts it.
+ * `drawAgain` puts it. Where `startedFrom` is false, `text` is no text the
+ * edit started from, as a kept edit's whose file changed on disk is not, so
+ * the drawing reads as edited until a text is settled.
  */
-export function drawEditable(parent: HTMLElement, text: string, marked: { first: number; last: number } | null, edit: TextEdit): EditableDrawing {
+export function drawEditable(parent: HTMLElement, text: string, marked: { first: number; last: number } | null, edit: TextEdit, startedFrom = true): EditableDrawing {
   const cut = fileTextParts(text);
   const start = EditorState.create({ doc: cut.body });
   // The marks follow their lines through each change: each marked line is held by where it starts, which a change maps past what it inserts there, so a line break typed at a marked line's start moves the mark down with the line.
@@ -416,7 +420,7 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
   const takes = (on: boolean) => [EditorState.readOnly.of(!on), EditorView.editable.of(on)];
   // It takes no typing until `editable` says it does.
   let editable = false;
-  let base = start.doc;
+  let base: typeof start.doc | null = startedFrom ? start.doc : null;
   // The view the text stands in now; one let go keeps the state it last held, which a view drawn again takes.
   let view = new EditorView({
     parent,
@@ -434,7 +438,7 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
       ],
     }),
   });
-  const whole = (doc: typeof base): string => fileTextOf(cut, doc.toJSON());
+  const whole = (doc: typeof start.doc): string => fileTextOf(cut, doc.toJSON());
   return {
     scrollToLine: (line) => drawingOf(view).scrollToLine(line),
     destroy: () => view.destroy(),
@@ -468,7 +472,10 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
       editable = on;
       view.dispatch({ effects: editability.reconfigure(takes(on)) });
     },
-    edited: () => !view.state.doc.eq(base),
+    edited: () => base === null || !view.state.doc.eq(base),
+    retype(text) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: fileTextParts(text).body } });
+    },
     taken() {
       const doc = view.state.doc;
       return { text: whole(doc), settle: () => void (base = doc) };

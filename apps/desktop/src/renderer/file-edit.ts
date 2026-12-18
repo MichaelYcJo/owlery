@@ -16,21 +16,30 @@
 // draws that file again, so what was typed in the field and what the daemon
 // said stay. An unsaved edit is kept for its work item while its tab is away,
 // until the work item leaves the lists, and another file of the work item
-// opens over it only once the person discards it in a dialog. The daemon
+// opens over it, or over the edit the daemon keeps for the work item, only
+// once the person discards it in a dialog. While the text is unsaved its
+// whole text is handed to the daemon as the person types (./unsaved-edits),
+// which keeps it past the page, and the head says the daemon's sentence where
+// it refused a hand-over; an edit the daemon kept is drawn again after a load
+// with its text unsaved (`drawTakenBack`), and the daemon lets it go once the
+// person saves it, undoes it or discards it. The daemon
 // decides each save in the worktree's turn, so "Save" waits only while its
 // save is on its way, while the work item is held and while the file changed
 // on disk, with `aria-disabled`. The words are ./view/file-edit.
 import type { DiffSide } from "../shared/protocol-diff";
 import type { WorktreeFileRead } from "../shared/protocol-files";
 import type { FileSaved } from "../shared/protocol-hand-git";
+import type { UnsavedEdit } from "../shared/protocol-unsaved-edits";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { drawEditable, drawText, type EditableDrawing, type TextDrawing } from "./diff-editor";
 import { newInspectionIn } from "./new-inspection";
 import { showView } from "./screens";
-import { byId, codeNodes, request, send, withCode } from "./shared";
+import { byId, codeNodes, held, request, send, withCode } from "./shared";
+import { handOver, letGo, lettingGo } from "./unsaved-edits";
 import { changedOnDiskSays, DISCARD_AND_READ, discardAsks, editIs, keptGo, MESSAGE_FIELD, SAVE, saveKeyDoes, savedSays, saveRefusalSays, UNSAVED } from "./view/file-edit";
 import { wayBackSays } from "./view/hand-git";
 import { wayBackStands } from "./view/new-inspection";
+import { changedSinceKept, listsMark } from "./view/unsaved-edits";
 
 /** The parts of the file's head an edit keeps while its file is drawn again. */
 interface Head {
@@ -45,18 +54,19 @@ interface Head {
   wayBackSays: HTMLElement;
 }
 
-/** The edit of the tab's one file: its work item and path, the read the edit started from or last took, its text then, its drawing where the file could be edited at its drawing, its head's parts, the save on its way with the text it sent and whether it was asked to commit, whether a save's answer still waits for the read after it, whether the text is unsaved, whether the last read found the disk holding another text than that one, and what reads the file again. */
+/** The edit of the tab's one file: its work item and path, the read the edit started from or last took, its text then, null where the edit was taken back from the daemon over a disk that no longer held it, its drawing where the file could be edited at its drawing, its head's parts, the save on its way with the text it sent and whether it was asked to commit, whether a save's answer still waits for the read after it, whether the text is unsaved, whether the last read found the disk holding another text than that one, whether the head says the daemon's refusal of a hand-over, and what reads the file again. */
 interface Edit {
   workItem: WorkItem;
   path: string;
   read: WorktreeFileRead;
-  base: string;
+  base: string | null;
   drawing: EditableDrawing | null;
   head: Head;
   saving: { requestId: number; text: string; settle: () => void; commits: boolean } | null;
   readAfterSave: boolean;
   unsaved: boolean;
   changedOnDisk: boolean;
+  handOverRefused: boolean;
   readAgain: () => void;
 }
 
@@ -73,7 +83,7 @@ interface Kept {
 
 // The edit of the file the tab draws.
 let edit: Edit | null = null;
-// The unsaved edits kept for each work item whose Files tab is away, each the text the window alone holds (E15).
+// The unsaved edits kept for each work item whose Files tab is away, each with its drawing, its history and its head, whose text the daemon keeps too once it answered the last hand-over (E15).
 const kept = new Map<number, Kept>();
 // The control of the way back in the file's head, one for the window, drawn for the work item of the file shown.
 const wayBackControl = newInspectionIn();
@@ -88,9 +98,15 @@ export function unsavedMark(): HTMLElement {
   return mark;
 }
 
-/** Whether the work item's file in the Files tab holds an unsaved edit, or one is kept for it while its tab is away, which its tab "Files" then marks. */
-export function unsavedIn(workItemId: number): boolean {
-  return (edit !== null && edit.workItem.id === workItemId && edit.unsaved) || kept.has(workItemId);
+/** The edit the page holds for the work item: the tab's, or one kept while its tab is away. */
+function heldFor(workItemId: number): Edit | undefined {
+  return edit !== null && edit.workItem.id === workItemId ? edit : kept.get(workItemId)?.edit;
+}
+
+/** Whether the work item's file in the Files tab holds an unsaved edit, or one is kept for it while its tab is away, or, where the page holds no edit of it, the daemon's lists name one the daemon keeps that the window has not let go, which its tab "Files" then marks (U1, U7, U13). */
+export function unsavedIn(workItem: WorkItem): boolean {
+  const own = heldFor(workItem.id);
+  return own !== undefined ? own.unsaved : listsMark(workItem, lettingGo(workItem.id));
 }
 
 /** Makes the parts of a file's head. */
@@ -151,14 +167,47 @@ export function drawEdited(place: { head: HTMLElement; path: HTMLElement; body: 
   const head = same ? edit!.head : madeHead();
   const saving = same ? edit!.saving : null;
   const editable = read.edit != null && read.edit.readOnly === null;
-  const current: Edit = { workItem, path, read, base: read.text, drawing: null, head, saving, readAfterSave: false, unsaved: false, changedOnDisk: false, readAgain };
+  const current: Edit = { workItem, path, read, base: read.text, drawing: null, head, saving, readAfterSave: false, unsaved: false, changedOnDisk: false, handOverRefused: false, readAgain };
   edit = current;
   placeParts(head, place);
   if (!editable) {
     drawHead(current);
     return drawText(place.body, read.text, line);
   }
-  current.drawing = drawEditable(place.body, read.text, line, { changed: () => changed(current), saveKey: () => saveKey(current) });
+  current.drawing = drawEditable(place.body, read.text, line, typing(current));
+  drawHead(current);
+  return current.drawing;
+}
+
+/** What an edit's drawing calls where its text changed and at ⌘S. */
+function typing(current: Edit): { changed: () => void; saveKey: () => void } {
+  return { changed: () => changed(current), saveKey: () => saveKey(current) };
+}
+
+/**
+ * Draws the file of the unsaved edit the daemon kept for the work item, taken
+ * back after a load (./files-view), with the kept text unsaved, in a new
+ * head: where the disk still holds the bytes the edit started from, the
+ * file's text is drawn and the kept text typed over it as one change, so an
+ * undo gives the text read back; where it no longer does, the kept text is
+ * drawn as one that differs from the disk's whatever is typed, with the
+ * read the edit started from, and the head says that the file changed on
+ * disk and offers to discard the edit, and "Save" waits (U1, U4). It takes
+ * typing as any edit does while nothing holds the work item (U5), and marks
+ * no line. It gives the drawing.
+ */
+export function drawTakenBack(place: { head: HTMLElement; path: HTMLElement; body: HTMLElement }, workItem: WorkItem, read: WorktreeFileRead, back: UnsavedEdit, readAgain: () => void): TextDrawing {
+  dropEdit();
+  const head = madeHead();
+  const changedOnDisk = changedSinceKept(read, back);
+  const started = changedOnDisk ? { ...read, edit: { read: back.read, readOnly: read.edit?.readOnly ?? null, commits: read.edit?.commits ?? false } } : read;
+  const current: Edit = { workItem, path: back.path, read: started, base: changedOnDisk ? null : read.text, drawing: null, head, saving: null, readAfterSave: false, unsaved: changedOnDisk, changedOnDisk, handOverRefused: false, readAgain };
+  edit = current;
+  placeParts(head, place);
+  current.drawing = drawEditable(place.body, changedOnDisk ? back.text : (read.text ?? ""), null, typing(current), !changedOnDisk);
+  if (!changedOnDisk) current.drawing.retype(back.text);
+  // A kept text that is the text read holds nothing unsaved, and goes at the daemon too.
+  if (!current.unsaved) letGo(workItem.id);
   drawHead(current);
   return current.drawing;
 }
@@ -187,12 +236,31 @@ function placeParts(head: Head, place: { head: HTMLElement; path: HTMLElement })
   place.head.append(head.field, head.save, head.held, head.changed, head.said, head.wayBack);
 }
 
-/** Notes a change of the drawing's text: where it turns unsaved or saved, the head and the view are drawn again, the view once the drawing's update has ended. */
+/** Hands the edit's whole text, as it stands, to the daemon, with the read a save of it would send, which leaves a composition open in the drawing as it is (U8, U16). The head says the daemon's refusal until a later hand-over is kept (U12). */
+function handOverOf(current: Edit): void {
+  const read = current.read.edit;
+  if (current.drawing === null || read == null) return;
+  handOver(current.workItem.id, { path: current.path, text: current.drawing.text(), read: read.read }, {
+    kept() {
+      if (!current.handOverRefused) return;
+      current.handOverRefused = false;
+      say(current, "", false);
+    },
+    refused(says) {
+      say(current, says, true);
+      current.handOverRefused = true;
+    },
+  });
+}
+
+/** Notes a change of the drawing's text: an unsaved text is handed to the daemon, and where it turns unsaved or saved, the head and the view are drawn again, the view once the drawing's update has ended, and a text that turned saved, as an undo back to the text read, is let go at the daemon (U7). */
 function changed(current: Edit): void {
   if (edit !== current || current.drawing === null) return;
   const unsaved = current.drawing.edited();
+  if (unsaved) handOverOf(current);
   if (unsaved === current.unsaved) return;
   current.unsaved = unsaved;
+  if (!unsaved) letGo(current.workItem.id);
   // The drawing's update is under way, so its editing is not changed here; nothing that holds it changes with the text.
   drawParts(current);
   queueMicrotask(() => showView());
@@ -239,6 +307,7 @@ function say(current: Edit, text: string, refused: boolean, output: string | nul
   }
   current.head.said.replaceWith(said);
   current.head.said = said;
+  current.handOverRefused = false;
 }
 
 /** Draws the head's parts for the edit (`drawParts`), and turns the drawing read-only, or back, in place, as the work item and the read now stand. */
@@ -298,8 +367,10 @@ export function editTakes(path: string, read: WorktreeFileRead): "drawn" | "head
   if (current === null || current.path !== path || current.drawing === null) return "drawn";
   current.readAfterSave = false;
   if (current.unsaved) {
-    current.changedOnDisk = read.text !== current.base;
+    current.changedOnDisk = current.base === null || read.text !== current.base;
     if (!current.changedOnDisk) current.read = { ...current.read, edit: read.edit };
+    // The read a save would send may be a new one, as after a save of part of what was typed, and the daemon keeps it with the text.
+    handOverOf(current);
     drawHead(current);
     return "kept";
   }
@@ -333,6 +404,8 @@ export function takeFileSaved(message: { requestId: number } & FileSaved): boole
   const said = savedSays(message, saving.commits);
   say(current, said.says, false, said.output);
   current.unsaved = current.drawing?.edited() === true;
+  // A save that leaves nothing unsaved lets the edit go at the daemon (U7).
+  if (!current.unsaved) letGo(current.workItem.id);
   // An edit kept while its tab is away that holds no unsaved text now holds nothing the disk does not, and goes, as the tab's file goes.
   if (!current.unsaved && kept.get(current.workItem.id)?.edit === current) kept.delete(current.workItem.id);
   const fromField = document.activeElement === current.head.field;
@@ -360,12 +433,14 @@ function discard(): void {
   const current = edit;
   if (current === null) return;
   edit = null;
+  if (current.unsaved) letGo(current.workItem.id);
   current.readAgain();
   showView();
 }
 
-/** Lets the tab's edit go, as the tab does when it draws no file or another. The answer of a save on its way is then let go, and its refusal is said in the status line. */
+/** Lets the tab's edit go, as the tab does when it draws no file or another. The answer of a save on its way is then let go, and its refusal is said in the status line. An unsaved edit goes here only where the person discarded it in the dialog before another file opened over it, so it goes at the daemon too (U6). */
 export function dropEdit(): void {
+  if (edit?.unsaved === true) letGo(edit.workItem.id);
   edit = null;
 }
 
@@ -403,21 +478,31 @@ byId("discard-edit-cancel").addEventListener("click", () => discardDialog.close(
 
 /**
  * Opens a file of the work item through `open`: at once where it holds no
- * unsaved edit, the tab's or a kept one, of another file, and otherwise only
- * once the person presses "Discard" in the dialog that asks, with the
- * keyboard on "Cancel". The opening goes through the tab, which takes back a
- * kept edit and then draws the file asked in place of it, so the edit goes
- * (E15).
+ * unsaved edit, the tab's, a kept one or one the daemon's lists name, of
+ * another file, and otherwise only once the person presses "Discard" in the
+ * dialog that asks, with the keyboard on "Cancel". The opening goes through
+ * the tab, which takes back a kept edit and then draws the file asked in
+ * place of it, so the edit goes, at the daemon too (E15, U6).
  */
 export function askBeforeOpening(workItemId: number, path: string, open: () => void): void {
-  const holding = edit !== null && edit.workItem.id === workItemId ? edit : kept.get(workItemId)?.edit;
-  if (holding === undefined || !holding.unsaved || holding.path === path) {
+  const holding = heldFor(workItemId);
+  const workItem = held.workItems.find((each) => each.id === workItemId);
+  // Where the page holds no edit of the work item, the edit the daemon keeps for it, which the tab takes back as it opens, is the one asked about, and "Discard" lets it go at the daemon first (U6).
+  const daemonKeeps = holding === undefined && workItem !== undefined && listsMark(workItem, lettingGo(workItemId)) ? (workItem.unsavedEdit ?? null) : null;
+  const edited = holding !== undefined && holding.unsaved ? holding.path : (daemonKeeps ?? null);
+  if (edited === null || edited === path) {
     open();
     return;
   }
-  const asks = discardAsks(holding.path, path);
+  const asks = discardAsks(edited, path);
   discardSentence.replaceChildren(...codeNodes(asks.says));
   discardConfirm.textContent = asks.discard;
-  opening = open;
+  opening =
+    daemonKeeps === null
+      ? open
+      : () => {
+          letGo(workItemId);
+          open();
+        };
   discardDialog.showModal();
 }

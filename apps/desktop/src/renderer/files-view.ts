@@ -10,19 +10,26 @@
 // read never replaces an unsaved text; it lets everything go when another
 // part comes in front or the view is left, but an unsaved edit, which
 // ./file-edit keeps for the work item and the tab draws again, at the line
-// that was in sight, when it comes back. What it says is ./view/files.
+// that was in sight, when it comes back. Where the page holds no edit of the
+// work item and the daemon's lists name one the daemon keeps, as after a load
+// of the page, the tab takes that edit back as it starts (./unsaved-edits)
+// and draws its file at its top with the kept text unsaved (./file-edit,
+// `drawTakenBack`). What it says is ./view/files.
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffSide } from "../shared/protocol-diff";
 import type { WorktreeFileRead } from "../shared/protocol-files";
+import type { UnsavedEdit } from "../shared/protocol-unsaved-edits";
 import type { WorkItem } from "../shared/protocol-work-item";
 import type { TextDrawing } from "./diff-editor";
-import { askBeforeOpening, drawEdited, dropEdit, editTakes, editUnsaved, holdEdit, keepEdit, placeEdit, takeKept } from "./file-edit";
+import { askBeforeOpening, drawEdited, drawTakenBack, dropEdit, editTakes, editUnsaved, holdEdit, keepEdit, placeEdit, takeKept } from "./file-edit";
 import { askTree, drawTree, dropTree, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
 import { editorButton } from "./finding-view";
 import { byId, codeNodes, held, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
+import { lettingGo, readKept } from "./unsaved-edits";
 import { changesKey, REFRESH } from "./view/diff";
 import { differsSays, FILE_READING, fileNotDrawnSays, filesRefusalSays, marksSays } from "./view/files";
+import { listsMark } from "./view/unsaved-edits";
 
 /** Lines of a file, first and last, from 1. */
 type Lines = { first: number; last: number };
@@ -39,7 +46,7 @@ interface FileShown {
   keep: number | null;
 }
 
-/** What the tab holds while it is in front: the work item, the key it was read at (./view/diff, `changesKey`), its places in the page, the file, a count that moves with each change the file's place shows and one that moves with each change its head alone shows, and what the bar, the tree, the file and its head last drew. */
+/** What the tab holds while it is in front: the work item, the key it was read at (./view/diff, `changesKey`), its places in the page, the file, the edit the daemon kept that the tab takes back, undefined while its read waits and null where none is taken back or once its file is drawn with it, a count that moves with each change the file's place shows and one that moves with each change its head alone shows, and what the bar, the tree, the file and its head last drew. */
 let tab:
   | {
       workItemId: number;
@@ -48,6 +55,7 @@ let tab:
       tree: HTMLElement;
       shown: HTMLElement;
       file: FileShown | null;
+      back: UnsavedEdit | null | undefined;
       fileVersion: number;
       headVersion: number;
       drawn: { says: string | null; tree: string; file: string; head: string } | null;
@@ -60,7 +68,7 @@ const letGoAsks = new Set<number>();
 
 export const files = byId("files");
 
-/** Starts the tab on a work item where it holds none or another: it lays out its bar, its tree's place and its file's place, and asks for the worktree's top, and, where an unsaved edit of the work item was kept, takes it back as its file, at the line that was in sight, and reads that file again (E13, E15). */
+/** Starts the tab on a work item where it holds none or another: it lays out its bar, its tree's place and its file's place, and asks for the worktree's top, and, where an unsaved edit of the work item was kept, takes it back as its file, at the line that was in sight, and reads that file again (E13, E15); where the page kept none and the daemon's lists name one the daemon keeps, it asks the daemon for that edit, and its file's place says it reads the file until the edit and the file are drawn (U1). */
 function begin(workItem: WorkItem): NonNullable<typeof tab> {
   if (tab?.workItemId === workItem.id) return tab;
   dropFiles();
@@ -88,14 +96,41 @@ function begin(workItem: WorkItem): NonNullable<typeof tab> {
   split.className = "files-split";
   split.append(tree, shown);
   files.replaceChildren(bar, split);
-  tab = { workItemId: workItem.id, key: changesKey(workItem, held.sessions), says, tree, shown, file: null, fileVersion: 0, headVersion: 0, drawn: null };
+  const current: NonNullable<typeof tab> = { workItemId: workItem.id, key: changesKey(workItem, held.sessions), says, tree, shown, file: null, back: null, fileVersion: 0, headVersion: 0, drawn: null };
+  tab = current;
   askTree(workItem.id);
   const back = takeKept(workItem.id);
   if (back !== undefined) {
-    tab.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, read: back.read, refusal: null, keep: back.top };
-    askFile(tab, back.path, back.line, back.since, back.top);
+    current.file = { workItemId: workItem.id, path: back.path, line: back.line, since: back.since, request: null, read: back.read, refusal: null, keep: back.top };
+    askFile(current, back.path, back.line, back.since, back.top);
+  } else if (listsMark(workItem, lettingGo(workItem.id))) {
+    current.back = undefined;
+    current.file = { workItemId: workItem.id, path: workItem.unsavedEdit ?? "", line: null, since: null, request: null, read: null, refusal: null, keep: null };
+    readKept(workItem.id, (answer) => takeBack(current, answer));
   }
-  return tab;
+  return current;
+}
+
+/**
+ * Takes the daemon's answer to the tab's read of the edit it keeps for the
+ * work item: an edit is held until its file is drawn with it, the file asked
+ * where no read of it was asked since, at its top; no edit, a refusal, or a
+ * letting go of the edit since the read was asked, as at the dialog's
+ * "Discard" before another file, takes nothing back, and the file the lists
+ * named is not asked, its place saying the refusal where one came.
+ */
+function takeBack(current: NonNullable<typeof tab>, answer: UnsavedEdit | null | { refusal: string }): void {
+  if (tab !== current || current.back !== undefined) return;
+  const named = current.file !== null && current.file.request === null && current.file.read === null && current.file.refusal === null ? current.file : null;
+  if (answer === null || "refusal" in answer || lettingGo(current.workItemId)) {
+    current.back = null;
+    if (named !== null) current.file = answer !== null && "refusal" in answer ? { ...named, refusal: answer.refusal } : null;
+  } else {
+    current.back = answer;
+    if (named !== null || current.file?.path !== answer.path) askFile(current, answer.path, null, null, null);
+  }
+  current.fileVersion += 1;
+  redraw();
 }
 
 /** Asks the daemon for the worktree's file at `path`, read against `since` where one is given, to be drawn at `line` or at `keep`. */
@@ -166,9 +201,20 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
   const body = document.createElement("div");
   body.className = "file-text";
   current.shown.replaceChildren(head, body);
-  if (file.refusal !== null || file.read === null || file.read.text === null) dropEdit();
+  // The file of an edit the daemon kept is drawn with it once both have come, the file gone, binary or past the bound among it (U4).
+  const back = current.back?.path === file.path ? current.back : null;
+  // Until the edit's answer comes, a file waits, but where the person discarded the edit before another file, which lets it go and leaves nothing to take back.
+  const waiting = current.back === undefined && file.refusal === null && !lettingGo(current.workItemId);
+  if (back !== null && file.refusal === null && file.read !== null) {
+    current.back = null;
+    const workItemId = workItem.id;
+    // Drawn at its top with no line marked, whatever line an opening asked for.
+    drawing = drawTakenBack({ head, path, body }, workItem, file.read, back, () => readAgain(workItemId));
+    return;
+  }
+  if (waiting || file.refusal !== null || file.read === null || file.read.text === null) dropEdit();
   if (file.refusal !== null) body.append(withCode("file-refused", file.refusal, "p"));
-  else if (file.read === null) body.append(part("file-reading", FILE_READING));
+  else if (waiting || file.read === null) body.append(part("file-reading", FILE_READING));
   else if (file.read.text === null) body.append(withCode("file-not-drawn", fileNotDrawnSays(file.path, file.read) ?? "", "p"));
   else {
     const workItemId = workItem.id;
