@@ -473,7 +473,7 @@ export const GATE_GIVEN_VARIABLE = "OWLERY_CASE_GATE";
 /** The broad gate's command of a world whose cases give their own on a copy: it runs the text `GATE_GIVEN_VARIABLE` holds in the gate's environment, in the gate's own shell, and `true` where the variable holds none. */
 export const GATE_GIVEN = `eval "\${${GATE_GIVEN_VARIABLE}:-true}"`;
 
-/** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. */
+/** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. `keys` are further keys its `config.json` sets, after the others. */
 export interface BuildOptions {
   root?: boolean;
   gate?: string | null;
@@ -481,6 +481,7 @@ export interface BuildOptions {
   linked?: boolean;
   branchless?: boolean;
   bound?: number | null;
+  keys?: Record<string, unknown>;
 }
 
 /** What `standingWorld` builds: everything under one temporary folder, `base`, and the folder of the stand-in for `gh`, which no call has reached. */
@@ -495,7 +496,7 @@ export type StandingWorld = Awaited<ReturnType<typeof standingWorld>>;
  * folder of its own inside it. It removes what it made where it throws.
  */
 export async function standingWorld(titles: string[], options: BuildOptions = {}) {
-  const { root = true, gate = "true", apart = false, linked = false, branchless = false, bound = WORLD_BOUND } = options;
+  const { root = true, gate = "true", apart = false, linked = false, branchless = false, bound = WORLD_BOUND, keys = {} } = options;
   let base: string | undefined;
   try {
     const repository = (at?: string): { base: string; repo: string; root: string } => {
@@ -505,7 +506,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
       const place = at === undefined ? { base: made.base, repo: made.repo, root: made.root } : { base: at, repo: join(at, basename(made.repo)), root: join(at, basename(made.root)) };
       if (root) {
         write(place.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
-        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }), ...smallChangeKey(bound) }, null, 2)}\n`);
+        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }), ...smallChangeKey(bound), ...keys }, null, 2)}\n`);
         commitAll(place.repo, "chore: add the place for work records");
       }
       return place;

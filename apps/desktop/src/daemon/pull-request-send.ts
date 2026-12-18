@@ -15,7 +15,7 @@ import { type Back, composeBack } from "../shared/inspection-sheet";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { ROOT } from "../shared/protocol-repository";
 import { ignoredSentSays } from "./chain/says";
-import { ignoredSent } from "./commit-reads";
+import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
 import { type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, inspectionSection, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, viewPullRequest, withBackSection, withInspectionSection, withShotsSection } from "./github";
 import { backRecords } from "./inspection-sheet-records";
@@ -94,7 +94,9 @@ export function hotfixBody(prefix: string, head: string): string {
 /**
  * Sends the head and its pull request. It refuses a head where a commit of
  * the branch after `from` adds or changes a path the repository's ignore
- * rules ignore (`commit-reads.ts#ignoredSent`), and where no remote can be
+ * rules ignore, or a `.env` file the base's `Committed env files` does not
+ * name, whether or not git ignores it (`env-files.ts#unsentPaths`), and
+ * where no remote can be
  * told (`github.ts#pushTarget`). It then composes the body and reads the
  * branch the remote holds the work item's branch under by the rule the
  * Changes tab's push reads too (`push-name.ts#pushName`), which may list that
@@ -118,9 +120,10 @@ export function hotfixBody(prefix: string, head: string): string {
  */
 export async function sendHead(sending: Sending): Promise<Sent> {
   const { cli, worktree, branch, head } = sending;
-  // A file the ignore rules ignore that a commit of the branch carries, such as a `.env` added with `--force`, is never sent.
-  const sent = await ignoredSent(worktree, sending.from, head);
-  if (sent.length > 0) throw new Error(ignoredSentSays(sent.join(", ")).replace(/^The/u, "the"));
+  // A file the ignore rules ignore that a commit of the branch carries, such as a `.env` added with `--force`, is never sent, and neither is a `.env` file the base's key does not name, which git need not ignore.
+  const unsent = await unsentPaths(worktree, sending.from, head, sending.baseBranch);
+  const refused = [...(unsent.ignored.length > 0 ? [ignoredSentSays(unsent.ignored.join(", "))] : []), ...(unsent.env.length > 0 ? [envSentSays(unsent.env, unsent.unread)] : [])];
+  if (refused.length > 0) throw new Error(refused.join(" ").replace(/^The/u, "the"));
   const target = await pushTarget(worktree, sending.baseBranch);
   const body = await sending.body();
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
