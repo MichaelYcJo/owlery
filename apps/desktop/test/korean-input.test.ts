@@ -124,6 +124,13 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
     await deliver(line, (typing) => typing.replay(withEnter(line)));
   });
 
+  it("says in a failed line's message what the pane's process received, whether the page loaded anew and how often the pane lost the keyboard", async () => {
+    // The first line is typed where another line of as many bytes is expected, so it fails as a line that arrived otherwise does.
+    const other: Line = { ...first, text: [...first.text].reverse().join("") };
+    const hex = (text: string) => Buffer.from(`${text}\r`, "utf8").toString("hex");
+    await expect(deliver(other, (typing) => typing.replay(withEnter(first)))).rejects.toThrow(`the line "${other.text}": expected ${hex(other.text)}, received ${hex(first.text)}${conditionsSaid(false, 0)}`);
+  });
+
   it("replays what the recorder noted of a line to the line's bytes again", async () => {
     const recorder = await Recorder.attach(app);
     await recorder.take();
