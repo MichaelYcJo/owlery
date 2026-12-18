@@ -264,7 +264,7 @@ describe("what a chain reads of a worktree", () => {
 
   it("hashes each .env file of the worktree, tracked, untracked or ignored, a link by its target, and none in a folder git ignores whole, none of another name and none a tracked file the worktree no longer holds (#547, Scope item 4)", async () => {
     const { repo } = repository();
-    writeFileSync(join(repo, ".gitignore"), ".env\nnode_modules/\n");
+    writeFileSync(join(repo, ".gitignore"), ".env\nnode_modules/\nnotes.log\n");
     for (const file of [".env.tracked", ".env.gone", ".envrc"]) writeFileSync(join(repo, file), `${file}\n`);
     git(repo, "add", "--all");
     git(repo, "commit", "--quiet", "-m", "track two env files");
@@ -272,6 +272,7 @@ describe("what a chain reads of a worktree", () => {
     mkdirSync(join(repo, "web", "deep"), { recursive: true });
     writeFileSync(join(repo, "web", "deep", ".env.local"), "untracked\n");
     writeFileSync(join(repo, ".env"), "ignored\n");
+    writeFileSync(join(repo, "notes.log"), "ignored, of another name\n");
     symlinkSync(".env.tracked", join(repo, "web", ".env"));
     mkdirSync(join(repo, "node_modules"));
     writeFileSync(join(repo, "node_modules", ".env"), "package\n");
