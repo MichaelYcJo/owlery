@@ -47,6 +47,11 @@ it("reads a work item's record while an archive that removes its folder has not 
 });
 ```
 
+```iadd
+verdict: fixed efb5f355a37fe51506e620ad58876e964a7acb5f
+answer: Added the case "reads a work item's record while an archive that removes its folder has not yet kept its store, a block written in that wait among it (Scope item 1)" to `apps/desktop/test/daemon-archive.test.ts`, with `heldGit` holding the `rev-list --count` that carries `--not` and `until` imported from `./waits`. The paste-ready case was read against `worktree-archive.ts#keepInStore` and applied as written. Shown red with `agentic mutate` on `apps/desktop/src/daemon/daemon-wiring-word.ts:20`, the conjunct ` && parts.archive.folderRemovedOf(workItemId) !== null` removed, so the span opens at the request: red (exit 1), the case timed out at `daemon-archive.test.ts:109`, the first `decisions(1)` read while the archive is held, the line that names the span's opening. With the line restored, the two files pass, 26 of 26, plain and under OWLERY_TEST_SLOW=1. The changelog's second bullet and its count of cases now name the span's two ends (the nit); the plan's chosen row says "S3 and S4 hold its two ends" and is the frame, which this pass does not edit.
+```
+
 ### 2. The case that held the fallback to the record last read is now a duplicate of the new case, which runs each of its steps and ends on its assertion
 
 ```iadd
@@ -74,6 +79,11 @@ it("keeps the first's issue and the times of its record's blocks in the lists wh
 ```markdown
 <!-- the correction row the orchestrator adds to frame/plan.md *Judgments of the run* -->
 | 2026-12-18 | Which frame statement this corrects: `frame/design.md` *Scope*, out item 4, and the `## Removes` entry `nothing`. The case of `apps/desktop/test/daemon-prerequisites.test.ts` that held the fallback to the record last read is removed, and its tags move to the case of *Scope* item 2, which runs each of its steps and ends on its assertion. `## Removes` reads: that case, why: the case of *Scope* item 2 fails under every mutant it fails under (`docs/testing.md` *The layers*). | Round 1, finding 2. | `docs/testing.md` *The layers* |
+```
+
+```iadd
+verdict: fixed efb5f355a37fe51506e620ad58876e964a7acb5f
+answer: Removed the case of `apps/desktop/test/daemon-prerequisites.test.ts` whose title ended "by the issue the first's record last read (H1, P4)", and retitled the case of Scope item 2 with those tags: "... by the issue the first's record last read (H1, P4, S1, S2, S5)". `git grep -n -F "(H1, P4)" -- apps docs` is the finding's own check that no `check:` line cites the old title. The orchestrator's correction row of `frame/plan.md` rewrites the frame's *Scope* out item 4 and the `## Removes` entry, which this pass does not edit.
 ```
 
 ## Confirmations
