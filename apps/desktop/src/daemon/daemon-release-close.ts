@@ -204,12 +204,14 @@ export class ReleaseCloseSubject {
    * branch on GitHub and its branch's tip as a fetch of its remote reads it,
    * read settled or not at that commit (`settle.ts#readSettledAt`). Where the
    * close is owed and the release reads `open`, it takes the release's pull
-   * request from the branch into the default branch, an open or a merged one,
-   * or opens it with the title and the body of `release-close.ts`, and moves
-   * the release to `closing` with it. A release that reads `closing` is read
-   * again before its merge (`merge`), since work may have come to its branch
-   * after its pull request opened. It gives the release as it then stands, or
-   * null where its close waits.
+   * request from this repository's branch into the default branch, an open
+   * or a merged one, and none from another repository's fork of the branch's
+   * name (`release-close-github.ts#releasePullRequestOf`), or opens it with
+   * the title and the body of `release-close.ts`, and moves the release to
+   * `closing` with it. A release that reads `closing` is read again before
+   * its merge (`merge`), since work may have come to its branch after its
+   * pull request opened. It gives the release as it then stands, or null
+   * where its close waits.
    */
   private async openClose(release: Release, { folder, cli, git }: Reach): Promise<Release | null> {
     const tip = await fetchTip(git, release.remote, release.branch);

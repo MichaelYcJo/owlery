@@ -128,11 +128,18 @@ describe("the release's pull request", () => {
     expect(() => releasePullRequestOf(JSON.stringify([{ number: 1 }]))).toThrow("gh pr list printed no list of pull requests Owlery reads");
   });
 
-  it("is looked for from the release's branch into the default branch", async () => {
+  it("takes no pull request GitHub lists from another repository's fork of the release branch's name (#1510)", () => {
+    const of = (number: number, state: string, isCrossRepository: boolean) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state, isCrossRepository });
+    expect(releasePullRequestOf(JSON.stringify([of(4, "OPEN", true), of(8, "OPEN", false), of(12, "MERGED", true)]))).toEqual({ number: 8, url: "https://github.com/owner/project/pull/8" });
+    expect(releasePullRequestOf(JSON.stringify([of(4, "OPEN", true), of(5, "MERGED", false), of(12, "MERGED", true)]))).toEqual({ number: 5, url: "https://github.com/owner/project/pull/5" });
+    expect(releasePullRequestOf(JSON.stringify([of(4, "OPEN", true), of(12, "MERGED", true)]))).toBeNull();
+  });
+
+  it("is looked for from the release's branch into the default branch, with whether each stands in a fork", async () => {
     const w = world();
     w.answer("[]");
     expect(await findReleasePullRequest(w.cli, "release/v0.8.0", "main")).toBeNull();
-    expect(w.calls()).toEqual(["pr list --head release/v0.8.0 --base main --state all --json number,url,state --limit 100"]);
+    expect(w.calls()).toEqual(["pr list --head release/v0.8.0 --base main --state all --json number,url,state,isCrossRepository --limit 100"]);
   });
 
   it("is opened ready with its title and its body, and read by the address gh printed (A1)", async () => {

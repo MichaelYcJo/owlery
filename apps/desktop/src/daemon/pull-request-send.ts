@@ -25,13 +25,14 @@ import { refuseUnlinked } from "./shot-links";
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the work item's base branch and base commit, its title, the file the body is written to, and what composes the body, asked once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, the file the body is written to, and what composes the body, asked once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
   branch: string;
   head: string;
   from: string;
+  follows: string | null;
   baseBranch: string | null;
   baseCommit: string | null;
   title: string;
@@ -39,7 +40,20 @@ export interface Sending {
   body: () => Promise<SendBody>;
 }
 
-/** What a sending gives: the pull request as `gh pr view` read it, and whether it opened it (false where it tied the branch's one open pull request). */
+/**
+ * The pull requests of a branch's list that are the work item's: each of
+ * this repository, and one GitHub lists from another repository's fork
+ * (`github.ts#Listed`) only where it is `follows`, the address of the pull
+ * request the daemon stores with the work item. Any other fork's pull
+ * request of the branch's name is a stranger's, which the sending neither
+ * ties nor counts (#1510), as the look adopts none (`pull-request-find.ts#belonging`).
+ * The sending and the watch's rewrite both read the list by it.
+ */
+function workItemsOwn(listed: readonly Listed[], follows: string | null): Listed[] {
+  return listed.filter((each) => !each.fromFork || each.url === follows);
+}
+
+/** What a sending gives: the pull request as `gh pr view` read it, and whether it opened it (false where it tied the work item's one open pull request of the branch). */
 export interface Sent {
   viewed: Omit<Viewed, "inspected">;
   opened: boolean;
@@ -89,11 +103,14 @@ export function hotfixBody(prefix: string, head: string): string {
  * branch's open pull requests before the push. It pushes the
  * head by its id to that branch with the person's git, writes it as the local
  * branch's upstream, and takes that branch's open pull requests, the list made
- * before the push or one made after it: more than one is refused. Where it
- * lists none, it opens one, ready, with the work item's title
+ * before the push or one made after it, of which it keeps the work item's
+ * (`workItemsOwn`): a pull request another repository's fork has open under
+ * the branch's name, other than the one the work item stores, it neither
+ * counts, ties nor edits. More than one kept is refused. Where it
+ * keeps none, it opens one, ready, with the work item's title
  * (`github.ts#pullRequestTitle`), its base and the body: for a cleared head
  * the one `github.ts#pullRequestBody` composes, for a hotfix branch
- * `hotfixBody`. Where it lists one, it ties it: for a cleared head it
+ * `hotfixBody`. Where it keeps one, it ties it: for a cleared head it
  * replaces that body's inspection section, its section of the screenshots'
  * links and its back's section and sends it with `gh pr edit`; for a hotfix
  * branch it changes no body. Every body of a cleared head it sends has its
@@ -113,7 +130,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const { name: sentTo, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, cli: () => cli });
   await pushBranch(cli, target.remote, branch, head, sentTo);
   // The list of the upstream's branch, read before the push, is that branch's list: the sending lists it once.
-  const listed = there ?? (await openPullRequests(cli, branch));
+  const listed = workItemsOwn(there ?? (await openPullRequests(cli, branch)), sending.follows);
   if (listed.length > 1) throw new Error(`the branch has the open pull requests ${listed.map(({ number }) => `#${String(number)}`).join(", ")}, and Owlery opens or updates one`);
   const [open] = listed;
   let url: string;
@@ -163,9 +180,9 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
  * watch's answer to a head the person pushed. It lists the open pull
  * requests of `branch`, the name the watch gives as the remote holds the
  * branch (`daemon-pull-request.ts#PullRequestSubject.followHead`), for the
- * body, and sets aside a fork's pull request of that name other than `url`,
- * the one the watch follows, as the look sets a fork's aside
- * (`pull-request-find.ts#belonging`) and a person who works from a fork
+ * body, and keeps the work item's (`workItemsOwn`), `url` being the one the
+ * watch follows, as `sendHead` keeps them, so a fork's pull request of that
+ * name other than `url` is set aside and a person who works from a fork
  * follows their own. It rewrites only where one is left, as `sendHead` ties
  * no more than one, and answers how many are left, so it sent a body where
  * that is one, and the watch says how many where it is not
@@ -173,7 +190,7 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
  * half of a sentence, where a step fails.
  */
 export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; url: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<number> {
-  const listed = (await openPullRequests(given.cli, given.branch)).filter((each) => !each.fromFork || each.url === given.url);
+  const listed = workItemsOwn(await openPullRequests(given.cli, given.branch), given.url);
   const [open] = listed;
   if (listed.length !== 1 || open === undefined) return listed.length;
   await replaceSections(given.cli, given.worktree, given.head, open, await given.body(), given.bodyFile);

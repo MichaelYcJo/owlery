@@ -219,12 +219,16 @@ export class PullRequestSubject {
    * exactly one open pull request of the repository before the push. It
    * writes that branch as the local branch's upstream, and takes that
    * branch's open pull requests from the person's
-   * `gh`. Where it lists one, the stage replaces that body's inspection
+   * `gh`, of which it keeps those of this repository and, of those GitHub
+   * lists from another repository's fork, only the one the work item stores
+   * (`pull-request-send.ts#workItemsOwn`), so it neither edits nor stores a
+   * stranger's fork pull request of the branch's name (#1510). Where it
+   * keeps one, the stage replaces that body's inspection
    * section, its section of the screenshots' links and its back's section,
    * putting the back's after the inspection section where the body holds
    * none and the links after the back's, taking the links out where the
    * work item's `screenshots/` holds no file, and sends the body with `gh pr
-   * edit`; where it lists none, it opens one with `gh pr create`, ready, with
+   * edit`; where it keeps none, it opens one with `gh pr create`, ready, with
    * the work item's title, its base and the body `github.ts#pullRequestBody`
    * composes. Before it sends either body, it counts the body's links
    * (`shot-links.ts#refuseUnlinked`). It then reads the pull request
@@ -244,8 +248,8 @@ export class PullRequestSubject {
    * (`env-files.ts#unsentPaths`), and no push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
    * the head, where git cannot be read for the branch's upstream, where the push, the writing of the upstream or a call of `gh` fails or passes its time
-   * limit, where an answer of `gh` does not read, where `gh` lists more than
-   * one open pull request of the branch, where the body it lists holds the
+   * limit, where an answer of `gh` does not read, where it keeps more than
+   * one open pull request of the branch, where the body it keeps holds the
    * markers of any of Owlery's sections otherwise than once each, and where
    * the body it would send leaves a file under the work item's
    * `screenshots/` at the head without its link, naming each such file and
@@ -283,7 +287,7 @@ export class PullRequestSubject {
       const head = await worktreeHead(worktree);
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, baseBranch: base.branch, baseCommit: base.commit, title, bodyFile: body.file, body: () => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt)) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, baseBranch: base.branch, baseCommit: base.commit, title, bodyFile: body.file, body: () => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt)) });
       if (this.closed) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
       this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
