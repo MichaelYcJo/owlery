@@ -18,8 +18,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { withDecision } from "../src/daemon/decision-record-text";
 import { git } from "./repositories";
-import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, logged, withDirectory } from "./daemon-run";
+import { FIRST_BLOCK, NONE_RUNNING, cleanups, client, daemon, itemOf, logged, withDirectory } from "./daemon-run";
 import { standIn } from "./stand-ins";
 import { lossOf, silent, withWorkItem } from "./daemon-work-items-cases";
 import { answerTo, archivePlanOf, filesOf, gitSays, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withWork } from "./daemon-archive-cases";
@@ -59,6 +61,37 @@ describe("the archive that removes a work item's folder and its restore", () => 
     expect([filesOf(workItem.worktree, ["node_modules"]), ...gitSays(workItem.worktree)]).toEqual(atArchive);
     // A restore that runs no setup takes a block too.
     expect((await (await client(url)).message("ready")).workItems.find((w) => w.id === workItem.id)?.ports).toEqual(FIRST_BLOCK);
+  });
+
+  it("reads a work item's record from its folder again where git refused the removal and removed nothing, a block written after the refusal among it, and reads the record of the folder a restore put back after an archive that removed it (S3, S4)", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem } = await withWorkItem(made, { commitPollMs: 30 }, null);
+    const file = join(withDirectory(workItem), RECORD_FILE);
+    const decide = (decided: string): void => writeFileSync(file, withDecision(existsSync(file) ? readFileSync(file, "utf8") : "", { kind: "scope", decided, grounds: "docs/roadmap.md." }));
+    const decisions = async (count: number) => itemOf(await c.message("inbox", (m) => itemOf(m, workItem.id)?.decisions.length === count), workItem.id)?.decisions.map(({ says }) => says);
+    const path = process.env.PATH ?? "";
+    const bin = join(made.root, "refusing-bin");
+    mkdirSync(bin);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    // A git that refuses each removal of a worktree with nothing removed.
+    standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    let plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "error", message: "fatal: refused by the stand-in" });
+    decide("Leave the phone out.");
+    expect(await decisions(1)).toEqual(["Leave the phone out."]);
+    // The archive removes the folder: the record the daemon holds is the one it last read, and a restore puts the folder back.
+    process.env.PATH = path;
+    plan = await archivePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: workItem.id, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "done" });
+    expect(existsSync(workItem.worktree)).toBe(false);
+    const restore = await restorePlanOf(c, workItem.id);
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: restore.stamp, setupCommand: null })).toMatchObject({ type: "done" });
+    expect(await decisions(1)).toEqual(["Leave the phone out."]);
+    decide("Leave the tablet out.");
+    expect(await decisions(2)).toEqual(["Leave the phone out.", "Leave the tablet out."]);
   });
 
   it("names a running chain in the plan, refuses an archive that does not say the person was told of it with nothing ended, and archives with it", async () => {
