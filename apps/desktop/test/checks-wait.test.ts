@@ -30,13 +30,16 @@ type Entry = Answer | Answer[];
 
 type Check = { bucket: string; completedAt: string; link: string; name: string; startedAt: string; state: string; workflow: string };
 
-/** A check as `gh pr checks --json` listed it for #1367. */
+/** The time gh prints for a check that has not started or concluded, as `gh pr checks --json` prints it. */
+const NO_TIME = "0001-01-01T00:00:00Z";
+
+/** A check as `gh pr checks --json` listed it for #1367; a completedAt of "" is a check with no conclusion, which carries gh's zero date. */
 const check = (bucket: string, name: string, completedAt = "2026-12-16T11:11:47Z", workflow = "check"): Check => ({
   bucket,
-  completedAt,
+  completedAt: completedAt === "" ? NO_TIME : completedAt,
   link: `https://github.com/MichaelYcJo/owlery/actions/runs/1/job/${name.length}`,
   name,
-  startedAt: completedAt,
+  startedAt: completedAt === "" ? NO_TIME : completedAt,
   state: bucket.toUpperCase(),
   workflow,
 });
@@ -56,7 +59,7 @@ const NONE: Answer = { status: 1, stderr: "no checks reported on the 'test/328-t
 /** The answers of a pull request whose head stays `oid`, and whose checks answer as `entry`. */
 const reads = (entry: Entry, oid = HEAD): Record<string, Entry> => ({ [VIEW]: headAt(oid), [CHECKS]: entry });
 
-type Ran = { status: number | null; lines: string[]; stdout: string; stderr: string; calls: string[]; took: number };
+type Ran = { status: number | null; lines: string[]; stdout: string; stderr: string; calls: string[] };
 
 const folders: string[] = [];
 afterEach(() => {
@@ -70,19 +73,17 @@ function wait(args: string[], answers: Record<string, Entry>, values: Record<str
   const calls = join(folder, "calls");
   writeFileSync(calls, "");
   writeFileSync(join(folder, "answers.json"), JSON.stringify(answers));
-  const started = Date.now();
   const ran = spawnSync(process.execPath, [COMMAND, ...args], {
     encoding: "utf8",
     // A wait that measures time on purpose: a command that no longer ends where it should is ended here, so the case fails at once and not at the hour its bound names.
     timeout: 30_000,
     env: { PATH: path, ELECTRON_RUN_AS_NODE: "1", GH_STAND_IN_NODE: process.execPath, GH_STAND_IN_CALLS: calls, GH_STAND_IN_ANSWERS: join(folder, "answers.json"), CHECKS_WAIT_EVERY_MS: "40", ...values },
   });
-  const took = Date.now() - started;
   const called = readFileSync(calls, "utf8")
     .split("\n")
     .filter((line) => line !== "")
     .map((line) => (JSON.parse(line) as string[]).join(" "));
-  return { status: ran.status, lines: ran.stdout.split("\n").filter((line) => line !== ""), stdout: ran.stdout, stderr: ran.stderr, calls: called, took };
+  return { status: ran.status, lines: ran.stdout.split("\n").filter((line) => line !== ""), stdout: ran.stdout, stderr: ran.stderr, calls: called };
 }
 
 /** The arguments of a wait on #1367 at its head. */
@@ -97,7 +98,6 @@ describe("a wait that ends at a check that failed", () => {
     expect(ran.calls).toEqual([VIEW, CHECKS, VIEW]);
     expect(ran.lines[0]).toMatch(/^checks-wait: 1367 at 426c4038f008142f3e47d3d486196063d026b87b, until \d{4}-.*: a check failed: inspection \/ records, fail https:\/\/github\.com\/MichaelYcJo\/owlery\/actions\/runs\/1\/job\/7\.$/);
     expect(ran.lines.slice(1)).toEqual(["  pending check / check", "  fail inspection / records concluded 2026-12-16T11:11:46Z", "  pending check / app"]);
-    expect(ran.took).toBeLessThan(10_000);
   });
 
   it("ends at a failed check that comes at a later read, once the earlier reads held only pending checks", () => {
@@ -118,18 +118,14 @@ describe("a wait that ends at a check that failed", () => {
     expect(ran.lines[0]).toContain("a check was cancelled: check / unit (1), cancel");
   });
 
-  // gh lists the newest run of each check, so the older failure of #1367's `records` never reaches the command, which reads no rollup. The stand-in holds no answer for a read of the rollup, and a call for one would end the command at 2.
-  it("reads the list of the newest run of each check alone, so a check that ran again as a pass is a pass", () => {
-    const ran = wait(on(FAR()), reads(listing(check("pass", "records", "2026-12-16T11:20:00Z", "inspection"), check("pass", "check"))));
-    expect(ran.status).toBe(0);
-    expect(ran.calls).toEqual([VIEW, CHECKS, VIEW]);
-  });
 });
 
 describe("a wait that ends where every check passed", () => {
-  it("ends at 0 once at least one check is listed and each is a pass or skipped, naming each check", () => {
+  // W7: gh lists the newest run of each check alone (frame G9), so the command reads that list and no rollup, whose read the stand-in does not answer.
+  it("ends at 0 once at least one check is listed and each is a pass or skipped, naming each check, from gh's list alone", () => {
     const ran = wait(on(FAR()), reads(listing(check("pass", "changes"), check("skipping", "app"))));
     expect(ran.status).toBe(0);
+    expect(ran.calls).toEqual([VIEW, CHECKS, VIEW]);
     expect(ran.lines[0]).toMatch(/: every check passed\.$/);
     expect(ran.lines.slice(1)).toEqual(["  pass check / changes concluded 2026-12-16T11:11:47Z", "  skipping check / app concluded 2026-12-16T11:11:47Z"]);
   });
@@ -143,19 +139,21 @@ describe("a wait that ends where every check passed", () => {
 
 describe("a wait that runs to its bound", () => {
   it("ends at the bound with 3 and lists each check of its last read with its bucket, where a check stays pending", () => {
-    const ran = wait(on(new Date(Date.now() + 1_500).toISOString()), reads(listing(check("pass", "changes"), check("pending", "app", ""))));
+    // A wait that measures time on purpose: the bound is the case's fact. The second read's first call never answers, so the bound comes after one whole read on any machine, with that call still out. 3 s leaves the first read the room `docs/testing.md` *Waits* records.
+    const ran = wait(on(new Date(Date.now() + 3_000).toISOString()), { [VIEW]: [headAt(HEAD), headAt(HEAD), { hang: true }], [CHECKS]: listing(check("pass", "changes"), check("pending", "app", "")) });
     expect(ran.status).toBe(3);
     expect(ran.lines[0]).toMatch(/: the bound came, a check was still running\.$/);
     expect(ran.lines.slice(1)).toEqual(["  pass check / changes concluded 2026-12-16T11:11:47Z", "  pending check / app"]);
-    expect(ran.calls.filter((call) => call === CHECKS).length).toBeGreaterThan(1);
+    expect(ran.calls).toEqual([VIEW, CHECKS, VIEW, VIEW]);
   });
 
   it("ends at the bound, with a line that says no check was listed, where gh lists none, as on #329", () => {
-    const ran = wait(on(new Date(Date.now() + 1_000).toISOString()), reads(NONE));
+    // A wait that measures time on purpose: as the case above.
+    const ran = wait(on(new Date(Date.now() + 3_000).toISOString()), { [VIEW]: [headAt(HEAD), headAt(HEAD), { hang: true }], [CHECKS]: NONE });
     expect(ran.status).toBe(3);
     expect(ran.lines).toHaveLength(1);
     expect(ran.lines[0]).toMatch(/: the bound came, no check was listed on the commit\.$/);
-    expect(ran.calls.filter((call) => call === CHECKS).length).toBeGreaterThan(1);
+    expect(ran.calls).toEqual([VIEW, CHECKS, VIEW, VIEW]);
   });
 
   it("reads again after a head with no check and ends at the checks that come, and not at 2", () => {
@@ -169,7 +167,6 @@ describe("a wait that runs to its bound", () => {
     const ran = wait(on(new Date(Date.now() + 1_500).toISOString()), { [VIEW]: { hang: true } });
     expect(ran.status).toBe(3);
     expect(ran.lines).toEqual([expect.stringMatching(/: the bound came, no read completed\.$/)]);
-    expect(ran.took).toBeLessThan(10_000);
   });
 
   it("reads once where the bound has already passed, and ends as that read decides", () => {

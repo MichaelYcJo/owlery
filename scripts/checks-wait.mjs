@@ -169,9 +169,15 @@ async function checks(given, deadline) {
   }
   return listed.map((entry) => {
     if (!BUCKETS.includes(entry.bucket)) throw new Refusal(`gh gave the check ${entry.workflow} / ${entry.name} the bucket ${JSON.stringify(entry.bucket)}, which is none of ${BUCKETS.join(", ")}.`);
-    return { bucket: entry.bucket, workflow: String(entry.workflow ?? ""), name: String(entry.name ?? ""), link: String(entry.link ?? ""), completedAt: String(entry.completedAt ?? "") };
+    return { bucket: entry.bucket, workflow: String(entry.workflow ?? ""), name: String(entry.name ?? ""), link: String(entry.link ?? ""), completedAt: concludedAt(entry.completedAt) };
   });
 }
+
+/** The time a check concluded, or "" where it has not: gh prints the zero date `0001-01-01T00:00:00Z` for a check still running. @param {unknown} value */
+const concludedAt = (value) => {
+  const at = Date.parse(String(value ?? ""));
+  return Number.isNaN(at) || at < Date.parse("2000-01-01T00:00:00Z") ? "" : String(value);
+};
 
 /** A check by its workflow and its name. @param {Check} check */
 const called = (check) => (check.workflow === "" ? check.name : `${check.workflow} / ${check.name}`);
