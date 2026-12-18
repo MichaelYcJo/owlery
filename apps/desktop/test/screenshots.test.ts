@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with twenty-five work items, one in each state a work item has, one
+// repository with twenty-six work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose
 // pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
@@ -197,7 +197,7 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the twenty-five
+// daemon resumes waits for the machine. Once the twenty-six
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -259,7 +259,7 @@ import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
-import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { app, held as sceneFolder, startApp } from "./screenshots-app";
 import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
 import { readsTheFailure } from "./screenshots-check";
@@ -328,7 +328,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
     const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
     const TAGS_CALL = TAGS_ARGS.join(" ");
     /** The start of a read of the repository's milestones, open or all, a page at a time (`src/daemon/milestones.ts`). */
@@ -337,9 +337,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const COMMENTS_READ = ["api", "graphql", ...commentsArgs(PULL_REQUEST_ADDRESS, 12)].join(" ");
     /** The same read of the pull request the work item of the view `merge-stopped` stores. */
     const STOPPED_COMMENTS_READ = ["api", "graphql", ...commentsArgs(STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER)].join(" ");
+    /** The same read of the pull request the work item of the view `rewrite-failed` stores. */
+    const UNREWRITTEN_COMMENTS_READ = ["api", "graphql", ...commentsArgs(UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER)].join(" ");
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
+    // The view `rewrite-failed`'s work item owes a rewrite of its pull request's body at its first read, which lists the branch's open pull requests and finds none, so no `gh pr edit` follows.
+    expect(calls.filter((call) => call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.startsWith("pr list --head ")).length).toBeGreaterThan(0);
+    expect(calls.filter((call) => call.startsWith("pr edit "))).toEqual([]);
     expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith(`issue list --state open --search ${FOUND_WORD} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("search repos ") || call.startsWith("search code ") || call.startsWith("repo view ")).length).toBeGreaterThan(0);
@@ -353,6 +359,6 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     // The finished work item's merge is delegated to Owlery, so the daemon reads the repository's methods, the base's rules, the head's runs, its comparison with the base and the pull request's reviews for it, and the review that requests changes holds the merge, so no call of `gh pr merge` stands among them.
     expect(calls.filter(readsForTheMerge).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("pr merge "))).toEqual([]);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ)).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });
