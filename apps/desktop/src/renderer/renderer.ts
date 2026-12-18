@@ -422,6 +422,9 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
 /** The handler of each kind of message the daemon sends, which `onMessage` calls. A kind that several parts read has one handler, which calls each part in a fixed order. */
 type Handlers = { [Kind in ServerMessage["type"]]: (message: Extract<ServerMessage, { type: Kind }>) => void };
 
+/** Lets a message go. */
+const letGo = (): void => undefined;
+
 /** Takes an answer to the "Issue" field's list, read or search of a repository's issues. */
 function takeIssues(message: Extract<ServerMessage, { type: "issues" | "issue" | "foundIssues" }>): void {
   issues.take(message);
@@ -665,6 +668,10 @@ const HANDLERS: Handlers = {
   pushed: takePushed,
   // The answer to a save of the Files tab, after which its file is read again. An answer to a save of an edit the tab let go is let go.
   worktreeFileSaved: takeFileSaved,
+  // The answers to a hand-over, a letting go and a read of a work item's unsaved edit at the daemon. This window sends none of those requests, so it lets each answer go.
+  unsavedEditKept: letGo,
+  unsavedEditDropped: letGo,
+  unsavedEdit: letGo,
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },

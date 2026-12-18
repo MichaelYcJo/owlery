@@ -19,6 +19,7 @@ import type { DiffsSubject } from "./daemon-diffs";
 import type { GateSubject } from "./daemon-gate";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
+import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { MachineSubject } from "./daemon-machine";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
@@ -79,12 +80,13 @@ export interface Subjects {
   pullRequest: { readCheckOutput: Handler<"readCheckOutput">; readPullRequestComments: Handler<"readPullRequestComments">; setAsidePullRequestComments: Handler<"setAsidePullRequestComments"> };
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
+  unsavedEdits: UnsavedEditsSubject;
   /** The clients' connection's handlers, which the root builds after the table. */
   clients: Pick<ClientsSubject, "looked" | "readLists">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -181,6 +183,9 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     commitStaged: (socket, message) => handGit.commitStaged(socket, message),
     pushWorkItem: (socket, message) => handGit.pushWorkItem(socket, message),
     saveWorktreeFile: (socket, message) => handGit.saveWorktreeFile(socket, message),
+    keepUnsavedEdit: (socket, message) => unsavedEdits.keepUnsavedEdit(socket, message),
+    dropUnsavedEdit: (socket, message) => unsavedEdits.dropUnsavedEdit(socket, message),
+    readUnsavedEdit: (socket, message) => unsavedEdits.readUnsavedEdit(socket, message),
     looked: () => clients.looked(),
     readLists: (socket, message) => clients.readLists(socket, message),
   };
