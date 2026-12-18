@@ -6,3 +6,10 @@ The gate at 6d6be0be9d65 ran the typecheck and every test file for the change si
 run: 6d6be0be9 against 9998a799b
 plugin: 0.61.1
 ```
+
+The gate at 51e7fba39c02 ran the typecheck and 137 test files for the change since its last run at 6d6be0be9d65: passed. The 1-minute load was 13.10 when the run started and 21.12 when it ended, on 12 cores.
+
+```iadd
+run: 51e7fba39 against c49bb3732
+plugin: 0.61.1
+```
