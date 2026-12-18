@@ -17,7 +17,7 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Channel } from "../src/shared/ipc";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { UnsavedEdit } from "../src/shared/protocol-unsaved-edits";
@@ -145,7 +145,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   /** Counts each message of the type given that the page takes from here on, in `window.taken`. */
   const countTaken = (type: string): Promise<unknown> =>
     app.evaluate(`(() => { window.taken = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (!this.counted) { this.counted = true; this.addEventListener("message", (event) => { if (JSON.parse(event.data).type === ${JSON.stringify(type)}) window.taken += 1; }); } send.call(this, data); }; })()`);
-  /** Sends the messages the page held, in their order, and sends each later one at once. */
+  /** Sends the messages the page held, in their order, and sends each later one at once. A page loaded anew since the hold holds no list, so the call fails, and where that page loaded under the case its message says so (`built-app.ts#BuiltApp.evaluate`). */
   const releaseSends = (): Promise<unknown> => app.evaluate(`(() => { window.holdingSends = false; for (const [socket, data] of window.heldSends.splice(0)) window.sendOf.call(socket, data); })()`);
 
   /** Undoes in the drawing until the tab "Files" carries no unsaved mark. */
@@ -251,6 +251,12 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     if (firstUserData !== "") rmSync(firstUserData, { recursive: true, force: true });
     made?.remove();
   }, STOP_MS);
+
+  // A case that fails while the page holds its sends, as at a read between a hold and its release, would leave them held under the cases after it, which would then fail at a wait and name themselves in its place (#1581). After a failed case the page sends what it held. A case whose app has quit leaves no page to ask. A page that holds no list, as one loaded anew or one no hold reached, fails the release, and the `catch` takes that failure, since the case has failed already.
+  afterEach(async ({ task }) => {
+    if (task.result?.state !== "fail" || !alive(app.pid)) return;
+    await releaseSends().catch(() => undefined);
+  });
 
   it("hands the whole text to the daemon while the person types, one hand-over at a time, which a second client reads with the file's path in its lists (U8)", async () => {
     await viewFiles();
@@ -365,7 +371,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await noneKept();
   });
 
-  it('asks before another file opens over the kept edit, before the Files tab took it back and after, and lets it go at the daemon at "Discard" (U6)', async () => {
+  it('asks before another file opens over the kept edit, before the Files tab took it back and after, and lets it go at the daemon at "Discard", the tab "Files" losing its mark at that press (U6, U7)', async () => {
     await open("notes.txt");
     await typeAtFirstLine(" before");
     await kept("notes.txt", NOTES.replace("the first line", "the first line before"));
@@ -397,7 +403,13 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await drawn("notes.txt");
     await app.click(`#files .tree-row[data-path="long.txt"]`);
     await app.until(`document.querySelector("${DISCARD_DIALOG}").open`, "the dialog that asks before long.txt opens over the edit taken back");
+    // The page's sends are held, the read of long.txt and the letting go among them, so no answer draws the view again before the mark is read.
+    await holdSends();
     await app.click("#discard-edit-confirm");
+    await app.until(`document.querySelector("#files .file-head .path")?.textContent === "long.txt"`, "long.txt asked");
+    expect(await app.evaluate(`document.querySelector("#files .file-reading") !== null`)).toBe(true);
+    expect(await head()).toMatchObject({ unsaved: false, tab: false });
+    await releaseSends();
     await drawn("long.txt");
     await noneKept();
     expect(readFileSync(join(item.worktree, "notes.txt"), "utf8")).toBe(NOTES);
@@ -445,7 +457,7 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await noneKept();
   });
 
-  it('marks the tab "Files" where another client hands over an edit after this window let its own go, and lets go a kept text that is the text the disk holds once the tab takes it back (U7, U13)', async () => {
+  it('marks the tab "Files" where another client hands over an edit after this window let its own go, and lets go a kept text that is the text the disk holds once the tab takes it back, the mark leaving at the drawing that takes it back (U7, U13)', async () => {
     await open("notes.txt");
     await typeAtFirstLine(" mine");
     await kept("notes.txt", NOTES.replace("the first line", "the first line mine"));
@@ -457,10 +469,13 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     if (read.type !== "worktreeFile" || read.edit == null) throw new Error(`the file was not read: ${JSON.stringify(read)}`);
     expect(await asked({ type: "keepUnsavedEdit", workItemId: item.id, path: "notes.txt", text: NOTES, read: read.edit.read })).toMatchObject({ type: "unsavedEditKept" });
     await app.until(`document.querySelector("${MARKED}")`, 'the tab "Files" marked from the lists');
+    // The tree's read and the letting go are held, so neither answer, nor the lists after the letting go, draws the view again before the mark is read.
+    await holdSends(["readFolder", "dropUnsavedEdit"]);
     await app.click("#place-tabs .tab.files .label");
     await drawn("notes.txt");
     expect(await lines()).toEqual(["the first line", "a second line", "a third line"]);
     expect(await head()).toMatchObject({ unsaved: false, tab: false });
+    await releaseSends();
     await noneKept();
   });
 
