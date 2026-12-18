@@ -544,6 +544,11 @@ export class BuiltApp {
     }
   }
 
+  /** Whether the page has loaded anew under the case, since the app's start or the case's last `reload`, or null where the page cannot be read (`page-documents.ts#PageDocuments.anew`). */
+  loadedAnew(): Promise<boolean | null> {
+    return this.documents.anew();
+  }
+
   /**
    * Loads the window's page again, as the page asks for it with
    * `location.reload()`, which the window's guard lets through where the page

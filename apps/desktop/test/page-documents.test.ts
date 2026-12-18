@@ -146,6 +146,20 @@ describe("the clause a failure adds where the page loaded anew", () => {
   });
 });
 
+describe("the read of whether the page loaded anew", () => {
+  it("reads false while the window shows the page the start marked, true once a page with no mark or another mark is in it, and null where the page cannot be read", async () => {
+    const loaded = own();
+    const marked = own();
+    marked.__builtAppDocument = "another mark";
+    const documents = new PageDocuments(standInPage(loaded, loaded, own(), marked, "navigated"), OWN);
+    await documents.untilOwnPage(5_000);
+    expect(await documents.anew()).toBe(false);
+    expect(await documents.anew()).toBe(true);
+    expect(await documents.anew()).toBe(true);
+    expect(await documents.anew()).toBeNull();
+  });
+});
+
 describe("the reload's wait", () => {
   it("returns once the new document has loaded and shows what the case waits for, and marks that document", async () => {
     const before = own();

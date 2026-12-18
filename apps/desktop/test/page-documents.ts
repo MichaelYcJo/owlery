@@ -130,6 +130,19 @@ export class PageDocuments {
   }
 
   /**
+   * Whether the page has loaded anew since the start or the last `reload`:
+   * true where it carries no mark or another than the harness set last,
+   * false where it carries that mark, and null where it cannot be read.
+   */
+  async anew(): Promise<boolean | null> {
+    try {
+      return (await this.page.evaluate<string | null>(`${MARK} ?? null`)) !== this.current;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * What a failure's message adds where the page has loaded anew since the
    * start or the last `reload`: that it did, and how the new page came. It
    * adds nothing where the page carries the mark the harness set last, or
