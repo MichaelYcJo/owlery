@@ -26,6 +26,11 @@ Then one bullet in trail/phases/phase-1.md, labelled executed, naming the comman
 and the count of cases it passed. Where a case fails, fix the case and say in the bullet what failed.
 ```
 
+```iadd
+verdict: fixed 58af8666a
+answer: Ran `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/gh-stand-in.test.ts` in `apps/desktop` at 694fa071e: 1 file and 16 cases passed, after the run waited 943 s for the machine slots. The result stands in a bullet of `trail/phases/phase-1.md` labelled executed. The finding names no command that lists places stating a fact, so no list is rerun.
+```
+
 ## Confirmations
 
 What matched: the change does what #1493 asks. In the script `writeGhStandIn` writes, the trap that notes an end is armed before the lock's wait (`apps/desktop/test/chain-run.ts:262`). The `mkdir` runs as `(trap "" TERM; exec mkdir ...)` (`:263`). A noted end ends the wait with 143, and a noted end after the lock was made lets the lock go and exits with 143 once the second trap stands (`:266`, `:267`). The issue asks for a case that opens the window and shows the next call answering, and `gh-stand-in.test.ts:132` does this: a `mkdir` first on `PATH` makes the lock and waits, and the case then reads exit 143, no lock, no counted call and a later `gh pr view` exiting 0. Read.
