@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { hotfixBody } from "../src/daemon/pull-request-send";
+import { pullRequestFacts } from "../src/renderer/view/facts";
 import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
 import { gateText } from "../src/daemon/inspection-records";
 import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
@@ -444,5 +445,59 @@ describe("a person's press that opens a work item's pull request", () => {
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
     expect(edits().length).toBeGreaterThanOrEqual(2);
     expect(edits().at(-1)).toContain(`target: ${reviewed} against main`);
+  });
+
+  /** The sentence the watch stores where its rewrite of the body for `head` did not go, `why` being the second half the outcome gives (`pull-request-watch.ts#rewriteFailureSays`). */
+  const unrewritten = (head: string, why: string): string => `Owlery did not rewrite the pull request's body for its head on GitHub, \`${head.slice(0, 7)}\`, so the body does not carry the inspection cleared there: ${why}.`;
+
+  it("stores why the watch's rewrite did not go where gh pr edit refused it, which the view says under the pull request, keeps it through each read within the rest wait and a read that failed, and stores none once a later cleared head's body is sent (#1435 *Done when*, S1, S4, S5)", async () => {
+    const { stood, worktree, opened, carries, clear, twoReads } = await pressedForTheWatch(60_000);
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    commitAll(worktree, "fix: greet by hand");
+    const { reviewed, cleared } = clear();
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    stood.gh.answer("edit", { exit: 1, err: "HTTP 403: Resource not accessible by integration (https://api.github.com/graphql)" });
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    carries(cleared, opened);
+    stood.c.send({ type: "readLists", requestId: 91 });
+    await stood.c.message("done", (m) => m.requestId === 91);
+    const says = unrewritten(cleared, "gh pr edit exited with code 1: HTTP 403: Resource not accessible by integration (https://api.github.com/graphql)");
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.rewriteFailure !== undefined ? true : undefined));
+    expect([stood.c.workItem(1)?.pullRequest?.rewriteFailure, pullRequestFacts(stood.c.workItem(1)!)?.rewriteFailure]).toEqual([says, says]);
+    // The reads within the rest wait ask gh to edit nothing, and store the failed try's sentence again.
+    await twoReads();
+    expect([stood.gh.calls().filter((call) => call[1] === "edit").length, stood.c.workItem(1)?.pullRequest?.rewriteFailure]).toEqual([1, says]);
+    // A read that fails keeps the sentence beside its own.
+    stood.gh.answer("view", { exit: 1, err: "HTTP 502" });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.failure != null ? true : undefined));
+    expect(stood.c.workItem(1)?.pullRequest?.rewriteFailure).toBe(says);
+    // A later cleared head's body is sent, and the sentence goes.
+    write(worktree, "feature.txt", "A greeting, by hand, twice.\n");
+    commitAll(worktree, "fix: greet by hand again");
+    const later = clear(3);
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === later.reviewed ? true : undefined));
+    stood.gh.answer("edit", { out: "" });
+    git(worktree, "push", "--quiet", "origin", `${later.cleared}:refs/heads/owlery/cleared-work`);
+    carries(later.cleared, opened);
+    // The failed read set the next one after the rest wait, so the client asks for it now.
+    stood.c.send({ type: "readLists", requestId: 92 });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === later.cleared ? true : undefined));
+    expect([stood.c.workItem(1)?.pullRequest?.rewriteFailure, pullRequestFacts(stood.c.workItem(1)!)?.rewriteFailure]).toEqual([undefined, ""]);
+  });
+
+  it("stores how many open pull requests GitHub lists for the branch where it lists two, and none once the second closes and the next read sends the body (S3, S4)", async () => {
+    const { stood, worktree, opened, carries, clear } = await pressedForTheWatch();
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    commitAll(worktree, "fix: greet by hand");
+    const { reviewed, cleared } = clear();
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    carries(cleared, opened);
+    stood.gh.answer("list", { out: JSON.stringify([1, 2].map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: cleared, body: opened }))) });
+    const says = await stood.c.until(() => stood.c.workItem(1)?.pullRequest?.rewriteFailure);
+    expect(says).toBe(unrewritten(cleared, "GitHub lists 2 open pull requests of the branch, and Owlery rewrites the body only where it lists one"));
+    carries(cleared, opened);
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
+    expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
   });
 });

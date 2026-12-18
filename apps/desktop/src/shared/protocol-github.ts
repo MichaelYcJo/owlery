@@ -62,6 +62,8 @@ export interface PullRequest {
   readAt: number;
   /** Why the last read failed, as one sentence with `gh`'s first line, or null where it succeeded. */
   failure: string | null;
+  /** Why Owlery's rewrite of the body for the head GitHub holds did not go, as one sentence the work item's view shows under an open pull request (`daemon/pull-request-watch.ts#rewriteFailureSays`). On an open pull request it stands only where the watch's last read that stored owed a rewrite at GitHub's head and that rewrite did not go; a pull request the press of "Merge" stored merged may keep it, and a client reads it on an open one alone. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as none. */
+  rewriteFailure?: string;
   /** The branch the pull request merges into, as GitHub names it, at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
   base?: string;
   /** Whether GitHub held the pull request as a draft at the last read. A daemon of an earlier build, and a store it wrote, hold none. */

@@ -770,6 +770,7 @@ export function isPullRequest(value: unknown): value is PullRequest {
     typeof value.listCount === "number" &&
     typeof value.readAt === "number" &&
     (value.failure === null || typeof value.failure === "string") &&
+    (value.rewriteFailure === undefined || value.rewriteFailure === null || typeof value.rewriteFailure === "string") &&
     (value.base === undefined || typeof value.base === "string") &&
     (value.draft === undefined || typeof value.draft === "boolean") &&
     (value.held === undefined || value.held === null || typeof value.held === "string") &&
@@ -781,8 +782,8 @@ export function isPullRequest(value: unknown): value is PullRequest {
   );
 }
 
-/** Only the fields of a pull request, each check, each failed-check event and each comment event a copy, and the base, the draft, why Owlery holds its merge, whose request for changes holds it, what GitHub says of the merge, the events and the merge commit only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, what GitHub says of the merge, the events and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, base, draft, held, changesHold, mergeState, failedChecks, mergeCommit, comments } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, failedChecks, mergeCommit, comments } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link }) => ({ name, state: checked, link })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
 }

@@ -1,7 +1,8 @@
 // layer: logic
 // The watch of a work item's pull request, decided from what the watch's
 // subject reads (`src/daemon/pull-request-watch.ts`): which work items it
-// follows, whether a read rewrites the body for the head GitHub holds, what of
+// follows, whether a read rewrites the body for the head GitHub holds, the
+// sentence it stores where that rewrite was owed and did not go, what of
 // the record the person has still to read or take before a merge, and what a
 // read does with `chain/pull-request.ts#mergeOwed`'s answer and the merge it
 // asked before. Each case gives the functions what the subject reads, notes
@@ -17,7 +18,7 @@ import type { Inspection } from "../src/shared/protocol-chain";
 import type { Decision } from "../src/shared/protocol-decisions";
 import type { PullRequestCheck } from "../src/shared/protocol-github";
 import { withStep, withStepTaken } from "../src/daemon/decision-record-text";
-import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watches } from "../src/daemon/pull-request-watch";
+import { type RewriteReads, type UnreadReads, type WatchReads, type WatchedItem, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "../src/daemon/pull-request-watch";
 
 const BRANCH = "owlery/login";
 const SENT = "a".repeat(40);
@@ -131,6 +132,33 @@ describe("whether a read of the watch rewrites the body for the head GitHub hold
     const reads: string[] = [];
     expect(rewriteOf(read, BRANCH, rewriteReads(reads, { directory: null }))).toBeNull();
     expect(reads).toEqual([`directory ${BRANCH}`]);
+  });
+});
+
+describe("the sentence a read stores where the rewrite it owed at GitHub's head did not go", () => {
+  const read = { state: "open", head: PUSHED, pushed: SENT } as const;
+  const reads = (given: Partial<Parameters<typeof unrewrittenSays>[2]> = {}): Parameters<typeof unrewrittenSays>[2] => ({ reading: "reading" in given ? given.reading : { head: PUSHED, inspection: CLEARED }, failed: given.failed, now: given.now ?? 1_000, restMs: given.restMs ?? 200 });
+  const head = "Owlery did not rewrite the pull request's body for its head on GitHub, `ccccccc`, so the body does not carry the inspection cleared there:";
+
+  it("names GitHub's head by its first seven characters and says why: a failed step with gh's first line and one full stop, no directory, or how many open pull requests GitHub lists (S1 to S3)", () => {
+    expect(rewriteFailureSays(PUSHED, { failed: new Error("gh pr edit exited with code 1: GraphQL: something went wrong.") })).toBe(`${head} gh pr edit exited with code 1: GraphQL: something went wrong.`);
+    expect(rewriteFailureSays(PUSHED, { directory: null })).toBe(`${head} the worktree holds no one directory of the work item's records that names the branch.`);
+    expect(rewriteFailureSays(PUSHED, { listed: 2 })).toBe(`${head} GitHub lists 2 open pull requests of the branch, and Owlery rewrites the body only where it lists one.`);
+    expect(rewriteFailureSays(PUSHED, { listed: 0 })).toBe(`${head} GitHub lists no open pull request of the branch, and Owlery rewrites the body only where it lists one.`);
+  });
+
+  it("stores none where the read owes no rewrite at GitHub's head: a pull request not open, the head the daemon sent, no branch, and a reading at another head, with no cleared inspection or none (S4)", () => {
+    for (const state of ["closed", "merged"] as const) expect(unrewrittenSays({ ...read, state }, BRANCH, reads()), state).toBeUndefined();
+    expect(unrewrittenSays({ ...read, head: SENT }, BRANCH, reads({ reading: { head: SENT, inspection: CLEARED } }))).toBeUndefined();
+    expect(unrewrittenSays(read, null, reads())).toBeUndefined();
+    for (const reading of [{ head: SENT, inspection: CLEARED }, { head: PUSHED, inspection: null }, undefined]) expect(unrewrittenSays(read, BRANCH, reads({ reading }))).toBeUndefined();
+  });
+
+  it("stores the failed try's sentence again within its rest wait at the same head, and otherwise the sentence of a worktree with no directory, the one other way rewriteOf gives none (S1, S2)", () => {
+    const failed = { head: PUSHED, at: 900, says: "The try's own sentence." };
+    expect(unrewrittenSays(read, BRANCH, reads({ failed, now: 1_099 }))).toBe("The try's own sentence.");
+    expect(unrewrittenSays(read, BRANCH, reads({ failed, now: 1_100 }))).toBe(`${head} the worktree holds no one directory of the work item's records that names the branch.`);
+    expect(unrewrittenSays(read, BRANCH, reads({ failed: { ...failed, head: SENT }, now: 901 }))).toBe(`${head} the worktree holds no one directory of the work item's records that names the branch.`);
   });
 });
 

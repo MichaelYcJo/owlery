@@ -783,8 +783,8 @@ describe("a work item's pull request", () => {
 
   it("lists in the view the pull request's number with its address, its state, the result of its checks, each check with its mark, its state's word and its address, how many more checks there are, why Owlery held a merge it was delegated, and why the last read failed", () => {
     const passed = { name: "inspection", mark: "finished", words: "Passed", link: INSPECTION_PASSED.link };
-    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "" });
-    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "" });
+    expect(pullRequestFacts(PASSED)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks passed", rows: [passed], foot: "", held: "", failure: "", rewriteFailure: "" });
+    expect(pullRequestFacts(PENDING)).toEqual({ head: "Pull request #12", url: URL, state: "Open", checks: "Checks running", rows: [{ name: "inspection", mark: "working", words: "Running", link: null }], foot: "", held: "", failure: "", rewriteFailure: "" });
     // The checks in the order the daemon keeps them, the failed ones first.
     expect(pullRequestFacts(FAILED)).toMatchObject({ checks: "2 checks failed", rows: [{ name: "build", mark: "failed", words: "Failed", link: BUILD_FAILED.link }, { name: "lint", mark: "failed", words: "Failed", link: null }, passed] });
     expect(pullRequestFacts(with_({ checks: "failed", list: [BUILD_FAILED, INSPECTION_PASSED], listCount: 2 }))?.checks).toBe("1 check failed");
@@ -802,6 +802,12 @@ describe("a work item's pull request", () => {
     expect(pullRequestFacts(LOGIN)).toBeNull();
     const { pullRequest: _, ...earlier } = LOGIN;
     expect(pullRequestFacts(earlier as WorkItem)).toBeNull();
+  });
+
+  it("says under an open pull request, after the failed read's sentence, why Owlery did not rewrite its body for its head on GitHub, as the daemon said it, and nothing under a merged or closed one (S6, S8)", () => {
+    const says = "Owlery did not rewrite the pull request's body for its head on GitHub, `3f2a9c1`, so the body does not carry the inspection cleared there: gh pr edit exited with code 1: HTTP 403.";
+    expect(pullRequestFacts(with_({ failure: "gh pr view exited with code 1: HTTP 502", rewriteFailure: says }))).toMatchObject({ failure: "The last read failed, so the facts above are from the read before it: gh pr view exited with code 1: HTTP 502.", rewriteFailure: says });
+    for (const state of ["merged", "closed"] as const) expect(pullRequestFacts(with_({ state, rewriteFailure: says }))?.rewriteFailure, state).toBe("");
   });
 
   it("leaves the line to a pane that works or waits, to a running or stopped chain and to a park", () => {
