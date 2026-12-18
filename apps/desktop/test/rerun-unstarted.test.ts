@@ -37,6 +37,7 @@ const jobsRead = (run: string, attempt: string): string => `api repos/${REPOSITO
 const annotationsRead = (job: number): string => `api repos/${REPOSITORY}/check-runs/${job}/annotations?per_page=100`;
 const refRead = (branch: string): string => `api repos/${REPOSITORY}/git/ref/heads/${branch}`;
 const rerun = (job: number): string => `api --method POST repos/${REPOSITORY}/actions/jobs/${job}/rerun`;
+const rerunFailed = (run: string): string => `api --method POST repos/${REPOSITORY}/actions/runs/${run}/rerun-failed-jobs`;
 
 /** A branch's ref at a commit, in the shape GitHub gave for `release/v0.1.0`. */
 function refAt(sha: string): Answer {
@@ -303,7 +304,10 @@ describe("a job whose step install failed or ran out its time (H8)", () => {
     expect(ran.summary).toBe(`${line}\n\n`);
   });
 
-  it("is rerun beside a job no runner took in the same attempt", () => {
+  // GitHub refuses a second job's rerun while the first one's attempt runs (#1079, #1136), so two jobs owed are asked for
+  // once, as the run's failed jobs. A call for either job alone is arranged to be accepted, so a command that makes it
+  // shows as a call the case sees.
+  it("is rerun beside a job no runner took in the same attempt by one call for the run's failed jobs, and the line names the job the call runs again beside them", () => {
     const unplaced = (JSON.parse(body("actions/runs/45855610271/attempts/2/jobs").stdout ?? "") as { jobs: object[] }).jobs;
     const listed = JSON.parse(body("actions/runs/46878995851/attempts/1/jobs").stdout ?? "") as { jobs: object[] };
     const ran = command(INSTALL_FAILED, {
@@ -311,16 +315,54 @@ describe("a job whose step install failed or ran out its time (H8)", () => {
       [jobsRead(INSTALL_FAILED.RUN_ID, "1")]: { stdout: JSON.stringify({ jobs: [...listed.jobs, ...unplaced] }) },
       [annotationsRead(NEVER_STARTED_JOB)]: body(`check-runs/${NEVER_STARTED_JOB}/annotations`),
       [rerun(NEVER_STARTED_JOB)]: ACCEPTED,
+      [rerunFailed(INSTALL_FAILED.RUN_ID)]: ACCEPTED,
     });
+    expect(ran.stderr).toBe("");
     expect(ran.status).toBe(0);
-    expect(reruns(ran)).toEqual([rerun(NEVER_STARTED_JOB), rerun(INSTALL_FAILED_JOB)]);
+    expect(reruns(ran)).toEqual([rerunFailed(INSTALL_FAILED.RUN_ID)]);
+    const line =
+      `Asked GitHub once to rerun the failed jobs of run 46878995851, for job check (${NEVER_STARTED_JOB}), which no runner took in attempt 1 of run 46878995851; ` +
+      `job app (${INSTALL_FAILED_JOB}), whose step install failed or ran out its time in attempt 1 of run 46878995851. ` +
+      `It runs again beside them job check (${CHECK_JOB}), which failed or was cancelled in attempt 1 of run 46878995851 and is not owed a rerun.`;
+    expect(ran.stdout).toBe(`${line}\n`);
+    expect(ran.summary).toBe(`${line}\n\n`);
+  });
+
+  it("is rerun by one call for the run's failed jobs where two jobs no runner took stand in one attempt, with no line of a job beside them where every failed job is owed", () => {
+    const [first] = (JSON.parse(body("actions/runs/45855610271/attempts/2/jobs").stdout ?? "") as { jobs: { id: number }[] }).jobs;
+    const second = { ...first, id: 140041369999, name: "app" };
+    const ran = command(NEVER_STARTED, {
+      ...neverStarted(),
+      [jobsRead(NEVER_STARTED.RUN_ID, "2")]: { stdout: JSON.stringify({ jobs: [first, second] }) },
+      [annotationsRead(second.id)]: body(`check-runs/${NEVER_STARTED_JOB}/annotations`),
+      [rerun(second.id)]: ACCEPTED,
+      [rerunFailed(NEVER_STARTED.RUN_ID)]: ACCEPTED,
+    });
+    expect(ran.stderr).toBe("");
+    expect(ran.status).toBe(0);
+    expect(ran.calls).toEqual([jobsRead(NEVER_STARTED.RUN_ID, "2"), annotationsRead(NEVER_STARTED_JOB), annotationsRead(second.id), refRead(NEVER_STARTED.HEAD_BRANCH), rerunFailed(NEVER_STARTED.RUN_ID)]);
     expect(ran.stdout).toBe(
-      [
-        `Asked GitHub to rerun job check (${NEVER_STARTED_JOB}), which no runner took in attempt 1 of run 46878995851.`,
-        `Asked GitHub to rerun job app (${INSTALL_FAILED_JOB}), whose step install failed or ran out its time in attempt 1 of run 46878995851.`,
-        "",
-      ].join("\n"),
+      `Asked GitHub once to rerun the failed jobs of run 45855610271, for job check (${NEVER_STARTED_JOB}), which no runner took in attempt 2 of run 45855610271; job app (${second.id}), which no runner took in attempt 2 of run 45855610271.\n`,
     );
+  });
+
+  it("is rerun by the call for the run's failed jobs with the job a newer push cancelled named beside it, and a refusal of that call ends the command non-zero", () => {
+    const [first] = (JSON.parse(body("actions/runs/45855610271/attempts/2/jobs").stdout ?? "") as { jobs: { id: number }[] }).jobs;
+    const second = { ...first, id: 140041369999, name: "app" };
+    const pushed = { ...first, id: 139331652385, name: "seal" };
+    const answers = {
+      ...neverStarted(),
+      [jobsRead(NEVER_STARTED.RUN_ID, "2")]: { stdout: JSON.stringify({ jobs: [first, second, pushed] }) },
+      [annotationsRead(second.id)]: body(`check-runs/${NEVER_STARTED_JOB}/annotations`),
+      [annotationsRead(pushed.id)]: body("check-runs/139331652385/annotations"),
+    };
+    const ran = command(NEVER_STARTED, { ...answers, [rerunFailed(NEVER_STARTED.RUN_ID)]: ACCEPTED });
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain(`It runs again beside them job seal (${pushed.id}), which failed or was cancelled in attempt 2 of run 45855610271 and is not owed a rerun.`);
+    expect(ran.stdout).toContain('Job seal (139331652385) of attempt 2 of run 45855610271 was cancelled with no runner and no step, and no annotation says no runner took it, so it is not rerun.');
+    const refused = command(NEVER_STARTED, { ...answers, [rerunFailed(NEVER_STARTED.RUN_ID)]: { stderr: "gh: The workflow run containing this job is already running (HTTP 403)\n", status: 1 } });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toBe(`gh ${rerunFailed(NEVER_STARTED.RUN_ID)} exited 1: gh: The workflow run containing this job is already running (HTTP 403)\n`);
   });
 
   it("is not rerun at a later attempt, nor in a run of package, and the line says why, with no line of the ceiling at attempt 5", () => {

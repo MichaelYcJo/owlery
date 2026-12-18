@@ -4,7 +4,11 @@
 # up on a macOS job it could not place in about 15 minutes, cancels it with no
 # runner and no step, and marks the run as failed, so the run's conclusion
 # does not tell such a job from one that ran and failed. The command decides
-# on each job of the attempt, and reruns no other job that ran
+# on each job of the attempt. Where the attempt holds one job to rerun it reruns
+# that job. Where it holds two or more it asks GitHub once to rerun the run's
+# failed jobs, since GitHub refuses a second job's rerun while the first runs
+# (#1079), and that call runs again each other job of the attempt that failed or
+# was cancelled, which the command's line names. It reruns no other job that ran
 # (.github/scripts/rerun-unstarted.mjs).
 #
 # GitHub starts a `workflow_run` workflow from the copy of its file on the
