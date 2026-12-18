@@ -42,3 +42,30 @@ target: 149fe8cc2 against c49bb3732
 confirms: round-3#1
 Verdict: withheld reason: changelog.md:7, the release-note bullet round 2's fix pass wrote in df6bf1999, says "A call that the daemon's close ends leaves nothing behind for a later call", and HEAD contradicts it at apps/desktop/test/chain-run.ts:261-264: a call the close ends after its `mkdir` made the lock and before the first trap is armed leaves the lock, and every later call waits, as round 3's finding 2 showed and #1493 holds open; published as it stands, the release note promises what the release does not do.
 ```
+
+## Re-run at `b318d0517`
+
+The audited commit is `b318d0517`, the clone's HEAD when this run started, against the base `c49bb3732`, which `origin/release/v0.10.2` gave. The newest block above named `149fe8cc2`, which HEAD descends from, and `git -C <root> log --ignore-submodules=none --no-merges --name-only 149fe8cc2..HEAD ^c49bb3732` lists `c2fc146f3`, which changes `inspection.md` alone, and `b318d0517`, which changes `changelog.md` alone. No commit touches `trail/rounds/` or a path outside the work item's records, so this run reads the block's reason, the gate's record and those commits, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* gives.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Round 3's finding 1, closed `fixed 0856e74af` and confirmed in the block above | `trail/rounds/round-3.md:78`, the block above | `git -C <root> diff --stat 149fe8cc2..HEAD -- apps/`; `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline c49bb3732 --root <root> --inspecting`, `<plugin>` being the plugin's root | holds, executed: no commit since the block touches the fix (`apps/` is unchanged) or round 3's record, so the close stands as the block above read it. The check exits 0 and names no confirmation owed. Its two lines name the inspection behind HEAD and the `withheld` verdict, which this block answers. |
+| The commits since the block touch the work item's records alone | `git -C <root> log --ignore-submodules=none --no-merges --name-only 149fe8cc2..HEAD ^c49bb3732` | that command | holds, executed: `c2fc146f3` changes `inspection.md` and `b318d0517` changes `changelog.md`, and nothing else. |
+| `trail/gate.md`: a line that names a file `failing in one run of two`, or an `on-base:` or `on-base-by-hand:` line | `trail/gate.md` | read | holds: the record holds none of them, as at the block above. |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `trail/gate.md`, the last `iadd` block, `run: 6d6be0be9 against 9998a799b` | the inspection arm reads a broad run at HEAD | `git -C <root> log --ignore-submodules=none --no-merges --name-only 6d6be0be9..b318d0517 ^c49bb3732`; `git -C <root> merge-base --is-ancestor 6d6be0be9 HEAD` | holds, executed: `6d6be0be9` is an ancestor of HEAD, and only `149fe8cc2`, `c2fc146f3` and `b318d0517` follow it, which change `trail/gate.md`, `inspection.md` and `changelog.md` under the work item's directory. No PID was named, so no gate ran beside this spawn, and the record was read at once. |
+| `changelog.md:7`, the reason of the block above, as `b318d0517` rewrote it: "A call that the daemon's close ends once it has armed its trap leaves nothing behind for a later call, and removes no lock another call holds. … A call the close ends between its taking of the lock and its trap still leaves the lock, which #1493 holds." | the release note | `apps/desktop/test/chain-run.ts` at HEAD, the lines from `until mkdir "$d/lock"` to `trap - TERM`; #1493 | holds, read: the bullet's guarantee now starts where the first trap (`trap '… rmdir "$d/lock"; exit 143' TERM`) is armed, which takes back the call's body and held mark and lets the lock go, and the second trap (`trap ended=1 TERM`) lets the lock go once before the call ends. The window the bullet names, between the `mkdir` that takes the lock and that first trap, is the one the block above named, and #1493 is open with that title (`gh issue view 1493`, executed). The bullet's other sentences are unchanged and held at the block above. |
+| The same fact in the other outgoing records | the settle, the pull request body | `git -C <root> grep -n -i -e 'nothing behind' -e 'leaves the lock' -e '1493' -e 'close ends' -- agentory/threads/<item>/`, the trail, `inspection.md` and `pr.md` left out; a sample under rule 12 | holds, executed: `changelog.md:7` and `frame/design.md:55` (A6) name it. A6 is a criterion of the frame, which this re-run does not read as an outgoing record, and it says only that a call ended while it takes its answer leaves nothing a later call takes, which the trap from its arming holds. |
+| `agentic pr-body <item> --base origin/release/v0.10.2 --records` and `agentic gate --preflight --base origin/release/v0.10.2` | the pull request body and the broad gate | those commands | holds, executed: `pr-body` exits 0 and composes the part below `## From the records`. The preflight exits 0, `PREFLIGHT PASSED b318d0517 against c49bb3732`. |
+
+```iadd
+target: b318d0517 against c49bb3732
+confirms: round-3#1
+Verdict: cleared
+```
