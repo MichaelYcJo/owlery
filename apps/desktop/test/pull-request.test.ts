@@ -209,6 +209,11 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     const none = annotating([needing], notAcquired);
     expect(await viewPullRequest(none.cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed" });
     expect(none.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view"]);
+    // A run that ended eleven minutes before the read's clock waits for no rerun, so its annotations are not read.
+    const earlier = new Date(Date.now() - 11 * 60_000).toISOString();
+    const past = annotating([{ ...unplaced, completedAt: earlier }, { ...needing, completedAt: earlier }], notAcquired);
+    expect(await viewPullRequest(past.cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed" });
+    expect(past.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view"]);
   });
 });
 
