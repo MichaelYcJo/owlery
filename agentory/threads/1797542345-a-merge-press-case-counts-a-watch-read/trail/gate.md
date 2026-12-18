@@ -22,3 +22,10 @@ The gate at abb027464466 ran 1 test file again, since the run before failed: pas
 run: abb027464 against c49bb3732
 plugin: 0.61.1
 ```
+
+The gate at 8493b0a1bd63 ran the typecheck and every test file for the change since its last run at abb027464466: passed. The 1-minute load was 4.59 when the run started and 11.21 when it ended, on 12 cores.
+
+```iadd
+run: 8493b0a1b against 620808dd2
+plugin: 0.61.1
+```
