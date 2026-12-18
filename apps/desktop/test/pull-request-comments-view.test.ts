@@ -27,7 +27,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
+import { callKind, COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { batchOpenSays } from "../src/daemon/comment-send";
 import { COMMENT_TEXTS_FOLDER, commentFileName } from "../src/daemon/comment-texts";
@@ -319,8 +319,12 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     const rollup = (updatedAt: string, runs: unknown[]): string => JSON.stringify({ ...(JSON.parse(viewed(updatedAt)) as Record<string, unknown>), statusCheckRollup: runs });
     // The read GitHub answers with the skipped check takes its answer at once and then sleeps, so the refresh it belongs to stays under way for a while.
     gh.answer("view", { seconds: 2, out: rollup("2026-12-16T16:00:00Z", [run("unit", "SKIPPED"), run("inspection", "SUCCESS")]) });
+    const views = (): number => gh.calls().filter((args) => callKind(args) === "view").length;
+    const before = views();
     await app.click("#refresh-lists");
     await app.until(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`, "the refresh under way");
+    // Both work items' pull requests are read, each taking the answer that stands when its call starts, so the answer changes only once both calls have started.
+    await until(() => (views() >= before + 2 ? true : undefined), "the reads of both pull requests under way", { read: views });
     // GitHub's answer then changes, and the press that follows is the case's next one, which meets the refresh under way unless it waits for it.
     gh.answer("view", { out: rollup("2026-12-16T16:30:00Z", [run("unit", "SUCCESS"), run("inspection", "SUCCESS")]) });
     await pressRefresh(app);
