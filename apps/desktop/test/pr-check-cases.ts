@@ -31,6 +31,8 @@ afterAll(() => rmSync(bytecode, { recursive: true, force: true }));
 
 /** The first line of a records root's `README.md`, which the check tells a root by. */
 export const MARKER = "# What IADD keeps in agentory/";
+/** The first line of a records root's `README.md` in the method's new name, which the check tells a root by beside `MARKER`, and which no writer of Owlery writes. */
+export const AICD_MARKER = "# What AICD keeps in agentory/";
 
 /** Writes a file in a repository, with the folders above it. */
 export function write(repo: string, path: string, text: string): void {
@@ -44,9 +46,9 @@ export function commitAll(repo: string, subject: string, workItem?: string): voi
   git(repo, "commit", "--quiet", "-m", subject, ...(workItem === undefined ? [] : ["-m", `IADD-Routing: ${workItem}`]));
 }
 
-/** Commits a records root on the checked-out branch: the marked `README.md`, and a `config.json` that names both languages. */
-export function commitRoot(repo: string): void {
-  write(repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
+/** Commits a records root on the checked-out branch: the `README.md` that opens with `marker`, and a `config.json` that names both languages. */
+export function commitRoot(repo: string, marker = MARKER): void {
+  write(repo, "agentory/README.md", `${marker}\n\nOwlery keeps the work records of this repository here.\n`);
   write(repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": "true" }, null, 2)}\n`);
   commitAll(repo, "chore: add the place for work records");
 }
@@ -94,9 +96,9 @@ export const bare = (): { base: string; repo: string } => {
 };
 
 /** Builds the repository `bare` builds with the records root committed on `main`. */
-export const rootedBuild = (): { base: string; repo: string } => {
+export const rootedBuild = (marker = MARKER): { base: string; repo: string } => {
   const made = bare();
-  commitRoot(made.repo);
+  commitRoot(made.repo, marker);
   return made;
 };
 
@@ -122,8 +124,8 @@ export const check = (made: { base: string; repo: string }, state: "ready" | "dr
 };
 
 /** Builds a repository with the records root on `main`, and a branch `feature` whose `routing.md` declares a work item through the review chain, with no round record; `files`, each path from the repository's top with its text, stand in the work item's commit too. */
-export const declaredBuild = (files: Record<string, string> = {}): { base: string; repo: string } => {
-  const made = rootedBuild();
+export const declaredBuild = (files: Record<string, string> = {}, marker = MARKER): { base: string; repo: string } => {
+  const made = rootedBuild(marker);
   git(made.repo, "checkout", "--quiet", "-b", "feature");
   write(made.repo, "agentory/threads/1-x/routing.md", routing("1-x", "feature"));
   write(made.repo, "x", "x\n");
@@ -155,8 +157,8 @@ export const featureBuild = (): { base: string; repo: string; baseCommit: string
  * record leaves. Nothing of the gate or the inspection is written. `files`
  * stand in the work item's commit, as `declaredBuild` writes them.
  */
-export const reviewedBuild = (files: Record<string, string> = {}): { base: string; repo: string; gate: string } => {
-  const made = declaredBuild(files);
+export const reviewedBuild = (files: Record<string, string> = {}, marker = MARKER): { base: string; repo: string; gate: string } => {
+  const made = declaredBuild(files, marker);
   const target = git(made.repo, "rev-parse", "HEAD").trim();
   write(made.repo, "agentory/threads/1-x/trail/rounds/round-1.md", ["# Review round 1: 1-x", "", "```iadd", `target: ${target} against main`, "```", "", "## Findings", "", "## Confirmations", ""].join("\n"));
   commitAll(made.repo, "chore: record review round 1", "1-x");
@@ -193,8 +195,8 @@ export const configOnMain = (repo: string, text: string, branch = "feature"): vo
 };
 
 /** Builds the branch `reviewedBuild` builds with `files`, gated, and cleared by one verdict block with the daemon's lines; `block` is that block's lines between its fences. */
-export const clearedBuild = (files: Record<string, string> = {}): { base: string; repo: string; gate: string; block: string[] } => {
-  const made = reviewedBuild(files);
+export const clearedBuild = (files: Record<string, string> = {}, marker = MARKER): { base: string; repo: string; gate: string; block: string[] } => {
+  const made = reviewedBuild(files, marker);
   gated(made);
   inspected(made, section(1, made.gate, ...DAEMONS_LINES));
   return { ...made, block: [`target: ${made.gate} against main`, "Verdict: cleared", ...DAEMONS_LINES] };

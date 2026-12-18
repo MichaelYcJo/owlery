@@ -50,7 +50,7 @@ export interface PullRequest {
   state: "open" | "merged" | "closed";
   /** The commit GitHub held as the pull request's head at the last read. */
   head: string;
-  /** The commit the pull request stage or a person's press last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`), its head when it was found; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
+  /** The commit the pull request stage or a person's press last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`), the empty string until the daemon has written the inspection cleared at its head into the body, and then that head; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
   pushed: string;
   /** The result of its checks, the newest run of each check read alone: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";
@@ -62,6 +62,8 @@ export interface PullRequest {
   readAt: number;
   /** Why the last read failed, as one sentence with `gh`'s first line, or null where it succeeded. */
   failure: string | null;
+  /** Why Owlery's rewrite of the body for the head GitHub holds did not go, as one sentence the work item's view shows under an open pull request (`daemon/pull-request-watch.ts#rewriteFailureSays`). On an open pull request it stands only where the watch's last read that stored owed a rewrite at GitHub's head and that rewrite did not go; a pull request the press of "Merge" stored merged may keep it, and a client reads it on an open one alone. A daemon of an earlier build, and a store it wrote, hold none, and a client reads its absence as none. */
+  rewriteFailure?: string;
   /** The branch the pull request merges into, as GitHub names it, at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
   base?: string;
   /** Whether GitHub held the pull request as a draft at the last read. A daemon of an earlier build, and a store it wrote, hold none. */
@@ -130,11 +132,14 @@ export interface CommentPlace {
 
 /**
  * A check that failed at a followed pull request's head, as the daemon stores
- * it: one event while its `name` and its `head` are the same across reads.
+ * it: one event while its `name`, its `head` and its `link` are the same
+ * across reads, and `link` is compared as text, null equal only to null. A
+ * later run of the check that fails at the same head is another event, since
+ * GitHub gives each run an address of its own.
  * `name` is the check's name as the read's list gives it; `link` its address
  * as GitHub gave it, or null; `head` the whole id of the head commit the same
  * read gave, at which it failed; `since` the daemon's clock in milliseconds
- * at the first read that listed it failed at that head, so two events of one
+ * at the first read that listed it failed at that head and that address, so two events of one
  * check's name at one head, one after the other, hold different values and a
  * client tells them apart by it. `output` says what
  * the daemon holds of what GitHub gives of the failure

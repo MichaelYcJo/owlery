@@ -12,7 +12,9 @@ import { type DaemonOptions } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
-import { COMMENTS_CALL, type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL } from "./chain-run";
+import { COMMENTS_CALL, type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL, stageWorld, standing } from "./chain-run";
+import { head } from "./chain-work-item";
+import { world } from "./worlds";
 import { outputFileName } from "../src/daemon/check-output";
 import { PRINTED_CHARS, VIEW_FIELDS } from "../src/daemon/github";
 import { LIST_ARGS } from "../src/daemon/pull-request-find";
@@ -182,7 +184,8 @@ describe("the watch of an open pull request", () => {
   });
 
   it("follows a pull request a person opened outside Owlery for a work item whose branch was pushed, found with one gh pr list of its repository that a fork's pull request of the same branch name does not answer, reads what others wrote on it in the same turn, and lists nothing for a work item whose branch never left the Mac (P3, P8; #71 Scope item 4)", async () => {
-    const w = await watched({}, { pullRequest: null }, { pullRequest: null }, ({ gh, repo, base, branch, worktree }) => {
+    // The branch holds no cleared inspection, so the body is not written and `pushed` stays empty (#1463), which reads the pull request again after the short wait: it is long here, so the calls below are the first read's alone.
+    const w = await watched({ prPollMs: 60_000 }, { pullRequest: null }, { pullRequest: null }, ({ gh, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
       // A person pushed the branch with no upstream, as a push by a commit's id leaves it, and opened its pull request on GitHub.
       git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
@@ -190,13 +193,24 @@ describe("the watch of an open pull request", () => {
       gh.answer("list", { out: JSON.stringify([listed(3, true), { ...listed(1, false), url: PULL_REQUEST_URL }]) });
     });
     const found = await until(() => w.inStore() ?? undefined, "the pull request the look found");
-    expect(found).toMatchObject({ number: 1, url: PULL_REQUEST_URL, state: "open", head: w.at, pushed: w.at, checks: "none", failure: null });
+    expect(found).toMatchObject({ number: 1, url: PULL_REQUEST_URL, state: "open", head: w.at, pushed: "", checks: "none", failure: null });
     expect(w.inStore(2)).toBeNull();
     // A wait that measures time on purpose: a second list of the repository, or a list for the branch never pushed, would have called gh within it.
     await pause(300, "no second list within the rest wait");
     expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW]);
     await until(() => (w.gh.commentReads().length === 1 ? true : undefined), "the comments read of the pull request the look found");
     expect(w.gh.commentReads()).toEqual([["api", "graphql", ...commentsArgs(PULL_REQUEST_URL, 1)]]);
+  });
+
+  it("reads a pull request the look found open again after the short wait, not the rest wait, while its body carries no inspection and its stored pushed is empty (#1463, G7)", async () => {
+    const w = await watched({}, { pullRequest: null }, null, ({ gh, repo, base, branch, worktree }) => {
+      bareRemote(base, repo);
+      git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
+      gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
+    });
+    // The rest wait is a minute and the short wait 100 ms, so a second and third read of the pull request come within the run only by the short one.
+    await until(() => (w.gh.calls().filter((call) => call[1] === "view").length >= 3 ? true : undefined), "two more reads of the pull request the look found");
+    expect(w.inStore()).toMatchObject({ number: 1, head: w.at, pushed: "" });
   });
 
   it("keeps the comment events of the closed pull request the work item stored, each with its time and the person's set aside, where the look finds that pull request open again at its address, as one the person reopened on GitHub (#71 H1)", async () => {
@@ -476,8 +490,87 @@ describe("the watch of an open pull request", () => {
     expect(apiCalls(w.gh)).toHaveLength(1);
   });
 
+  /** The address GitHub gives the second run of the check `build` at one head, which the `run` above does not link to. */
+  const LATER = "https://github.com/owner/project/runs/build-2";
+  /** The one check run of `build` GitHub's REST answer lists at the address given, with the output's title. */
+  const runAt = (link: string, title: string) => JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: link, html_url: null, app: null, output: { title, summary: null, text: null, annotations_count: 0 } }] });
+  /** The folder of the texts kept of the first work item's events, and its files. */
+  const textsOf = (w: { runDir: string }) => (existsSync(join(w.runDir, "check-output", "1")) ? readdirSync(join(w.runDir, "check-output", "1")) : []);
+
+  it("makes a later run of a check that failed again at the same head between two reads a new event with its own time, removes the earlier run's text at once, and answers a readCheckOutput with the later run's text once it is read (#1441 S1)", async () => {
+    const clock = { at: 7 };
+    const w = await watched({ now: () => clock.at, prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: runAt("https://github.com/owner/project/runs/build", "First attempt") });
+    });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the first run's event whose output is kept");
+    expect(textsOf(w)).toHaveLength(1);
+    // The check ran again and failed again at the same head, with an address of its own; the read of its output fails first.
+    clock.at = 9;
+    w.gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    w.answer([{ ...run("build", "COMPLETED", "FAILURE"), detailsUrl: LATER }]);
+    const later = await until(() => (w.inStore()?.failedChecks?.[0]?.link === LATER ? w.inStore() : undefined), "the later run's event");
+    expect(later?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
+    expect(textsOf(w)).toEqual([]);
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe('Owlery has not read the text of the failed check "build" yet.');
+    w.gh.answer("checks", { out: runAt(LATER, "Second attempt") });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the later run's event whose output is kept");
+    c.send({ type: "readCheckOutput", requestId: 2, workItemId: 1, name: "build" });
+    expect(await c.message("checkOutput", (m) => m.requestId === 2)).toMatchObject({ name: "build", head: w.at, since: 9, text: "Second attempt", cut: false });
+  });
+
+  it("keeps nothing of the earlier run's output read that ends after the later run's event was stored, and starts the later run's read without waiting for it (#1441 S3)", async () => {
+    const clock = { at: 7 };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { held: true });
+    });
+    await until(() => (w.gh.heldBy(2) !== null ? true : undefined), "the read of the first run's output, held");
+    // The later run's event is stored while that read is held, and its own read starts, and fails.
+    clock.at = 9;
+    w.gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    w.answer([{ ...run("build", "COMPLETED", "FAILURE"), detailsUrl: LATER }]);
+    // The hello reads the pull request again, and the rest wait is too long for any read but that one.
+    const c = await client(w.url);
+    await c.message("ready");
+    await until(() => (checksCalls(w.gh).length === 2 ? true : undefined), "the read of the later run's output, begun while the first run's is held");
+    // The later run's read has failed once the daemon logs it, so it has read its answer before the case changes it.
+    await until(() => (logged.mock.calls.some(([line]) => String(line).includes("was not read: ")) ? true : undefined), "the later run's read, which failed");
+    expect(w.inStore()?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
+    // The first run's read ends with a text.
+    w.gh.answer("checks", { out: runAt("https://github.com/owner/project/runs/build", "First attempt") });
+    w.gh.release("checks");
+    // A wait that measures time on purpose: the read let go would keep its text within it.
+    await pause(300, "nothing kept of the first run once its read is let go");
+    expect(w.inStore()?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
+    expect(textsOf(w)).toEqual([]);
+    logged.mockRestore();
+  });
+
+  it("forgets the try of an event's output that failed once the event is gone, so the same run failing again at the head is read at once and not after the rest wait (#1441)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    });
+    await until(() => (apiCalls(w.gh).length === 1 ? true : undefined), "the read of the output, which fails");
+    // The check passes, and then fails again at the same address: a new event whose read the rest wait of the first does not hold back.
+    const c = await client(w.url);
+    await c.message("ready");
+    w.answer([run("build", "COMPLETED", "SUCCESS")]);
+    c.send({ type: "readLists", requestId: 1 });
+    await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the check passed");
+    w.gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    w.answer([run("build", "COMPLETED", "FAILURE")]);
+    c.send({ type: "readLists", requestId: 2 });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the new event whose output is kept");
+  });
+
   it("stores an event for each check failed at the head of a pull request the look found, and reads its output (P3, P4)", async () => {
-    const w = await watched({}, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
+    const w = await watched({ prPollMs: 60_000 }, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
       bareRemote(base, repo);
       git(worktree, "push", "--quiet", "origin", `HEAD:refs/heads/${branch}`);
       gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branch, isCrossRepository: false }]) });
@@ -485,7 +578,7 @@ describe("the watch of an open pull request", () => {
       gh.answer("checks", { out: buildRuns("Tests failed", null) });
     });
     const found = await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? w.inStore() : undefined), "the found pull request's event whose output is kept");
-    expect(found).toMatchObject({ number: 1, head: w.at, pushed: w.at, checks: "failed", failedChecks: [buildEvent(w.at, 7, "kept")] });
+    expect(found).toMatchObject({ number: 1, head: w.at, pushed: "", checks: "failed", failedChecks: [buildEvent(w.at, 7, "kept")] });
     expect(w.gh.calls()).toEqual([["pr", "list", ...LIST_ARGS], VIEW, checksCall(w.at, "build")]);
   });
 
@@ -734,5 +827,34 @@ describe("the watch of an open pull request", () => {
     await pause(300, "no call takes the release");
     expect(existsSync(join(dirname(w.gh.gh[0]), "released-view"))).toBe(true);
     expect(w.gh.calls()).toHaveLength(1);
+  });
+});
+
+describe("the watch's rewrite of the body of a pull request the look found", () => {
+  /** The work item `Cleared work` once its chain cleared, its pull request stage stopped with no gh on its PATH, so it stores no pull request and its branch never left the Mac. */
+  const clearedWork = world(() => stageWorld("cleared"));
+
+  it("lists the branch's open pull requests under the name the remote holds the branch under, where the person pushed it under another name, sets aside a fork's pull request of that name as the look does, names that branch where it lists two of the repository's, and rewrites the body for its cleared head once it lists one beside the fork's (#1435 round 1 finding 1, round 2 finding 1)", async () => {
+    // The look reads again 200 ms after the start's, which found the branch not pushed.
+    const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 200 });
+    const { worktree } = stood.workItems[0]!;
+    const at = head(worktree);
+    // A fork's pull request of the same branch name stands open beside the work item's in every answer: the look sets it aside, and so does the list of the branch's open pull requests, which counts the repository's own and the one the watch follows.
+    const listed = (number: number, fork: boolean) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefName: "cleared-elsewhere", isCrossRepository: fork, headRefOid: at, body: "" });
+    const own = { ...listed(1, false), url: PULL_REQUEST_URL };
+    stood.gh.answer("list", { out: JSON.stringify([listed(3, true), own]) });
+    // The look's adoption reads the pull request with gh pr view, which is held until a second pull request of the repository stands open, so the look adopts the one and the watch's list that follows the view lists both.
+    stood.gh.answer("view", { held: true });
+    git(worktree, "push", "--quiet", "-u", "origin", "HEAD:refs/heads/cleared-elsewhere");
+    await stood.c.until(() => (stood.gh.calls().some((call, index) => call[1] === "view" && stood.gh.heldBy(index + 1) !== null) ? true : undefined));
+    stood.gh.answer("list", { out: JSON.stringify([listed(3, true), own, listed(2, false)]) });
+    stood.gh.release("view");
+    const says = await stood.c.until(() => stood.c.workItem(1)?.pullRequest?.rewriteFailure);
+    expect(says).toBe(`Owlery did not rewrite the pull request's body for its head on GitHub, \`${at.slice(0, 7)}\`: GitHub lists 2 open pull requests of the branch \`cleared-elsewhere\`, and Owlery rewrites the body only where it lists one.`);
+    // The repository's second pull request closes, and the next read rewrites the body while the fork's stays open.
+    stood.gh.answer("list", { out: JSON.stringify([listed(3, true), own]) });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === at ? true : undefined));
+    expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
+    expect([...new Set(stood.gh.calls().filter((call) => call[1] === "list" && call[2] === "--head").map((call) => call[3]))]).toEqual(["cleared-elsewhere"]);
   });
 });

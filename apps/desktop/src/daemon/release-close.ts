@@ -189,8 +189,9 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * Whether the close owes Owlery's merge of the release's pull request, which
  * is open, where the person gave Owlery that merge (`frame/design.md` *Scope*
  * item 3, A5): it merges into the release's default branch, it is no draft,
- * every newest run of each check GitHub lists at its head passed with the
- * check `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), and
+ * no newest run of a check GitHub lists at its head failed or still runs, a
+ * neutral or a skipped one letting the merge go, with the check
+ * `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), and
  * its head holds no directory its settle removes (`unsettled`, H2). Where all
  * of those hold and `reads` is null, it answers `read`, so the reads of GitHub
  * a merge takes are made only for a merge owed on every other condition.
@@ -204,7 +205,7 @@ export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }:
   const named = `the release's pull request #${String(pullRequest.number)}`;
   if (pullRequest.base !== defaultBranch) return held(`Owlery merges ${named} only into ${defaultBranch}, the release's default branch, and it merges into ${pullRequest.base}.`);
   if (pullRequest.draft) return held(`Owlery merges ${named} once it is no draft.`);
-  if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once every check has passed.`);
+  if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.`);
   const failed = pullRequest.list.find((check) => check.state === "failed");
   if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the head of ${named}, so Owlery does not merge it.`);
   if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);

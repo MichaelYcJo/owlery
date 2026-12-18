@@ -830,9 +830,9 @@
       #pull-request-comments .comments-handed { padding: 0 var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; user-select: text; }
       #pull-request-comments .comments-handed:empty { display: none; }
       #pull-request-more { padding: var(--space-2) var(--space-2) 0; }
-      #pull-request-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
+      #pull-request-failure, #pull-request-rewrite-failure { padding: var(--space-3) var(--space-2) 0; color: var(--state-failed); overflow-wrap: anywhere; user-select: text; }
       #pull-request-held { padding: var(--space-3) var(--space-2) 0; color: var(--ink); overflow-wrap: anywhere; user-select: text; }
-      #pull-request-more:empty, #pull-request-held:empty, #pull-request-failure:empty { display: none; }
+      #pull-request-more:empty, #pull-request-held:empty, #pull-request-failure:empty, #pull-request-rewrite-failure:empty { display: none; }
       /* The control that retries a stopped pull request stage, after the pull request's rows and before the places of the control that opens a pull request and of the merge button: its one sentence, the main button at the end of the line, and the daemon's refusal of a press. */
       #pull-request-retry { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0; }
       #pull-request-retry[hidden] { display: none; }
@@ -1339,6 +1339,7 @@
           <p id="pull-request-more" class="hint"></p>
           <p id="pull-request-held"></p>
           <p id="pull-request-failure" role="alert"></p>
+          <p id="pull-request-rewrite-failure" role="alert"></p>
           <div id="pull-request-retry" hidden>
             <p data-retry-says></p>
             <button type="button" id="pull-request-retry-act" class="primary">Retry pull request</button>

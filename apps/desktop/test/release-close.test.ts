@@ -160,7 +160,7 @@ describe("whether the close merges the release's pull request", () => {
     const held = (pullRequest: Partial<ClosePullRequest>, unsettled: { directory: string; why: string | null }[] = []) => closeMergeOwed({ ...given, pullRequest: { ...ready, ...pullRequest }, unsettled, reads });
     expect(held({ base: "release/v0.8.0", draft: true })).toEqual({ owed: false, says: "Owlery merges the release's pull request #90 only into main, the release's default branch, and it merges into release/v0.8.0." });
     expect(held({ draft: true, checks: "failed" })).toEqual({ owed: false, says: "Owlery merges the release's pull request #90 once it is no draft." });
-    expect(held({ checks: "pending" })).toEqual({ owed: false, says: "A check on the head of the release's pull request #90 still runs, and Owlery merges once every check has passed." });
+    expect(held({ checks: "pending" })).toEqual({ owed: false, says: "A check on the head of the release's pull request #90 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go." });
     expect(held({ checks: "failed", list: [{ name: "check", state: "failed", link: null }] })).toEqual({ owed: false, says: "The check check failed on the head of the release's pull request #90, so Owlery does not merge it." });
     const uninspected = "GitHub lists no check inspection that concluded SUCCESS on the head of the release's pull request #90, so Owlery does not merge it.";
     expect(held({ inspected: false })).toEqual({ owed: false, says: uninspected });
