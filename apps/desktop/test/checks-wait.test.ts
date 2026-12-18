@@ -73,6 +73,8 @@ function wait(args: string[], answers: Record<string, Entry>, values: Record<str
   const started = Date.now();
   const ran = spawnSync(process.execPath, [COMMAND, ...args], {
     encoding: "utf8",
+    // A wait that measures time on purpose: a command that no longer ends where it should is ended here, so the case fails at once and not at the hour its bound names.
+    timeout: 30_000,
     env: { PATH: path, ELECTRON_RUN_AS_NODE: "1", GH_STAND_IN_NODE: process.execPath, GH_STAND_IN_CALLS: calls, GH_STAND_IN_ANSWERS: join(folder, "answers.json"), CHECKS_WAIT_EVERY_MS: "40", ...values },
   });
   const took = Date.now() - started;
