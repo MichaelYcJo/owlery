@@ -150,7 +150,7 @@ describe("the look of a repository", () => {
       workItems: () => items,
       chainRuns: () => false,
       restMs: () => given.restMs ?? 60_000,
-      refs: (folder, branches) => (asked.push(`refs ${folder} ${branches.map(({ branch }) => branch).join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
+      refs: (folder, items) => (asked.push(`refs ${folder} ${items.map(({ branch }) => branch).join(" ")}`), Promise.resolve(given.refs ?? pushed(given.pushed ?? []))),
       list: (folder) => (asked.push(`list ${folder}`), given.listFails === true ? Promise.reject(new Error("gh pr list exited with code 1: HTTP 502")) : Promise.resolve(given.listed ?? "[]")),
       adopt: (each, url) => (asked.push(`adopt ${String(each.item.id)} ${url}`), Promise.resolve(true)),
     };

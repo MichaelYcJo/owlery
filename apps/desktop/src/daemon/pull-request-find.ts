@@ -82,11 +82,12 @@ export function pushedAs(branch: string, refs: BranchRefs, base: string | null):
  * The branch of the remote the daemon pushes to that the upstream of a work
  * item's branch names for a push of it: the name of the branch's upstream,
  * where `upstreamOf` takes that upstream, and otherwise the branch's own
- * name, as an upstream of another name on another remote, whose
- * remote-tracking branch does not hold the work item's records, as a branch
- * the work item's branch was cut from or one the remote no longer holds,
- * another local branch, the base, or none at all leaves it. An upstream of
- * the branch's own name on another remote names the branch's own name too.
+ * name, as an upstream of another name that stands on another remote, or
+ * whose remote-tracking branch does not hold the work item's records, as a
+ * branch the work item's branch was cut from or one the clone no longer
+ * holds, another local branch, the base, or none at all leaves it. An
+ * upstream of the branch's own name on another remote names the branch's own
+ * name too.
  * The sending pushes to a name other than the branch's own only where one
  * open pull request of the repository stands on it
  * (`pull-request-send.ts#sendHead`), since a branch the person deleted on
