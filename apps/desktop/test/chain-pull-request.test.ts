@@ -543,7 +543,16 @@ describe("the pull request stage of a work item's chain", () => {
     expect(stood.gh.calls().some((call) => call[1] === "edit")).toBe(true);
   });
 
-  it("writes the inspection into the body of the cleared pull request a pane's session opened, before the merge's reads, and merges it, with no client connected, where the last window read the branch at an earlier head and closed: the daemon keeps that reading, and git is asked for the branch's head (#1463, round 1 finding 1)", async () => {
+  /**
+   * A daemon whose last window read the branch at the commit before the
+   * inspector's verdict and closed, so the daemon keeps that reading; with no
+   * window connected, a pane's session then takes the branch to the cleared
+   * commit, pushes it and opens the pull request, and, where `moved`, commits
+   * again after the push. It answers the look's list with that pull request
+   * last, and gives the cleared commit and the count of gh's calls before the
+   * list's answer.
+   */
+  async function adoptedAfterTheWindowLeft(moved: boolean) {
     const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
     const first = await client(await stood.start(), cleanups);
@@ -563,15 +572,33 @@ describe("the pull request stage of a work item's chain", () => {
     // With no window connected, a pane's session takes the branch to the cleared commit, pushes it and opens the pull request.
     git(a.worktree, "reset", "--quiet", "--keep", at);
     git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    if (moved) {
+      write(a.worktree, "feature.txt", "A greeting, edited after the push\n");
+      commitAll(a.worktree, "feat: edit the greeting after the push");
+    }
     stood.gh.answer("view", viewAt(at));
     stood.gh.answer("repo", repoView("MERGE"));
     const calls = stood.gh.calls().length;
     stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
+    return { stood, at, calls };
+  }
+
+  it("writes the inspection into the body of the cleared pull request a pane's session opened, before the merge's reads, and merges it, with no client connected, where the last window read the branch at an earlier head and closed: the daemon keeps that reading, and git is asked for the branch's head (#1463, round 1 finding 1)", async () => {
+    const { stood, at, calls } = await adoptedAfterTheWindowLeft(false);
     await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
     // The look may have listed no pull request once before the list's answer, so the calls are read from the adoption's view on: the view, then the branch's list and the edit, before the merge's reads.
     const asked = stood.gh.calls().slice(calls).map((call) => call.slice(0, 2).join(" "));
     expect(asked.slice(asked.indexOf("pr view"), asked.indexOf("repo view"))).toEqual(["pr view", "pr list", "pr edit"]);
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
+  });
+
+  it("writes no body and merges nothing of the cleared pull request a pane's session opened, with no client connected, where the daemon kept a reading at an earlier head and the branch has left the pull request's head: git names a head that is not GitHub's (#1463, round 1 finding 1)", async () => {
+    const { stood, calls } = await adoptedAfterTheWindowLeft(true);
+    const views = (): number => stood.gh.calls().slice(calls).filter(([group, call]) => group === "pr" && call === "view").length;
+    // The adoption's view, then the watch's next read, which starts once the adoption has stored.
+    await until(() => (views() >= 2 ? true : undefined), "the watch's read after the adoption", { read: () => stood.gh.calls() });
+    expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "edit")).toEqual([]);
+    expect(merges(stood.gh)).toEqual([]);
   });
 
   it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
