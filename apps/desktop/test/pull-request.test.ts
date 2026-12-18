@@ -186,6 +186,30 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     const noEvent = JSON.stringify({ data: { repository: { object: { checkSuites: { nodes: [{ workflowRun: { event: null }, checkRuns: { nodes: [{ databaseId: 1 }, { databaseId: 2 }] } }] } } } } });
     expect(await viewPullRequest(viewing(made, same, noEvent).cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed", listCount: 2 });
   });
+
+  it("reads a job GitHub cancelled for want of a runner, and the failed checks of its run, as running, through one gh api of the cancelled job's annotations, reads them failed where that call fails, and makes no such call where no check run was cancelled (#1079, S5)", async () => {
+    const made = repository();
+    // Ended at the read's own minute, so within the ten minutes a rerun is waited for.
+    const ended = new Date().toISOString();
+    /** A stand-in for gh that notes each call's arguments, a line of `--` after each, prints `annotations` for `gh api` and exits with `code`, and prints the pull request for `gh pr view`. */
+    const annotating = (rollup: unknown[], annotations: string, code = 0) => {
+      const gh = join(made.base, "gh-annotating");
+      const view = JSON.stringify({ number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "main", mergedAt: null, statusCheckRollup: rollup });
+      rmSync(join(made.base, "annotating-args"), { force: true });
+      standIn(gh, `printf '%s\\n' "$@" -- >> '${join(made.base, "annotating-args")}'\nif [ "$1" = api ]; then printf '%s' '${annotations}'; exit ${String(code)}; fi\nprintf '%s' '${view}'`);
+      return { cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 10_000 }, calls: () => readFileSync(join(made.base, "annotating-args"), "utf8").trimEnd().split("\n--\n").map((call) => call.replace(/\n--$/u, "").split("\n")) };
+    };
+    const unplaced = { ...ran("unit (1)", "check", "COMPLETED", "CANCELLED", "2026-12-15T15:38:14Z", 12), completedAt: ended };
+    const needing = { ...ran("check", "check", "COMPLETED", "FAILURE", "2026-12-15T15:38:14Z", 15), completedAt: ended };
+    const notAcquired = JSON.stringify([{ message: "The job was not acquired by Runner of type hosted even after multiple attempts" }]);
+    const read = annotating([unplaced, needing], notAcquired);
+    expect(await viewPullRequest(read.cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "pending", list: [{ name: "unit (1)", state: "pending" }, { name: "check", state: "pending" }] });
+    expect(read.calls().slice(1)).toEqual([["api", "repos/owner/project/check-runs/12/annotations", "--hostname", "github.com"]]);
+    expect(await viewPullRequest(annotating([unplaced, needing], notAcquired, 1).cli, "https://github.com/owner/project/pull/3"), "the call fails").toMatchObject({ checks: "failed", list: [{ name: "unit (1)", state: "failed" }, { name: "check", state: "failed" }] });
+    const none = annotating([needing], notAcquired);
+    expect(await viewPullRequest(none.cli, "https://github.com/owner/project/pull/3")).toMatchObject({ checks: "failed" });
+    expect(none.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view"]);
+  });
 });
 
 describe("a call of gh past its time limit", () => {

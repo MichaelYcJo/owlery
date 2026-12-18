@@ -56,7 +56,8 @@ import { fileAt } from "./commit-reads";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { isRecord, json } from "./json-values";
-import { checksOf, inspectedIn, readCheckEvents } from "./pull-request-checks";
+import { checksOf, inspectedIn, newestRuns, readCheckEvents } from "./pull-request-checks";
+import { readUnplaced } from "./unplaced-checks";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
 export const GITHUB_LIMIT_MS = 60_000;
@@ -428,7 +429,9 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
  * its answer does not read, a `statusCheckRollup` that is no list, a
  * `baseRefName` that is no text and an `isDraft` that is no boolean among it.
  * The checks and `inspected` are read by `pull-request-checks.ts`, with the
- * events of the head's workflow runs that `readCheckEvents` reads.
+ * events of the head's workflow runs that `readCheckEvents` reads and the jobs
+ * no runner took that `unplaced-checks.ts#readUnplaced` reads at the daemon's
+ * clock.
  */
 export async function viewPullRequestUpdated(cli: GitHubCli, url: string): Promise<{ viewed: Viewed; updatedAt: string | null }> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
@@ -436,10 +439,11 @@ export async function viewPullRequestUpdated(cli: GitHubCli, url: string): Promi
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
   const rollup: readonly unknown[] = value.statusCheckRollup;
   const events = await readCheckEvents((args) => ghCall(cli, "api", "graphql", args), url, value.headRefOid, rollup);
+  const unplaced = await readUnplaced((path, args) => ghCall(cli, "api", path, args), url, newestRuns(rollup, events).map(({ entry }) => entry), Date.now());
   const inspected = inspectedIn(rollup);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
-  const viewed: Viewed = { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
+  const viewed: Viewed = { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events, unplaced), ...(mergeState === undefined ? {} : { mergeState }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
   return { viewed, updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null };
 }
 
