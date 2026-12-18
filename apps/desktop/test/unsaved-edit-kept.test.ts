@@ -1,9 +1,11 @@
 // layer: app
 // An unsaved edit of a file kept by the daemon across a reload of the window's
 // page, in the built app, on the daemon it starts and a repository of real git
-// (`frame/design.md` of #1205). It starts the app once, in the background, on
-// a temporary repository whose base commit holds a `.gitignore` that ignores
-// `.env`, `notes.txt` of three lines, `long.txt` and `gone.txt`. The pane's
+// (`frame/design.md` of #1205). It starts the app in the background, on a
+// temporary repository whose base commit holds a `.gitignore` that ignores
+// `.env`, `notes.txt` of three lines, `long.txt` and `gone.txt`, and the last
+// two cases start it again on the same folder of user data, after the app's
+// own quit and after "Quit Owlery Completely…". The pane's
 // process is the receiver, so no shell of the person's and no agent runs. A
 // second client of the daemon makes one work item with a Claude Code pane,
 // gives it its branch, on which the case commits a change of `long.txt`, and
@@ -725,12 +727,47 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     quitting.leaveMain();
     expect(await untilGone([quitting.pid], APP_END_MS), "the app's process, still there").toEqual([]);
     expect(alive(daemon)).toBe(true);
-    app = await BuiltApp.start(ENV(), { userDataAt: firstUserData });
+    // The main process's inspector is open again, for the complete quit of the case after this one.
+    app = await BuiltApp.start(ENV(), { inspectMain: true, userDataAt: firstUserData });
     await app.until(SCREEN, "a screen in front after the second start");
     expect(app.daemonPid()).toBe(daemon);
     await viewFiles();
     await drawn("notes.txt");
     expect(await lines()).toEqual(["the first line quit", "a second line", "a third line"]);
+    expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true, changed: false });
+    await app.click(`${CONTENT} > .cm-line:first-child`);
+    await undoAll();
+    await noneKept();
+  });
+
+  // The complete quit and a third start: the limit is U2's, whose steps this case takes, with the daemon's stop inside the quit.
+  it('hands the text typed last over at the press of "Quit Owlery Completely…" before the daemon ends, and brings the edit back once a new start of the app on the same folder of user data started another daemon (U2, U10)', { timeout: APP_END_MS + 6 * STATE_MS }, async () => {
+    await viewFiles();
+    await open("notes.txt");
+    await typeAtFirstLine(" quit");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line quit"));
+    // What is typed next waits in the page, and the dialog's button is pressed with no wait after it.
+    await holdSends(["keepUnsavedEdit"]);
+    await app.type(CONTENT, " completely");
+    const first = app.daemonPid() as number;
+    const quitting = app;
+    expect(await choose("quit-completely"), "the menu holds the entry quit-completely").toBe(true);
+    await app.until(`document.getElementById("daemon-dialog")?.open === true`, "the dialog before a complete quit");
+    // A main process whose inspector holds a session waits for it at its end.
+    quitting.leaveMain();
+    await app.click("#daemon-submit");
+    // A wait that measures time on purpose: an end that did not wait for the hand-over has ended the daemon by now, as a stop took 7 ms where `daemon-restart.test.ts` measured it.
+    await pause(500, "an end that did not wait for the hand-over");
+    expect(alive(first)).toBe(true);
+    await releaseSends();
+    expect(await untilGone([quitting.pid, first], APP_END_MS), "the app and its daemon, still there").toEqual([]);
+    app = await BuiltApp.start(ENV(), { userDataAt: firstUserData });
+    await app.until(SCREEN, "a screen in front after the third start");
+    await attach();
+    await kept("notes.txt", NOTES.replace("the first line", "the first line quit completely"));
+    await viewFiles();
+    await drawn("notes.txt");
+    expect(await lines()).toEqual(["the first line quit completely", "a second line", "a third line"]);
     expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true, changed: false });
     await app.click(`${CONTENT} > .cm-line:first-child`);
     await undoAll();
