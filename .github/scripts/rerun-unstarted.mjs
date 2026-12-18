@@ -30,8 +30,9 @@
 // such job that is not owed a rerun as one the call runs again beside those
 // owed.
 //
-// Each decision that ends the command prints one line and exits 0. A call of
-// gh that fails, other than the read of a branch that no longer exists, ends
+// Each decision that ends the command prints one line and exits 0, a rerun GitHub
+// refuses because the run already runs again among them (#1136). A call of gh that
+// fails, other than the read of a branch that no longer exists and that refusal, ends
 // it at 1 with the call and what gh wrote. Each line also goes to the file
 // GITHUB_STEP_SUMMARY names. The command calls gh from the PATH and imports
 // nothing outside Node's own modules (apps/desktop/test/rerun-unstarted.test.ts).
@@ -78,6 +79,9 @@ function gh(args) {
 function failed(args, ran) {
   return new Refusal(`gh ${args.join(" ")} exited ${ran.status}: ${ran.stderr.trim()}`);
 }
+
+/** Whether gh's refusal of a rerun says the run already runs again: GitHub answers a rerun asked while another attempt of the run runs with HTTP 403 and "already running" (#1136). Any other failure is not this one. */
+const alreadyRunning = (ran) => ran.status !== 0 && /already running/.test(ran.stderr) && /HTTP 403/.test(ran.stderr);
 
 /** Reads a path of GitHub's API through gh and gives back the JSON it answered. */
 function read(path) {
@@ -175,6 +179,10 @@ function main() {
     const { job, why } = owed[0];
     const args = ["api", "--method", "POST", `repos/${repository}/actions/jobs/${job.id}/rerun`];
     const ran = gh(args);
+    if (alreadyRunning(ran)) {
+      say(`GitHub did not rerun ${named(job)}, ${why}, because run ${run} already runs again, so the job is left to that attempt.`);
+      return;
+    }
     if (ran.status !== 0) throw failed(args, ran);
     say(`Asked GitHub to rerun ${named(job)}, ${why}.`);
     return;
@@ -183,6 +191,10 @@ function main() {
   // GitHub gives no call that reruns two chosen jobs, and refuses a second job's rerun while the first one's attempt runs.
   const args = ["api", "--method", "POST", `repos/${repository}/actions/runs/${run}/rerun-failed-jobs`];
   const ran = gh(args);
+  if (alreadyRunning(ran)) {
+    say(`GitHub did not rerun the failed jobs of run ${run}, for ${owed.map(({ job, why }) => `${named(job)}, ${why}`).join("; ")}, because the run already runs again, so the jobs are left to that attempt.`);
+    return;
+  }
   if (ran.status !== 0) throw failed(args, ran);
   const owedIds = new Set(owed.map(({ job }) => job.id));
   const beside = jobs.filter((job) => RERUN_BY_FAILED.has(job.conclusion) && !owedIds.has(job.id));

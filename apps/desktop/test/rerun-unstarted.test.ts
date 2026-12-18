@@ -346,7 +346,7 @@ describe("a job whose step install failed or ran out its time (H8)", () => {
     );
   });
 
-  it("is rerun by the call for the run's failed jobs with the job a newer push cancelled named beside it, and a refusal of that call ends the command non-zero", () => {
+  it("is rerun by the call for the run's failed jobs with the job a newer push cancelled named beside it, and a refusal because the run already runs again is said and ends the command at 0", () => {
     const [first] = (JSON.parse(body("actions/runs/45855610271/attempts/2/jobs").stdout ?? "") as { jobs: { id: number }[] }).jobs;
     const second = { ...first, id: 140041369999, name: "app" };
     const pushed = { ...first, id: 139331652385, name: "seal" };
@@ -361,8 +361,9 @@ describe("a job whose step install failed or ran out its time (H8)", () => {
     expect(ran.stdout).toContain(`It runs again beside them job seal (${pushed.id}), which failed or was cancelled in attempt 2 of run 45855610271 and is not owed a rerun.`);
     expect(ran.stdout).toContain('Job seal (139331652385) of attempt 2 of run 45855610271 was cancelled with no runner and no step, and no annotation says no runner took it, so it is not rerun.');
     const refused = command(NEVER_STARTED, { ...answers, [rerunFailed(NEVER_STARTED.RUN_ID)]: { stderr: "gh: The workflow run containing this job is already running (HTTP 403)\n", status: 1 } });
-    expect(refused.status).toBe(1);
-    expect(refused.stderr).toBe(`gh ${rerunFailed(NEVER_STARTED.RUN_ID)} exited 1: gh: The workflow run containing this job is already running (HTTP 403)\n`);
+    expect(refused.stderr).toBe("");
+    expect(refused.status).toBe(0);
+    expect(refused.stdout).toContain(`GitHub did not rerun the failed jobs of run 45855610271, for job check (${NEVER_STARTED_JOB}), which no runner took in attempt 2 of run 45855610271; job app (${second.id}), which no runner took in attempt 2 of run 45855610271, because the run already runs again, so the jobs are left to that attempt.`);
   });
 
   it("is not rerun at a later attempt, nor in a run of package, and the line says why, with no line of the ceiling at attempt 5", () => {
@@ -437,6 +438,14 @@ describe("a refusal", () => {
     const line = `gh ${rerun(NEVER_STARTED_JOB)} exited 1: gh: Resource not accessible by integration (HTTP 403)`;
     expect(ran.stderr).toBe(`${line}\n`);
     expect(ran.summary).toBe(`${line}\n\n`);
+  });
+
+  it("of the one job's rerun because the run already runs again is said and ends the command at 0, and a 403 for another reason still ends it at 1", () => {
+    const running: Answer = { stderr: "gh: The workflow run containing this job is already running (HTTP 403)\n", status: 1 };
+    const ran = command(NEVER_STARTED, { ...neverStarted(), [rerun(NEVER_STARTED_JOB)]: running });
+    expect(ran.stderr).toBe("");
+    expect(ran.status).toBe(0);
+    expect(ran.stdout).toContain(`GitHub did not rerun job check (${NEVER_STARTED_JOB}), which no runner took in attempt 2 of run 45855610271, because run 45855610271 already runs again, so the job is left to that attempt.`);
   });
 
   it("of the read of the jobs ends the command non-zero, with the call and what gh wrote", () => {

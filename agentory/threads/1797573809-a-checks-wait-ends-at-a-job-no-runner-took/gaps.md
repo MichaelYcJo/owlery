@@ -9,5 +9,4 @@
 
 ## Not done
 
-- #1136's item that a refusal "because the run already runs again" is said and does not fail the run has no case of its own: the one call avoids the refusal, and a refusal of that call still ends the command at 1, as any call's does (`trail/phases/phase-1.md`).
-- The daemon reads a cancelled job's annotations again at each read of the pull request while its run may still wait for a rerun, which the watch makes once each 30 seconds while the checks read as running, and keeps no copy of them between reads. A copy would be state kept beside GitHub's, and the calls stop once the ten minutes pass (`trail/phases/phase-2.md`).
+- The daemon reads a cancelled job's annotations again at each read of the pull request while its run may still wait for a rerun, which the watch makes once each 30 seconds while the checks read as running, and keeps no copy of them between reads. A copy would be state kept beside GitHub's, and the calls stop once the run's checks have all ended and the ten minutes after the last of them have passed (`trail/phases/phase-2.md`).
