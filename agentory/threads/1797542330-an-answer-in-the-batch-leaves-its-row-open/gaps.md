@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| A row of an answer an earlier build committed stays `open`: only the read of the code (`frame/design.md` S10, G6) shows that an answer already at HEAD owes nothing, and no case runs a daemon of an earlier build | the proofer, who reads `apps/desktop/src/daemon/frame-answers.ts#owedFramerAnswers`, which takes an answer only where the record at HEAD lacks it; the design leaves such rows as they stand (*Scope*, Out) |
+| closed A row of an answer an earlier build committed stays `open`: only the read of the code (`frame/design.md` S10, G6) shows that an answer already at HEAD owes nothing, and no case runs a daemon of an earlier build | Answered by round 1's reading (`trail/rounds/round-1.md` *Not verified*): `frame-answers.ts#owedFramerAnswers` takes only an answer that the record at HEAD lacks, so an answer an earlier build committed owes no row, and probe P4 ran that path at the act level (read, executed by the round). |
 
 ## Not done
 
