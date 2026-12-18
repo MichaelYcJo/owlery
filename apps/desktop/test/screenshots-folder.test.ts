@@ -222,7 +222,7 @@ describe("the hold of the screenshot run's folder", () => {
     expect(JSON.parse(await lineFrom(port, false))).toEqual({ is: "screenshot-folder", pid: process.pid, folder });
   });
 
-  it("says at once where the holder's thread ends while the run holds the folder, and its release removes nothing and fails with the same sentence", async () => {
+  it("says at once where the holder's thread ends while the run holds the folder, and the run's end removes nothing and fails with the same sentence, in place of what the end threw", async () => {
     const { folder, port } = await ownGround();
     const said: string[] = [];
     const held = await hold({ folder, port, say: (text) => said.push(text), holder: BREAKING_HOLDER });
@@ -235,7 +235,14 @@ describe("the hold of the screenshot run's folder", () => {
     });
     await until(() => (said.length === 0 ? undefined : true), "the sentence of the lost hold");
     expect(said).toEqual([`${sentence}\n`]);
-    await expect(held.release()).rejects.toThrow(sentence);
+    let ended = false;
+    await expect(
+      releaseAfter(held, () => {
+        ended = true;
+        throw new Error("the app would not stop");
+      }),
+    ).rejects.toThrow(sentence);
+    expect(ended).toBe(true);
     expect(readdirSync(held.folder)).toEqual(["the-runs-scene"]);
     // The port is free: the next run takes the hold, and empties the folder.
     const next = await holdAs({ folder, port, say: () => {} });
@@ -253,6 +260,19 @@ describe("the hold of the screenshot run's folder", () => {
     expect(existsSync(folder)).toBe(false);
     const next = await holdAs({ folder, port, say: () => {} });
     expect(readdirSync(next.folder)).toEqual([]);
+  });
+
+  it("runs the run's end alone where the hold's hook failed and no hold stands, and gives what the end threw", async () => {
+    let ended = false;
+    await releaseAfter(undefined, () => {
+      ended = true;
+    });
+    expect(ended).toBe(true);
+    await expect(
+      releaseAfter(undefined, () => {
+        throw new Error("the app never started");
+      }),
+    ).rejects.toThrow("the app never started");
   });
 });
 

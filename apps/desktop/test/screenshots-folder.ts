@@ -12,9 +12,10 @@
 // binds again when the holder's connection closes. The holder answers from a
 // worker thread of its own, since the run's own thread blocks on the scene's
 // synchronous git calls, and a run that waits reads a holder that has not
-// answered within `LINE_WAIT_MS` as another program. A run whose holder's
-// thread ends while it holds the folder says so at once and fails at its end,
-// leaving the folder to whichever run takes the port next. `holdAround`
+// answered within `LINE_WAIT_MS` as another program. At a run's end only the
+// hold's release removes what stands under the folder. A run whose
+// holder's thread ends while it holds the folder says so at once and fails at
+// its end, leaving the folder to whichever run takes the port next. `holdAround`
 // registers the hold before the run's hooks and its release after them, in
 // one call, so a run cannot take the hold without letting it go. The cases
 // stand in ./screenshots-folder.test.ts and hold a folder and a port of their
@@ -139,7 +140,7 @@ export function holdAround(take: (held: Held) => void, end: () => void | Promise
   afterAll(() => releaseAfter(held, end), endMs);
 }
 
-/** Runs `end`, the run's stop of its app and removal of its scene, and lets the hold go whatever `end` threw, so a run that failed leaves no folder; it gives what `end` threw, and where the hold was lost, the sentence of the lost hold in its place. */
+/** Runs `end`, the run's stop of its app, which removes nothing under the folder, and lets the hold go whatever `end` threw, so a run that failed leaves no folder; the release removes the folder whole, and nothing where the hold was lost. It gives what `end` threw, and where the hold was lost, the sentence of the lost hold in its place. `held` is unset where the hold's hook failed, and then `end` alone runs. */
 export async function releaseAfter(held: Held | undefined, end: () => void | Promise<void>): Promise<void> {
   try {
     await end();

@@ -200,9 +200,9 @@ export const chooseRoute = async (route: keyof typeof DESTINATIONS): Promise<voi
   const offered = `[...document.getElementById("work-item-destination").options].map((option) => option.value).join() === ${JSON.stringify(DESTINATIONS[route])}`;
   await app.until(route === "direct" ? `document.getElementById("work-item-destination-field").hidden` : offered, `"When it is done" as the route ${route} takes it`);
 };
-/** Registers the run's hooks on the group that calls it: before the case, the scene made and the app started on it; after the case, the app stopped and the scene removed. */
+/** Registers the run's hooks on the group that calls it: before the case, the scene made and the app started on it; after the case, the app stopped, and the run's folder, the scene and the app's folder in it, removed with the hold. */
 export function startApp(): void {
-  // The hold waits while another run holds the folder, however long that is, so it stands in a hook of its own that no limit ends (`docs/testing.md` *Waits*), before the hook that makes the scene. The same call registers the run's end after every other hook: the app stopped and the scene removed, and the hold let go whatever those threw, so a run that failed leaves no folder.
+  // The hold waits while another run holds the folder, however long that is, so it stands in a hook of its own that no limit ends (`docs/testing.md` *Waits*), before the hook that makes the scene. The same call registers the run's end after every other hook: the app stopped, and the hold let go whatever the stop threw, so a run that failed leaves no folder. The end removes nothing under the folder, neither the scene nor the app's folder, which the stop leaves since `userDataAt` names it: the hold's release removes the folder whole, and a run that lost its hold removes nothing, since the next run may have made its scene and its app's folder at the same names by then (S11).
   holdAround(
     (taken) => {
       held = taken;
@@ -210,7 +210,6 @@ export function startApp(): void {
     async () => {
       for (const socket of asking) socket.destroy();
       await app?.stop();
-      made?.remove();
     },
     STOP_MS,
   );
