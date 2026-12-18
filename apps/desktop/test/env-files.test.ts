@@ -4,13 +4,15 @@
 // the key `Committed env files` of the records root's `config.json` read from
 // each text, and as the base holds it and never at the branch's head; and
 // each path of a branch's commits refused because git ignores it, or because
-// it is a `.env` file the key does not name. The pushes that refuse them are
-// `hand-push.test.ts`'s and `pull-request-send-head.test.ts`'s. Each case
+// it is a `.env` file the key does not name; and the `.env` files a stage
+// edited that Owlery marks. The pushes that refuse them are
+// `hand-push.test.ts`'s and `pull-request-send-head.test.ts`'s, and the
+// stage that marks them `chain-handover.test.ts`'s. Each case
 // that reads git runs it in a temporary repository.
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ENV_KEY, baseCommittedEnv, committedEnv, envSentSays, unsentPaths } from "../src/daemon/env-files";
+import { ENV_KEY, baseCommittedEnv, committedEnv, envAround, envSentSays, stageEnvEdits, unsentPaths } from "../src/daemon/env-files";
 import { commitFile, git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
@@ -62,6 +64,14 @@ describe("the key that names the .env files a repository commits on purpose (#54
     committed(repo, { "agentory/config.json/inner.json": "{}\n" }, "a folder where the config stands");
     expect(await baseCommittedEnv(repo, "main")).toMatchObject({ is: "unread", unread: "parse" });
   });
+
+  it("tells a read git fails apart from a base git cannot resolve, and says git's first line there (S14)", async () => {
+    const { repo } = repository();
+    committed(repo, { "agentory/config.json": keyed([".env.example"]) }, "name the example");
+    // Git refuses the name `main@{u}` where `main` has no upstream, and exits.
+    expect(await baseCommittedEnv(repo, "main@{u}")).toEqual({ is: "failed", says: "git could not read `agentory/config.json` at the base branch, and said \"fatal: no upstream configured for branch 'main'\"" });
+    expect(await baseCommittedEnv(repo, "gone")).toEqual({ is: "none" });
+  });
 });
 
 describe("the paths a push of a branch sends that Owlery refuses (#547, Scope item 2)", () => {
@@ -106,6 +116,67 @@ describe("the paths a push of a branch sends that Owlery refuses (#547, Scope it
     git(repo, "checkout", "--quiet", "-b", "plain", "main");
     commitFile(repo, "b.txt");
     expect(await unsentPaths(repo, "main", "plain", "main")).toEqual({ ignored: [], env: [], unread: null });
+  });
+
+  it("refuses each .env file where git fails to read the base's config.json, and says git's words, as the pushes' sentence then carries them (S14)", async () => {
+    const repo = naming();
+    committed(repo, { ".env.example": "TOKEN=example\n", ".env": "TOKEN=secret\n" }, "change the example and keep the token");
+    const failed = "git could not read `agentory/config.json` at the base branch, and said \"fatal: no upstream configured for branch 'main'\"";
+    expect(await unsentPaths(repo, "main", "work", "main@{u}")).toEqual({ ignored: [], env: [".env", ".env.example"], unread: failed });
+    expect(envSentSays([".env"], failed)).toContain(`That key names no file: ${failed}.`);
+  });
+});
+
+describe("the .env files a stage edited that Owlery marks (#547, Scope item 4)", () => {
+  it("marks each .env file a stage made, changed, committed or removed, tracked or not, that the base's key does not name, and says where each stands: a commit of the stage, or none (S1 to S3, S8, S9, S12)", async () => {
+    const { repo } = repository();
+    committed(repo, { ".env.example": "TOKEN=\n", ".env.test": "TOKEN=test\n", ".env.old": "TOKEN=old\n", "agentory/config.json": keyed([".env.example"]) }, "track three env files and name the example");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    writeFileSync(join(repo, ".env.kept"), "TOKEN=kept\n");
+    const before = await envAround(repo);
+    // The stage names its own `.env` in the branch's config.json, which the base's read leaves unread.
+    committed(repo, { ".env": "TOKEN=secret\n", ".env.example": "TOKEN=example\n", ".env.test": "TOKEN=changed\n", ".env.kept": "TOKEN=kept\n", "agentory/config.json": keyed([".env.example", ".env"]) }, "commit the token, the example, the test env and the kept one");
+    git(repo, "rm", "--quiet", ".env.old");
+    git(repo, "commit", "--quiet", "-m", "remove the old env");
+    mkdirSync(join(repo, "web"));
+    writeFileSync(join(repo, "web", ".env.local"), "TOKEN=local\n");
+    expect(await stageEnvEdits(repo, before, await envAround(repo), "main")).toEqual([
+      { path: ".env", is: "made", carried: "commit" },
+      { path: ".env.kept", is: "committed", carried: "commit" },
+      { path: ".env.old", is: "removed", carried: "none" },
+      { path: ".env.test", is: "changed", carried: "commit" },
+      { path: "web/.env.local", is: "made", carried: "none" },
+    ]);
+  });
+
+  it("marks a .env file a commit of the stage made though a later commit removed it, and each .env file where git fails to read the base's config.json (S4, S14)", async () => {
+    const { repo } = repository();
+    committed(repo, { "agentory/config.json": keyed([".env"]) }, "name .env");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    const before = await envAround(repo);
+    committed(repo, { ".env": "TOKEN=secret\n" }, "keep the token");
+    git(repo, "rm", "--quiet", ".env");
+    git(repo, "commit", "--quiet", "-m", "remove the token");
+    const after = await envAround(repo);
+    expect(after.hashes.size).toBe(0);
+    expect(await stageEnvEdits(repo, before, after, "main")).toEqual([]);
+    expect(await stageEnvEdits(repo, before, after, "main@{u}")).toEqual([{ path: ".env", is: "made", carried: "commit" }]);
+    expect(await stageEnvEdits(repo, before, after, null)).toEqual([{ path: ".env", is: "made", carried: "commit" }]);
+  });
+
+  it("marks a .env file git ignores whether or not the base's key names it, and says git ignores it unless a commit carries it, and reads none in a folder git ignores whole (S5, S11)", async () => {
+    const { repo } = repository();
+    committed(repo, { ".gitignore": ".env\n.env.*\nnode_modules/\n", "agentory/config.json": keyed([".env", ".env.local"]) }, "ignore .env and name it");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    const before = await envAround(repo);
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    mkdirSync(join(repo, "node_modules", "pkg"), { recursive: true });
+    writeFileSync(join(repo, "node_modules", "pkg", ".env"), "TOKEN=package\n");
+    committed(repo, { ".env.local": "TOKEN=forced\n" }, "force the local env");
+    expect(await stageEnvEdits(repo, before, await envAround(repo), "main")).toEqual([
+      { path: ".env", is: "made", carried: "ignored" },
+      { path: ".env.local", is: "made", carried: "commit" },
+    ]);
   });
 });
 

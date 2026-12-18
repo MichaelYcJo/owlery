@@ -1,6 +1,6 @@
 // The reads of commits and paths a chain makes in a worktree: the commit a
 // name gives, whether one commit holds another, the files of the worktree no
-// commit holds and the ignored environment files, the paths a commit or a
+// commit holds and its environment files, the paths a commit or a
 // range changed and those a push would send, the trailers of a line's
 // commits, the work another work item's branch gave, where an inspection
 // lapsed, and a file as a commit holds it.
@@ -153,18 +153,22 @@ export function isEnvFile(path: string): boolean {
 }
 
 /**
- * The hash of each file of the worktree that git ignores and whose name is
- * `.env` or opens with `.env.`, by its path from the worktree's top: the
- * SHA-256 of its bytes, or of its target for a link. An ignored folder is
- * not walked, as `git ls-files --directory` names it whole, so a file in
- * one, such as a package's under `node_modules`, is none. A file that is
- * gone between git's list and its read is none. It throws git's words where
- * git cannot say.
+ * The hash of each file of the worktree whose name is `.env` or opens with
+ * `.env.` (`isEnvFile`), whether git tracks it, leaves it untracked or
+ * ignores it, by its path from the worktree's top: the SHA-256 of its bytes,
+ * or of its target for a link. Two `git ls-files` list them: the tracked and
+ * the untracked files git does not ignore, narrowed to such names, and the
+ * files git ignores. An ignored folder is not walked, as `git ls-files
+ * --directory` names it whole, so a file in one, such as a package's under
+ * `node_modules`, is none. A tracked file the worktree no longer holds, and
+ * a file that is gone between git's list and its read, is none. It throws
+ * git's words where git cannot say.
  */
-export async function ignoredEnvFiles(worktree: string): Promise<Map<string, string>> {
-  const printed = await git(worktree, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], BRANCH_OUTPUT_BYTES);
+export async function envFileHashes(worktree: string): Promise<Map<string, string>> {
+  const kept = await git(worktree, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)**/.env", ":(glob)**/.env.*"], BRANCH_OUTPUT_BYTES);
+  const ignored = await git(worktree, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], BRANCH_OUTPUT_BYTES);
   const hashes = new Map<string, string>();
-  for (const path of nulPaths(printed)) {
+  for (const path of [...nulPaths(kept), ...nulPaths(ignored)]) {
     if (path.endsWith("/") || !isEnvFile(path)) continue;
     const file = join(worktree, path);
     try {

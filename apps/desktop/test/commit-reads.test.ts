@@ -4,11 +4,12 @@
 // branch, the commits, the paths and the files a chain reads of a
 // worktree. The paths a push sends, and which of them Owlery refuses, are
 // `env-files.test.ts`'s. Each case runs git in a temporary repository.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { commitNamed, commitsNamed, commitsOutside, diffBetween, fileAt, filesAt, holdsCommit, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
+import { commitNamed, commitsNamed, commitsOutside, diffBetween, envFileHashes, fileAt, filesAt, holdsCommit, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
 import { commitFile, git, traced } from "./repositories";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
@@ -259,6 +260,23 @@ describe("what a chain reads of a worktree", () => {
     writeFileSync(join(repo, "new folder", "untracked.txt"), "untracked\n");
     writeFileSync(join(repo, "ignored.txt"), "ignored\n");
     expect((await uncommittedPaths(repo)).sort()).toEqual(["README.md", "moved from.txt", "moved to.txt", "new folder/untracked.txt", "staged.txt"]);
+  });
+
+  it("hashes each .env file of the worktree, tracked, untracked or ignored, a link by its target, and none in a folder git ignores whole, none of another name and none a tracked file the worktree no longer holds (#547, Scope item 4)", async () => {
+    const { repo } = repository();
+    writeFileSync(join(repo, ".gitignore"), ".env\nnode_modules/\n");
+    for (const file of [".env.tracked", ".env.gone", ".envrc"]) writeFileSync(join(repo, file), `${file}\n`);
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "track two env files");
+    rmSync(join(repo, ".env.gone"));
+    mkdirSync(join(repo, "web", "deep"), { recursive: true });
+    writeFileSync(join(repo, "web", "deep", ".env.local"), "untracked\n");
+    writeFileSync(join(repo, ".env"), "ignored\n");
+    symlinkSync(".env.tracked", join(repo, "web", ".env"));
+    mkdirSync(join(repo, "node_modules"));
+    writeFileSync(join(repo, "node_modules", ".env"), "package\n");
+    const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
+    expect(Object.fromEntries([...(await envFileHashes(repo))].sort())).toEqual({ ".env": sha("ignored\n"), ".env.tracked": sha(".env.tracked\n"), "web/.env": sha("link:.env.tracked"), "web/deep/.env.local": sha("untracked\n") });
   });
 
   it("lists the paths one commit changed, as the pull request check reads them: a path with a space whole, the first commit's files, none for a merge, and throws for a name that is no commit", async () => {

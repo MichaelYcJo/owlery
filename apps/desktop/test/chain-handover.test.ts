@@ -454,6 +454,43 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The fix pass of round 1 made `.env` on the machine; git ignores it, so no commit carries it."]);
     expect(git(worktree, "log", "--format=%s", "main..HEAD").split("\n")).not.toContain("chore: record what a failed stage changed on the machine");
   });
+
+  it("marks a `.env` file a build commits where the repository does not ignore it, and one a later commit of the build removed, in the build's commit, and the chain goes on (#547, S1, S4)", async () => {
+    const crafter = (cwd: string, prompt: string): string | undefined => {
+      write(cwd, ".env", "TOKEN=secret\n");
+      write(cwd, ".env.local", "TOKEN=local\n");
+      git(cwd, "add", ".env", ".env.local");
+      git(cwd, "commit", "--quiet", "-m", "chore: keep the local settings");
+      git(cwd, "rm", "--quiet", ".env.local");
+      git(cwd, "commit", "--quiet", "-m", "chore: drop the local env");
+      return builds(cwd, prompt);
+    };
+    const { adapter } = noted(handed({ crafter }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    const chain = await c.chain(id, "rested");
+    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
+    expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
+      expect.objectContaining({ kind: "local", decided: "The build of phase 1 made `.env` and made `.env.local` on the machine; a commit of the branch carries them, and Owlery sends no such file.", heavy: "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.", by: "owlery", state: { is: "decided" } }),
+    ]);
+  });
+
+  it("marks a `.env` file a build leaves uncommitted where the repository does not ignore it, in a commit of its own once the check of the worktree stops the chain (#547, S2)", async () => {
+    const crafter = (cwd: string, prompt: string): string | undefined => {
+      write(cwd, ".env", "TOKEN=secret\n");
+      return builds(cwd, prompt);
+    };
+    const { adapter } = noted(handed({ crafter }));
+    const { c, hand } = await handing(adapter);
+    const id = await hand("inspection");
+    const chain = await c.chain(id, "stopped");
+    expect([kinds(chain), chain.says]).toEqual([["frame", "build"], "The build of phase 1 failed: the worktree holds a change no commit holds outside the work item's directory, at .env."]);
+    const worktree = c.workItem(id)?.worktree ?? "";
+    expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record what a failed stage changed on the machine");
+    expect(committed(c, id).decisions.filter(({ kind }) => kind === "local").map(({ decided }) => decided)).toEqual(["The build of phase 1 made `.env` on the machine; no commit carries it."]);
+  });
 });
 
 describe("a stage that cannot go on stops its one work item (#55, scenario 12)", () => {

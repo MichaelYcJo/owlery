@@ -74,7 +74,7 @@ describe("the hotfix prefix", () => {
       for (const each of made.splice(0)) each.remove();
     });
 
-    it("reads the prefix at the base branch and never at the branch's head, so a branch that names its own start in its own commits is no hotfix branch; and reads none for no base branch and for one git cannot resolve, and the default for a base with no config.json (acceptance row 5)", async () => {
+    it("reads the prefix at the base branch and never at the branch's head, so a branch that names its own start in its own commits is no hotfix branch; and reads none for no base branch, for one git cannot resolve and for a read git fails, and the default for a base with no config.json (acceptance row 5)", async () => {
       const repo = temporaryRepository();
       made.push(repo);
       expect(await basePrefix(repo.repo, "main")).toEqual({ is: "unset", prefix: "hotfix/" });
@@ -88,6 +88,8 @@ describe("the hotfix prefix", () => {
       expect(read).toEqual({ is: "set", prefix: "urgent/" });
       expect(hotfixBranch(read, "owlery/x")).toBeNull();
       expect([await basePrefix(repo.repo, null), await basePrefix(repo.repo, "gone")]).toEqual([{ is: "none" }, { is: "none" }]);
+      // Git fails at `main@{u}`, as `main` has no upstream, and a read git fails reads none too (#547).
+      expect(await basePrefix(repo.repo, "main@{u}")).toEqual({ is: "none" });
     });
 
     it("reads each object a base can hold at `agentory/config.json` to the answer the check's own read of the base gives (`chain_check.py#hotfix_branch`): a folder and a link as a file that does not parse, and no object and a submodule's commit the repository lacks as no file (acceptance row 13 of #64, H1)", async () => {

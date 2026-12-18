@@ -1,6 +1,7 @@
 // The `.env` files a repository commits on purpose, the paths a push of a
-// work item's branch sends that Owlery refuses, and the sentence of a `.env`
-// file refused (#547). A `.env` file is one
+// work item's branch sends that Owlery refuses, the sentence of a `.env`
+// file refused, and the `.env` files a stage edited that Owlery marks
+// (#547). A `.env` file is one
 // whose name is `.env` or opens with `.env.` (`commit-reads.ts#isEnvFile`).
 // The repository names each one it commits on purpose in the key `Committed
 // env files` of the records root's `config.json`, a JSON array of paths from
@@ -9,11 +10,13 @@
 // holds it and never at the branch's head, as `hotfix-prefix.ts` reads
 // `Hotfix prefix`, so a branch cannot name its own file. A value that does
 // not read names no file, so a typo never widens what Owlery sends, and its
-// sentence says why. The git reads this judgment needs stand in
-// `commit-reads.ts`.
+// sentence says why; a read of the base's file that git fails names none
+// either, and its sentence says git's words. The git reads this judgment
+// needs stand in `commit-reads.ts`.
 import { ROOT } from "../shared/protocol-repository";
 import { jsonType, topKeyCount } from "./accepted-inspectors";
-import { ignoredAmong, isEnvFile, sentPaths } from "./commit-reads";
+import { type EnvEdit, type EnvEditIs, envEdits } from "./chain/says";
+import { envFileHashes, ignoredAmong, isEnvFile, sentPaths, worktreeHead } from "./commit-reads";
 import { fileAtName } from "./hotfix-prefix";
 
 /** The key of the records root's `config.json` that names the `.env` files a repository commits on purpose. */
@@ -25,8 +28,8 @@ const CONFIG_FILE = `${ROOT}/config.json`;
 /** Which case of a value that does not read a text is, in the order the reader looks for them: no JSON, no object, the key written twice, a value that is neither an array nor null, an element that is no string or an empty one. */
 export type EnvUnread = "parse" | "object" | "twice" | "value" | "element";
 
-/** What a `config.json` says under the key: the paths it names, none (no text, no key or `null`), or why the value does not read, as a sentence that names the file and the key. */
-export type CommittedEnv = { is: "named"; paths: readonly string[] } | { is: "none" } | { is: "unread"; unread: EnvUnread; says: string };
+/** What a `config.json` says under the key: the paths it names, none (no text, no key or `null`), or why the value does not read, as a sentence that names the file and the key; and, for the base's file, that git failed to read it, as a sentence that names the file and quotes git's first line. */
+export type CommittedEnv = { is: "named"; paths: readonly string[] } | { is: "none" } | { is: "unread"; unread: EnvUnread; says: string } | { is: "failed"; says: string };
 
 /** What the value of the key is, as a sentence of a value that does not read says it. */
 const WHAT_IT_HOLDS = "and its value is an array of paths from the repository's top, or null for none";
@@ -69,11 +72,18 @@ export function committedEnv(text: string | null): CommittedEnv {
  * in the worktree (`hotfix-prefix.ts#fileAtName`, one git process): `none`
  * for a work item with no base branch, for a base git cannot resolve and for
  * a base that holds no `config.json`; a folder or a link there reads as a
- * file that does not parse.
+ * file that does not parse; and `failed`, with git's first line, where git
+ * fails to read it.
  */
 export async function baseCommittedEnv(worktree: string, baseBranch: string | null): Promise<CommittedEnv> {
   if (baseBranch === null) return { is: "none" };
-  const read = await fileAtName(worktree, baseBranch, CONFIG_FILE);
+  let read: Awaited<ReturnType<typeof fileAtName>>;
+  try {
+    read = await fileAtName(worktree, baseBranch, CONFIG_FILE);
+  } catch (error) {
+    const said = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
+    return { is: "failed", says: `git could not read \`${CONFIG_FILE}\` at the base branch, and said "${said}"` };
+  }
   return read === null ? { is: "none" } : committedEnv(read.text);
 }
 
@@ -83,7 +93,7 @@ export function envSentSays(paths: readonly string[], unread: string | null): st
   return `The branch commits ${named}, and Owlery sends no \`.env\` file that \`${ENV_KEY}\` of \`${CONFIG_FILE}\` at the base branch does not name as one the repository commits on purpose.${unread === null ? "" : ` That key names no file: ${unread}.`}`;
 }
 
-/** What a push of a branch would send that Owlery refuses: the paths git ignores, the `.env` files the base's key does not name that git does not ignore, and why the key did not read where it did not and such a file stands. */
+/** What a push of a branch would send that Owlery refuses: the paths git ignores, the `.env` files the base's key does not name that git does not ignore, and why the key did not read, or git's words where git failed to read it, where such a file stands. */
 export interface Unsent {
   ignored: string[];
   env: string[];
@@ -99,8 +109,9 @@ export interface Unsent {
  * also removes the rule that ignores a path sends that path; and each other
  * `.env` file that `Committed env files` does not name as the base branch
  * holds it (`baseCommittedEnv`), which is read only where such a file
- * stands. It throws git's words where a name is no commit, and where `git
- * check-ignore` fails other than by naming no path.
+ * stands, and which names none where git fails to read it. It throws git's
+ * words where a name is no commit, and where `git check-ignore` fails other
+ * than by naming no path.
  */
 export async function unsentPaths(worktree: string, from: string, to: string, baseBranch: string | null): Promise<Unsent> {
   const sent = await sentPaths(worktree, from, to);
@@ -111,6 +122,47 @@ export async function unsentPaths(worktree: string, from: string, to: string, ba
   const read = await baseCommittedEnv(worktree, baseBranch);
   const named = new Set(read.is === "named" ? read.paths : []);
   const refused = env.filter((path) => !named.has(path));
-  // A value that does not read names no file, so `refused` is the whole of `env` there.
-  return { ignored, env: refused, unread: read.is === "unread" ? read.says : null };
+  // A value that does not read, and a read git failed, name no file, so `refused` is the whole of `env` there.
+  return { ignored, env: refused, unread: read.is === "unread" || read.is === "failed" ? read.says : null };
+}
+
+/** What a stage's mark reads of its worktree before its session and after it: the commit its head names and the hash of each `.env` file it holds (`commit-reads.ts#envFileHashes`). */
+export interface EnvAround {
+  head: string;
+  hashes: ReadonlyMap<string, string>;
+}
+
+/** The worktree's head and its `.env` files' hashes, as a stage's mark reads them. It throws git's words where git cannot say. */
+export async function envAround(worktree: string): Promise<EnvAround> {
+  return { head: await worktreeHead(worktree), hashes: await envFileHashes(worktree) };
+}
+
+/**
+ * The `.env` files a stage edited that Owlery marks, in the order of their
+ * paths, from the reads before its session and after it: each file whose
+ * hash moved, made, changed or removed (`chain/says.ts#envEdits`), and each
+ * file a commit of the stage, `before.head..after.head`, adds or changes
+ * (`commit-reads.ts#sentPaths`), made where the worktree held none before
+ * the stage, as for a file a later commit of the stage removed, and
+ * committed where it held it unchanged. A file `Committed env files` names
+ * as the base branch holds it (`baseCommittedEnv`, read only where a file
+ * git does not ignore stands among them) is left out, unless git ignores
+ * it. Each file stands where a commit of the stage carries it, otherwise
+ * where git ignores it, otherwise nowhere (`chain/says.ts#EnvCarried`). It
+ * throws git's words where git cannot say.
+ */
+export async function stageEnvEdits(worktree: string, before: EnvAround, after: EnvAround, baseBranch: string | null): Promise<EnvEdit[]> {
+  const committed = before.head === after.head ? [] : (await sentPaths(worktree, before.head, after.head)).filter(isEnvFile);
+  const moved = envEdits(before.hashes, after.hashes);
+  const hashed = new Set(moved.map(({ path }) => path));
+  const edits: { path: string; is: EnvEditIs }[] = [...moved, ...committed.filter((path) => !hashed.has(path)).map((path) => ({ path, is: before.hashes.has(path) ? ("committed" as const) : ("made" as const) }))];
+  if (edits.length === 0) return [];
+  const ignored = new Set(await ignoredAmong(worktree, edits.map(({ path }) => path)));
+  const read: CommittedEnv = edits.some(({ path }) => !ignored.has(path)) ? await baseCommittedEnv(worktree, baseBranch) : { is: "none" };
+  const named = new Set(read.is === "named" ? read.paths : []);
+  const carriedSet = new Set(committed);
+  return edits
+    .filter(({ path }) => ignored.has(path) || !named.has(path))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map(({ path, is }) => ({ path, is, carried: carriedSet.has(path) ? "commit" : ignored.has(path) ? "ignored" : "none" }));
 }
