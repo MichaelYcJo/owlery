@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The issue's third *Done when* item: this repository's own `agentory/README.md` opens with `# What AICD keeps in agentory/`. A later act applies it first: the commit that moves that file once every session of this repository runs AgenticSeal 0.63.0 or later, as `frame/design.md` *Scope* item 5 and the *Out* item on that file state. Until then the case of `apps/desktop/test/records-place-workflow-text.test.ts` that holds the file reads the IADD line (S8). | the commit that moves this repository's own `agentory/README.md`, made by the orchestrator of the work item filed from this frame's follow-ups |
+| closed The issue's third *Done when* item: this repository's own `agentory/README.md` opens with `# What AICD keeps in agentory/`. A later act applies it first: the commit that moves that file once every session of this repository runs AgenticSeal 0.63.0 or later, as `frame/design.md` *Scope* item 5 and the *Out* item on that file state. Until then the case of `apps/desktop/test/records-place-workflow-text.test.ts` that holds the file reads the IADD line (S8). | Re-homed to issue #1522 (`backlog: later`), filed from this frame's follow-ups by the orchestrator: the move waits for every session of this repository to run AgenticSeal 0.63.0 or later, an act after this pull request merges, and #1522 holds its *Done when*. |
 
 ## Not done
 
