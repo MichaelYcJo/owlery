@@ -507,14 +507,15 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
   });
 
-  it("lists the branch's open pull requests under its own name where git holds no name of it on a remote, as once its upstream and its remote-tracking branch are gone, and rewrites the body (#1435 round 1 finding 1)", async () => {
+  it("lists the branch's open pull requests under its own name where git holds no name of it on a remote, as once its upstream is its base and its remote-tracking branch is gone, and rewrites the body (#1435 round 1 finding 1)", async () => {
     const { stood, worktree, opened, carries, clear } = await pressedForTheWatch();
     write(worktree, "feature.txt", "A greeting, by hand.\n");
     commitAll(worktree, "fix: greet by hand");
     const { reviewed, cleared } = clear();
     await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
     git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
-    git(worktree, "branch", "--unset-upstream");
+    // The upstream is the base on the remote, as git's defaults leave a branch cut from its base's remote-tracking branch, which names no branch of the work item.
+    git(worktree, "config", "branch.owlery/cleared-work.merge", "refs/heads/main");
     git(worktree, "update-ref", "-d", "refs/remotes/origin/owlery/cleared-work");
     carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
