@@ -27,6 +27,11 @@ type Ran = { status: number | null; lines: string[]; stdout: string; stderr: str
 // remove the line `expect(ran.took).toBeLessThan(10_000);` from the case at :93 and from the case at :168
 ```
 
+```iadd
+verdict: fixed e6f675b78
+answer: Removed the `took` field of `wait()` and both `expect(ran.took).toBeLessThan(10_000)` lines, as the record proposes; `took` was read nowhere else. The exit code and the exact call list hold the fact. Shown red: with the command's `child.kill("SIGKILL")` commented out, the three bound cases fail on `expected null to be 3` (the 30 s spawn timeout, status null) with no clock read in the cases.
+```
+
 ### 2. A check still pending prints as `concluded 0001-01-01T00:00:00Z`, and the cases never give gh's real shape
 
 ```iadd
@@ -64,6 +69,11 @@ const check = (bucket: string, name: string, completedAt = "2026-12-16T11:11:47Z
 
 With the helper changed, the expectations at `:99` and `:149`, `"  pending check / check"` and `"  pending check / app"`, fail against the target and pass after the command's fix. That is the case's red.
 
+```iadd
+verdict: fixed e6f675b78
+answer: Applied the record's `concludedAt` in `scripts/checks-wait.mjs` (a date before 2000 or no date reads as ""), used in `checks()`, which reaches `lineOf` and the sort of `decide` through the one field. The test helper now gives a check with no conclusion gh's zero date for `completedAt` and `startedAt`. Shown red: with the date check taken out of `concludedAt` (only NaN refused), two cases fail on the line `  pending check / app` printing `concluded 0001-01-01T00:00:00Z` (the case at the first read and the bound case). The `git grep` of the field still prints the typedef, the gh call's field list, `lineOf` and the sort in the command and the helper, type and call text in the test; each names the field and none states a value of it. Not done: no failed status context with the zero date was at hand to read; the fix covers it through the same field.
+```
+
 ### 3. The two cases of a wait that runs to its bound count how many reads fit in 1 s or 1.5 s, which depends on the machine's load
 
 ```iadd
@@ -94,6 +104,11 @@ Why it matters: both cases set the bound 1 s or 1.5 s after the case starts, and
   });
 ```
 
+```iadd
+verdict: fixed e6f675b78
+answer: Both bound cases now give gh's second view call `hang: true` after two answers and a bound 3 s away, so the bound always comes after one whole read with that call out, and assert `[VIEW, CHECKS, VIEW, VIEW]` in place of a count of reads. Where the case with checks gives its checks answer by the listing, the case on #329 gives NONE. Shown red by the mutation of finding 1 (the call is no longer killed): both cases end at the 30 s timeout. Slowed run (OWLERY_TEST_SLOW=1) of the file passed 30 of 30; the two cases took about 3.0 s each.
+```
+
 ### 4. The `CLAUDE.md` bullet reads as covering the wait on the work item's own pull request, which the frame keeps on `agentic pr-wait`
 
 ```iadd
@@ -108,6 +123,11 @@ Why it matters: the bullet says "each wait of the run on a pull request's checks
 ```md
 Append to the bullet at `CLAUDE.md:23`, after the sentence on exit 2:
 The work item's own pull request is no such wait: once it opens, `agentic pr-wait` reads its checks as the plugin's gate gives it, a run that a phase gives to those checks among them, and the run's end does not end that wait.
+```
+
+```iadd
+verdict: fixed e6f675b78
+answer: Appended the record's sentence to the bullet at `CLAUDE.md:23`, and the same sentence's fact to `changelog.md`'s second bullet. The `git grep -n -F -e 'pr-wait' -e 'checks-wait' -- CLAUDE.md docs` prints CLAUDE.md:23 and the rows of docs/architecture.md and docs/architecture.ko.md (lines 280, 296, 406) that name the plugin's wait, which state the plugin's gate and not this wait; they stand. H2 (c) of the frame is the orchestrator's correction row, committed before this pass.
 ```
 
 ### 5. The case of a check that ran again holds nothing the other cases of its group do not already hold
@@ -131,6 +151,11 @@ Why it matters: the command has no logic for a check that ran again. It reads gh
     expect(ran.lines.slice(1)).toEqual(["  pass check / changes concluded 2026-12-16T11:11:47Z", "  skipping check / app concluded 2026-12-16T11:11:47Z"]);
   });
 // and remove the case at :121-126
+```
+
+```iadd
+verdict: fixed e6f675b78
+answer: Removed the case of a check that ran again and merged its W7 fact into the pass case, which now also asserts the three calls `[VIEW, CHECKS, VIEW]`, with the comment citing frame G9. Not shown red: the change removes a case and adds one assertion on the calls to a case that stands, and that assertion was not run against a command that reads one call more; the removed case asserted nothing the group's cases did not.
 ```
 
 ## Confirmations
