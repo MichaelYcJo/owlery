@@ -2,7 +2,7 @@
 // pull requests, which the watch's subject
 // (`daemon-pull-request.ts#PullRequestSubject`) makes and calls at each turn:
 // which work items are looked for, whether a work item's branch was pushed and
-// under which name the remote holds it, and to which branch of a remote a push of it goes (`pushedTo`, which the sending calls), which listed pull request belongs to
+// under which name the remote holds it, and which branch of a remote its upstream names for a push of it (`pushedTo`, which the sending calls), which listed pull request belongs to
 // a work item, and the look, one `gh pr list` of a repository at most once
 // each rest wait. A pull request a person opened outside Owlery, with `gh` or
 // on GitHub, and one a pane's session opened are found so. The look reads git
@@ -66,12 +66,15 @@ export function pushedAs(branch: string, refs: BranchRefs, base: string | null):
 }
 
 /**
- * The branch of `remote` that a push of a work item's branch goes to: the
- * name of the branch's upstream, where that upstream stands on `remote` and is
- * not the work item's base (`pushedAs`), and otherwise the branch's own name,
- * as an upstream on another remote, another local branch, the base or none at
- * all leaves it. An upstream whose branch the remote no longer holds is still
- * the name, so the push makes the branch there again.
+ * The branch of `remote` that the upstream of a work item's branch names for
+ * a push of it: the name of the branch's upstream, where that upstream stands
+ * on `remote` and is not the work item's base (`pushedAs`), and otherwise the
+ * branch's own name, as an upstream on another remote, another local branch,
+ * the base or none at all leaves it. An upstream whose branch the remote no
+ * longer holds is still the name. The sending pushes to a name other than the
+ * branch's own only where one open pull request of the repository stands on
+ * it (`pull-request-send.ts#sendHead`), since an upstream may be a shared
+ * branch the work item was cut from.
  */
 export function pushedTo(branch: string, refs: BranchRefs, base: string | null, remote: string): string {
   const upstream = upstreamOf(branch, refs, base);

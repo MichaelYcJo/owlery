@@ -62,7 +62,7 @@ describe("whether a work item's branch was pushed", () => {
   });
 });
 
-describe("which branch of a remote a push of a work item's branch goes to", () => {
+describe("which branch of a remote the upstream of a work item's branch names for a push of it", () => {
   const refs = (lines: string[], remotes = ["origin", "fork"]): BranchRefs => ({ remotes, lines });
 
   it("goes to the branch the upstream names where it stands on the remote pushed to, the branch the remote no longer holds among them, and to the local name where the upstream is the local name", () => {

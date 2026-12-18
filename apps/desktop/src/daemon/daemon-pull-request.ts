@@ -212,11 +212,12 @@ export class PullRequestSubject {
    * and sends them through `pull-request-send.ts#sendHead`, as a person's
    * press sends a cleared head: it pushes
    * that head commit, by its id, with the person's git to the branch that the
-   * remote `github.ts#pushTarget` names holds the work item's branch under
-   * (`pull-request-find.ts#pushedTo`), which is the branch's own name where its
-   * upstream names no other branch on that remote, and writes that branch as
-   * the local branch's upstream, then asks the person's `gh` for that branch's
-   * open pull requests. Where it lists one, the stage replaces that body's inspection
+   * remote `github.ts#pushTarget` names holds the work item's branch under: the
+   * branch's own name, unless its upstream names another branch on that remote
+   * (`pull-request-find.ts#pushedTo`) on which the person's `gh` lists exactly
+   * one open pull request of the repository before the push. It writes that branch as the local branch's
+   * upstream, and takes that branch's open pull requests from the person's
+   * `gh`. Where it lists one, the stage replaces that body's inspection
    * section, its section of the screenshots' links and its back's section,
    * putting the back's after the inspection section where the body holds
    * none and the links after the back's, taking the links out where the
