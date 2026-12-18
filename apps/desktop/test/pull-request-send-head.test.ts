@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSentSays } from "../src/daemon/chain/says";
+import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { branchRefs, pushedAs } from "../src/daemon/pull-request-find";
 import { clearedBody, sendHead } from "../src/daemon/pull-request-send";
@@ -98,6 +99,33 @@ describe("the sending of a cleared head", () => {
     git(on.repo, "commit", "--quiet", "-m", "chore: untrack the token");
     expect(await on.send()).toBe(ignoredSentSays(".env").replace(/^The/u, "the"));
     expect([on.gh.calls(), branchesOf(on.remote)]).toEqual([[], ["main " + on.main]]);
+  });
+
+  it("sends nothing and calls no gh where a commit of the branch carries a .env file the repository's ignore rules do not name, though a later commit removes it, and names it and not the .env.example the base's `Committed env files` names; and sends the change of .env.example alone (#547, S6 and S8)", async () => {
+    const on = await cleared();
+    // The base, `main`, tracks `.env.example` and names it under the key, and holds no ignore rule.
+    git(on.repo, "checkout", "--quiet", "main");
+    const config = JSON.parse(readFileSync(join(on.repo, "agentory/config.json"), "utf8")) as Record<string, unknown>;
+    write(on.repo, "agentory/config.json", `${JSON.stringify({ ...config, [ENV_KEY]: [".env.example"] }, null, 2)}\n`);
+    write(on.repo, ".env.example", "TOKEN=\n");
+    git(on.repo, "add", "agentory/config.json", ".env.example");
+    git(on.repo, "commit", "--quiet", "-m", "chore: name the example");
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    write(on.repo, ".env.example", "TOKEN=example\n");
+    git(on.repo, "add", ".env.example");
+    git(on.repo, "commit", "--quiet", "-m", "chore: change the example");
+    const exampleOnly = head(on.repo);
+    write(on.repo, ".env", "TOKEN=secret\n");
+    git(on.repo, "add", ".env");
+    git(on.repo, "commit", "--quiet", "-m", "chore: keep the token");
+    git(on.repo, "rm", "--quiet", "--cached", ".env");
+    git(on.repo, "commit", "--quiet", "-m", "chore: untrack the token");
+    expect(await on.send()).toBe("the branch commits `.env`, and Owlery sends no `.env` file that `Committed env files` of `agentory/config.json` at the base branch does not name as one the repository commits on purpose.");
+    expect([on.gh.calls(), branchesOf(on.remote)]).toEqual([[], ["main " + on.main]]);
+    // The person rebuilds the branch without the token's commits.
+    git(on.repo, "reset", "--quiet", "--hard", exampleOnly);
+    expect(await on.send()).toBe("sent");
+    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${exampleOnly}`, `main ${on.main}`]);
   });
 
   it("pushes the head to the branch the remote holds the work item's branch under and ties the pull request listed there, where the person pushed it under another name, and makes no branch of the local name or second pull request (#1473)", async () => {

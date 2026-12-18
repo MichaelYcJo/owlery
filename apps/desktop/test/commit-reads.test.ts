@@ -2,13 +2,14 @@
 // The reads of commits a chain makes (`src/daemon/commit-reads.ts`): the
 // values of a trailer, the work a branch took from another work item's
 // branch, the commits, the paths and the files a chain reads of a
-// worktree, and the ignored paths a push sends. Each case runs git in a
-// temporary repository.
+// worktree. The paths a push sends, and which of them Owlery refuses, are
+// `env-files.test.ts`'s. Each case runs git in a temporary repository.
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { commitNamed, commitsNamed, commitsOutside, diffBetween, fileAt, filesAt, holdsCommit, ignoredSent, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
+import { commitNamed, commitsNamed, commitsOutside, diffBetween, envFileHashes, fileAt, filesAt, holdsCommit, pathsBetween, pathsDroppedSince, pathsOfCommit, pathsOfCommits, pathsSinceCleared, readsAt, takenWork, trailerValues, uncommittedPaths, worktreeHead } from "../src/daemon/commit-reads";
 import { commitFile, git, traced } from "./repositories";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
@@ -261,6 +262,24 @@ describe("what a chain reads of a worktree", () => {
     expect((await uncommittedPaths(repo)).sort()).toEqual(["README.md", "moved from.txt", "moved to.txt", "new folder/untracked.txt", "staged.txt"]);
   });
 
+  it("hashes each .env file of the worktree, tracked, untracked or ignored, a link by its target, and none in a folder git ignores whole, none of another name and none a tracked file the worktree no longer holds (#547, Scope item 4)", async () => {
+    const { repo } = repository();
+    writeFileSync(join(repo, ".gitignore"), ".env\nnode_modules/\nnotes.log\n");
+    for (const file of [".env.tracked", ".env.gone", ".envrc"]) writeFileSync(join(repo, file), `${file}\n`);
+    git(repo, "add", "--all");
+    git(repo, "commit", "--quiet", "-m", "track two env files");
+    rmSync(join(repo, ".env.gone"));
+    mkdirSync(join(repo, "web", "deep"), { recursive: true });
+    writeFileSync(join(repo, "web", "deep", ".env.local"), "untracked\n");
+    writeFileSync(join(repo, ".env"), "ignored\n");
+    writeFileSync(join(repo, "notes.log"), "ignored, of another name\n");
+    symlinkSync(".env.tracked", join(repo, "web", ".env"));
+    mkdirSync(join(repo, "node_modules"));
+    writeFileSync(join(repo, "node_modules", ".env"), "package\n");
+    const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
+    expect(Object.fromEntries([...(await envFileHashes(repo))].sort())).toEqual({ ".env": sha("ignored\n"), ".env.tracked": sha(".env.tracked\n"), "web/.env": sha("link:.env.tracked"), "web/deep/.env.local": sha("untracked\n") });
+  });
+
   it("lists the paths one commit changed, as the pull request check reads them: a path with a space whole, the first commit's files, none for a merge, and throws for a name that is no commit", async () => {
     const { repo } = repository();
     const first = commitOf(repo, "HEAD");
@@ -499,66 +518,5 @@ describe("what a chain reads of a worktree", () => {
     expect(await fileAt(repo, "HEAD", "rounds/round-1.md")).toBe("changed in a later commit\n");
     expect(await filesAt(repo, held, "rounds")).toEqual(["rounds/deeper", "rounds/round-1.md", "rounds/round-2.md"]);
     expect([await filesAt(repo, held, "rounds/"), await filesAt(repo, held, "no-such-folder")]).toEqual([["rounds/deeper", "rounds/round-1.md", "rounds/round-2.md"], []]);
-  });
-});
-
-describe("the ignored paths a push of a branch sends (#55, Scope item 12)", () => {
-  /** A repository whose `main` ignores `.env`, on a branch `work` made from it. */
-  function ignoring(): string {
-    const { repo } = repository();
-    writeFileSync(join(repo, ".gitignore"), ".env\n");
-    git(repo, "add", ".gitignore");
-    git(repo, "commit", "--quiet", "-m", "ignore .env");
-    git(repo, "checkout", "--quiet", "-b", "work");
-    return repo;
-  }
-
-  it("names an ignored file the branch's head commit itself adds with --force", async () => {
-    const repo = ignoring();
-    commitFile(repo, "a.txt");
-    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
-    git(repo, "add", "--force", ".env");
-    git(repo, "commit", "--quiet", "-m", "keep the token");
-    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
-  });
-
-  it("names an ignored file that a merge commit adds while resolving it, which no other commit of the branch carries", async () => {
-    const repo = ignoring();
-    git(repo, "checkout", "--quiet", "-b", "side");
-    commitFile(repo, "b.txt");
-    git(repo, "checkout", "--quiet", "work");
-    commitFile(repo, "a.txt");
-    git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "side");
-    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
-    git(repo, "add", "--force", ".env");
-    git(repo, "commit", "--quiet", "-m", "merge side");
-    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
-  });
-
-  it("names an ignored path that a commit turns from a link into a file", async () => {
-    const { repo } = repository();
-    writeFileSync(join(repo, ".gitignore"), ".env\n");
-    writeFileSync(join(repo, ".env.example"), "TOKEN=\n");
-    symlinkSync(".env.example", join(repo, ".env"));
-    git(repo, "add", "--force", ".gitignore", ".env.example", ".env");
-    git(repo, "commit", "--quiet", "-m", "link .env");
-    git(repo, "checkout", "--quiet", "-b", "work");
-    rmSync(join(repo, ".env"));
-    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
-    git(repo, "add", "--force", ".env");
-    git(repo, "commit", "--quiet", "-m", "make .env a file");
-    expect(await ignoredSent(repo, "main", "work")).toEqual([".env"]);
-  });
-
-  it("names no ignored file that a merge of the base only takes from the base, which the base already holds", async () => {
-    const repo = ignoring();
-    commitFile(repo, "a.txt");
-    git(repo, "checkout", "--quiet", "main");
-    writeFileSync(join(repo, ".env"), "PUBLIC=1\n");
-    git(repo, "add", "--force", ".env");
-    git(repo, "commit", "--quiet", "-m", "track .env");
-    git(repo, "checkout", "--quiet", "work");
-    git(repo, "merge", "--quiet", "--no-ff", "-m", "merge main", "main");
-    expect(await ignoredSent(repo, "main", "work")).toEqual([]);
   });
 });

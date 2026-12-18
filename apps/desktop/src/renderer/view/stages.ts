@@ -13,8 +13,8 @@ export interface ApprovalPlace {
   role: Role;
   /** The role's name, with one capital. */
   name: string;
-  /** The class of the marks that gives the place its shape and its colour: `no-agent` for a place not started and for the inspector's place that says "Gate passed", which has started. */
-  state: "waiting" | "working" | "finished" | "failed" | "no-agent";
+  /** The class of the marks that gives the place its shape and its colour: `no-agent` for a place not started and for the inspector's place that says "Gate passed", which has started, and `skipped` for a place out of the route that nothing says of. */
+  state: "waiting" | "working" | "finished" | "failed" | "no-agent" | "skipped";
   /** Two words at most, under the name. */
   note: string;
   /** What the mark says after the role's name and a colon, before an age. */

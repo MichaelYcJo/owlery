@@ -2,8 +2,9 @@
 // The Korean input case's own functions (`korean-pane.ts`) that start no app
 // and no process: the steps a recording turns into, a line's Enter, the
 // second typing of a line whose bytes differed, the fixture a typed run
-// writes and the form it stands in, the verdicts and the bar's sentence, and
-// the reading of a typed line from the receiver's file. `korean-input.test.ts`
+// writes and the form it stands in, the verdicts and the bar's sentence, the
+// reading of a typed line from the receiver's file, and the words a failed
+// line adds of the page and the keyboard. `korean-input.test.ts`
 // holds the replayed case and the typed run, and `korean-receiver.test.ts`
 // what starts a program.
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { BuiltApp } from "./built-app";
-import { barText, ENTER, FIXTURE, fixtureAfter, formatFixture, type Line, type LineResult, type Noted, readFixture, Received, type Step, stepsOf, typedTwice, verdicts, waitForTyped, withEnter } from "./korean-pane";
+import { barText, conditionsSaid, ENTER, FIXTURE, fixtureAfter, formatFixture, type Line, type LineResult, type Noted, readFixture, Received, type Step, stepsOf, typedTwice, verdicts, waitForTyped, withEnter } from "./korean-pane";
 import { pause, STATE_MS, until } from "./waits";
 
 describe("the typed run, without a person", () => {
@@ -222,5 +223,16 @@ describe("the typed run, without a person", () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a failed line of the replayed case", () => {
+  it("says whether the page loaded anew since the app's start and how often the pane's textarea lost the keyboard, and what could not be read", () => {
+    expect([conditionsSaid(false, 0), conditionsSaid(true, 1), conditionsSaid(null, 3), conditionsSaid(true, null)]).toEqual([
+      "; the page had not loaded anew since the app's start, and the pane's textarea never lost the keyboard inside the window during the line",
+      "; the page loaded anew under the case since the app's start, and the pane's textarea lost the keyboard once inside the window during the line",
+      "; whether the page loaded anew could not be read, and the pane's textarea lost the keyboard 3 times inside the window during the line",
+      "; the page loaded anew under the case since the app's start, and the page held no count of the times the pane's textarea lost the keyboard during the line",
+    ]);
   });
 });

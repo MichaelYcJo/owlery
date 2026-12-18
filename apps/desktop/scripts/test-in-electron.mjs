@@ -5,7 +5,10 @@
 // (`test/stand-ins.ts`). A run takes the machine's slots for the files of the
 // layers `process`, `daemon`, `pty` and `app` it runs at once after that and
 // before vitest starts (`suite-turn.mjs`), and gives vitest the time it waited
-// for them, which the reporter records (`test-times.mjs`). A run whose
+// for them, which the reporter records (`test-times.mjs`). It names the run
+// to the reporter `test-failures.mjs`, which keeps a run's failures in the
+// clone's shared git folder (`kept-failures.mjs`), and a launcher that holds
+// the mark of a held turn names none. A run whose
 // `OWLERY_TEST_AT_ONCE` names no counts ends with 1 before it takes a slot
 // (`layers.mjs#atOnceProblem`).
 // Before anything else it checks the installed Electron
@@ -25,6 +28,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { electronProblem } from "./installed-electron.mjs";
+import { KEPT_RUN, keptRun } from "./kept-failures.mjs";
 import { atOnceProblem } from "./layers.mjs";
 import { SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
@@ -173,6 +177,7 @@ function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, 
 }
 
 async function main() {
+  const started = Date.now();
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   // Before Electron's package is loaded, which downloads a binary it finds missing, and before the machine's slots and vitest.
   const require = createRequire(import.meta.url);
@@ -214,6 +219,8 @@ async function main() {
     writeGitHome(home);
     writeStandIn(home);
     const env = suiteEnvironment(process.env, process.platform, xcrunGit, home);
+    // A run keeps its failures (`kept-failures.mjs`), and a launcher a case of a run starts, which holds the mark of a held turn, keeps none.
+    if (process.env.OWLERY_TEST_TURN !== TURN_HELD.OWLERY_TEST_TURN) env[KEPT_RUN] = keptRun({ folder: process.cwd(), started, pid: process.pid, words: process.argv.slice(2) });
     const waitFrom = Date.now();
     release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
     env[SLOT_WAIT] = String(Date.now() - waitFrom);

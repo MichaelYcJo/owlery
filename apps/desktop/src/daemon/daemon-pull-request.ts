@@ -239,9 +239,9 @@ export class PullRequestSubject {
    *
    * The stage fails where no `gh` is found, where the worktree's head moved
    * after the records were read, where a commit of the branch adds or
-   * changes a path the repository's ignore rules ignore
-   * (`commit-reads.ts#ignoredSent`), with `chain/says.ts#ignoredSentSays` and
-   * no push, where no remote can be told
+   * changes a path the repository's ignore rules ignore, with `chain/says.ts#ignoredSentSays`, or a `.env` file
+   * the base's `Committed env files` does not name, with `env-files.ts#envSentSays`
+   * (`env-files.ts#unsentPaths`), and no push, where no remote can be told
    * (`github.ts#pushTarget`), where `inspection.md` holds no verdict block at
    * the head, where git cannot be read for the branch's upstream, where the push, the writing of the upstream or a call of `gh` fails or passes its time
    * limit, where an answer of `gh` does not read, where `gh` lists more than
@@ -310,7 +310,7 @@ export class PullRequestSubject {
   }
 
   /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH`. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
-  githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "merge the pull request" | "list the issues" | "search the issues" | "read the issue" | DraftsDoes | "close the release" | SharedGitHubDoes | ReleasesDoes): GitHubCli {
+  githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "merge the pull request" | "list the issues" | "search the issues" | "read the issue" | DraftsDoes | "close the release" | SharedGitHubDoes | ReleasesDoes | "list the pull requests of the branch it pushes to"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", env.PATH);
     if (found === null) throw new Error(`no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`);
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };

@@ -83,22 +83,28 @@ export function hotfixBranch(read: HotfixPrefix, branch: string | null): { prefi
  * branch, and one whose base branch git cannot resolve, reads `none`, so its
  * branch is no hotfix branch; a base that holds no `config.json` reads the
  * default, and one that holds a folder or a link there reads it as a file
- * that does not parse, so none. One git process reads it (`fileAtName`), since the daemon reads it
+ * that does not parse, so none. A read git fails reads `none` too. One git process reads it (`fileAtName`), since the daemon reads it
  * at each move of a branch's head and no other read of that move resolves
  * the base's name to its commit.
  */
 export async function basePrefix(worktree: string, baseBranch: string | null): Promise<HotfixPrefix> {
   if (baseBranch === null) return { is: "none" };
-  const read = await fileAtName(worktree, baseBranch, CONFIG_FILE);
-  return read === null ? { is: "none" } : hotfixPrefix(read.text);
+  try {
+    const read = await fileAtName(worktree, baseBranch, CONFIG_FILE);
+    return read === null ? { is: "none" } : hotfixPrefix(read.text);
+  } catch {
+    return { is: "none" };
+  }
 }
 
 /**
  * The text of the file at `path` in the commit the name `name` gives, read
  * by one `git cat-file --batch` asked `<name>^{commit}` and
  * `<name>^{commit}:<path>`, each on a line of its input: null where the name
- * gives no commit, where it holds a line's end, which would be two lines of
- * that input, and where git fails, as in a worktree that is gone. Its text
+ * gives no commit and where it holds a line's end, which would be two lines
+ * of that input. It throws git's first line where git fails, as in a
+ * worktree that is gone or at a name git cannot read, such as a branch's
+ * upstream where none is set (`main@{u}`). Its text
  * is null where the commit holds no object at the path, or a submodule's
  * commit the repository does not hold there, and empty where the object
  * there is no file, such as a folder, so it reads as a `config.json` that
@@ -106,17 +112,21 @@ export async function basePrefix(worktree: string, baseBranch: string | null): P
  * that is no JSON (`test/hotfix-prefix-cases.ts#PREFIX_OBJECTS`). A link
  * is a file whose text is its target. Git prints for each
  * line asked either `<object> <type> <size>`, the object's bytes and a line's
- * end, or the name asked and a word such as `missing` or `ambiguous`.
+ * end, or the name asked and a word such as `missing` or `ambiguous`. The
+ * key `Committed env files` is read through it too
+ * (`env-files.ts#baseCommittedEnv`).
  */
-async function fileAtName(worktree: string, name: string, path: string): Promise<{ text: string | null } | null> {
+export async function fileAtName(worktree: string, name: string, path: string): Promise<{ text: string | null } | null> {
   if (/[\r\n]/u.test(name)) return null;
-  const printed = await new Promise<Buffer | null>((resolve) => {
-    const child = execFile("git", ["cat-file", "--batch"], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => resolve(error ? null : stdout));
+  const printed = await new Promise<Buffer>((resolve, reject) => {
+    const child = execFile("git", ["cat-file", "--batch"], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+      if (error) reject(new Error((stderr.toString("utf8").trim() || error.message).split("\n")[0] ?? ""));
+      else resolve(stdout);
+    });
     // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`commit-reads.ts#commitsNamed`).
     child.stdin?.on("error", () => {});
     child.stdin?.end(`${name}^{commit}\n${name}^{commit}:${path}\n`);
   });
-  if (printed === null) return null;
   const objects: { type: string; bytes: Buffer }[] = [];
   let at = 0;
   for (let line = 0; line < 2; line += 1) {
