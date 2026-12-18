@@ -178,6 +178,12 @@ describe("the hold of the screenshot run's folder", () => {
     expect(workers()).toBe(before);
   });
 
+  it("fails where the holder's thread fails before it answers, naming the port and the thread's error", async () => {
+    const { folder, port } = await ownGround();
+    await expect(hold({ folder, port, say: () => {}, holder: `throw new Error("the holder could not start");` })).rejects.toThrow(`port ${port} could not be bound (the holder could not start)`);
+    expect(existsSync(folder)).toBe(false);
+  });
+
   it("fails where the folder cannot be made, naming the path and what refused, and lets the port go", async () => {
     const { parent, port } = await ownGround();
     // A file where the folder's parent should stand.
