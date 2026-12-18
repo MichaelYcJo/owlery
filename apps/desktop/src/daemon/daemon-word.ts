@@ -642,11 +642,13 @@ export class WordSubject {
    * Runs what writes or commits in a worktree in the worktree's turn, after
    * every commit or act that was asked for there, and before every later one,
    * so two commits of one worktree never run git at once. Where
-   * `stagesRecord`, the act is a commit that stages the work item's record,
-   * and it also takes, inside that turn, the order of such commits
-   * (`recordCommits`), which a person's word is written in (`personWrote`),
-   * so the act stages no word written after it read the record. It gives
-   * what the act gives, and throws what it throws.
+   * `stagesRecord`, as for a try of `tryWord` and every act of the chain's
+   * turn (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), a stage's commit
+   * and the merge of the base among them, the act also takes, inside that
+   * turn, the order of the commits that stage the record (`recordCommits`),
+   * which a person's word is written in (`personWrote`), so such a commit
+   * stages no word written after it read the record. It gives what the act
+   * gives, and throws what it throws.
    */
   inWorktree<T>(worktree: string, act: () => Promise<T>, stagesRecord = false): Promise<T> {
     const queued = <U>(turns: Map<string, Promise<void>>, run: () => Promise<U>): Promise<U> => {
