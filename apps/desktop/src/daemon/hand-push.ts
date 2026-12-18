@@ -6,9 +6,10 @@
 // refusal keeps git's whole output, the `hint:` lines that say why among it,
 // where the pull request stage keeps one line (`github.ts#pushBranch`). No
 // commit the branch holds since it left its base sends a path the ignore rules
-// name, as the pull request stage refuses one (`commit-reads.ts#ignoredSent`).
+// name, or a `.env` file the base's `Committed env files` does not name, as the
+// pull request stage refuses one (`env-files.ts#unsentPaths`).
 import { changesFrom } from "./branch-since-base";
-import { ignoredSent } from "./commit-reads";
+import { envSentSays, unsentPaths } from "./env-files";
 import { type GitHubCli, pushTarget, runProcess, writeUpstream } from "./github";
 import { UpstreamUnlisted, UpstreamUnread, pushName } from "./push-name";
 
@@ -64,14 +65,15 @@ export interface PushBounds {
  * no base commit is recorded to read the branch's commits from, where a
  * commit of the branch since the commit it last shares with its base branch
  * (`branch-since-base.ts#changesFrom`) adds or changes a path the ignore
- * rules name, where no remote can be chosen, where git cannot be read for the
- * branch's refs, and where the list of the pull requests of the branch the
- * upstream names cannot be made. Where git refuses, it throws git's output as
- * git printed it, its error output before its standard output, up to
- * `PUSH_OUTPUT_CHARS`; where the bounds ended it, or it did not start, why.
- * Where git pushed and the upstream could not be written, it throws a
- * sentence that says the commit was pushed and why the upstream was not
- * written.
+ * rules name, or a `.env` file the base's `Committed env files` does not
+ * name, whether or not git ignores it (`env-files.ts#unsentPaths`), where no
+ * remote can be chosen, where git cannot be read for the branch's refs, and
+ * where the list of the pull requests of the branch the upstream names cannot
+ * be made. Where git refuses, it throws git's output as git printed it, its
+ * error output before its standard output, up to `PUSH_OUTPUT_CHARS`; where
+ * the bounds ended it, or it did not start, why. Where git pushed and the
+ * upstream could not be written, it throws a sentence that says the commit was
+ * pushed and why the upstream was not written.
  */
 export async function pushWorkItem(place: PushPlace, bounds: PushBounds): Promise<Pushed> {
   const { worktree, branch } = place;
@@ -80,8 +82,9 @@ export async function pushWorkItem(place: PushPlace, bounds: PushBounds): Promis
   const commit = read.out.trim();
   if (place.baseCommit === null) throw new Error(`${NOT_PUSHED}: the work item has no base commit recorded, so Owlery cannot tell which commits the push sends.`);
   const from = await changesFrom(worktree, place.baseCommit, place.baseBranch, commit);
-  const sent = await ignoredSent(worktree, from, commit);
-  if (sent.length > 0) throw new Error(`${NOT_PUSHED}: the branch commits ${sent.map((path) => `\`${path}\``).join(", ")}, which the repository's ignore rules name, and Owlery sends no such file.`);
+  const unsent = await unsentPaths(worktree, from, commit, place.baseBranch);
+  const refused = [...(unsent.ignored.length > 0 ? [`The branch commits ${unsent.ignored.map((path) => `\`${path}\``).join(", ")}, which the repository's ignore rules name, and Owlery sends no such file.`] : []), ...(unsent.env.length > 0 ? [envSentSays(unsent.env, unsent.unread)] : [])];
+  if (refused.length > 0) throw new Error(`${NOT_PUSHED}: ${refused.join(" ").replace(/^The/u, "the")}`);
   let remote: string;
   try {
     ({ remote } = await pushTarget(worktree, place.baseBranch));

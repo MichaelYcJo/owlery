@@ -1,7 +1,7 @@
 // What a chain's stage decides, from the values its subject read
 // (`daemon-chain-stage.ts#ChainStageSubject.runStage`): the rank its session
-// waits for the machine with, the decision of the kind `local` an edit of an
-// ignored `.env` file owes, the change of the record of decisions the stage's
+// waits for the machine with, the decision of the kind `local` an edit of a
+// `.env` file owes, the change of the record of decisions the stage's
 // commit carries, the stage as it ends, and, for a stage that failed, the
 // commit of its own that records that decision. The subject keeps every read,
 // session, listing, commit and throw, and their order, and calls each of
@@ -11,21 +11,21 @@ import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { HeadlessState } from "../shared/protocol-sessions";
 import type { QueueRank } from "./agent-queue";
 import type { LeavesStep } from "./chain/answers";
-import { ENV_HEAVY, envDecided, envEdits, stageName } from "./chain/says";
+import { ENV_HEAVY, type EnvEdit, envDecided, stageName } from "./chain/says";
 import { RECORD_FILE } from "./decision-record";
 import { type NewDecision, withDecision, withStep } from "./decision-record-text";
 import type { RecordChange } from "./stage-commit";
 
 /** The grounds of a decision of the kind `local`. */
-export const ENV_GROUNDS = "Owlery read the hash of each ignored `.env` file of the worktree before the stage and after it.";
+export const ENV_GROUNDS = "Owlery read the hash of each `.env` file of the worktree before the stage and after it, and the `.env` files the stage's commits add or change, and marks none the repository names as one it commits on purpose unless git ignores it.";
 
 /** Why a stage failed whose session ended other than `finished` and named no error of its own. */
 export const SESSION_FAILED = "the session failed";
 
-/** The subject of the commit that records a failed stage's edit of an ignored `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
+/** The subject of the commit that records a failed stage's edit of a `.env` file, which `chain/record-names.ts#isRecordSubject` reads as Owlery's. */
 const FAILED_STAGE_SUBJECT = "chore: record what a failed stage changed on the machine";
 
-/** A decision of the kind `local`, as a stage's edit of an ignored `.env` file owes it. */
+/** A decision of the kind `local`, as a stage's edit of a `.env` file owes it. */
 export type LocalDecision = NewDecision & { kind: "local" };
 
 /** The rank a stage's session waits for the machine with: behind the stages of chains that already started one in their run where its own chain did not (`staged`), and among them where it did (`agent-queue.ts`). */
@@ -34,17 +34,15 @@ export function stageRank(staged: boolean): QueueRank {
 }
 
 /**
- * The decision of the kind `local` a stage owes, from the hashes of the
- * ignored `.env` files of its worktree read before its session and after it
- * (`commit-reads.ts#ignoredEnvFiles`): one that names each file the stage made,
- * changed or removed (`chain/says.ts#envEdits`, `#envDecided`), by `by`, heavy
- * by `chain/says.ts#ENV_HEAVY`. It is none where neither read changed a file,
- * and where either read gave none, as for a role whose grant writes nowhere
- * or a list git did not give.
+ * The decision of the kind `local` a stage owes, from the `.env` files of its
+ * worktree it edited that Owlery marks (`env-files.ts#stageEnvEdits`): one
+ * that names each file, what the stage did to it and where it stands
+ * (`chain/says.ts#envDecided`), by `by`, heavy by `chain/says.ts#ENV_HEAVY`.
+ * It is none where the stage edited no such file, and where the reads gave
+ * none, as for a role whose grant writes nowhere or a list git did not give.
  */
-export function envDecision(before: ReadonlyMap<string, string> | null, after: ReadonlyMap<string, string> | null, kind: ChainStageKind, round: number, by: string): LocalDecision | null {
-  const edits = before === null || after === null ? [] : envEdits(before, after);
-  if (edits.length === 0) return null;
+export function envDecision(edits: readonly EnvEdit[] | null, kind: ChainStageKind, round: number, by: string): LocalDecision | null {
+  if (edits === null || edits.length === 0) return null;
   return { kind: "local", decided: envDecided(stageName(kind, round), edits), grounds: ENV_GROUNDS, heavy: ENV_HEAVY, by };
 }
 

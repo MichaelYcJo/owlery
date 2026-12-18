@@ -13,6 +13,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
+import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
 import { PUSH_DOES, PUSH_OUTPUT_CHARS, pushWorkItem } from "../src/daemon/hand-push";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -47,12 +48,12 @@ const BOUNDS = {
   },
 };
 
-/** A work item's worktree in a clone `repo` of `origin`, on a branch of its own off `main` with one commit, which `.gitignore` naming `.env` adds. */
-async function workItem(): Promise<{ base: string; origin: string; repo: string; worktree: string; branch: string; baseCommit: string }> {
+/** A work item's worktree in a clone `repo` of `origin`, on a branch of its own off `main` with one commit, which `.gitignore` holding `ignores`, by default naming `.env`, adds. */
+async function workItem(ignores = ".env\n"): Promise<{ base: string; origin: string; repo: string; worktree: string; branch: string; baseCommit: string }> {
   const { base, origin, repo, root } = clone();
   const { worktree, branch } = await branchedWorktree({ folder: repo, title: "Pushed by hand", root });
   const baseCommit = git(worktree, "rev-parse", "HEAD").trim();
-  written(worktree, { ".gitignore": ".env\n", "one.txt": "one\n" });
+  written(worktree, { ".gitignore": ignores, "one.txt": "one\n" });
   git(worktree, "add", "--all");
   git(worktree, "commit", "--quiet", "-m", "files");
   return { base, origin, repo, worktree, branch, baseCommit };
@@ -153,6 +154,52 @@ describe("the person's own push of a work item's branch", () => {
     git(worktree, "commit", "--quiet", "-m", "the secret taken out again");
     await expect(pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
     expect(remoteHead(origin, branch)).toBe("");
+  });
+
+  it("refuses a path the ignore rules name with the same sentence where the base's `Committed env files` names it (#547, S11)", async () => {
+    const { origin, repo, worktree, branch, baseCommit } = await workItem();
+    written(repo, { "agentory/config.json": `${JSON.stringify({ [ENV_KEY]: [".env"] })}\n` });
+    git(repo, "add", "agentory/config.json");
+    git(repo, "commit", "--quiet", "-m", "name .env");
+    written(worktree, { ".env": "SECRET=1\n" });
+    git(worktree, "add", "--force", ".env");
+    git(worktree, "commit", "--quiet", "-m", "a secret");
+    await expect(pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, which the repository's ignore rules name, and Owlery sends no such file.");
+    expect(remoteHead(origin, branch)).toBe("");
+  });
+
+  it("refuses a branch that commits a .env file the ignore rules do not name and the base's `Committed env files` does not, naming it and not the .env.example the key names, with nothing pushed; and pushes the change of .env.example alone (#547, S7 and S8)", async () => {
+    const { origin, repo, worktree, branch, baseCommit } = await workItem("");
+    written(repo, { "agentory/config.json": `${JSON.stringify({ [ENV_KEY]: [".env.example"] })}\n` });
+    git(repo, "add", "agentory/config.json");
+    git(repo, "commit", "--quiet", "-m", "name the example");
+    written(worktree, { ".env.example": "TOKEN=\n" });
+    git(worktree, "add", ".env.example");
+    git(worktree, "commit", "--quiet", "-m", "the example");
+    const exampleOnly = git(worktree, "rev-parse", "HEAD").trim();
+    written(worktree, { ".env": "SECRET=1\n" });
+    git(worktree, "add", ".env");
+    git(worktree, "commit", "--quiet", "-m", "a secret");
+    const place = { worktree, branch, baseCommit, baseBranch: "main" };
+    await expect(pushWorkItem(place, BOUNDS)).rejects.toThrow("Nothing was pushed: the branch commits `.env`, and Owlery sends no `.env` file that `Committed env files` of `agentory/config.json` at the base branch does not name as one the repository commits on purpose.");
+    expect(remoteHead(origin, branch)).toBe("");
+    // The person rebuilds the branch without the secret's commit.
+    git(worktree, "reset", "--quiet", "--hard", exampleOnly);
+    expect((await pushWorkItem(place, BOUNDS)).commit).toBe(exampleOnly);
+    expect(remoteHead(origin, branch)).toBe(exampleOnly);
+  });
+
+  it("pushes a branch whose commit only removes a .env file the base tracks and the ignore rules do not name (#547, S12)", async () => {
+    const { origin, repo, worktree, branch, baseCommit } = await workItem("");
+    written(repo, { ".env.local": "TOKEN=\n" });
+    git(repo, "add", ".env.local");
+    git(repo, "commit", "--quiet", "-m", "track a local env");
+    git(worktree, "merge", "--quiet", "--no-edit", "main");
+    git(worktree, "rm", "--quiet", ".env.local");
+    git(worktree, "commit", "--quiet", "-m", "remove the local env");
+    const tip = git(worktree, "rev-parse", "HEAD").trim();
+    expect((await pushWorkItem({ worktree, branch, baseCommit, baseBranch: "main" }, BOUNDS)).commit).toBe(tip);
+    expect(remoteHead(origin, branch)).toBe(tip);
   });
 
   it("reads the branch's commits from the commit it last shares with its base branch, so a path the ignore rules name that the base committed and the branch merged in sends nothing of the branch's (row 6)", async () => {

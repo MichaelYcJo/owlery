@@ -43,7 +43,8 @@ import type { ChainBase } from "./chain/standing";
 import { type InTurn, type Place, type RecordChange, commitRecords } from "./stage-commit";
 import type { Lists } from "./build-stages";
 import type { CommitBounds } from "./worktree-stands";
-import { type BaseReads, ignoredEnvFiles, worktreeHead } from "./commit-reads";
+import { type BaseReads, worktreeHead } from "./commit-reads";
+import { envAround, stageEnvEdits } from "./env-files";
 import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
@@ -125,15 +126,15 @@ export class ChainStageSubject {
   }
 
   /**
-   * The hashes of the ignored `.env` files of a worktree
-   * (`commit-reads.ts#ignoredEnvFiles`), or null where git could not list them,
-   * which the log then says: a stage is then marked with no edit.
+   * What `read` gives of a worktree's `.env` files for a stage's mark
+   * (`env-files.ts#envAround`, `#stageEnvEdits`), or null where git could
+   * not say, which the log then says: a stage is then marked with no edit.
    */
-  private async envFiles(worktree: string): Promise<Map<string, string> | null> {
+  private async envFiles<T>(worktree: string, read: () => Promise<T>): Promise<T | null> {
     try {
-      return await ignoredEnvFiles(worktree);
+      return await read();
     } catch (error) {
-      console.error(`the ignored .env files of ${worktree} were not read: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`the .env files of ${worktree} were not read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }
@@ -168,16 +169,18 @@ export class ChainStageSubject {
    * or null where none is owed: a step `left` for each action that leaves
    * the machine its answer prepared (`chain/answers.ts#leftStepsOf`), by the
    * role, and, for a role whose grant writes, a decision of the kind `local`,
-   * by `owlery`, with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where an
-   * ignored `.env` file of the worktree was made, changed or removed between
-   * the session's start and its end (`commit-reads.ts#ignoredEnvFiles`). It
+   * by `owlery`, with the `heavy:` line `chain/says.ts#ENV_HEAVY`, where a
+   * `.env` file of the worktree, tracked, untracked or ignored, was made,
+   * changed or removed between the session's start and its end, or a commit
+   * the session made adds or changes one, that the base's `Committed env
+   * files` does not name or that git ignores (`env-files.ts#stageEnvEdits`). It
    * takes and commits what the stage left, and what it gives is what this
    * gives. An answer whose `leaves:` block the reader refuses fails the stage,
    * as `after` throwing does. The stage is `finished` where it
    * did, and `failed`, with why, where the session failed or was stopped or
    * `after` threw; a failed stage throws a `StageStopped` with the chain's
    * sentence, and its refused calls are counted on the stage and written to
-   * no record. A failed stage's edit of an ignored `.env` file that no
+   * no record. A failed stage's edit of a `.env` file that no
    * commit of `after` took in is recorded as the same decision in a commit
    * of the record of decisions alone, before the throw, since the next
    * stage's hash before it already holds the edit; a commit that fails is
@@ -224,8 +227,8 @@ export class ChainStageSubject {
     if (!held || !before) throw new ChainStop("the daemon no longer keeps the work item");
     const writable = this.roleSessions.writableOf(role, worktree, held.item.branch);
     if (writable === null) throw new ChainStop(NO_FRAME_FOLDER);
-    // A role whose grant writes may edit an ignored `.env` file, which no commit carries: its files are read before the session and after it.
-    const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree);
+    // A role whose grant writes may edit a `.env` file, and commit it: its files and its head are read before the session and after it.
+    const envBefore = grantOf(role).writes === "nowhere" ? null : await this.envFiles(worktree, () => envAround(worktree));
     // The hold on the usage limit of the account the session would run under is read before the stage is listed and its session begins, so a held stage lists nothing and starts nothing. The launch reads the budgets after it (`beginHeadless`), so a work item at its budget that is held rests, and stops on its budget at the launch after the reset.
     // A ruling is read past the hold: the questions it rules on stand in the asking stage's answer in memory alone (`chain/answers.ts#asksOf`), and a start after a rest reads no answer again. A run that "Start now" began is read past it too.
     const hold = kind === "ruling" || this.pastHold.has(workItemId) ? null : this.usageHoldOf(held);
@@ -265,10 +268,10 @@ export class ChainStageSubject {
     await (await session.started)?.stop();
     if (this.closed) throw new ChainStop("the daemon closed");
     let left: { gave: T } | undefined;
-    const envAfter = envBefore === null ? null : await this.envFiles(worktree);
+    const envEdited = envBefore === null ? null : await this.envFiles(worktree, async () => stageEnvEdits(worktree, envBefore, await envAround(worktree), held.item.baseBranch));
     if (this.closed) throw new ChainStop("the daemon closed");
-    // The edits of ignored `.env` files are read whether or not the stage finished: the next stage's hash before it already holds them.
-    const local = envDecision(envBefore, envAfter, kind, round, OWLERY_DECIDES);
+    // The edits of `.env` files are read whether or not the stage finished: the next stage's hash before it already holds them.
+    const local = envDecision(envEdited, kind, round, OWLERY_DECIDES);
     // Whether the stage's own commit took the decision in: `after` may throw after that commit.
     let marked = false;
     let failure = sessionFailure(session.info.state, session.info.error);
@@ -295,11 +298,11 @@ export class ChainStageSubject {
     const chain = this.store.workItem(workItemId)?.item.chain;
     if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, listed, ended) });
     if (left === undefined) {
-      // A stage that failed commits nothing of its own, so its edit of an ignored `.env` is recorded in a commit of its own (`stage-outcome.ts#failedStageCommit`).
+      // A stage that failed commits nothing of its own, so its edit of a `.env` file is recorded in a commit of its own (`stage-outcome.ts#failedStageCommit`).
       const own = failedStageCommit(local, marked, directory);
       if (own !== null) {
         await this.chainCommit(held.item, own.directory, own.files, own.subject, { left: own.left }).catch((error: unknown) => {
-          console.error(`the edit of an ignored file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
+          console.error(`the edit of a .env file by a failed stage of work item ${String(workItemId)} was not recorded: ${error instanceof Error ? error.message : String(error)}`);
         });
       }
       // A stage that ended at the usage limit rests the chain until the limit resets, and stops it where the agent named no reset time.

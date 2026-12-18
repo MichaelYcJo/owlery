@@ -3,7 +3,7 @@
 // person, and what the reader did not read.
 import type { QuestionSets } from "./protocol-roles";
 
-/** Why the orchestrator decided without asking: it chose a route, took a default, chose a scope, found the question answered in the tree, took the choice easiest to undo where no document and no default answers, or judged before a fix pass whether a round's open findings change the design; or Owlery marked a change a stage made on the machine that no commit carries, an edit of an ignored `.env` file. */
+/** Why the orchestrator decided without asking: it chose a route, took a default, chose a scope, found the question answered in the tree, took the choice easiest to undo where no document and no default answers, or judged before a fix pass whether a round's open findings change the design; or Owlery marked a change a stage made on the machine, an edit of a `.env` file that the repository does not name as one it commits on purpose or that git ignores, whether or not a commit carries it. */
 export type DecisionKind = "route" | "default" | "scope" | "answered" | "chosen" | "fold" | "local";
 
 /** Where a decision stands: as made, reversed by the person, taken in by a stage, or carried to another home after the merge. */
