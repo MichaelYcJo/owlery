@@ -13,6 +13,7 @@ import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { answered } from "./answered-acts";
+import { pressRefresh } from "./refresh-press";
 import { KEYS } from "./built-app-presses";
 import { commitFile, git } from "./repositories";
 import type { View } from "./screenshots";
@@ -667,7 +668,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     // The finished work item's view once GitHub reads its pull request as conflicting: the stand-in for gh answers so while its file stands, and the refresh of the sidebar's head has the daemon read the pull request again. The button stays pressable, with GitHub's sentence after its own.
     writeFileSync(CONFLICT_FILE(), "");
     await show.finished();
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(`${MERGE_SAYS} GitHub reports a conflict with main.`)}`, "the merge button with GitHub's sentence of a conflict");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
@@ -886,7 +887,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   "merge-conflict": async () => {
     // GitHub reads the pull request clean again, and the view says nothing of GitHub, as every other view draws it.
     rmSync(CONFLICT_FILE());
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button without GitHub's sentence");
   },
   "merge-lapsed": async () => {

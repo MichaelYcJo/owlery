@@ -464,7 +464,6 @@ describe("the theme and the appearance in the built app", () => {
     mkdirSync(home);
     const homeDrawn = `[...document.querySelectorAll("#accounts-list li")].some((row) => row.textContent.includes("Home"))`;
     await app.evaluate(`(() => { for (const button of document.querySelectorAll('#accounts-list li[data-account="1"] button')) button.toggleAttribute("data-pressed-here", button.textContent === "Rename"); })()`);
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector("#accounts-list button[data-pressed-here]").getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
     const other = new WebSocket(`ws://127.0.0.1:${String(port)}`);
     await new Promise<void>((resolve) => {
       other.addEventListener("open", () => other.send(JSON.stringify({ type: "hello", token })));
@@ -473,8 +472,8 @@ describe("the theme and the appearance in the built app", () => {
       });
     });
     try {
-      // The press and its release are sent as the page stands, apart: the case's fact is what the window draws while the button is down.
-      await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+      // The press and its release are sent apart through the held press, which presses the marked Rename button once it stands and holds still, and notes where the press and the release land: the case's fact is what the window draws while the button is down.
+      const held = await app.press("#accounts-list button[data-pressed-here]");
       // A folder handed over that holds no login is named by its last name.
       other.send(JSON.stringify({ type: "addAccount", requestId: 1, folder: home }));
       await app.until("window.tookHome", "the window's socket taking the accounts message that lists Home");
@@ -482,7 +481,7 @@ describe("the theme and the appearance in the built app", () => {
       await app.evaluate(`window.dispatchEvent(new Event("blur"))`);
       // The window took the accounts, and holds the dialog's drawing while the button is down, across the blur.
       const drawnWhilePressed = await app.evaluate<boolean>(homeDrawn);
-      await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+      await held.release();
       await app.until(`document.querySelector('#accounts-list li[data-account="1"] input') !== null`, "the rename field of the account the login named");
       expect(drawnWhilePressed).toBe(false);
       await app.until(homeDrawn, "the account Home in the dialog after the release");
