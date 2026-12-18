@@ -3,7 +3,7 @@
 // for, what the dialog of the records place says, and the buttons of a
 // repository's row that open that dialog. Like every module of this folder,
 // it draws nothing.
-import { type AcceptedInspectors, type HotfixShown, type RecordsPlan, type Repository, ROOT } from "../../shared/protocol-repository";
+import { type AcceptedInspectors, type HotfixShown, type RecordsPlace, type RecordsPlan, type Repository, ROOT } from "../../shared/protocol-repository";
 import { recordsOf } from "./repository";
 
 /** Whether a repository lacks a part of the records place a setup would write: its root or its check's workflow. A registration of such a repository opens the dialog of the records place. */
@@ -41,7 +41,7 @@ export interface RecordsWords {
   commit: string;
   /** Why the setup cannot run, or the daemon's refusal of the plan, or empty. */
   blocked: string;
-  /** Each file of a plan that writes one: a file the setup writes with its whole text, and a file that stands with the sentence that it is kept. A move shows the workflow alone, with its whole text and the sentence that it is written over the committed file. */
+  /** Each file of a plan that writes one: a file the setup writes with its whole text, and a file that stands with the sentence that it is kept. A move shows the workflow alone, with its whole text and the sentence that it is written over the committed file, and a setup that moves the workflow gives it that sentence among its files. */
   files: { path: string; text: string | null; says: string }[];
   /** Of a plan that moves the check: each work item whose records the daemon's readers refuse at its branch's head or did not read, by its title with its entry's sentence, under a head where any is named, and what those readers read, which leaves out the ones named as not read. Null for a plan that moves nothing. */
   unread: { head: string; items: { name: string; why: string }[]; says: string } | null;
@@ -97,6 +97,32 @@ function hotfixLine(hotfix: HotfixShown, path: string, count: number): string {
 }
 
 /**
+ * What the dialog says of a plan's move of the check that the workflow at
+ * `path` makes: the version the workflow fetches the check at and the one
+ * the commit moves it to, then a sentence for each thing the check at the
+ * first does not read where the daemon says so: the first line of the
+ * root's `README.md`, the list of accepted inspectors where the repository
+ * declares one, the hotfix prefix where one stands, and the AICD spellings.
+ */
+function moveSays(path: string, move: NonNullable<RecordsPlan["move"]>, held: RecordsPlace | null): string {
+  const older = `The check of Owlery ${move.from}`;
+  const root = move.readsRoot === false ? ` ${older} does not take \`# What AICD keeps in agentory/\` as the first line of a records root, so until the move it reads \`Policy root\` and \`Small change\` of \`${ROOT}/config.json\` as unset, and it still judges each work item's records under \`${ROOT}/\`.` : "";
+  const list = move.readsList === false && held?.inspectors != null && held.inspectors.is !== "unset" ? ` ${older} does not read \`${ACCEPTED_KEY}\`, so every inspector module clears a pull request there until the move.` : "";
+  const prefix = move.readsPrefix === false && (held?.hotfix?.is === "unset" || held?.hotfix?.is === "set") ? ` ${older} does not read \`${HOTFIX_KEY}\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.` : "";
+  const aicd = move.readsAicd === false ? ` ${older} reads no record or commit in the spelling this app writes, \`aicd\` blocks and \`AICD-Routing:\` trailers, and fails the pull request of each work item the app records until the move.` : "";
+  return `\`${path}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.${root}${list}${prefix}${aicd}`;
+}
+
+/** What the dialog says, of a plan that moves the check, of the work items whose records the daemon's readers refuse or did not read: each by its title with its entry's sentence, under a head where any is named, and what those readers read, which leaves out the ones named as not read. */
+function unreadSays(plan: RecordsPlan): NonNullable<RecordsWords["unread"]> {
+  const named = (plan.unread ?? []).map(({ title, why }) => ({ name: title, why }));
+  const readers = "with the readers that cases hold to the check's answers. It read none of the check's other arms.";
+  if (named.length === 0) return { head: "", items: [], says: `Owlery read the round records, the broad gate's run and the inspection of each work item of this repository at its branch's head, ${readers} They refuse no work item's records, and the moved check may still refuse a pull request through another arm.` };
+  // An entry can be a work item that was not read, so where any is named the sentence leaves those out by their own words.
+  return { head: "Work items whose records Owlery's readers refuse or did not read", items: named, says: `Owlery read the round records, the broad gate's run and the inspection at its branch's head of each work item of this repository but those named here as not read, ${readers} Once the check moves, it may refuse the pull requests of the work items named.` };
+}
+
+/**
  * What the dialog of the records place says of a repository, given the plan
  * the daemon answered with, or null until it answers, the command the field
  * holds, and the command the plan was asked for. The scope's sentence
@@ -114,15 +140,14 @@ function hotfixLine(hotfix: HotfixShown, path: string, count: number): string {
  * or its checkout does not hold a file of the place as its commit does.
  * Whichever the plan, the dialog says of the workflow it names, written or
  * kept, how an administrator makes the inspection check required on GitHub. A plan that moves
- * the check says the version the workflow fetches the check at and the one
- * the commit moves it to, and that the check at the first does not read the
- * list of accepted inspectors where the repository declares one and the
- * daemon reads that check as older than the first that reads it, and so of
- * the hotfix prefix where one stands, shows the workflow alone with the text written
- * over the committed file, names each work item whose records the daemon's
- * readers refuse or did not read and what those readers read, hides the
- * field, and offers
- * "Move and commit", on where the plan is not blocked. A plan that moves
+ * the check and writes no other file says the move as `moveSays` does,
+ * shows the workflow alone with the text written over the committed file,
+ * names each work item whose records the daemon's readers refuse or did not
+ * read and what those readers read, hides the field, and offers "Move and
+ * commit", on where the plan is not blocked. A setup that also moves the
+ * workflow is shown as a setup, with its field, and says the move and the
+ * work items so too, and that the commit writes the workflow over the
+ * committed file. A plan that moves
  * the records from a root in the earlier form says where they stand and
  * what the commit does with them, that an inspection cleared before the
  * move lapses at its commit, names each file that moves with the path
@@ -141,7 +166,8 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
   if ("error" in plan) return { ...unplanned, blocked: plan.error, submit: off };
   const held = recordsOf(repository);
   const config = plan.files.find((file) => file.path.endsWith("/config.json"));
-  const required = requiredCheck(plan.files.find((file) => file.path.startsWith(".github/workflows/"))?.path ?? null);
+  const workflow = plan.files.find((file) => file.path.startsWith(".github/workflows/"))?.path;
+  const required = requiredCheck(workflow ?? null);
   // The key's place and its value, as the daemon last read them.
   const kept = config === undefined ? "" : held?.broadGate == null ? `No \`Broad gate\` key in \`${config.path}\`.` : `Kept in \`${config.path}\`, under \`Broad gate\`.`;
   const migration = plan.migration ?? null;
@@ -177,24 +203,18 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
   }
   const commit = plan.blocked === null && plan.branch !== null ? `This makes one commit on \`${plan.branch}\`: \`${plan.subject}\`. Nothing is pushed.` : "";
   const move = plan.move ?? null;
-  if (move !== null) {
+  const overWritten = (path: string): string => `The commit writes this text over the committed \`${path}\`, whole.`;
+  // A plan that moves the workflow and writes no other file is the move of the check; one that also writes a file of the setup is a setup, which shows its files and its field.
+  if (move !== null && !plan.files.some((file) => file.text !== null && file.path !== workflow)) {
     // The one file a move writes is the workflow, over the committed one; the files it keeps are not shown.
     const moved = plan.files.filter((file) => file.text !== null);
-    const named = (plan.unread ?? []).map(({ title, why }) => ({ name: title, why }));
-    const readers = "with the readers that cases hold to the check's answers. It read none of the check's other arms.";
-    const read = `Owlery read the round records, the broad gate's run and the inspection of each work item of this repository at its branch's head, ${readers}`;
-    // An entry can be a work item that was not read, so where any is named the sentence leaves those out by their own words.
-    const readBut = `Owlery read the round records, the broad gate's run and the inspection at its branch's head of each work item of this repository but those named here as not read, ${readers}`;
     return {
       ...unplanned,
-      move: `\`${moved[0]?.path ?? ""}\` fetches the pull request check of Owlery ${move.from}, older than this app. The commit moves it to Owlery ${move.to}.${move.readsList === false && held?.inspectors != null && held.inspectors.is !== "unset" ? ` The check of Owlery ${move.from} does not read \`${ACCEPTED_KEY}\`, so every inspector module clears a pull request there until the move.` : ""}${move.readsPrefix === false && (held?.hotfix?.is === "unset" || held?.hotfix?.is === "set") ? ` The check of Owlery ${move.from} does not read \`${HOTFIX_KEY}\`, so it fails a hotfix branch's pull request with no cleared inspection until the move.` : ""}${move.readsAicd === false ? ` The check of Owlery ${move.from} reads no record or commit in the spelling this app writes, \`aicd\` blocks and \`AICD-Routing:\` trailers, and fails the pull request of each work item the app records until the move.` : ""}`,
+      move: moveSays(workflow ?? "", move, held),
       commit,
       blocked: plan.blocked ?? "",
-      files: moved.map((file) => ({ ...file, says: `The commit writes this text over the committed \`${file.path}\`, whole.` })),
-      unread:
-        named.length > 0
-          ? { head: "Work items whose records Owlery's readers refuse or did not read", items: named, says: `${readBut} Once the check moves, it may refuse the pull requests of the work items named.` }
-          : { head: "", items: [], says: `${read} They refuse no work item's records, and the moved check may still refuse a pull request through another arm.` },
+      files: moved.map((file) => ({ ...file, says: overWritten(file.path) })),
+      unread: unreadSays(plan),
       required,
       submit: { shown: true, enabled: plan.blocked === null && plannedFor === command, label: "Move and commit" },
     };
@@ -204,11 +224,11 @@ export function recordsDialog(repository: Repository, plan: RecordsPlanned | nul
   return {
     head,
     scope,
-    move: "",
+    move: move === null ? "" : moveSays(workflow ?? "", move, held),
     commit,
     blocked: plan.blocked ?? "",
-    files: plan.files.map((file) => ({ ...file, says: file.text === null ? `\`${file.path}\` stands and is kept.` : "" })),
-    unread: null,
+    files: plan.files.map((file) => ({ ...file, says: file.text === null ? `\`${file.path}\` stands and is kept.` : move !== null && file.path === workflow ? overWritten(file.path) : "" })),
+    unread: move === null ? null : unreadSays(plan),
     holds: [],
     gate: {
       shown: config !== undefined,

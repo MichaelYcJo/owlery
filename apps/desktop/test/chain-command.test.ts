@@ -192,7 +192,7 @@ describe("the chain command", () => {
     commitAll(on.repo, "chore: the plugin's root");
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: "The worktree's work records stand in seal/, in the form the AgenticSeal plugin wrote, which Owlery reads no record of. The chain command's `migrate` moves them to AICD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.\n" });
     expect(await on.said(["migrate"])).toMatchObject({ migrated: "seal", moved: 2, written: [".github/workflows/owlery-inspection.yml"] });
-    expect(read(join(on.repo, "agentory/README.md")).split("\n")[0]).toBe("# What IADD keeps in agentory/");
+    expect(read(join(on.repo, "agentory/README.md")).split("\n")[0]).toBe("# What AICD keeps in agentory/");
     expect(existsSync(join(on.repo, "seal"))).toBe(false);
     expect(await on.said(["owed"])).toEqual({ step: "start" });
   });
