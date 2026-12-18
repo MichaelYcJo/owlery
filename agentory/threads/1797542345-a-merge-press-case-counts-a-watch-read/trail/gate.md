@@ -13,3 +13,12 @@ The gate at 476c5a3ee507 ran the typecheck and every test file for the change si
 run: 476c5a3ee against 5ffeda861
 plugin: 0.61.1
 ```
+
+The gate at abb027464466 ran the typecheck and 286 test files for the change since its last run at 476c5a3ee507: failed in `apps/desktop/test/machine-dialog.test.ts`. The 1-minute load was 133.69 when the run started and 33.10 when it ended, on 12 cores.
+
+The gate at abb027464466 ran 1 test file again, since the run before failed: passed. The 1-minute load was 33.10 when the run started and 34.54 when it ended, on 12 cores.
+
+```iadd
+run: abb027464 against c49bb3732
+plugin: 0.61.1
+```
