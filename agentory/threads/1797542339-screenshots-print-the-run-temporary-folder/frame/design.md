@@ -48,7 +48,7 @@ The policy root holds no index `docs/README.md` (executed: `ls docs`), so each `
 
 In:
 
-1. **The scene's one folder and its hold, in a module of its own, `apps/desktop/test/screenshots-folder.ts`** (H1). The run holds the folder for its whole life, waits while another run holds it, removes whatever a killed run left in it before it makes the scene, and removes the folder at its end (S4, S5, S6, S7, S11). Its cases stand in `apps/desktop/test/screenshots-folder.test.ts` and hold a folder and a port of their own, never the run's (S9).
+1. **The scene's one folder and its hold, in a module of its own, `apps/desktop/test/screenshots-folder.ts`** (H1). The run holds the folder for its whole life, waits while another run holds it, removes whatever a killed run left in it before it makes the scene, and removes the folder at its end, except where it lost its hold during the run, which it says at once and fails on at its end, leaving the folder to the run that holds it then (S4, S5, S6, S7, S11). Its cases stand in `apps/desktop/test/screenshots-folder.test.ts` and hold a folder and a port of their own, never the run's (S9).
 2. **Every folder the screenshot run makes whose path a view can draw stands under that folder, at a name no run varies** (S1, S3). These are the scene's repository and worktrees (G1), the ready worktree the Machine dialog lists, the shared workflows' source repository whose address the run types (G2), and each further folder the check of item 3 finds drawn.
 3. **The judgment of a view's drawn text, in a module of its own, `apps/desktop/test/screenshots-drawn-paths.ts`, and its call before each shot of `apps/desktop/test/screenshots.test.ts`** (S2). Its cases stand in `apps/desktop/test/screenshots-drawn-paths.test.ts`.
 4. **The `screenshots` entry of `Check inputs` names the module of item 1** (H2).
@@ -75,7 +75,7 @@ Out:
 | S8. A run of a tree before this work | Given a screenshot run of a tree before this work beside a run of this tree, then neither waits for the other and neither touches the other's folders (G11). | read |
 | S9. The cases of the hold beside a real run | Given the cases of `apps/desktop/test/screenshots-folder.test.ts` run while a screenshot run holds its folder, then they pass and the run keeps its folder, since they hold a folder and a port of their own. | the cases of `apps/desktop/test/screenshots-folder.test.ts` |
 | S10. No shot is committed | The work item's directory holds no folder `screenshots/` at its head. | `git ls-files` at the phase's commit |
-| S11. A run that ends leaves no folder | Given a screenshot run that ends, passed or failed, then `/tmp/owlery-screenshots` does not stand. | `test -e` after each screenshot run of the phase |
+| S11. A run that ends leaves no folder | Given a screenshot run that ends, passed or failed, and that held the folder to its end, then `/tmp/owlery-screenshots` does not stand; a run that lost its hold removes nothing and fails, naming the lost hold. | `test -e` after each screenshot run of the phase |
 
 ## User flow
 
