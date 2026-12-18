@@ -11,6 +11,7 @@ import type { PullRequest } from "../src/shared/protocol-github";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { writeStore } from "./repositories";
+import { CASE_MS } from "./waits";
 import { world } from "./worlds";
 
 export const cleanups: Cleanups = [];
@@ -29,9 +30,13 @@ const clearedWork = world(() => stageWorld("cleared"));
  * the daemon has answered the client's `readLists` with `done`: the watch's
  * reads that the daemon's start and the client's hello made due have ended, so
  * none is under way or due while a case counts the calls of `gh`. The watch
- * reads again after a minute alone. The helper sends its `readLists` under the
- * request id 900, which no case of the press's files uses, and its daemon waits
- * for the reads up to a minute, longer than the helper waits for the answer.
+ * reads again only after the case limit, `CASE_MS`, has passed alone: its
+ * intervals are that limit, so the read that ended before the helper returned
+ * puts the next timed read past the end of any case that began before it, and
+ * a case that counts calls cannot count the watch's read. The helper sends its
+ * `readLists` under the request id 900, which no case of the press's files
+ * uses, and its daemon waits for the reads up to the case limit, longer than
+ * the helper waits for the answer.
  */
 export async function pressing(stored: (at: string) => Partial<PullRequest> = () => ({}), more: Partial<DaemonOptions> = {}, item: Record<string, unknown> = {}, before: (worktree: string) => void = () => undefined) {
   const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
@@ -47,7 +52,7 @@ export async function pressing(stored: (at: string) => Partial<PullRequest> = ()
   repository!.workItems[0] = { ...repository!.workItems[0], pullRequest, ...item };
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   before(a.worktree);
-  const started = await stood.start({ prPollMs: 60_000, prRestPollMs: 60_000, listsWaitMs: 60_000, ...more });
+  const started = await stood.start({ prPollMs: CASE_MS, prRestPollMs: CASE_MS, listsWaitMs: CASE_MS, ...more });
   const c = await client(started, cleanups);
   await c.message("ready");
   const { gh } = stood;
