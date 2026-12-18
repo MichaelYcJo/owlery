@@ -214,8 +214,9 @@ export class PullRequestSubject {
    * that head commit, by its id, with the person's git to the branch that the
    * remote `github.ts#pushTarget` names holds the work item's branch under: the
    * branch's own name, unless its upstream names another branch on that remote
-   * (`pull-request-find.ts#pushedTo`) on which the person's `gh` lists exactly
-   * one open pull request of the repository before the push. It writes that branch as the local branch's
+   * that its reflog shows it was not cut from (`pull-request-find.ts#pushedTo`)
+   * and on which the person's `gh` lists exactly one open pull request of the
+   * repository before the push. It writes that branch as the local branch's
    * upstream, and takes that branch's open pull requests from the person's
    * `gh`. Where it lists one, the stage replaces that body's inspection
    * section, its section of the screenshots' links and its back's section,

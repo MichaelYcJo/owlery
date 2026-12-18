@@ -31,8 +31,11 @@ describe("which work items are looked for", () => {
   });
 });
 
+/** The start point the oldest entry of `BRANCH`'s reflog names, as `git checkout -b <branch>` writes it: no branch of a remote. */
+const CUT_HERE: ReadonlyMap<string, string> = new Map([[BRANCH, "HEAD"]]);
+
 describe("whether a work item's branch was pushed", () => {
-  const refs = (lines: string[], remotes = ["origin"]): BranchRefs => ({ remotes, lines });
+  const refs = (lines: string[], remotes = ["origin"], cutFrom = CUT_HERE): BranchRefs => ({ remotes, lines, cutFrom });
 
   it("names the branch as its upstream's ref on a remote names it, which may differ from the local name", () => {
     expect(pushedAs(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/feat/login`]), null)).toBe("feat/login");
@@ -63,7 +66,7 @@ describe("whether a work item's branch was pushed", () => {
 });
 
 describe("which branch of a remote the upstream of a work item's branch names for a push of it", () => {
-  const refs = (lines: string[], remotes = ["origin", "fork"]): BranchRefs => ({ remotes, lines });
+  const refs = (lines: string[], remotes = ["origin", "fork"], cutFrom = CUT_HERE): BranchRefs => ({ remotes, lines, cutFrom });
 
   it("goes to the branch the upstream names where it stands on the remote pushed to, the branch the remote no longer holds among them, and to the local name where the upstream is the local name", () => {
     expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\torigin\trefs/heads/person-named`]), "main", "origin")).toBe("person-named");
@@ -77,6 +80,28 @@ describe("which branch of a remote the upstream of a work item's branch names fo
     expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\tfork\trefs/heads/person-named`]), "main", "origin")).toBe(BRANCH);
     expect(pushedTo(BRANCH, refs([`refs/heads/${BRANCH}\t.\trefs/heads/other`]), "main", "origin")).toBe(BRANCH);
     expect(pushedTo(BRANCH, refs([]), null, "origin")).toBe(BRANCH);
+  });
+});
+
+describe("an upstream of another name that the branch's reflog shows it was cut from, or shows nothing of (#1473, round 2)", () => {
+  const tracksRelease = `refs/heads/${BRANCH}\torigin\trefs/heads/release`;
+  const refs = (cut: string | null, lines = [tracksRelease]): BranchRefs => ({ remotes: ["origin", "fork"], lines, cutFrom: new Map(cut === null ? [] : [[BRANCH, cut]]) });
+
+  it("takes no upstream the branch was cut from, named by its remote's branch, its ref or its local branch, as `git switch -c <branch> origin/release` leaves it, so the look reads the branch by a remote-tracking branch of its own name and the push goes to the local name", () => {
+    for (const cut of ["origin/release", "remotes/origin/release", "refs/remotes/origin/release", "release", "refs/heads/release"]) {
+      expect([pushedAs(BRANCH, refs(cut), "main"), pushedAs(BRANCH, refs(cut, [tracksRelease, `refs/remotes/origin/${BRANCH}\t\t`]), "main"), pushedTo(BRANCH, refs(cut), "main", "origin")], cut).toEqual([null, BRANCH, BRANCH]);
+    }
+  });
+
+  it("takes the upstream where the branch was cut from another start point, another branch of the remote, the same name on another remote and a longer name among them", () => {
+    for (const cut of ["HEAD", "main", "origin/main", "fork/release", "origin/release/v1", "refs/remotes/origin/release-2"]) {
+      expect([pushedAs(BRANCH, refs(cut), "main"), pushedTo(BRANCH, refs(cut), "main", "origin")], cut).toEqual(["release", "release"]);
+    }
+  });
+
+  it("takes no upstream of another name where the reflog names no start point, as one git pruned or never wrote, and still takes an upstream of the branch's own name, whose reflog is not read", () => {
+    expect([pushedAs(BRANCH, refs(null), "main"), pushedTo(BRANCH, refs(null), "main", "origin")]).toEqual([null, BRANCH]);
+    expect(pushedAs(BRANCH, refs(null, [`refs/heads/${BRANCH}\torigin\trefs/heads/${BRANCH}`]), "main")).toBe(BRANCH);
   });
 });
 
@@ -121,7 +146,7 @@ describe("which listed pull request belongs to a work item", () => {
 describe("the look of a repository", () => {
   const REPO = "/repositories/project";
   const held = (id: number, item: Partial<Held["item"]> = {}, folder = REPO): Held => ({ repository: { folder }, item: { ...LOOKED, id, branch: `owlery/${String(id)}`, ...item } }) as unknown as Held;
-  const pushed = (branches: readonly string[]): BranchRefs => ({ remotes: ["origin"], lines: branches.map((branch) => `refs/remotes/origin/${branch}\t\t`) });
+  const pushed = (branches: readonly string[]): BranchRefs => ({ remotes: ["origin"], lines: branches.map((branch) => `refs/remotes/origin/${branch}\t\t`), cutFrom: new Map() });
   const listing = (...heads: string[]): string => JSON.stringify(heads.map((head, index) => ({ number: index + 1, url: `https://github.com/owner/project/pull/${String(index + 1)}`, headRefName: head, isCrossRepository: false })));
 
   /** A look over the work items given, with each read and act it asks for noted in `asked`. */
@@ -156,7 +181,7 @@ describe("the look of a repository", () => {
   });
 
   it("reads no branch as pushed by an upstream that is its work item's base, so it lists nothing and adopts no pull request whose head is the base (P3)", async () => {
-    const tracksBase: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/release/v0.8.0"] };
+    const tracksBase: BranchRefs = { remotes: ["origin"], lines: ["refs/heads/owlery/1\torigin\trefs/heads/release/v0.8.0"], cutFrom: new Map([["owlery/1", "HEAD"]]) };
     const { find, asked } = look([held(1, { baseBranch: "origin/release/v0.8.0" })], { refs: tracksBase, listed: listing("release/v0.8.0") });
     expect(await find.look()).toBe(false);
     expect(asked).toEqual([`refs ${REPO} owlery/1`]);

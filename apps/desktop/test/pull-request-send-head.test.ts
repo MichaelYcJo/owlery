@@ -20,6 +20,7 @@ import { PULL_REQUEST_URL, bareRemote, ghStandIn } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, head, write } from "./chain-work-item";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -68,7 +69,16 @@ async function cleared() {
     }
     return "sent";
   };
-  return { base, repo, main, remote, gh, send, pushedUnder, upstream };
+  /** `send`, with gh listing the open pull requests given for `listedOn` alone, as GitHub lists by head branch: the stand-in holds the first list until the case reads the branch it names, and lists none there or after it where that branch is another. */
+  const sendListing = async (listedOn: string, pulls: readonly object[]): Promise<string> => {
+    gh.answer("list", { held: true, out: JSON.stringify(pulls) });
+    const sending = send();
+    const first = await until(() => gh.calls()[0], "the sending's first call of gh");
+    if (heads(first) !== `pr list --head ${listedOn}`) gh.answer("list", {});
+    gh.release("list");
+    return sending;
+  };
+  return { base, repo, main, remote, gh, send, sendListing, pushedUnder, upstream };
 }
 
 describe("the sending of a cleared head", () => {
@@ -125,16 +135,29 @@ describe("the sending of a cleared head", () => {
     expect(fork.upstream()).toBe(`refs/heads/${BRANCH}`);
   });
 
-  it("pushes to the local name where the branch tracks a shared branch it was cut from, as `git switch -c <branch> origin/main` leaves it under a work item based on another branch, and leaves that branch where it stood (#1473)", async () => {
+  it("lists no pull request of a shared branch the work item's branch was cut from and pushes to the local name, where `git switch -c <branch> origin/release` cut it under a work item based on `main` and the release's one pull request stands open on `release`, and leaves that branch and that pull request as they stood (#1473, round 2)", async () => {
     const on = await cleared();
-    git(on.repo, "branch", "--quiet", "release", on.main);
-    git(on.repo, "push", "--quiet", "origin", "release");
-    git(on.repo, "config", `branch.${BRANCH}.remote`, "origin");
-    git(on.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/main");
-    expect(await on.send("release")).toBe("sent");
-    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`, `release ${on.main}`]);
-    expect(on.gh.calls().map(heads)).toEqual(["pr list --head main", `pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
+    const at = head(on.repo);
+    git(on.repo, "push", "--quiet", "origin", "main:refs/heads/release");
+    // The branch is cut again from the remote's `release`, which git's defaults have it track, and then holds the cleared head.
+    git(on.repo, "branch", "--quiet", "-m", BRANCH, "built");
+    git(on.repo, "switch", "--quiet", "-c", BRANCH, "origin/release");
+    git(on.repo, "reset", "--quiet", "--hard", at);
+    git(on.repo, "branch", "--quiet", "-D", "built");
+    expect(on.upstream()).toBe("refs/heads/release");
+    expect(await on.sendListing("release", [{ number: 9, url: "https://github.com/owner/project/pull/9", headRefOid: on.main, body: "The release\n", isCrossRepository: false }])).toBe("sent");
+    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${at}`, `main ${on.main}`, `release ${on.main}`]);
+    expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
     expect(on.upstream()).toBe(`refs/heads/${BRANCH}`);
+  });
+
+  it("pushes to the local name where the branch's upstream names another branch and its reflog names no start point, as one git pruned, though the person's one pull request stands open on that branch (#1473, round 2)", async () => {
+    const on = await cleared();
+    on.pushedUnder("person-named");
+    git(on.repo, "reflog", "expire", "--expire=now", "--expire-unreachable=now", `refs/heads/${BRANCH}`);
+    expect(await on.sendListing("person-named", [{ number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: on.main, body: "The person's words\n", isCrossRepository: false }])).toBe("sent");
+    expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`, `person-named ${on.main}`]);
+    expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
   });
 
   it("lists no pull request of the base and pushes to the local name where the branch's upstream is the work item's base, as a branch cut from the base's remote-tracking branch has, calling gh as a branch with no upstream does (#1473)", async () => {
@@ -189,7 +212,7 @@ describe("the sending of a cleared head", () => {
     expect(remotes.gh.calls()).toEqual([]);
   });
 
-  it("gives what gh said where it fails at the list and at the create, and sends the pull request once gh answers", async () => {
+  it("gives what gh said where it fails at the list and at the create, and sends the pull request once gh answers, and pushes nothing where the list of the upstream's branch before the push fails", async () => {
     const on = await cleared();
     on.gh.answer("list", { err: "To get started with GitHub CLI, please run:  gh auth login\nmore\n", exit: 4 });
     expect(await on.send()).toBe("gh pr list exited with code 4: To get started with GitHub CLI, please run:  gh auth login");
@@ -200,6 +223,12 @@ describe("the sending of a cleared head", () => {
     expect(await on.send()).toBe("sent");
     expect(on.gh.calls().map((call) => call[1])).toEqual(["list", "list", "create", "list", "create", "view"]);
     expect(branchesOf(on.remote)).toEqual([`${BRANCH} ${head(on.repo)}`, `main ${on.main}`]);
+
+    const named = await cleared();
+    named.pushedUnder("person-named");
+    named.gh.answer("list", { err: "HTTP 502\n", exit: 1 });
+    expect(await named.send()).toBe("gh pr list exited with code 1: HTTP 502");
+    expect([named.gh.calls().map(heads), branchesOf(named.remote)]).toEqual([["pr list --head person-named"], [`main ${named.main}`, `person-named ${named.main}`]]);
   });
 
   it("calls gh no more after a list it does not take, and says why: two open pull requests of the branch, and a listed body with two inspection sections and one with two sections of the back", async () => {

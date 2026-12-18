@@ -39,25 +39,34 @@ export function lookedFor(item: LookedItem, chainRuns: (id: number) => boolean):
   return item.archivedAt === null && item.branch !== null && (item.pullRequest === null || item.pullRequest.state === "closed") && !chainRuns(item.id);
 }
 
-/** What git holds of the branches of a repository's work items, as `branchRefs` reads it: the clone's remotes, and one line of `git for-each-ref` for each ref read, its name, its upstream's remote and its upstream's ref, split by a tab. */
+/**
+ * What git holds of the branches of a repository's work items, as
+ * `branchRefs` reads it: the clone's remotes; one line of `git for-each-ref`
+ * for each ref read, its name, its upstream's remote and its upstream's ref,
+ * split by a tab; and, by branch, the start point the oldest entry of the
+ * branch's reflog names where that entry is the one git writes as it cuts a
+ * branch (`branch: Created from <start point>`), read only for a branch whose
+ * upstream on a remote names another branch than its own. A branch read so
+ * whose oldest entry is no such entry, or whose reflog git pruned or never
+ * wrote, has no start point here.
+ */
 export interface BranchRefs {
   remotes: readonly string[];
   lines: readonly string[];
+  cutFrom: ReadonlyMap<string, string>;
 }
 
 /**
  * The name the remote holds a work item's branch under, or null where the
  * branch was not pushed: the name of the branch's upstream on its remote,
- * where it has one on a remote of the clone and that upstream is not the work
- * item's base, given as `repositories.ts#StoredWorkItem.baseBranch` holds it,
- * a local branch's name or `<remote>/<branch>`; and otherwise the branch's
- * own name, where a remote of the clone holds a remote-tracking branch of
- * that name, as a push of the branch by a commit's id leaves it. A branch
- * whose upstream is another local branch has no upstream on a remote. A
- * branch cut from its base's remote-tracking branch, which git's defaults
- * have track the base, was not pushed by that alone, and a branch pushed
- * without setting its upstream keeps the base as its upstream and is read by
- * its remote-tracking branch.
+ * where `upstreamOf` takes that upstream; and otherwise the branch's own
+ * name, where a remote of the clone holds a remote-tracking branch of that
+ * name, as a push of the branch by a commit's id leaves it. A branch whose
+ * upstream is another local branch has no upstream on a remote. A branch cut
+ * from a remote's branch, which git's defaults have track that branch, was
+ * not pushed by that alone, whether it is the base's or another's, and a
+ * branch pushed without setting its upstream keeps that branch as its
+ * upstream and is read by its remote-tracking branch.
  */
 export function pushedAs(branch: string, refs: BranchRefs, base: string | null): string | null {
   const upstream = upstreamOf(branch, refs, base);
@@ -68,35 +77,58 @@ export function pushedAs(branch: string, refs: BranchRefs, base: string | null):
 /**
  * The branch of `remote` that the upstream of a work item's branch names for
  * a push of it: the name of the branch's upstream, where that upstream stands
- * on `remote` and is not the work item's base (`pushedAs`), and otherwise the
- * branch's own name, as an upstream on another remote, another local branch,
- * the base or none at all leaves it. An upstream whose branch the remote no
- * longer holds is still the name. The sending pushes to a name other than the
- * branch's own only where one open pull request of the repository stands on
- * it (`pull-request-send.ts#sendHead`), since an upstream may be a shared
- * branch the work item was cut from.
+ * on `remote` and `upstreamOf` takes it, and otherwise the branch's own name,
+ * as an upstream on another remote, another local branch, the base, a branch
+ * the work item's branch was cut from, an upstream of another name whose
+ * reflog shows no start point, or none at all leaves it. An upstream whose
+ * branch the remote no longer holds is still the name. The sending pushes to
+ * a name other than the branch's own only where one open pull request of the
+ * repository stands on it (`pull-request-send.ts#sendHead`), since a branch
+ * the person deleted on GitHub may still be the upstream.
  */
 export function pushedTo(branch: string, refs: BranchRefs, base: string | null, remote: string): string {
   const upstream = upstreamOf(branch, refs, base);
   return upstream !== null && upstream.remote === remote ? upstream.name : branch;
 }
 
-/** The upstream of a branch on a remote of the clone that is not the work item's base, as `pushedAs` reads it: its remote and the name of its branch there, or null where the branch has none, its upstream is another local branch, or its upstream is the base. */
+/**
+ * The upstream of a branch on a remote of the clone, which `pushedAs` and
+ * `pushedTo` read: its remote and the name of its branch there. It is null
+ * where the branch has none, where its upstream is another local branch,
+ * where its upstream is the work item's base, given as
+ * `repositories.ts#StoredWorkItem.baseBranch` holds it, a local branch's name
+ * or `<remote>/<branch>`, and, for an upstream of another name than the
+ * branch's own, where the start point the oldest entry of the branch's reflog
+ * names (`BranchRefs.cutFrom`) is that upstream, by its remote's name, its
+ * ref's or its local branch's, or where the reflog names no start point.
+ */
 function upstreamOf(branch: string, refs: BranchRefs, base: string | null): { remote: string; name: string } | null {
   const fields = refs.lines.map((line) => line.split("\t"));
   const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
   const upstream = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";
   const isBase = base !== null && (upstream === base || `${remote}/${upstream}` === base);
-  return remote !== "" && remote !== "." && upstream !== "" && !isBase ? { remote, name: upstream } : null;
+  // A branch cut from a remote's branch, as `git switch -c <branch> origin/<name>` cuts one from the release branch or from another person's, tracks that branch by git's defaults, and the remote holds nothing of the work item there; a branch whose reflog shows no start point may be one (#1473, round 2).
+  const cut = refs.cutFrom.get(branch);
+  const isCut = upstream !== branch && (cut === undefined || [`${remote}/${upstream}`, `remotes/${remote}/${upstream}`, `refs/remotes/${remote}/${upstream}`, upstream, `refs/heads/${upstream}`].includes(cut));
+  return remote !== "" && remote !== "." && upstream !== "" && !isBase && !isCut ? { remote, name: upstream } : null;
 }
 
-/** Reads from git, in the repository's folder, what `pushedAs` reads of the branches given, with two calls of git whatever their count. It throws where git fails. */
+/** Reads from git, in the repository's folder, what `pushedAs` reads of the branches given: with two calls of git whatever their count, and one more for each branch whose upstream on a remote names another branch than its own. It throws where git fails. */
 export async function branchRefs(folder: string, branches: readonly string[]): Promise<BranchRefs> {
   const remotes = (await git(folder, ["remote"])).split("\n").filter((name) => name !== "");
   // A pattern also matches the refs under it, so `pushedAs` compares each line's ref whole.
   const patterns = [...branches.map((branch) => `refs/heads/${branch}`), ...remotes.flatMap((remote) => branches.map((branch) => `refs/remotes/${remote}/${branch}`))];
   const lines = (await git(folder, ["for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)", ...patterns], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "");
-  return { remotes, lines };
+  const fields = lines.map((line) => line.split("\t"));
+  const named = branches.filter((branch) => {
+    const [, remote = "", ref = ""] = fields.find(([name]) => name === `refs/heads/${branch}`) ?? [];
+    return remote !== "" && remote !== "." && ref !== "" && ref !== `refs/heads/${branch}`;
+  });
+  // git writes this entry, untranslated, where `git branch`, `git switch -c`, `git checkout -b` or `git worktree add -b` cuts a branch, and its reflog lists the newest entry first.
+  const created = "branch: Created from ";
+  const oldest = await Promise.all(named.map(async (branch) => (await git(folder, ["reflog", "show", "--format=%gs", `refs/heads/${branch}`, "--"], BRANCH_OUTPUT_BYTES)).split("\n").filter((line) => line !== "").at(-1) ?? ""));
+  const cutFrom = new Map(named.flatMap((branch, index) => (oldest[index]?.startsWith(created) === true ? [[branch, (oldest[index] ?? "").slice(created.length)] as const] : [])));
+  return { remotes, lines, cutFrom };
 }
 
 /** An open pull request of a repository, as a look lists it: its number, its address, the name of its head branch, and whether that branch stands in another repository, as a fork's does. */
