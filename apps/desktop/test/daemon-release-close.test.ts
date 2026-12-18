@@ -280,7 +280,7 @@ describe("the daemon's close of a release", () => {
     expect(failed.state).toBe("open");
     expect(failed.close?.says).toBe("Owlery could not read the close of release 0.8.0, and reads it again: gh api repos/{owner}/{repo}/pulls?base=release%2Fv0.8.0&state=all&per_page=100 exited with code 1: HTTP 502: Bad Gateway.");
     const waits = await w.release("0.8.0", (release) => release.state === "closing" && release.close?.says?.startsWith("A check") === true);
-    expect(waits.close?.says).toBe("A check on the head of the release's pull request #80 still runs, and Owlery merges once every check has passed.");
+    expect(waits.close?.says).toBe("A check on the head of the release's pull request #80 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
     expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view"))).toEqual([]);
     w.gh.set("refuse-80", "GraphQL: Head branch was modified. Review and try the merge again.");
     w.gh.drop("pending-80");

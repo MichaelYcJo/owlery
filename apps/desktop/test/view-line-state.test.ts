@@ -134,5 +134,9 @@ describe("the pull request's notification", () => {
     // A check that failed at the head is told first, then the writing.
     const failing = writtenOn([dana], { pullRequest: { ...pullRequest("failed"), comments: [dana], failedChecks: [{ name: "build", link: null, head: "3f2a9c1", since: NOW, output: "kept" }] } });
     expect(notified([writtenOn([])], failing).map(({ body }) => body)).toEqual(["Check failed: build", "dana wrote on the pull request"]);
+    // A check that ran again and failed again at the same head is a new event, with the time of the read that made it, and is told; the event the window held is told no more (#1441 S6).
+    const failedAt = (since: number) => writtenOn([dana], { pullRequest: { ...pullRequest("failed"), comments: [dana], failedChecks: [{ name: "build", link: "https://github.com/owner/project/runs/9", head: "3f2a9c1", since, output: "kept" }] } });
+    expect(notified([failedAt(NOW)], failedAt(NOW + 1)).map(({ body }) => body)).toEqual(["Check failed: build"]);
+    expect(notified([failedAt(NOW)], failedAt(NOW))).toEqual([]);
   });
 });

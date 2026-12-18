@@ -120,7 +120,7 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * (`gate-failure-stages.ts#failurePrompt`), so the window that shows the
  * prompt holds none of it.
  */
-export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }) => HandedFailure }): StagePrompt {
+export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns; failureOf?: (check: { name: string; head: string; address: string | null }) => HandedFailure }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = batchRecordPath(given.directory, given.batch);
   const open = given.comments.filter(({ close }) => close === null);
