@@ -834,19 +834,25 @@ describe("the watch's rewrite of the body of a pull request the look found", () 
   /** The work item `Cleared work` once its chain cleared, its pull request stage stopped with no gh on its PATH, so it stores no pull request and its branch never left the Mac. */
   const clearedWork = world(() => stageWorld("cleared"));
 
-  it("lists the branch's open pull requests under the name the remote holds the branch under, where the person pushed it under another name, names that branch where it lists two, and rewrites the body for its cleared head once it lists one (#1435 round 1 finding 1)", async () => {
+  it("lists the branch's open pull requests under the name the remote holds the branch under, where the person pushed it under another name, sets aside a fork's pull request of that name as the look does, names that branch where it lists two of the repository's, and rewrites the body for its cleared head once it lists one beside the fork's (#1435 round 1 finding 1, round 2 finding 1)", async () => {
     // The look reads again 200 ms after the start's, which found the branch not pushed.
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, prPollMs: 100, prRestPollMs: 200 });
     const { worktree } = stood.workItems[0]!;
     const at = head(worktree);
-    // A fork's pull request of the same branch name stands open beside the work item's: the look sets it aside, and the list of the branch's open pull requests counts it.
+    // A fork's pull request of the same branch name stands open beside the work item's in every answer: the look sets it aside, and so does the list of the branch's open pull requests, which counts the repository's own and the one the watch follows.
     const listed = (number: number, fork: boolean) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefName: "cleared-elsewhere", isCrossRepository: fork, headRefOid: at, body: "" });
-    stood.gh.answer("list", { out: JSON.stringify([listed(3, true), { ...listed(1, false), url: PULL_REQUEST_URL }]) });
+    const own = { ...listed(1, false), url: PULL_REQUEST_URL };
+    stood.gh.answer("list", { out: JSON.stringify([listed(3, true), own]) });
+    // The look's adoption reads the pull request with gh pr view, which is held until a second pull request of the repository stands open, so the look adopts the one and the watch's list that follows the view lists both.
+    stood.gh.answer("view", { held: true });
     git(worktree, "push", "--quiet", "-u", "origin", "HEAD:refs/heads/cleared-elsewhere");
+    await stood.c.until(() => (stood.gh.calls().some((call, index) => call[1] === "view" && stood.gh.heldBy(index + 1) !== null) ? true : undefined));
+    stood.gh.answer("list", { out: JSON.stringify([listed(3, true), own, listed(2, false)]) });
+    stood.gh.release("view");
     const says = await stood.c.until(() => stood.c.workItem(1)?.pullRequest?.rewriteFailure);
     expect(says).toBe(`Owlery did not rewrite the pull request's body for its head on GitHub, \`${at.slice(0, 7)}\`: GitHub lists 2 open pull requests of the branch \`cleared-elsewhere\`, and Owlery rewrites the body only where it lists one.`);
-    // The fork's pull request closes, and the next read rewrites the body.
-    stood.gh.answer("list", { out: JSON.stringify([{ ...listed(1, false), url: PULL_REQUEST_URL }]) });
+    // The repository's second pull request closes, and the next read rewrites the body while the fork's stays open.
+    stood.gh.answer("list", { out: JSON.stringify([listed(3, true), own]) });
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === at ? true : undefined));
     expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
     expect([...new Set(stood.gh.calls().filter((call) => call[1] === "list" && call[2] === "--head").map((call) => call[3]))]).toEqual(["cleared-elsewhere"]);

@@ -147,7 +147,7 @@ describe("the pull request stage of a work item's chain", () => {
     expect(git(a.worktree, "rev-parse", "--abbrev-ref", "@{upstream}").trim()).toBe(`origin/${a.branch}`);
     const calls = gh.calls();
     expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr create", "pr view"]);
-    expect(calls[0]).toEqual(["pr", "list", "--head", a.branch, "--state", "open", "--json", "number,url,headRefOid,body"]);
+    expect(calls[0]).toEqual(["pr", "list", "--head", a.branch, "--state", "open", "--json", "number,url,headRefOid,body,isCrossRepository"]);
     const file = calls[1]?.[calls[1].indexOf("--body-file") + 1] ?? "";
     expect(calls[1]).toEqual(["pr", "create", "--head", a.branch, "--title", "Cleared work", "--body-file", file, "--base", "main"]);
     expect(calls[2]).toEqual(["pr", "view", PULL_REQUEST_URL, "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergedAt,mergeCommit,statusCheckRollup,mergeable,mergeStateStatus,updatedAt"]);

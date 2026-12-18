@@ -495,10 +495,12 @@ export class PullRequestSubject {
    * It lists the branch's open pull requests under the name the remote holds
    * the branch under, as the look finds a pull request
    * (`pull-request-find.ts#pushedAs`), and under the local name where git
-   * holds none. Where it lists other than one it rewrites none and reads
-   * again at the next read. A failure is logged, the body stays
-   * as it was, and that head is tried again only once `prRestPollMs` has
-   * passed since the failed try (`follows`). Where the rewrite was owed and
+   * holds none, and sets aside a fork's pull request of that name other than
+   * the one it follows, as the look sets a fork's aside. Where it is left
+   * with other than one it rewrites none and reads again at the next read.
+   * A failure is logged, the body stays as it was, and that head is tried
+   * again only once `prRestPollMs` has passed since the failed try
+   * (`follows`). Where the rewrite was owed and
    * did not go, because a step failed, the worktree holds no directory of
    * the records, GitHub lists other than one open pull request of the branch,
    * or a failed try at that head still rests, the pull request it gives holds
@@ -528,7 +530,7 @@ export class PullRequestSubject {
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
       const remote = pushedAs(branch, await branchRefs(repository.folder, [branch]), item.baseBranch) ?? branch;
-      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
+      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });

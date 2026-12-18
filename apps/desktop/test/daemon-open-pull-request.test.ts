@@ -507,6 +507,22 @@ describe("a person's press that opens a work item's pull request", () => {
     expect(stood.c.workItem(1)?.pullRequest).not.toHaveProperty("rewriteFailure");
   });
 
+  it("rewrites the body of the pull request it follows where that pull request's branch stands in a fork, as a person's who works from a fork, and sets aside another fork's pull request of the same branch name (#1435 round 2 finding 1)", async () => {
+    const { stood, worktree, opened, clear, edits } = await pressedForTheWatch();
+    write(worktree, "feature.txt", "A greeting, by hand.\n");
+    commitAll(worktree, "fix: greet by hand");
+    const { reviewed, cleared } = clear();
+    await stood.c.until(() => (stood.c.workItem(1)?.inspection?.state === "cleared" && stood.c.workItem(1)?.inspection?.commit === reviewed ? true : undefined));
+    // GitHub lists both pull requests of the branch's name as a fork's: the one the press opened, at the address the watch reads, and a stranger's. The list answers so before GitHub carries the cleared head, so no read lists the press's alone.
+    const forks = [PULL_REQUEST_URL, "https://github.com/owner/project/pull/3"].map((url, index) => ({ number: index === 0 ? 1 : 3, url, headRefOid: cleared, body: opened, isCrossRepository: true }));
+    stood.gh.answer("list", { out: JSON.stringify(forks) });
+    git(worktree, "push", "--quiet", "origin", `${cleared}:refs/heads/owlery/cleared-work`);
+    stood.gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: cleared, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
+    expect([stood.gh.calls().filter((call) => call[1] === "edit").map((call) => call[2]), stood.c.workItem(1)?.pullRequest?.rewriteFailure]).toEqual([[PULL_REQUEST_URL], undefined]);
+    expect(edits().at(-1)).toContain(`target: ${reviewed} against main`);
+  });
+
   it("lists the branch's open pull requests under its own name where git holds no name of it on a remote, as once its upstream is its base and its remote-tracking branch is gone, and rewrites the body (#1435 round 1 finding 1)", async () => {
     const { stood, worktree, opened, carries, clear } = await pressedForTheWatch();
     write(worktree, "feature.txt", "A greeting, by hand.\n");

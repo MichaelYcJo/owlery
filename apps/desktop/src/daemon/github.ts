@@ -351,21 +351,22 @@ function pr(cli: GitHubCli, call: "list" | "create" | "edit" | "view" | "merge",
   return ghCall(cli, "pr", call, args);
 }
 
-/** An open pull request of the branch, as `gh pr list` gives it. */
+/** An open pull request of the branch, as `gh pr list` gives it, with whether its branch stands in another repository, as a fork's does (`isCrossRepository`). */
 export interface Listed {
   number: number;
   url: string;
   head: string;
   body: string;
+  fromFork: boolean;
 }
 
-/** The open pull requests whose head is the branch, through `gh pr list`. It throws where the call fails or its answer does not read. */
+/** The open pull requests whose head is the branch, through `gh pr list`, a fork's pull request of the same branch name among them, as GitHub lists it. It throws where the call fails or its answer does not read. */
 export async function openPullRequests(cli: GitHubCli, branch: string): Promise<Listed[]> {
-  const value = json(await pr(cli, "list", ["--head", branch, "--state", "open", "--json", "number,url,headRefOid,body"]));
+  const value = json(await pr(cli, "list", ["--head", branch, "--state", "open", "--json", "number,url,headRefOid,body,isCrossRepository"]));
   if (!Array.isArray(value)) throw new Error("gh pr list printed no list Owlery reads");
   return value.map((entry): Listed => {
     if (!isRecord(entry) || typeof entry.number !== "number" || typeof entry.url !== "string") throw new Error("gh pr list printed a pull request with no number or no address");
-    return { number: entry.number, url: entry.url, head: typeof entry.headRefOid === "string" ? entry.headRefOid : "", body: typeof entry.body === "string" ? entry.body : "" };
+    return { number: entry.number, url: entry.url, head: typeof entry.headRefOid === "string" ? entry.headRefOid : "", body: typeof entry.body === "string" ? entry.body : "", fromFork: entry.isCrossRepository === true };
   });
 }
 

@@ -153,14 +153,17 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
  * watch's answer to a head the person pushed. It lists the open pull
  * requests of `branch`, the name the watch gives as the remote holds the
  * branch (`daemon-pull-request.ts#PullRequestSubject.followHead`), for the
- * body, rewrites only where it lists one, as
- * `sendHead` ties no more than one, and answers how many it listed, so it
- * sent a body where that is one, and the watch says how many where it is
- * not (`pull-request-watch.ts#rewriteFailureSays`). It throws, with the
- * second half of a sentence, where a step fails.
+ * body, and sets aside a fork's pull request of that name other than `url`,
+ * the one the watch follows, as the look sets a fork's aside
+ * (`pull-request-find.ts#belonging`) and a person who works from a fork
+ * follows their own. It rewrites only where one is left, as `sendHead` ties
+ * no more than one, and answers how many are left, so it sent a body where
+ * that is one, and the watch says how many where it is not
+ * (`pull-request-watch.ts#rewriteFailureSays`). It throws, with the second
+ * half of a sentence, where a step fails.
  */
-export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<number> {
-  const listed = await openPullRequests(given.cli, given.branch);
+export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; url: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<number> {
+  const listed = (await openPullRequests(given.cli, given.branch)).filter((each) => !each.fromFork || each.url === given.url);
   const [open] = listed;
   if (listed.length !== 1 || open === undefined) return listed.length;
   await replaceSections(given.cli, given.worktree, given.head, open, await given.body(), given.bodyFile);
