@@ -9,9 +9,10 @@
 // output and as the merge reads the rules, the runs, the base's tip and the
 // reviews. Two more run it as a call takes its answer: the call that the count
 // names keeps the answer that stood then, and a held call answers as the
-// answer stands at its release. Three more hold what a call notes: its body
+// answer stands at its release. Four more hold what a call notes: its body
 // stands once `calls` lists it, and a call that the daemon's close ends before
-// its count leaves its body and its held mark to no later call. The last three
+// its count leaves its body and its held mark to no later call, and removes no
+// note of a call `calls` lists. The last three
 // end a call after its count, with an `rmdir` first on its `PATH`: the call
 // keeps its notes, lets the lock go once, and removes no lock a later call holds.
 import { type ChildProcess, spawn } from "node:child_process";
@@ -301,6 +302,34 @@ describe("the stand-in for gh", () => {
     await until(() => (gh.calls().length === 1 && gh.heldBy(1) !== null ? true : undefined), "the next call counted and held");
     gh.release("view");
     expect(await second).toEqual({ code: 0, out: "held\n", err: "" });
+  });
+
+  it("keeps the body and held process id of a call `calls` lists when the daemon's close ends a later call where it reads the count", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const folder = dirname(gh.gh[0]);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The counted call's body.\n");
+    gh.answer("edit", { held: true });
+    const first = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note]);
+    cleanups.push(() => gh.release("edit"));
+    await until(() => (gh.calls().length === 1 && gh.heldBy(1) !== null ? true : undefined), "the first call counted and held");
+    // The second call waits at the first process it runs once it holds the lock: a `cat` of the count where a process reads the count, and otherwise the `readlink` of its answer, after the count is read.
+    const bin = join(made.base, "bin");
+    const [arrived, released] = [join(bin, "arrived"), join(bin, "released")];
+    mkdirSync(bin);
+    const waits = `touch '${arrived}'; while [ ! -e '${released}' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done`;
+    standIn(join(bin, "cat"), `if [ "$1" = '${folder}/count' ]; then ${waits}; fi\nexec /bin/cat "$@"`);
+    standIn(join(bin, "readlink"), `${waits}\nexec /usr/bin/readlink "$@"`);
+    const second = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    // The call's cleanup ends the stand-in and not the process it waits in, which holds the call's output open, so a case that fails lets that process end first.
+    cleanups.push(() => writeFileSync(released, ""));
+    await until(() => (existsSync(arrived) ? true : undefined), "the second call holding the lock at the first process it runs");
+    expect((await endedByClose(second)).code).toBe(143);
+    expect([existsSync(join(folder, "lock")), gh.calls().length, gh.bodies(), gh.heldBy(1)]).toEqual([false, 1, ["The counted call's body.\n"], first.call.pid]);
+    gh.release("edit");
+    expect((await first.ended).code).toBe(0);
   });
 
   it("keeps a counted call's body and held process id, and the lock a later call holds, when the daemon's close ends the call after its `rmdir` let the lock go, and the call ends with 143 once its `rmdir` ends", async () => {

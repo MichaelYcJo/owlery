@@ -262,7 +262,9 @@ function writeGhStandIn(folder: string): void {
       // A daemon's close ends the calls under way, the comments read it starts after a read among them, with SIGTERM to each call's process group, and each step's trap does only what holds at that step. Until its count, a call holds the lock and is counted by no one, so an ended call takes back its body, its held process id and the held mark it took, which the next call of the same number would take, and lets the lock go, or every later call would wait for it.
       'n=""; taken=""',
       'trap \'rm -f "$d/body-$n" "$d/held-$n" ${taken:+"$taken"}; rmdir "$d/lock"; exit 143\' TERM',
-      'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
+      // The shell reads the count itself. The close's signal would end a `cat` of it too, and the number would then be 1, a counted call's, so the trap reads an `n` that is empty or the call's own.
+      'c=0; if [ -e "$d/count" ]; then read -r c < "$d/count"; fi',
+      'n=$((c + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
       // A call takes its body and its answer before the count lets the case see the call, so an answer the case sets once the count lists the call is for the calls after it. One call takes a held answer, and notes its process id.
