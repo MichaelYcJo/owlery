@@ -15,3 +15,10 @@ The gate at 544186822985 ran the typecheck and every test file for the change si
 run: 544186822 against 6e5577830
 plugin: 0.61.1
 ```
+
+The gate at 38f641a1a359 ran the typecheck and 565 test files for the change since its last run at 544186822985: passed. The 1-minute load was 16.82 when the run started and 12.44 when it ended, on 12 cores.
+
+```iadd
+run: 38f641a1a against b6f1e4127
+plugin: 0.61.1
+```
