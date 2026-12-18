@@ -51,6 +51,8 @@ export interface RecordUses {
   times: RecordTimes;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
+  /** Whether an archive is removing the work item's folder: from the moment its store stands, before git is asked to remove the folder, until the archive marks the work item archived or ends with nothing removed. */
+  removingFolder: (workItemId: number) => boolean;
 }
 
 export class RecordSubject {
@@ -58,12 +60,14 @@ export class RecordSubject {
   private readonly recordsRead: Map<number, RecordRead>;
   private readonly times: RecordTimes;
   private readonly broadcastInbox: () => void;
+  private readonly removingFolder: RecordUses["removingFolder"];
 
   constructor(private readonly options: RecordOptions, uses: RecordUses) {
     this.store = uses.store;
     this.recordsRead = uses.recordsRead;
     this.times = uses.times;
     this.broadcastInbox = uses.broadcastInbox;
+    this.removingFolder = uses.removingFolder;
     // No pass reads an archived work item, so its record is read here, at the daemon's start, and at its archive.
     for (const held of this.store.workItems()) if (held.item.archivedAt !== null) this.readRecord(held);
     this.flushTimes();
@@ -173,9 +177,14 @@ export class RecordSubject {
    * names each `route` block of the work item's routing that the reader does
    * not read, as the worktree holds the routing (`routeUnreadOf`). What it
    * read is handed to `records-sent.ts#recordSent`, which gives what a client
-   * is sent of it.
+   * is sent of it. While an archive removes the work item's folder
+   * (`removingFolder`) the read leaves what the daemon held of the record, and
+   * the times of its blocks, as they stood and answers that nothing changed:
+   * git has taken the directory out of the folder, and the read would store
+   * the empty record in place of the one last read.
    */
   readRecord({ item }: Held): boolean {
+    if (this.removingFolder(item.id)) return false;
     const directory = workItemDirectory(item.worktree, item.branch);
     let record: RecordTaken = NO_BLOCKS;
     if (directory !== null) {
