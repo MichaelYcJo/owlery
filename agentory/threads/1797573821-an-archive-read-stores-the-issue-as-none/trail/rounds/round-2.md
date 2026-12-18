@@ -40,6 +40,11 @@ In `apps/desktop`, `node scripts/test-in-electron.mjs test/daemon-prerequisites.
 The phase runs the two test files it changes, each once more slowed, and the typecheck. The work item's first broad gate runs the other files `node apps/desktop/scripts/tests-reading.mjs` lists for the phase's paths, the built-app files among them (`frame/plan.md` *Phases*).
 ```
 
+```iadd
+verdict: fixed 81388c6a7950197ae421477af75e9a617ac119df
+answer: The orchestrator replaced the third row of `frame/plan.md` *Judgments of the run* with a correction row opening `Which frame statement this corrects:`, and rewrote in place phase 1's *Verified by* cell and the `docs/testing.md` *The runs of a work item* row of `frame/design.md` *Grounding*, each as the finding gives it: the phase runs its two changed test files, each once more slowed, and the typecheck, and the first broad gate runs the other files `tests-reading.mjs` lists and the built-app files. A record-only change of the frame.
+```
+
 ## Confirmations
 
 ```iadd
