@@ -271,6 +271,8 @@ export interface WorkItem {
   routeOwed?: WordOwed | null;
   /** How many line comments the work item holds pending (`protocol-line-comments.ts#LineComment`), in every `ready` and `inbox`. A daemon of an earlier build sends no such field, and a client reads its absence as 0. */
   lineComments?: number;
+  /** The path from the worktree's top of the file whose unsaved edit the daemon keeps for the work item (`protocol-unsaved-edits.ts#UnsavedEdit`), or null where it keeps none, in every `ready` and `inbox`. The daemon sends every client the lists where it changes, and not at a hand-over that leaves it as it was. A look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
+  unsavedEdit?: string | null;
   /** The stage a pane's session runs, or null where none runs. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   paneStage?: PaneStage | null;
   /** The daemon's sentence of why a hand act that changes the worktree, a save of a file of the Files tab and a stage, an unstage or a commit of the Changes tab, is held now, or null where none is (`daemon/hand-git-act.ts#handHeldWhy`): nothing can run in the work item, as where it is archived or its folder is gone, and otherwise its chain runs, a session of it works, or a pane's stage or the worktree's broad gate of it stands. A save refused for a held work item gives the same reason. The daemon stores none, so a look keeps none. A daemon of an earlier build sends no such field, and saves no file. */

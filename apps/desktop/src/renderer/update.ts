@@ -9,13 +9,15 @@
 // dialog then says the download's states as the main process tells them.
 // Where it offers the restart into a downloaded release, it names the
 // sessions the daemon holds, which keep running, and its press is the second
-// word: the app quits, or the dialog says why it keeps running. Under its
+// word: each unsaved edit is handed to the daemon first, then the app quits,
+// or the dialog says why it keeps running. Under its
 // sentence it names the releases page, whose press opens it outside Owlery.
 // What the notice and the dialog say is ./view/update's.
 import type { UpdateState } from "../shared/ipc";
 import { RELEASES_PAGE } from "../shared/releases";
 import { dialogOpen } from "./dialog";
 import { drawSections } from "./dialog-lists";
+import { handedOverBeforeEnd } from "./file-edit";
 import { byId, held } from "./shared";
 import { showStatus } from "./sidebar";
 import { runningSessions } from "./view/removal";
@@ -85,10 +87,11 @@ function download(): void {
   void window.owlery.downloadUpdate();
 }
 
-/** The person's second word: the app quits into the downloaded release, or the main process answers why it keeps running, which the dialog says where no later opening followed. Until then, and where the answer is that nothing was offered, the dialog says what the main process holds. */
+/** The person's second word: once the daemon answered the hand-over of each unsaved edit the page holds, or the wait for it passed (./file-edit, `handedOverBeforeEnd`), the app quits into the downloaded release, or the main process answers why it keeps running, which the dialog says where no later opening followed. Until then, and where the answer is that nothing was offered, the dialog says what the main process holds. */
 async function restart(): Promise<void> {
   saysHeld = true;
   const mine = opening;
+  await handedOverBeforeEnd();
   const answer = await window.owlery.restartUpdate();
   if (answer === null || mine !== opening) return;
   saysHeld = false;

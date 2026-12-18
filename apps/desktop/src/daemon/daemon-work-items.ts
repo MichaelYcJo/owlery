@@ -37,6 +37,7 @@ import { repositoryFileText } from "./repository-file";
 import { withBranch } from "./routing-declaration";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
+import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
 import type { StageLine } from "./turn-socket";
 import { handHeldWhy } from "./hand-git-act";
@@ -143,6 +144,8 @@ export interface WorkItemsUses {
   dropKept: (workItemId: number) => void;
   /** The store of the pending line comments, which a delete drops a work item's comments from and the lists count. */
   comments: Pick<LineCommentStore, "count" | "drop">;
+  /** The unsaved edits, whose path the lists carry and which a delete lets go (`daemon-unsaved-edits.ts#UnsavedEditsSubject`). */
+  unsavedEdits: Pick<UnsavedEditsSubject, "pathOf" | "letGo">;
   /** Ends the command of a work item's broad gate, where one runs, and gives the promise of its end. */
   stopGate: (workItemId: number, by: "limit" | "request" | "daemon", why: string) => Promise<void> | undefined;
   /** The bounds of every commit the daemon makes. */
@@ -190,6 +193,7 @@ export class WorkItemsSubject {
   private readonly readBranchNow: WorkItemsUses["readBranchNow"];
   private readonly dropKept: WorkItemsUses["dropKept"];
   private readonly comments: WorkItemsUses["comments"];
+  private readonly unsavedEdits: WorkItemsUses["unsavedEdits"];
   private readonly stopGate: WorkItemsUses["stopGate"];
   private readonly commitBounds: WorkItemsUses["commitBounds"];
   private readonly dropPaneRecords: WorkItemsUses["dropPaneRecords"];
@@ -226,6 +230,7 @@ export class WorkItemsSubject {
     this.readBranchNow = uses.readBranchNow;
     this.dropKept = uses.dropKept;
     this.comments = uses.comments;
+    this.unsavedEdits = uses.unsavedEdits;
     this.stopGate = uses.stopGate;
     this.commitBounds = uses.commitBounds;
     this.dropPaneRecords = uses.dropPaneRecords;
@@ -406,6 +411,7 @@ export class WorkItemsSubject {
     this.times.drop(ids);
     this.record.flushTimes();
     this.comments.drop(ids);
+    this.unsavedEdits.letGo(ids);
   }
 
   /**
@@ -543,6 +549,7 @@ export class WorkItemsSubject {
       paneStage: this.paneStageOf(item),
       handHeld: this.heldGiven(item),
       lineComments: this.comments.count(item.id),
+      unsavedEdit: this.unsavedEdits.pathOf(item.id),
     };
   }
 

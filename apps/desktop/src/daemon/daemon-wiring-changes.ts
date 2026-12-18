@@ -1,13 +1,15 @@
 // The builder of the Changes tab: the diffs, the line comments and the
-// person's own git acts.
+// person's own git acts; and of the unsaved edits the Files tab hands over.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
 // order of construction.
 import type { Wiring } from "./daemon-parts";
 import { DiffsSubject } from "./daemon-diffs";
 import { LineCommentsSubject } from "./daemon-line-comments";
 import { HandGitSubject } from "./daemon-hand-git";
+import { UnsavedEditsSubject } from "./daemon-unsaved-edits";
+import { UnsavedEditStore } from "./unsaved-edits";
 
-/** Builds the parts of the Changes tab, in the order the root built them. */
+/** Builds the parts of the Changes tab, then the unsaved edits, in the order the root built them. */
 export function wireChanges(root: Wiring): void {
   const { options, parts } = root;
   parts.diffs = new DiffsSubject({ store: parts.store, turns: parts.turns, isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message) });
@@ -23,4 +25,5 @@ export function wireChanges(root: Wiring): void {
     isClosed: root.isClosed,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
   });
+  parts.unsavedEdits = new UnsavedEditsSubject({ store: parts.store, edits: new UnsavedEditStore(options.runDir, options.now), isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
 }

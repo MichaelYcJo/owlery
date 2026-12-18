@@ -43,6 +43,7 @@ import type { DiffsSubject } from "./daemon-diffs";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { LineCommentStore } from "./line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
+import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { TurnBounds } from "./turn-bounds";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
@@ -131,6 +132,8 @@ export interface DaemonParts {
   lineComments: LineCommentsSubject;
   /** The person's own git acts in the Changes tab: a file or a hunk staged or unstaged, in the worktree's turn of the commits of a person's words (`wordCommits`), which the close waits for. */
   handGit: HandGitSubject;
+  /** The unsaved edits: each work item's unsaved edit of a file as a client last handed it over, kept in `unsaved-edits/` of the run folder, its path in the lists, and its read back. */
+  unsavedEdits: UnsavedEditsSubject;
   /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
   pullRequest: PullRequestSubject;
   /** Each release's close: its pull request into the default branch, its merge where the person gave it and its tag. */

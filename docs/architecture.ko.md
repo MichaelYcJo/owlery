@@ -349,6 +349,9 @@ check: apps/desktop/test/worktree-archive.test.ts apps/desktop/test/daemon-archi
 **데몬은 작업 항목마다 대기 중인 줄 댓글을 실행 폴더의 `line-comments.json`에 두고, 사람이 보내기 전에는 사람의 저장소에 아무것도 두지 않습니다.** 읽을 수 없는 파일은 `repositories.json`처럼 다른 이름으로 옆에 두고, 데몬은 대기 중인 댓글 없이 시작합니다. 보내면 댓글들을 작업 항목의 기록으로 써서 커밋하고, 그 커밋이 서면 저장소에서 놓습니다. 삭제한 작업 항목의 댓글은 함께 사라집니다.
 check: apps/desktop/test/line-comments.test.ts apps/desktop/test/daemon-line-comments.test.ts
 
+**데몬은 작업 항목마다 저장하지 않은 파일 수정의 글을 실행 폴더의 `unsaved-edits/`에 작업 항목 하나에 파일 하나로 두고, 사람의 저장소에는 아무것도 두지 않습니다.** 창은 사람이 치는 동안 그 글을 넘기고, 데몬은 파일을 다 쓴 뒤에 답합니다. 그래서 그 글은 창의 페이지, 앱, 데몬이 끝나도 남습니다. 파일은 경로, 글, 고치기 시작한 때의 바이트를 가리키는 이름을 담고, 그 사람만 읽을 수 있습니다. `.env`처럼 git이 무시하는 파일의 글도 거기에 서기 때문입니다. 데몬이 읽을 수 없는 파일은 `line-comments.json`처럼 다른 이름으로 옆에 두고, 그 작업 항목은 저장하지 않은 수정이 없는 것으로 보입니다. 파일은 수정과 함께 사라지고, 언제 사라지는지는 [docs/product.ko.md *파일 탐색기와 편집기*](product.ko.md#파일-탐색기와-편집기)가 말합니다.
+check: apps/desktop/test/unsaved-edits.test.ts apps/desktop/test/daemon-unsaved-edits.test.ts
+
 **사람이 준비를 켠 저장소는 worktree 하나를 준비해 두고, 데몬이 그것을 만들고 지키고 지우며, git의 잠금이 그것을 가리킵니다.** 준비해 둔 worktree는 기준도 브랜치도 정하지 않은 생성이 출발하는 커밋에 detached로 서 있고, 복사할 경로를 담고 있으며, 사람이 준비를 켤 때 보여 준 명령을 칸 없이 이미 돌렸습니다. git은 그것을 `owlery ready worktree`라는 이유로 잠긴 worktree로 나열하고, 데몬은 그 이유 하나로만 그것을 알아보므로 사람이 만든 폴더를 그것으로 여기는 일은 없습니다. 데몬이 그것에 대해 아는 것, 곧 명령, 커밋, 무엇에서 만들었는지는 실행 폴더의 `ready-worktrees.json`에 두고, 시작할 때 어떤 기록도 가리키지 않는 준비해 둔 worktree를 찾으면 지웁니다. 브랜치를 정하지 않은 "New work item" 양식의 생성은 기준의 커밋, 보여 준 명령, 두 설정 파일, 복사할 경로가 준비해 둔 worktree를 만들 때와 같을 때만 그것을 양식이 보여 준 폴더로 옮겨 가져가고, 그렇지 않으면 전처럼 worktree를 만듭니다.
 check: apps/desktop/test/ready-worktree.test.ts
 
