@@ -161,6 +161,15 @@ the records:
   the rows of *Alternatives considered* that fix a decision or leave a
   choice to the build, *Phases*, *Overlap with the release* and
   *Operational impact*;
+- each `change` or `remove` of the work item's `## Rule changes`, read
+  against the other unsettled designs under `agentory/threads/` that name
+  the same file and section, their operations placed first in merge order
+  as `docs/forms/the-rule-changes.md` *Rule changes* places them: where
+  its `from` is no longer in the section or stands in it more than once,
+  where its `to` writes again, beyond its `from`, what one of their `to`s
+  added, or where it is a `remove` whose `from` quotes only part of a line
+  one of their `to`s wrote, name the operation and that text as a finding,
+  citing that form;
 - of `frame/design.md` and `frame/plan.md`, in any section, a sentence that
   says what the work does or concludes;
 - the rows of `frame/questions.md`;

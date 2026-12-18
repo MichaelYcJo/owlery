@@ -22,7 +22,7 @@ import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
-import { CLOSING_RECORDS, COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, roundFile, roundNumber } from "./record-names";
+import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
 import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
 import { ChainStop, firstRefusal } from "./says";
@@ -315,8 +315,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
     // The config holds the gate's command and the declaration, so it is input whatever the declaration selects, and a declaration git refuses costs a run and never skips one.
     const read = await inputSince(worktree, { from: gateCommit, head, against, directory: from(directory), config, input, entry: GATE_INPUT_KEY });
     ({ since: sinceGate, dropped: droppedSinceGate, input } = read);
-    const closing = CLOSING_RECORDS.map((file) => posix.join(from(directory).split("\\").join("/"), file.split("\\").join("/")));
-    inspected = read.between.every((path) => closingRecord(path, from(directory))) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
+    const closing = (path: string): boolean => closingRecord(path, from(directory));
+    inspected = read.between.every(closing) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
   }
   // Each check of the module but the broad gate holds by its own newest run and its own input, read as the broad gate's.
   const checks = await checksAt(worktree, directory, head);

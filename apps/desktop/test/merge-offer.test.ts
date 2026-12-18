@@ -55,6 +55,14 @@ describe("mergeOffer", () => {
     expect(mergeOffer(item({ chain: STOPPED, pullRequest: { ...OPEN, draft: true } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
   });
 
+  it("refuses a cleared head whose pull request the look found open, which stores no commit as sent (pushed as the empty string) until Owlery has written the inspection into its body, with the sentence of a head Owlery did not send, on a hotfix branch too (#1463)", () => {
+    const found = "d4e5f6a".padEnd(40, "0");
+    expect(mergeOffer(item({ pullRequest: { ...OPEN, head: found, pushed: "" } }))).toEqual({ is: "refused", why: bodyStaleSays(found) });
+    expect(mergeOffer(item({ hotfix: { prefix: "hotfix/" }, pullRequest: { ...OPEN, head: found, pushed: "" } }))).toEqual({ is: "refused", why: bodyStaleSays(found) });
+    // Once the body is written the head is stored as sent, and the merge is offered.
+    expect(mergeOffer(item({ pullRequest: { ...OPEN, head: found, pushed: found } }))).toEqual({ is: "cleared", github: null });
+  });
+
   it("refuses a cleared head whose pull request's head on GitHub is not the commit Owlery last sent with its body, naming that head by its first seven characters, on a hotfix branch too, and offers the merge again once the body is rewritten (S5)", () => {
     const sent = "a".repeat(40);
     const later = "d4e5f6a".padEnd(40, "0");

@@ -35,7 +35,8 @@ const DIRECTORY = "agentory/threads/1-item";
  * last line, `bom.txt` opening with a byte order mark, `run.sh` with the mode
  * 0755, a `.gitignore` naming `.env`, and the work item's records: the
  * root's marker, a `routing.md` naming the branch, and the closing records
- * `trail/gate.md`, `inspection.md` and `trail/refusals.md`.
+ * `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and the
+ * `pr.ko.md` beside it.
  */
 const saved = world(async () => {
   const made = temporaryRepository();
@@ -51,6 +52,8 @@ const saved = world(async () => {
     [`${DIRECTORY}/trail/gate.md`]: "the gate\n",
     [`${DIRECTORY}/inspection.md`]: "the verdict\n",
     [`${DIRECTORY}/trail/refusals.md`]: "the refusals\n",
+    [`${DIRECTORY}/pr.md`]: "the report\n",
+    [`${DIRECTORY}/pr.ko.md`]: "the report, in Korean\n",
   };
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(worktree, path, ".."), { recursive: true });
@@ -132,8 +135,11 @@ describe("what a read says of editing a file", () => {
     const { worktree, place, branch } = await workItem();
     written(worktree, { "latin.txt": Buffer.from([0x61, 0xe9, 0x62, 0x0a]), "mixed.txt": "one\r\ntwo\nthree\r\n", "lone.txt": "one\rtwo\r", "inner/a.txt": "a\n", "inner/.git/HEAD": "ref: refs/heads/main\n", "deep/.git/config.txt": "c\n" });
     const readOnly = async (path: string): Promise<string | null | undefined> => (await readWorktreeFile(place, path, null)).edit?.readOnly;
-    for (const record of ["trail/gate.md", "inspection.md", "trail/refusals.md"]) expect(await readOnly(`${DIRECTORY}/${record}`), record).toBe(`\`${DIRECTORY}/${record}\` is a closing record of the work item, which no reading of the inspection counts as a change, so Owlery saves none from the window.`);
+    for (const record of ["trail/gate.md", "inspection.md", "trail/refusals.md", "pr.md", "pr.ko.md"]) expect(await readOnly(`${DIRECTORY}/${record}`), record).toBe(`\`${DIRECTORY}/${record}\` is a closing record of the work item, which no reading of the inspection counts as a change, so Owlery saves none from the window.`);
     expect(await readOnly(`${DIRECTORY}/routing.md`)).toBeNull();
+    // A `pr.md` outside the work item's directory, and a name in a folder under it that matches `pr.*.md`, are no closing record (S8 of #1189).
+    written(worktree, { "pr.md": "a report\n", [`${DIRECTORY}/trail/pr.ko.md`]: "a report\n" });
+    for (const path of ["pr.md", `${DIRECTORY}/trail/pr.ko.md`]) expect(await readOnly(path), path).toBeNull();
     expect(await readOnly("latin.txt")).toBe("`latin.txt` holds bytes that are not UTF-8, which a save from the window would rewrite.");
     expect(await readOnly("mixed.txt")).toBe("`mixed.txt` mixes its line breaks, which a save from the window would make alike.");
     expect(await readOnly("lone.txt")).toBe("`lone.txt` mixes its line breaks, which a save from the window would make alike.");
@@ -330,6 +336,7 @@ describe("a save", () => {
     written(worktree, { "latin.txt": Buffer.from([0x61, 0xe9, 0x62]), "mixed.txt": "a\r\nb\n", "inner/a.txt": "a\n", "inner/.git/HEAD": "ref: refs/heads/main\n" });
     const refusals: [string, string][] = [
       [`${DIRECTORY}/inspection.md`, `\`${DIRECTORY}/inspection.md\` is a closing record of the work item, which no reading of the inspection counts as a change, so Owlery saves none from the window`],
+      [`${DIRECTORY}/pr.ko.md`, `\`${DIRECTORY}/pr.ko.md\` is a closing record of the work item, which no reading of the inspection counts as a change, so Owlery saves none from the window`],
       ["latin.txt", "`latin.txt` holds bytes that are not UTF-8, which a save from the window would rewrite"],
       ["mixed.txt", "`mixed.txt` mixes its line breaks, which a save from the window would make alike"],
       ["inner/a.txt", "`inner/a.txt` stands in the repository `inner` inside the worktree, which commits it itself"],

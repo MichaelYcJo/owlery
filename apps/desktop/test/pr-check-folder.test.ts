@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ROOT_MARKERS } from "../src/shared/protocol-repository";
 import { ownPath } from "./own-repository";
 import { MARKER } from "./pr-check-cases";
 
@@ -26,8 +27,9 @@ describe("the pr-check folder", () => {
     expect(scripts.filter((script) => !existsSync(join(PR_CHECK, script)))).toEqual([]);
     const gone = ["skills/code-review/scripts/pr_body.py", ".github/scripts/close_issues_on_release.py", "lib/gaps.py"];
     expect(gone.filter((script) => existsSync(join(PR_CHECK, script)))).toEqual([]);
-    // The marker the cases of `pr-check-records.test.ts` write is the one the taken check tells a records root by.
-    expect(read("lib/optin.py")).toContain(`\nMARKER = ${JSON.stringify(MARKER)}\n`);
+    // The check tells a records root by the lines the daemon does (S8), and the marker the cases of `pr-check-records.test.ts` write is one of them.
+    expect(read("lib/optin.py")).toContain(`\nMARKERS = (${ROOT_MARKERS.map((line) => JSON.stringify(line)).join(", ")})\n`);
+    expect(ROOT_MARKERS).toContain(MARKER);
   });
 
   it("keeps AgenticSeal's licence text beside the scripts, and its notice names where they started, the release and the licence", () => {

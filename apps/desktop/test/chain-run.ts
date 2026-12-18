@@ -125,10 +125,12 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
  * What the stand-in for `gh` answers one kind of call with: what it prints on
  * each stream and its exit code, after `seconds` where given, or that it
  * never exits, and with `stubborn` that it also ignores the signal to end.
- * With `held`, the next call of the kind notes its call and its process id
- * (`GhStandIn#heldBy`), then waits until
- * the case's `release` of that kind, and then answers as the kind's answer
- * says at that moment. A release lets one held call go.
+ * A call takes the answer that stands when the count names it, so an answer
+ * the case sets once `GhStandIn#calls` lists the call is for the calls after
+ * it. With `held`, the next call of the kind notes its call and its process id
+ * (`GhStandIn#heldBy`), then waits until the case's `release` of that kind,
+ * and then answers as the kind's answer says at that moment, the one
+ * exception to the order above. A release lets one held call go.
  */
 export interface GhAnswer {
   out?: string;
@@ -190,7 +192,7 @@ export interface GhStandIn {
   bodies: () => (string | null)[];
   /** The values of `GH_PROMPT_DISABLED` and `NO_COLOR` each call ran with, joined by a space. */
   environments: () => string[];
-  /** Has every later call of the kind answer so. */
+  /** Has each call of the kind that the count names after this, and a held call at its release, answer so, with all the parts of this answer and none of another's. */
   answer: (call: GhKind, answer: GhAnswer) => void;
   /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
   release: (call: GhKind) => void;
@@ -204,8 +206,9 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
 /**
  * A stand-in for the person's `gh`, in a folder under `base`: a stand-in
  * (`test/stand-ins.ts`) that notes each call's arguments and the text of the
- * file its `--body-file` names, and answers from the files `answer` writes,
- * a call that a `held` answer holds once the case releases it. Where the
+ * file its `--body-file` names, and answers from the answer `answer` set when
+ * the count named the call, a call that a `held` answer holds from the answer
+ * that stands once the case releases it. Where the
  * case set no answer, `pr list` lists no pull request, `pr create` and `pr
  * edit` print the address `PULL_REQUEST_URL`, `pr view` answers that pull
  * request open into `main`, no draft, with the worktree's head as its head
@@ -238,6 +241,8 @@ export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
 /** Writes the stand-in for `gh` (`ghStandIn`) in a new folder, which no call has reached yet. */
 function writeGhStandIn(folder: string): void {
   mkdirSync(folder);
+  // What a call takes as its answer where the case set none: a folder of no part.
+  mkdirSync(join(folder, "none"));
   const script = join(folder, "gh");
   const view = `{"number":1,"url":"${PULL_REQUEST_URL}","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"statusCheckRollup":[]}`;
   standIn(
@@ -250,29 +255,37 @@ function writeGhStandIn(folder: string): void {
       // The comments read is told from the read of the draft releases by its query's text, which alone reads review threads.
       // The reviews read of a merge is told by its query's name, which no other query holds.
       `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) k=${COMMENTS_CALL} ;; *"query MergeReviews("*) k=reviews ;; esac; fi`,
+      // `answer` makes a kind's answer stand as a folder of its parts, which nothing writes into again, and moves the link `answer-<kind>` to it in one step, so a call reads the link once and takes one whole answer.
       'a="$d/answer-$k"',
-      // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
+      // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments, its body and its answer are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
       'until mkdir "$d/lock" 2>/dev/null; do [ -e "$0" ] || exit 1; sleep 0.01; done',
-      // A daemon's close ends the calls under way, the comments read it starts after a read among them, so a call ended while it holds the lock lets it go, or every later call would wait for it.
-      'trap \'rmdir "$d/lock"; exit 143\' TERM',
-      'n=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))',
+      // A daemon's close ends the calls under way, the comments read it starts after a read among them, with SIGTERM to each call's process group, and each step's trap does only what holds at that step. Until its count, a call holds the lock and is counted by no one, so an ended call takes back its body, its held process id and the held mark it took, which the next call of the same number would take, and lets the lock go, or every later call would wait for it.
+      'n=""; taken=""',
+      'trap \'rm -f "$d/body-$n" "$d/held-$n" ${taken:+"$taken"}; rmdir "$d/lock"; exit 143\' TERM',
+      // The shell reads the count itself. The close's signal would end a `cat` of it too, and the number would then be 1, a counted call's, so the trap reads an `n` that is empty or the call's own.
+      'c=0; if [ -e "$d/count" ]; then read -r c < "$d/count"; fi',
+      'n=$((c + 1))',
       'printf \'%s\\n\' "$@" > "$d/call-$n"',
       'printf \'%s %s\' "$GH_PROMPT_DISABLED" "$NO_COLOR" > "$d/env-$n"',
-      // One call takes a held answer, and notes its process id, before the count lets the case see the call.
-      'if [ -e "$a.held" ]; then rm "$a.held"; echo $$ > "$d/held-$n"; fi',
-      'echo "$n" > "$d/count"',
-      'rmdir "$d/lock"',
-      "trap - TERM",
+      // A call takes its body and its answer before the count lets the case see the call, so an answer the case sets once the count lists the call is for the calls after it. One call takes a held answer, and notes its process id.
       'prev=""',
       'for arg in "$@"; do if [ "$prev" = "--body-file" ]; then cat "$arg" > "$d/body-$n"; fi; prev=$arg; done',
+      'r="$d/$(readlink "$a" 2>/dev/null || echo none)"',
+      'if [ -e "$r/held" ] && [ ! -e "$r/held-taken" ]; then taken="$r/held-taken"; touch "$taken"; echo $$ > "$d/held-$n"; fi',
+      // From the count on, the call's notes are a counted call's and stay, and once its `rmdir` has let the lock go another call may hold the lock, so the trap only notes the end, and the call ends with 143 once it has let the lock go. The `rmdir` ignores the signal, so the signal cannot end it once it runs: a subshell the signal ends, with a code past 128, ended before its `rmdir` ran, and the call lets the lock go again.
+      'ended=""; trap ended=1 TERM',
+      'echo "$n" > "$d/count"',
+      'while (trap "" TERM; exec rmdir "$d/lock"); [ $? -gt 128 ]; do :; done',
+      "trap - TERM",
+      '[ -z "$ended" ] || exit 143',
       'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view"|"api graphql"|"run view") ;; "api "*) case "$k" in checks|annotations|status|rules|runs|compare) ;; *) exit 97 ;; esac ;; *) exit 97 ;; esac',
-      // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release.
-      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; fi',
-      'if [ -e "$a.stubborn" ]; then trap "" TERM; exec sleep 30; fi',
-      `if [ -e "$a.hangs" ]; then exec sleep ${String(HANG_MS / 1000)}; fi`,
-      'if [ -e "$a.seconds" ]; then sleep "$(cat "$a.seconds")"; fi',
-      'if [ -e "$a.err" ]; then cat "$a.err" >&2; fi',
-      'if [ -e "$a.out" ]; then cat "$a.out"',
+      // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release. It then takes the answer as it stands at its release.
+      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; r="$d/$(readlink "$a" 2>/dev/null || echo none)"; fi',
+      'if [ -e "$r/stubborn" ]; then trap "" TERM; exec sleep 30; fi',
+      `if [ -e "$r/hangs" ]; then exec sleep ${String(HANG_MS / 1000)}; fi`,
+      'if [ -e "$r/seconds" ]; then sleep "$(cat "$r/seconds")"; fi',
+      'if [ -e "$r/err" ]; then cat "$r/err" >&2; fi',
+      'if [ -e "$r/out" ]; then cat "$r/out"',
       'elif [ "$k" = graphql ]; then echo \'{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}\'',
       `elif [ "$k" = ${COMMENTS_CALL} ]; then echo '${NO_WRITING}'`,
       `elif [ "$k" = reviews ]; then echo '${NO_REVIEWS}'`,
@@ -288,10 +301,13 @@ function writeGhStandIn(folder: string): void {
       `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}'`,
       `else echo '${PULL_REQUEST_URL}'`,
       "fi",
-      'exit "$(cat "$a.exit" 2>/dev/null || echo 0)"',
+      'exit "$(cat "$r/exit" 2>/dev/null || echo 0)"',
     ].join("\n"),
   );
 }
+
+/** How many answers `GhStandIn#answer` has made in this process, which names the folder of each. */
+let answers = 0;
 
 /** The stand-in for `gh` that `writeGhStandIn` made in the folder, whose calls the case's cleanup checks. */
 function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
@@ -319,18 +335,24 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
     environments: () => asked().map((number) => readFileSync(join(folder, `env-${String(number)}`), "utf8")),
     bodies: () => asked().map((number) => (existsSync(join(folder, `body-${String(number)}`)) ? readFileSync(join(folder, `body-${String(number)}`), "utf8") : null)),
     answer: (call, answer) => {
-      const at = join(folder, `answer-${call}`);
-      for (const end of ["out", "err", "seconds", "exit", "hangs", "stubborn", "held"]) rmSync(`${at}.${end}`, { force: true });
-      if (answer.out !== undefined) writeFileSync(`${at}.out`, answer.out);
-      if (answer.err !== undefined) writeFileSync(`${at}.err`, answer.err);
-      if (answer.seconds !== undefined) writeFileSync(`${at}.seconds`, String(answer.seconds));
-      if (answer.exit !== undefined) writeFileSync(`${at}.exit`, String(answer.exit));
-      if (answer.hangs === true) writeFileSync(`${at}.hangs`, "");
-      if (answer.stubborn === true) writeFileSync(`${at}.stubborn`, "");
+      // The parts stand in a folder of their own, and the link a call reads moves to it in one step, so a call takes all of this answer or all of the one before it.
+      const version = `answer-${call}-${String(++answers)}`;
+      const at = join(folder, version);
+      mkdirSync(at);
+      if (answer.out !== undefined) writeFileSync(join(at, "out"), answer.out);
+      if (answer.err !== undefined) writeFileSync(join(at, "err"), answer.err);
+      if (answer.seconds !== undefined) writeFileSync(join(at, "seconds"), String(answer.seconds));
+      if (answer.exit !== undefined) writeFileSync(join(at, "exit"), String(answer.exit));
+      if (answer.hangs === true) writeFileSync(join(at, "hangs"), "");
+      if (answer.stubborn === true) writeFileSync(join(at, "stubborn"), "");
       if (answer.held === true) {
         rmSync(join(folder, `released-${call}`), { force: true });
-        writeFileSync(`${at}.held`, "");
+        writeFileSync(join(at, "held"), "");
       }
+      const link = join(folder, `answer-${call}`);
+      rmSync(`${link}.new`, { force: true });
+      symlinkSync(version, `${link}.new`);
+      renameSync(`${link}.new`, link);
     },
     release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
     heldBy: (call) => {

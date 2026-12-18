@@ -75,7 +75,7 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * `build-stages.ts#fixPassStage` writes a round record, and the prompt then
  * says so. It gives the record it read with the prompt.
  */
-export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, lists: Lists, stopped: string | null = null, failureOf?: (check: { name: string; head: string }) => HandedFailure): Promise<{ prompt: StagePrompt; committed: string }> {
+export async function commentsStage(place: Place, standing: Standing, step: Extract<Step, { is: "comments" }>, base: ChainBase, lists: Lists, stopped: string | null = null, failureOf?: (check: { name: string; head: string; address: string | null }) => HandedFailure): Promise<{ prompt: StagePrompt; committed: string }> {
   const committed = await commentsCommitted(place, standing, step);
   const file = join(place.directory, COMMENTS_FOLDER, batchFile(step.batch));
   const path = relative(place.worktree, file);

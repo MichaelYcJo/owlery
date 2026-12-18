@@ -267,4 +267,36 @@ describe("each way a saved edit reaches the branch, on a cleared inspection", ()
     expect(answer).toMatchObject({ type: "worktreeFileSaved", commit: head(worktree), uncommitted: null });
     expect(await c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id)?.inspection : undefined))).toMatchObject({ state: "lapsed", commit: cleared?.commit });
   });
+
+  it("keeps the inspection cleared, with no commit marked as the one that lapsed it, after a `pr.md` and a `pr.ko.md` committed with git after the verdict as a run under the AgenticSeal plugin commits them, refuses a save of each, and marks the next commit that changes a source file as the lapse (S6, S8 of #1189)", async () => {
+    const cleanups = caseCleanups();
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork, commitPollMs: 50 });
+    const { id, worktree } = workItems[0]!;
+    const cleared = await c.until(() => (c.workItem(id)?.inspection?.state === "cleared" ? c.workItem(id)?.inspection : undefined));
+    const directory = git(worktree, "ls-files", "--", "*inspection.md").trim().replace(/\/inspection\.md$/u, "");
+    /** Commits the files with git, as the plugin's run commits its report, and gives the work item once the daemon has read the new head. */
+    const committed = async (files: Record<string, string>, subject: string) => {
+      for (const [path, text] of Object.entries(files)) writeFileSync(join(worktree, path), text);
+      git(worktree, "add", "--all");
+      git(worktree, "commit", "--quiet", "-m", subject, "-m", `IADD-Routing: ${directory.split("/").at(-1) ?? ""}`);
+      const at = head(worktree);
+      return { at, read: await c.until(() => (at.startsWith(c.workItem(id)?.commits?.[0]?.hash ?? "-") ? c.workItem(id) : undefined)) };
+    };
+    const report = await committed({ [`${directory}/pr.md`]: "The report\n" }, "chore: write the pull request's report");
+    expect(report.read.inspection).toEqual(cleared);
+    const translated = await committed({ [`${directory}/pr.ko.md`]: "보고\n", [`${directory}/pr.md`]: "The report, edited\n" }, "chore: write the report in Korean");
+    expect(translated.read.inspection).toEqual(cleared);
+    expect(translated.read.commitMarks?.filter(({ by }) => by === "lapse")).toEqual([]);
+    for (const record of [`${directory}/pr.md`, `${directory}/pr.ko.md`]) {
+      const sentence = `\`${record}\` is a closing record of the work item, which no reading of the inspection counts as a change, so Owlery saves none from the window.`;
+      expect(await readFile(c, id, record), record).toMatchObject({ edit: { readOnly: sentence, commits: false } });
+      expect(await saved(c, id, saveOf(worktree, record, "Rewritten by hand\n")), record).toBe(`Nothing was saved: ${sentence}`);
+    }
+    expect(head(worktree)).toBe(translated.at);
+    const source = await committed({ "feature.txt": "A greeting, after the report\n" }, "fix: change the greeting after the report");
+    const lapsed = await c.until(() => (c.workItem(id)?.inspection?.state === "lapsed" ? c.workItem(id) : undefined));
+    expect(lapsed.inspection).toMatchObject({ state: "lapsed", commit: cleared?.commit });
+    // The walk to the commit that lapsed it leaves the two reports out, as the check does.
+    expect(lapsed.commitMarks?.filter(({ by }) => by === "lapse")).toEqual([{ commit: source.at, by: "lapse" }]);
+  });
 });
