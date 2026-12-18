@@ -223,7 +223,7 @@ describe("the watch's merge of a delegated pull request", () => {
   it("holds the merge while a workflow run of the head has not ended, naming the workflow, and merges at the first read after it ended and passed (A5)", async () => {
     const run = (status: string, conclusion: string | null) => JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status, conclusion, run_started_at: "2026-12-16T10:00:00Z" }] });
     const w = await watching((gh) => gh.set("runs", run("in_progress", null)));
-    const says = "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and passed.";
+    const says = "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.";
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === says ? true : undefined));
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
     w.gh.set("runs", run("completed", "success"));
