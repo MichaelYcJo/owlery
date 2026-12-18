@@ -35,6 +35,12 @@ Add the row back below the open row of `gaps.md` *Not verified*, marked closed:
 | closed "Quit Owlery Completely…" hands each unsaved text to the daemon before the daemon ends. Run at `00df820d8` as the last case of `apps/desktop/test/unsaved-edit-kept.test.ts`: the case holds a hand-over in the page, chooses the menu's entry and presses the dialog's button, reads the daemon still running after 500 ms, and reads the edit coming back with the text typed last after a new start of the app on the same folder of user data. A break that drops the hand-over on the quit's path alone fails it at that read (`trail/phases/phase-3.md`). | the crafter's run at `00df820d8`, recorded in `trail/phases/phase-3.md` |
 ```
 
+```aicd
+verdict: fixed 7be01c312
+answer: The row of "Quit Owlery Completely…" stands again in `gaps.md` *Not verified*, below the open row, as the round wrote it, its Item cell opening with `closed` and naming the run at `00df820d8` that closed it. The last sentence of `## Not done` now says the orchestrator filed the disk's writes as #1576, which the round's nit named. The fix touches the work item's records alone.
+location: `agentory/threads/1797602920-an-unsaved-edit-is-lost-at-quit-or-reload/gaps.md:8`
+```
+
 ## Confirmations
 
 ```aicd
