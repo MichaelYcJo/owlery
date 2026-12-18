@@ -530,7 +530,7 @@ export class BuiltApp {
     try {
       return await this.page.evaluate<T>(expression);
     } catch (error) {
-      const loaded = await this.loadedAnew();
+      const loaded = await this.loadedAnewSays();
       if (loaded === "" || !(error instanceof Error)) throw error;
       throw new Error(error.message + loaded, { cause: error });
     }
@@ -544,14 +544,18 @@ export class BuiltApp {
     this.document = mark;
   }
 
-  /** What a message adds where the page has loaded anew under the case, and nothing where it has not or where it cannot be read. */
-  private async loadedAnew(): Promise<string> {
+  /** Whether the page has loaded anew under the case, since the app's start or the case's last `reload`, or null where the page cannot be read. */
+  async loadedAnew(): Promise<boolean | null> {
     try {
-      const mark = await this.page.evaluate<string | undefined>("window.__builtAppDocument");
-      return mark === this.document ? "" : "; the page loaded anew under the case, since the app's start or the case's last reload through `reload`";
+      return (await this.page.evaluate<string | undefined>("window.__builtAppDocument")) !== this.document;
     } catch {
-      return "";
+      return null;
     }
+  }
+
+  /** What a message adds where the page has loaded anew under the case, and nothing where it has not or where it cannot be read. */
+  private async loadedAnewSays(): Promise<string> {
+    return (await this.loadedAnew()) === true ? "; the page loaded anew under the case, since the app's start or the case's last reload through `reload`" : "";
   }
 
   /**
@@ -623,7 +627,7 @@ export class BuiltApp {
   async until(expression: string, what: string, ms = STATE_MS): Promise<void> {
     const refused = endedCall(`BuiltApp#until of ${JSON.stringify(what)}`);
     if (refused !== undefined) throw refused;
-    await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}` });
+    await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnewSays()}` });
   }
 
   /**
