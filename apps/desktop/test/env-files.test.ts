@@ -13,7 +13,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENV_KEY, baseCommittedEnv, committedEnv, envAround, envSentSays, stageEnvEdits, unsentPaths } from "../src/daemon/env-files";
-import { commitFile, git } from "./repositories";
+import { commitFile, git, traced } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -177,6 +177,18 @@ describe("the .env files a stage edited that Owlery marks (#547, Scope item 4)",
       { path: ".env", is: "made", carried: "ignored" },
       { path: ".env.local", is: "made", carried: "commit" },
     ]);
+  });
+
+  it("asks git nothing where neither the head nor a hash moved, and reads no key where every .env file edited is one git ignores", async () => {
+    const { repo } = repository();
+    committed(repo, { ".gitignore": ".env\n", "agentory/config.json": keyed([".env.example"]) }, "ignore .env");
+    const before = await envAround(repo);
+    const still = await envAround(repo);
+    expect(await traced(async () => expect(await stageEnvEdits(repo, before, still, "main")).toEqual([]))).toEqual([]);
+    writeFileSync(join(repo, ".env"), "TOKEN=secret\n");
+    const after = await envAround(repo);
+    const started = await traced(async () => expect(await stageEnvEdits(repo, before, after, "main")).toEqual([{ path: ".env", is: "made", carried: "ignored" }]));
+    expect(started.map(([command]) => command)).toEqual(["check-ignore"]);
   });
 });
 

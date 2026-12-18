@@ -81,8 +81,7 @@ export async function baseCommittedEnv(worktree: string, baseBranch: string | nu
   try {
     read = await fileAtName(worktree, baseBranch, CONFIG_FILE);
   } catch (error) {
-    const said = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
-    return { is: "failed", says: `git could not read \`${CONFIG_FILE}\` at the base branch, and said "${said}"` };
+    return { is: "failed", says: `git could not read \`${CONFIG_FILE}\` at the base branch, and said "${error instanceof Error ? error.message : String(error)}"` };
   }
   return read === null ? { is: "none" } : committedEnv(read.text);
 }
@@ -147,7 +146,8 @@ export async function envAround(worktree: string): Promise<EnvAround> {
  * committed where it held it unchanged. A file `Committed env files` names
  * as the base branch holds it (`baseCommittedEnv`, read only where a file
  * git does not ignore stands among them) is left out, unless git ignores
- * it. Each file stands where a commit of the stage carries it, otherwise
+ * it. A stage whose head did not move and whose hashes did not move asks
+ * git nothing more. Each file stands where a commit of the stage carries it, otherwise
  * where git ignores it, otherwise nowhere (`chain/says.ts#EnvCarried`). It
  * throws git's words where git cannot say.
  */
