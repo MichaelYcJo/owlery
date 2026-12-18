@@ -14,6 +14,7 @@ import { type HeldPress, holdPress } from "./built-app-held-press";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { marks, runningCase } from "./case-mark";
 import { ownPath } from "./own-repository";
+import { PageDocuments } from "./page-documents";
 import { slowingOf, slowPage } from "./slowed-page";
 import { standIn } from "./stand-ins";
 // `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
@@ -354,13 +355,12 @@ interface Target {
 export class BuiltApp {
   private stopped: Promise<number[]> | undefined;
   private focused = false;
-  /** The mark the page's current document carries, which the start sets and each `reload` sets again. A document that loaded under the case in any other way carries none. */
-  private document = "";
-  private documents = 0;
 
   private constructor(
     private readonly child: ChildProcess,
     private readonly page: DebugSession,
+    /** The marks of the window's documents, which the start sets and each `reload` sets again. A document that loaded under the case in any other way carries none. */
+    private readonly documents: PageDocuments,
     /** The session of the main process's inspector, where the start opened it. */
     private readonly main: DebugSession | undefined,
     /** The window's debugging port. */
@@ -372,7 +372,10 @@ export class BuiltApp {
   ) {}
 
   /**
-   * Starts the app built in `dist/` and waits for its window's page. `env`
+   * Starts the app built in `dist/` and waits until its window shows its own
+   * page, the file the app's main process loads, and that page has loaded,
+   * `STATE_MS` at most for the window's listing and its page together; the
+   * read that finds the page marks it (`page-documents.ts`). `env`
    * is added to the suite's own environment. The user data folder is a new
    * one under the system's temporary folder, so nothing is read from or
    * written to the person's own. The app is given a Claude Code config
@@ -461,11 +464,14 @@ export class BuiltApp {
     // The app runs in its own folder, as it does where the suite runs from `apps/desktop`, whatever folder the case's run started in, such as a fixture run's (`fixture-projects.ts`); the guard of every layer reads a start's argument that is its own folder as no reach (`reach-guard.ts`).
     const child = spawn(process.execPath, args, { cwd: APP_DIR, env: appEnv, stdio: "ignore" });
     try {
+      // The port lists the window's page before the window's first load has put the app's page in it, so the start waits for that page itself (issue #1315); the listing and the load share one bound, the start's wait for its window.
+      const windowBy = Date.now() + STATE_MS;
       const page = await DebugSession.open((await listed(port, (target) => target.type === "page", "the app opened no window")).webSocketDebuggerUrl);
+      const documents = new PageDocuments({ evaluate: (expression) => page.evaluate(expression), navigated: (error) => error instanceof PortError && error.navigated }, realpathSync(join(APP_DIR, "dist", "index.html")));
+      const focused = await documents.untilOwnPage(Math.max(0, windowBy - Date.now()));
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
-      const started = new BuiltApp(child, page, main, port, userData, madeUserData);
-      started.focused = await started.evaluate<boolean>("document.hasFocus()");
-      await started.markDocument();
+      const started = new BuiltApp(child, page, documents, main, port, userData, madeUserData);
+      started.focused = focused;
       const slowing = slowingOf();
       if (slowing !== null) await slowPage((method, params) => page.call(method, params), slowing);
       if (!keepBackground) {
@@ -525,32 +531,14 @@ export class BuiltApp {
     return (expression) => this.evaluate(expression);
   }
 
-  /** The value of an expression in the window's page. A promise is awaited. Where it fails and the page has loaded anew since the case's last reload, the message says so. */
+  /** The value of an expression in the window's page. A promise is awaited. Where it fails and the page has loaded anew since the app's start or the case's last reload, the message says so, and how the new page came (`page-documents.ts#PageDocuments.loadedAnew`). */
   async evaluate<T>(expression: string): Promise<T> {
     try {
       return await this.page.evaluate<T>(expression);
     } catch (error) {
-      const loaded = await this.loadedAnew();
+      const loaded = await this.documents.loadedAnew();
       if (loaded === "" || !(error instanceof Error)) throw error;
       throw new Error(error.message + loaded, { cause: error });
-    }
-  }
-
-  /** Marks the page's current document, so that a later document is told from it. */
-  private async markDocument(): Promise<void> {
-    this.documents += 1;
-    const mark = `${Date.now()}-${this.documents}`;
-    await this.page.evaluate(`void (window.__builtAppDocument = ${JSON.stringify(mark)})`);
-    this.document = mark;
-  }
-
-  /** What a message adds where the page has loaded anew under the case, and nothing where it has not or where it cannot be read. */
-  private async loadedAnew(): Promise<string> {
-    try {
-      const mark = await this.page.evaluate<string | undefined>("window.__builtAppDocument");
-      return mark === this.document ? "" : "; the page loaded anew under the case, since the app's start or the case's last reload through `reload`";
-    } catch {
-      return "";
     }
   }
 
@@ -558,35 +546,13 @@ export class BuiltApp {
    * Loads the window's page again, as the page asks for it with
    * `location.reload()`, which the window's guard lets through where the page
    * stays on its own (src/main/navigation.ts), and returns once the new
-   * document has loaded and `shown` holds in it. The port answers a call that
-   * is still out when the page starts a navigation with an error, and the
-   * calls of this wait are the ones that meet the navigation this call asked
-   * for, so it reads that answer as the old page leaving and asks again. A
-   * navigation the case did not ask for fails the call that meets it, in
-   * every other call of the app. `what` names `shown` in the message of a
-   * wait that ran out.
+   * document has loaded and `shown` holds in it, `ms` at most counted from the
+   * call (`page-documents.ts#PageDocuments.reload`). A navigation the case did
+   * not ask for fails the call that meets it, in every other call of the app.
+   * `what` names `shown` in the message of a wait that ran out.
    */
   async reload(shown: string, what: string, ms = STATE_MS): Promise<void> {
-    // The bound counts from the call, so the wait below takes what is left of it once the page has been asked to reload.
-    const deadline = Date.now() + ms;
-    const mark = `${Date.now()}-${this.documents + 1}`;
-    try {
-      await this.page.evaluate("void (window.__builtAppLeaving = true, location.reload())");
-    } catch (error) {
-      if (!(error instanceof PortError && error.navigated)) throw error;
-    }
-    const arrived = `(window.__builtAppLeaving === undefined && document.readyState === "complete" && Boolean(${shown})) ? (window.__builtAppDocument = ${JSON.stringify(mark)}, true) : false`;
-    const read = async (): Promise<true | undefined> => {
-      try {
-        return (await this.page.evaluate<boolean>(arrived)) ? true : undefined;
-      } catch (error) {
-        if (!(error instanceof PortError && error.navigated)) throw error;
-        return undefined;
-      }
-    };
-    await until(read, what, { ms: Math.max(0, deadline - Date.now()), poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}` });
-    this.documents += 1;
-    this.document = mark;
+    await this.documents.reload(shown, what, ms, async () => `the window never showed ${what}${await missedPress(this.read)}`);
   }
 
   /**
@@ -615,7 +581,7 @@ export class BuiltApp {
    * release of it landed; a message that names no click is one whose last
    * click reached its element, or one whose page could not be read. Where the
    * page has loaded anew since the app's start or the case's last `reload`,
-   * the message says that too. The wait is `waits.ts#until`'s, which reads the
+   * the message says that too, and how the new page came. The wait is `waits.ts#until`'s, which reads the
    * page every `PAGE_POLL_MS`. Each call of `BuiltApp` that reaches the app,
    * this one and the presses among them, fails at once where the body of a
    * case Vitest has ended makes it (`endedCall`).
@@ -623,7 +589,7 @@ export class BuiltApp {
   async until(expression: string, what: string, ms = STATE_MS): Promise<void> {
     const refused = endedCall(`BuiltApp#until of ${JSON.stringify(what)}`);
     if (refused !== undefined) throw refused;
-    await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.loadedAnew()}` });
+    await until(async () => ((await this.evaluate<boolean>(`Boolean(${expression})`)) ? true : undefined), what, { ms, poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}${await missedPress(this.read)}${await this.documents.loadedAnew()}` });
   }
 
   /**
