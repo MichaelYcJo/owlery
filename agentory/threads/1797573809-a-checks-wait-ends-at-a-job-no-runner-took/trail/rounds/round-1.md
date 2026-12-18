@@ -91,6 +91,11 @@ const alreadyRunning = (ran) => ran.status !== 0 && /already running \(HTTP 403\
 
 The case's name at `rerun-unstarted.test.ts:349` says "a refusal of that call ends the command non-zero", and it changes to "a refusal because the run already runs again is said and ends the command at 0". A case for the one-job call's refusal belongs beside the existing refusal case at `:434`, and `gaps.md:12` loses its first item under `## Not done`.
 
+```iadd
+verdict: fixed ed217b647
+answer: Both rerun calls of rerun-unstarted.mjs now read a refusal with HTTP 403 and "already running" as the run already running again, say so in a line and exit 0; any other failure still exits 1. The header, the changed case, a case for the one-job call and gaps.md are corrected.
+```
+
 ## Confirmations
 
 What matched: the change does what the issue asks of Owlery's daemon, its second *Done when* item (read, and executed by the breaks under `## Probes`). `github.ts#viewPullRequestUpdated` (`github.ts:442-446`) reads the annotations of each cancelled job whose workflow run may still wait for a rerun, and `checksOf` (`pull-request-checks.ts:122-128`) reads the job and each failed check of its run as pending. Every reader of a pull request's checks goes through that one read, and none of them changed: the line, the failed-check events, the watch's merge, the release's close and the watch's next read. The first *Done when* item is the plugin's for `agentic pr-wait`, which *Scope* puts out, and the repository's own wait is finding 1.
