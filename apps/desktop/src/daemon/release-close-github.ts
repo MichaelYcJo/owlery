@@ -80,25 +80,31 @@ export interface ReleasePullRequest {
 
 /**
  * The release's pull request among those from the release's branch into the
- * default branch, as `gh pr list --json number,url,state` printed them: an
- * open one, the lowest number first, and otherwise one that merged, the
- * highest number first, so a close the daemon's end cut after the pull
- * request opened or merged takes it again (A10, A11). One closed without a
- * merge is none. It throws a sentence where the text is no list of such.
+ * default branch, as `gh pr list --json number,url,state,isCrossRepository`
+ * printed them. It leaves out each whose branch stands in another
+ * repository's fork (`isCrossRepository`), since GitHub lists a stranger's
+ * fork pull request of the release branch's name beside the release's own,
+ * and the close opens the release's own from this repository's branch
+ * (#1510); one listed with no `isCrossRepository` reads as this
+ * repository's. Of the rest it takes an open one, the lowest number first,
+ * and otherwise one that merged, the highest number first, so a close the
+ * daemon's end cut after the pull request opened or merged takes it again
+ * (A10, A11). One closed without a merge is none. It throws a sentence where
+ * the text is no list of such.
  */
 export function releasePullRequestOf(text: string): ReleasePullRequest | null {
   const value = json(text);
   if (!Array.isArray(value) || !value.every((entry) => isRecord(entry) && Number.isSafeInteger(entry.number) && typeof entry.url === "string" && typeof entry.state === "string")) throw new Error("gh pr list printed no list of pull requests Owlery reads");
-  const listed = value as { number: number; url: string; state: string }[];
+  const listed = (value as { number: number; url: string; state: string; isCrossRepository?: unknown }[]).filter(({ isCrossRepository }) => isCrossRepository !== true);
   const open = listed.filter(({ state }) => state === "OPEN").sort((a, b) => a.number - b.number)[0];
   const merged = listed.filter(({ state }) => state === "MERGED").sort((a, b) => b.number - a.number)[0];
   const found = open ?? merged;
   return found === undefined ? null : { number: found.number, url: found.url };
 }
 
-/** Finds the release's pull request from `branch` into `base` through the person's `gh` (`releasePullRequestOf`). */
+/** Finds the release's pull request from this repository's `branch` into `base` through the person's `gh` (`releasePullRequestOf`). */
 export async function findReleasePullRequest(cli: GitHubCli, branch: string, base: string): Promise<ReleasePullRequest | null> {
-  return releasePullRequestOf(await ghCall(cli, "pr", "list", ["--head", branch, "--base", base, "--state", "all", "--json", "number,url,state", "--limit", "100"]));
+  return releasePullRequestOf(await ghCall(cli, "pr", "list", ["--head", branch, "--base", base, "--state", "all", "--json", "number,url,state,isCrossRepository", "--limit", "100"]));
 }
 
 /** Opens the release's pull request from `branch` into `base`, ready and no draft, with the title and the body given, through `gh pr create` with the body in a file of the system's temporary folder, which it removes. */
