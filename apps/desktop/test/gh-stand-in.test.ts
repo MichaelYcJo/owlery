@@ -145,7 +145,8 @@ describe("the stand-in for gh", () => {
     signalledByClose(started.call);
     writeFileSync(join(bin, "released"), "");
     expect((await started.ended).code).toBe(143);
-    expect(existsSync(lock)).toBe(false);
+    // A call ended before its trap stands is counted by no one.
+    expect([existsSync(lock), gh.calls().length]).toEqual([false, 0]);
     expect(await startedView(gh, made.repo)).toMatchObject({ code: 0 });
   });
 
