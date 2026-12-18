@@ -27,6 +27,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BuiltApp, STOP_MS } from "./built-app";
+import { missedPress } from "./built-app-presses";
 import { callKind, COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { batchOpenSays } from "../src/daemon/comment-send";
@@ -73,10 +74,10 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   /** The answer of `gh pr view`: the pull request open at the head, with the `updatedAt` given. */
   const viewed = (updatedAt: string): string => JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt });
 
-  /** Waits until the view's result of the checks says `text`, and where it never does, names in its failure the text the result held at the last read (issue #1516). */
+  /** Waits until the view's result of the checks says `text`, and where it never does, names in its failure the text the result held at the last read and, as `BuiltApp#until` does, where the last click landed where it missed (issue #1516). */
   const checksSay = (text: string, what: string): Promise<void> => {
     const held = (): Promise<string | null> => app.evaluate(`document.getElementById("pull-request-checks")?.textContent ?? null`);
-    return until(async () => ((await held()) === text ? true : undefined), what, { poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}; #pull-request-checks held ${JSON.stringify(await held())}` }).then(() => undefined);
+    return until(async () => ((await held()) === text ? true : undefined), what, { poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}; #pull-request-checks held ${JSON.stringify(await held())}${await missedPress(<T>(expression: string) => app.evaluate<T>(expression))}` }).then(() => undefined);
   };
 
   beforeAll(async () => {
@@ -330,8 +331,10 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // GitHub's answer then changes, and the press that follows is the case's next one, which meets the refresh under way unless it waits for it.
     gh.answer("view", { out: rollup("2026-12-16T16:30:00Z", [run("unit", "SUCCESS"), run("inspection", "SUCCESS")]) });
     await pressRefresh(app);
-    // The press returned with its own request ended, and the request's lists reach the window before its answer, so the view already counts GitHub's later answer, with no wait for it.
+    // The press returned with its own request ended. That request's turn started a read of each pull request, and each call is counted as it starts, so both calls stand by now; a press dropped into the earlier request started none.
     expect(await app.evaluate(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`)).toBe(false);
-    expect(await app.evaluate(`document.getElementById("pull-request-checks").textContent`)).toBe("Checks passed");
+    expect(views()).toBeGreaterThanOrEqual(before + 4);
+    // The daemon answers a request once its reads have ended or 5 s have passed (`listsWaitMs`), so the view's result is awaited and not read once.
+    await checksSay("Checks passed", "the view counting GitHub's later answer");
   });
 });
