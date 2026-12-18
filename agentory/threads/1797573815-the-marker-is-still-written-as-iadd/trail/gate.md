@@ -13,3 +13,10 @@ The gate at 70cb51e90fc0 ran the typecheck and every test file for the change si
 run: 70cb51e90 against 6e27af6bf
 plugin: 0.61.1
 ```
+
+The gate at 90d847d898fe ran the typecheck and 241 test files for the change since its last run at 70cb51e90fc0: passed. The 1-minute load was 22.67 when the run started and 17.96 when it ended, on 12 cores.
+
+```iadd
+run: 90d847d89 against a8d9c5b9a
+plugin: 0.61.1
+```
