@@ -89,6 +89,14 @@ describe("the built app's harness where the window's page navigates", () => {
     await expect(app.evaluate("null.nothing")).rejects.toThrow(/; the page loaded anew under the case, .*, by a reload the page asked for$/);
   });
 
+  it("says in a failed evaluate that the case asked for the reload that brought the page through the debugging port, where it sent `Page.reload`", async () => {
+    // The case before this one left a page with no mark, so the harness's reload marks one first, and the wait below then reads the page `Page.reload` brought.
+    await app.reload(SHOWN, SHOWN_WHAT);
+    await app.cdp("Page.reload");
+    await untilLoadedElsewhere();
+    await expect(app.evaluate("null.nothing")).rejects.toThrow(/; the page loaded anew under the case, .*, by a reload the case asked for through the debugging port's `Page\.reload`$/);
+  });
+
   it("says nothing of a new page in a failed wait or a failed evaluate where the page did not load anew, and where the case reloaded it through `reload`", async () => {
     await app.reload(SHOWN, SHOWN_WHAT);
     await expect(app.until("false", "nothing", 300)).rejects.toThrow(/^the window never showed nothing$/);

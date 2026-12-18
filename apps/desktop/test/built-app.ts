@@ -503,6 +503,8 @@ export class BuiltApp {
    */
   cdp<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     if (isInput(method)) throw new Error(REFUSED_SAYS(method));
+    // A reload the case asks for through the port reads the same type as one the page asks for, so the harness notes it for the clause of a failure (`page-documents.ts#PageDocuments.loadedAnew`).
+    if (method === "Page.reload") this.documents.portReloaded = true;
     return this.page.call<T>(method, params);
   }
 

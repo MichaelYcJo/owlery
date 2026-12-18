@@ -112,6 +112,23 @@ describe("the clause a failure adds where the page loaded anew", () => {
     expect(await documents.loadedAnew()).toBe("; the page loaded anew under the case, since the app's start or the case's last reload through `reload`, by a reload the page asked for");
   });
 
+  it("says that the case asked for the reload through the debugging port, where it did since the harness's last mark", async () => {
+    const documents = new PageDocuments(standInPage(own(), own("complete", { type: "reload" })), OWN);
+    await documents.untilOwnPage(5_000);
+    documents.portReloaded = true;
+    expect(await documents.loadedAnew()).toBe("; the page loaded anew under the case, since the app's start or the case's last reload through `reload`, by a reload the case asked for through the debugging port's `Page.reload`");
+  });
+
+  it("takes a reload after the harness's next mark for one the page asked for, though the case asked for one through the port before that mark", async () => {
+    const before = own();
+    const after = own("complete", { type: "reload" });
+    const documents = new PageDocuments(standInPage(before, before, after, own("complete", { type: "reload" })), OWN);
+    await documents.untilOwnPage(5_000);
+    documents.portReloaded = true;
+    await documents.reload("shown", "the page shown", 5_000, async () => "never");
+    expect(await documents.loadedAnew()).toMatch(/, by a reload the page asked for$/);
+  });
+
   it("says how the new page came by the type of the navigation that brought it", async () => {
     const said: Record<string, string> = {};
     for (const type of ["navigate", "back_forward", null]) {

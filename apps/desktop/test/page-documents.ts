@@ -27,9 +27,9 @@ export interface PageReader {
 /** What one read of the start's wait found: the window's own page loaded and marked, with the focus it reported, or the address and the state of the document it read. */
 type StartRead = { own: true; focused: boolean } | { own: false; address: string; state: string };
 
-/** How the page that loaded anew came, as its navigation's type names it, for the clause of a failure. */
-function cameBy(type: string | null): string {
-  if (type === "reload") return "by a reload the page asked for";
+/** How the page that loaded anew came, as its navigation's type names it, for the clause of a failure. A reload reads the type `reload` whoever asked for it, so `byPort` says whether the case asked for one through the debugging port's `Page.reload` since the harness set its last mark. */
+function cameBy(type: string | null, byPort: boolean): string {
+  if (type === "reload") return byPort ? "by a reload the case asked for through the debugging port's `Page.reload`" : "by a reload the page asked for";
   if (type === "navigate") return "by a new load of the window's page";
   return `by a navigation of the type ${JSON.stringify(type)}`;
 }
@@ -39,6 +39,8 @@ export class PageDocuments {
   /** The mark the document the harness waited on last carries: the start's, or the last `reload`'s. */
   private current = "";
   private marked = 0;
+  /** Whether the case asked the window's page to reload through the debugging port's `Page.reload` since the harness set its last mark: `BuiltApp#cdp` sets it, and each mark the harness sets clears it. */
+  portReloaded = false;
 
   /**
    * @param page The window's page, read through its debugging session.
@@ -58,6 +60,7 @@ export class PageDocuments {
   private took(mark: string): void {
     this.marked += 1;
     this.current = mark;
+    this.portReloaded = false;
   }
 
   /**
@@ -136,7 +139,7 @@ export class PageDocuments {
     try {
       const read = await this.page.evaluate<{ mark: string | null; type: string | null }>(`({ mark: ${MARK} ?? null, type: performance.getEntriesByType("navigation")[0]?.type ?? null })`);
       if (read.mark === this.current) return "";
-      return `; the page loaded anew under the case, since the app's start or the case's last reload through \`reload\`, ${cameBy(read.type)}`;
+      return `; the page loaded anew under the case, since the app's start or the case's last reload through \`reload\`, ${cameBy(read.type, this.portReloaded)}`;
     } catch {
       return "";
     }
