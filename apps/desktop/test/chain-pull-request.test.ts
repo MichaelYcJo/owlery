@@ -336,10 +336,48 @@ describe("the pull request stage of a work item's chain", () => {
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });
     const after = views();
     gh.release("view");
-    // A wait that measures time on purpose: the stage's next read comes within it, a short wait after the stage, and a read at the held read's wait of a minute would not.
-    await pause(1500, "the read a short wait after the stage");
+    // The watch reads one turn at a time, so its next `gh pr view` starts once the held read's turn has ended. It comes within the bound of a wait for a state, a short wait after the stage, and a read at the held read's wait of a minute would not.
+    await c.until(() => (views() > after ? true : undefined));
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ head: earlier, pushed: at });
-    expect(views()).toBeGreaterThan(after);
+  });
+
+  /** The watch reads the earlier head GitHub still lists after the stage pushed a later one, while the daemon's reading of the branch is held at that earlier head, cleared, and with the branch's ref gone from git where `gone`. It gives the pull request stored once the watch has read twice, and the calls of gh after the stage other than `pr view`. */
+  async function watchedAtOlderReading(gone: boolean): Promise<{ stored: unknown; earlier: string; at: string; others: string[] }> {
+    const { c, workItems, gh, made } = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 100, prRestPollMs: 60_000 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    const earlier = head(a.worktree);
+    // GitHub has not taken the stage's push in yet when the stage reads the pull request back, nor at any read after it.
+    gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: earlier, body: "" }]) });
+    gh.answer("view", { out: JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: earlier, baseRefName: "main", mergedAt: null, statusCheckRollup: [] }) });
+    // The daemon's read of the branches (`readBranches`, whose format names each ref's `objectname`) is held, so its reading stays at the head the first chain cleared while the second chain runs and the stage pushes.
+    const reading = heldGit(cleanups, made.base, '[ "$1" = for-each-ref ] && case "$2" in *objectname*) true ;; *) false ;; esac');
+    write(a.worktree, "feature.txt", "A greeting, edited\n");
+    commitAll(a.worktree, "feat: edit the greeting");
+    await again(c, a.id, "rested");
+    const at = head(a.worktree);
+    await c.until(() => (reading.waiting() ? true : undefined));
+    // Git gives no head where the branch's ref is gone.
+    if (gone) git(made.repo, "update-ref", "-d", `refs/heads/${branchOf(a)}`);
+    const calls = gh.calls().length;
+    const views = (): number => gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
+    const after = views();
+    // The watch's next two reads both judge a rewrite from the reading at the earlier head, and the second starts once the first has stored.
+    await c.until(() => (views() >= after + 2 ? true : undefined));
+    return { stored: c.workItem(a.id)?.pullRequest, earlier, at, others: gh.calls().slice(calls).map((call) => call.slice(0, 2).join(" ")).filter((call) => call !== "pr view") };
+  }
+
+  it("rewrites no body of the pull request the stage stored where the watch reads the earlier head GitHub still lists and the daemon's reading of the branch is that earlier head, cleared, since the branch stands at the stage's push", async () => {
+    const { stored, earlier, at, others } = await watchedAtOlderReading(false);
+    expect(stored).toMatchObject({ head: earlier, pushed: at, failure: null });
+    expect(others).toEqual([]);
+  });
+
+  it("rewrites no body of the pull request the stage stored where the watch reads a cleared head that the daemon's reading holds and git gives no head for the branch", async () => {
+    const { stored, earlier, at, others } = await watchedAtOlderReading(true);
+    expect(stored).toMatchObject({ head: earlier, pushed: at, failure: null });
+    expect(others).toEqual([]);
   });
 
   it("runs no stage and calls no gh where the stored pull request was pushed at the branch's head", async () => {
