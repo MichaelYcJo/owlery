@@ -2,7 +2,7 @@
 // the watch merges the open pull request (`mergeOwed`), from values alone,
 // with the facts of the repository and the reads of GitHub the merge takes.
 import type { Inspection } from "../../shared/protocol-chain";
-import type { PullRequest } from "../../shared/protocol-github";
+import { INSPECTION_CHECK, type PullRequest } from "../../shared/protocol-github";
 import { matchesBranch, mergesInto } from "../../shared/protocol-route";
 import type { BaseTip } from "../base-tip";
 import type { HeadRuns } from "../head-runs";
@@ -58,9 +58,6 @@ export interface WatchMergeReads extends MergeReads {
 
 /** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, and `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it; or, where `reads` was not given, that the merge is owed on every other condition and waits on `WatchMergeReads`. */
 export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[] } | { owed: "read" };
-
-/** The name of the check Owlery's pull request check posts, which a merge waits for among the newest runs of the checks GitHub lists. */
-export const INSPECTION_CHECK = "inspection";
 
 /**
  * Whether the watch owes a pull request Owlery's merge (`docs/aicd.md` *What

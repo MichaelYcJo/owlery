@@ -16,7 +16,9 @@
 // in the view, and a press answered after the person moved to the other work
 // item's view says nothing there. A check that failed at the head opens its
 // row with a box, and "Hand to the crafter" hands it as a batch of its own
-// once the batch before it is closed (#72 W1). The app starts in the background, so the
+// once the batch before it is closed (#72 W1). Before the writing, the check
+// `inspection` fails at the cleared head, so the view's foot says it under the
+// daemon's answer with the title of the posted run (#1387). The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
@@ -113,6 +115,30 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
+
+  it("says under the cleared head of the view's foot that GitHub's check inspection failed at the pull request's head, with the title GitHub gave its posted run as plain text, asks no log of that run, and says nothing once the check passes again (#1387 S1, S6, S10)", async () => {
+    const posted = "https://github.com/owner/project/runs/153371347421";
+    // A title that holds characters of markup, which the foot shows as text.
+    const title = "Inspection of the Owl Chain lapsed: <b>gaps.md</b> & a commit after b61c80d";
+    const inspection = (conclusion: string) => ({ __typename: "CheckRun", name: "inspection", status: "COMPLETED", conclusion, detailsUrl: posted, workflowName: "check", startedAt: "2026-12-16T08:00:00Z" });
+    gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 153371347421, name: "inspection", details_url: posted, html_url: posted, app: { slug: "github-actions" }, output: { title, summary: "What the check refuses:", text: null, annotations_count: 0 } }] }) });
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T08:30:00Z")) as Record<string, unknown>), statusCheckRollup: [inspection("FAILURE")] }) });
+    await app.click(LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ")`, "the view of the cleared work item, its foot's head cleared");
+    await pressRefresh(app);
+    const said = `The check "inspection" failed on GitHub at the pull request's head: ${title}`;
+    await app.until(`document.getElementById("view-inspection-why").textContent === ${JSON.stringify(said)}`, "the check's sentence with its title under the foot's head");
+    // The daemon's answer still stands at the head, and the title is text, no element of its markup.
+    expect(await app.evaluate(`[document.getElementById("view-inspection-head").textContent.startsWith("Cleared at "), document.getElementById("view-inspection-why").children.length]`)).toEqual([true, 0]);
+    expect(gh.calls().filter((args) => callKind(args) === "log")).toEqual([]);
+    // The check passes again, and the sentence goes.
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T09:00:00Z")) as Record<string, unknown>), statusCheckRollup: [inspection("SUCCESS")] }) });
+    await pressRefresh(app);
+    await app.until(`document.getElementById("view-inspection-why").textContent === ""`, "no sentence of the check once it passed");
+    gh.answer("view", { out: viewed("2026-12-16T09:30:00Z") });
+    await pressRefresh(app);
+    await app.click("#nav-inbox");
+  });
 
   it("makes the line wait naming who wrote, keeps a notification, lists the people's writing and the bot's with their texts, opens a comment's lines in the Changes tab marked, lets the line go once the person sets the writing aside, and hands a comment to the crafter as a batch, writing nothing to GitHub (C4 to C9)", async () => {
     await app.until(`document.querySelector('${SAYS}')?.textContent === "Cleared" && document.querySelector("#refresh-lists")`, "the cleared line, with nothing written on its pull request");

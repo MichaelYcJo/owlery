@@ -6,9 +6,9 @@
 // tag, and the sentences of a close that waits. The daemon's subject that
 // runs a close (`daemon-release-close.ts`) reads the facts these take, and
 // does what they decide.
-import type { PullRequest } from "../shared/protocol-github";
+import { INSPECTION_CHECK, type PullRequest } from "../shared/protocol-github";
 import { type Release, releaseTag } from "../shared/protocol-release";
-import { INSPECTION_CHECK, type MergeMethod, type MergeReads } from "./chain/pull-request";
+import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { joinedWithAnd } from "./daemon-text";
 import type { UnsettledDirectory } from "./settle";
 

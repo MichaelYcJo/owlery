@@ -1,11 +1,11 @@
 // The reading of a pull request's checks: what `gh pr view` gives in its
 // `statusCheckRollup`, the events of the workflow runs of its head that
 // `gh api graphql` gives, the entries that count, the checks they make and the
-// pull request's one state of them, and whether the head is inspected
-// (`github.ts#viewPullRequest` wires them). This module reads no stored state
-// and writes none.
-import type { PullRequest, PullRequestCheck } from "../shared/protocol-github";
-import { INSPECTION_CHECK } from "./chain/pull-request";
+// pull request's one state of them, the newest run of the check `inspection`
+// and whether the head is inspected (`github.ts#viewPullRequest` wires them),
+// and how the store reads that run. This module reads no stored state and
+// writes none.
+import { INSPECTION_CHECK, type InspectionCheck, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { repositoryOf } from "./check-output";
 import { isRecord, json } from "./json-values";
 import { NONE_UNPLACED, type Unplaced, waitingForRerun } from "./unplaced-checks";
@@ -134,22 +134,48 @@ export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string,
 
 
 /**
- * Whether the newest run of the check `INSPECTION_CHECK` in a
- * `statusCheckRollup`, read by its name alone, completed as `SUCCESS`, or a
- * status context of that name is `SUCCESS`. Owlery's check posts `inspection`
- * itself, and GitHub files the posted run under the check suite of one of the
- * head's workflow runs, so two posts at one head can stand under two workflow
- * names and two events, and where `readCheckEvents` reads no event
- * `newestRuns` keeps every run of a check. The newest post is the verdict,
- * whichever of those GitHub files it under: the run that began last, the one
- * listed later where two began together, a run that has not begun being newer
- * than every run that has (`startedAt`). A run that concluded `NEUTRAL`,
- * `SKIPPED` or `FAILURE` after an earlier one concluded `SUCCESS` leaves the
- * head not inspected (`frame/design.md` H2 of #918).
+ * The newest run of the check `INSPECTION_CHECK` in a `statusCheckRollup`,
+ * read by its name alone (`frame/design.md` H1 of #1387), or undefined where
+ * the rollup lists no check run and no status context of that name. Owlery's
+ * check posts `inspection` itself, and GitHub files the posted run under the
+ * check suite of one of the head's workflow runs, so two posts at one head can
+ * stand under two workflow names and two events, and where `readCheckEvents`
+ * reads no event `newestRuns` keeps every run of a check. The newest post is
+ * the verdict, whichever of those GitHub files it under: the run that began
+ * last, the one listed later where two began together, a run that has not
+ * begun being newer than every run that has (`startedAt`), read as a check's
+ * row reads it (`checkOf`). A status context of that name that reads
+ * `SUCCESS` makes it `passed` at that context's address, whatever the runs
+ * read, and where no check run of that name stands, the first status context
+ * of that name is read as a check's row reads it.
+ */
+export function inspectionCheckIn(rollup: readonly unknown[]): InspectionCheck | undefined {
+  const named = rollup.map((entry, index) => ({ entry, place: index + 1 })).filter(({ entry }) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK) || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK)));
+  const passed = named.find(({ entry }) => isRecord(entry) && entry.__typename === "StatusContext" && entry.state === "SUCCESS");
+  const newest = named.reduce<{ entry: unknown; place: number } | undefined>((kept, each) => (isRecord(each.entry) && each.entry.__typename === "CheckRun" && (kept === undefined || startedAt(each.entry) >= startedAt(kept.entry as Record<string, unknown>)) ? each : kept), undefined);
+  const read = passed ?? newest ?? named[0];
+  if (read === undefined) return undefined;
+  const { state, link } = checkOf(read.entry, read.place);
+  return { state, link };
+}
+
+/**
+ * Whether the head is inspected, as Owlery's delegated merge reads it: where
+ * the newest run of the check `INSPECTION_CHECK` reads `passed`
+ * (`inspectionCheckIn`), so a run that concluded `NEUTRAL`, `SKIPPED` or
+ * `FAILURE` after an earlier one concluded `SUCCESS` leaves the head not
+ * inspected (`frame/design.md` H2 of #918), and a status context of that name
+ * that is `SUCCESS` reads it inspected.
  */
 export function inspectedIn(rollup: readonly unknown[]): boolean {
-  const newest = rollup.reduce<Record<string, unknown> | undefined>((kept, entry) => (isRecord(entry) && entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && (kept === undefined || startedAt(entry) >= startedAt(kept)) ? entry : kept), undefined);
-  return (newest?.status === "COMPLETED" && newest.conclusion === "SUCCESS") || rollup.some((entry) => isRecord(entry) && entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS");
+  return inspectionCheckIn(rollup)?.state === "passed";
+}
+
+const INSPECTION_STATES: readonly unknown[] = ["pending", "passed", "failed", "skipped", "neutral"];
+
+/** Whether a value is the newest run of the check `INSPECTION_CHECK` as the store writes it (`PullRequest.inspectionCheck`). */
+export function isInspectionCheck(value: unknown): value is InspectionCheck {
+  return isRecord(value) && INSPECTION_STATES.includes(value.state) && (value.link === null || typeof value.link === "string");
 }
 
 
