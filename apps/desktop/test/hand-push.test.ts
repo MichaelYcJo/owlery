@@ -247,12 +247,15 @@ describe("the branch the person's push goes to, by the pull request stage's rule
     await expect(pushWorkItem(held.place, { ...held.bounds, limitMs: 500 })).rejects.toThrow("Nothing was pushed: Owlery pushes to person-named on origin, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: gh pr list did not end within 0.5 seconds and was stopped.");
     // One call takes a held answer, and the call the bound ended may have taken it, so the next call is given one of its own.
     held.gh.answer("list", { held: true });
+    // The bound may have ended the first call before its count, which then names no call, so the push's list is the call after those counted now.
+    const list = held.gh.calls().length + 1;
     const ending = new AbortController();
     const pushing = pushWorkItem(held.place, { ...held.bounds, ended: ending.signal }).then(
       () => "",
       (error: Error) => error.message,
     );
-    await until(() => (held.gh.calls().length === 2 ? true : undefined), "the push's second list of the branch the upstream names");
+    // Until the list waits for its release, the stand-in turns the signal into exit 143, so the case ends it only once it waits.
+    await until(() => (held.gh.calls().length === list && held.gh.waits(list) ? true : undefined), "the push's list of the branch the upstream names, held and waiting for its release");
     ending.abort();
     expect(await pushing).toBe("Nothing was pushed: Owlery pushes to person-named on origin, the branch the upstream names, only where GitHub lists one open pull request of this repository on it, and it could not list them: the signal SIGTERM ended gh pr list.");
     expect([remoteHead(held.origin, held.branch), remoteHead(held.origin, "person-named"), held.upstream()]).toEqual(["", held.named, "origin refs/heads/person-named"]);

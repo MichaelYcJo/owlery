@@ -198,6 +198,8 @@ export interface GhStandIn {
   release: (call: GhKind) => void;
   /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it. */
   heldBy: (call: number) => number | null;
+  /** Whether the call of this number, counted from 1 as `calls` lists them, waits for its release, held, with no trap of the stand-in's left: a signal that reaches it from then on ends it by the signal's own action, where between its count and that wait the stand-in turns the signal into exit 143. */
+  waits: (call: number) => boolean;
 }
 
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
@@ -283,7 +285,8 @@ function writeGhStandIn(folder: string): void {
       '[ -z "$ended" ] || exit 143',
       'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view"|"api graphql"|"run view") ;; "api "*) case "$k" in checks|annotations|status|rules|runs|compare) ;; *) exit 97 ;; esac ;; *) exit 97 ;; esac',
       // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release. It then takes the answer as it stands at its release.
-      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; r="$d/$(readlink "$a" 2>/dev/null || echo none)"; fi',
+      // Before its wait it notes that it waits (`GhStandIn#waits`): the trap above is gone, so a signal that reaches the call from here on ends it by the signal's own action and no exit code, as it ends a gh that sets no trap.
+      'if [ -e "$d/held-$n" ]; then : > "$d/waits-$n"; while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; r="$d/$(readlink "$a" 2>/dev/null || echo none)"; fi',
       'if [ -e "$r/stubborn" ]; then trap "" TERM; exec sleep 30; fi',
       `if [ -e "$r/hangs" ]; then exec sleep ${String(HANG_MS / 1000)}; fi`,
       'if [ -e "$r/seconds" ]; then sleep "$(cat "$r/seconds")"; fi',
@@ -362,6 +365,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
       const held = join(folder, `held-${String(asked()[call - 1] ?? call)}`);
       return existsSync(held) ? Number(readFileSync(held, "utf8").trim()) : null;
     },
+    waits: (call) => existsSync(join(folder, `waits-${String(asked()[call - 1] ?? call)}`)),
   };
 }
 
