@@ -111,5 +111,6 @@ export async function unsentPaths(worktree: string, from: string, to: string, ba
   const read = await baseCommittedEnv(worktree, baseBranch);
   const named = new Set(read.is === "named" ? read.paths : []);
   const refused = env.filter((path) => !named.has(path));
-  return { ignored, env: refused, unread: refused.length > 0 && read.is === "unread" ? read.says : null };
+  // A value that does not read names no file, so `refused` is the whole of `env` there.
+  return { ignored, env: refused, unread: read.is === "unread" ? read.says : null };
 }
