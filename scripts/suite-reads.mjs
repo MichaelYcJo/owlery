@@ -69,6 +69,7 @@ export const PATH_READERS = {
   // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/kept-failures.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/test-failures.mjs": ["apps/desktop/test/test-failures.test.ts", "apps/desktop/test/test-failures-record.test.ts"],
   "apps/desktop/scripts/case-times.mjs": ["apps/desktop/test/case-times.test.ts"],
   // A case runs the lister of the candidates over the repository's own suite, the cases of its option `--new` name these folders to git, and the lister reads each file of code of these folders for its imports of the suite's helpers.

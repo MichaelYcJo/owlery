@@ -6,12 +6,12 @@
 // The check's own cases, which call it, stand in
 // `installed-electron-check.test.ts`. `docs/testing.md` *The layers*.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { electronProblem } from "../scripts/installed-electron.mjs";
 import { cleanups, electronPackage, folder } from "./installed-electron-package";
-import { ownPath } from "./own-repository";
+import { copyLauncher } from "./launcher-tree";
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -20,14 +20,12 @@ afterEach(() => {
 /** A tree that holds the launcher and the modules it imports, and `electron` as the package `pkg` names where one is given. */
 function launcherTree(electron: string | null): { launcher: string; top: string } {
   const top = folder();
-  const scripts = join(top, "apps", "desktop", "scripts");
-  mkdirSync(scripts, { recursive: true });
-  for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs", "installed-electron.mjs"]) cpSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(scripts, script));
+  const launcher = copyLauncher(join(top, "apps", "desktop", "scripts"), __filename);
   if (electron !== null) {
     mkdirSync(join(top, "apps", "desktop", "node_modules"), { recursive: true });
     symlinkSync(electron, join(top, "apps", "desktop", "node_modules", "electron"));
   }
-  return { launcher: join(scripts, "test-in-electron.mjs"), top };
+  return { launcher, top };
 }
 
 function launch(launcher: string) {
