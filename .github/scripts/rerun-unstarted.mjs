@@ -1,8 +1,9 @@
 // Reruns each job of one completed workflow run attempt that GitHub cancelled
 // because no hosted runner took it, and each job of the first attempt of a run
 // of `check` whose step `install` failed or ran out its time, and no other job
-// of the attempt but those a call that reruns the run's failed jobs takes with
-// them.
+// of the attempt but those GitHub's call runs again with them: each job that
+// needs a job the call reruns, and, where the call reruns the run's failed jobs,
+// each other job of the attempt that failed or was cancelled.
 // The workflow `.github/workflows/rerun-unstarted.yml` runs it when a run of
 // `check` or of `package` completes with a conclusion other than success, and
 // hands it the run's values in the environment: RUN_WORKFLOW, the workflow's

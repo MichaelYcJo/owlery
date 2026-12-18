@@ -94,7 +94,7 @@ The work changes no flow a user follows: the line, the view and the merge read a
   file: docs/roadmap.md
   section: Releases and the tracker
   from: A job of the `check` or the `package` workflow that GitHub cancelled because no hosted runner took it is run again by the repository, and so is a job of the first attempt of a run of `check` whose step `install` failed or ran out the step's own timeout; no other job is.
-  to: A job of the `check` or the `package` workflow that GitHub cancelled because no hosted runner took it is run again by the repository, and so is a job of the first attempt of a run of `check` whose step `install` failed or ran out the step's own timeout; no other job is, except one of an attempt that holds two or more such jobs, which runs again with them.
+  to: A job of the `check` or the `package` workflow that GitHub cancelled because no hosted runner took it is run again by the repository, and so is a job of the first attempt of a run of `check` whose step `install` failed or ran out the step's own timeout; no other job is, except one GitHub runs again with them: each job that needs a job the rerun runs, and, in an attempt that holds two or more such jobs, each other job of the attempt that failed or was cancelled.
 - change
   file: docs/roadmap.md
   section: Releases and the tracker
@@ -104,7 +104,7 @@ The work changes no flow a user follows: the line, the view and the merge read a
   file: docs/roadmap.ko.md
   section: 릴리스와 트래커
   from: `check`와 `package` 워크플로의 job 가운데 GitHub이 호스팅 러너를 배정하지 못해 취소한 것과, `check` 실행의 첫 시도에서 `install` 단계가 실패했거나 그 단계의 제한 시간을 다 쓴 job은 저장소가 다시 실행하고, 그 밖의 job은 다시 실행하지 않습니다.
-  to: `check`와 `package` 워크플로의 job 가운데 GitHub이 호스팅 러너를 배정하지 못해 취소한 것과, `check` 실행의 첫 시도에서 `install` 단계가 실패했거나 그 단계의 제한 시간을 다 쓴 job은 저장소가 다시 실행하고, 그 밖의 job은 다시 실행하지 않습니다. 다만 그런 job이 둘 이상인 시도에서는 그 밖의 job도 함께 다시 실행됩니다.
+  to: `check`와 `package` 워크플로의 job 가운데 GitHub이 호스팅 러너를 배정하지 못해 취소한 것과, `check` 실행의 첫 시도에서 `install` 단계가 실패했거나 그 단계의 제한 시간을 다 쓴 job은 저장소가 다시 실행하고, 그 밖의 job은 다시 실행하지 않습니다. 다만 GitHub이 그 job과 함께 다시 실행하는 job은 예외입니다. 다시 실행되는 job을 기다리는 job이 그렇고, 그런 job이 둘 이상인 시도에서는 그 시도에서 실패했거나 취소된 다른 job도 그렇습니다.
 - change
   file: docs/roadmap.ko.md
   section: 릴리스와 트래커
