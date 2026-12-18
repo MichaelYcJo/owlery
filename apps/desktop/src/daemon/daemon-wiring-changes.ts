@@ -19,6 +19,7 @@ export function wireChanges(root: Wiring): void {
     whatRuns: (item) => parts.workItems.whatRuns(item),
     commitBounds: root.commitBounds,
     commandEnvironment: () => parts.pullRequest.commandEnvironment(),
+    githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does),
     isClosed: root.isClosed,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
   });
