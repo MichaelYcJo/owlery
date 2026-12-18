@@ -48,3 +48,31 @@ target: 0a6d5b6a6972585d26f563d39a61fb468ad7f6a7 against 180d4abe63fafd80e49e2ad
 confirms: round-1#1
 Verdict: cleared
 ```
+
+## The run after the verdict at `0a6d5b6a6`
+
+The audited commit is `ec75d299c`, HEAD when this run started, against the same base `180d4abe6` (`origin/release/v0.10.4`). The block above stands on an audit, and its `target:` is an ancestor of HEAD, so this run reads what came after it, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* states. `git log --ignore-submodules=none --no-merges --name-only 0a6d5b6a6..HEAD ^180d4abe6` lists `81c9552a9` (`inspection.md`, `trail/gate.md`), `4c1a50f55` (`pr.md`) and `ec75d299c` (`frame/plan.md`, `trail/gate.md`), each under the work item's directory. None touches `trail/rounds/`, and no merge of the base came between. The issue's comments are the two of 2026-12-15 and 2026-12-17 the block above read. `<gate-path>` is the folder that the new row of `frame/plan.md` *Judgments of the run* names, which holds only `xattr`, a link to `/usr/bin/xattr`, in the orchestrator's scratch directory. The tree under audit was not changed.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The new row: with macOS's `xattr` first on `PATH`, `daemon-files-starts.test.ts` passes | `frame/plan.md:62` | `PATH="<gate-path>:$PATH" node scripts/test-in-electron.mjs test/daemon-files-starts.test.ts`, in `<root>/apps/desktop` at `ec75d299c`, whose code is `81c9552a9`'s and `0a6d5b6a6`'s: only the work item's records changed. The block above showed the check can fail: with the shim first, the same file failed at `:130` | holds: `command -v xattr` printed `<gate-path>/xattr`, then `✓ \|process\| test/daemon-files-starts.test.ts (2 tests)`, `Tests  2 passed (2)`, exit 0 |
+| The new row: the check of `pr-check/` refuses a run block's `on-base-by-hand:` line (#1568) | `frame/plan.md:62` | read `pr-check/lib/fields.py#RUN_BLOCK`; `gh issue view 1568` and `gh issue view 1566` | holds: a run block takes `run:`, `plugin:` and `check:` alone; #1568 and #1566 stand open with the titles the row's grounds give them |
+| `round-1#1`'s close, confirmed in the block above | `trail/rounds/round-1.md:86` | the listing above | holds: no commit since `0a6d5b6a6` touches `faa36370b`'s paths or `trail/rounds/round-1.md`, so the close stands as the block above read it, and is named again below |
+| The chain check over HEAD | the records at `ec75d299c` | `python3 skills/code-review/scripts/chain_check.py --baseline 180d4abe6 --root <root> --inspecting` | exit 0. It names no finding whose confirmation is owed. It prints that git carries no gate record and that `ec75d299c` lapsed the inspection by touching `frame/plan.md`; this run is the audit that lapse owes |
+| `executed`: the four test files and the typecheck that the block above read in the broad run at `0a6d5b6a6` | `trail/rounds/round-1.md:86`; `trail/phases/phase-1.md:46` | the broad run of `trail/gate.md` at `ec75d299c` | not answered: `ec75d299c` removed the record that held the run at `0a6d5b6a6`, and the new record holds no run block, so no broad run at HEAD answers them. No run was taken in its place (contract rule 2) |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Judgments of the run*, the row of 2026-12-19 on the gate's `PATH`, which `ec75d299c` added | the orchestrator and the settle | `pr-check/lib/fields.py`, #1566, #1568 and the run above | holds: its grounds stand at HEAD. It corrects no frame statement, and disagrees with no part of the frame a script reads |
+| `trail/gate.md`, written by the run of process 15108 at `ec75d299c` and not committed | this verdict | the run above | does not hold: the record holds no `aicd` block. Its two runs, every test file and then the failed one again, both failed in `apps/desktop/test/daemon-files-starts.test.ts`. Under the `PATH` the new row names, that file passes at the same commit. So either the gate's run did not find `<gate-path>/xattr` first, or the file failed there for a cause the record does not name. The run's output was not opened (step 5) |
+| The other records step 4 lists | as the block above reads them | `git diff 0a6d5b6a6..HEAD -- agentory/threads/1797602924-built-app-cases-fail-where-the-page-loads-anew/` | holds: the diff changes none of them. It adds the row above, removes `trail/gate.md`, and adds this file and `pr.md`, which are closing records |
+
+```aicd
+target: ec75d299c1eb2640209efa18921410541187b0c8 against 180d4abe63fafd80e49e2ad97e2f8de1725666a7
+confirms: round-1#1
+Verdict: withheld reason: no broad run at HEAD: `trail/gate.md`, written at ec75d299c, holds no run block, since both of its runs failed in `apps/desktop/test/daemon-files-starts.test.ts`; that file passes at ec75d299c with `/usr/bin/xattr` first on `PATH`, the `PATH` that the row of 2026-12-19 in `frame/plan.md` *Judgments of the run* gives the gate, so the gate's run either did not take that `PATH` or failed for a cause its record does not name. The audit found no other reason
+```
