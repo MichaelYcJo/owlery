@@ -491,7 +491,8 @@ export class BuiltApp {
   /**
    * One call of the debugging port, answered with its result. It throws,
    * sending nothing, for a method of the `Input` domain: a case presses the
-   * window through `click`, `key` and `type`, which wait for what they press,
+   * window through `click`, `press`, `key` and `type`, which wait for what
+   * they press, `press` holding the button down until the case releases it,
    * and sends a press of the page as it stands through `rawInput`.
    */
   cdp<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {

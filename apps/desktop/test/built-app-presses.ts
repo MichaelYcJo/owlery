@@ -88,7 +88,7 @@ export const isInput = (method: string): boolean => method.startsWith("Input.");
 
 /** What `BuiltApp#cdp` throws for an `Input.` method, sending nothing. */
 export function REFUSED_SAYS(method: string): string {
-  return `${method} was not sent: a case presses the window through BuiltApp's click, key and type, which wait until the element stands in the page, is enabled and holds still, and sends a press of the page as it stands, such as a press of a disabled control, a drag or a composition, through BuiltApp's rawInput (apps/desktop/test/built-app-presses.ts)`;
+  return `${method} was not sent: a case presses the window through BuiltApp's click, press, key and type, which wait until the element stands in the page, is enabled and holds still, with press holding the main button down until the case sends its release, and sends a press of the page as it stands, such as a press of a disabled control, a drag or a composition, through BuiltApp's rawInput (apps/desktop/test/built-app-presses.ts)`;
 }
 
 /** What `BuiltApp#rawInput` throws for a method outside the `Input` domain, sending nothing. */
