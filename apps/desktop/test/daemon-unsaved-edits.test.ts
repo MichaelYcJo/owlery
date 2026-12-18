@@ -4,22 +4,29 @@
 // its letting go, the path of each work item's edit in the lists and when
 // the lists are sent for it, the refusals of a hand-over, a second client
 // and a second daemon on the same run folder, the edit an archive and a
-// delete let go, what a daemon lets go at its start, and what the daemon's
-// close leaves of a hand-over under way (design H2, H3, acceptance rows U3,
-// U7, U12, U13, U14 and U15). Every daemon runs on the fake adapter, on a
-// copy of a world of real git whose one work item has a branch, and no case
-// starts an agent or a pane. What the store writes and reads is
-// `unsaved-edits.test.ts`'s.
+// delete let go, an archive that git's removal of the folder left in part
+// and one a daemon's start ends among them, what a daemon lets go at its
+// start, and what the daemon's close leaves of a hand-over under way (design
+// H2, H3, acceptance rows U3, U7, U12, U13, U14 and U15). Every daemon runs
+// on the fake adapter, on a copy of a world of real git whose one work item
+// has a branch, and no case starts an agent or a pane. The case of the
+// requests that arrive or are answered after the daemon's close calls the
+// subject with a close of its own, since the close ends each client's socket.
+// What the store writes and reads is `unsaved-edits.test.ts`'s.
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { WebSocket } from "ws";
 import { describe, expect, it } from "vitest";
-import { ARCHIVED_SAYS, NO_READ, NO_TEXT, notWrittenSays, tooLargeSays } from "../src/daemon/daemon-unsaved-edits";
+import { ARCHIVED_SAYS, NO_READ, NO_TEXT, UnsavedEditsSubject, notWrittenSays, tooLargeSays } from "../src/daemon/daemon-unsaved-edits";
 import { DIFF_FILE_BYTES } from "../src/daemon/diff-reads";
-import { UNSAVED_EDITS_FOLDER } from "../src/daemon/unsaved-edits";
+import type { Held } from "../src/daemon/repositories";
+import { UNSAVED_EDITS_FOLDER, UnsavedEditStore } from "../src/daemon/unsaved-edits";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { UnsavedEdit } from "../src/shared/protocol-unsaved-edits";
+import { answerTo, archivePlanOf } from "./daemon-archive-cases";
 import { type Client, NONE_RUNNING, cleanups, client, daemon, logged, silent, storedWorlds, withStoredWorkItems } from "./daemon-run";
 import { type Answer, asked } from "./hand-git-cases";
+import { standIn } from "./stand-ins";
 
 const stored = storedWorlds(["Edited by hand"]);
 
@@ -158,6 +165,43 @@ describe("the unsaved edits over the daemon's socket", () => {
     expect(await editOf(c, a.id)).toBe(`no work item ${String(a.id)}`);
   });
 
+  it("lets a work item's edit go where git removed its folder in part at an archive, and where a daemon's start archives a work item whose archive the daemon's end cut once its store stood (U7)", async () => {
+    const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Edited by hand"]));
+    const a = workItems[0]!;
+    expect(typeof (await kept(c, a.id, README))).toBe("object");
+    const path = process.env.PATH ?? "";
+    const bin = join(made.base, "refusing-bin");
+    mkdirSync(bin);
+    cleanups.push(() => {
+      process.env.PATH = path;
+    });
+    // A git that removes one file of the folder at the removal of a worktree, and refuses.
+    standIn(join(bin, "git"), `if [ "$1" = worktree ] && [ "$2" = remove ]; then rm -f '${join(a.worktree, "README.md")}'; echo 'fatal: refused by the stand-in' >&2; exit 1; fi\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    const plan = await archivePlanOf(c, a.id);
+    expect(await answerTo(c, { type: "archiveWorkItem", id: a.id, running: NONE_RUNNING, removeFolder: { stamp: plan.stamp, keep: [] } })).toMatchObject({ type: "error", message: expect.stringMatching(/^Git removed the folder in part: fatal: refused by the stand-in/u) as unknown });
+    process.env.PATH = path;
+    const archived = await c.message("inbox", (m) => m.archived.some(({ id }) => id === a.id));
+    expect(archived.archived.find(({ id }) => id === a.id)?.unsavedEdit).toBeNull();
+    expect(existsSync(fileOf(runDir, a.id))).toBe(false);
+    expect(await editOf(c, a.id)).toBeNull();
+
+    // The store of the archive stands and the work item is listed as not archived, as where the daemon's end came between them, and the edit's file stands.
+    await d.close();
+    const repositories = join(runDir, "repositories.json");
+    const listed = JSON.parse(readFileSync(repositories, "utf8")) as { repositories: { workItems: { archivedAt: number | null }[] }[] };
+    for (const item of listed.repositories[0]!.workItems) item.archivedAt = null;
+    writeFileSync(repositories, JSON.stringify(listed));
+    mkdirSync(join(runDir, UNSAVED_EDITS_FOLDER), { recursive: true });
+    writeFileSync(fileOf(runDir, a.id), JSON.stringify(README));
+    const { url } = await daemon({ runDir, worktreesRoot: made.root, commandFor: silent });
+    const second = await client(url);
+    const ready = await second.message("ready");
+    expect(ready.archived.find(({ id }) => id === a.id)?.unsavedEdit).toBeNull();
+    expect(existsSync(fileOf(runDir, a.id))).toBe(false);
+    expect(await editOf(second, a.id)).toBeNull();
+  });
+
   it("lets go at its start the edit of a work item it lists no more or lists archived, keeps aside a file it cannot read and starts, and reads the others (U15)", async () => {
     const { d, c, made, runDir, workItems } = await withStoredWorkItems(stored(["Edited by hand"]));
     const a = workItems[0]!;
@@ -200,5 +244,29 @@ describe("the unsaved edits over the daemon's socket", () => {
     const second = await client(url);
     await second.message("ready");
     expect(await editOf(second, a.id)).toEqual(left);
+  });
+
+  it("does nothing at a request that arrives after the daemon's close, and sends no answer made after it (U14)", () => {
+    let closed = false;
+    const sent: ServerMessage[] = [];
+    const edits = new UnsavedEditStore(undefined);
+    const held = { item: { id: 1, archivedAt: null } } as unknown as Held;
+    const subject = new UnsavedEditsSubject({
+      store: { workItem: (id) => (id === 1 ? held : undefined) },
+      edits,
+      isClosed: () => closed,
+      send: (_socket, message) => void sent.push(message),
+      // The close lands while the hand-over is answered: after the store took the edit, and before the answer goes.
+      broadcastInbox: () => {
+        closed = true;
+      },
+    });
+    const socket = {} as WebSocket;
+    subject.keepUnsavedEdit(socket, { type: "keepUnsavedEdit", requestId: 1, workItemId: 1, ...README });
+    expect([sent, edits.pathOf(1)]).toEqual([[], "README.md"]);
+    subject.keepUnsavedEdit(socket, { type: "keepUnsavedEdit", requestId: 2, workItemId: 1, ...ENV });
+    subject.dropUnsavedEdit(socket, { type: "dropUnsavedEdit", requestId: 3, workItemId: 1 });
+    subject.readUnsavedEdit(socket, { type: "readUnsavedEdit", requestId: 4, workItemId: 1 });
+    expect([sent, edits.pathOf(1)]).toEqual([[], "README.md"]);
   });
 });

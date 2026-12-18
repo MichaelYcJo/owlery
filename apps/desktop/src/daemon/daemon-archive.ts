@@ -188,6 +188,8 @@ export class ArchiveSubject {
         this.stores.set(manifest.id, manifest);
         owned += 1;
         if (held.item.archivedAt === null || held.item.ports !== null) this.store.setWorkItem(manifest.id, { archivedAt: held.item.archivedAt ?? manifest.archivedAt, ports: null });
+        // The work item stands archived from here on, and the unsaved edits' read at the daemon's start ran before this read archived it, so its edit goes here (U7).
+        this.letGoUnsavedEdit(manifest.id);
       }
       // Each work item a store belongs to is listed with its folder removed from now on.
       if (owned > 0) this.broadcastInbox();
@@ -291,7 +293,11 @@ export class ArchiveSubject {
     } catch (error) {
       // A removal that changed nothing took the store with it, and the work item stays as it was, its block held. One that removed part of the folder left the store, which holds every kept file, so the work item is archived with its folder removed and its block freed, as the next start lists it once it ends the removal.
       if (!existsSync(store)) this.stores.delete(id);
-      else if (this.store.setWorkItem(id, { archivedAt: manifest.archivedAt, ports: null })) this.broadcastInbox();
+      else if (this.store.setWorkItem(id, { archivedAt: manifest.archivedAt, ports: null })) {
+        // The work item stands archived with part of its folder gone, so its edit goes as at a whole archive (U7).
+        this.letGoUnsavedEdit(id);
+        this.broadcastInbox();
+      }
       throw error;
     }
     this.store.setWorkItem(id, { ports: null });
