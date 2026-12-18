@@ -242,32 +242,29 @@ describe("the commit of a person's word", () => {
     expect(stands()).toEqual(stood);
   });
 
-  it("commits nothing where the worktree leaves its branch after a word was written: a HEAD detached while an earlier commit is held leaves the later word written and answered `done`, moves the work item's branch nowhere, and the log says why", async () => {
+  it("commits nothing where the worktree leaves its branch after a word was written: a HEAD detached while the word's commit reads the record leaves the word written and answered `done`, moves the work item's branch nowhere, and the log says why", async () => {
     const { d, c, made: repository, workItems } = await withStoredWorkItems(stored(["Left"]));
     const a = workItems[0]!;
     const directory = withDirectory(a);
-    for (const says of ["One.", "Two."]) d.decided(a.id, { ...DEFAULT, says });
-    // The hook holds the first commit until the case lets it go.
-    const [started, go] = [join(repository.base, "hook-started"), join(repository.base, "hook-go")];
-    standIn(join(repository.repo, ".git", "hooks", "pre-commit"), `touch '${started}'\nwhile [ ! -f '${go}' ] && [ -e "$0" ]; do sleep 0.05; done`);
+    d.decided(a.id, DEFAULT);
     const said = logged();
-    const reverse = (decisionId: number): void => c.send({ type: "reverseDecision", requestId: decisionId, workItemId: a.id, decisionId, message: `Not ${String(decisionId)}.` });
-    reverse(1);
-    await c.until(() => (existsSync(started) ? true : undefined));
-    // The second word is written while the worktree is on its branch, and its commit waits behind the first.
-    reverse(2);
-    expect(await c.message("done", (m) => m.requestId === 2)).toEqual({ type: "done", requestId: 2 });
-    // HEAD is detached where it stands, with no read of the index the held commit has locked.
+    // The word's commit is held where it reads the record at HEAD, after the word was written on the branch and before the commit's own check of where the worktree stands.
+    const held = heldGit(cleanups, repository.base, '[ "$1" = show ] && [ "$2" = HEAD:agentory/threads/1-item/decisions.md ]');
+    c.send({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "Not 1." });
+    await c.until(() => (held.waiting() ? true : undefined));
+    // HEAD is detached where it stands.
     git(a.worktree, "update-ref", "--no-deref", "HEAD", git(a.worktree, "rev-parse", "HEAD").trim());
     const branchAt = (): string => git(a.worktree, "rev-parse", `refs/heads/${a.branch}`);
     const stood = branchAt();
-    writeFileSync(go, "");
+    held.release();
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    await c.until(() => (said.length > 0 ? true : undefined));
     await d.close();
     expect(said).toEqual([`the person's word was not committed: the worktree is not on the branch ${a.branch}`]);
     expect(branchAt()).toBe(stood);
-    // The held commit, which passed its checks on the branch, is the one commit made, and the second word is in the file alone.
-    expect(git(a.worktree, "log", "--format=%s", "HEAD").trim().split("\n")).toEqual(["chore: record the person's reversal of decision 1", "first"]);
-    expect(recordIn(directory)?.decisions.map(({ state }) => state)).toEqual([1, 2].map((id) => ({ is: "reversed", message: `Not ${String(id)}.` })));
+    // No commit was made, and the word is in the file alone.
+    expect(git(a.worktree, "log", "--format=%s", "HEAD").trim().split("\n")).toEqual(["first"]);
+    expect(recordIn(directory)?.decisions.map(({ state }) => state)).toEqual([{ is: "reversed", message: "Not 1." }]);
   });
 
   it("takes the words of one worktree in the order they came: twelve reversals sent one behind another are each answered `done` in that order, though git is asked where the worktree stands for each", async () => {
@@ -322,7 +319,7 @@ describe("the commit of a person's word", () => {
     await rests(c, a.id, null);
   });
 
-  it("makes the commits of one worktree one after another, each of the file as it stands at its turn: two reversals written while a commit is under way wait for it, the first of their turns commits both under the subject of the person's word, the second's turn commits nothing, and the log holds nothing", async () => {
+  it("makes the commits of one worktree one after another, each of the file as it stands at its turn: two reversals sent while a commit is under way are written only once it has ended, each answered `done` then, and each is committed in a turn of its own, and the log holds nothing", async () => {
     const { d, c, made: repository, workItems } = await withStoredWorkItems(stored(["Thrice"]));
     const a = workItems[0]!;
     const directory = withDirectory(a);
@@ -336,12 +333,19 @@ describe("the commit of a person's word", () => {
     await c.until(() => (existsSync(started) ? true : undefined));
     reverse(2);
     reverse(3);
-    await c.message("done", (m) => m.requestId === 3);
+    // A wait that measures time on purpose: a word written without waiting for the commit under way is answered within it.
+    await pause(300, "a word written while a commit under way holds its hook");
+    expect(c.messages.some((m) => m.type === "done" && m.requestId !== 1)).toBe(false);
     writeFileSync(go, "");
+    await c.message("done", (m) => m.requestId === 3);
     await d.close();
-    expect(git(a.worktree, "log", "--format=%s").trim().split("\n")).toEqual(["chore: record the person's word", "chore: record the person's reversal of decision 1", "first"]);
+    expect(git(a.worktree, "log", "--format=%s").trim().split("\n")).toEqual([3, 2, 1].map((id) => `chore: record the person's reversal of decision ${String(id)}`).concat("first"));
     const committed = (commit: string): unknown[] => readDecisionRecord(git(a.worktree, "show", `${commit}:agentory/threads/1-item/decisions.md`)).decisions.map(({ state }) => state.is);
-    expect([committed("HEAD~1"), committed("HEAD")]).toEqual([["reversed", "decided", "decided"], ["reversed", "reversed", "reversed"]]);
+    expect([committed("HEAD~2"), committed("HEAD~1"), committed("HEAD")]).toEqual([
+      ["reversed", "decided", "decided"],
+      ["reversed", "reversed", "decided"],
+      ["reversed", "reversed", "reversed"],
+    ]);
     expect(git(a.worktree, "show", "HEAD:agentory/threads/1-item/decisions.md")).toBe(readFileSync(join(directory, RECORD_FILE), "utf8"));
     expect(said).toEqual([]);
   });
