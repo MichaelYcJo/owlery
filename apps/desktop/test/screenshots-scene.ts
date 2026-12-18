@@ -54,6 +54,12 @@ export const STOPPED_FAILURE = "gh pr edit exited with 1: HTTP 401: Bad credenti
 /** The pull request that work item stores, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh). */
 export const STOPPED_PULL_REQUEST_NUMBER = 14;
 export const STOPPED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/14";
+/** The work item the run stores with an open pull request whose head on GitHub, a commit a person pushed after Owlery sent the body, carries a cleared inspection, so the watch owes a rewrite of the body for it (#1435): the run commits two files and the records of a cleared inspection in its worktree, in the folder of the records this name gives, and stores the pull request with the first commit as its `pushed`. The stand-in for `gh` lists no open pull request of the branch, so the watch's rewrite does not go and the view says why under the pull request. Its view is the view "rewrite-failed", where "Merge" stands disabled with the sentence that the body does not carry the inspection. */
+export const UNREWRITTEN = "Send the export's changelog";
+export const UNREWRITTEN_RECORDS = "1795396367-send-the-exports-changelog";
+/** The pull request that work item stores, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh). */
+export const UNREWRITTEN_PULL_REQUEST_NUMBER = 15;
+export const UNREWRITTEN_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/15";
 /**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
@@ -84,6 +90,8 @@ export const STOPPED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pu
  * failed at a cleared head (`RETRYABLE`).
  * The fifteenth is the one whose chain stopped where its pull request stage
  * failed after its pull request opened (`STOPPED`).
+ * The sixteenth is the one whose pull request's body the watch did not rewrite
+ * for its head on GitHub (`UNREWRITTEN`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -129,6 +137,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: HELD, kind: "shell", events: [], setup: null },
   { title: RETRYABLE, kind: "shell", events: [], setup: null },
   { title: STOPPED, kind: "shell", events: [], setup: null },
+  { title: UNREWRITTEN, kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -329,7 +338,7 @@ export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pul
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */
 export const HOTFIX_MERGE = { branch: "hotfix/login-redirect", number: 9, url: "https://github.com/owner/project/pull/9" };
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";

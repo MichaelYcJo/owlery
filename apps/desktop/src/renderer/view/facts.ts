@@ -215,6 +215,8 @@ export interface PullRequestFacts {
   held: string;
   /** Why the last read failed, where it did, or nothing. */
   failure: string;
+  /** Why Owlery did not rewrite an open pull request's body for its head on GitHub, as the daemon said it (`PullRequest.rewriteFailure`), or nothing, as under a merged or closed one. */
+  rewriteFailure: string;
 }
 
 const PULL_REQUEST_STATE: Record<PullRequest["state"], string> = { open: "Open", merged: "Merged", closed: "Closed" };
@@ -275,7 +277,9 @@ function checkRowOutput(workItemId: number, check: PullRequestCheck, events: rea
  * offers and shows of the failure's text (`checkRowOutput`), `read` being
  * what the window last read of a failed check's output, or null. Why Owlery
  * held a merge it was delegated stands under the rows. A read that failed
- * keeps the facts of the read before it, and its sentence stands under them.
+ * keeps the facts of the read before it, and its sentence stands under them,
+ * then, under an open pull request alone, why Owlery did not rewrite its body
+ * for its head on GitHub where the daemon said so.
  * Null for a work item without a pull request.
  */
 export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | null = null): PullRequestFacts | null {
@@ -296,6 +300,8 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
     held: pullRequest.held ?? "",
     failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
+    // The press of "Merge" can store a merged pull request with the sentence the watch stored while it was open, so it is read on an open one alone.
+    rewriteFailure: pullRequest.state === "open" ? (pullRequest.rewriteFailure ?? "") : "",
   };
 }
 

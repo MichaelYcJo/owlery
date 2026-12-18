@@ -5,11 +5,19 @@
 // the lock run the stand-in as the daemon runs `gh pr view`, with a `sleep`
 // first on its `PATH` that notes its first run: before it holds the lock, the
 // stand-in runs `sleep` only in the lock's wait, so the note says the call
-// waits there. Two last cases run it as the daemon reads a failed check's
-// output and as the merge reads the rules, the runs, the base's tip and the
-// reviews.
+// waits there. Two cases end a call by the daemon's close, one after its `mkdir`
+// made the lock and one while it waits at the lock another call holds. Two more
+// cases run it as the daemon reads a failed check's output and as the merge reads the rules, the runs, the base's tip and the
+// reviews. Two more run it as a call takes its answer: the call that the count
+// names keeps the answer that stood then, and a held call answers as the
+// answer stands at its release. Four more hold what a call notes: its body
+// stands once `calls` lists it, and a call that the daemon's close ends before
+// its count leaves its body and its held mark to no later call, and removes no
+// note of a call `calls` lists. The last three
+// end a call after its count, with an `rmdir` first on its `PATH`: the call
+// keeps its notes, lets the lock go once, and removes no lock a later call holds.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { VIEW_FIELDS } from "../src/daemon/github";
@@ -66,6 +74,45 @@ async function waitingCall(): Promise<{ folder: string; repo: string; gh: Return
   return { folder, repo: made.repo, gh, call, ended };
 }
 
+/**
+ * Starts a call of `gh` with the arguments given, with `bin` first on its `PATH` where given, and gives how it ends. A call started
+ * `detached` leads its own process group, as the daemon's calls do, so the case can end it and what it runs with one signal.
+ */
+function startedCall(gh: ReturnType<typeof ghStandIn>, repo: string, args: string[], bin?: string, detached = false): { ended: Promise<Ended>; call: ChildProcess } {
+  const call = spawn(gh.gh[0], args, { cwd: repo, detached, env: { ...process.env, PATH: `${bin === undefined ? "" : `${bin}:`}${process.env.PATH ?? ""}` } });
+  let out = "";
+  let err = "";
+  call.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+  call.stderr.on("data", (chunk: Buffer) => (err += chunk.toString()));
+  const ended = new Promise<Ended>((resolve) => call.on("close", (code) => resolve({ code, out, err })));
+  cleanups.push(async () => {
+    if (call.exitCode === null && call.signalCode === null) {
+      call.kill("SIGKILL");
+      await ended;
+    }
+  });
+  return { ended, call };
+}
+
+/** Starts a call of `gh pr view` as the daemon gives it, with `bin` first on its `PATH` where given, and gives how it ends. */
+function startedView(gh: ReturnType<typeof ghStandIn>, repo: string, bin?: string): Promise<Ended> {
+  return startedCall(gh, repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin).ended;
+}
+
+/** Ends a call started `detached` as the daemon's close does, with SIGTERM to its process group, and waits for it to end. */
+async function endedByClose(started: { ended: Promise<Ended>; call: ChildProcess }): Promise<Ended> {
+  signalledByClose(started.call);
+  return started.ended;
+}
+
+/** Sends SIGTERM to the process group of a call started `detached`, as the daemon's close does. */
+function signalledByClose(call: ChildProcess): void {
+  const { pid } = call;
+  // A call whose spawn failed has no process id, and the group of 0 is the case's own.
+  if (pid === undefined) throw new Error("the call to end has no process id: its spawn failed");
+  process.kill(-pid, "SIGTERM");
+}
+
 describe("the stand-in for gh", () => {
   it("ends a call that waits at its lock within a second of its folder's removal, with an exit code other than 0 and nothing printed", async () => {
     const { folder, ended } = await waitingCall();
@@ -80,6 +127,43 @@ describe("the stand-in for gh", () => {
     expect(code).not.toBe(0);
     expect(code).not.toBeNull();
     expect([out, err]).toEqual(["", ""]);
+  });
+
+  it("lets the lock go and ends the call with 143 when the daemon's close ends the call after its `mkdir` made the lock, so a later call takes it", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    const bin = join(made.base, "bin");
+    mkdirSync(bin);
+    // The call's `mkdir` makes the lock and waits at a mark, so the close ends the call between its `mkdir` and the trap that lets the lock go.
+    standIn(join(bin, "mkdir"), `/bin/mkdir "$@"; touch '${bin}/arrived'; while [ ! -e '${bin}/released' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done`);
+    const started = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    // The call's cleanup ends the stand-in and not its `mkdir`, which holds the call's output open, so a case that fails lets the `mkdir` end first.
+    cleanups.push(() => writeFileSync(join(bin, "released"), ""));
+    await until(() => (existsSync(join(bin, "arrived")) ? true : undefined), "the call after its `mkdir` made the lock");
+    signalledByClose(started.call);
+    writeFileSync(join(bin, "released"), "");
+    expect((await started.ended).code).toBe(143);
+    // A call ended before its trap stands is counted by no one.
+    expect([existsSync(lock), gh.calls().length]).toEqual([false, 0]);
+    expect(await startedView(gh, made.repo)).toMatchObject({ code: 0 });
+  });
+
+  it("ends a call that waits at a lock another call holds with 143 when the daemon's close ends it, and leaves the lock it did not take", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    mkdirSync(lock);
+    const bin = join(made.base, "bin");
+    const waits = join(bin, "waits");
+    mkdirSync(bin);
+    standIn(join(bin, "sleep"), `touch '${waits}'\nexec /bin/sleep "$@"`);
+    const started = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    await until(() => (existsSync(waits) ? true : undefined), "the stand-in's mark that its call waits");
+    expect((await endedByClose(started)).code).toBe(143);
+    expect([existsSync(lock), gh.calls().length]).toEqual([true, 0]);
   });
 
   it("keeps a call waiting at its lock while its folder stands, noting no call, and the call then takes its number and answers `pr view` once the lock is gone", async () => {
@@ -167,5 +251,187 @@ describe("the stand-in for gh", () => {
     const code = await new Promise<number | null>((resolve) => spawn(gh.gh[0], ["api", "repos/owner/project/check-runs/21"], { cwd: made.repo }).on("close", resolve));
     expect(code).toBe(97);
     expect(() => gh.calls()).toThrow("gh was called with api repos/owner/project/check-runs/21, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, the gh api of a branch's rules, of a commit's workflow runs or of its comparison with a branch, and the gh api graphql of a pull request's reviews");
+  });
+
+  it("answers a call that the count names with the answer that stood then, whole, when the case sets the next answer once `calls` lists it, and the next call with the next answer", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    // The call's first `cat` of a file named `seconds` waits at a mark. The stand-in reads that file once the call has its answer, so the call stands between its count and its answer's end, or after it, which the case reads from the mark.
+    const bin = join(made.base, "bin");
+    const arrived = join(bin, "arrived");
+    const released = join(bin, "released");
+    mkdirSync(bin);
+    standIn(join(bin, "cat"), `case "$*" in *seconds) touch '${arrived}'; while [ ! -e '${released}' ]; do /bin/sleep 0.02; done ;; esac\nexec /bin/cat "$@"`);
+    gh.answer("view", { out: "first\n", err: "warned\n", seconds: 0, exit: 3 });
+    const first = startedView(gh, made.repo, bin);
+    await until(() => (existsSync(arrived) && gh.calls().length === 1 ? true : undefined), "the call counted and at its answer's `seconds`");
+    gh.answer("view", { out: "second\n" });
+    writeFileSync(released, "");
+    expect(await first).toEqual({ code: 3, out: "first\n", err: "warned\n" });
+    expect(await startedView(gh, made.repo, bin)).toEqual({ code: 0, out: "second\n", err: "" });
+  });
+
+  it("answers a call that a held answer holds as the answer stands at its release, and notes its process id once `calls` lists it", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    gh.answer("view", { held: true, out: "before\n" });
+    const held = startedView(gh, made.repo);
+    await until(() => (gh.calls().length === 1 && gh.heldBy(1) !== null ? true : undefined), "the held call counted and its process id noted");
+    gh.answer("view", { out: "after\n", exit: 2 });
+    gh.release("view");
+    expect(await held).toEqual({ code: 2, out: "after\n", err: "" });
+  });
+
+  it("lists a call only once the text of its `--body-file` stands", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    // The call's `cat` of the body file copies it and then waits at a mark, so the call stands inside its copy of the body.
+    const bin = join(made.base, "bin");
+    const [arrived, released] = [join(bin, "arrived"), join(bin, "released")];
+    mkdirSync(bin);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The body.\n");
+    standIn(join(bin, "cat"), `case "$*" in *note.md) /bin/cat "$@"; touch '${arrived}'; while [ ! -e '${released}' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done; exit 0 ;; esac\nexec /bin/cat "$@"`);
+    const edit = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin);
+    await until(() => (existsSync(arrived) ? true : undefined), "the call in its copy of the body");
+    expect(gh.calls()).toEqual([]);
+    writeFileSync(released, "");
+    await until(() => (gh.calls().length === 1 ? true : undefined), "the call counted");
+    expect(gh.bodies()).toEqual(["The body.\n"]);
+    await edit.ended;
+  });
+
+  it("leaves no body to the next call when the daemon's close ends a call after its copy of its body and before its count", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const bin = join(made.base, "bin");
+    const arrived = join(bin, "arrived");
+    mkdirSync(bin);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The ended call's body.\n");
+    standIn(join(bin, "cat"), `case "$*" in *note.md) /bin/cat "$@"; touch '${arrived}'; while [ -e '${bin}' ]; do /bin/sleep 0.02; done; exit 0 ;; esac\nexec /bin/cat "$@"`);
+    const edit = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin, true);
+    await until(() => (existsSync(arrived) ? true : undefined), "the call in its copy of the body");
+    expect((await endedByClose(edit)).code).toBe(143);
+    expect(await startedView(gh, made.repo)).toMatchObject({ code: 0 });
+    // The next call takes the ended call's number, and names no body file.
+    expect(gh.calls()).toEqual([["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS]]);
+    expect(gh.bodies()).toEqual([null]);
+  });
+
+  it("holds the next call of a kind when the daemon's close ends a call after it took the held mark and before its count, as the held call that was meant", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const bin = join(made.base, "bin");
+    const arrived = join(bin, "arrived");
+    mkdirSync(bin);
+    // The call's `touch` of the held mark makes it and then waits, so the call stands between its mark and its count.
+    standIn(join(bin, "touch"), `case "$*" in *held-taken) /usr/bin/touch "$@"; /usr/bin/touch '${arrived}'; while [ -e '${bin}' ]; do /bin/sleep 0.02; done; exit 0 ;; esac\nexec /usr/bin/touch "$@"`);
+    gh.answer("view", { held: true, out: "held\n" });
+    const first = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    await until(() => (existsSync(arrived) ? true : undefined), "the call at its held mark");
+    expect((await endedByClose(first)).code).toBe(143);
+    const second = startedView(gh, made.repo);
+    await until(() => (gh.calls().length === 1 && gh.heldBy(1) !== null ? true : undefined), "the next call counted and held");
+    gh.release("view");
+    expect(await second).toEqual({ code: 0, out: "held\n", err: "" });
+  });
+
+  it("keeps the body and held process id of a call `calls` lists when the daemon's close ends a later call where it reads the count", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const folder = dirname(gh.gh[0]);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The counted call's body.\n");
+    gh.answer("edit", { held: true });
+    const first = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note]);
+    cleanups.push(() => gh.release("edit"));
+    await until(() => (gh.calls().length === 1 && gh.heldBy(1) !== null ? true : undefined), "the first call counted and held");
+    // The second call waits at the first process it runs once it holds the lock: a `cat` of the count where a process reads the count, and otherwise the `readlink` of its answer, after the count is read.
+    const bin = join(made.base, "bin");
+    const [arrived, released] = [join(bin, "arrived"), join(bin, "released")];
+    mkdirSync(bin);
+    const waits = `touch '${arrived}'; while [ ! -e '${released}' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done`;
+    standIn(join(bin, "cat"), `if [ "$1" = '${folder}/count' ]; then ${waits}; fi\nexec /bin/cat "$@"`);
+    standIn(join(bin, "readlink"), `${waits}\nexec /usr/bin/readlink "$@"`);
+    const second = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin, true);
+    // The call's cleanup ends the stand-in and not the process it waits in, which holds the call's output open, so a case that fails lets that process end first.
+    cleanups.push(() => writeFileSync(released, ""));
+    await until(() => (existsSync(arrived) ? true : undefined), "the second call holding the lock at the first process it runs");
+    expect((await endedByClose(second)).code).toBe(143);
+    expect([existsSync(join(folder, "lock")), gh.calls().length, gh.bodies(), gh.heldBy(1)]).toEqual([false, 1, ["The counted call's body.\n"], first.call.pid]);
+    gh.release("edit");
+    expect((await first.ended).code).toBe(0);
+  });
+
+  it("keeps a counted call's body and held process id, and the lock a later call holds, when the daemon's close ends the call after its `rmdir` let the lock go, and the call ends with 143 once its `rmdir` ends", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    const [early, late] = [join(made.base, "early"), join(made.base, "late")];
+    mkdirSync(early);
+    mkdirSync(late);
+    // The first call's `rmdir` lets the lock go and then waits at a mark. The second call's waits at a mark before it lets the lock go, so the second call stands counted and holding the lock.
+    standIn(join(early, "rmdir"), `/bin/rmdir "$@"; touch '${early}/arrived'; while [ ! -e '${early}/released' ] && [ -e '${early}' ]; do /bin/sleep 0.02; done`);
+    standIn(join(late, "rmdir"), `touch '${late}/arrived'; while [ ! -e '${late}/released' ] && [ -e '${late}' ]; do /bin/sleep 0.02; done; exec /bin/rmdir "$@"`);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The counted call's body.\n");
+    gh.answer("edit", { held: true });
+    const first = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], early, true);
+    // The call's cleanup ends the stand-in and not its `rmdir`, which holds the call's output open, so a case that fails lets each `rmdir` end first.
+    cleanups.push(() => writeFileSync(join(early, "released"), ""));
+    await until(() => (existsSync(join(early, "arrived")) ? true : undefined), "the first call after its `rmdir` let the lock go");
+    expect([gh.calls().length, gh.bodies(), gh.heldBy(1)]).toEqual([1, ["The counted call's body.\n"], first.call.pid]);
+    const second = startedView(gh, made.repo, late);
+    cleanups.push(() => writeFileSync(join(late, "released"), ""));
+    await until(() => (existsSync(join(late, "arrived")) ? true : undefined), "the second call counted and holding the lock");
+    signalledByClose(first.call);
+    writeFileSync(join(early, "released"), "");
+    expect((await first.ended).code).toBe(143);
+    expect([existsSync(lock), gh.bodies(), gh.heldBy(1)]).toEqual([true, ["The counted call's body.\n", null], first.call.pid]);
+    writeFileSync(join(late, "released"), "");
+    expect(await second).toMatchObject({ code: 0 });
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it("lets the lock go, keeps a counted call's body and ends the call with 143 when the daemon's close ends the call after its count and before its `rmdir` lets the lock go", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    const bin = join(made.base, "bin");
+    mkdirSync(bin);
+    // The call's `rmdir` waits at a mark before it lets the lock go, so the call stands counted and holding the lock.
+    standIn(join(bin, "rmdir"), `touch '${bin}/arrived'; while [ ! -e '${bin}/released' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done; exec /bin/rmdir "$@"`);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The counted call's body.\n");
+    const started = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin, true);
+    // The call's cleanup ends the stand-in and not its `rmdir`, which holds the call's output open, so a case that fails lets the `rmdir` end first.
+    cleanups.push(() => writeFileSync(join(bin, "released"), ""));
+    await until(() => (existsSync(join(bin, "arrived")) ? true : undefined), "the call counted and in its `rmdir`");
+    signalledByClose(started.call);
+    writeFileSync(join(bin, "released"), "");
+    expect((await started.ended).code).toBe(143);
+    expect([existsSync(lock), gh.calls().length, gh.bodies()]).toEqual([false, 1, ["The counted call's body.\n"]]);
+  });
+
+  it("lets the lock go again where its `rmdir` ends with the code of a signal, as where the daemon's close ends the call's subshell before its `rmdir` runs", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    const bin = join(made.base, "bin");
+    mkdirSync(bin);
+    // The first `rmdir` removes nothing and ends with 143, the code of a process SIGTERM ended; the next lets the lock go.
+    standIn(join(bin, "rmdir"), `if [ ! -e '${bin}/ended' ]; then touch '${bin}/ended'; exit 143; fi\nexec /bin/rmdir "$@"`);
+    expect(await startedView(gh, made.repo, bin)).toMatchObject({ code: 0 });
+    expect([existsSync(join(bin, "ended")), existsSync(lock)]).toEqual([true, false]);
   });
 });

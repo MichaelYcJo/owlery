@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
+import { type AcceptedInspectors, type HotfixShown, MARKER, ROOT, ROOT_MARKERS, type RecordsPlace, type RecordsPlan } from "../shared/protocol-repository";
 import { FIRST_LIST_VERSION, acceptedInspectors } from "./accepted-inspectors";
 import { FIRST_PREFIX_VERSION, hotfixPrefix } from "./hotfix-prefix";
 import { FIRST_AICD_VERSION } from "./chain/record-names";
@@ -166,6 +166,15 @@ export function olderVersion(a: string, b: string): boolean {
   return older.suffixed && !newer.suffixed;
 }
 
+/** The first version of Owlery whose pull request check takes `# What AICD keeps in agentory/` as a records root's first line, beside the line every version takes, spelt apart from `MARKER`. */
+export const FIRST_AICD_ROOT_VERSION = "0.10.2";
+const EVERY_CHECK_TAKES = "# What IADD keeps in agentory/";
+
+/** Whether the pull request check of Owlery `version` takes a `README.md` that opens with `line` as a records root's: the IADD line at every version, and each line of `ROOT_MARKERS` from `FIRST_AICD_ROOT_VERSION` on. */
+export function checkTakesRoot(version: string, line: string): boolean {
+  return line === EVERY_CHECK_TAKES || (ROOT_MARKERS.includes(line) && !olderVersion(version, FIRST_AICD_ROOT_VERSION));
+}
+
 /** Whether anything stands at a path of the repository, a link that leads nowhere among it. */
 function stands(folder: string, path: string): boolean {
   try {
@@ -185,9 +194,15 @@ function textOf(file: string): string | null {
   }
 }
 
-/** Whether a `README.md` of that text is a records root's: its first line is the marker, its line end taken off, as `pr-check/lib/optin.py` reads it. Null is a file that does not stand. */
+/** The first line of a text, its line end taken off, as `pr-check/lib/optin.py` reads a root's `README.md`, or null for no text. */
+function firstLine(text: string | null): string | null {
+  return text?.split("\n", 1)[0]?.replace(/\r+$/, "") ?? null;
+}
+
+/** Whether a `README.md` of that text is a records root's: its first line is one of `ROOT_MARKERS`. Null is a file that does not stand. */
 export function opensWithMarker(text: string | null): boolean {
-  return text?.split("\n", 1)[0]?.replace(/\r+$/, "") === MARKER;
+  const first = firstLine(text);
+  return first !== null && ROOT_MARKERS.includes(first);
 }
 
 /** The root that stands in a working tree: `agentory` where its `README.md` is a root's, and null where it is not. */
@@ -516,12 +531,15 @@ function shows(folder: string, path: string): boolean {
  * the commit holds it as a file and the plan does not move its check, and
  * planned where the commit holds none.
  *
- * Where the plan writes no other file, the commit holds Owlery's workflow
- * as a file, and the version `pinnedVersion` reads in the commit's text of
- * it is older than `version`, the plan moves the check: the workflow's
- * entry carries `workflowText(version)`, the plan carries `move` with both
- * versions, and the subject is `moveSubject(version)`. The moved workflow
- * is compared below as a kept file.
+ * Where the commit holds Owlery's workflow as a file, the version
+ * `pinnedVersion` reads in the commit's text of it is older than `version`,
+ * and the plan writes no other file, the plan moves the check: the
+ * workflow's entry carries `workflowText(version)`, the plan carries `move`
+ * with both versions, and the subject is `moveSubject(version)`. A plan that
+ * creates the root moves the workflow so too where the check of that
+ * version does not take `MARKER` as a root's first line
+ * (`checkTakesRoot`), in the setup's commit and under its subject. The
+ * moved workflow is compared below as a kept file.
  *
  * The checkout then has to hold the place as the commit does, since the
  * setup writes into the checkout and the daemon reads the place from it.
@@ -577,7 +595,8 @@ export async function planRecords(folder: string, broadGate: string, version: st
   };
 
   const readmes = [`${ROOT}/README.md`];
-  const kept = opensWithMarker(await committed(`${ROOT}/README.md`)) ? ROOT : null;
+  const readme = await committed(`${ROOT}/README.md`);
+  const kept = opensWithMarker(readme) ? ROOT : null;
   const root = kept ?? (holds(ROOT) ? null : ROOT);
   const check = holdsFile(WORKFLOW) ? WORKFLOW : null;
   const files: RecordsPlan["files"] = [];
@@ -585,9 +604,10 @@ export async function planRecords(folder: string, broadGate: string, version: st
     files.push({ path: `${root}/README.md`, text: kept === null ? readmeText() : null });
     files.push({ path: `${root}/config.json`, text: holdsFile(`${root}/config.json`) ? null : configText(broadGate.trim()) });
   }
-  // The move: where the plan writes no file of the setup and the commit's text of Owlery's workflow pins an older version than this one, the workflow is written whole for this version.
-  const pinned = root !== null && check === WORKFLOW && files.every((file) => file.text === null) ? pinnedVersion(await committed(WORKFLOW)) : null;
-  const move = pinned !== null && olderVersion(pinned, version) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION), readsPrefix: !olderVersion(pinned, FIRST_PREFIX_VERSION), readsAicd: !olderVersion(pinned, FIRST_AICD_VERSION) } : null;
+  // The move: where the commit's text of Owlery's workflow pins an older version than this one, and the plan writes no file of the setup or creates the root under a check that does not take the line it writes, the workflow is written whole for this version.
+  const pinned = root !== null && check === WORKFLOW ? pinnedVersion(await committed(WORKFLOW)) : null;
+  const line = (kept === null ? null : firstLine(readme)) ?? MARKER;
+  const move = pinned !== null && olderVersion(pinned, version) && (kept === null ? !checkTakesRoot(pinned, MARKER) : files.every((file) => file.text === null)) ? { from: pinned, to: version, readsList: !olderVersion(pinned, FIRST_LIST_VERSION), readsPrefix: !olderVersion(pinned, FIRST_PREFIX_VERSION), readsAicd: !olderVersion(pinned, FIRST_AICD_VERSION), readsRoot: checkTakesRoot(pinned, line) } : null;
   files.push({ path: check ?? WORKFLOW, text: check === null || move !== null ? workflowText(version) : null });
   /** Whether the plan writes the file over the commit's: the moved workflow, which is compared below as a kept file, since the commit holds it. */
   const moved = (path: string): boolean => move !== null && path === WORKFLOW;
@@ -666,7 +686,7 @@ export async function planRecords(folder: string, broadGate: string, version: st
   }
   if (blocked === null && asked.unanswered !== null) throw asked.unanswered;
   const writesConfig = files.some((file) => file.path.endsWith("/config.json") && file.text !== null);
-  return { branch, subject: move === null ? SUBJECT : moveSubject(version), files, blocked, proposedBroadGate: writesConfig ? proposedBroadGate(folder) : null, move, stamp: createHash("sha256").update(JSON.stringify([head, branch, files])).digest("hex") };
+  return { branch, subject: move === null || kept === null ? SUBJECT : moveSubject(version), files, blocked, proposedBroadGate: writesConfig ? proposedBroadGate(folder) : null, move, stamp: createHash("sha256").update(JSON.stringify([head, branch, files])).digest("hex") };
 }
 
 /**

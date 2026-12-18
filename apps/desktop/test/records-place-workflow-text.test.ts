@@ -9,20 +9,26 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { olderVersion, pinnedVersion, workflowText } from "../src/daemon/records-place";
-import { MARKER, ROOT } from "../src/shared/protocol-repository";
+import { FIRST_AICD_ROOT_VERSION, checkTakesRoot, olderVersion, pinnedVersion, workflowText } from "../src/daemon/records-place";
+import { MARKER, ROOT, ROOT_MARKERS } from "../src/shared/protocol-repository";
 import { ownFile, ownPath } from "./own-repository";
 import { VERSION, WORKFLOW } from "./records-place-cases";
 
 const PR_CHECK = ownPath("pr-check", __filename);
 /**
  * The first line of the AgenticSeal plugin's records root in the earlier
- * form, `seal/`, written out here rather than read from `MARKER`, which
- * follows Owlery's own root. This repository's root moved to `agentory/` with
- * #354, so its own case reads `MARKER`, and this line is the one a checkout
- * whose root still stands in `seal/` opens with.
+ * form, `seal/`, which a checkout whose root still stands in `seal/` opens
+ * with. This repository's root moved to `agentory/` with #354.
  */
 const PLUGIN_ROOT_MARKER = "# What AgenticSeal maintains in seal/";
+/**
+ * The first line this repository's own `agentory/README.md` keeps, spelt
+ * apart from `MARKER`, the line Owlery writes: the AgenticSeal plugin of
+ * 0.61.1 and earlier reads this line alone, so the file moves to the AICD
+ * line only once every session of this repository runs 0.63.0 or later
+ * (#1480).
+ */
+const OWN_ROOT_MARKER = "# What IADD keeps in agentory/";
 /**
  * The version the workflow of a checkout whose records still stand in the
  * plugin's root stays pinned at, since the check of a later release reads
@@ -51,8 +57,9 @@ describe("the records place", () => {
     // The job may read the code and write a check, and nothing else; its step is handed the run's token.
     expect(text).toContain("\npermissions:\n  contents: read\n  checks: write\n\n");
     expect(text).toContain("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n");
-    // The marker the root's README opens with is the one the taken check tells a root by.
-    expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nMARKER = ${JSON.stringify(MARKER)}\n`);
+    // The marker the root's README opens with is one of the lines the taken check tells a root by, and the check reads the lines the daemon does.
+    expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nMARKERS = (${ROOT_MARKERS.map((line) => JSON.stringify(line)).join(", ")})\n`);
+    expect(ROOT_MARKERS).toContain(MARKER);
   });
 
   it("names the root the taken check reads under the name the app writes it at", () => {
@@ -92,7 +99,15 @@ describe("the records place", () => {
     expect(olderVersion("0.0.4", "0.1")).toBe(false);
   });
 
-  it("holds Owlery's own workflow to the one a setup writes for the app's version, so the pull request that moves the version rewrites it, and its pin to 0.1.0 while this repository's records stand in the AgenticSeal plugin's root", () => {
+  it("tells whether the check of a version takes a root's first line: the IADD line at every version, the AICD line from the first version that takes it, and no line that is no root's (H2 of #1480)", () => {
+    const AICD = "# What AICD keeps in agentory/";
+    const IADD = "# What IADD keeps in agentory/";
+    expect([checkTakesRoot("0.0.1", IADD), checkTakesRoot("0.10.1", AICD), checkTakesRoot(FIRST_AICD_ROOT_VERSION, AICD), checkTakesRoot("9.9.9", AICD)]).toEqual([true, false, true, true]);
+    expect(FIRST_AICD_ROOT_VERSION).toBe("0.10.2");
+    expect(checkTakesRoot("9.9.9", "# What AICD keeps in seal/")).toBe(false);
+  });
+
+  it("holds Owlery's own workflow to the one a setup writes for the app's version, so the pull request that moves the version rewrites it, and its pin to 0.1.0 while this repository's records stand in the AgenticSeal plugin's root, and its own root to the IADD line (S8 of #1480)", () => {
     const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
     const top = join(PR_CHECK, "..");
     const pluginRoot = join(top, "seal", "README.md");
@@ -102,8 +117,17 @@ describe("the records place", () => {
       expect(pinnedVersion(readFileSync(join(top, ".github/workflows/owlery-seal.yml"), "utf8"))).toBe(PIN_HELD_FOR_THE_PLUGIN);
     } else {
       // Once the root has moved, Owlery's own root and the workflow a setup writes, for the app's version.
-      expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(MARKER);
+      expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(OWN_ROOT_MARKER);
       expect(readFileSync(ownPath(WORKFLOW, __filename), "utf8")).toBe(workflowText(version));
     }
+  });
+
+  it("says in docs/aicd.md and its Korean edition that Owlery writes the AICD line and rewrites no root that stands, and that a setup moves a workflow pinned before the first release that takes it (S9 of #1480)", () => {
+    const english = readFileSync(ownFile("docs/aicd.md", __filename), "utf8").replace(/\s+/gu, " ");
+    expect(english).toContain(`Owlery writes the AICD line, in the method's name, into a root its setup creates and into a root it moves from the earlier form, and rewrites no root that stands.`);
+    expect(english).toContain(`The check of an Owlery release before ${FIRST_AICD_ROOT_VERSION} takes the IADD line alone, so a setup that creates a root where Owlery's workflow is pinned to such a release moves the workflow in the same commit.`);
+    const korean = readFileSync(ownFile("docs/aicd.ko.md", __filename), "utf8");
+    expect(korean).toContain("Owlery는 설정이 새로 만드는 루트와 예전 형식에서 옮기는 루트에 방법론의 이름으로 쓴 AICD 줄을 쓰고, 이미 있는 루트는 고쳐 쓰지 않습니다.");
+    expect(korean).toContain(`${FIRST_AICD_ROOT_VERSION}보다 앞선 Owlery 릴리스의 검사는 IADD 줄만 받으므로`);
   });
 });

@@ -102,7 +102,7 @@ import type { SmallChange } from "../small-change";
 import type { Failure, FailureClose } from "../gate-failure-record";
 import { BROAD_GATE_CHECK, type Check } from "../workflow";
 import type { FindingChain } from "./finding-chains";
-import { CLOSING_RECORDS } from "./record-names";
+import { closingRecordName } from "./record-names";
 
 /** The round at which the rounds end, where the daemon's options, or the chain command's context in a pane, name no other. A daemon's chain settles the open findings of that round with every value offered, and of each round after it with `defer` alone, whatever the orchestrator would answer of convergence, so the rounds end without a stop; a pane's chain stops there for the person (`gateBefore`). It bounds the usage a chain spends with nobody watching. */
 export const ROUNDS_CEILING = 6;
@@ -303,10 +303,10 @@ export function inFolder(path: string, folder: string): boolean {
   return path === top || path.startsWith(`${top}/`);
 }
 
-/** Whether a path is a closing record of the work item's directory. Both are read from the worktree's top, as `inFolder` reads them. */
+/** Whether a path is a closing record of the work item's directory (`record-names.ts#closingRecordName`). Both are read from the worktree's top, as `inFolder` reads them. */
 export function closingRecord(path: string, directory: string): boolean {
   const top = directory.split("\\").join("/").replace(/\/+$/u, "");
-  return CLOSING_RECORDS.some((file) => path === `${top}/${file.split("\\").join("/")}`);
+  return path.startsWith(`${top}/`) && closingRecordName(path.slice(top.length + 1));
 }
 
 /**

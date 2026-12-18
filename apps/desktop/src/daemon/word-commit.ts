@@ -8,9 +8,10 @@
 // command or sends a message: the subject keeps each of those acts, and their
 // order.
 import { basename, join, relative } from "node:path";
-import { ROUTING_TRAILER } from "./chain/record-names";
+import { FRAME_FOLDER, ROUTING_TRAILER } from "./chain/record-names";
 import { RECORD_FILE, ROUTING_FILE } from "./decision-record";
 import type { OwedWords } from "./decision-record-text";
+import { QUESTIONS_FILE } from "./frame-answers";
 import { type WhatRuns, tryHeld } from "./word-tries";
 
 /** The subject of the commit of the person's words a record owes: one reversal alone names its decision, answers alone are the answers, with the work item's routing where the commit holds it too, one step taken alone names its step, and anything else is the person's word. The routing is named, and not a route the person chose, since the commit carries it wherever it differs from HEAD (`daemon-word.ts#WordSubject.routingOwed`): after a route answer, after a person's own edit of its rows, and after a rename whose commit of the `Branch` row failed. */
@@ -50,7 +51,7 @@ export function wordTurn<R extends { words: OwedWords }>(read: R | null, branch:
 
 /** What the commit of the owed words writes, once git has said whether the routing is owed (`daemon-word.ts#WordSubject.routingOwed`). */
 export interface WordCommit {
-  /** The paths it commits, relative to the worktree: the record, and the directory's `routing.md` after it where the routing is owed. */
+  /** The paths it commits, relative to the worktree: the record, the directory's `routing.md` after it where the routing is owed, and the frame's `questions.md` after that where the rows of the framer's answers were written (`frame-answers.ts#writeFrameAnswers`). */
   paths: [string, ...string[]];
   /** Its subject (`wordSubject`). */
   subject: string;
@@ -58,9 +59,9 @@ export interface WordCommit {
   trailer: string;
 }
 
-/** What the commit of the owed words writes (`WordCommit`), from the worktree, the work item's directory, the words owed and whether the routing is owed. */
-export function wordCommit(worktree: string, directory: string, words: OwedWords, routed: boolean): WordCommit {
+/** What the commit of the owed words writes (`WordCommit`), from the worktree, the work item's directory, the words owed, whether the routing is owed and whether the frame's `questions.md` is carried. */
+export function wordCommit(worktree: string, directory: string, words: OwedWords, routed: boolean, framed = false): WordCommit {
   const record = relative(worktree, join(directory, RECORD_FILE));
-  const paths: [string, ...string[]] = routed ? [record, relative(worktree, join(directory, ROUTING_FILE))] : [record];
+  const paths: [string, ...string[]] = [record, ...(routed ? [relative(worktree, join(directory, ROUTING_FILE))] : []), ...(framed ? [relative(worktree, join(directory, FRAME_FOLDER, QUESTIONS_FILE))] : [])];
   return { paths, subject: wordSubject(words, routed), trailer: `${ROUTING_TRAILER}: ${basename(directory)}` };
 }

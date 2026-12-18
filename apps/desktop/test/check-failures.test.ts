@@ -8,13 +8,19 @@
 // daemon, with a stand-in for `gh`, stand in `daemon-pull-request.test.ts`,
 // and the hand through a daemon in `daemon-line-comments.test.ts`.
 import { describe, expect, it } from "vitest";
-import { checksHandedIn, checksPicked, failedCheckOf, failuresAfter, failuresCarried, failuresKept, isFailedCheck, withFailures, withOutput } from "../src/daemon/check-failures";
+import { checksHandedIn, checksPicked, eventKey, failedCheckOf, failuresAfter, failuresCarried, failuresKept, isFailedCheck, withFailures, withOutput } from "../src/daemon/check-failures";
+import { isPullRequest, pullRequestOf } from "../src/daemon/github";
 import type { FailedCheck, PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
 
 const HEAD = "a".repeat(40);
 const NEW_HEAD = "b".repeat(40);
 const failed = (name: string, link: string | null = `https://github.com/owner/project/runs/${name}`): PullRequestCheck => ({ name, state: "failed", link });
 const event = (name: string, more: Partial<FailedCheck> = {}): FailedCheck => ({ name, link: `https://github.com/owner/project/runs/${name}`, head: HEAD, since: 5, output: "kept", ...more });
+/** The starts GitHub gives two runs of a check, or two posts of a commit status, one after the other. */
+const EARLIER = "2026-12-18T01:37:29Z";
+const LATER = "2026-12-18T03:00:46Z";
+/** The check `build` failed at its address, with the start given. */
+const failedAt = (startedAt: string, link?: string | null): PullRequestCheck => ({ ...failed("build", link), startedAt });
 /** What a judgment reads beside the read: the daemon's clock 9, the machine's 1,000,000, a rest wait of 300,000 ms, and the tries given by the event's name. */
 const reads = (tried: Record<string, number> = {}) => ({ at: 9, clock: 1_000_000, restMs: 300_000, tried: (each: FailedCheck) => tried[each.name] });
 
@@ -41,11 +47,25 @@ describe("which events stand after a read", () => {
     expect(owed).toEqual(events);
   });
 
-  it("keeps a stored event of the same name at the same head with its since and its output, takes the read's address, and owes it no read where its output was read (P2, P4)", () => {
-    const stored = [event("build", { link: "https://github.com/owner/project/runs/old" }), event("lint", { output: "none" })];
+  it("keeps a stored event of the same name at the same head and the same address with its since, its output and its hand, and owes it no read where its output was read (P2, P4, S2)", () => {
+    const stored = [event("build", { taken: 3 }), event("lint", { output: "none" })];
     const { events, owed } = failuresAfter({ head: HEAD, list: [failed("lint"), failed("build"), failed("test")] }, stored, reads());
-    expect(events).toEqual([event("lint", { output: "none" }), event("build"), { ...event("test"), since: 9, output: "unread" }]);
+    expect(events).toEqual([event("lint", { output: "none" }), event("build", { taken: 3 }), { ...event("test"), since: 9, output: "unread" }]);
     expect(owed.map(({ name }) => name)).toEqual(["test"]);
+  });
+
+  it("makes a new event of a check the read lists failed at the same head at another address, as a run of it again that failed again is, with the read's time, its output unread, no hand, and a read of its output owed (#1441 S1)", () => {
+    const stored = [event("build", { link: "https://github.com/owner/project/runs/old", taken: 3 }), event("lint")];
+    const { events, owed } = failuresAfter({ head: HEAD, list: [failed("build"), failed("lint")] }, stored, reads());
+    expect(events).toEqual([{ name: "build", link: "https://github.com/owner/project/runs/build", head: HEAD, since: 9, output: "unread" }, event("lint")]);
+    expect(owed).toEqual([events[0]]);
+  });
+
+  it("holds a null address equal to a null address alone: an event with none stands where the read gives none, and a read that gives one, or takes it away, makes a new event (#1441 S8)", () => {
+    const stored = [event("build", { link: null, taken: 2 })];
+    expect(failuresAfter({ head: HEAD, list: [failed("build", null)] }, stored, reads()).events).toEqual(stored);
+    expect(failuresAfter({ head: HEAD, list: [failed("build")] }, stored, reads()).events).toEqual([{ ...event("build"), since: 9, output: "unread" }]);
+    expect(failuresAfter({ head: HEAD, list: [failed("build", null)] }, [event("build")], reads()).events).toEqual([{ ...event("build", { link: null }), since: 9, output: "unread" }]);
   });
 
   it("lets an event go where the read no longer lists its check failed at its head, as a pass, a run again or a moved head, and makes a new one of the same name at a new head (P5)", () => {
@@ -62,6 +82,44 @@ describe("which events stand after a read", () => {
 
   it("makes one event of a name the read lists failed twice, the first, since a client asks for an output by the name", () => {
     expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://two")] }, undefined, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
+  });
+
+  it("keeps the stored event where the read lists the check failed twice and one of the two is its address, and makes the first listed a new event where neither is (#1441 S7)", () => {
+    const stored = [event("build", { link: "https://two" })];
+    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://two")] }, stored, reads()).events).toEqual(stored);
+    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://two"), failed("build", "https://one")] }, stored, reads()).events).toEqual(stored);
+    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://three")] }, stored, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
+    // A listing of the name at the stored address that did not fail, as a commit status that passed at the same address, keeps nothing.
+    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), { name: "build", state: "passed", link: "https://two" }] }, stored, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
+  });
+
+  it("makes a new event of a check the read lists failed at the same head and the same address with another start, as a commit status posted failed again or another service's check run run again, with the start, the read's time, its output unread, no hand, and a read of its output owed, and keeps the event with all it holds where the start is the same (#1475 S1, S2, S3)", () => {
+    const stored = [event("build", { startedAt: EARLIER, taken: 3 }), event("lint")];
+    const { events, owed } = failuresAfter({ head: HEAD, list: [failedAt(LATER), failed("lint")] }, stored, reads());
+    expect(events).toEqual([{ name: "build", link: event("build").link, startedAt: LATER, head: HEAD, since: 9, output: "unread" }, event("lint")]);
+    expect(owed).toEqual([events[0]]);
+    expect(failuresAfter({ head: HEAD, list: [failedAt(EARLIER), failed("lint")] }, stored, reads())).toEqual({ events: stored, owed: [] });
+    // The daemon's memory names the two runs apart, and a run with no start apart from both.
+    expect(new Set([eventKey(stored[0]!), eventKey(events[0]!), eventKey(event("build"))]).size).toBe(3);
+  });
+
+  it("keeps an event a daemon of an earlier build stored, with no start, with its since, its output and its hand where the read lists its check failed at its address, gives it the start the read lists, owes no read of an output kept or none, and makes a later start at that address a new event (#1475 S4)", () => {
+    const stored = [event("build", { taken: 3 }), event("lint", { output: "none" }), event("test", { output: "unread" })];
+    const list = [failedAt(EARLIER), { ...failed("lint"), startedAt: EARLIER }, { ...failed("test"), startedAt: EARLIER }];
+    const { events, owed } = failuresAfter({ head: HEAD, list }, stored, reads());
+    expect(events).toEqual([event("build", { taken: 3, startedAt: EARLIER }), event("lint", { output: "none", startedAt: EARLIER }), event("test", { output: "unread", startedAt: EARLIER })]);
+    expect(owed.map(({ name }) => name)).toEqual(["test"]);
+    expect(failuresAfter({ head: HEAD, list: [failedAt(LATER)] }, events, reads()).events).toEqual([{ ...event("build"), startedAt: LATER, since: 9, output: "unread" }]);
+    // A read that lists no start keeps an event's start, and keeps an event with none as it is.
+    expect(failuresAfter({ head: HEAD, list: [failed("build")] }, events, reads()).events).toEqual([events[0]]);
+    expect(failuresAfter({ head: HEAD, list: [failed("build")] }, stored, reads()).events).toEqual([stored[0]]);
+  });
+
+  it("keeps the stored event where the read lists the check failed twice at its address and one of the two is its start, takes the start of the listing at its address for an event with none, and makes the first listed a new event where neither is its run (#1475 S7)", () => {
+    const stored = [event("build", { link: "https://two", startedAt: EARLIER })];
+    expect(failuresAfter({ head: HEAD, list: [failedAt(LATER, "https://two"), failedAt(EARLIER, "https://two")] }, stored, reads()).events).toEqual(stored);
+    expect(failuresAfter({ head: HEAD, list: [failedAt(LATER, "https://two"), failedAt("2026-12-18T04:00:00Z", "https://two")] }, stored, reads()).events).toEqual([{ name: "build", link: "https://two", startedAt: LATER, head: HEAD, since: 9, output: "unread" }]);
+    expect(failuresAfter({ head: HEAD, list: [failedAt(EARLIER, "https://one"), failedAt(LATER, "https://two")] }, [event("build", { link: "https://two" })], reads()).events).toEqual([event("build", { link: "https://two", startedAt: LATER })]);
   });
 
   it("owes an unread event's output again only where this daemon began no read of it or began the last one the rest wait or longer ago (P6)", () => {
@@ -83,12 +141,26 @@ describe("the pull request with its events", () => {
 
   it("takes a read output for an event that still stands unread, and none where the event cleared, was read or the work item stores no pull request (P6)", () => {
     const stored = { ...pullRequest, failedChecks: [event("lint"), event("build", { output: "unread" })] };
-    expect(withOutput(stored, { name: "build", head: HEAD }, "none")).toEqual({ ...pullRequest, failedChecks: [event("lint"), event("build", { output: "none" })] });
-    expect(withOutput(stored, { name: "build", head: NEW_HEAD }, "kept")).toBeNull();
-    expect(withOutput(stored, { name: "lint", head: HEAD }, "kept")).toBeNull();
-    expect(withOutput(pullRequest, { name: "build", head: HEAD }, "kept")).toBeNull();
-    expect(withOutput(null, { name: "build", head: HEAD }, "kept")).toBeNull();
-    expect(withOutput(undefined, { name: "build", head: HEAD }, "kept")).toBeNull();
+    const build = event("build");
+    expect(withOutput(stored, { name: "build", head: HEAD, link: build.link }, "none")).toEqual({ ...pullRequest, failedChecks: [event("lint"), event("build", { output: "none" })] });
+    expect(withOutput(stored, { name: "build", head: NEW_HEAD, link: build.link }, "kept")).toBeNull();
+    expect(withOutput(stored, { name: "lint", head: HEAD, link: event("lint").link }, "kept")).toBeNull();
+    expect(withOutput(pullRequest, { name: "build", head: HEAD, link: build.link }, "kept")).toBeNull();
+    expect(withOutput(null, { name: "build", head: HEAD, link: build.link }, "kept")).toBeNull();
+    expect(withOutput(undefined, { name: "build", head: HEAD, link: build.link }, "kept")).toBeNull();
+  });
+
+  it("takes no read output for an event of the same check at the same head and the same address whose start is another's, as the output of an earlier post read after a later post's event was stored, and takes one read before an event with no start took its start (#1475 S1, S5)", () => {
+    const stored = { ...pullRequest, failedChecks: [event("build", { output: "unread", startedAt: LATER })] };
+    expect(withOutput(stored, { name: "build", head: HEAD, link: event("build").link, startedAt: EARLIER }, "kept")).toBeNull();
+    expect(withOutput(stored, { name: "build", head: HEAD, link: event("build").link, startedAt: LATER }, "kept")?.failedChecks).toEqual([event("build", { startedAt: LATER })]);
+    expect(withOutput(stored, { name: "build", head: HEAD, link: event("build").link }, "none")?.failedChecks).toEqual([event("build", { output: "none", startedAt: LATER })]);
+  });
+
+  it("takes no read output for an event of the same check at the same head whose address is another's, as the output of an earlier run read after a later run's event was stored (#1441 S3)", () => {
+    const stored = { ...pullRequest, failedChecks: [event("build", { output: "unread", link: "https://github.com/owner/project/runs/later" })] };
+    expect(withOutput(stored, { name: "build", head: HEAD, link: "https://github.com/owner/project/runs/earlier" }, "kept")).toBeNull();
+    expect(withOutput(stored, { name: "build", head: HEAD, link: "https://github.com/owner/project/runs/later" }, "kept")).not.toBeNull();
   });
 });
 
@@ -98,7 +170,16 @@ describe("the events a read stores beside the pull request stored meanwhile", ()
     const current = [event("build", { taken: 4 }), event("lint", { output: "kept", taken: 4 }), event("docs", { taken: 2 })];
     expect(failuresKept(read, current)).toEqual([event("build", { taken: 4 }), event("lint", { output: "none", taken: 4 }), event("test", { output: "unread" })]);
     expect(failuresKept(read, undefined)).toEqual(read);
+    // A read whose call of gh spanned a read of the earlier run's output and a hand of it, and lists the later run: its event is the later run's, unread and open (#1441 S4).
+    const later = event("build", { output: "unread", link: "https://github.com/owner/project/runs/later" });
+    expect(failuresKept([later], [event("build", { taken: 4 })])).toEqual([later]);
     expect(failuresKept([event("build", { taken: 1 })], [event("build", { taken: null })])).toEqual([event("build", { taken: null })]);
+  });
+
+  it("gives an event with no start that the read gave its start the output and the hand stored meanwhile, and none of the earlier post's to a later post's event at the same address (#1475 S5)", () => {
+    expect(failuresKept([event("build", { output: "unread", startedAt: EARLIER })], [event("build", { output: "kept", taken: 4 })])).toEqual([event("build", { startedAt: EARLIER, taken: 4 })]);
+    const later = event("build", { output: "unread", startedAt: LATER });
+    expect(failuresKept([later], [event("build", { startedAt: EARLIER, taken: 4 })])).toEqual([later]);
   });
 });
 
@@ -122,10 +203,16 @@ describe("the failed checks a hand to the crafter takes", () => {
   });
 
   it("marks each named event handed in the batch, leaves the others as they were, lets go a name of an event the pull request no longer holds, and adds no events to a pull request that holds none (#72 H1)", () => {
-    expect(checksHandedIn(held, [{ name: "build", head: HEAD }, { name: "docs", head: HEAD }, { name: "gone", head: HEAD }], 7).failedChecks?.map(({ taken }) => taken)).toEqual([7, null, 4, undefined]);
+    expect(checksHandedIn(held, [{ name: "build", head: HEAD, link: event("build").link }, { name: "docs", head: HEAD, link: null }, { name: "gone", head: HEAD, link: null }], 7).failedChecks?.map(({ taken }) => taken)).toEqual([7, null, 4, undefined]);
+    // An event of the check at another address, a later run's, is not the one handed.
+    expect(checksHandedIn(held, [{ name: "build", head: HEAD, link: "https://github.com/owner/project/runs/earlier" }], 7).failedChecks?.map(({ taken }) => taken)).toEqual([undefined, null, 4, undefined]);
+    // An event of the check at the same address with another start, a later post's, is not the one handed.
+    const posted: PullRequest = { ...held, failedChecks: [event("build", { startedAt: LATER })] };
+    expect(checksHandedIn(posted, [event("build", { startedAt: EARLIER })], 7).failedChecks?.[0]?.taken).toBeUndefined();
+    expect(checksHandedIn(posted, [event("build", { startedAt: LATER })], 7).failedChecks?.[0]?.taken).toBe(7);
     const none: PullRequest = { ...held, failedChecks: undefined };
     delete none.failedChecks;
-    expect(checksHandedIn(none, [{ name: "build", head: HEAD }], 7)).toEqual(none);
+    expect(checksHandedIn(none, [{ name: "build", head: HEAD, link: null }], 7)).toEqual(none);
   });
 });
 
@@ -134,9 +221,19 @@ describe("an event as the store reads it", () => {
     expect(isFailedCheck(event("build", { link: null }))).toBe(true);
     expect(isFailedCheck(event("build", { taken: 3 }))).toBe(true);
     expect(isFailedCheck(event("build", { taken: null }))).toBe(true);
+    expect(isFailedCheck(event("build", { startedAt: EARLIER }))).toBe(true);
     expect(failedCheckOf({ ...event("build"), extra: 1 } as FailedCheck)).toEqual(event("build"));
+    expect(failedCheckOf(event("build", { startedAt: EARLIER }))).toEqual(event("build", { startedAt: EARLIER }));
     expect(failedCheckOf(event("build", { taken: 3 }))).toEqual(event("build", { taken: 3 }));
     expect("taken" in failedCheckOf(event("build", { taken: null }))).toBe(false);
-    for (const wrong of [null, "build", { ...event("build"), name: 1 }, { ...event("build"), link: undefined }, { ...event("build"), head: null }, { ...event("build"), since: "5" }, { ...event("build"), output: "read" }, { ...event("build"), taken: "set aside" }, { ...event("build"), taken: 1.5 }]) expect(isFailedCheck(wrong), JSON.stringify(wrong)).toBe(false);
+    for (const wrong of [null, "build", { ...event("build"), name: 1 }, { ...event("build"), link: undefined }, { ...event("build"), head: null }, { ...event("build"), since: "5" }, { ...event("build"), output: "read" }, { ...event("build"), taken: "set aside" }, { ...event("build"), taken: 1.5 }, { ...event("build"), startedAt: 5 }, { ...event("build"), startedAt: null }]) expect(isFailedCheck(wrong), JSON.stringify(wrong)).toBe(false);
+  });
+
+  it("reads and copies a pull request's checks and events with their starts, and refuses a check whose start is not text (#1475 S3, S4)", () => {
+    const pullRequest: PullRequest = { number: 1, url: "https://github.com/owner/project/pull/1", state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [failedAt(EARLIER), failed("lint")], listCount: 2, readAt: 9, failure: null, failedChecks: [event("build", { startedAt: EARLIER }), event("lint")] };
+    expect(isPullRequest(pullRequest)).toBe(true);
+    expect(pullRequestOf({ ...pullRequest, list: [{ ...failedAt(EARLIER), extra: 1 } as PullRequestCheck, failed("lint")] })).toEqual(pullRequest);
+    expect("startedAt" in (pullRequestOf(pullRequest).list[1] ?? {})).toBe(false);
+    for (const startedAt of [5, null]) expect(isPullRequest({ ...pullRequest, list: [{ ...failed("build"), startedAt }] }), String(startedAt)).toBe(false);
   });
 });

@@ -364,28 +364,41 @@ export async function lineSubjects(worktree: string, from: string, to: string): 
 }
 
 /**
- * The commits on `to`'s own line after `from` that change a path other than
- * those of `excluded`, the oldest first, each with its subject: what
- * `git log --first-parent --reverse` prints for `from..to` with one
- * excluding pathspec for each path, from the worktree's top. A merge on that
- * line is named by its merge commit, and its parent's own commits are not
- * walked. None where no such commit is. It throws git's words where either
- * names no commit.
+ * The commits on `to`'s own line after `from` that change a path `leftOut`
+ * does not take, the oldest first, each with its subject: of the commits
+ * `git log --first-parent --reverse` walks for `from..to`, each whose tree
+ * differs from its first parent's at such a path, read from the worktree's
+ * top. A merge on that line is named by its merge commit and read against
+ * its first parent, and its parent's own commits are not walked. Every path
+ * git prints is handed to `leftOut`, so a path is left out by what
+ * `leftOut` answers of it alone, and never by a folder above it, as a
+ * pathspec would leave it out. None where no such commit is. It throws git's
+ * words where either names no commit.
  */
-export async function lineCommitsOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<{ commit: string; subject: string }[]> {
-  const printed = await git(worktree, ["log", "--first-parent", "--reverse", "--format=%H%x00%s", `${from}..${to}`, "--", ...excluded.map((path) => `:(top,exclude,literal)${path}`)], BRANCH_OUTPUT_BYTES);
-  return printed
-    .split("\n")
-    .filter((line) => line !== "")
-    .map((line) => {
-      const [commit = "", subject = ""] = line.split("\0");
-      return { commit, subject };
-    });
+export async function lineCommitsOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<{ commit: string; subject: string }[]> {
+  // Under `--first-parent` git prints a merge's paths against its first parent. `--no-show-signature` keeps the check of a signed commit out of the log where the person's git sets `log.showSignature`: its words would stand where a commit opens (`branch-since-base.ts#buildCommits`).
+  const printed = await git(worktree, ["log", "-z", "--no-show-signature", "--first-parent", "--reverse", "--no-renames", "--name-status", "--format=%H%x00%s", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES);
+  // Each commit prints its hash and its subject, then a status of one letter and a path for each path it changed, the first status after a line break; a hash is never one letter, so it tells where the next commit starts.
+  const parts = printed.split("\0");
+  const commits: { commit: string; subject: string }[] = [];
+  let at = 0;
+  while (at < parts.length && parts[at] !== "") {
+    const commit = parts[at] ?? "";
+    const subject = parts[at + 1] ?? "";
+    at += 2;
+    let outside = false;
+    while (/^\n?[A-Z]$/u.test(parts[at] ?? "")) {
+      if (!leftOut(parts[at + 1] ?? "")) outside = true;
+      at += 2;
+    }
+    if (outside) commits.push({ commit, subject });
+  }
+  return commits;
 }
 
 /** The oldest of the commits `lineCommitsOutside` gives, or null where it gives none. */
-export async function firstCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<{ commit: string; subject: string } | null> {
-  return (await lineCommitsOutside(worktree, from, to, excluded))[0] ?? null;
+export async function firstCommitOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<{ commit: string; subject: string } | null> {
+  return (await lineCommitsOutside(worktree, from, to, leftOut))[0] ?? null;
 }
 
 /**
@@ -418,16 +431,13 @@ export async function commitsOutside(worktree: string, from: string, to: string,
 
 /**
  * The newest commit on `to`'s own line after `from` that changes a path
- * other than those of `excluded`: the first commit `git log --first-parent`
- * prints for `from..to` with one excluding pathspec for each path, from the
- * worktree's top. A merge on that line is read against its first parent, so
- * a merge of the base that brought a path is such a commit. Null where no
- * such commit is. It throws git's words where either names no commit.
+ * `leftOut` does not take: the newest of the commits `lineCommitsOutside`
+ * gives. A merge on that line is read against its first parent, so a merge
+ * of the base that brought a path is such a commit. Null where no such
+ * commit is. It throws git's words where either names no commit.
  */
-export async function newestCommitOutside(worktree: string, from: string, to: string, excluded: readonly string[]): Promise<string | null> {
-  const printed = await git(worktree, ["log", "--first-parent", "-1", "--format=%H", `${from}..${to}`, "--", ...excluded.map((path) => `:(top,exclude,literal)${path}`)], BRANCH_OUTPUT_BYTES);
-  const commit = printed.trim();
-  return commit === "" ? null : commit;
+export async function newestCommitOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<string | null> {
+  return (await lineCommitsOutside(worktree, from, to, leftOut)).at(-1)?.commit ?? null;
 }
 
 /**

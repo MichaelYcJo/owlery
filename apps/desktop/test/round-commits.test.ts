@@ -169,6 +169,8 @@ describe("the lapsed inspection a verifying round's prompt names", () => {
     expect(await lapseOf(repo, standingAt(closing, cleared, 2))).toBeNull();
     const first = commit(repo, { "b.txt": "b\n" }, "feat: say b");
     commit(repo, { [`${DIRECTORY}/trail/refusals.md`]: "# Refusals\n" }, "chore: record the refused calls");
+    // The work item's `pr.md` and a `pr.<lang>.md` beside it are closing records too (#1189).
+    commit(repo, { [`${DIRECTORY}/pr.md`]: "The report\n", [`${DIRECTORY}/pr.ko.md`]: "보고\n" }, "chore: write the pull request's report");
     const second = commit(repo, { "a.txt": "a, again\n", [`${DIRECTORY}/inspection.md`]: "# Inspection, again\n" }, "fix: say a again");
     expect(await lapseOf(repo, standingAt(second, cleared, 2))).toEqual({ run: 2, commit: cleared, commits: [{ commit: first, subject: "feat: say b" }, { commit: second, subject: "fix: say a again" }] });
     expect(await lapseOf(repo, standingAt(second, null, 1))).toBeNull();

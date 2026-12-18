@@ -1,7 +1,8 @@
 // The watch of a work item's pull request, decided from what the watch's
 // subject (`daemon-pull-request.ts#PullRequestSubject`) reads: which work
 // items the watch follows, whether a read rewrites the body of an
-// open pull request for the head GitHub holds, and, around
+// open pull request for the head GitHub holds, and the sentence it stores
+// with the pull request where that rewrite was owed and did not go, and, around
 // `chain/pull-request.ts#mergeOwed`, whether the person chose the merge, what
 // of the record the person has still to read or take before it, and what a
 // read does with `mergeOwed`'s answer and the merge it asked before. Each
@@ -68,9 +69,14 @@ export interface FailedRewrite {
   at: number;
 }
 
+/** A rewrite that failed, with the sentence the read that tried it stored (`rewriteFailureSays`), which each read within its rest wait stores again (`unrewrittenSays`). */
+export interface SaidRewrite extends FailedRewrite {
+  says: string;
+}
+
 /** What a read of the watch takes to judge a rewrite of the body, the directory read as `rewriteOf` asks for it. */
 export interface RewriteReads {
-  /** What the daemon last read of the branch, or undefined where it holds no reading. */
+  /** The daemon's last reading of the branch where it stands at GitHub's head, and otherwise what was read at the branch's head where git names GitHub's head, or undefined where neither stands (`daemon-pull-request.ts#PullRequestSubject.followHead`). */
   reading: Pick<BranchReading, "head" | "inspection"> | undefined;
   /** The rewrite of the work item's body that last failed, or undefined where none did. */
   failed: FailedRewrite | undefined;
@@ -87,22 +93,67 @@ export interface RewriteReads {
  * (`read`) for the head GitHub holds, with the branch and the directory of the
  * records the body is composed from where it does. It rewrites only an open
  * pull request whose head on GitHub is not the commit the daemon sent, as one
- * the person pushed, of a work item with a branch, where the daemon's last
- * read of that branch found that head with a cleared inspection, and, where a
+ * the person pushed, of a work item with a branch, where the reading it is
+ * given found that head with a cleared inspection, and, where a
  * rewrite at that head failed, only once `restMs` has passed since it failed,
  * so a failure that holds at every try asks `gh` at most once in each rest
  * wait. It then reads the directory, and rewrites nothing where the worktree
- * holds none. It judges from the daemon's last reading, which can be older
- * than the branch, so the caller asks git whether the branch still stands at
- * that head before it rewrites (`daemon-pull-request.ts#PullRequestSubject.followHead`).
+ * holds none. The daemon's last reading of the branch can be older than the
+ * branch, so the caller asks git whether the branch stands at that head
+ * before it rewrites (`daemon-pull-request.ts#PullRequestSubject.followHead`).
+ * Where it gives none, `unrewrittenSays` gives the sentence the read stores.
  */
 export function rewriteOf(read: Pick<PullRequest, "state" | "head" | "pushed">, branch: string | null, reads: RewriteReads): { branch: string; directory: string } | null {
-  if (read.state !== "open" || read.head === read.pushed || branch === null) return null;
-  const { reading, failed } = reads;
-  if (reading?.head !== read.head || reading.inspection?.state !== "cleared") return null;
-  if (failed?.head === read.head && reads.now - failed.at < reads.restMs) return null;
+  if (branch === null || !rewriteOwed(read, branch, reads.reading)) return null;
+  if (rests(read.head, reads)) return null;
   const directory = reads.directory(branch);
   return directory === null ? null : { branch, directory };
+}
+
+/** Whether a read owes a rewrite of the body at GitHub's head, `rewriteOf`'s conditions before its rest wait: the pull request is open, its head on GitHub is not the commit the daemon sent, the work item has a branch, and the reading given found that head with a cleared inspection. */
+function rewriteOwed(read: Pick<PullRequest, "state" | "head" | "pushed">, branch: string | null, reading: RewriteReads["reading"]): boolean {
+  return read.state === "open" && read.head !== read.pushed && branch !== null && reading?.head === read.head && reading.inspection?.state === "cleared";
+}
+
+/** Whether a rewrite that failed at the head given still rests: its rest wait has not passed. */
+function rests(head: string, reads: Pick<RewriteReads, "failed" | "now" | "restMs">): boolean {
+  return reads.failed?.head === head && reads.now - reads.failed.at < reads.restMs;
+}
+
+/** Why a rewrite of the body a read owed did not go: a step failed, with its error; the worktree holds no one directory of the work item's records that names the branch; or GitHub listed other than one open pull request of the branch, with how many and the name it listed them under. */
+export type Unrewritten = { failed: unknown } | { directory: null } | { listed: number; branch: string };
+
+/**
+ * The sentence a read of the watch stores with the pull request
+ * (`PullRequest.rewriteFailure`) where it owed a rewrite of the body at
+ * GitHub's head and the rewrite did not go: it names that head by its first
+ * seven characters, says Owlery did not rewrite the body for it, and gives
+ * why, a failed step's own sentence, `gh`'s first line where `gh` failed,
+ * with one full stop at its end. Where GitHub listed other than one open
+ * pull request, it names the branch it listed them under.
+ */
+export function rewriteFailureSays(head: string, why: Unrewritten): string {
+  const because =
+    "failed" in why
+      ? (why.failed instanceof Error ? why.failed.message : String(why.failed)).replace(/\.+$/u, "")
+      : "directory" in why
+        ? "the worktree holds no one directory of the work item's records that names the branch"
+        : `GitHub lists ${why.listed === 0 ? "no open pull request" : `${String(why.listed)} open pull requests`} of the branch \`${why.branch}\`, and Owlery rewrites the body only where it lists one`;
+  return `Owlery did not rewrite the pull request's body for its head on GitHub, \`${head.slice(0, 7)}\`: ${because}.`;
+}
+
+/**
+ * The sentence a read stores with the pull request where `rewriteOf` gave
+ * it no rewrite, given the same reads, the failed rewrite with the sentence
+ * its read stored: none where the read owes no rewrite at GitHub's head;
+ * within the rest wait of a failed try at that head, that try's sentence;
+ * and otherwise the sentence of a worktree that holds no directory, the one
+ * other answer `rewriteOf` gives none for.
+ */
+export function unrewrittenSays(read: Pick<PullRequest, "state" | "head" | "pushed">, branch: string | null, reads: Pick<RewriteReads, "reading" | "now" | "restMs"> & { failed: SaidRewrite | undefined }): string | undefined {
+  if (!rewriteOwed(read, branch, reads.reading)) return undefined;
+  if (reads.failed !== undefined && rests(read.head, reads)) return reads.failed.says;
+  return rewriteFailureSays(read.head, { directory: null });
 }
 
 /** What `unreadBeforeMerge` counts from: the record as the daemon last read it in the worktree, the person's last look, and the record's text at the branch's head and in the worktree. */

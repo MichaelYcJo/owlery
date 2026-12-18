@@ -14,7 +14,6 @@ import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { readGate, readInspection } from "../src/daemon/inspection-records";
 import { EARLIER_MARKER, MIGRATE_SUBJECT, earlierRecordsSays, earlierRootOf, heavyCommandsOf, migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { readRecordsPlace, rootOf, workflowText } from "../src/daemon/records-place";
-import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -179,7 +178,7 @@ describe("the move of the records from the earlier form", () => {
     expect([head(repo), status(repo)]).toEqual(before);
   });
 
-  it("makes the one commit the plan names: the root at agentory/ in AICD's forms, which Owlery's readers read, Owlery's workflow, and nothing of seal/ or of the earlier workflow, with every other line as it stood", async () => {
+  it("makes the one commit the plan names: the root at agentory/ in AICD's forms, whose README.md opens with the AICD line, which Owlery's readers read, Owlery's workflow, and nothing of seal/ or of the earlier workflow, with every other line as it stood (S2 of #1480)", async () => {
     const repo = earlier();
     const was = head(repo);
     const plan = await planMigration(repo, VERSION);
@@ -201,7 +200,7 @@ describe("the move of the records from the earlier form", () => {
       "agentory/threads/1-x/trail/rounds/round-1.md",
     ]);
     const text = (path: string): string => readFileSync(join(repo, path), "utf8");
-    expect(text("agentory/README.md")).toBe(`${MARKER}\n\nThe plugin keeps its records here.\n`);
+    expect(text("agentory/README.md")).toBe("# What AICD keeps in agentory/\n\nThe plugin keeps its records here.\n");
     expect([text("agentory/config.json"), text("agentory/threads/1-x/routing.md"), text("agentory/threads/1-x/frame/design.md")]).toEqual([CONFIG, routing("1-x", "feature"), DESIGN]);
     expect(text("agentory/threads/1-x/inspection.md")).toBe(INSPECTION);
     expect(text("agentory/threads/1-x/trail/gate.md")).toBe(GATE.replace(`${F}seal`, `${F}aicd`));
@@ -351,6 +350,18 @@ describe("the move of the records from the earlier form", () => {
     expect(git(repo, "ls-tree", "-r", "--name-only", "HEAD", "--", "seal").trim()).toBe("");
     expect(readFileSync(join(repo, "agentory/threads/1-x/trail/rounds/round-2.md"), "utf8")).toBe(ROUND.replace("round 1", "round 2").replace(`${F}seal`, `${F}aicd`));
     expect(earlierRecordsSays(repo, "feature")).toBeNull();
+  });
+
+  it("plans the move of the threads/ a branch kept under the earlier root where the commit's root at agentory/ opens with the AICD line, as it does under the IADD line (S5 of #1448)", async () => {
+    for (const first of ["# What IADD keeps in agentory/", "# What AICD keeps in agentory/"]) {
+      const repo = earlier();
+      write(repo, "seal/README.md", "# A project's own seal/\n");
+      write(repo, "agentory/README.md", `${first}\n`);
+      write(repo, "agentory/config.json", CONFIG);
+      commitAll(repo, "chore: a root beside the earlier threads");
+      const plan = await planMigration(repo, VERSION);
+      expect([plan.from, plan.blocked, plan.moves.map((move) => move.from)], first).toEqual(["seal", null, expect.arrayContaining(["seal/threads/1-x/routing.md"])]);
+    }
   });
 
   it("moves the threads/ a branch kept under agentic-seal/ beside a project's own seal/, whether or not that seal/ holds a README.md of its own, and leaves the project's seal/ and every other file of agentic-seal/ as they stood", async () => {

@@ -7,7 +7,8 @@
 // press through `pull-request-press.ts#pressPlan`; this
 // module pushes it and opens or ties its pull request. The watch
 // (`daemon-pull-request.ts#PullRequestSubject.followHead`) rewrites an open
-// pull request's sections here too, for a cleared head it did not push.
+// pull request's sections here too, for a cleared head it did not push, and
+// stores why with the pull request where that rewrite did not go.
 import { writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import { type Back, composeBack } from "../shared/inspection-sheet";
@@ -149,15 +150,22 @@ async function replaceSections(cli: GitHubCli, worktree: string, head: string, o
 /**
  * Rewrites the sections of the branch's open pull request for the cleared
  * head `head`, which its head on GitHub already is, and pushes nothing: the
- * watch's answer to a head the person pushed. It lists the branch's open
- * pull requests for the body, rewrites only where it lists one, as
- * `sendHead` ties no more than one, and answers whether it sent a body. It
- * throws, with the second half of a sentence, where a step fails.
+ * watch's answer to a head the person pushed. It lists the open pull
+ * requests of `branch`, the name the watch gives as the remote holds the
+ * branch (`daemon-pull-request.ts#PullRequestSubject.followHead`), for the
+ * body, and sets aside a fork's pull request of that name other than `url`,
+ * the one the watch follows, as the look sets a fork's aside
+ * (`pull-request-find.ts#belonging`) and a person who works from a fork
+ * follows their own. It rewrites only where one is left, as `sendHead` ties
+ * no more than one, and answers how many are left, so it sent a body where
+ * that is one, and the watch says how many where it is not
+ * (`pull-request-watch.ts#rewriteFailureSays`). It throws, with the second
+ * half of a sentence, where a step fails.
  */
-export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<boolean> {
-  const listed = await openPullRequests(given.cli, given.branch);
+export async function followCleared(given: { cli: GitHubCli; worktree: string; branch: string; url: string; head: string; bodyFile: string; body: () => Promise<Extract<SendBody, { under: "cleared" }>> }): Promise<number> {
+  const listed = (await openPullRequests(given.cli, given.branch)).filter((each) => !each.fromFork || each.url === given.url);
   const [open] = listed;
-  if (listed.length !== 1 || open === undefined) return false;
+  if (listed.length !== 1 || open === undefined) return listed.length;
   await replaceSections(given.cli, given.worktree, given.head, open, await given.body(), given.bodyFile);
-  return true;
+  return 1;
 }

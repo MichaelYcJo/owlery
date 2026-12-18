@@ -132,6 +132,38 @@ describe("the records place", () => {
     expect(readRecordsPlace(keyless).broadGate).toBeNull();
   });
 
+  it("reads a root from a `README.md` that opens with the IADD line or the AICD line, as the daemon's one list of lines gives them, and from no other first line", () => {
+    for (const first of ["# What IADD keeps in agentory/", "# What AICD keeps in agentory/", "# What AICD keeps in agentory/\r"]) {
+      const repo = repository();
+      write(repo, "agentory/README.md", `${first}\n\nThe records.\n`);
+      expect(readRecordsPlace(repo).root, first).toBe("agentory");
+    }
+    for (const first of ["# What aicd keeps in agentory/", "# What AICD keeps in agentory/ ", " # What AICD keeps in agentory/", "\uFEFF# What AICD keeps in agentory/", "# What AICD keeps in seal/", "# What IADD maintains in agentory/", "# What AICD keeps in agentory", ""]) {
+      const repo = repository();
+      write(repo, "agentory/README.md", `${first}\n\nThe records.\n`);
+      expect(readRecordsPlace(repo).root, JSON.stringify(first)).toBeNull();
+    }
+    const absent = repository();
+    expect(readRecordsPlace(absent).root).toBeNull();
+  });
+
+  it("keeps a committed root that opens with the IADD line as it stands: the plan writes no README.md and refuses nothing for it, where the AICD line is what a setup writes (S1 of #1480)", async () => {
+    const repo = repository();
+    write(repo, "agentory/README.md", "# What IADD keeps in agentory/\n\nThe records.\n");
+    commitAll(repo, "chore: a root under the IADD line");
+    const plan = await planRecords(repo, "pnpm test", VERSION);
+    expect(plan.blocked).toBeNull();
+    expect(plan.files.map((file) => [file.path, file.text === null])).toEqual([
+      ["agentory/README.md", true],
+      ["agentory/config.json", false],
+      [WORKFLOW, false],
+    ]);
+    await setUpRecords(repo, "pnpm test", VERSION, plan.stamp);
+    expect(readFileSync(join(repo, "agentory/README.md"), "utf8")).toBe("# What IADD keeps in agentory/\n\nThe records.\n");
+    const fresh = await planRecords(repository(), "pnpm test", VERSION);
+    expect(fresh.files[0]?.text?.split("\n")[0]).toBe("# What AICD keeps in agentory/");
+  });
+
   it("reads no root from a `README.md` that holds more than the daemon reads of a file, or that links to what is no plain file, though each opens with the marker or leads to a folder", () => {
     const large = repository();
     write(large, "agentory/README.md", `${MARKER}\n${"a".repeat(REPOSITORY_FILE_BYTES)}`);

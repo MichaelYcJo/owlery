@@ -1,8 +1,0 @@
-# Changelog: the watch no longer rewrites a pull request's body for a head the branch has left
-
-Issue #1351: the case of `chain-pull-request` that asserts the stage's short wait failed under load, after a fixed wait, with the stored pull request holding GitHub's earlier head as the commit the stage sent.
-
-- **This work item carries the release's version move to 0.10.2**, in `apps/desktop/package.json` and in the three places of `.github/workflows/owlery-inspection.yml` that name it. The inspection workflow clones the tag `v0.10.2`, and the release branch `release/v0.10.2` until that tag exists.
-- **The watch rewrites a pull request's body only for a head the branch still stands at.** Where GitHub's head is not the commit the daemon sent and the daemon's last reading of the branch holds that head cleared, the watch now asks git for the branch's head at that read. Where the branch stands elsewhere, as when the stage pushed a later head that GitHub does not list yet, or git gives no head, the watch rewrites nothing, stores what GitHub gave with the commit the stage sent and no failure, and judges again at its next read. Before, the body was rewritten for the earlier head and that head was stored as the commit the daemon sent, until the next read of the branch.
-- **The short-wait case waits on the watch's next read, not on a time.** It no longer holds a fixed wait. Two cases hold the daemon's read of the branches at the earlier head, one with the branch at the stage's push and one with the branch's ref gone, and assert that the watch calls `gh` for nothing but `pr view`.
-- **No store, message or record format changes.**

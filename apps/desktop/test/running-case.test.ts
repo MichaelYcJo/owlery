@@ -28,7 +28,7 @@ afterAll(() => {
 describe("a call of the built app that an ended case makes (A21)", () => {
   let run: FixtureRun;
   /** The calls the ended case's body makes, each of a method of `BuiltApp` that reaches the app. */
-  const CALLS = ["reload", "evaluate", "cdp", "evaluateMain", "rawInput", "click", "key", "type", "until", "pages"];
+  const CALLS = ["reload", "evaluate", "cdp", "evaluateMain", "rawInput", "click", "press", "key", "type", "until", "pages"];
   /** The limit of the case Vitest ends with its calls still to make. */
   const ENDED_MS = 1_000;
   /** The limit of the case whose body starts and stops the late app after Vitest has ended it. */
@@ -72,6 +72,7 @@ describe("a call of the built app that an ended case makes (A21)", () => {
           '    evaluateMain: () => app.evaluateMain("void (globalThis.__touched = true)"),',
           '    rawInput: () => app.rawInput("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65 }),',
           '    click: () => app.click("body"),',
+          '    press: () => app.press("body"),',
           '    key: () => app.key("body", KEYS.Escape),',
           '    type: () => app.type("body", "x"),',
           '    until: () => app.until("true", "anything"),',
@@ -128,6 +129,8 @@ describe("a call of the built app that an ended case makes (A21)", () => {
       run.printed,
     ).toEqual(CALLS);
     for (const line of notes.slice(0, CALLS.length)) expect(line, run.printed).toMatch(new RegExp(`^\\w+: .+ was not sent: the case "${ended}" made it, and Vitest had ended that case`));
+    // The held press refuses as itself, before it reads the page through a call that would refuse under another name.
+    expect(notes.find((line) => line.startsWith("press: ")), run.printed).toMatch(/^press: BuiltApp#press of "body" was not sent/u);
     expect(notes.slice(CALLS.length), run.printed).toEqual(["done", 'window: [true,[]]', "main: null", "late start: started", "late start: stopped"]);
   });
 });

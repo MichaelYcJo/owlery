@@ -192,9 +192,22 @@ describe("the chain command", () => {
     commitAll(on.repo, "chore: the plugin's root");
     expect(await on.run(["owed"])).toEqual({ code: 1, out: "", err: "The worktree's work records stand in seal/, in the form the AgenticSeal plugin wrote, which Owlery reads no record of. The chain command's `migrate` moves them to AICD's forms in one commit on this branch; run it in the worktree, and commit nothing else with it. An inspection cleared before the move lapses at the move's commit, since the move changes paths outside each work item's closing records, and a work item inspected on the move's commit is cleared.\n" });
     expect(await on.said(["migrate"])).toMatchObject({ migrated: "seal", moved: 2, written: [".github/workflows/owlery-inspection.yml"] });
-    expect(read(join(on.repo, "agentory/README.md")).split("\n")[0]).toBe("# What IADD keeps in agentory/");
+    expect(read(join(on.repo, "agentory/README.md")).split("\n")[0]).toBe("# What AICD keeps in agentory/");
     expect(existsSync(join(on.repo, "seal"))).toBe(false);
     expect(await on.said(["owed"])).toEqual({ step: "start" });
+  });
+
+  it("finds the root of a worktree whose `README.md` opens with the AICD line, as for the IADD line, and refuses one whose first line is neither (S3 and S6 of #1448)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    write(on.repo, "agentory/README.md", "# What AICD keeps in agentory/\n\nThe records.\n");
+    commitAll(on.repo, "chore: the root under the AICD line");
+    expect(await on.said(["owed"])).toEqual({ step: "start" });
+    expect(await on.said(["start"])).toMatchObject({ declared: true });
+    write(on.repo, "agentory/README.md", "# What AICD keeps in agentory\n\nThe records.\n");
+    commitAll(on.repo, "chore: a first line that is neither");
+    const refused = await on.run(["owed"]);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("place for work records");
   });
 
   it("refuses a run with no subcommand, an unknown one, an option the subcommand does not take and a person's word that names no round, each with the usage, which names the word on `owed` and `fix-pass`", async () => {

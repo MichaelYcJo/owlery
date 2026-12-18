@@ -13,6 +13,7 @@ import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { answered } from "./answered-acts";
+import { pressRefresh } from "./refresh-press";
 import { KEYS } from "./built-app-presses";
 import { commitFile, git } from "./repositories";
 import type { View } from "./screenshots";
@@ -23,9 +24,10 @@ import { DIRECT_LINE, REVIEWED_LINE } from "../src/renderer/view/inspection-word
 import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
-import { RETRYABLE_ID, STOPPED_ID, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { FINISHED_SAYS, OFFERED, RETRYABLE, RETRYABLE_FAILURE, STOPPED, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
-import { STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
+import { RETRYABLE_ID, STOPPED_ID, UNREWRITTEN_ID, unrewrittenBranch, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
+import { FINISHED_SAYS, OFFERED, UNREWRITTEN, UNREWRITTEN_PULL_REQUEST_NUMBER, RETRYABLE, RETRYABLE_FAILURE, STOPPED, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { bodyStaleSays, STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
+import { rewriteFailureSays } from "../src/daemon/pull-request-watch";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { keepNoneReady, readySettings } from "./screenshots-ready";
@@ -373,7 +375,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
-    // The scene's twenty-five work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
+    // The scene's twenty-six work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
     await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
     const earlier = `document.querySelector("#back .earlier-run")`;
@@ -449,6 +451,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.evaluate(`document.querySelector("#view-detail section.setup").scrollIntoView({ block: "end" })`);
   },
   resume: async () => {
+    // The sidebar's list stands scrolled to the work items the views before this one opened, past the queued work item's line, which the caption of the repositories then covers.
+    await app.evaluate(`document.querySelector(${JSON.stringify(QUEUED_LINE)}).scrollIntoView({ block: "nearest" })`);
     await app.click(QUEUED_LINE);
     // The work item's shell pane stands in front, so the tab of its Claude Code pane is pressed to bring that pane to the stage.
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(QUEUED)} && [...document.querySelectorAll("#tabs .tab:not(.back) button.label")].some((label) => label.textContent === "Claude Code")`, `the view of ${QUEUED} with the tab of its Claude Code pane`);
@@ -664,7 +668,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     // The finished work item's view once GitHub reads its pull request as conflicting: the stand-in for gh answers so while its file stands, and the refresh of the sidebar's head has the daemon read the pull request again. The button stays pressable, with GitHub's sentence after its own.
     writeFileSync(CONFLICT_FILE(), "");
     await show.finished();
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(`${MERGE_SAYS} GitHub reports a conflict with main.`)}`, "the merge button with GitHub's sentence of a conflict");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
@@ -689,6 +693,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     git(made.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
     const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    // The stand-in for gh gives the worktree's head as GitHub's, and the refresh of the sidebar's head has the daemon read the pull request again, so GitHub's head is the branch's head and the offer does not refuse the unpushed branch.
+    await app.click("#refresh-lists");
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
@@ -699,6 +705,16 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     const retries = `The pull request stage stopped where it failed (${STOPPED_FAILURE}), and a press runs it again at the cleared commit`;
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(STOPPED)} && !document.getElementById("view-pull-request").hidden && !document.getElementById("pull-request-retry").hidden && document.getElementById("pull-request-retry-act").textContent === "Retry pull request" && !document.getElementById("pull-request-retry-act").disabled && document.querySelector("[data-retry-says]")?.textContent.startsWith(${JSON.stringify(retries)}) && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|true|${STAGE_STOPPED_SAYS}`)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && document.querySelector("#place-tabs .tab.back.active") && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${STOPPED}, whose chain stopped where its pull request stage failed after pull request #${String(STOPPED_PULL_REQUEST_NUMBER)} opened, with the inspection sheet read in front, "Retry pull request" above "Merge" disabled and the sentence that the stage stopped`);
     await app.evaluate(`document.getElementById("pull-request-retry").scrollIntoView({ block: "start" })`);
+  },
+  "rewrite-failed": async () => {
+    // The view of the work item whose pull request's body the watch did not rewrite for its head on GitHub, a commit a person pushed and the cleared inspection stands at: the stand-in for `gh` lists no open pull request of the branch, so the daemon's first read of the pull request stores why under it, and the sentence stands under the pull request's facts, above "Merge" standing disabled with the sentence that the body does not carry the inspection. Both sentences name the head, which the run's worktree decides, so each is read as its words before and after the seven characters of the head, the first with the name of the branch the run made. The work item stands under the status line, which the sidebar's list scrolls it out from.
+    await app.evaluate(`document.querySelector('#repositories button[data-work-item="${String(UNREWRITTEN_ID)}"]').scrollIntoView({ block: "nearest" })`);
+    await app.click(`#repositories button[data-work-item="${String(UNREWRITTEN_ID)}"]`);
+    const [failedBefore = "", failedAfter = ""] = rewriteFailureSays("0123456", { listed: 0, branch: unrewrittenBranch }).split("`0123456`");
+    const [staleBefore = "", staleAfter = ""] = bodyStaleSays("0123456").split("0123456");
+    const failure = `document.getElementById("pull-request-rewrite-failure").textContent`;
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(UNREWRITTEN)} && !document.getElementById("view-pull-request").hidden && ${failure}.startsWith(${JSON.stringify(`${failedBefore}\``)}) && ${failure}.endsWith(${JSON.stringify(`\`${failedAfter}`)}) && ${failure}.length === ${String(failedBefore.length + failedAfter.length + 9)} && document.getElementById("pull-request-failure").textContent === "" && ${MERGE_DRAWN}.startsWith(${JSON.stringify(`merge|Merge|true|${staleBefore}`)}) && ${MERGE_DRAWN}.endsWith(${JSON.stringify(staleAfter)}) && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ")`, `the view of ${UNREWRITTEN}, whose pull request #${String(UNREWRITTEN_PULL_REQUEST_NUMBER)} the watch did not rewrite the body of, with its sentence under the pull request and "Merge" disabled with the sentence that the body does not carry the inspection`);
+    await app.evaluate(`document.getElementById("pull-request-rewrite-failure").scrollIntoView({ block: "center" })`);
   },
   merged: async () => {
     // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged.
@@ -871,7 +887,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   "merge-conflict": async () => {
     // GitHub reads the pull request clean again, and the view says nothing of GitHub, as every other view draws it.
     rmSync(CONFLICT_FILE());
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button without GitHub's sentence");
   },
   "merge-lapsed": async () => {
@@ -887,6 +903,8 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     if (finishedCleared === null) return;
     git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
     finishedCleared = null;
+    // The daemon reads the pull request again, so GitHub's head, which the view took to the commit after the cleared one, is the cleared head again.
+    await app.click("#refresh-lists");
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
   },
 };

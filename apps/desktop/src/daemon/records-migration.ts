@@ -25,7 +25,7 @@ import { ROUTING_FILE } from "./decision-record";
 import { RECORD_KINDS } from "./decision-record-text";
 import { gfmLines, walk } from "./markdown-walk";
 import { CLOSE_BLOCK, CONFIRMATION_BLOCK, DECISION_BLOCK, FINDING_BLOCK, type Kind, QUESTION_BLOCK, ROUND_BLOCK, ROUND_RECORD, RUN_BLOCK, type Spec, VERDICT_BLOCK, field, read } from "./record-blocks";
-import { WORKFLOW, git, heavyCommandsIn, rootOf, workflowText } from "./records-place";
+import { WORKFLOW, git, heavyCommandsIn, opensWithMarker, rootOf, workflowText } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { declaredBranch } from "./routing-declaration";
 import { OWL_CHAIN } from "./workflow";
@@ -446,7 +446,7 @@ async function planned(folder: string, version: string): Promise<{ plan: Migrati
     for (const root of EARLIER_ROOTS) if (opensEarlier(await textAt(`${root}/README.md`))) return root;
     return null;
   })();
-  const rooted = whole === null && (await textAt(`${ROOT}/README.md`))?.split("\n", 1)[0]?.replace(/\r+$/u, "") === MARKER;
+  const rooted = whole === null && opensWithMarker(await textAt(`${ROOT}/README.md`));
   // A branch keeps the earlier root's `threads/` alone, as `earlierRecordsSays` reads it, and a project's own `seal/` beside AICD's root is no part of it.
   const keptByBranch = rooted ? (EARLIER_ROOTS.find((root) => [...inCommit.keys()].some((held) => held.startsWith(`${root}/threads/`))) ?? null) : null;
   const from = whole ?? keptByBranch;

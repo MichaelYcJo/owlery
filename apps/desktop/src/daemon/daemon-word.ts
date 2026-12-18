@@ -28,6 +28,7 @@ import { fileAt } from "./commit-reads";
 import { type WhatRuns, type WordTries, owedWaits, triedAgain, tryDue, tryHeld } from "./word-tries";
 import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, noCommitSays, parkAnswered, parkGiven } from "./word-taken";
 import { wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
+import { writeFrameAnswers } from "./frame-answers";
 
 /** How long the daemon's close waits for the commits under way in the worktrees before it ends each one that still runs, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
@@ -126,6 +127,8 @@ export class WordSubject {
   // The work items a try to commit their owed words is queued for and has not begun, and those it runs for, by their ids.
   private readonly wordQueued = new Set<number>();
   private readonly wordRunning = new Set<number>();
+  // The last commit that stages a work item's record, or word of the person's written, that was asked for in each worktree, by the worktree: the order a word is written in. Each such commit, and the chain's merge of the base, takes it inside the worktree's turn (`inWorktree`), so a word waits for those under way, and for no other act of the turn, such as the Changes tab's.
+  private readonly recordCommits = new Map<string, Promise<void>>();
   // The pass over the owed words, which runs while a work item that is not archived owes one.
   wordTimer: NodeJS.Timeout | undefined;
   private readonly store: RepositoryStore;
@@ -277,7 +280,11 @@ export class WordSubject {
    * the lists, and has the words the record owes committed (`tryWord`),
    * under a subject made from what is owed. It first asks git where the worktree stands
    * (`worktree-stands.ts#whyNoCommit`), and the words of one worktree are read
-   * and written one after another, in the order they came. It throws, with the
+   * and written one after another, in the order they came, each once a commit
+   * the daemon has under way in the worktree that stages the work item's
+   * record, a try of `tryWord` or a stage's commit, has ended
+   * (`recordCommits`, `inWorktree`), and not after an act of the worktree's
+   * turn that takes no such order, such as the Changes tab's. It throws, with the
    * file as it stood and no commit, for a work item the daemon does not
    * keep, for one with no branch yet (`NO_BRANCH_TO_WRITE`), for a worktree
    * that is not on the work item's branch or has a rebase, a merge, a
@@ -312,10 +319,21 @@ export class WordSubject {
       if (routed !== null) writeRecordFile(held.item.worktree, routingFile, routed);
       this.readRecord(held);
       this.flushTimes();
-      // A word written while a try is under way has a turn of its own after it.
-      this.tryWord(held, true);
+      // The word is written in the order of the commits that stage the record, which a try takes too, so no try of the worktree is under way, and a try that runs after this write reads it.
+      this.tryWord(held);
     };
-    const written = (this.words.get(worktree) ?? Promise.resolve()).then(write);
+    // The word is written in the order of the commits that stage the record, so such a commit under way, which wrote the rows of the answers its record owed before it stages the record (`frame-answers.ts#writeFrameAnswers`), has ended first and stages no answer without its row. An act of the worktree's turn that takes no such order, a push or a commit of the Changes tab among them, holds no word back.
+    const written = (this.words.get(worktree) ?? Promise.resolve()).then(() => {
+      const done = (this.recordCommits.get(worktree) ?? Promise.resolve()).then(write);
+      this.recordCommits.set(
+        worktree,
+        done.then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+      return done;
+    });
     // The next word of the worktree waits for this one whether it was written or refused.
     this.words.set(
       worktree,
@@ -449,14 +467,15 @@ export class WordSubject {
 
   /**
    * Has the work item's owed words committed in the worktree's turn, after
-   * every commit asked for there before (`commitOwed`). A try that is queued
-   * and has not begun takes the place of another. One under way does too,
-   * unless `again`, which a word just written gives, so its own turn comes
-   * after the try that did not see it.
+   * every commit asked for there before, and in the order of the commits
+   * that stage the record (`commitOwed`, `inWorktree`). A try that is queued
+   * or under way takes the place of another. A word is written in that
+   * order (`personWrote`), so a try under way ended before its write, and a
+   * try queued then runs after it and reads it.
    */
-  private tryWord({ item }: Held, again = false): void {
+  private tryWord({ item }: Held): void {
     const { id, worktree } = item;
-    if (this.wordQueued.has(id) || (!again && this.wordRunning.has(id))) return;
+    if (this.wordQueued.has(id) || this.wordRunning.has(id)) return;
     this.wordQueued.add(id);
     const attempt = async (): Promise<void> => {
       this.wordQueued.delete(id);
@@ -471,7 +490,8 @@ export class WordSubject {
         this.wordRunning.delete(id);
       }
     };
-    this.wordCommits.set(worktree, (this.wordCommits.get(worktree) ?? Promise.resolve()).then(attempt));
+    // The attempt throws nothing, so nothing waits on what it gives.
+    void this.inWorktree(worktree, attempt, true);
   }
 
   /**
@@ -484,7 +504,10 @@ export class WordSubject {
    * (`worktree-stands.ts#commitPaths`) under the daemon's bounds, with the
    * directory's `routing.md` beside it where HEAD holds one and the
    * worktree's differs from it, as after a route the person chose in the
-   * batch (`answerBatch`, `routingOwed`), with the trailer `AICD-Routing:` that names the work
+   * batch (`answerBatch`, `routingOwed`), and the frame's `questions.md`
+   * beside that where the record owes an answer to a framer's question of the
+   * batch, whose row it first writes (`frame-answers.ts#writeFrameAnswers`)
+   * and the worktree's file differs from HEAD's, with the trailer `AICD-Routing:` that names the work
    * item's directory and a subject made from what is owed
    * (`word-commit.ts#wordCommit`, `word-commit.ts#wordSubject`). Where the commit fails, or its limit
    * ends it, the file stands written, the next try is due `wordRetryMs`
@@ -520,7 +543,9 @@ export class WordSubject {
     }
     const { read: owed, directory } = turn;
     try {
-      const commit = wordCommit(worktree, directory, owed.words, await this.routingOwed(worktree, directory));
+      // The rows of the framer's answers the record owes are written first, so the commit holds both files (`frame-answers.ts#writeFrameAnswers`).
+      const framed = await writeFrameAnswers(worktree, directory, (this.options.now ?? Date.now)());
+      const commit = wordCommit(worktree, directory, owed.words, await this.routingOwed(worktree, directory), framed);
       await commitPaths(worktree, turn.branch, commit.paths, commit.subject, [commit.trailer], this.commitBounds());
       this.wordTries.delete(workItemId);
       // A step taken is a commit of records alone, which owes the inspection again (`chain/step.ts#stepOwed`): where the person chose the merge, a chain that rests at the end of its route runs that inspection and the pull request stage, whose push the merge then reads (`daemon-chain-start.ts#ChainStartSubject.resumeChain`).
@@ -614,20 +639,29 @@ export class WordSubject {
   }
 
   /**
-   * Runs what writes or commits in a worktree after every commit of a
-   * person's word that was asked for there, and before every later one, so
-   * two commits of one worktree never run git at once. It gives what the act
+   * Runs what writes or commits in a worktree in the worktree's turn, after
+   * every commit or act that was asked for there, and before every later one,
+   * so two commits of one worktree never run git at once. Where
+   * `stagesRecord`, as for a try of `tryWord` and every act of the chain's
+   * turn (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), a stage's commit
+   * and the merge of the base among them, the act also takes, inside that
+   * turn, the order of the commits that stage the record (`recordCommits`),
+   * which a person's word is written in (`personWrote`), so such a commit
+   * stages no word written after it read the record. It gives what the act
    * gives, and throws what it throws.
    */
-  inWorktree<T>(worktree: string, act: () => Promise<T>): Promise<T> {
-    const done = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(act);
-    this.wordCommits.set(
-      worktree,
-      done.then(
-        () => undefined,
-        () => undefined,
-      ),
-    );
-    return done;
+  inWorktree<T>(worktree: string, act: () => Promise<T>, stagesRecord = false): Promise<T> {
+    const queued = <U>(turns: Map<string, Promise<void>>, run: () => Promise<U>): Promise<U> => {
+      const done = (turns.get(worktree) ?? Promise.resolve()).then(run);
+      turns.set(
+        worktree,
+        done.then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+      return done;
+    };
+    return queued(this.wordCommits, stagesRecord ? () => queued(this.recordCommits, act) : act);
   }
 }

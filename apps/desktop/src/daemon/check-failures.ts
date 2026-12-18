@@ -13,12 +13,20 @@
 // the outputs owed, and removes the text of each event that no longer stands, and the line comments' subject
 // (`daemon-line-comments.ts#LineCommentsSubject`) at each hand. Nothing here
 // calls git or `gh`, stores, logs or sends a message.
-import type { FailedCheck, FailedCheckRef, PullRequest } from "../shared/protocol-github";
+import type { FailedCheck, FailedCheckRef, PullRequest, PullRequestCheck } from "../shared/protocol-github";
 import type { HandedCheck } from "./comment-batch";
 
-/** Whether two events are one: the same check's name at the same head. */
-export function sameEvent(a: Pick<FailedCheck, "name" | "head">, b: Pick<FailedCheck, "name" | "head">): boolean {
-  return a.name === b.name && a.head === b.head;
+/** What tells one run of a check from another: the check's name, the head, the address and the start, which an event, a listing of a read at its head and a handed check give. */
+export type EventRun = Pick<FailedCheck, "name" | "head" | "link" | "startedAt">;
+
+/** Whether two events are one: the same check's name at the same head at the same address with the same start, which GitHub gives each run of a check, a commit status posted again among them (`frame/design.md` H1 of #1475). An address and a start are compared as text, an address that is none equals only none, and a start that is none, as an event a daemon of an earlier build stored holds, equals any. */
+export function sameEvent(a: EventRun, b: EventRun): boolean {
+  return a.name === b.name && a.head === b.head && a.link === b.link && (a.startedAt === undefined || b.startedAt === undefined || a.startedAt === b.startedAt);
+}
+
+/** The name of an event in the daemon's memory, as the times of its output's reads, the outputs owed and the reads under way hold it: what `sameEvent` compares, a start that is none named apart from every start, so a later run at the same address is never taken for the earlier. An event a daemon of an earlier build stored is named anew once it takes its start, which may cost one more read of its output. */
+export function eventKey(event: EventRun): string {
+  return JSON.stringify([event.name, event.head, event.link, event.startedAt ?? null]);
 }
 
 /** What a judgment of the events reads beside the read and the stored events. */
@@ -38,15 +46,22 @@ export interface FailureReads {
  * that newly read the pull request at the address stored, given those the
  * daemon stored (`stored`, which `failuresCarried` gives a store of a newly
  * read pull request), and those that owe a read of their output now.
- * One event stands for each check the read lists failed, in the order of the
- * read's list, at the read's head; a second check of a name already listed
- * failed is the same event, since a client asks for an output by the name. A
- * stored event of the same name at the same head keeps its `since`, its
- * `output` and its `taken`, and takes the address the read gives; any other
- * is new, with the
- * read's time as its `since` and its output `unread`. A stored event the read
- * no longer lists failed at its head, because the check passed, runs again or
- * the head moved, stands no more. An event owes a read of its output where
+ * One event stands for each name the read lists failed, in the order of the
+ * read's list, at the read's head, since a client asks for an output by the
+ * name. A stored event of the name at the read's head keeps its `since`, its
+ * `output` and its `taken` where the read lists the check failed as its run
+ * (`sameEvent`), at its address with its start, whether or not the read lists
+ * it failed otherwise too, as a read lists the earlier run of a check beside
+ * the later where the events of the head's workflow runs could not be read
+ * (`pull-request-checks.ts#newestRuns`); an event a daemon of an earlier build
+ * stored, which holds no start, takes the start of the first such listing.
+ * Where none of the read's failed listings of the name is the stored event's
+ * run, the event is new, at the address and with the start of the first of
+ * them, with the read's time as its `since` and its output `unread`, as the
+ * later run of a check at the same head is, which GitHub gives an address of
+ * its own or a start of its own. A stored event the read no longer lists
+ * failed as its run, because the check passed, runs again or the head moved,
+ * stands no more. An event owes a read of its output where
  * its output is `unread` and this daemon began no read of it, as for a new
  * event and one a daemon before this one stored, or began the last one
  * `restMs` or longer ago.
@@ -55,8 +70,13 @@ export function failuresAfter(read: Pick<PullRequest, "head" | "list">, stored: 
   const events: FailedCheck[] = [];
   for (const check of read.list) {
     if (check.state !== "failed" || events.some((event) => event.name === check.name)) continue;
-    const kept = stored?.find((event) => sameEvent(event, { name: check.name, head: read.head }));
-    events.push(kept === undefined ? { name: check.name, link: check.link, head: read.head, since: reads.at, output: "unread" } : { ...kept, link: check.link });
+    // Where the read lists the check failed more than once, as where the events of the head's workflow runs could not be read (`pull-request-checks.ts#newestRuns`), the stored event stands while any of those listings is its run.
+    const runOf = (each: PullRequestCheck): EventRun => ({ name: each.name, head: read.head, link: each.link, ...(each.startedAt === undefined ? {} : { startedAt: each.startedAt }) });
+    const listed = read.list.filter((each) => each.state === "failed" && each.name === check.name).map(runOf);
+    const kept = stored?.find((event) => listed.some((each) => sameEvent(event, each)));
+    const run = kept === undefined ? undefined : listed.find((each) => sameEvent(kept, each));
+    if (kept === undefined) events.push({ ...runOf(check), since: reads.at, output: "unread" });
+    else events.push(kept.startedAt === undefined && run?.startedAt !== undefined ? { ...kept, startedAt: run.startedAt } : kept);
   }
   const owed = events.filter((event) => {
     if (event.output !== "unread") return false;
@@ -96,7 +116,7 @@ export function failuresKept(read: readonly FailedCheck[], current: readonly Fai
 }
 
 /** The stored pull request with what a read of the event's output gave as its `output`, or null where the event no longer stands in it with its output `unread`, as after a later read cleared it or a store replaced the pull request while `gh` was asked. */
-export function withOutput(pullRequest: PullRequest | null | undefined, event: Pick<FailedCheck, "name" | "head">, output: "kept" | "none"): PullRequest | null {
+export function withOutput(pullRequest: PullRequest | null | undefined, event: EventRun, output: "kept" | "none"): PullRequest | null {
   const events = pullRequest?.failedChecks;
   if (pullRequest == null || events === undefined || !events.some((each) => sameEvent(each, event) && each.output === "unread")) return null;
   return { ...pullRequest, failedChecks: events.map((each) => (sameEvent(each, event) ? { ...each, output } : each)) };
@@ -124,21 +144,21 @@ export function checksPicked(pullRequest: PullRequest | null, workItemId: number
 }
 
 /** The pull request with each named event marked handed in the batch given, an event it no longer holds left out, as one a read let go while the batch was committed, and with no events where it holds none. */
-export function checksHandedIn(pullRequest: PullRequest, events: readonly Pick<FailedCheck, "name" | "head">[], batch: number): PullRequest {
+export function checksHandedIn(pullRequest: PullRequest, events: readonly EventRun[], batch: number): PullRequest {
   if (pullRequest.failedChecks === undefined) return pullRequest;
   return { ...pullRequest, failedChecks: pullRequest.failedChecks.map((each) => (events.some((event) => sameEvent(each, event)) ? { ...each, taken: batch } : each)) };
 }
 
 const OUTPUTS: readonly unknown[] = ["kept", "none", "unread"];
 
-/** Whether a value is an event as the store writes one: its hand absent, null or a whole number. */
+/** Whether a value is an event as the store writes one: its start absent or text, and its hand absent, null or a whole number. */
 export function isFailedCheck(value: unknown): value is FailedCheck {
   if (typeof value !== "object" || value === null) return false;
   const event = value as Record<string, unknown>;
-  return typeof event.name === "string" && (event.link === null || typeof event.link === "string") && typeof event.head === "string" && typeof event.since === "number" && OUTPUTS.includes(event.output) && (event.taken === undefined || event.taken === null || Number.isSafeInteger(event.taken));
+  return typeof event.name === "string" && (event.link === null || typeof event.link === "string") && (event.startedAt === undefined || typeof event.startedAt === "string") && typeof event.head === "string" && typeof event.since === "number" && OUTPUTS.includes(event.output) && (event.taken === undefined || event.taken === null || Number.isSafeInteger(event.taken));
 }
 
-/** Only the fields of an event, as the store keeps it, its hand where it holds a batch's number. */
-export function failedCheckOf({ name, link, head, since, output, taken }: FailedCheck): FailedCheck {
-  return { name, link, head, since, output, ...(typeof taken === "number" ? { taken } : {}) };
+/** Only the fields of an event, as the store keeps it, its start where it holds one and its hand where it holds a batch's number. */
+export function failedCheckOf({ name, link, startedAt, head, since, output, taken }: FailedCheck): FailedCheck {
+  return { name, link, ...(typeof startedAt === "string" ? { startedAt } : {}), head, since, output, ...(typeof taken === "number" ? { taken } : {}) };
 }

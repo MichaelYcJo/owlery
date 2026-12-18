@@ -70,6 +70,11 @@ describe("what the commit of the owed words writes", () => {
     expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), false)).toEqual({ paths: [`${PLACE}/decisions.md`], subject: "chore: record the person's answers", trailer: `AICD-Routing: ${NAME}` });
     expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), true)).toEqual({ paths: [`${PLACE}/decisions.md`, `${PLACE}/routing.md`], subject: "chore: record the person's answers and the work item's routing", trailer: `AICD-Routing: ${NAME}` });
   });
+
+  it("commits the frame's `questions.md` last where the rows of a framer's answers were written, with the routing before it where that is owed too, under the subject the words give", () => {
+    expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), false, true)).toEqual({ paths: [`${PLACE}/decisions.md`, `${PLACE}/frame/questions.md`], subject: "chore: record the person's answers", trailer: `AICD-Routing: ${NAME}` });
+    expect(wordCommit(WORKTREE, DIRECTORY, owed({ answered: [2] }), true, true).paths).toEqual([`${PLACE}/decisions.md`, `${PLACE}/routing.md`, `${PLACE}/frame/questions.md`]);
+  });
 });
 
 describe("the subject of the commit of the owed words", () => {

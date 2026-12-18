@@ -1,9 +1,11 @@
 // The words and the values of the merge button in a work item's view, after
 // its pull request section's rows: "Merge" at a cleared head whose pull
-// request's head is its stored `pushed`, or on a hotfix branch, with how many
-// pull requests merged that way, disabled with why where the merge is not
-// offered, a cleared head whose pull request stage stopped or whose head on
-// GitHub is not its stored `pushed` among them, and "Archive" once the pull request
+// request's head is its stored `pushed` and the branch's head, or on a hotfix
+// branch whose head is the pull request's head, with how many pull requests
+// merged that way, disabled with why where the merge is not offered, a cleared
+// head whose pull request stage stopped, whose head on GitHub is not its stored
+// `pushed` and a branch whose head is not the pull request's head on GitHub
+// among them, and "Archive" once the pull request
 // merged (`../../shared/merge-offer.ts#mergeOffer`), with what GitHub says of
 // the merge and the daemon's refusal of a press. Like every module of this
 // folder, it draws nothing: `../merge-pull-request.ts` draws it.
@@ -58,12 +60,14 @@ export function hotfixMergedSays(count: number): string {
 /**
  * The button of a work item's view, or null where the merge offers nothing.
  * At a cleared head whose chain does not stand stopped where its pull request
- * stage failed and whose pull request's head on GitHub is its stored `pushed`,
- * the commit Owlery last sent with the body or found open, it reads "Merge", and its sentence says that it merges
+ * stage failed, whose pull request's head on GitHub is its stored `pushed`,
+ * the commit Owlery last sent with the body, and is the branch's head, it
+ * reads "Merge", and its sentence says that it merges
  * the pull request into its base, where the stored pull request names one,
  * through the person's `gh`, then what GitHub says of the merge. On a hotfix
  * branch without a cleared inspection the sentence says that it merges
- * without one because of the branch's prefix, and how many pull requests
+ * without one because of the branch's prefix where the pull request's head is
+ * the branch's head, and how many pull requests
  * merged that way in the repository, `hotfixMerges` being the repository's
  * count (`Repository.hotfixMerges`, 0 where the daemon sends none). Where a
  * review of a login requests changes that nobody dismissed and no later

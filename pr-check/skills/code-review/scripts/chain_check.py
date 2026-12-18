@@ -102,7 +102,8 @@ not judged (`carried_by`). The arms are ten:
                 the inspector, read through `lib/fields.py`, names a commit
                 HEAD descends from after which no path the pull request
                 still changes moved at HEAD outside the closing records
-                (`trail/gate.md`, `inspection.md` and `trail/refusals.md`)
+                (`trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`
+                and each `pr.<lang>.md` directly in the work item's directory)
                 where a commit of the branch's own or a merge's resolution
                 changed it, or moved on the base outside the work item's
                 own directory, at no path outside the closing records that
@@ -203,6 +204,7 @@ and changes no exit code.
 
 import argparse
 import collections
+import fnmatch
 import json
 import os
 import re
@@ -251,12 +253,18 @@ INSPECTION_FILE = "inspection.md"
 SPEC_FILE = "frame/design.md"
 PLAN_FILE = "frame/plan.md"
 REFUSALS_FILE = "trail/refusals.md"
+PR_BODY_FILE = "pr.md"
+# The `pr.<lang>.md` beside it, directly in the work item's directory, matched
+# as `fnmatch.fnmatchcase` matches a name that holds no `/`.
+PR_BODY_PATTERN = "pr.*.md"
 # The closing records: the daemon's gate writes the first on a passed run,
 # and the inspector's stage the second, with the rows of the calls the
-# inspector's role was refused in the third. They are the only files that may
-# follow the commit the inspection names, since the inspector audited
-# everything else on the branch.
-CLOSING_RECORDS = (BROAD_GATE_FILE, INSPECTION_FILE, REFUSALS_FILE)
+# inspector's role was refused in the third. `pr.md` and each `pr.<lang>.md`
+# are a report of the result a run under the AgenticSeal plugin writes after
+# the verdict, which no party clears and Owlery copies into no body. They are
+# the only files that may follow the commit the inspection names, since the
+# inspector audited everything else on the branch.
+CLOSING_RECORDS = (BROAD_GATE_FILE, INSPECTION_FILE, REFUSALS_FILE, PR_BODY_FILE)
 # A round record's fields stand in `aicd` blocks, and `lib/fields.py`
 # is the one spelling of their grammar. What this file holds is where
 # a block stands, which turns on headings that module does not read: the one
@@ -1179,10 +1187,27 @@ def follows(root, sha, base, item, pathspecs=None, merges_only=False):
     return None
 
 
+class ClosingRecords:
+    """The closing records of the work item at ITEM: `path in records` is
+    true for each of `CLOSING_RECORDS` under `item/` and for each file directly
+    in `item/` whose name matches `PR_BODY_PATTERN`, a path compared letter for
+    letter as git prints it from the repository's top."""
+
+    def __init__(self, item):
+        self.prefix = f"{item}/"
+
+    def __contains__(self, path):
+        if not path.startswith(self.prefix):
+            return False
+        name = path[len(self.prefix):]
+        if name in CLOSING_RECORDS:
+            return True
+        return "/" not in name and fnmatch.fnmatchcase(name, PR_BODY_PATTERN)
+
+
 def closing_records(item):
-    """The closing records of the work item at ITEM, each by its path from
-    the repository's top."""
-    return {f"{item}/{name}" for name in CLOSING_RECORDS}
+    """The closing records of the work item at ITEM (`ClosingRecords`)."""
+    return ClosingRecords(item)
 
 
 def follows_reason(found, what, beyond="outside the work item's records"):
@@ -1281,7 +1306,7 @@ def since_cleared(root, sha, item, base):
     merge)` where HEAD's content there moved and only the resolution of
     MERGE, the oldest that did, changed it, and `("dropped", sha, path)`
     where the base's content moved."""
-    allowed = {f"{item}/{name}" for name in CLOSING_RECORDS}
+    allowed = closing_records(item)
     full = git(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if full is None:
         return ("unseen", sha, "")
