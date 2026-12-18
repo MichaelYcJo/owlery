@@ -66,6 +66,8 @@ export interface ArchiveUses {
   readBranchNow: (workItemId: number) => void;
   /** The blocks of ports the ready worktrees hold, which a restored work item's block stands apart from (`ready-worktree.ts#ReadyKeeper.readyPorts`). */
   readyPorts: () => (WorkItemPorts | null)[];
+  /** Lets go the work item's unsaved edit, which an archive takes with it (`daemon-unsaved-edits.ts#UnsavedEditsSubject.letGo`). */
+  letGoUnsavedEdit: (workItemId: number) => void;
 }
 
 export class ArchiveSubject {
@@ -87,6 +89,7 @@ export class ArchiveSubject {
   private readonly queueChange: ArchiveUses["queueChange"];
   private readonly readBranchNow: ArchiveUses["readBranchNow"];
   private readonly readyPorts: ArchiveUses["readyPorts"];
+  private readonly letGoUnsavedEdit: ArchiveUses["letGoUnsavedEdit"];
   /** The end of the read of the stores at the daemon's start (`recover`), which never fails: the daemon gives the work items blocks only after it, since a work item whose folder an archive removed takes none. */
   readonly recovered: Promise<void>;
 
@@ -105,6 +108,7 @@ export class ArchiveSubject {
     this.queueChange = uses.queueChange;
     this.readBranchNow = uses.readBranchNow;
     this.readyPorts = uses.readyPorts;
+    this.letGoUnsavedEdit = uses.letGoUnsavedEdit;
     // The stores are read before any creation can take a folder or a branch, so a creation never takes the path of a removed folder.
     this.recovered = options.runDir === undefined ? Promise.resolve() : this.queueChange(() => this.recover());
   }
@@ -184,6 +188,8 @@ export class ArchiveSubject {
         this.stores.set(manifest.id, manifest);
         owned += 1;
         if (held.item.archivedAt === null || held.item.ports !== null) this.store.setWorkItem(manifest.id, { archivedAt: held.item.archivedAt ?? manifest.archivedAt, ports: null });
+        // The work item stands archived from here on, and the unsaved edits' read at the daemon's start ran before this read archived it, so its edit goes here (U7).
+        this.letGoUnsavedEdit(manifest.id);
       }
       // Each work item a store belongs to is listed with its folder removed from now on.
       if (owned > 0) this.broadcastInbox();
@@ -236,6 +242,8 @@ export class ArchiveSubject {
         }
         // A removal of its repository can take the work item out of the store while the archive waits.
         if (this.store.setWorkItem(id, { archivedAt: this.stores.get(id)?.archivedAt ?? (this.options.now ?? Date.now)() }) === undefined) throw new Error(`no work item ${String(id)}`);
+        // The edit belongs to a worktree an archive may remove, and an archived work item takes no hand-over, so the archive lets it go before the lists carry the archive.
+        this.letGoUnsavedEdit(id);
         // No pass reads an archived work item, so its record is read here, as it stands at the archive. A folder the archive removed holds none, so its record is the one last read.
         if (removal === null) this.record.readRecord(held);
         this.record.flushTimes();
@@ -285,7 +293,11 @@ export class ArchiveSubject {
     } catch (error) {
       // A removal that changed nothing took the store with it, and the work item stays as it was, its block held. One that removed part of the folder left the store, which holds every kept file, so the work item is archived with its folder removed and its block freed, as the next start lists it once it ends the removal.
       if (!existsSync(store)) this.stores.delete(id);
-      else if (this.store.setWorkItem(id, { archivedAt: manifest.archivedAt, ports: null })) this.broadcastInbox();
+      else if (this.store.setWorkItem(id, { archivedAt: manifest.archivedAt, ports: null })) {
+        // The work item stands archived with part of its folder gone, so its edit goes as at a whole archive (U7).
+        this.letGoUnsavedEdit(id);
+        this.broadcastInbox();
+      }
       throw error;
     }
     this.store.setWorkItem(id, { ports: null });

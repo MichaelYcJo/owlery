@@ -47,6 +47,7 @@ export function wireWorkItems(root: Wiring): void {
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
     dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId)),
     comments: parts.comments,
+    unsavedEdits: { pathOf: (workItemId) => parts.unsavedEdits.pathOf(workItemId), letGo: (workItemIds) => parts.unsavedEdits.letGo(workItemIds) },
     stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
     commitBounds: root.commitBounds,
     dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
@@ -69,6 +70,7 @@ export function wireWorkItems(root: Wiring): void {
     queueChange: root.queueChange,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
     readyPorts: () => parts.ready.readyPorts(),
+    letGoUnsavedEdit: (workItemId) => parts.unsavedEdits.letGo([workItemId]),
   });
   parts.drafts = new DraftsSubject(options, { store: parts.store, clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.repositories = new RepositoriesSubject(options, {

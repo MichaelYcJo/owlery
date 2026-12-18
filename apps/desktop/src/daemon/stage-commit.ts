@@ -30,7 +30,7 @@ export interface Place {
   branch: string;
   directory: string;
   bounds?: CommitBounds;
-  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of an ignored `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
+  /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
 }
 

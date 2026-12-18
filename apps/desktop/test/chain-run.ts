@@ -128,7 +128,8 @@ export function heldGit(cleanups: Cleanups, base: string, when: string): { relea
  * A call takes the answer that stands when the count names it, so an answer
  * the case sets once `GhStandIn#calls` lists the call is for the calls after
  * it. With `held`, the next call of the kind notes its call and its process id
- * (`GhStandIn#heldBy`), then waits until the case's `release` of that kind,
+ * (`GhStandIn#heldBy`), then notes that it waits (`GhStandIn#waits`) and
+ * waits until the case's `release` of that kind,
  * and then answers as the kind's answer says at that moment, the one
  * exception to the order above. A release lets one held call go.
  */
@@ -198,6 +199,8 @@ export interface GhStandIn {
   release: (call: GhKind) => void;
   /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it. */
   heldBy: (call: number) => number | null;
+  /** Whether the call of this number, counted from 1 as `calls` lists them, waits for its release, held, with no trap of the stand-in's left: a signal that reaches it from then on ends it by the signal's own action, where between its count and that wait the stand-in turns the signal into exit 143. */
+  waits: (call: number) => boolean;
 }
 
 /** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
@@ -283,7 +286,8 @@ function writeGhStandIn(folder: string): void {
       '[ -z "$ended" ] || exit 143',
       'case "$1 $2" in "pr list"|"pr create"|"pr edit"|"pr view"|"pr merge"|"repo view"|"api graphql"|"run view") ;; "api "*) case "$k" in checks|annotations|status|rules|runs|compare) ;; *) exit 97 ;; esac ;; *) exit 97 ;; esac',
       // A held call takes the release, and also ends its wait once this stand-in is gone, with the temporary folder of a case that failed before its release. It then takes the answer as it stands at its release.
-      'if [ -e "$d/held-$n" ]; then while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; r="$d/$(readlink "$a" 2>/dev/null || echo none)"; fi',
+      // Before its wait it notes that it waits (`GhStandIn#waits`): the trap above is gone, so a signal that reaches the call from here on ends it by the signal's own action and no exit code, as it ends a gh that sets no trap.
+      'if [ -e "$d/held-$n" ]; then : > "$d/waits-$n"; while [ ! -e "$d/released-$k" ] && [ -e "$0" ]; do sleep 0.02; done; rm -f "$d/released-$k"; r="$d/$(readlink "$a" 2>/dev/null || echo none)"; fi',
       'if [ -e "$r/stubborn" ]; then trap "" TERM; exec sleep 30; fi',
       `if [ -e "$r/hangs" ]; then exec sleep ${String(HANG_MS / 1000)}; fi`,
       'if [ -e "$r/seconds" ]; then sleep "$(cat "$r/seconds")"; fi',
@@ -362,6 +366,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
       const held = join(folder, `held-${String(asked()[call - 1] ?? call)}`);
       return existsSync(held) ? Number(readFileSync(held, "utf8").trim()) : null;
     },
+    waits: (call) => existsSync(join(folder, `waits-${String(asked()[call - 1] ?? call)}`)),
   };
 }
 
@@ -468,7 +473,7 @@ export const GATE_GIVEN_VARIABLE = "OWLERY_CASE_GATE";
 /** The broad gate's command of a world whose cases give their own on a copy: it runs the text `GATE_GIVEN_VARIABLE` holds in the gate's environment, in the gate's own shell, and `true` where the variable holds none. */
 export const GATE_GIVEN = `eval "\${${GATE_GIVEN_VARIABLE}:-true}"`;
 
-/** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. */
+/** The options of what `standing` builds before its daemon starts. `bound` is the `lines` of the `Small change` key its `config.json` sets, `WORLD_BOUND` where none is given, and null for a config that sets no such key, which reads the defaults. `keys` are further keys its `config.json` sets, after the others. */
 export interface BuildOptions {
   root?: boolean;
   gate?: string | null;
@@ -476,6 +481,7 @@ export interface BuildOptions {
   linked?: boolean;
   branchless?: boolean;
   bound?: number | null;
+  keys?: Record<string, unknown>;
 }
 
 /** What `standingWorld` builds: everything under one temporary folder, `base`, and the folder of the stand-in for `gh`, which no call has reached. */
@@ -490,7 +496,7 @@ export type StandingWorld = Awaited<ReturnType<typeof standingWorld>>;
  * folder of its own inside it. It removes what it made where it throws.
  */
 export async function standingWorld(titles: string[], options: BuildOptions = {}) {
-  const { root = true, gate = "true", apart = false, linked = false, branchless = false, bound = WORLD_BOUND } = options;
+  const { root = true, gate = "true", apart = false, linked = false, branchless = false, bound = WORLD_BOUND, keys = {} } = options;
   let base: string | undefined;
   try {
     const repository = (at?: string): { base: string; repo: string; root: string } => {
@@ -500,7 +506,7 @@ export async function standingWorld(titles: string[], options: BuildOptions = {}
       const place = at === undefined ? { base: made.base, repo: made.repo, root: made.root } : { base: at, repo: join(at, basename(made.repo)), root: join(at, basename(made.root)) };
       if (root) {
         write(place.repo, "agentory/README.md", `${MARKER}\n\nOwlery keeps the work records of this repository here.\n`);
-        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }), ...smallChangeKey(bound) }, null, 2)}\n`);
+        write(place.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", ...(gate === null ? {} : { "Broad gate": gate }), ...smallChangeKey(bound), ...keys }, null, 2)}\n`);
         commitAll(place.repo, "chore: add the place for work records");
       }
       return place;

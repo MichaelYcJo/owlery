@@ -1,6 +1,6 @@
 // The sentences a person reads of a chain: its state while a stage runs or
 // waits and where it rests, why it stopped or did not start again, and the
-// decision a stage's edit of an ignored `.env` file is recorded as, with the
+// decision a stage's edit of a `.env` file is recorded as, with the
 // errors that carry a stop and the lists a sentence names.
 import { BROAD_GATE, type ChainStageKind } from "../../shared/protocol-chain";
 import type { RoundRecord } from "../round-record";
@@ -155,10 +155,23 @@ export function ignoredSentSays(path: string): string {
   return `The branch commits ${path}, which the repository's ignore rules ignore, and Owlery sends no such file.`;
 }
 
-/** The `heavy:` line of a decision of the kind `local`, which marks an edit of an ignored `.env` file a stage made. */
+/** The `heavy:` line of a decision of the kind `local`, which marks an edit of a `.env` file a stage made. */
 export const ENV_HEAVY = "An edit of `.env` is marked heavy by the owner's rule of 2026-11-29.";
 
-/** What a stage did to the ignored `.env` files of its worktree, from their hashes before it and after it (`commit-reads.ts#ignoredEnvFiles`): each path it made, changed or removed, in the order of its path. */
+/** What a stage did to a `.env` file: made it, changed it or removed it on the machine, or, where a commit of the stage carries a file the worktree held unchanged before the stage, committed it. */
+export type EnvEditIs = "made" | "changed" | "removed" | "committed";
+
+/** Where a `.env` file a stage edited stands: a commit of the stage adds or changes it (`commit`), git ignores it and no commit of the stage carries it (`ignored`), or neither (`none`). */
+export type EnvCarried = "commit" | "ignored" | "none";
+
+/** A `.env` file a stage edited that Owlery marks (`env-files.ts#stageEnvEdits`). */
+export interface EnvEdit {
+  path: string;
+  is: EnvEditIs;
+  carried: EnvCarried;
+}
+
+/** What a stage did to the `.env` files of its worktree, from their hashes before it and after it (`commit-reads.ts#envFileHashes`): each path it made, changed or removed, in the order of its path. */
 export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): { path: string; is: "made" | "changed" | "removed" }[] {
   const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
   return paths.flatMap((path) => {
@@ -169,12 +182,28 @@ export function envEdits(before: ReadonlyMap<string, string>, after: ReadonlyMap
   });
 }
 
-/** What the daemon records of a stage's edits of the ignored `.env` files, as the decision of the kind `local` says it. */
-export function envDecided(stage: string, edits: readonly { path: string; is: "made" | "changed" | "removed" }[]): string {
-  const one = edits.length === 1;
-  const done = edits.map(({ path, is }) => `${is} \`${path}\``);
-  const said = done.length < 2 ? done.join("") : `${done.slice(0, -1).join(", ")} and ${done[done.length - 1] ?? ""}`;
-  return `${stage} ${said} on the machine; git ignores ${one ? "it" : "them"}, so no commit carries ${one ? "it" : "them"}.`;
+/** What each standing of an edited `.env` file says of the files that stand so, named by `them`, and of them again by `it`. */
+const CARRIED_SAYS: Record<EnvCarried, (them: string, it: string) => string> = {
+  commit: (them) => `a commit of the branch carries ${them}, and Owlery sends no such file`,
+  none: (them) => `no commit carries ${them}`,
+  ignored: (them, it) => `git ignores ${them}, so no commit carries ${it}`,
+};
+
+/**
+ * What the daemon records of a stage's edits of the `.env` files, as the
+ * decision of the kind `local` says it: each file and what the stage did to
+ * it, in the order given, then where they stand, a commit of the branch, git's
+ * ignore rules or neither. Where every file stands one way, the files are
+ * `it` or `them` there; otherwise each way names its files.
+ */
+export function envDecided(stage: string, edits: readonly EnvEdit[]): string {
+  const ways = (["commit", "none", "ignored"] as const).flatMap((carried) => {
+    const paths = edits.filter((edit) => edit.carried === carried).map(({ path }) => `\`${path}\``);
+    return paths.length === 0 ? [] : [{ carried, paths }];
+  });
+  const pronoun = (count: number): string => (count === 1 ? "it" : "them");
+  const said = ways.map(({ carried, paths }) => CARRIED_SAYS[carried](ways.length === 1 ? pronoun(edits.length) : listedWords(paths), pronoun(paths.length)));
+  return `${stage} ${listedWords(edits.map(({ path, is }) => `${is} \`${path}\``))} on the machine; ${said.join("; ")}.`;
 }
 
 /** The sentence of a parked chain that did not go on once its questions were answered: what refused the start, as a sentence of its own. */

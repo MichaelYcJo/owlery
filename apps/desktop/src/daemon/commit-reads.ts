@@ -1,6 +1,6 @@
 // The reads of commits and paths a chain makes in a worktree: the commit a
 // name gives, whether one commit holds another, the files of the worktree no
-// commit holds and the ignored environment files, the paths a commit or a
+// commit holds and its environment files, the paths a commit or a
 // range changed and those a push would send, the trailers of a line's
 // commits, the work another work item's branch gave, where an inspection
 // lapsed, and a file as a commit holds it.
@@ -147,25 +147,29 @@ export async function uncommittedPaths(worktree: string): Promise<string[]> {
 }
 
 /** Whether a path's last part names an environment file: `.env`, or a name that opens with `.env.`. */
-function isEnvFile(path: string): boolean {
+export function isEnvFile(path: string): boolean {
   const name = basename(path);
   return name === ".env" || name.startsWith(".env.");
 }
 
 /**
- * The hash of each file of the worktree that git ignores and whose name is
- * `.env` or opens with `.env.`, by its path from the worktree's top: the
- * SHA-256 of its bytes, or of its target for a link. An ignored folder is
- * not walked, as `git ls-files --directory` names it whole, so a file in
- * one, such as a package's under `node_modules`, is none. A file that is
- * gone between git's list and its read is none. It throws git's words where
- * git cannot say.
+ * The hash of each file of the worktree whose name is `.env` or opens with
+ * `.env.` (`isEnvFile`), whether git tracks it, leaves it untracked or
+ * ignores it, by its path from the worktree's top: the SHA-256 of its bytes,
+ * or of its target for a link. Two `git ls-files` list them: the tracked and
+ * the untracked files git does not ignore, narrowed to such names, and the
+ * files git ignores. An ignored folder is not walked, as `git ls-files
+ * --directory` names it whole, so a file in one, such as a package's under
+ * `node_modules`, is none. A tracked file the worktree no longer holds, and
+ * a file that is gone between git's list and its read, is none. It throws
+ * git's words where git cannot say.
  */
-export async function ignoredEnvFiles(worktree: string): Promise<Map<string, string>> {
-  const printed = await git(worktree, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], BRANCH_OUTPUT_BYTES);
+export async function envFileHashes(worktree: string): Promise<Map<string, string>> {
+  const kept = await git(worktree, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)**/.env", ":(glob)**/.env.*"], BRANCH_OUTPUT_BYTES);
+  const ignored = await git(worktree, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], BRANCH_OUTPUT_BYTES);
   const hashes = new Map<string, string>();
-  for (const path of nulPaths(printed)) {
-    if (path.endsWith("/") || !isEnvFile(path)) continue;
+  for (const path of [...nulPaths(kept), ...nulPaths(ignored)]) {
+    if (!isEnvFile(path)) continue;
     const file = join(worktree, path);
     try {
       const stat = lstatSync(file);
@@ -180,22 +184,19 @@ export async function ignoredEnvFiles(worktree: string): Promise<Map<string, str
 
 /**
  * The paths that a commit of `from..to` adds, changes or changes the type
- * of, each once, which the repository's ignore rules ignore, as
- * `git check-ignore --no-index --stdin` names them, whether or not a
- * commit tracks them: a file committed with `git add --force`, such as a
- * `.env`, that a push would send, though a later commit of the branch
- * removes it, and a link a commit makes a file. A merge commit's own paths
- * are read as `--cc` gives them: a path its result holds as none of its
- * parents held it, such as a file added while resolving it, and no path it
- * only took from a parent. A path a commit only removes sends nothing, and
- * is none. The rules are the worktree's as they stand, so a branch that
- * also removes the rule that ignores a path sends that path. It throws
- * git's words where either names no commit, and where `git check-ignore`
- * fails other than by naming no path.
+ * of, each once, in git's order: what a push of `to` sends that `from` does
+ * not hold, such as a file committed with `git add --force`, though a later
+ * commit of the branch removes it, and a link a commit makes a file. A merge
+ * commit's own paths are read as `--cc` gives them: a path its result holds
+ * as none of its parents held it, such as a file added while resolving it,
+ * and no path it only took from a parent. A path a commit only removes sends
+ * nothing, and is none. Which of them Owlery refuses to send is
+ * `env-files.ts#unsentPaths`'s. It throws git's words where either names no
+ * commit.
  */
-export async function ignoredSent(worktree: string, from: string, to: string): Promise<string[]> {
-  // With an empty format and -z, git separates every path by NUL; nulPaths drops the empty entries, and a path two commits touch is asked once.
-  return ignoredAmong(worktree, nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES)));
+export async function sentPaths(worktree: string, from: string, to: string): Promise<string[]> {
+  // With an empty format and -z, git separates every path by NUL; nulPaths drops the empty entries, and a path two commits touch is given once.
+  return nulPaths(await git(worktree, ["log", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "--cc", "-z", `${from}..${to}`, "--"], BRANCH_OUTPUT_BYTES));
 }
 
 /** The paths given that the repository's ignore rules ignore, as `git check-ignore --no-index --stdin` names them, tracked or not, in the order git names them. It throws git's words where `git check-ignore` fails other than by naming no path. */

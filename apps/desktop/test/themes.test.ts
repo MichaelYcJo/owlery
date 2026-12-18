@@ -292,8 +292,10 @@ function ruled(selector: string): [string, string][] {
 /** The colour a state's mark is seen by, in a block: the state's own where the mark has a line, and the colour of its fill where it is a filled shape alone. */
 function markColour(properties: [string, string][], state: string): string {
   const lined = properties.some(([name, value]) => shapeOf(state, name) && !name.endsWith("-fill") && value !== "none");
-  const fill = `--state-${state}-fill`;
-  return !lined && properties.some(([name]) => name === fill) ? fill : `--state-${state}`;
+  // The colour the page's style gives the state's class, which a skipped place takes from a work item asleep.
+  const colour = caught(ruled(`.state.${state}`).find(([name]) => name === "--state")?.[1] ?? "", /var\((--[a-z0-9-]+)\)/g)[0] ?? `--state-${state}`;
+  const fill = `${colour}-fill`;
+  return !lined && properties.some(([name]) => name === fill) ? fill : colour;
 }
 
 describe("themes.css", () => {
@@ -329,9 +331,9 @@ describe("themes.css", () => {
     expect(themeBlocks().flatMap(({ properties }) => properties.map(([name]) => name).filter((name) => !name.startsWith("--")))).toEqual([]);
   });
 
-  it("holds a mark for every state in every block: each shape is one state's, and a path or nothing, and no state is left with nothing", () => {
+  it("holds a mark for every state in every block: each shape is one state's, and a path or nothing, no state is left with nothing, and no two states of a block share their shapes", () => {
     const states = markedStates();
-    expect(states).toEqual(["waiting", "working", "finished", "no-agent", "failed"]);
+    expect(states).toEqual(["waiting", "working", "finished", "no-agent", "failed", "skipped"]);
     const blocks = themeBlocks().map(({ theme, properties }) => ({ theme, shapes: properties.filter(([name]) => name.startsWith("--shape-")) }));
     for (const { shapes } of blocks) expect(shapes.length).toBeGreaterThan(0);
     const named = blocks.flatMap(({ theme, shapes }) => shapes.map(([name, value]) => ({ name: `${theme} ${name}`, value, state: states.find((state) => shapeOf(state, name)) })));
@@ -339,6 +341,10 @@ describe("themes.css", () => {
     expect(named.filter(({ value }) => value !== "none" && !/^path\("[^"]+"\)$/.test(value)).map(({ name }) => name)).toEqual([]);
     const unmarked = blocks.flatMap(({ theme, shapes }) => states.filter((state) => !shapes.some(([name, value]) => shapeOf(state, name) && value !== "none")).map((state) => `${theme} ${state}`));
     expect(unmarked).toEqual([]);
+    // A state's shape says it (`docs/design.md` *Principles* item 4): within a block, the paths a state draws, its line and its fill, are no other state's.
+    const drawn = (shapes: [string, string][], state: string): string => ["", "-fill"].map((part) => shapes.find(([name]) => name === `--shape-${state}${part}`)?.[1] ?? "none").join(" ");
+    const shared = blocks.flatMap(({ theme, shapes }) => states.flatMap((state, at) => states.slice(at + 1).filter((other) => drawn(shapes, other) === drawn(shapes, state)).map((other) => `${theme} ${state} ${other}`)));
+    expect(shared).toEqual([]);
   });
 });
 
@@ -464,11 +470,16 @@ describe("the page", () => {
     expect(blocks.flatMap(({ properties }) => properties.map(([name]) => name)).filter((name) => own.has(name))).toEqual([]);
   });
 
-  it("draws a state's mark from the theme: its style reads every shape a block defines, and the fill of a wait and of a failure", () => {
+  it("draws a state's mark from the theme: its style reads every shape a block defines, and the fill of a wait and of a failure; and a skipped place's mark from its own shapes in the colour of a work item asleep", () => {
     const { style } = pageParts();
     const shapes = [...new Set(themeBlocks().flatMap(({ properties }) => properties.map(([name]) => name).filter((name) => name.startsWith("--shape-"))))];
     expect(shapes.length).toBeGreaterThan(0);
     expect([...shapes, "--state-waiting-fill", "--state-failed-fill"].filter((name) => !style.includes(`var(${name})`))).toEqual([]);
+    expect(ruled(".state.skipped")).toEqual([
+      ["--state", "var(--state-no-agent)"],
+      ["--part-line", "var(--shape-skipped)"],
+      ["--part-fill", "var(--shape-skipped-fill)"],
+    ]);
   });
 
   it("carries the first run's theme and appearance in its markup, which the preload replaces with the saved choice before the page is drawn", () => {
