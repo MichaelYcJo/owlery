@@ -169,7 +169,7 @@ export async function envFileHashes(worktree: string): Promise<Map<string, strin
   const ignored = await git(worktree, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], BRANCH_OUTPUT_BYTES);
   const hashes = new Map<string, string>();
   for (const path of [...nulPaths(kept), ...nulPaths(ignored)]) {
-    if (path.endsWith("/") || !isEnvFile(path)) continue;
+    if (!isEnvFile(path)) continue;
     const file = join(worktree, path);
     try {
       const stat = lstatSync(file);
