@@ -83,6 +83,8 @@ describe("which events stand after a read", () => {
     expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://two")] }, stored, reads()).events).toEqual(stored);
     expect(failuresAfter({ head: HEAD, list: [failed("build", "https://two"), failed("build", "https://one")] }, stored, reads()).events).toEqual(stored);
     expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), failed("build", "https://three")] }, stored, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
+    // A listing of the name at the stored address that did not fail, as a commit status that passed at the same address, keeps nothing.
+    expect(failuresAfter({ head: HEAD, list: [failed("build", "https://one"), { name: "build", state: "passed", link: "https://two" }] }, stored, reads()).events).toEqual([{ name: "build", link: "https://one", head: HEAD, since: 9, output: "unread" }]);
   });
 
   it("owes an unread event's output again only where this daemon began no read of it or began the last one the rest wait or longer ago (P6)", () => {
