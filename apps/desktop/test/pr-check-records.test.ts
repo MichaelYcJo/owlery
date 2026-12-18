@@ -59,6 +59,20 @@ const DECISIONS = [
   "",
 ].join("\n");
 
+/**
+ * A root's `config.json` whose `Policy root` names `rules`, and a design whose
+ * one rule change is in `rules/x.md`. The check reads that key only through
+ * the root `optin.home_at` finds, so the design parses where the root's first
+ * line is a marker the check takes, and is refused as outside `docs/` where it
+ * is not.
+ */
+const POLICY_ROOTED: Record<string, string> = {
+  "agentory/config.json": configWith({ "Policy root": "rules" }),
+  "agentory/threads/1-x/frame/design.md": ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: rules/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by the session, before the build.", ""].join("\n"),
+};
+/** What the check says of the design `POLICY_ROOTED` writes where it reads the policy root as `docs`. */
+const OUTSIDE_POLICY = "`rules/x.md` is not a `.md` of docs/ or of one group directory in it";
+
 describe("the pull request check", () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -70,8 +84,8 @@ describe("the pull request check", () => {
   const declaredWork = world(() => declaredBuild());
   const reviewedWork = world(() => reviewedBuild());
   const clearedWork = world(() => clearedBuild());
-  const aicdDeclaredWork = world(() => declaredBuild({}, AICD_MARKER));
-  const aicdClearedWork = world(() => clearedBuild({}, AICD_MARKER));
+  const aicdDeclaredWork = world(() => declaredBuild(POLICY_ROOTED, AICD_MARKER));
+  const aicdClearedWork = world(() => clearedBuild(POLICY_ROOTED, AICD_MARKER));
 
   /** A copy of a temporary repository with one commit on `main`. */
   const repository = (): Promise<{ base: string; repo: string }> => bareWork.copy(cleanups);
@@ -181,22 +195,27 @@ describe("the pull request check", () => {
     expect(check(made, "draft").exit).toBe(0);
   });
 
-  it("judges a branch whose committed root opens with the AICD line as it judges one whose root opens with the IADD line: a ready pull request with no round record fails at its routing.md, one cleared at its head passes (S1 of #1448)", async () => {
+  it("reads the root's config.json where the committed root opens with the AICD line, as it does where it opens with the IADD line: the root's `Policy root` places the design's rule change, a ready pull request with no round record fails at its routing.md alone, and one cleared at its head passes; with a first line that is neither, the design is refused (S1 of #1448)", async () => {
     const declaredAicd = await aicdDeclaredWork.copy(cleanups);
     const ready = check(declaredAicd, "ready");
     expect(ready.output).toContain("agentory/threads/1-x/routing.md:0  declares `through the review chain` and agentory/threads/1-x/trail/rounds/ holds no `round-N.md`");
+    expect(ready.output).not.toContain(OUTSIDE_POLICY);
     expect(ready.exit).toBe(1);
     expect(check(declaredAicd, "draft").exit).toBe(0);
     const cleared = await aicdClearedWork.copy(cleanups);
     const passed = check(cleared, "ready");
     expect([passed.exit, passed.output]).toEqual([0, expect.not.stringContaining("agentory/threads/1-x/routing.md:0  declares")]);
+    // The same branch, its root's first line one the check does not take: `config.json` is not read, so the policy root is `docs`.
+    write(declaredAicd.repo, "agentory/README.md", "# Our own agentory\n\nThe records.\n");
+    commitAll(declaredAicd.repo, "chore: x", "1-x");
+    expect(check(declaredAicd, "draft").output).toContain(OUTSIDE_POLICY);
   });
 
   it("tells a root, in the check's one comparison, by the IADD line or the AICD line, a line end of `\\r\\n` taken off, for the shared root and for a local one under the git directory, and by no other first line (S6 of #1448)", async () => {
     const told = async (first: string | null, place: "agentory" | ".git/agentory"): Promise<string> => {
       const made = await bareWork.copy(cleanups);
       if (first !== null) write(made.repo, `${place}/README.md`, `${first}\n\nThe records.\n`);
-      const run = spawnSync("python3", ["-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import optin; print(optin.home(sys.argv[2]))", join(PR_CHECK, "lib"), made.repo], { encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: made.base, PYTHONPYCACHEPREFIX: bytecode } });
+      const run = spawnSync("python3", ["-B", "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import optin; print(optin.home(sys.argv[2]))", join(PR_CHECK, "lib"), made.repo], { encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: made.base } });
       if (run.error) throw run.error;
       return run.stdout.trim().replace(made.repo, "<repo>");
     };
