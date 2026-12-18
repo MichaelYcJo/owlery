@@ -6,7 +6,9 @@
 // enabled and holds still, a key and typed text wait until the element they
 // name holds the keyboard, a press that never can fails with each condition
 // that did not hold, a raw press through `cdp` is refused and goes through
-// `rawInput`, and a wait for a state that names no bound waits `STATE_MS`.
+// `rawInput`, a held press (`apps/desktop/test/built-app-held-press.ts`)
+// waits as a click waits and sends its release when the case asks, and a wait
+// for a state that names no bound waits `STATE_MS`.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BuiltApp, STOP_MS } from "./built-app";
 import { pause, STATE_MS } from "./waits";
@@ -46,6 +48,7 @@ describe("the presses of the built app's harness", () => {
       stage.innerHTML = ${JSON.stringify(html)};
       document.body.append(stage);
       window.__reached = {};
+      window.__uncovering = false;
       const count = (event, kind) => { const id = event.target.id; window.__reached[id + " " + kind] = (window.__reached[id + " " + kind] ?? 0) + 1; };
       stage.addEventListener("click", (event) => count(event, "click"));
       stage.addEventListener("contextmenu", (event) => { event.preventDefault(); count(event, "contextmenu"); });
@@ -131,18 +134,23 @@ describe("the presses of the built app's harness", () => {
   /**
    * Lays a button on the stage whose page draws a cover over it as the
    * pointer comes onto it, after the harness's check and before its press,
-   * and takes the cover away `away` milliseconds later; `every` draws it at
-   * each coming, and otherwise at the first alone. Each pointer event, mouse
+   * and takes the cover away at the release of the press it took, with no
+   * timer to say where a press lands; `every` draws it at each coming, and
+   * otherwise at the first alone. Each pointer event, mouse
    * event, click and context menu the page's document hears in its capture
    * phase is noted in `window.__heard`, by its type and the id of its target.
    */
-  function coveredAtThePress(every: boolean, away: number): Promise<BuiltApp> {
+  function coveredAtThePress(every: boolean): Promise<BuiltApp> {
     return stage(
       `<button id="aimed" style="${AT(40, 40)}">Aimed</button>`,
       `window.__heard = [];
        // The document's listeners outlive the stage, so they are added once.
        if (window.__hearing !== true) for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "auxclick", "contextmenu"]) document.addEventListener(type, (event) => window.__heard?.push(type + " " + event.target.id), true);
        window.__hearing = true;
+       // A window capture listener hears the release of a press the harness keeps from the page, which a document listener does not.
+       if (window.__uncoverer !== true) window.addEventListener("pointerup", () => { if (window.__uncovering === true) for (const cover of document.querySelectorAll("#cover")) cover.remove(); }, true);
+       window.__uncoverer = true;
+       window.__uncovering = true;
        let covers = 0;
        document.getElementById("aimed").addEventListener("pointermove", () => {
          if (!${String(every)} && covers > 0) return;
@@ -151,7 +159,6 @@ describe("the presses of the built app's harness", () => {
          cover.id = "cover";
          cover.style.cssText = ${JSON.stringify(`${AT(20, 20)} width: 200px; height: 100px;`)};
          document.getElementById("presses-stage").append(cover);
-         setTimeout(() => cover.remove(), ${String(away)});
        });`,
     );
   }
@@ -161,7 +168,7 @@ describe("the presses of the built app's harness", () => {
       ["left", "click"],
       ["right", "contextmenu"],
     ] as const) {
-      const started = await coveredAtThePress(false, LATER_MS);
+      const started = await coveredAtThePress(false);
       await started.click("#aimed", { button, pointerFirst: true });
       const heard = await started.evaluate<string[]>("window.__heard");
       expect(heard.filter((event) => !event.endsWith(" aimed")), `what the cover took of the ${button} button's press`).toEqual([]);
@@ -171,7 +178,7 @@ describe("the presses of the built app's harness", () => {
   });
 
   it("fails a press that lands on another element at each try, naming what each press landed on (A20)", async () => {
-    const started = await coveredAtThePress(true, 100);
+    const started = await coveredAtThePress(true);
     // A bound short on purpose: the case's fact is the message at the bound.
     await expect(started.click("#aimed", { pointerFirst: true }, FAILS_MS)).rejects.toThrow(/^the click of #aimed did not reach it in 1 s: each press sent landed elsewhere, on div#cover \(\d+ presses\)/u);
     expect(await started.evaluate<string[]>("window.__heard")).toEqual([]);
@@ -286,6 +293,100 @@ describe("the presses of the built app's harness", () => {
   });
 
   /**
+   * Lays a button on the stage whose page draws a cover over it as the
+   * harness notes a press, after its check and before its press, and takes
+   * the cover away at the release of the press it took, with no timer to say
+   * where a press lands; `every` draws it at each note, and otherwise at the
+   * first alone. Each `pointerdown` and `pointerup` the
+   * window hears before the harness's note does is noted in
+   * `window.__landed`, by its type and the id of its target, and `notes`
+   * gives the harness its note back as a plain value once the case is done.
+   */
+  async function coveredAtTheNote(every: boolean): Promise<{ started: BuiltApp; notes: () => Promise<void> }> {
+    const started = await stage(
+      `<button id="aimed" style="${AT(40, 40)}">Aimed</button>`,
+      `window.__landed = [];
+       // The window's listeners outlive the stage, so they are added once, and they hear each press before the note the harness adds later.
+       if (window.__landing !== true) for (const type of ["pointerdown", "pointerup"]) window.addEventListener(type, (event) => window.__landed?.push(type + " " + event.target.id), true);
+       window.__landing = true;
+       // The cover goes at the release of the press it took, which this window capture listener hears before the note keeps it from the page, so no timer decides where a press lands.
+       if (window.__uncoverer !== true) window.addEventListener("pointerup", () => { if (window.__uncovering === true) for (const cover of document.querySelectorAll("#cover")) cover.remove(); }, true);
+       window.__uncoverer = true;
+       window.__uncovering = true;
+       let covers = 0;
+       let note = window.__builtAppPress;
+       Object.defineProperty(window, "__builtAppPress", { configurable: true, get: () => note, set: (value) => {
+         note = value;
+         if (!${String(every)} && covers > 0) return;
+         covers += 1;
+         const cover = document.createElement("div");
+         cover.id = "cover";
+         cover.style.cssText = ${JSON.stringify(`${AT(20, 20)} width: 200px; height: 100px;`)};
+         document.getElementById("presses-stage").append(cover);
+       } });`,
+    );
+    return { started, notes: () => started.evaluate(`void (() => { const note = window.__builtAppPress; delete window.__builtAppPress; window.__builtAppPress = note; })()`) };
+  }
+
+  it("holds a press of an element only once it holds still, keeps a press that lands on another element from the page and sends it again, and clicks it at its release (H1, S1)", async () => {
+    const started = await stage(
+      `<button id="mover" style="${AT(40, 40)}">Mover</button>`,
+      `const mover = document.getElementById("mover");
+       window.__moves = 0;
+       mover.addEventListener("pointerdown", (event) => { window.__movesAtPress = [window.__moves, event.buttons]; });
+       const step = () => { if (window.__moves === 12) return; window.__moves += 1; mover.style.left = String(40 + window.__moves * 40) + "px"; requestAnimationFrame(step); };
+       requestAnimationFrame(step);`,
+    );
+    const held = await started.press("#mover");
+    // The press arrives once the button holds still, with the main button down as a person's press reports it.
+    expect(await started.evaluate("window.__movesAtPress")).toEqual([12, 1]);
+    // The button is down, so nothing has clicked yet.
+    expect(await reached(started)).toEqual({});
+    await held.release();
+    expect(await reached(started)).toEqual({ "mover click": 1 });
+
+    const covered = await coveredAtTheNote(false);
+    try {
+      const again = await covered.started.press("#aimed");
+      // The press on the cover was released before the press was sent again.
+      expect(await started.evaluate("window.__landed")).toEqual(["pointerdown cover", "pointerup cover", "pointerdown aimed"]);
+      expect(await reached(started)).toEqual({});
+      await again.release();
+      expect(await started.evaluate("window.__landed")).toEqual(["pointerdown cover", "pointerup cover", "pointerdown aimed", "pointerup aimed"]);
+      expect(await reached(started)).toEqual({ "aimed click": 1 });
+    } finally {
+      await covered.notes();
+    }
+  });
+
+  it("fails a held press that never can, or that lands on another element at each try, in the words of a click (H1, S1)", async () => {
+    const started = await stage(`<button id="off" disabled style="${AT(40, 200)}">Off</button>`);
+    // A bound short on purpose: the case's fact is the message at the bound.
+    await expect(started.press("#off", FAILS_MS)).rejects.toThrow("the held press of #off was not sent in 1 s: it is disabled");
+    const covered = await coveredAtTheNote(true);
+    try {
+      await expect(covered.started.press("#aimed", FAILS_MS)).rejects.toThrow(/^the held press of #aimed did not reach it in 1 s: each press sent landed elsewhere, on div#cover \(\d+ presses\)/u);
+      expect(await reached(started)).toEqual({});
+    } finally {
+      await covered.notes();
+    }
+  });
+
+  it("names in a failed wait where a held press's release landed, where its element moved away at the press, and names no click where the held press clicked its element (H2, S2)", async () => {
+    const started = await stage(
+      `<button id="away" style="${AT(40, 40)}">Away</button><div id="behind" style="${AT(0, 0)} width: 400px; height: 200px; z-index: -1;"></div><button id="still" style="${AT(40, 300)}">Still</button>`,
+      `const away = document.getElementById("away"); away.addEventListener("pointerdown", () => { away.style.left = "260px"; });`,
+    );
+    await (await started.press("#away")).release();
+    // A bound short on purpose: the case's fact is the failed wait's message.
+    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow("the window never showed nothing; the last click aimed at #away and its press arrived on it, its release landed on div#behind, and no click reached it");
+    await (await started.press("#still")).release();
+    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow(/^the window never showed nothing$/u);
+    // The page raises the click of a release away from its press on the element that holds both, the stage, and not on #away.
+    expect(await reached(started)).toEqual({ "presses-stage click": 1, "still click": 1 });
+  });
+
+  /**
    * Whether `wait`, which names no bound, still waits one millisecond before
    * `STATE_MS` from its call and has failed at `STATE_MS`, as the harness's
    * clock reads it. The case moves the clock the waits read, `Date`, and
@@ -321,6 +422,7 @@ describe("the presses of the built app's harness", () => {
     expect(STATE_MS).toBe(30_000);
     expect(await boundOf(() => started.until("false", "nothing"))).toEqual({ before: true, at: expect.stringMatching(/^the window never showed nothing/u) });
     expect(await boundOf(() => started.click("#nowhere"))).toEqual({ before: true, at: "the click of #nowhere was not sent in 30 s: no element of it stands in the page" });
+    expect(await boundOf(() => started.press("#nowhere"))).toEqual({ before: true, at: "the held press of #nowhere was not sent in 30 s: no element of it stands in the page" });
     expect(await boundOf(() => started.key("#field", KEYS.Enter))).toEqual({ before: true, at: expect.stringMatching(/^the key Enter of #field was not sent in 30 s: the keyboard is on /u) });
     expect(await boundOf(() => started.type("#field", "never"))).toEqual({ before: true, at: expect.stringMatching(/^the text "never" of #field was not sent in 30 s: the keyboard is on /u) });
   });

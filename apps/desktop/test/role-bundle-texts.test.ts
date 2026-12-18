@@ -375,7 +375,7 @@ describe("the role bundle", () => {
     expect(notice).toContain("Outside this notice, no text of the bundle cites a file, a section, a script or a command the bundle does not hold. The taken documents still name the orchestrator's acts and AgenticSeal's local mode in sentences that cite nothing, and the issue that builds each stage rewrites those.");
     for (const gone of ["still name AgenticSeal's commands, scripts", "The issue that builds each stage rewrites its role's text."]) expect(notice, gone).not.toContain(gone);
     // E: the marker is stated as the two lines a root is told by and the one the records place writes, and the other texts cite that paragraph.
-    expect(read("skills/core/SKILL.md").replace(/\s+/gu, " ")).toContain(`The root has one name, and the same marker tells it: the first line of its \`README.md\` reads \`${ROOT_MARKERS[0]}\` or \`${ROOT_MARKERS[1]}\`, and Owlery writes the IADD one.`);
+    expect(read("skills/core/SKILL.md").replace(/\s+/gu, " ")).toContain(`The root has one name, and the same marker tells it: the first line of its \`README.md\` reads \`${ROOT_MARKERS[0]}\` or \`${ROOT_MARKERS[1]}\`, and Owlery writes the AICD one.`);
     for (const file of ["skills/agent-contract/SKILL.md", "skills/implement/SKILL.md"]) expect(read(file).replace(/\s+/gu, " "), file).toContain("the marker the opening paragraph of `skills/core/SKILL.md` states");
   });
 

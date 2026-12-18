@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
-import type { PullRequest } from "../src/shared/protocol-github";
+import type { FailedCheck, PullRequest } from "../src/shared/protocol-github";
 import { branchedWorktree, git, runs, temporaryRepository } from "./repositories";
 import { COMMENTS_CALL, type GhStandIn, bareRemote, ghStandIn, PULL_REQUEST_URL, stageWorld, standing } from "./chain-run";
 import { head } from "./chain-work-item";
@@ -567,6 +567,66 @@ describe("the watch of an open pull request", () => {
     w.answer([run("build", "COMPLETED", "FAILURE")]);
     c.send({ type: "readLists", requestId: 2 });
     await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the new event whose output is kept");
+  });
+
+  /** The starts GitHub gives two posts of a commit status, or two runs of a check, one after the other. */
+  const EARLIER = "2026-12-18T01:37:29Z";
+  const POSTED_AGAIN = "2026-12-18T03:00:46Z";
+  /** The one page a service's commit status `probe` links at every post. */
+  const PROBE_PAGE = "https://ci.example/probe";
+
+  it("makes a commit status posted failed again at the same head and the same address between two reads a new event with its own start and time, removes the earlier post's text at once, and answers a readCheckOutput with the later post's description once it is read (#1475 S1)", async () => {
+    const clock = { at: 7 };
+    const probe = (startedAt: string) => ({ __typename: "StatusContext", context: "probe", state: "FAILURE", targetUrl: PROBE_PAGE, startedAt });
+    const posted = (description: string) => ({ out: JSON.stringify({ state: "failure", statuses: [{ context: "probe", description, target_url: PROBE_PAGE }] }) });
+    const w = await watched({ now: () => clock.at, prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+      answer([probe(EARLIER)]);
+      gh.answer("checks", { out: JSON.stringify({ check_runs: [] }) });
+      gh.answer("status", posted("attempt 1"));
+    });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the first post's event whose output is kept");
+    expect(w.inStore()?.failedChecks).toEqual([{ name: "probe", link: PROBE_PAGE, startedAt: EARLIER, head: w.at, since: 7, output: "kept" }]);
+    expect(textsOf(w)).toHaveLength(1);
+    // The service posts the status failed again at the same head with the same page; the read of its text fails first.
+    clock.at = 9;
+    w.gh.answer("status", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    w.answer([probe(POSTED_AGAIN)]);
+    const later = await until(() => (w.inStore()?.failedChecks?.[0]?.startedAt === POSTED_AGAIN ? w.inStore() : undefined), "the later post's event");
+    expect(later?.failedChecks).toEqual([{ name: "probe", link: PROBE_PAGE, startedAt: POSTED_AGAIN, head: w.at, since: 9, output: "unread" }]);
+    expect(textsOf(w)).toEqual([]);
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "probe" });
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe('Owlery has not read the text of the failed check "probe" yet.');
+    w.gh.answer("status", posted("attempt 2"));
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the later post's event whose output is kept");
+    c.send({ type: "readCheckOutput", requestId: 2, workItemId: 1, name: "probe" });
+    expect(await c.message("checkOutput", (m) => m.requestId === 2)).toMatchObject({ name: "probe", head: w.at, since: 9, text: "attempt 2", cut: false });
+  });
+
+  it("gives an event a daemon of an earlier build stored, with no start, the start of its run at the first read, keeping its time, its kept text and its hand with no read of its output, and keeps them across a restart whose read lists the same run (#1475 S3, S4)", async () => {
+    const clock = { at: 7 };
+    const w = await watched({ now: () => clock.at }, {}, null, ({ answer, base, worktree }) => {
+      const at = git(worktree, "rev-parse", "HEAD").trim();
+      const file = join(base, "run", "repositories.json");
+      const stores = JSON.parse(readFileSync(file, "utf8")) as { workItems: { pullRequest: PullRequest | null }[] }[];
+      stores[0]!.workItems[0]!.pullRequest!.failedChecks = [{ ...buildEvent(at, 3, "kept"), taken: 2 } as FailedCheck];
+      writeFileSync(file, JSON.stringify(stores));
+      mkdirSync(join(base, "run", "check-output", "1"), { recursive: true });
+      writeFileSync(join(base, "run", "check-output", "1", outputFileName({ name: "build", head: at })), "Tests failed\n");
+      answer([{ ...run("build", "COMPLETED", "FAILURE"), startedAt: EARLIER }]);
+    });
+    const taken = { ...buildEvent(w.at, 3, "kept"), taken: 2, startedAt: EARLIER };
+    const read = await until(() => (w.inStore()?.failedChecks?.[0]?.startedAt === EARLIER ? w.inStore() : undefined), "the first read, which gives the event its start");
+    expect(read?.failedChecks).toEqual([taken]);
+    expect(read?.list).toEqual([{ name: "build", state: "failed", link: "https://github.com/owner/project/runs/build", startedAt: EARLIER }]);
+    expect(textsOf(w)).toHaveLength(1);
+    clock.at = 50;
+    await w.restart();
+    const again = await until(() => (w.inStore()?.readAt === 50 ? w.inStore() : undefined), "the read at the new daemon's start");
+    expect(again?.failedChecks).toEqual([taken]);
+    expect(textsOf(w)).toHaveLength(1);
+    expect(w.gh.calls()).toEqual([VIEW, VIEW]);
   });
 
   it("stores an event for each check failed at the head of a pull request the look found, and reads its output (P3, P4)", async () => {

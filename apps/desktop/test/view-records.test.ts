@@ -249,6 +249,33 @@ describe("the dialog of the records place", () => {
       for (const move of [{ from: "0.9.0", to: "0.10.1", readsAicd: true }, { from: "0.9.0", to: "0.10.1" }]) expect(recordsDialog(HOLDING, { ...MOVE, move }, "", "").move).toBe(MOVED);
     });
 
+    /** The sentence of H4 of #1480, of a check of Owlery 0.10.1. */
+    const NO_ROOT = " The check of Owlery 0.10.1 does not take `# What AICD keeps in agentory/` as the first line of a records root, so until the move it reads `Policy root` and `Small change` of `agentory/config.json` as unset, and it still judges each work item's records under `agentory/`.";
+
+    it("says, right after both versions, that the check of the older version does not take the root's first line, reads Policy root and Small change as unset until the move and still judges each work item's records, where the daemon says that check does not take it; and nothing of the line where it takes it and where a daemon of an earlier build does not say (S6 and S7 of #1480)", () => {
+      const MOVED = "`.github/workflows/owlery-inspection.yml` fetches the pull request check of Owlery 0.10.1, older than this app. The commit moves it to Owlery 0.10.3.";
+      const NO_AICD = " The check of Owlery 0.10.1 reads no record or commit in the spelling this app writes, `aicd` blocks and `AICD-Routing:` trailers, and fails the pull request of each work item the app records until the move.";
+      expect(recordsDialog(HOLDING, { ...MOVE, move: { from: "0.10.1", to: "0.10.3", readsRoot: false } }, "", "").move).toBe(`${MOVED}${NO_ROOT}`);
+      expect(recordsDialog(HOLDING, { ...MOVE, move: { from: "0.10.1", to: "0.10.3", readsRoot: false, readsAicd: false } }, "", "").move).toBe(`${MOVED}${NO_ROOT}${NO_AICD}`);
+      for (const move of [{ from: "0.10.1", to: "0.10.3", readsRoot: true }, { from: "0.10.1", to: "0.10.3" }]) expect(recordsDialog(HOLDING, { ...MOVE, move }, "", "").move).toBe(MOVED);
+    });
+
+    it("shows a setup that also moves the workflow as a setup: each file with its text, the workflow with the sentence that the commit writes it over the committed one, the field of the broad gate command, the move with its sentences, the work items the readers refuse, and Set up and commit under the setup's subject (S3 of #1480)", () => {
+      const SETUP_MOVE: RecordsPlan = { ...PLAN, move: { from: "0.10.1", to: "0.10.3", readsList: true, readsPrefix: true, readsAicd: true, readsRoot: false }, unread: [], proposedBroadGate: null };
+      const words = recordsDialog(PROJECT, SETUP_MOVE, "pnpm test", "pnpm test");
+      expect(words.move).toBe(`\`${WORKFLOW}\` fetches the pull request check of Owlery 0.10.1, older than this app. The commit moves it to Owlery 0.10.3.${NO_ROOT}`);
+      expect(words.commit).toBe("This makes one commit on `main`: `chore: add the place for work records and the pull request check`. Nothing is pushed.");
+      expect(words.files).toEqual([
+        { path: "agentory/README.md", text: "# What IADD keeps in agentory/\n", says: "" },
+        { path: "agentory/config.json", text: '{\n  "Broad gate": "pnpm test"\n}\n', says: "" },
+        { path: WORKFLOW, text: "name: inspection\n", says: `The commit writes this text over the committed \`${WORKFLOW}\`, whole.` },
+      ]);
+      expect(words.gate).toEqual({ shown: true, enabled: true, label: "Broad gate command", value: "pnpm test", says: "Kept in `agentory/config.json`, under `Broad gate`." });
+      expect(words.unread).toEqual({ head: "", items: [], says: `${READ} They refuse no work item's records, and the moved check may still refuse a pull request through another arm.` });
+      expect(words.submit).toEqual({ shown: true, enabled: true, label: "Set up and commit" });
+      expect(recordsDialog(PROJECT, { ...SETUP_MOVE, unread: [{ id: 3, title: "Refused work", why: REFUSED }] }, "pnpm test", "pnpm test").unread?.items).toEqual([{ name: "Refused work", why: REFUSED }]);
+    });
+
     it("says nothing of a move, and no work item, for a plan that moves nothing and for one of a daemon of an earlier build", () => {
       const { move: _, unread: __, ...earlier } = { ...PLAN, move: null, unread: [] };
       for (const plan of [{ ...PLAN, move: null, unread: [] }, earlier]) {

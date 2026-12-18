@@ -85,10 +85,9 @@ describe("the usage meter and its panel in the built app", () => {
   const told = async (message: ServerMessage): Promise<void> => {
     expect(await onDaemonSocket(`socket.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(JSON.stringify(message))} }));`)).toBe(1);
   };
-  /** Marks the element `selector` names, and answers the middle of its box, where a press is sent apart from its release. */
-  const pressPoint = (selector: string): Promise<{ x: number; y: number }> =>
-    app.evaluate(`(() => { const element = document.querySelector(${JSON.stringify(selector)}); element.toggleAttribute("data-pressed-here", true); const box = element.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-  /** Whether the element `pressPoint` marked still stands in the page, so no draw has replaced it. */
+  /** Marks the element `selector` names, once a held press has landed on it, so `pressedStands` can tell whether a draw replaced it. */
+  const markPressed = (selector: string): Promise<void> => app.evaluate(`void document.querySelector(${JSON.stringify(selector)}).toggleAttribute("data-pressed-here", true)`);
+  /** Whether the element `markPressed` marked still stands in the page, so no draw has replaced it. */
   const pressedStands = (): Promise<boolean> => app.evaluate(`document.querySelector("[data-pressed-here]") !== null`);
 
   beforeAll(async () => {
@@ -259,12 +258,13 @@ describe("the usage meter and its panel in the built app", () => {
     await app.until(`document.querySelector('${systemDefault} .usage-runs span')?.textContent === "1 headless session runs under it"`, "the working session counted in System default's block");
     expect((await blocks()).find(({ account }) => account === "0")?.words).toEqual(["System default", NO_VALUE_SAYS, "1 headless session runs under it", "Alpha", refreshed]);
 
-    // The press and its release are sent apart, as the page stands: the case's fact is what the window draws while the button is down. The session ends during the press, which takes Alpha's button out of the block it draws.
-    const at = await pressPoint(`${systemDefault} .usage-runs button`);
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    // The press and its release are sent apart through the held press, which presses Alpha's button once it stands and holds still, and notes where the press and the release land: the case's fact is what the window draws while the button is down. The session ends during the press, which takes Alpha's button out of the block it draws.
+    const alphaButton = `${systemDefault} .usage-runs button`;
+    const held = await app.press(alphaButton);
+    await markPressed(alphaButton);
     await told({ type: "headless", headless: { ...session, state: "finished" } });
     const keptWhilePressed = await pressedStands();
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    await held.release();
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === "Alpha" && document.getElementById("usage-panel").hidden`, "Alpha's view, opened by the press held over the session's end");
     expect(keptWhilePressed).toBe(true);
   });
@@ -294,14 +294,15 @@ describe("the usage meter and its panel in the built app", () => {
     await openPanel();
     expect(await onDaemonSocket(`window.tookClose = false; socket.addEventListener("message", (event) => { const message = JSON.parse(event.data); if (message.type === "inbox" && !message.sessions.some((session) => session.id === ${String(pane)})) window.tookClose = true; });`)).toBe(1);
 
-    // The press on Work's block is held while another client closes the pane in front, whose `inbox` moves the pane in front.
-    const at = await pressPoint('#usage-blocks [data-account="1"] .usage-head');
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    // The held press on Work's block, sent once the block stands and holds still, lasts while another client closes the pane in front, whose `inbox` moves the pane in front; the release is sent after it, and a miss of either is named.
+    const workHead = '#usage-blocks [data-account="1"] .usage-head';
+    const held = await app.press(workHead);
+    await markPressed(workHead);
     await second((message) => (message.type === "inbox" && !message.sessions.some((session) => session.id === pane) ? true : undefined), { type: "close", id: pane });
     await app.until("window.tookClose", "the window's socket taking the inbox that no longer lists the pane");
     const keptWhilePressed = await pressedStands();
     const meterWhilePressed = await meter();
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    await held.release();
     await app.until(`document.getElementById("account-dialog").open && document.getElementById("account-menu").value === "1" && document.getElementById("usage-panel").hidden`, "Alpha's account dialog with Work chosen, opened by the press held over the pane's close");
     expect(keptWhilePressed).toBe(true);
     expect(meterWhilePressed.title).toMatch(new RegExp(`^Usage of ${alphaTakes}:`));
@@ -333,12 +334,11 @@ describe("the usage meter and its panel in the built app", () => {
     await app.until(`document.getElementById("stage").dataset.tiles === "2"`, "two panes side by side");
     const firstScreen = '#stage .pane[data-tile="1"]:not([hidden]) .xterm-screen';
     await app.until(`document.querySelector(${JSON.stringify(firstScreen)}).getBoundingClientRect().right <= document.querySelector(${JSON.stringify(firstScreen)}).closest(".pane").getBoundingClientRect().right`, "the first pane's screen within its tile");
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector(${JSON.stringify(firstScreen)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    // The press and its release are sent apart: the fact is what the meter says while the button is down, once the press on the first pane's terminal has put that pane in front.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    // The press and its release are sent apart through the held press, which presses the first pane's terminal once it stands and holds still: the fact is what the meter says while the button is down, once the press has put that pane in front.
+    const held = await app.press(firstScreen);
     await app.until(firstInFront, "the first pane in front during the press on its terminal");
     const duringPress = await meter();
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    await held.release();
     expect(duringPress.title).toMatch(/^Usage of Work:/);
   });
 });

@@ -13,6 +13,7 @@ import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { SYSTEM_DEFAULT_NAME } from "../src/shared/protocol-accounts";
 import { TAB_COLOURS } from "../src/shared/protocol-sessions";
 import { answered } from "./answered-acts";
+import { pressRefresh } from "./refresh-press";
 import { KEYS } from "./built-app-presses";
 import { commitFile, git } from "./repositories";
 import type { View } from "./screenshots";
@@ -667,7 +668,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     // The finished work item's view once GitHub reads its pull request as conflicting: the stand-in for gh answers so while its file stands, and the refresh of the sidebar's head has the daemon read the pull request again. The button stays pressable, with GitHub's sentence after its own.
     writeFileSync(CONFLICT_FILE(), "");
     await show.finished();
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(`${MERGE_SAYS} GitHub reports a conflict with main.`)}`, "the merge button with GitHub's sentence of a conflict");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
@@ -692,6 +693,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     git(made.repo, "commit", "--quiet", "-m", "chore: name the hotfix prefix");
     const says = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix \`${prefix}\`. 1 pull request has merged that way in this repository.`;
     await app.click(`#repositories button[data-work-item="${FINISHED_ID}"]`);
+    // The stand-in for gh gives the worktree's head as GitHub's, and the refresh of the sidebar's head has the daemon read the pull request again, so GitHub's head is the branch's head and the offer does not refuse the unpushed branch.
+    await app.click("#refresh-lists");
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && ${MERGE_DRAWN} === ${JSON.stringify(`merge|Merge|false|${says}`)}`, "the merge button pressable on the hotfix branch, with the hotfix sentence and its count");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
   },
@@ -884,7 +887,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   "merge-conflict": async () => {
     // GitHub reads the pull request clean again, and the view says nothing of GitHub, as every other view draws it.
     rmSync(CONFLICT_FILE());
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button without GitHub's sentence");
   },
   "merge-lapsed": async () => {
@@ -900,6 +903,8 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     if (finishedCleared === null) return;
     git(finishedCleared.worktree, "reset", "--quiet", "--hard", finishedCleared.head);
     finishedCleared = null;
+    // The daemon reads the pull request again, so GitHub's head, which the view took to the commit after the cleared one, is the cleared head again.
+    await app.click("#refresh-lists");
     await app.until(`${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)}`, "the merge button pressable at the cleared head again");
   },
 };

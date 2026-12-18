@@ -27,6 +27,9 @@ export const SUITE_READERS = {
   // The source of every token's value, in both editions.
   "docs/design.md": ["apps/desktop/test/themes.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "docs/design.ko.md": ["apps/desktop/test/themes.test.ts"],
+  // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds.
+  "docs/aicd.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
+  "docs/aicd.ko.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
@@ -113,9 +116,11 @@ export const PATH_READERS = {
   "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts"],
+  "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],
   "pr-check/lib/shots.py": ["apps/desktop/test/shot-links.test.ts"],
   // The check's modules load each other by path strings (`pr-check/lib/sibling.py#load`), so a case that runs the check or puts its library on Python's path reaches the folder whole, and a case reads the licence and the notice beside them.
   "pr-check": [
+    "apps/desktop/test/daemon-repositories-records-place.test.ts",
     "apps/desktop/test/hotfix-prefix.test.ts",
     "apps/desktop/test/inspection-state.test.ts",
     "apps/desktop/test/pr-check.test.ts",

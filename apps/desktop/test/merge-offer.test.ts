@@ -3,7 +3,7 @@
 // (`src/shared/merge-offer.ts`), read from the values of a `WorkItem` alone,
 // which the daemon reads again at a press and the window reads to draw.
 import { describe, expect, it } from "vitest";
-import { DRAFT_SAYS, NO_INSPECTION_SAYS, REVIEWED_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
+import { DRAFT_SAYS, NO_INSPECTION_SAYS, REVIEWED_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, branchNotPushedSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { MergeState, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
@@ -74,6 +74,46 @@ describe("mergeOffer", () => {
     expect(mergeOffer(item({ inspection: LAPSED, pullRequest: { ...OPEN, head: later, pushed: sent } }))).toEqual({ is: "refused", why: lapsedSays(LAPSED.why, null) });
     expect(mergeOffer(item({ inspection: null, hotfix: { prefix: "hotfix/" }, pullRequest: { ...OPEN, head: later, pushed: sent } }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
     expect(mergeOffer(item({ pullRequest: { ...OPEN, draft: true, head: later, pushed: sent } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
+  });
+
+  it("refuses a cleared head whose branch's head, as the daemon last read it, is not the pull request's head on GitHub, naming both by their first seven characters and telling the person to push the branch, though the head is the commit Owlery sent (S1)", () => {
+    const branch = "d4e5f6a".padEnd(40, "0");
+    const why = branchNotPushedSays(branch, OPEN.head);
+    expect(mergeOffer(item({ branchHead: branch }))).toEqual({ is: "refused", why });
+    expect(why).toBe("The branch's head, `d4e5f6a`, is not the pull request's head on GitHub, `ccccccc`, as Owlery last read it, so the pull request does not merge. Push the branch, or bring GitHub's head into it.");
+    // No "Retry pull request" is offered by this sentence.
+    expect(why).not.toContain("Retry");
+  });
+
+  it("offers the merge at a cleared head whose branch's head is the pull request's head, and where the daemon sends no branch's head, as a daemon of an earlier build sends none (S5, S6)", () => {
+    expect(mergeOffer(item({ branchHead: OPEN.head }))).toEqual({ is: "cleared", github: null });
+    expect(mergeOffer(item({ branchHead: undefined }))).toEqual({ is: "cleared", github: null });
+  });
+
+  it("says the branch is not pushed before the body's sentence where the pull request's head is also not its pushed commit, and after the stopped stage's sentence (S2, S4)", () => {
+    const branch = "d4e5f6a".padEnd(40, "0");
+    const later = "e5f6a7b".padEnd(40, "0");
+    // Another push moved GitHub's head, and the branch's head stands elsewhere.
+    expect(mergeOffer(item({ branchHead: branch, pullRequest: { ...OPEN, head: later, pushed: "a".repeat(40) } }))).toEqual({ is: "refused", why: branchNotPushedSays(branch, later) });
+    // After the person pushed and the watch read it, the branch's head is GitHub's head, and the body's sentence stands until the body is rewritten.
+    expect(mergeOffer(item({ branchHead: later, pullRequest: { ...OPEN, head: later, pushed: "a".repeat(40) } }))).toEqual({ is: "refused", why: bodyStaleSays(later) });
+    expect(mergeOffer(item({ branchHead: later, pullRequest: { ...OPEN, head: later, pushed: later } }))).toEqual({ is: "cleared", github: null });
+    // The stopped stage's sentence comes first, since the retry pushes the head.
+    expect(mergeOffer(item({ chain: STOPPED, branchHead: branch }))).toEqual({ is: "refused", why: STAGE_STOPPED_SAYS });
+  });
+
+  it("refuses a hotfix branch whose head is not the pull request's head on GitHub with the sentence of the unpushed branch, and offers the hotfix merge where the two are one, and where no branch's head is sent (S3)", () => {
+    const hotfix = { prefix: "hotfix/" };
+    const branch = "d4e5f6a".padEnd(40, "0");
+    expect(mergeOffer(item({ hotfix, inspection: null, branchHead: branch }))).toEqual({ is: "refused", why: branchNotPushedSays(branch, OPEN.head) });
+    expect(mergeOffer(item({ hotfix, inspection: LAPSED, branchHead: branch }))).toEqual({ is: "refused", why: branchNotPushedSays(branch, OPEN.head) });
+    expect(mergeOffer(item({ hotfix, inspection: null, branchHead: OPEN.head }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+    expect(mergeOffer(item({ hotfix, inspection: null }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+    // A draft, a merged pull request and a branch that is no hotfix branch keep their offer whatever the branch's head is.
+    expect(mergeOffer(item({ hotfix, inspection: null, branchHead: branch, pullRequest: { ...OPEN, draft: true } }))).toEqual({ is: "refused", why: DRAFT_SAYS });
+    expect(mergeOffer(item({ hotfix, inspection: null, branchHead: branch, pullRequest: { ...OPEN, state: "merged" } }))).toEqual({ is: "archive" });
+    expect(mergeOffer(item({ inspection: LAPSED, branchHead: branch }))).toEqual({ is: "refused", why: lapsedSays(LAPSED.why, null) });
+    expect(mergeOffer(item({ inspection: null, branchHead: branch }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
   });
 
   it("offers nothing where the work item is archived, has no branch, stores no pull request or a closed one, or the daemon holds no reading of its branch", () => {
