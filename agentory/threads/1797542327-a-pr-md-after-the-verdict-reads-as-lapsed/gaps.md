@@ -12,3 +12,5 @@
 ## Not done
 
 The 561 test files that `node apps/desktop/scripts/tests-reading.mjs` prints for phase 2's paths were not run by the phase, beyond the fourteen its record names. This is the plan's last phase, and the work item's first broad gate runs every test file (docs/testing.md *The runs of a work item*), so a phase run of them would measure the tree that run measures again (`skills/verify/SKILL.md` *Scope: cheap and often, broad and once*).
+
+Round 1's fix pass ran thirteen files, which `trail/rounds/round-1.md` finding 1's close names, and not the other files `node apps/desktop/scripts/tests-reading.mjs` prints for the paths the fix and the merge of the release branch before it changed. Run at `19b2e230d`, the listing printed 342 files for the fix's paths, and 561 for the merge's paths, the whole suite at that commit, since the merge moved the version in `apps/desktop/package.json`. Those files are the broad run's, which follows the last fix pass and runs every test file at the work item's first gate (`skills/verify/SKILL.md` *Scope: cheap and often, broad and once*, row *Review rounds 1..n*).
