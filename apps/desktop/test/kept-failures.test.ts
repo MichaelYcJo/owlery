@@ -92,6 +92,6 @@ describe("a kept record of a run's failures", () => {
   it("hands the run on through its variable's value, and reads no run from a value that names none", () => {
     const run = { folder: "/a/folder", started: 1_797_602_923_000, pid: 4242, words: ["--project", "app", "--all"] };
     expect(runOf(keptRun(run))).toEqual(run);
-    for (const value of [undefined, "", "not json", "null", '{"folder":"/a","started":1,"pid":2}', '{"folder":"/a","started":"1","pid":2,"words":[]}', '{"folder":"/a","started":1,"pid":2,"words":[3]}']) expect(runOf(value), String(value)).toBeNull();
+    for (const value of [undefined, "", "not json", "null", '{"folder":"/a","started":1,"pid":2}', '{"folder":3,"started":1,"pid":2,"words":[]}', '{"folder":"/a","started":"1","pid":2,"words":[]}', '{"folder":"/a","started":1,"pid":"2","words":[]}', '{"folder":"/a","started":1,"pid":2,"words":[3]}']) expect(runOf(value), String(value)).toBeNull();
   });
 });
