@@ -57,20 +57,20 @@ function standInPage(...steps: Step[]): PageReader & { reads: string[] } {
 
 describe("the start's wait for the window's own page", () => {
   it("returns only once the window shows its own page loaded, marks that page in the read that finds it, and reports the focus that page answered", async () => {
-    const first = blank(true);
+    const first = blank(false);
     const loading = own("loading");
-    const loaded = own("complete", { focused: false });
+    const loaded = own("complete", { focused: true });
     const documents = new PageDocuments(standInPage(first, loading, loaded), OWN);
-    expect(await documents.untilOwnPage(5_000)).toBe(false);
+    expect(await documents.untilOwnPage(5_000)).toBe(true);
     expect(first.__builtAppDocument).toBeUndefined();
     expect(loading.__builtAppDocument).toBeUndefined();
     expect(loaded.__builtAppDocument).toEqual(expect.any(String));
   });
 
   it("reads again where a read meets the window's navigation to its own page", async () => {
-    const loaded = own();
-    const documents = new PageDocuments(standInPage(blank(), "navigated", loaded), OWN);
-    await documents.untilOwnPage(5_000);
+    const loaded = own("complete", { focused: false });
+    const documents = new PageDocuments(standInPage(blank(true), "navigated", loaded), OWN);
+    expect(await documents.untilOwnPage(5_000)).toBe(false);
     expect(loaded.__builtAppDocument).toEqual(expect.any(String));
   });
 
@@ -112,10 +112,14 @@ describe("the clause a failure adds where the page loaded anew", () => {
     expect(await documents.loadedAnew()).toBe("; the page loaded anew under the case, since the app's start or the case's last reload through `reload`, by a reload the page asked for");
   });
 
-  it("says that a new load of the window's page brought it, where the page came that way", async () => {
-    const documents = new PageDocuments(standInPage(own(), own()), OWN);
-    await documents.untilOwnPage(5_000);
-    expect(await documents.loadedAnew()).toBe("; the page loaded anew under the case, since the app's start or the case's last reload through `reload`, by a new load of the window's page");
+  it("says how the new page came by the type of the navigation that brought it", async () => {
+    const said: Record<string, string> = {};
+    for (const type of ["navigate", "back_forward", null]) {
+      const documents = new PageDocuments(standInPage(own(), own("complete", { type })), OWN);
+      await documents.untilOwnPage(5_000);
+      said[String(type)] = (await documents.loadedAnew()).replace("; the page loaded anew under the case, since the app's start or the case's last reload through `reload`, ", "");
+    }
+    expect(said).toEqual({ navigate: "by a new load of the window's page", back_forward: 'by a navigation of the type "back_forward"', null: "by a navigation of the type null" });
   });
 
   it("adds nothing where the page cannot be read", async () => {
@@ -129,14 +133,25 @@ describe("the reload's wait", () => {
   it("returns once the new document has loaded and shows what the case waits for, and marks that document", async () => {
     const before = own();
     const after = own("complete", { type: "reload" });
-    const page = standInPage(before, before, "navigated", own("loading", { type: "reload" }), after);
+    const loading = own("loading", { type: "reload" });
+    const unshown = own("complete", { type: "reload", shown: false });
+    const page = standInPage(before, before, "navigated", loading, unshown, after);
     const documents = new PageDocuments(page, OWN);
     await documents.untilOwnPage(5_000);
     await documents.reload("shown", "the page shown", 5_000, async () => "never");
+    expect(before.__builtAppLeaving).toBe(true);
+    expect([loading.__builtAppDocument, unshown.__builtAppDocument]).toEqual([undefined, undefined]);
     expect(after.__builtAppDocument).toEqual(expect.any(String));
     expect(after.__builtAppDocument).not.toBe(before.__builtAppDocument);
-    expect(before.__builtAppLeaving).toBe(true);
     expect(await documents.loadedAnew()).toBe("");
+  });
+
+  it("reads the port's answer to its own call of the reload as the page leaving", async () => {
+    const after = own("complete", { type: "reload" });
+    const documents = new PageDocuments(standInPage(own(), "navigated", after), OWN);
+    await documents.untilOwnPage(5_000);
+    await documents.reload("shown", "the page shown", 5_000, async () => "never");
+    expect(after.__builtAppDocument).toEqual(expect.any(String));
   });
 
   it("does not take the document it asked to leave for the new one", async () => {

@@ -31,7 +31,6 @@ type StartRead = { own: true; focused: boolean } | { own: false; address: string
 function cameBy(type: string | null): string {
   if (type === "reload") return "by a reload the page asked for";
   if (type === "navigate") return "by a new load of the window's page";
-  if (type === null) return "by a navigation the page names no type of";
   return `by a navigation of the type ${JSON.stringify(type)}`;
 }
 
@@ -71,7 +70,8 @@ export class PageDocuments {
    */
   async untilOwnPage(ms = STATE_MS): Promise<boolean> {
     const mark = this.next();
-    const own = `location.protocol === "file:" && decodeURIComponent(location.pathname) === ${JSON.stringify(this.ownPage)} && document.readyState === "complete"`;
+    // The empty first document stands at `about:blank`, whose path is `blank`, and the window refuses every navigation to another address (`src/main/main.ts`), so the path tells the window's own page.
+    const own = `decodeURIComponent(location.pathname) === ${JSON.stringify(this.ownPage)} && document.readyState === "complete"`;
     const read = `(${own}) ? (${MARK} = ${JSON.stringify(mark)}, { own: true, focused: document.hasFocus() }) : { own: false, address: location.href, state: document.readyState }`;
     let last = "no read answered";
     const found = await until(
