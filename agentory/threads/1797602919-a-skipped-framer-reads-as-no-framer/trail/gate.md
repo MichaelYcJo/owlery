@@ -10,3 +10,12 @@ The gate at fd0e48b8ef12 ran 1 test file for the change since its last run at 8f
 run: fd0e48b8e against 180d4abe6
 plugin: 0.63.2
 ```
+
+The gate at 9c19778d1b25 ran the typecheck and every test file for the change since its last run at fd0e48b8ef12: failed in `apps/desktop/test/built-app-user-data.test.ts`, `apps/desktop/test/daemon-open-pull-request.test.ts`. The 1-minute load was 2.70 when the run started and 10.94 when it ended, on 10 cores.
+
+The gate at 9c19778d1b25 ran 2 test files again, since the run before failed: passed. The 1-minute load was 10.94 when the run started and 11.53 when it ended, on 10 cores.
+
+```aicd
+run: 9c19778d1 against 02071c567
+plugin: 0.63.2
+```
