@@ -10,10 +10,11 @@
 // stage that marks them `chain-handover.test.ts`'s. Each case
 // that reads git runs it in a temporary repository.
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ENV_KEY, baseCommittedEnv, committedEnv, envAround, envSentSays, stageEnvEdits, unsentPaths } from "../src/daemon/env-files";
 import { commitFile, git, traced } from "./repositories";
+import { standIn } from "./stand-ins";
 import { cleanups, repository } from "./worktrees-cases";
 
 afterEach(() => {
@@ -71,6 +72,18 @@ describe("the key that names the .env files a repository commits on purpose (#54
     // Git refuses the name `main@{u}` where `main` has no upstream, and exits.
     expect(await baseCommittedEnv(repo, "main@{u}")).toEqual({ is: "failed", says: "git could not read `agentory/config.json` at the base branch, and said \"fatal: no upstream configured for branch 'main'\"" });
     expect(await baseCommittedEnv(repo, "gone")).toEqual({ is: "none" });
+    // A git that writes more lines than one where it fails is quoted by its first.
+    const bin = join(repo, "..", `${basename(repo)}-two-line-git`);
+    mkdirSync(bin);
+    const path = process.env.PATH ?? "";
+    standIn(join(bin, "git"), `case "$*" in *cat-file*) printf 'fatal: unable to read the object\\nhint: run git fsck\\n' >&2; exit 128 ;; esac\nPATH='${path}' exec git "$@"`);
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      expect(await baseCommittedEnv(repo, "main")).toEqual({ is: "failed", says: 'git could not read `agentory/config.json` at the base branch, and said "fatal: unable to read the object"' });
+    } finally {
+      process.env.PATH = path;
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 });
 
