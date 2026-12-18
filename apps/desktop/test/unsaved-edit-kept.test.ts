@@ -574,36 +574,85 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     await noneKept();
   });
 
-  it("hands the text typed last over at the person's second word of an update, before the main process is asked for the restart into it (U10)", async () => {
-    // The main process's handler of the restart notes each word it takes and answers that nothing was offered, so the app keeps running.
+  /** The words of an update the main process took, which the handler `updateWords` puts in its place notes. */
+  const wordsTaken = (): Promise<number> => app.evaluateMain<number>("globalThis.updateRestarts ?? 0");
+
+  /** Waits until the main process took `words` words of an update in all, and answers how many milliseconds after `pressed` the wait read it. */
+  const wordTaken = async (words: number, pressed: number): Promise<number> => {
+    await until(async () => ((await wordsTaken()) === words ? true : undefined), "the word reaching the main process");
+    return Date.now() - pressed;
+  };
+
+  /** Puts in place of the main process's handler of the update's restart one that notes each word it takes and answers that nothing was offered, so the app keeps running, tells the window that a release is downloaded, and opens the update's dialog from the status line's notice. */
+  const updateWords = async (): Promise<void> => {
     await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.restartUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.restartUpdate)}, () => { globalThis.updateRestarts = (globalThis.updateRestarts ?? 0) + 1; return null; }), true)`);
-    const tell = (state: object): Promise<unknown> => app.evaluateMain(`(electron.BrowserWindow.getAllWindows()[0].webContents.send(${JSON.stringify(Channel.updateChanged)}, ${JSON.stringify(state)}), true)`);
+    await tellUpdate({ kind: "downloaded", version: "9.9.5" });
+    await app.click("#update-notice");
+    await app.until(`document.getElementById("update-dialog").open && !document.getElementById("update-restart").hidden`, "the update's dialog offering the restart");
+  };
+
+  /** Tells the window a state of the update on the main process's channel, as the main process tells it. */
+  const tellUpdate = (state: object): Promise<unknown> => app.evaluateMain(`(electron.BrowserWindow.getAllWindows()[0].webContents.send(${JSON.stringify(Channel.updateChanged)}, ${JSON.stringify(state)}), true)`);
+
+  /** Closes the update's dialog, takes the notice back, and gives the keyboard back to the drawing, which the dialog's close leaves on the page. */
+  const updateDone = async (): Promise<void> => {
+    await app.click("#update-close");
+    await tellUpdate({ kind: "none" });
+    await app.click(`${CONTENT} > .cm-line:first-child`);
+  };
+
+  it("hands the text typed last over at the person's second word of an update, before the main process is asked for the restart into it, and asks it at once where no edit is unsaved (U10)", async () => {
     await viewFiles();
     await open("notes.txt");
+    // Each word goes at the daemon's answer, or at once where no hand-over is on its way, and not at the end of the wait for the answers, which an end that missed them would wait out from the press.
+    const before = await wordsTaken();
+    await updateWords();
+    let pressed = Date.now();
+    await app.click("#update-restart");
+    let took = await wordTaken(before + 1, pressed);
+    recordReading("the milliseconds from the press of the update's restart to the word reaching the main process, with no edit unsaved", took);
+    expect(took).toBeLessThan(HAND_OVER_BEFORE_END_MS);
+    await updateDone();
     await typeAtFirstLine(" updated");
     await kept("notes.txt", NOTES.replace("the first line", "the first line updated"));
     // What is typed next waits in the page, so the daemon takes it only where the word waits for the hand-over.
     await holdSends(["keepUnsavedEdit"]);
     await app.type(CONTENT, " last");
-    await tell({ kind: "downloaded", version: "9.9.5" });
-    await app.click("#update-notice");
-    await app.until(`document.getElementById("update-dialog").open && !document.getElementById("update-restart").hidden`, "the update's dialog offering the restart");
-    const pressed = Date.now();
+    await updateWords();
+    pressed = Date.now();
     await app.click("#update-restart");
     // A wait that measures time on purpose: a word that did not wait for the hand-over reached the main process within one call of the page's bridge.
     await pause(500, "a word that did not wait for the hand-over");
-    expect(await app.evaluateMain<number>("globalThis.updateRestarts ?? 0")).toBe(0);
+    expect(await wordsTaken()).toBe(before + 1);
     await releaseSends();
-    await until(async () => ((await app.evaluateMain<number>("globalThis.updateRestarts ?? 0")) === 1 ? true : undefined), "the word reaching the main process after the hand-over");
-    // The word goes at the daemon's answer, and not at the end of the wait for it, which an end that missed the answer would wait out from the press.
-    const took = Date.now() - pressed;
+    took = await wordTaken(before + 2, pressed);
     recordReading("the milliseconds from the press of the update's restart to the word reaching the main process, the hand-over answered after 500 ms", took);
     expect(took).toBeLessThan(HAND_OVER_BEFORE_END_MS);
     await kept("notes.txt", NOTES.replace("the first line", "the first line updated last"));
-    await app.click("#update-close");
-    await tell({ kind: "none" });
-    // The dialog's close leaves the keyboard on the page, so the undo goes back to the drawing first.
-    await app.click(`${CONTENT} > .cm-line:first-child`);
+    await updateDone();
+    await undoAll();
+    await noneKept();
+  });
+
+  it("hands over again at the person's second word of an update an edit whose last hand-over the daemon refused, so the daemon keeps it where it now can (U10, U12)", async () => {
+    const store = join(app.userData, "run", "unsaved-edits");
+    mkdirSync(store, { recursive: true, mode: 0o700 });
+    await viewFiles();
+    await open("notes.txt");
+    chmodSync(store, 0o500);
+    try {
+      await typeAtFirstLine(" refused once");
+      await app.until(`document.querySelector("#files .file-said.refused")`, "the refusal in the head");
+    } finally {
+      chmodSync(store, 0o700);
+    }
+    expect(await keptEdit()).toBeNull();
+    const before = await wordsTaken();
+    await updateWords();
+    await app.click("#update-restart");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line refused once"));
+    await wordTaken(before + 1, Date.now());
+    await updateDone();
     await undoAll();
     await noneKept();
   });

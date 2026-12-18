@@ -44,9 +44,9 @@ let unknown = false;
 // What waits for the daemon's answers to every hand-over of the window, before an end the person asked for (U10).
 const settles: (() => void)[] = [];
 
-/** Settles each wait for the daemon's answers where no hand-over is on its way or waits for one. A daemon that does not know a hand-over is sent none, so none is on its way to it. */
+/** Settles each wait for the daemon's answers where no hand-over is on its way, and so none waits for one. A daemon that does not know a hand-over is sent none, so none is on its way to it. */
 function settleWhereAnswered(): void {
-  if (onItsWay.size > 0 || waiting.size > 0) return;
+  if (onItsWay.size > 0) return;
   for (const settle of settles.splice(0)) settle();
 }
 
