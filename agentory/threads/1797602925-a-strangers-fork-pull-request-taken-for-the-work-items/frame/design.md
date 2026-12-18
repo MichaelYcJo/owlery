@@ -80,12 +80,12 @@ The work has no handover: it adds or changes no format, field, message, store or
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: A branch that already has an open pull request gets its inspection section replaced, and no second pull request.
-  to: A branch that already has an open pull request of this repository gets its inspection section replaced, and no second pull request. A pull request of the branch's name that GitHub lists from another repository's fork is not the work item's, unless it is the one the daemon stores with the work item. The stage neither edits nor stores such a pull request, and where no open pull request of this repository stands on the branch, it opens the work item's own beside it.
+  to: A branch that already has an open pull request of this repository gets its inspection section replaced, and no second pull request. A pull request of the branch's name that GitHub lists from another repository's fork is not the work item's, unless it is the one the daemon stores with the work item. The stage neither edits nor stores such a pull request, and where no open pull request of the work item's stands on the branch, it opens the work item's own beside it.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 이미 열린 PR이 있는 브랜치는 검수 구역만 바뀌고, 두 번째 PR은 열리지 않습니다.
-  to: 이미 이 저장소의 열린 PR이 있는 브랜치는 검수 구역만 바뀌고, 두 번째 PR은 열리지 않습니다. GitHub가 같은 브랜치 이름으로 나열하는 PR 가운데 다른 저장소의 포크에서 온 것은, 데몬이 그 작업과 함께 저장해 둔 PR이 아니면 작업의 PR로 보지 않습니다. 이 단계는 그런 PR의 본문을 고치지도 저장하지도 않고, 브랜치에 이 저장소의 열린 PR이 없으면 그 곁에 작업의 PR을 새로 엽니다.
+  to: 이미 이 저장소의 열린 PR이 있는 브랜치는 검수 구역만 바뀌고, 두 번째 PR은 열리지 않습니다. GitHub가 같은 브랜치 이름으로 나열하는 PR 가운데 다른 저장소의 포크에서 온 것은, 데몬이 그 작업과 함께 저장해 둔 PR이 아니면 작업의 PR로 보지 않습니다. 이 단계는 그런 PR의 본문을 고치지도 저장하지도 않고, 브랜치에 작업의 열린 PR이 없으면 그 곁에 작업의 PR을 새로 엽니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
