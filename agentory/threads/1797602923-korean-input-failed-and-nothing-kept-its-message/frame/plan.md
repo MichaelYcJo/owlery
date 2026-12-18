@@ -57,5 +57,4 @@ Read on 2026-12-18 from the spawn's list of the release's items and from each is
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
 | 2026-12-18 | What did the reading of the frame against the issue at the spawn propose? 1 proposal; 1 agree, 0 agree with a change, 0 reject. | The frame as the framer first handed it back, uncommitted on `180d4abe6`: `frame/questions.md` Q2's default closed #1517 where no run of phase 1 fails korean-input, so the issue's first *Done when* item would close unmet. The framer agreed and folded it before this commit, which holds the frame as folded: *Scope*, *Out* states the policy's answer, and Q2 is gone. | The plugin's `skills/implement/orchestration.md` *The frame is read against the issue at the spawn*; `docs/roadmap.md` *Releases and the tracker*, the bullet opening "A pull request closes an issue only where it meets every item of the issue's *Done when*" |
