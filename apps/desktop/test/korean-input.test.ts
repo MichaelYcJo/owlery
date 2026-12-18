@@ -128,7 +128,9 @@ describe.skipIf(TYPED)("Korean typed into a terminal pane", () => {
     // The first line is typed where another line of as many bytes is expected, so it fails as a line that arrived otherwise does.
     const other: Line = { ...first, text: [...first.text].reverse().join("") };
     const hex = (text: string) => Buffer.from(`${text}\r`, "utf8").toString("hex");
-    await expect(deliver(other, (typing) => typing.replay(withEnter(first)))).rejects.toThrow(`the line "${other.text}": expected ${hex(other.text)}, received ${hex(first.text)}${conditionsSaid(false, 0)}`);
+    // The message is made before the line is typed, so a throw while it is made leaves no typing running past the case.
+    const said = `the line "${other.text}": expected ${hex(other.text)}, received ${hex(first.text)}${conditionsSaid(false, 0)}`;
+    await expect(deliver(other, (typing) => typing.replay(withEnter(first)))).rejects.toThrow(said);
   });
 
   it("replays what the recorder noted of a line to the line's bytes again", async () => {
