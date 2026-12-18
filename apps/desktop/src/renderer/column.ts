@@ -18,6 +18,7 @@ import { initMerge, showMerge } from "./merge-pull-request";
 import { untakenSays } from "./view/inspection";
 import { showOpenPullRequest } from "./open-pull-request";
 import { initPullRequestRetry, showPullRequestRetry } from "./pull-request-retry";
+import { inspectionApartSays } from "./view/inspection-apart";
 import { inspectionShown } from "./view/inspection-words";
 import { drawNewInspection, newInspectionControl } from "./new-inspection";
 import { drawUsageHold, initUsageHold } from "./usage-hold";
@@ -299,7 +300,9 @@ function sendAnswers(): void {
  * words for the inspection its branch's head holds, or the words of its route
  * where it holds none and the route takes none (./view/inspection-words,
  * `inspectionShown`; ./view/inspection, `untakenSays`), with the inspection's
- * sentence under its head where the inspection lapsed, and the sentence of the
+ * sentence under its head where the inspection lapsed, or the sentence of
+ * GitHub's check `inspection` that failed at the cleared head of the open
+ * pull request (./view/inspection-apart, `inspectionApartSays`), and the sentence of the
  * work item's chain (./view/facts, `chainSays`) under them, then, after
  * those words, "New inspection" or "First inspection" where the work item
  * offers one, with the refusal of its last press under it (./new-inspection),
@@ -311,8 +314,8 @@ export function showInspection(workItem: WorkItem): void {
   drawMark(viewMark, workItem.inspection, untaken);
   const shown = inspectionShown(workItem.inspection, untaken);
   inspectionHead.textContent = shown.words;
-  // The daemon's sentence is plain text, never markup.
-  inspectionWhy.textContent = shown.why;
+  // The daemon's sentence and GitHub's title are plain text, never markup. A cleared inspection leaves the line empty, and the check's sentence stands there where the two answers part.
+  inspectionWhy.textContent = shown.why === "" ? (inspectionApartSays(workItem) ?? "") : shown.why;
   inspectionSays.textContent = chainSays(workItem, stageAhead(workItem, held.machine));
   drawNewInspection(workItem);
   drawUsageHold(workItem.id);

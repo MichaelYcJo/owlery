@@ -4,6 +4,8 @@
 // addition and at each pass over the branches, and the work items a plan
 // that moves the check names. No case starts a pane. Every daemon runs on
 // the fake adapter, on a temporary repository, and no case starts an agent.
+// One case runs this tree's pull request check with `python3` on the
+// repository its setup committed.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +15,10 @@ import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
 import { commitInspection, roundRecord } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
 import { NO_RECORDS, cleanups, daemon, client } from "./daemon-run";
+import { check, commitAll, routing, runsTheCheck } from "./pr-check-cases";
 import { world } from "./worlds";
+
+runsTheCheck(__filename);
 
 /** The work item `Unread work` as `standing` builds it, built once for the file. */
 const unreadWork = world(() => stageWorld("built", ["Unread work"]));
@@ -112,6 +117,43 @@ describe("the records place of a repository", () => {
     expect(git(repo, "rev-parse", "HEAD~1").trim()).toBe(before);
     expect(git(repo, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").filter((line) => line !== "")).toEqual([SUBJECT, WORKFLOW, "agentory/README.md", "agentory/config.json"]);
     expect(status(repo)).toBe("A  other.txt\n");
+  });
+
+  it("sets up a repository whose commit holds nothing at agentory/ and Owlery's workflow pinned at 0.10.1: the plan moves the workflow under the setup's subject, the one commit holds the root, whose README.md opens with the AICD line, and the workflow of the daemon's version, and this tree's check judges a work item declared there (S1 and S3 of #1480)", async () => {
+    const made = repository();
+    const { repo } = made;
+    mkdirSync(join(repo, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(repo, WORKFLOW), workflowText("0.10.1"));
+    git(repo, "add", WORKFLOW);
+    git(repo, "commit", "--quiet", "-m", "ci: the check of 0.10.1");
+    const before = git(repo, "rev-parse", "HEAD").trim();
+    const { url } = await daemon({ worktreesRoot: made.root, version: "1.2.3", commitPollMs: 60_000 });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "addRepository", requestId: 1, folder: repo });
+    expect((await c.message("inbox")).repositories[0]?.records.olderCheck).toBe("0.10.1");
+    c.send({ type: "planRecords", requestId: 2, id: 1, broadGate: "true" });
+    const { plan } = await c.message("recordsPlan");
+    expect(plan).toMatchObject({ subject: SUBJECT, blocked: null, move: { from: "0.10.1", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true, readsRoot: false }, unread: [] });
+    expect(plan.files.map((file) => [file.path, file.text === null])).toEqual([
+      ["agentory/README.md", false],
+      ["agentory/config.json", false],
+      [WORKFLOW, false],
+    ]);
+    c.send({ type: "setUpRecords", requestId: 3, id: 1, broadGate: "true", stamp: plan.stamp });
+    expect(await c.message("done", (m) => m.requestId === 3)).toEqual({ type: "done", requestId: 3 });
+    expect(git(repo, "rev-parse", "HEAD~1").trim()).toBe(before);
+    expect(git(repo, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").filter((line) => line !== "")).toEqual([SUBJECT, WORKFLOW, "agentory/README.md", "agentory/config.json"]);
+    expect([git(repo, "show", "HEAD:agentory/README.md").split("\n")[0], git(repo, "show", `HEAD:${WORKFLOW}`), status(repo)]).toEqual(["# What AICD keeps in agentory/", workflowText("1.2.3"), ""]);
+    expect((await c.message("inbox", (m) => m.repositories[0]?.records.root !== null)).repositories[0]?.records).toMatchObject({ root: "agentory", check: WORKFLOW, olderCheck: null });
+    // This tree's check, on a branch that declares a work item through the review chain and holds no round record, as a ready pull request and as a draft.
+    git(repo, "checkout", "--quiet", "-b", "feature");
+    mkdirSync(join(repo, "agentory", "threads", "1-x"), { recursive: true });
+    writeFileSync(join(repo, "agentory", "threads", "1-x", "routing.md"), routing("1-x", "feature"));
+    commitAll(repo, "feat: declare the work item", "1-x");
+    const ready = check(made, "ready");
+    expect([ready.exit, ready.output]).toEqual([1, expect.stringContaining("agentory/threads/1-x/routing.md:0  declares `through the review chain` and agentory/threads/1-x/trail/rounds/ holds no `round-N.md`")]);
+    expect(check(made, "draft").exit).toBe(0);
   });
 
   it("refuses a setup the person did not read: a commit landed since the plan, so the old stamp is answered with an error and the tree holds no file of the setup", async () => {
@@ -213,7 +255,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 3, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true }, null]);
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Refused work", why: expect.stringMatching(new RegExp(`^the reader refuses line 4 of ${record.replace(/\./gu, "\\.")}: `, "u")) }]);
   });
 
@@ -232,7 +274,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true }, null]);
+    expect([moving.plan.move, moving.plan.blocked]).toEqual([{ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true }, null]);
     // Git's words for the broken link differ between git's versions, so the case reads them from the same git, by the command the daemon's reading of the records runs first (`filesAt`).
     const said = spawnSync("git", ["ls-tree", "-z", "--name-only", head, "--", `agentory/threads/${NAME}/trail/rounds/`], { cwd: a.worktree, encoding: "utf8" }).stderr.trim();
     expect(said).toMatch(/^fatal: /u);
@@ -254,7 +296,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: `Owlery could not read these records, so whether the moved check refuses them is not known: the folder of work item ${String(a.id)} is gone: ${a.worktree}` }]);
   });
 
@@ -273,7 +315,7 @@ describe("the records place of a repository", () => {
     git(made.repo, "commit", "--quiet", "-m", "ci: the check of 1.2.2");
     const moving = await c.asked({ type: "planRecords", requestId: 2, id: 1, broadGate: "" });
     if (moving.type !== "recordsPlan") throw new Error(`no plan: ${JSON.stringify(moving)}`);
-    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true });
+    expect(moving.plan.move).toEqual({ from: "1.2.2", to: "1.2.3", readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true });
     expect(moving.plan.unread).toEqual([{ id: a.id, title: "Unread work", why: "Owlery has not read this work item's branch yet, so its records were not read, and whether the moved check refuses them is not known." }]);
   });
 });

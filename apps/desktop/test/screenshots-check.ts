@@ -17,6 +17,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHECK_OUTPUT_FOLDER } from "../src/daemon/check-output";
 import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
+import { pressRefresh } from "./refresh-press";
 import { app } from "./screenshots-app";
 import { FINISHED, WORK_ITEMS } from "./screenshots-scene";
 
@@ -55,7 +56,7 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
       writeFileSync(FAILED_FILE(), "");
       await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
       await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(FINISHED)} && [...document.querySelectorAll("#back .stage")].length > 0`, `the view of ${FINISHED} with its inspection sheet drawn`);
-      await app.click("#refresh-lists");
+      await pressRefresh(app);
       await app.until(`[...document.querySelectorAll("${ROW} button")].some((button) => button.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)})`, "the failed check's row with Show output");
       await app.evaluate(`[...document.querySelectorAll("${ROW} button")].find((button) => button.textContent === ${JSON.stringify(CHECK_OUTPUT_SHOWS)}).click()`);
       await app.until(`document.querySelector("${ROW} .check-output")?.textContent === ${JSON.stringify(CHECK_FAILED_TEXT)}`, "the failure's text under the failed check's row");
@@ -70,7 +71,7 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
       await app.until(`document.querySelector("${ROW} .check-says")?.textContent === ${JSON.stringify(GONE)} && !document.querySelector("${ROW} .check-output")`, "the daemon's refusal under the failed check's row, in place of the text");
       // GitHub reads the check passed again, so the event clears and the view draws the checks as every other view draws them.
       rmSync(FAILED_FILE());
-      await app.click("#refresh-lists");
+      await pressRefresh(app);
       await app.until(`!document.querySelector("${ROW}") && document.getElementById("pull-request-checks").textContent === "Checks passed"`, "the pull request's checks passed again");
     },
   },

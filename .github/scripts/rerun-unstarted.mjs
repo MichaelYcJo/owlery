@@ -1,6 +1,9 @@
 // Reruns each job of one completed workflow run attempt that GitHub cancelled
 // because no hosted runner took it, and each job of the first attempt of a run
-// of `check` whose step `install` failed or ran out its time, and no other job.
+// of `check` whose step `install` failed or ran out its time, and no other job
+// of the attempt but those GitHub's call runs again with them: each job that
+// needs a job the call reruns, and, where the call reruns the run's failed jobs,
+// each other job of the attempt that failed or was cancelled.
 // The workflow `.github/workflows/rerun-unstarted.yml` runs it when a run of
 // `check` or of `package` completes with a conclusion other than success, and
 // hands it the run's values in the environment: RUN_WORKFLOW, the workflow's
@@ -20,8 +23,17 @@
 // from another repository or whose branch has moved off the run's commit is
 // rerun, since its rerun would cancel the newer commit's run.
 //
-// Each decision that ends the command prints one line and exits 0. A call of
-// gh that fails, other than the read of a branch that no longer exists, ends
+// Where an attempt holds one job to rerun, the command asks GitHub to rerun that
+// job, with the jobs that need it. Where it holds two or more, it asks GitHub
+// once to rerun the run's failed jobs, since GitHub refuses a second job's rerun
+// while the first one's new attempt runs (#1079, #1136). That call runs again
+// every job of the attempt that failed or was cancelled, so the line names each
+// such job that is not owed a rerun as one the call runs again beside those
+// owed.
+//
+// Each decision that ends the command prints one line and exits 0, a rerun GitHub
+// refuses because the run already runs again among them (#1136). A call of gh that
+// fails, other than the read of a branch that no longer exists and that refusal, ends
 // it at 1 with the call and what gh wrote. Each line also goes to the file
 // GITHUB_STEP_SUMMARY names. The command calls gh from the PATH and imports
 // nothing outside Node's own modules (apps/desktop/test/rerun-unstarted.test.ts).
@@ -69,6 +81,9 @@ function failed(args, ran) {
   return new Refusal(`gh ${args.join(" ")} exited ${ran.status}: ${ran.stderr.trim()}`);
 }
 
+/** Whether gh's refusal of a rerun says the run already runs again: GitHub answers a rerun asked while another attempt of the run runs with HTTP 403 and "already running" (#1136). Any other failure is not this one. */
+const alreadyRunning = (ran) => ran.status !== 0 && /already running/.test(ran.stderr) && /HTTP 403/.test(ran.stderr);
+
 /** Reads a path of GitHub's API through gh and gives back the JSON it answered. */
 function read(path) {
   const args = ["api", path];
@@ -91,6 +106,9 @@ function branchHead(repository, branch) {
   if (answer?.status === "404") return null;
   throw failed(args, ran);
 }
+
+/** The conclusions of a job that a rerun of a run's failed jobs runs again. */
+const RERUN_BY_FAILED = new Set(["failure", "cancelled", "timed_out"]);
 
 /** A job's name and id, as each line names a job. */
 const named = (job) => `job ${job.name} (${job.id})`;
@@ -158,12 +176,32 @@ function main() {
     }
   }
 
-  for (const { job, why } of owed) {
+  if (owed.length === 1) {
+    const { job, why } = owed[0];
     const args = ["api", "--method", "POST", `repos/${repository}/actions/jobs/${job.id}/rerun`];
     const ran = gh(args);
+    if (alreadyRunning(ran)) {
+      say(`GitHub did not rerun ${named(job)}, ${why}, because run ${run} already runs again, so the job is left to that attempt.`);
+      return;
+    }
     if (ran.status !== 0) throw failed(args, ran);
     say(`Asked GitHub to rerun ${named(job)}, ${why}.`);
+    return;
   }
+
+  // GitHub gives no call that reruns two chosen jobs, and refuses a second job's rerun while the first one's attempt runs.
+  const args = ["api", "--method", "POST", `repos/${repository}/actions/runs/${run}/rerun-failed-jobs`];
+  const ran = gh(args);
+  if (alreadyRunning(ran)) {
+    say(`GitHub did not rerun the failed jobs of run ${run}, for ${owed.map(({ job, why }) => `${named(job)}, ${why}`).join("; ")}, because the run already runs again, so the jobs are left to that attempt.`);
+    return;
+  }
+  if (ran.status !== 0) throw failed(args, ran);
+  const owedIds = new Set(owed.map(({ job }) => job.id));
+  const beside = jobs.filter((job) => RERUN_BY_FAILED.has(job.conclusion) && !owedIds.has(job.id));
+  const rerun = owed.map(({ job, why }) => `${named(job)}, ${why}`).join("; ");
+  const also = beside.length === 0 ? "" : ` It runs again beside them ${beside.map(named).join(" and ")}, which failed or was cancelled in ${where} and is not owed a rerun.`;
+  say(`Asked GitHub once to rerun the failed jobs of run ${run}, for ${rerun}.${also}`);
 }
 
 try {

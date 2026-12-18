@@ -1,13 +1,14 @@
 // The reading of a pull request's checks: what `gh pr view` gives in its
 // `statusCheckRollup`, the events of the workflow runs of its head that
 // `gh api graphql` gives, the entries that count, the checks they make and the
-// pull request's one state of them, and whether the head is inspected
-// (`github.ts#viewPullRequest` wires them). This module reads no stored state
-// and writes none.
-import type { PullRequest, PullRequestCheck } from "../shared/protocol-github";
-import { INSPECTION_CHECK } from "./chain/pull-request";
+// pull request's one state of them, the newest run of the check `inspection`
+// and whether the head is inspected (`github.ts#viewPullRequest` wires them),
+// and how the store reads that run. This module reads no stored state and
+// writes none.
+import { INSPECTION_CHECK, type InspectionCheck, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { repositoryOf } from "./check-output";
 import { isRecord, json } from "./json-values";
+import { NONE_UNPLACED, type Unplaced, waitingForRerun } from "./unplaced-checks";
 
 /** How many of a pull request's checks the daemon keeps and sends. */
 export const CHECKS_KEPT = 50;
@@ -21,6 +22,9 @@ const textOr = (value: unknown): string | null => (typeof value === "string" ? v
 /** The state of a completed check run for each conclusion that has one of its own; every other conclusion, and none, fails it. */
 const CONCLUDED: Readonly<Record<string, PullRequestCheck["state"]>> = { SUCCESS: "passed", NEUTRAL: "neutral", SKIPPED: "skipped" };
 
+/** An entry's `startedAt` as `gh` printed it, as the field of a check (`PullRequestCheck`), or no field where the entry gives none as text. */
+const startOf = (entry: Record<string, unknown>): Pick<PullRequestCheck, "startedAt"> => (typeof entry.startedAt === "string" ? { startedAt: entry.startedAt } : {});
+
 /**
  * One entry of a `statusCheckRollup` as a check, `place` being its place in
  * the list from 1. A `CheckRun` is named by its `name` and links to its
@@ -29,16 +33,18 @@ const CONCLUDED: Readonly<Record<string, PullRequestCheck["state"]>> = { SUCCESS
  * no verdict, skipped for `SKIPPED`, a job GitHub left out and that ran
  * nothing, and failed for every other. A `StatusContext` is named by its `context` and links to its
  * `targetUrl`; it is pending for the state `PENDING` or `EXPECTED`, passed
- * for `SUCCESS`, and failed for every other. An entry that is neither, or
+ * for `SUCCESS`, and failed for every other. Each of the two takes its
+ * `startedAt` as printed (`startOf`), which for a `StatusContext` is when its
+ * newest status was posted. An entry that is neither, or
  * lacks its name or its status or state, is a failed check named by its
- * place, with no link.
+ * place, with no link and no start.
  */
 function checkOf(entry: unknown, place: number): PullRequestCheck {
   if (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" && typeof entry.status === "string") {
-    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl) };
+    return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl), ...startOf(entry) };
   }
   if (isRecord(entry) && entry.__typename === "StatusContext" && typeof entry.context === "string" && typeof entry.state === "string") {
-    return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl) };
+    return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl), ...startOf(entry) };
   }
   return { name: `Check ${String(place)}`, state: "failed", link: null };
 }
@@ -103,7 +109,9 @@ const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pen
 /**
  * A pull request's checks, as `gh pr view` gives them in its
  * `statusCheckRollup`, with the events of their workflow runs `events` gives
- * (`newestRuns`): each entry `newestRuns` keeps read by `checkOf`, the
+ * (`newestRuns`): each entry `newestRuns` keeps read by `checkOf`, and read
+ * pending where it reads failed and `unplaced-checks.ts#waitingForRerun`
+ * names it for the jobs `unplaced` gives, which no runner took; the
  * result `none` where the list is empty, `failed` where one check failed, `pending` where
  * none failed and one is pending, and `passed` otherwise, a neutral or a
  * skipped check counting with the passed ones. `CHECKS_KEPT` of them are kept,
@@ -111,8 +119,13 @@ const LISTED_FIRST: Record<PullRequestCheck["state"], number> = { failed: 0, pen
  * passed ones, each kind in the order GitHub lists them, with the count of
  * them all.
  */
-export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string, string>): Pick<PullRequest, "checks" | "list" | "listCount"> {
-  const all = newestRuns(rollup, events).map(({ entry, place }) => checkOf(entry, place));
+export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string, string>, unplaced: Unplaced = NONE_UNPLACED): Pick<PullRequest, "checks" | "list" | "listCount"> {
+  const kept = newestRuns(rollup, events);
+  const waiting = waitingForRerun(kept.map(({ entry }) => entry), unplaced);
+  const all = kept.map(({ entry, place }): PullRequestCheck => {
+    const check = checkOf(entry, place);
+    return check.state === "failed" && waiting.has(entry) ? { ...check, state: "pending" } : check;
+  });
   const has = (state: PullRequestCheck["state"]): boolean => all.some((check) => check.state === state);
   const checks = all.length === 0 ? "none" : has("failed") ? "failed" : has("pending") ? "pending" : "passed";
   const list = all.map((check, index) => ({ check, index })).sort((a, b) => LISTED_FIRST[a.check.state] - LISTED_FIRST[b.check.state] || a.index - b.index);
@@ -121,22 +134,48 @@ export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string,
 
 
 /**
- * Whether the newest run of the check `INSPECTION_CHECK` in a
- * `statusCheckRollup`, read by its name alone, completed as `SUCCESS`, or a
- * status context of that name is `SUCCESS`. Owlery's check posts `inspection`
- * itself, and GitHub files the posted run under the check suite of one of the
- * head's workflow runs, so two posts at one head can stand under two workflow
- * names and two events, and where `readCheckEvents` reads no event
- * `newestRuns` keeps every run of a check. The newest post is the verdict,
- * whichever of those GitHub files it under: the run that began last, the one
- * listed later where two began together, a run that has not begun being newer
- * than every run that has (`startedAt`). A run that concluded `NEUTRAL`,
- * `SKIPPED` or `FAILURE` after an earlier one concluded `SUCCESS` leaves the
- * head not inspected (`frame/design.md` H2 of #918).
+ * The newest run of the check `INSPECTION_CHECK` in a `statusCheckRollup`,
+ * read by its name alone (`frame/design.md` H1 of #1387), or undefined where
+ * the rollup lists no check run and no status context of that name. Owlery's
+ * check posts `inspection` itself, and GitHub files the posted run under the
+ * check suite of one of the head's workflow runs, so two posts at one head can
+ * stand under two workflow names and two events, and where `readCheckEvents`
+ * reads no event `newestRuns` keeps every run of a check. The newest post is
+ * the verdict, whichever of those GitHub files it under: the run that began
+ * last, the one listed later where two began together, a run that has not
+ * begun being newer than every run that has (`startedAt`), read as a check's
+ * row reads it (`checkOf`). A status context of that name that reads
+ * `SUCCESS` makes it `passed` at that context's address, whatever the runs
+ * read, and where no check run of that name stands, the first status context
+ * of that name is read as a check's row reads it.
+ */
+export function inspectionCheckIn(rollup: readonly unknown[]): InspectionCheck | undefined {
+  const named = rollup.map((entry, index) => ({ entry, place: index + 1 })).filter(({ entry }) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK) || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK)));
+  const passed = named.find(({ entry }) => isRecord(entry) && entry.__typename === "StatusContext" && entry.state === "SUCCESS");
+  const newest = named.reduce<{ entry: unknown; place: number } | undefined>((kept, each) => (isRecord(each.entry) && each.entry.__typename === "CheckRun" && (kept === undefined || startedAt(each.entry) >= startedAt(kept.entry as Record<string, unknown>)) ? each : kept), undefined);
+  const read = passed ?? newest ?? named[0];
+  if (read === undefined) return undefined;
+  const { state, link } = checkOf(read.entry, read.place);
+  return { state, link };
+}
+
+/**
+ * Whether the head is inspected, as Owlery's delegated merge reads it: where
+ * the newest run of the check `INSPECTION_CHECK` reads `passed`
+ * (`inspectionCheckIn`), so a run that concluded `NEUTRAL`, `SKIPPED` or
+ * `FAILURE` after an earlier one concluded `SUCCESS` leaves the head not
+ * inspected (`frame/design.md` H2 of #918), and a status context of that name
+ * that is `SUCCESS` reads it inspected.
  */
 export function inspectedIn(rollup: readonly unknown[]): boolean {
-  const newest = rollup.reduce<Record<string, unknown> | undefined>((kept, entry) => (isRecord(entry) && entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK && (kept === undefined || startedAt(entry) >= startedAt(kept)) ? entry : kept), undefined);
-  return (newest?.status === "COMPLETED" && newest.conclusion === "SUCCESS") || rollup.some((entry) => isRecord(entry) && entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS");
+  return inspectionCheckIn(rollup)?.state === "passed";
+}
+
+const INSPECTION_STATES: readonly unknown[] = ["pending", "passed", "failed", "skipped", "neutral"];
+
+/** Whether a value is the newest run of the check `INSPECTION_CHECK` as the store writes it (`PullRequest.inspectionCheck`). */
+export function isInspectionCheck(value: unknown): value is InspectionCheck {
+  return isRecord(value) && INSPECTION_STATES.includes(value.state) && (value.link === null || typeof value.link === "string");
 }
 
 

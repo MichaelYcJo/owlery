@@ -239,21 +239,22 @@ describe("the press of Merge", () => {
     expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ number: 2, url: other, state: "open" });
   });
 
-  it("sets the fields its reads give on a pull request an earlier build stored with no base, draft, failed check or merge state, and no other (S8 of #1342)", async () => {
+  it("sets the fields its reads give on a pull request an earlier build stored with no base, draft, failed check, merge state or newest run of inspection, and no other, and lets each go that the read after the merge gives none of (S8 of #1342, #1387 H1)", async () => {
     const p = await pressing(() => ({ base: undefined, draft: undefined }));
-    p.gh.answer("view", viewed(p.at, { mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" }));
+    const inspection = { __typename: "CheckRun", name: "inspection", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://github.com/owner/project/runs/9", workflowName: "check" };
+    p.gh.answer("view", viewed(p.at, { mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [inspection] }));
     p.gh.answer("merge", { held: true });
     const answer = p.press(11);
     await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
-    expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ base: "main", draft: false, mergeState: { mergeable: "MERGEABLE", status: "CLEAN" } });
-    // The read after the merge gives no merge state, which the pull request then holds no more.
+    expect(p.c.workItem(p.a.id)?.pullRequest).toMatchObject({ base: "main", draft: false, mergeState: { mergeable: "MERGEABLE", status: "CLEAN" }, inspectionCheck: { state: "passed", link: "https://github.com/owner/project/runs/9" } });
+    // The read after the merge gives no merge state and lists no run of inspection, which the pull request then holds no more.
     p.gh.answer("view", viewed(p.at, { state: "MERGED", mergedAt: "2026-12-06T10:00:00Z" }));
     p.gh.release("merge");
     expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 11 });
     await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
     const stored = p.c.workItem(p.a.id)?.pullRequest;
     expect(stored).toMatchObject({ base: "main", draft: false });
-    for (const field of ["held", "mergeState", "failedChecks", "comments", "mergeCommit"]) expect(stored, field).not.toHaveProperty(field);
+    for (const field of ["held", "mergeState", "failedChecks", "comments", "mergeCommit", "inspectionCheck"]) expect(stored, field).not.toHaveProperty(field);
   });
 
   it("refuses with the lapse's sentence, and calls no gh, where a commit that changes more than the closing records landed on the branch after the view drew Merge (scenarios 3 and 4)", async () => {

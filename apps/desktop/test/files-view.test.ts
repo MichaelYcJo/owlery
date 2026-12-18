@@ -15,7 +15,10 @@
 // case counts the reads the page sends the daemon. The start names a
 // program that notes each file it is handed in the place of the editor, and
 // the app's user data folder keeps an editor this Mac holds as the one
-// chosen in Settings.
+// chosen in Settings. The setup then opens the first one's view and waits
+// until it holds the inspection sheet's tab, which it holds once the daemon's
+// own timed read has found that commit, so no case reads the strip or counts
+// the Files tab's reads before that read is drawn.
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -159,8 +162,12 @@ describe("the Files tab in the built app", () => {
 
     rmSync(gone.worktree, { recursive: true, force: true });
 
-    // Each read of the Files tab the page sends from here on is noted with its type and its path.
+    // Each read of the Files tab the page sends from here on is noted with its type and its path, the reads the view's first opening would send among them.
     await app.evaluate(`(() => { window.sentOfFiles = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { const message = JSON.parse(data); if (["readFolder", "readWorktreeFile"].includes(message.type)) window.sentOfFiles.push(message); } catch {} send.call(this, data); }; })()`);
+
+    // The daemon finds the commit above at its next timed read, and the crafter's place that read starts puts the inspection sheet's tab in the strip; the cases read the strip as it stands once that is drawn.
+    await openView(shown);
+    await app.until(`[...document.querySelectorAll("#place-tabs .tab .label")].some((label) => label.textContent === "Inspection sheet")`, "the inspection sheet's tab in the strip, once the daemon read the commit");
   }, 180_000);
 
   afterAll(async () => {
@@ -170,16 +177,17 @@ describe("the Files tab in the built app", () => {
   }, STOP_MS);
 
   it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it with its numbers (scenarios 1, 2, 3 and 6)", async () => {
+    // The setup opened this view with the page's `send` already wrapped, so the count below holds the reads of its opening; the press only keeps the view in front, and the sidebar ignores it while that view is open.
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.files")`, "the Files tab");
-    // The Files tab stands after the Changes tab and before the pane's.
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Changes", "Files", "Shell"]);
+    // The Files tab stands after the Changes tab and before the pane's, and the inspection sheet's tab before them all.
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.querySelector(".label").textContent)`)).toEqual(["Inspection sheet", "Changes", "Files", "Shell"]);
     expect(await sent()).toEqual({ readFolder: 0, readWorktreeFile: 0 });
     expect(await place()).toEqual({ shown: false, parts: 0, editors: 0 });
 
     await app.click("#place-tabs .tab.files .label");
     await app.until(`document.querySelector('${row("src")}')`, "the worktree's top listed");
-    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, true, false]);
+    expect(await app.evaluate(`[...document.querySelectorAll("#place-tabs .tab, #tabs .tab")].map((tab) => tab.classList.contains("active"))`)).toEqual([false, false, true, false]);
     expect(await app.evaluate(`!document.getElementById("stage").hidden`)).toBe(false);
     expect(await app.evaluate(`document.querySelector("#files .files-says").textContent`)).toBe(`Marked against ${base.slice(0, 7)}, the commit the branch started from.`);
     // Folders before files, each group in the order of the names' bytes; the deleted file stands with its mark, the folder that holds changes in its ink, and the ignored entries in theirs with no mark.

@@ -2,10 +2,32 @@
 // and a work item's pull request with its checks, what GitHub says of its
 // merge, and what logins other than the person's own wrote on it.
 
-/** One check of a pull request, as GitHub last listed it: its name, its state read into one of five, and its address, or null where GitHub gave none. */
+/** One check of a pull request, as GitHub last listed it: its name, its state read into one of five, its address, or null where GitHub gave none, and its run's start, the text `gh pr view --json statusCheckRollup` prints as the entry's `startedAt`, as printed, the zero date of a run that has not begun among them, and absent where the entry gives none as text. For a commit status the start is when its newest status was posted, so a status posted again has a start of its own. */
 export interface PullRequestCheck {
   name: string;
   state: "pending" | "passed" | "failed" | "skipped" | "neutral";
+  link: string | null;
+  startedAt?: string;
+}
+
+/** The name of the check Owlery's pull request check posts, which a merge waits for among the newest runs of the checks GitHub lists, and whose newest run the work item's view sets beside the daemon's own reading of the inspection (`PullRequest.inspectionCheck`). */
+export const INSPECTION_CHECK = "inspection";
+
+/**
+ * What the last read of a pull request that succeeded found of the check
+ * `INSPECTION_CHECK` at its head (`frame/design.md` H1 of #1387): the newest
+ * check run of that name among every entry of the `statusCheckRollup`, by its
+ * name alone, as the reading for Owlery's delegated merge picks it
+ * (`daemon/pull-request-checks.ts#inspectionCheckIn`), its `state` read as a
+ * check's row reads a check run and its `link` its address, or null where
+ * GitHub gives none. Where the rollup lists a status context of that name
+ * that reads `SUCCESS`, it is `passed` at that context's address, and where it
+ * lists no check run of that name, the first status context of that name is
+ * read as a check's row reads one. So `state` reads `passed` exactly where
+ * the delegated merge reads the head inspected.
+ */
+export interface InspectionCheck {
+  state: PullRequestCheck["state"];
   link: string | null;
 }
 
@@ -76,6 +98,8 @@ export interface PullRequest {
   mergeState?: MergeState;
   /** One event for each check the last read listed failed at the head, in the order of `list` (`daemon/check-failures.ts#failuresAfter`). It is absent where no check failed at the head, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
   failedChecks?: FailedCheck[];
+  /** What the last read that succeeded found of the newest run of the check `INSPECTION_CHECK` at the head (`InspectionCheck`), which each store of a successful read writes with the read's other facts, and a read that failed keeps. It is absent where that read listed no check run and no status context of that name, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no reading of the check. */
+  inspectionCheck?: InspectionCheck;
   /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
   mergeCommit?: string;
   /** One event for each review, comment on the diff and comment of the conversation that a login other than the person's own wrote, as the last comments read that succeeded gave them, oldest first (`daemon/comment-events.ts#commentsAfter`). It carries no text, which a client asks for with `readPullRequestComments`. It is absent where no such event stands, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */
@@ -133,19 +157,33 @@ export interface CommentPlace {
 /**
  * A check that failed at a followed pull request's head, as the daemon stores
  * it: one event while its `name`, its `head` and its `link` are the same
- * across reads, and `link` is compared as text, null equal only to null. A
- * later run of the check that fails at the same head is another event, since
- * GitHub gives each run an address of its own.
+ * across reads and its `startedAt` is the same as text, `link` compared as
+ * text, null equal only to null, and an event or a listing that holds no
+ * `startedAt` equal to any. A later run of the check that fails at the same
+ * head is another event, since GitHub gives each run an address of its own or
+ * a start of its own, and a commit status posted failed again is another
+ * event, since its start is when it was posted.
  * `name` is the check's name as the read's list gives it; `link` its address
- * as GitHub gave it, or null; `head` the whole id of the head commit the same
- * read gave, at which it failed; `since` the daemon's clock in milliseconds
- * at the first read that listed it failed at that head and that address, so two events of one
- * check's name at one head, one after the other, hold different values and a
- * client tells them apart by it. `output` says what
+ * as GitHub gave it, or null; `startedAt` its run's start as the read's list
+ * gives it (`PullRequestCheck`), absent where the list gave none, and absent
+ * in an event a daemon of an earlier build stored until a read lists its run
+ * at its address, whose start it then takes; `head` the whole id of the head
+ * commit the same read gave, at which it failed; `since` the daemon's clock in
+ * milliseconds at the first read that listed that run failed at that head, so
+ * two events of one check's name at one head, one after the other, hold
+ * different values and a client tells them apart by it. `output` says what
  * the daemon holds of what GitHub gives of the failure
  * (`daemon/check-output.ts`): `kept` where it keeps its text, which a client
  * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
- * `unread` where no read of its text has succeeded. `taken` is the number of
+ * `unread` where no read of its text has succeeded. `title` is the title of
+ * the output of the check run that read matched, as GitHub's REST answer
+ * gives it in `output.title`, or null where that read matched a commit status
+ * in place of a check run or the run's output has no title
+ * (`frame/design.md` H2 of #1387): the store that sets `output` to `kept` or
+ * `none` sets it in the same write, and a read keeps it with the event while
+ * the event stands. It is absent while `output` is `unread`, and on an event a
+ * daemon of an earlier build stored or kept, which a reader reads as no title
+ * read. `taken` is the number of
  * the batch the person handed it to the crafter in, once that batch's commit
  * stands, and is absent or null while it is open; a daemon of an earlier
  * build, and a store it wrote, hold none, which a reader reads as open.
@@ -153,9 +191,11 @@ export interface CommentPlace {
 export interface FailedCheck {
   name: string;
   link: string | null;
+  startedAt?: string;
   head: string;
   since: number;
   output: "kept" | "none" | "unread";
+  title?: string | null;
   taken?: number | null;
 }
 

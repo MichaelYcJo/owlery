@@ -2,10 +2,13 @@
 // The checks of a pull request as Owlery reads them from what `gh pr view`'s
 // `statusCheckRollup` gives (`src/daemon/pull-request-checks.ts`): each check run and
 // status context, the pull request's one state, an entry it cannot read, and
-// how many it keeps.
+// how many it keeps; the newest run of the check `inspection`, whether the
+// head is inspected, and how the store reads that run.
 import { describe, expect, it } from "vitest";
 import { failuresAfter } from "../src/daemon/check-failures";
-import { CHECKS_KEPT, checksOf, inspectedIn, newestRuns } from "../src/daemon/pull-request-checks";
+import { isPullRequest, pullRequestOf } from "../src/daemon/github";
+import { CHECKS_KEPT, checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns } from "../src/daemon/pull-request-checks";
+import type { InspectionCheck, PullRequest } from "../src/shared/protocol-github";
 
 describe("the checks of a pull request, as gh pr view's statusCheckRollup gives them", () => {
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
@@ -67,6 +70,16 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(checksOf([{ ...run("build", "COMPLETED", "SUCCESS"), detailsUrl: 3 }], NONE).list).toEqual([{ name: "build", state: "passed", link: null }]);
   });
 
+  it("gives a check run and a status context the start gh prints as its startedAt, as printed, the zero date of a run that has not begun among them, and none to an entry that gives none as text or that it cannot read (#1475 S2)", () => {
+    const start = "2026-12-18T03:00:46Z";
+    expect(checksOf([{ ...run("build", "COMPLETED", "FAILURE"), startedAt: start }, { ...context("ci/lint", "FAILURE"), startedAt: start }, { ...run("queued", "QUEUED"), startedAt: "0001-01-01T00:00:00Z" }], NONE).list).toEqual([
+      { name: "build", state: "failed", link: "https://github.com/owner/project/runs/build", startedAt: start },
+      { name: "ci/lint", state: "failed", link: "https://ci.example/ci/lint", startedAt: start },
+      { name: "queued", state: "pending", link: "https://github.com/owner/project/runs/queued", startedAt: "0001-01-01T00:00:00Z" },
+    ]);
+    for (const entry of [run("build", "COMPLETED", "FAILURE"), { ...run("build", "COMPLETED", "FAILURE"), startedAt: 5 }, { ...context("ci/lint", "FAILURE"), startedAt: null }, { __typename: "StatusContext", startedAt: start }]) expect(checksOf([entry], NONE).list[0], JSON.stringify(entry)).not.toHaveProperty("startedAt");
+  });
+
   it(`keeps ${String(CHECKS_KEPT)} checks at most and counts them all, the failed ones first and the pending ones next, each kind in the order GitHub lists them`, () => {
     expect(CHECKS_KEPT).toBe(50);
     const rollup = [...Array.from({ length: 60 }, (_, index) => run(`passed-${String(index)}`, "COMPLETED", "SUCCESS")), run("pending-1", "IN_PROGRESS"), context("failed-1", "FAILURE"), run("failed-2", "COMPLETED", "FAILURE")];
@@ -107,7 +120,7 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     for (const rollup of [[CANCELLED, PASSED], [PASSED, CANCELLED]]) {
       const read = checksOf(rollup, EVENTS);
       expect(read.checks).toBe("passed");
-      expect(read.list).toEqual([{ name: "records", state: "passed", link: PASSED.detailsUrl }]);
+      expect(read.list).toEqual([{ name: "records", state: "passed", link: PASSED.detailsUrl, startedAt: PASSED.startedAt }]);
       expect(read.listCount).toBe(1);
     }
     // Where the later run is the one that failed, the check failed.
@@ -190,5 +203,37 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(inspectedIn([context("ci/inspection", "SUCCESS")])).toBe(false);
     expect(inspectedIn([earlier, inspection("NEUTRAL", "2026-12-15T15:00:00Z", 2), context("inspection", "SUCCESS")])).toBe(true);
     expect(inspectedIn(["a line", null, 3, earlier])).toBe(true);
+  });
+
+  it("gives the newest run of inspection by its name alone with its state and its address, the one the delegated merge reads, so it reads passed exactly where the head reads inspected (#1387 S5, H1)", () => {
+    const failedLater = inspection("FAILURE", "2026-12-15T15:00:00Z", 2);
+    // Two posts filed under two workflow names: the later one decides, whichever GitHub lists first.
+    expect(inspectionCheckIn([inspection("FAILURE", "2026-12-15T14:00:00Z", 1, "COMPLETED", "check"), inspection("SUCCESS", "2026-12-15T15:00:00Z", 2)])).toEqual({ state: "passed", link: "https://github.com/owner/project/runs/2" });
+    expect(inspectionCheckIn([failedLater, inspection("SUCCESS", "2026-12-15T14:00:00Z", 1, "COMPLETED", "check")])).toEqual({ state: "failed", link: "https://github.com/owner/project/runs/2" });
+    for (const [later, state] of [[inspection(null, "2026-12-15T15:00:00Z", 2, "IN_PROGRESS"), "pending"], [inspection("NEUTRAL", "2026-12-15T15:00:00Z", 2), "neutral"], [inspection("SKIPPED", "2026-12-15T15:00:00Z", 2), "skipped"], [inspection("CANCELLED", "2026-12-15T15:00:00Z", 2), "failed"]] as const) expect(inspectionCheckIn([earlier, later]), state).toEqual({ state, link: "https://github.com/owner/project/runs/2" });
+    // A status context of the name that reads success reads passed at its own address, beside any run; one that reads otherwise is read where no run of the name stands.
+    expect(inspectionCheckIn([failedLater, context("inspection", "SUCCESS")])).toEqual({ state: "passed", link: "https://ci.example/inspection" });
+    expect(inspectionCheckIn([context("inspection", "FAILURE"), run("build", "COMPLETED", "SUCCESS")])).toEqual({ state: "failed", link: "https://ci.example/inspection" });
+    expect(inspectionCheckIn([context("inspection", "PENDING"), failedLater])).toEqual({ state: "failed", link: "https://github.com/owner/project/runs/2" });
+    // A run with no address has none, and a rollup with no run or context of the name gives nothing.
+    expect(inspectionCheckIn([{ ...failedLater, detailsUrl: null }])).toEqual({ state: "failed", link: null });
+    expect(inspectionCheckIn([run("build", "COMPLETED", "FAILURE"), context("ci/inspection", "FAILURE"), "a line"])).toBeUndefined();
+    // Whatever the rollup, the newest run reads passed exactly where the head reads inspected.
+    const rollups = [[earlier], [earlier, failedLater], [failedLater, earlier], [context("inspection", "SUCCESS")], [context("inspection", "FAILURE")], [failedLater, context("inspection", "SUCCESS")], [run("build", "COMPLETED", "SUCCESS")], [inspection(null, undefined, 2, "QUEUED"), earlier]];
+    for (const rollup of rollups) expect(inspectionCheckIn(rollup)?.state === "passed", JSON.stringify(rollup)).toBe(inspectedIn(rollup));
+  });
+
+  it("reads and copies the newest run of inspection a store holds, and refuses one whose state or address is of another kind (#1387 H1, S8)", () => {
+    const pullRequest: PullRequest = { number: 1, url: "https://github.com/owner/project/pull/1", state: "open", head: "a".repeat(40), pushed: "a".repeat(40), checks: "failed", list: [], listCount: 0, readAt: 9, failure: null, inspectionCheck: { state: "failed", link: "https://github.com/owner/project/runs/2" } };
+    expect(isPullRequest(pullRequest)).toBe(true);
+    expect(pullRequestOf({ ...pullRequest, inspectionCheck: { state: "failed", link: "https://github.com/owner/project/runs/2", extra: 1 } as InspectionCheck })).toEqual(pullRequest);
+    const { inspectionCheck: _, ...earlier } = pullRequest;
+    expect(isPullRequest(earlier)).toBe(true);
+    expect(pullRequestOf(earlier)).not.toHaveProperty("inspectionCheck");
+    expect(isInspectionCheck({ state: "passed", link: null })).toBe(true);
+    for (const wrong of [null, "failed", { state: "lapsed", link: null }, { state: "failed" }, { state: "failed", link: 2 }]) {
+      expect(isInspectionCheck(wrong), JSON.stringify(wrong)).toBe(false);
+      expect(isPullRequest({ ...pullRequest, inspectionCheck: wrong }), JSON.stringify(wrong)).toBe(false);
+    }
   });
 });

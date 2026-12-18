@@ -13,7 +13,6 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
-import { sameEvent } from "./check-failures";
 import { GATE_OUTPUT_CHARS, outputCut } from "./gate";
 import { writeWholeFile } from "./whole-file";
 
@@ -26,8 +25,11 @@ export const CHECK_OUTPUT_FOLDER = "check-output";
 /** How many entries one page of GitHub's REST answers holds at most, which each list asks for. */
 const PAGE = 100;
 
-/** The name GitHub's REST answers give the app of a check run its own Actions ran. */
+/** The name GitHub's REST answers give the app of a check run its own Actions ran, or a workflow posted through GitHub's API. */
 const ACTIONS_APP = "github-actions";
+
+/** The address GitHub gives a check run that is a job of a run of its Actions, `https://<host>/<owner>/<name>/actions/runs/<run>/job/<id>`, the one kind of check run that has a log; a check run a workflow posts through GitHub's API is addressed `https://<host>/<owner>/<name>/runs/<id>` and has none (`frame/design.md` G3 of #1387). */
+const JOB_ADDRESS = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/\d+(?:[/?#]|$)/u;
 
 /** A call of the person's `gh`: its group, as `api` or `run`, the call, the arguments after it, and whether what it printed is kept from its end, giving what it printed. It throws where the call did not end well (`github.ts#ghCall`). */
 export type GhRead = (group: "api" | "run", call: string, args: readonly string[], keepEnd?: boolean) => Promise<string>;
@@ -114,32 +116,43 @@ export function composed(parts: readonly (string | null)[]): string {
   return parts.filter((part): part is string => part !== null && part.trim() !== "").join("\n\n");
 }
 
+/** What a read of a failure gives (`readCheckOutput`): its text, empty where GitHub gives none, and the title of the output of the check run it matched, null where it matched a commit status or the run's output has no title (`FailedCheck.title`). */
+export interface CheckOutputRead {
+  text: string;
+  title: string | null;
+}
+
 /**
  * Reads what GitHub gives of the event's failure, at the pull request's
  * address `url`, through `gh`, and gives its text, empty where GitHub gives
- * none. It lists the check runs of the event's name at the event's head; the
- * check run of the event's address, or of its name where no address matches
- * (`matched`), gives its output's title, summary and text, each of its
- * annotations at the level `failure` where it counts any, and, where GitHub's
- * Actions ran it, the log of its failed steps as `gh run view --job <id>
+ * none, with the title of the check run it matched. It lists the check runs
+ * of the event's name at the event's head; the check run of the event's
+ * address, or of its name where no address matches (`matched`), gives its
+ * output's title, summary and text, each of its annotations at the level
+ * `failure` where it counts any, and, where it is a job of a run of GitHub's
+ * Actions, its app GitHub's Actions and an address of it a job's
+ * (`JOB_ADDRESS`), the log of its failed steps as `gh run view --job <id>
  * --log-failed` prints it, kept from its end, its control sequences taken out
- * (`plainText`). Where no check run matches, it reads the commit's statuses,
- * and the one matched gives its description. It throws where a call fails or
- * an answer does not read.
+ * (`plainText`). A check run a workflow posted through GitHub's API, as
+ * Owlery's check `inspection` is, is no job and has no log, and none is asked
+ * for. Where no check run matches, it reads the commit's statuses, and the one
+ * matched gives its description. It throws where a call fails or an answer
+ * does not read.
  */
-export async function readCheckOutput(gh: GhRead, url: string, event: Pick<FailedCheck, "name" | "link" | "head">): Promise<string> {
+export async function readCheckOutput(gh: GhRead, url: string, event: Pick<FailedCheck, "name" | "link" | "head">): Promise<CheckOutputRead> {
   const { host, owner, name } = repositoryOf(url);
   const repository = `repos/${owner}/${name}`;
   const runs = parsed(await gh("api", `${repository}/commits/${event.head}/check-runs?check_name=${encodeURIComponent(event.name)}&per_page=${String(PAGE)}`, ["--hostname", host]), "check runs", checkRunsOf);
   const run = matched(runs, event, (each) => each.links, (each) => each.name);
   if (run === undefined) {
     const statuses = parsed(await gh("api", `${repository}/commits/${event.head}/status?per_page=${String(PAGE)}`, ["--hostname", host]), "statuses", statusesOf);
-    return composed([matched(statuses, event, (each) => (each.link === null ? [] : [each.link]), (each) => each.context)?.description ?? null]);
+    return { text: composed([matched(statuses, event, (each) => (each.link === null ? [] : [each.link]), (each) => each.context)?.description ?? null]), title: null };
   }
   const annotations = run.annotations > 0 ? parsed(await gh("api", `${repository}/check-runs/${String(run.id)}/annotations?per_page=${String(PAGE)}`, ["--hostname", host]), "annotations", failureAnnotationsOf) : [];
   // The failure stands at the log's end, so the log is kept from its end where it passes what one call keeps.
-  const log = run.app === ACTIONS_APP ? plainText(await gh("run", "view", ["--job", String(run.id), "--log-failed", "--repo", `${host}/${owner}/${name}`], true)) : null;
-  return composed([run.title, run.summary, run.text, ...annotations, log]);
+  const job = run.app === ACTIONS_APP && run.links.some((link) => JOB_ADDRESS.test(link));
+  const log = job ? plainText(await gh("run", "view", ["--job", String(run.id), "--log-failed", "--repo", `${host}/${owner}/${name}`], true)) : null;
+  return { text: composed([run.title, run.summary, run.text, ...annotations, log]), title: run.title };
 }
 
 /** The last `chars` characters of a text, less the second half of a character the cut would leave at its start. */
@@ -254,12 +267,12 @@ export function checkOutputAnswer(message: Extract<ClientMessage, { type: "readC
   return { type: "checkOutput", requestId, workItemId, name, head: event.head, since: event.since, text, cut: outputCut(text, CHECK_OUTPUT_CHARS) };
 }
 
-/** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again, ran again and failed again at another address, or the head moved, and `lost` where the event's text is kept no more. */
+/** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again, ran again and failed again, at another address or at the same, or the head moved, and `lost` where the event's text is kept no more. */
 export type HandedFailure = { text: string; cut: boolean } | "none" | "unread" | "gone" | "lost";
 
-/** What the daemon holds of the failure of a check handed at the head and the address given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it. */
-export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head" | "link">, read: (event: FailedCheck) => string | null): HandedFailure {
-  const event = pullRequest?.failedChecks?.find((each) => sameEvent(each, check));
+/** What the daemon holds of the failure of a check the batch `batch` handed at the head given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it: the event is the one of the check's name at that head that the batch marked handed (`check-failures.ts#checksHandedIn`), whatever address and start a later run of the check shares with it (`frame/design.md` H2 of #1475). */
+export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head">, batch: number, read: (event: FailedCheck) => string | null): HandedFailure {
+  const event = pullRequest?.failedChecks?.find((each) => each.name === check.name && each.head === check.head && each.taken === batch);
   if (event === undefined) return "gone";
   if (event.output !== "kept") return event.output;
   const text = read(event);

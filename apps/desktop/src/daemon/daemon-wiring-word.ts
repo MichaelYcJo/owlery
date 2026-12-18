@@ -11,7 +11,14 @@ import { RouteSubject } from "./daemon-route";
 /** Builds the record, the route and the person's word, in the order the root built them. */
 export function wireWord(root: Wiring): void {
   const { options, parts } = root;
-  parts.record = new RecordSubject(options, { store: parts.store, recordsRead: root.recordsRead, times: parts.times, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.record = new RecordSubject(options, {
+    store: parts.store,
+    recordsRead: root.recordsRead,
+    times: parts.times,
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
+    // The set is asked first: the record reads the archived work items at its construction, before the archive stands.
+    removingFolder: (workItemId) => root.archiving.has(workItemId) && parts.archive.folderRemovedOf(workItemId) !== null,
+  });
   parts.route = new RouteSubject(options, {
     store: parts.store,
     stageModels: parts.stageModels,

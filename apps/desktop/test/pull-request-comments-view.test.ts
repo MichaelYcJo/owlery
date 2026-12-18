@@ -16,7 +16,9 @@
 // in the view, and a press answered after the person moved to the other work
 // item's view says nothing there. A check that failed at the head opens its
 // row with a box, and "Hand to the crafter" hands it as a batch of its own
-// once the batch before it is closed (#72 W1). The app starts in the background, so the
+// once the batch before it is closed (#72 W1). Before the writing, the check
+// `inspection` fails at the cleared head, so the view's foot says it under the
+// daemon's answer with the title of the posted run (#1387). The app starts in the background, so the
 // page keeps its notifications in place of the system's, on the stand-in for
 // `gh` the case names to the start, which puts its folder first on the `PATH`
 // the login shell answers with (`built-app.ts#BuiltApp.start`), so nothing
@@ -27,15 +29,17 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BuiltApp, STOP_MS } from "./built-app";
-import { COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
+import { missedPress } from "./built-app-presses";
+import { callKind, COMMENTS_CALL, PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { batchOpenSays } from "../src/daemon/comment-send";
 import { COMMENT_TEXTS_FOLDER, commentFileName } from "../src/daemon/comment-texts";
 import { sentSays } from "../src/renderer/view/line-comments";
 import { git, writeStore } from "./repositories";
+import { pressRefresh } from "./refresh-press";
 import { removeFolder } from "./remove-folder";
 import { standIn } from "./stand-ins";
-import { pause, until } from "./waits";
+import { PAGE_POLL_MS, pause, until } from "./waits";
 
 describe("what others wrote on a work item's pull request, in the built app", () => {
   const cleanups: Cleanups = [];
@@ -72,6 +76,12 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   /** The answer of `gh pr view`: the pull request open at the head, with the `updatedAt` given. */
   const viewed = (updatedAt: string): string => JSON.stringify({ number: 1, url: PULL_REQUEST_URL, state: "OPEN", isDraft: false, headRefOid: at, baseRefName: "main", mergedAt: null, statusCheckRollup: [], updatedAt });
 
+  /** Waits until the view's result of the checks says `text`, and where it never does, names in its failure the text the result held at the last read and, as `BuiltApp#until` does, where the last click landed where it missed (issue #1516). */
+  const checksSay = (text: string, what: string): Promise<void> => {
+    const held = (): Promise<string | null> => app.evaluate(`document.getElementById("pull-request-checks")?.textContent ?? null`);
+    return until(async () => ((await held()) === text ? true : undefined), what, { poll: PAGE_POLL_MS, fails: async () => `the window never showed ${what}; #pull-request-checks held ${JSON.stringify(await held())}${await missedPress(<T>(expression: string) => app.evaluate<T>(expression))}` }).then(() => undefined);
+  };
+
   beforeAll(async () => {
     built = await stageWorld("cleared", ["Cleared work", "Second work"]);
     const [a] = built.workItems;
@@ -106,6 +116,30 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     if (built !== undefined) removeFolder(built.base);
   }, STOP_MS);
 
+  it("says under the cleared head of the view's foot that GitHub's check inspection failed at the pull request's head, with the title GitHub gave its posted run as plain text, asks no log of that run, and says nothing once the check passes again (#1387 S1, S6, S10)", async () => {
+    const posted = "https://github.com/owner/project/runs/153371347421";
+    // A title that holds characters of markup, which the foot shows as text.
+    const title = "Inspection of the Owl Chain lapsed: <b>gaps.md</b> & a commit after b61c80d";
+    const inspection = (conclusion: string) => ({ __typename: "CheckRun", name: "inspection", status: "COMPLETED", conclusion, detailsUrl: posted, workflowName: "check", startedAt: "2026-12-16T08:00:00Z" });
+    gh.answer("checks", { out: JSON.stringify({ check_runs: [{ id: 153371347421, name: "inspection", details_url: posted, html_url: posted, app: { slug: "github-actions" }, output: { title, summary: "What the check refuses:", text: null, annotations_count: 0 } }] }) });
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T08:30:00Z")) as Record<string, unknown>), statusCheckRollup: [inspection("FAILURE")] }) });
+    await app.click(LINE);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ")`, "the view of the cleared work item, its foot's head cleared");
+    await pressRefresh(app);
+    const said = `The check "inspection" failed on GitHub at the pull request's head: ${title}`;
+    await app.until(`document.getElementById("view-inspection-why").textContent === ${JSON.stringify(said)}`, "the check's sentence with its title under the foot's head");
+    // The daemon's answer still stands at the head, and the title is text, no element of its markup.
+    expect(await app.evaluate(`[document.getElementById("view-inspection-head").textContent.startsWith("Cleared at "), document.getElementById("view-inspection-why").children.length]`)).toEqual([true, 0]);
+    expect(gh.calls().filter((args) => callKind(args) === "log")).toEqual([]);
+    // The check passes again, and the sentence goes.
+    gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T09:00:00Z")) as Record<string, unknown>), statusCheckRollup: [inspection("SUCCESS")] }) });
+    await pressRefresh(app);
+    await app.until(`document.getElementById("view-inspection-why").textContent === ""`, "no sentence of the check once it passed");
+    gh.answer("view", { out: viewed("2026-12-16T09:30:00Z") });
+    await pressRefresh(app);
+    await app.click("#nav-inbox");
+  });
+
   it("makes the line wait naming who wrote, keeps a notification, lists the people's writing and the bot's with their texts, opens a comment's lines in the Changes tab marked, lets the line go once the person sets the writing aside, and hands a comment to the crafter as a batch, writing nothing to GitHub (C4 to C9)", async () => {
     await app.until(`document.querySelector('${SAYS}')?.textContent === "Cleared" && document.querySelector("#refresh-lists")`, "the cleared line, with nothing written on its pull request");
     await until(() => (gh.commentReads().length > 0 ? true : undefined), "the daemon's first comments read", { read: () => gh.commentReads() });
@@ -118,7 +152,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // GitHub moves the pull request's `updatedAt` as people write on it, and the refresh has the daemon read the pull request and then its comments again.
     gh.answer("view", { out: viewed("2026-12-16T10:00:00Z") });
     gh.answer(COMMENTS_CALL, { out: written("2026-12-16T10:00:00Z", routing, 1, 2) });
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`document.querySelector('${SAYS}')?.textContent === "lee wrote on the pull request (and 1 more person)"`, "the line naming who wrote on the pull request");
     await app.until(`window.__notifications.some((told) => told.title === "Cleared work" && told.body === "lee wrote on the pull request (2 new)")`, "the notification of the new writing");
 
@@ -188,7 +222,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     gh.answer("view", { out: viewed("2026-12-16T11:00:00Z") });
     gh.answer(COMMENTS_CALL, { out: written("2026-12-16T11:00:00Z", long, 250, 251) });
     await app.click(LINE);
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`document.querySelector("${PART} .comment-place")?.textContent === "notes/long.txt:250-251"`, "the comment's place on the long file");
     await app.evaluate(`document.querySelector("${PART} .comment-place").scrollIntoView({ block: "nearest" })`);
     await app.click(`${PART} .comment-place`);
@@ -203,7 +237,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     // Lee edited the review, which moved the pull request's updatedAt and changes no field of its event.
     gh.answer("view", { out: viewed("2026-12-16T12:00:00Z") });
     gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:00:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`document.querySelector('${REVIEW_TEXT}')?.textContent === "Please keep the rows of the last two days."`, "the review's text as lee edited it");
     // A text written again for the second work item alone, whose file the run folder lost, has the window read no texts of the first work item, whose view it shows.
     const lost = join(runFolder, COMMENT_TEXTS_FOLDER, "2", commentFileName({ kind: "review", id: 401 }));
@@ -211,7 +245,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     await app.evaluate(`void (window.__textReads = 0, (() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (String(data).includes('"readPullRequestComments"')) window.__textReads++; return send.call(this, data); }; })())`);
     gh.answer("view", { out: viewed("2026-12-16T12:30:00Z") });
     gh.answer(COMMENTS_CALL, { out: written("2026-12-16T12:30:00Z", "notes/long.txt", 250, 251, "Please keep the rows of the last two days.") });
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await until(() => (existsSync(lost) ? true : undefined), "the second work item's review text written again");
     // A wait that measures time on purpose: the daemon's word of the changed text reaches the window just after the write, and a read it made the window ask would follow at once.
     await pause(1000, "no read of the first work item's texts");
@@ -225,7 +259,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     at = head(a!.worktree);
     gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T13:00:00Z")) as Record<string, unknown>), statusCheckRollup: [{ __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/owner/project/runs/build", workflowName: "check" }] }) });
     await app.click(LINE);
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`document.querySelector("${ROW} .name")?.textContent === "build" && document.querySelector("${ROW} input.check-pick") !== null`, "the failed check's row with its box");
     // Batch 1, the review handed in the first case, is closed by a commit of the person's, so a hand is not refused for it.
     const record = join(a!.worktree, dirname(routing), "trail", "comments", "batch-1.md");
@@ -250,7 +284,7 @@ describe("what others wrote on a work item's pull request, in the built app", ()
     expect(text).toContain(`The check \`build\` failed on the pull request at its head \`${at}\`: https://github.com/owner/project/runs/build`);
     // The check passes again, so its row stands no more and the part holds what was written alone.
     gh.answer("view", { out: viewed("2026-12-16T13:30:00Z") });
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.until(`!document.querySelector("${ROW}")`, "no failed check's row once the check passed");
   });
 
@@ -286,9 +320,9 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   it("draws a check GitHub skipped as \"Skipped\" with no output to show and no box, and counts it in the view's result, \"Checks passed, 1 skipped\" (#1375, S5, S6)", async () => {
     const run = (name: string, conclusion: string) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check", startedAt: "2026-12-17T08:00:00Z" });
     gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T14:00:00Z")) as Record<string, unknown>), statusCheckRollup: [run("unit", "SKIPPED"), run("inspection", "SUCCESS")] }) });
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.click(LINE);
-    await app.until(`document.getElementById("pull-request-checks").textContent === "Checks passed, 1 skipped"`, "the view's result counting the skipped check");
+    await checksSay("Checks passed, 1 skipped", "the view's result counting the skipped check");
     expect(await app.evaluate(`[...document.querySelectorAll("#pull-request-list li")].map((row) => [row.querySelector(".name").textContent, row.querySelector(".words").textContent, row.className, row.querySelector("input, .quiet") !== null])`)).toEqual([
       ["unit", "Skipped", "", false],
       ["inspection", "Passed", "", false],
@@ -298,12 +332,35 @@ describe("what others wrote on a work item's pull request, in the built app", ()
   it("draws a check that concluded neutral as \"Neutral\" with no output to show and no box, and counts it in the view's result, \"Checks passed, 1 neutral\" (#1383, S5, S6)", async () => {
     const run = (name: string, conclusion: string) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check", startedAt: "2026-12-17T08:00:00Z" });
     gh.answer("view", { out: JSON.stringify({ ...(JSON.parse(viewed("2026-12-16T15:00:00Z")) as Record<string, unknown>), statusCheckRollup: [run("inspection", "NEUTRAL"), run("check", "SUCCESS")] }) });
-    await app.click("#refresh-lists");
+    await pressRefresh(app);
     await app.click(LINE);
-    await app.until(`document.getElementById("pull-request-checks").textContent === "Checks passed, 1 neutral"`, "the view's result counting the neutral check");
+    await checksSay("Checks passed, 1 neutral", "the view's result counting the neutral check");
     expect(await app.evaluate(`[...document.querySelectorAll("#pull-request-list li")].map((row) => [row.querySelector(".name").textContent, row.querySelector(".words").textContent, row.className, row.querySelector("input, .quiet") !== null])`)).toEqual([
       ["inspection", "Neutral", "", false],
       ["check", "Passed", "", false],
     ]);
+  });
+
+  it("reads the pull request again at a press made after the earlier refresh was answered, though the earlier refresh's read was still under way when the case wanted to press (#1516, S1)", async () => {
+    const run = (name: string, conclusion: string) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "check", startedAt: "2026-12-17T08:00:00Z" });
+    const rollup = (updatedAt: string, runs: unknown[]): string => JSON.stringify({ ...(JSON.parse(viewed(updatedAt)) as Record<string, unknown>), statusCheckRollup: runs });
+    // The read GitHub answers with the skipped check takes its answer at once and then sleeps, so the refresh it belongs to stays under way for a while.
+    gh.answer("view", { seconds: 2, out: rollup("2026-12-16T16:00:00Z", [run("unit", "SKIPPED"), run("inspection", "SUCCESS")]) });
+    await app.click(LINE);
+    await checksSay("Checks passed, 1 neutral", "the view of the first work item, which the neutral check's case left counting its check");
+    const views = (): number => gh.calls().filter((args) => callKind(args) === "view").length;
+    const before = views();
+    await app.click("#refresh-lists");
+    await app.until(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`, "the refresh under way");
+    // Both work items' pull requests are read, each taking the answer that stands when its call starts, so the answer changes only once both calls have started.
+    await until(() => (views() >= before + 2 ? true : undefined), "the reads of both pull requests under way", { read: views });
+    // GitHub's answer then changes, and the press that follows is the case's next one, which meets the refresh under way unless it waits for it.
+    gh.answer("view", { out: rollup("2026-12-16T16:30:00Z", [run("unit", "SUCCESS"), run("inspection", "SUCCESS")]) });
+    await pressRefresh(app);
+    // The press returned with its own request ended. That request's turn started a read of each pull request, and each call is counted as it starts, so both calls stand by now; a press dropped into the earlier request started none.
+    expect(await app.evaluate(`document.getElementById("refresh-lists").hasAttribute("aria-busy")`)).toBe(false);
+    expect(views()).toBeGreaterThanOrEqual(before + 4);
+    // The daemon answers a request once its reads have ended or 5 s have passed (`listsWaitMs`), so the view's result is awaited and not read once.
+    await checksSay("Checks passed", "the view counting GitHub's later answer");
   });
 });

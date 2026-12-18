@@ -10,7 +10,7 @@ export interface Group {
 }
 
 /** The first line of the `README.md` Owlery writes into a records root, in its setup and in the move from the earlier form. It is no reader's list: what tells a root is `ROOT_MARKERS`. */
-export const MARKER = "# What IADD keeps in agentory/";
+export const MARKER = "# What AICD keeps in agentory/";
 /** The first lines of a root's `README.md` that tell a records root, each spelt as its own literal and apart from `MARKER`, so a change of the line written changes no line read. The pull request check reads the same two lines (`pr-check/lib/optin.py`, `MARKERS`). */
 export const ROOT_MARKERS: readonly string[] = ["# What IADD keeps in agentory/", "# What AICD keeps in agentory/"];
 /** The one name a records root takes. A repository that keeps an `agentory/` of its own has no place for the records. */
@@ -58,8 +58,8 @@ export interface RecordsPlan {
   blocked: string | null;
   /** A command the daemon read from the repository as its likely broad gate, for the window to put in the field before the person types, or null where it read none. It is no part of the stamp. */
   proposedBroadGate: string | null;
-  /** The move of the workflow's pin that the plan's one written file makes, from the version the commit's workflow names to the daemon's, or null where the plan moves nothing, with whether the check of the version `from` reads `Accepted inspectors` (`readsList`), whether it reads `Hotfix prefix` (`readsPrefix`) and whether it reads the AICD spellings of a trailer and of a block (`readsAicd`), each of which a daemon of an earlier build sends none of, and a client then reads as unknown. A daemon of an earlier build sends no move. */
-  move?: { from: string; to: string; readsList?: boolean; readsPrefix?: boolean; readsAicd?: boolean } | null;
+  /** The move of the workflow's pin that the plan makes, from the version the commit's workflow names to the daemon's, or null where the plan moves nothing: the plan's one written file, or the workflow a setup that creates a root writes over the committed one, with whether the check of the version `from` reads `Accepted inspectors` (`readsList`), whether it reads `Hotfix prefix` (`readsPrefix`), whether it reads the AICD spellings of a trailer and of a block (`readsAicd`) and whether it takes the first line `agentory/README.md` holds once the plan's commit lands as a records root's (`readsRoot`), each of which a daemon of an earlier build sends none of, and a client then reads as unknown. A daemon of an earlier build sends no move. */
+  move?: { from: string; to: string; readsList?: boolean; readsPrefix?: boolean; readsAicd?: boolean; readsRoot?: boolean } | null;
   /** The move of the records from a root in the earlier form, which the plan's commit makes in place of a setup: the root it moves, each file it moves by its path and the path it moves to, with whether its text is rewritten, and each file it removes. `files` then holds what the commit writes whole, Owlery's workflow for the daemon's version where the commit holds none. Null, or absent from a daemon of an earlier build, where the plan is a setup or a move of the check. */
   migration?: { from: string; moves: { from: string; to: string; rewritten: boolean }[]; removes: string[] } | null;
   /** Where the plan moves the pin: each work item of the repository whose records at its branch's head the daemon's readers refuse, with the reader's sentence; each one whose branch's head the daemon holds no reading of, with the sentence that its records were not read yet; and each one whose worktree's folder is gone or whose records could not be read there for another reason, with the sentence that says why. Empty where each one was read and none is refused, and where the plan moves nothing. It is no part of the stamp. */

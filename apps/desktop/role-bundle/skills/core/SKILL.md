@@ -20,7 +20,7 @@ project's own or that its `README.md` does not open with the marker: that is
 the directory named `agentory`. The root has one name, and the same marker
 tells it: the first line of its `README.md` reads
 `# What IADD keeps in agentory/` or `# What AICD keeps in agentory/`, and
-Owlery writes the IADD one.
+Owlery writes the AICD one.
 
 ## The first value: efficient development through the AICD process
 

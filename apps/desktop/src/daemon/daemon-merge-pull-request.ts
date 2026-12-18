@@ -271,7 +271,7 @@ function withoutHeld({ held: _, changesHold: _changes, ...rest }: PullRequest): 
   return rest;
 }
 
-/** The pull request without `held`, `changesHold` and `mergeState`: why the watch held the merge, whose request for changes held it, and what GitHub says of the merge stand only where the read after gives them again. */
-function afterRead({ held: _, changesHold: _changes, mergeState: __, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `mergeState` and `inspectionCheck`: why the watch held the merge, whose request for changes held it, what GitHub says of the merge and the newest run of the check `inspection` stand only where the read after gives them again. */
+function afterRead({ held: _, changesHold: _changes, mergeState: __, inspectionCheck: ___, ...rest }: PullRequest): PullRequest {
   return rest;
 }

@@ -47,7 +47,7 @@ describe("the reads of a failure's output (H3)", () => {
       { path: ".github", start_line: null, annotation_level: "failure", message: "Process completed with exit code 1." },
     ];
     const read = gh({ [`api ${CHECKS}`]: { total_count: 1, check_runs: [checkRun({}, { title: "Tests failed", summary: "2 of 9", text: "", annotations_count: 3 })] }, "api repos/owner/project/check-runs/21/annotations?per_page=100": annotations, "run view": "app\ttest\t2026-12-12T10:00:00Z \u001b[31mFAIL\u001b[0m test/a.test.ts\n" });
-    expect(await readCheckOutput(read, URL, EVENT)).toBe("Tests failed\n\n2 of 9\n\nsrc/a.ts:4: Expected 2, got 3\n\n.github: Process completed with exit code 1.\n\napp\ttest\t2026-12-12T10:00:00Z FAIL test/a.test.ts\n");
+    expect((await readCheckOutput(read, URL, EVENT)).text).toBe("Tests failed\n\n2 of 9\n\nsrc/a.ts:4: Expected 2, got 3\n\n.github: Process completed with exit code 1.\n\napp\ttest\t2026-12-12T10:00:00Z FAIL test/a.test.ts\n");
     expect(read.calls).toEqual([
       ["api", CHECKS, ...HOST],
       ["api", "repos/owner/project/check-runs/21/annotations?per_page=100", ...HOST],
@@ -63,32 +63,46 @@ describe("the reads of a failure's output (H3)", () => {
 
   it("asks no annotations of a check run that counts none and no log of one another app ran, and gives an empty text where its output holds nothing", async () => {
     const read = gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({ app: { slug: "another-app" } }, { summary: "   " })] } });
-    expect(await readCheckOutput(read, URL, EVENT)).toBe("");
+    expect((await readCheckOutput(read, URL, EVENT)).text).toBe("");
     expect(read.calls).toEqual([["api", CHECKS, ...HOST]]);
+  });
+
+  it("asks no log of a check run a workflow posted through GitHub's API, whose address is the check run's own and names no job, and gives its title and summary as the text with the title apart (#1387 S6)", async () => {
+    const posted = "https://github.com/owner/project/runs/153371347421";
+    const title = "Inspection of the Owl Chain lapsed: a commit landed after b61c80d";
+    const run = checkRun({ id: 153371347421, name: "inspection", details_url: posted, html_url: posted }, { title, summary: "What the check refuses:\n- gaps.md names no one" });
+    const read = gh({ [`api repos/owner/project/commits/${HEAD}/check-runs?check_name=inspection&per_page=100`]: { check_runs: [run] } });
+    expect(await readCheckOutput(read, URL, { name: "inspection", link: posted, head: HEAD })).toEqual({ text: `${title}\n\nWhat the check refuses:\n- gaps.md names no one`, title });
+    expect(read.calls.map(([group]) => group)).toEqual(["api"]);
+    // A job's address with a query after it still names the job, whose log is read, and its title is given apart too.
+    const job = gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({ details_url: `${LINK}?pr=12`, html_url: null }, { title: "Tests failed" })] }, "run view": "FAIL\n" });
+    expect(await readCheckOutput(job, URL, EVENT)).toEqual({ text: "Tests failed\n\nFAIL\n", title: "Tests failed" });
+    // A commit status has no title.
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [{ context: "app", description: "refused", target_url: LINK }] } }), URL, EVENT)).toEqual({ text: "refused", title: null });
   });
 
   it("takes the check run of the event's address among those of its name, and the first of its name where no address matches or the event has none", async () => {
     const runs = { check_runs: [checkRun({ id: 1, details_url: "https://elsewhere/1", html_url: null, app: null }, { text: "first" }), checkRun({ id: 2, details_url: null, html_url: LINK, app: null }, { text: "second" })] };
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, EVENT)).toBe("second");
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: "https://another" })).toBe("first");
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: null })).toBe("first");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, EVENT)).text).toBe("second");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: "https://another" })).text).toBe("first");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: runs }), URL, { ...EVENT, link: null })).text).toBe("first");
   });
 
   it("reads a commit status's description where no check run is the event's, the status of its address first and of its name otherwise, and gives an empty text where none is", async () => {
     const statuses = { statuses: [{ context: "app", description: "by name", target_url: "https://ci.example/1" }, { context: "other", description: "by address", target_url: LINK }, { context: "app", description: null, target_url: null }] };
     const read = gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses });
-    expect(await readCheckOutput(read, URL, EVENT)).toBe("by address");
+    expect((await readCheckOutput(read, URL, EVENT)).text).toBe("by address");
     expect(read.calls).toEqual([
       ["api", CHECKS, ...HOST],
       ["api", STATUS, ...HOST],
     ]);
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses }), URL, { ...EVENT, link: null })).toBe("by name");
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [] } }), URL, EVENT)).toBe("");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: statuses }), URL, { ...EVENT, link: null })).text).toBe("by name");
+    expect((await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [] } }), URL, EVENT)).text).toBe("");
   });
 
   it("asks for the check name as a query's value, and for the host, the owner and the repository of the pull request's address", async () => {
     const read = gh({ "api repos/team/tool/commits/c/check-runs?check_name=ci%2Flint%20%26%20more&per_page=100": { check_runs: [checkRun({ name: "ci/lint & more", app: null }, { title: "t" })] } });
-    expect(await readCheckOutput(read, "https://git.example.com/team/tool/pull/3", { name: "ci/lint & more", link: null, head: "c" })).toBe("t");
+    expect((await readCheckOutput(read, "https://git.example.com/team/tool/pull/3", { name: "ci/lint & more", link: null, head: "c" })).text).toBe("t");
     expect(read.calls[0]?.slice(2)).toEqual(["--hostname", "git.example.com"]);
     expect(repositoryOf("https://github.com/owner/project/pull/12/")).toEqual({ host: "github.com", owner: "owner", name: "project" });
     expect(() => repositoryOf("https://github.com/owner/project/issues/12")).toThrow("the address https://github.com/owner/project/issues/12 names no pull request of a repository");
@@ -197,23 +211,24 @@ describe("the answer to a readCheckOutput (H2)", () => {
 describe("what the daemon holds of a handed check's failure at the pass's start (#72 W3)", () => {
   const event = (output: FailedCheck["output"], more: Partial<FailedCheck> = {}): FailedCheck => ({ name: "build", link: null, head: HEAD, since: 5, output, taken: 2, ...more });
   const pullRequest = (events?: FailedCheck[]): PullRequest => ({ number: 1, url: URL, state: "open", head: HEAD, pushed: HEAD, checks: "failed", list: [], listCount: 0, readAt: 5, failure: null, ...(events === undefined ? {} : { failedChecks: events }) });
-  const build = { name: "build", head: HEAD, link: null };
+  const build = { name: "build", head: HEAD };
 
-  it("gives the text kept of the event of the check's name at the head and the address it was handed at, cut where it is as long as the bound", () => {
-    expect(handedFailure(pullRequest([event("kept", { name: "lint" }), event("kept")]), build, (read) => `text of ${read.name}`)).toEqual({ text: "text of build", cut: false });
-    expect(handedFailure(pullRequest([event("kept")]), build, () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
+  it("gives the text kept of the event of the check's name at the head it was handed at that the batch marked handed, cut where it is as long as the bound", () => {
+    expect(handedFailure(pullRequest([event("kept", { name: "lint" }), event("kept")]), build, 2, (read) => `text of ${read.name}`)).toEqual({ text: "text of build", cut: false });
+    expect(handedFailure(pullRequest([event("kept")]), build, 2, () => "x".repeat(CHECK_OUTPUT_CHARS))).toMatchObject({ cut: true });
   });
 
   it("says why it holds none: GitHub gave none, no read succeeded, the event left the pull request or stands at another head, and the text is kept no more", () => {
-    expect(handedFailure(pullRequest([event("none")]), build, () => "text")).toBe("none");
-    expect(handedFailure(pullRequest([event("unread")]), build, () => "text")).toBe("unread");
-    for (const stored of [undefined, null, pullRequest(), pullRequest([event("kept", { head: "d".repeat(40) })])]) expect(handedFailure(stored, build, () => "text")).toBe("gone");
-    expect(handedFailure(pullRequest([event("kept")]), build, () => null)).toBe("lost");
+    expect(handedFailure(pullRequest([event("none")]), build, 2, () => "text")).toBe("none");
+    expect(handedFailure(pullRequest([event("unread")]), build, 2, () => "text")).toBe("unread");
+    for (const stored of [undefined, null, pullRequest(), pullRequest([event("kept", { head: "d".repeat(40) })])]) expect(handedFailure(stored, build, 2, () => "text")).toBe("gone");
+    expect(handedFailure(pullRequest([event("kept")]), build, 2, () => null)).toBe("lost");
   });
 
-  it("says the check is gone where a later run of it at the same head, at another address, replaced the event the batch handed (#1441 S5), and gives the later run's text for a hand of the later run", () => {
-    const later = pullRequest([event("kept", { link: "https://github.com/owner/project/runs/later", taken: undefined })]);
-    expect(handedFailure(later, { ...build, link: "https://github.com/owner/project/runs/earlier" }, () => "text")).toBe("gone");
-    expect(handedFailure(later, { ...build, link: "https://github.com/owner/project/runs/later" }, () => "later text")).toEqual({ text: "later text", cut: false });
+  it("says the check is gone where a later run of it at the same head replaced the event the batch handed, at another address or at the same with another start, and gives the later run's text to the batch that handed the later run (#1475 S6)", () => {
+    for (const later of [event("kept", { link: "https://github.com/owner/project/runs/later", taken: undefined }), event("kept", { startedAt: "2026-12-18T03:00:46Z", taken: undefined }), event("kept", { startedAt: "2026-12-18T03:00:46Z", taken: null })]) expect(handedFailure(pullRequest([later]), build, 2, () => "later text"), JSON.stringify(later)).toBe("gone");
+    const handedAgain = pullRequest([event("kept", { startedAt: "2026-12-18T03:00:46Z", taken: 3 })]);
+    expect(handedFailure(handedAgain, build, 2, () => "later text")).toBe("gone");
+    expect(handedFailure(handedAgain, build, 3, () => "later text")).toEqual({ text: "later text", cut: false });
   });
 });
