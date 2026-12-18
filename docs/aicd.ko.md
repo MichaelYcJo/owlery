@@ -106,7 +106,8 @@ check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgmen
 | `inspection.md` | 검수 |
 | `issue.md` | 작업을 고른 이슈. 작업을 만들 때 `gh`가 준 그대로이며, `issue: <number>`로 열고 `url:`, `title:`, `state:`, `picked:`를 담는 `aicd` 블록, 이어서 이슈의 본문과, GitHub가 숨기지 않은 댓글 가운데 데몬이 읽는 기록의 크기 한도에 드는 것을 하나하나 저마다의 울타리 안에 두고, 빠뜨린 댓글의 수를 적습니다 |
 
-**마감 기록은 `trail/gate.md`, `inspection.md`, `trail/refusals.md`입니다.**
+**마감 기록은 `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`, 그리고 작업 디렉터리 바로 아래에서 이름이 `pr.*.md`에 맞는 파일, 곧 `pr.md` 옆의 `pr.<lang>.md`이며, 경로는 글자 그대로 맞춰 봅니다.** 앞의 셋은 Owlery의 코드가 씁니다. 전체 검사의 실행, 판정, 그리고 검수자의 역할이 거절당한 호출입니다. `pr.md`와 `pr.<lang>.md`는 Owlery가 어느 본문에도 옮기지 않는 글이고, AgenticSeal 플러그인 아래의 실행은 합격 판정 뒤에 어느 쪽도 검수하지 않는 보고로 이것을 씁니다. PR의 검사와 데몬은 같은 목록을 읽으므로, 판정 뒤에 커밋한 `pr.md`는 GitHub에서도 창에서도 검수를 그대로 둡니다(#1189).
+check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-hand-save.test.ts
 
 **`trail/comments/batch-N.md`는 사람의 줄 댓글 한 묶음이나, 다른 사람이 PR에 쓴 댓글과 PR에서 실패한 검사 가운데 사람이 넘긴 것의 한 묶음을 담습니다.** 댓글은 crafter의 패스가 닫는 지적 사항입니다. 순서는 보류, 경로의 판단, 설계 다음에, 그리고 다른 모든 단계보다 먼저 그 패스를 빚지며, 모든 댓글에 닫는 블록이 설 때까지 빚집니다. 작업 항목의 워크플로가 수정 패스가 없는 뼈대를 돌리면, 묶음은 그 이유를 말하며 체인을 멈춥니다. PR 검사는 이 폴더를 읽지 않습니다.
 check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/comment-batch.test.ts

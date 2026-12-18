@@ -476,6 +476,85 @@ describe("the watch of an open pull request", () => {
     expect(apiCalls(w.gh)).toHaveLength(1);
   });
 
+  /** The address GitHub gives the second run of the check `build` at one head, which the `run` above does not link to. */
+  const LATER = "https://github.com/owner/project/runs/build-2";
+  /** The one check run of `build` GitHub's REST answer lists at the address given, with the output's title. */
+  const runAt = (link: string, title: string) => JSON.stringify({ check_runs: [{ id: 21, name: "build", details_url: link, html_url: null, app: null, output: { title, summary: null, text: null, annotations_count: 0 } }] });
+  /** The folder of the texts kept of the first work item's events, and its files. */
+  const textsOf = (w: { runDir: string }) => (existsSync(join(w.runDir, "check-output", "1")) ? readdirSync(join(w.runDir, "check-output", "1")) : []);
+
+  it("makes a later run of a check that failed again at the same head between two reads a new event with its own time, removes the earlier run's text at once, and answers a readCheckOutput with the later run's text once it is read (#1441 S1)", async () => {
+    const clock = { at: 7 };
+    const w = await watched({ now: () => clock.at, prRestPollMs: 300 }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { out: runAt("https://github.com/owner/project/runs/build", "First attempt") });
+    });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the first run's event whose output is kept");
+    expect(textsOf(w)).toHaveLength(1);
+    // The check ran again and failed again at the same head, with an address of its own; the read of its output fails first.
+    clock.at = 9;
+    w.gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    w.answer([{ ...run("build", "COMPLETED", "FAILURE"), detailsUrl: LATER }]);
+    const later = await until(() => (w.inStore()?.failedChecks?.[0]?.link === LATER ? w.inStore() : undefined), "the later run's event");
+    expect(later?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
+    expect(textsOf(w)).toEqual([]);
+    const c = await client(w.url);
+    await c.message("ready");
+    c.send({ type: "readCheckOutput", requestId: 1, workItemId: 1, name: "build" });
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe('Owlery has not read the text of the failed check "build" yet.');
+    w.gh.answer("checks", { out: runAt(LATER, "Second attempt") });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the later run's event whose output is kept");
+    c.send({ type: "readCheckOutput", requestId: 2, workItemId: 1, name: "build" });
+    expect(await c.message("checkOutput", (m) => m.requestId === 2)).toMatchObject({ name: "build", head: w.at, since: 9, text: "Second attempt", cut: false });
+  });
+
+  it("keeps nothing of the earlier run's output read that ends after the later run's event was stored, and starts the later run's read without waiting for it (#1441 S3)", async () => {
+    const clock = { at: 7 };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const w = await watched({ now: () => clock.at }, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { held: true });
+    });
+    await until(() => (w.gh.heldBy(2) !== null ? true : undefined), "the read of the first run's output, held");
+    // The later run's event is stored while that read is held, and its own read starts, and fails.
+    clock.at = 9;
+    w.gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    w.answer([{ ...run("build", "COMPLETED", "FAILURE"), detailsUrl: LATER }]);
+    // The hello reads the pull request again, and the rest wait is too long for any read but that one.
+    const c = await client(w.url);
+    await c.message("ready");
+    await until(() => (checksCalls(w.gh).length === 2 ? true : undefined), "the read of the later run's output, begun while the first run's is held");
+    // The later run's read has failed once the daemon logs it, so it has read its answer before the case changes it.
+    await until(() => (logged.mock.calls.some(([line]) => String(line).includes("was not read: ")) ? true : undefined), "the later run's read, which failed");
+    expect(w.inStore()?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
+    // The first run's read ends with a text.
+    w.gh.answer("checks", { out: runAt("https://github.com/owner/project/runs/build", "First attempt") });
+    w.gh.release("checks");
+    // A wait that measures time on purpose: the read let go would keep its text within it.
+    await pause(300, "nothing kept of the first run once its read is let go");
+    expect(w.inStore()?.failedChecks).toEqual([{ name: "build", link: LATER, head: w.at, since: 9, output: "unread" }]);
+    expect(textsOf(w)).toEqual([]);
+    logged.mockRestore();
+  });
+
+  it("forgets the try of an event's output that failed once the event is gone, so the same run failing again at the head is read at once and not after the rest wait (#1441)", async () => {
+    const w = await watched({}, {}, null, ({ gh, answer }) => {
+      answer([run("build", "COMPLETED", "FAILURE")]);
+      gh.answer("checks", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    });
+    await until(() => (apiCalls(w.gh).length === 1 ? true : undefined), "the read of the output, which fails");
+    // The check passes, and then fails again at the same address: a new event whose read the rest wait of the first does not hold back.
+    const c = await client(w.url);
+    await c.message("ready");
+    w.answer([run("build", "COMPLETED", "SUCCESS")]);
+    c.send({ type: "readLists", requestId: 1 });
+    await until(() => (w.inStore()?.checks === "passed" ? true : undefined), "the read of the check passed");
+    w.gh.answer("checks", { out: buildRuns("Tests failed", null) });
+    w.answer([run("build", "COMPLETED", "FAILURE")]);
+    c.send({ type: "readLists", requestId: 2 });
+    await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the new event whose output is kept");
+  });
+
   it("stores an event for each check failed at the head of a pull request the look found, and reads its output (P3, P4)", async () => {
     const w = await watched({}, { pullRequest: null }, null, ({ gh, answer, repo, base, branch, worktree }) => {
       bareRemote(base, repo);

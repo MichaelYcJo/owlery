@@ -86,10 +86,10 @@ export function lapseNotifications(before: readonly WorkItem[], workItems: reado
 /** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 16 to 21). */
 const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "cleared", "pull-request"];
 
-/** The failed-check events of `pullRequest` that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its check's name and its head are (`protocol-github.ts#FailedCheck`). */
+/** The failed-check events of `pullRequest` that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its check's name, its head and its `since` are (`protocol-github.ts#FailedCheck`), so a later run of the check at the same head is told. */
 function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedCheck[] {
   const held = was?.failedChecks ?? [];
-  return (pullRequest.failedChecks ?? []).filter((event) => !held.some((earlier) => earlier.name === event.name && earlier.head === event.head));
+  return (pullRequest.failedChecks ?? []).filter((event) => !held.some((earlier) => earlier.name === event.name && earlier.head === event.head && earlier.since === event.since));
 }
 
 /** The person's events of `pullRequest`, not a bot's, that the person has neither handed nor set aside and that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its kind and its id are (`protocol-github.ts#CommentEvent`). */
@@ -113,7 +113,8 @@ export function writingSays(events: readonly Pick<CommentEvent, "author">[]): st
  *   item's pull request in `before` did not hold (`newFailures`), in the
  *   order of its events, which says "Check failed:" and the check's name
  *   (`frame/design.md` P4 of #70). A check that fails while the line
- *   already waits, and one that fails at a new head, are each told, and
+ *   already waits, one that fails at a new head and one that runs again
+ *   and fails again at the same head, are each told, and
  *   so is each event of a pull request the window first holds, as at its
  *   start. A daemon of an earlier build sends no events, so its failed
  *   checks are told by none;
