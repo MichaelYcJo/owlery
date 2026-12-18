@@ -162,12 +162,12 @@ describe("the Files tab in the built app", () => {
 
     rmSync(gone.worktree, { recursive: true, force: true });
 
+    // Each read of the Files tab the page sends from here on is noted with its type and its path, the reads the view's first opening would send among them.
+    await app.evaluate(`(() => { window.sentOfFiles = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { const message = JSON.parse(data); if (["readFolder", "readWorktreeFile"].includes(message.type)) window.sentOfFiles.push(message); } catch {} send.call(this, data); }; })()`);
+
     // The daemon finds the commit above at its next timed read, and the crafter's place that read starts puts the inspection sheet's tab in the strip; the cases read the strip as it stands once that is drawn.
     await openView(shown);
     await app.until(`[...document.querySelectorAll("#place-tabs .tab .label")].some((label) => label.textContent === "Inspection sheet")`, "the inspection sheet's tab in the strip, once the daemon read the commit");
-
-    // Each read of the Files tab the page sends from here on is noted with its type and its path.
-    await app.evaluate(`(() => { window.sentOfFiles = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { const message = JSON.parse(data); if (["readFolder", "readWorktreeFile"].includes(message.type)) window.sentOfFiles.push(message); } catch {} send.call(this, data); }; })()`);
   }, 180_000);
 
   afterAll(async () => {
@@ -177,6 +177,7 @@ describe("the Files tab in the built app", () => {
   }, STOP_MS);
 
   it("asks nothing until its tab is in front, then lists the worktree's top with the changes from the base marked and the ignored entries in their ink, opens a folder at a press and draws a file pressed in it with its numbers (scenarios 1, 2, 3 and 6)", async () => {
+    // The setup opened this view with the page's `send` already wrapped, so the count below holds the reads of its opening; the press only keeps the view in front, and the sidebar ignores it while that view is open.
     await openView(shown);
     await app.until(`document.querySelector("#place-tabs .tab.files")`, "the Files tab");
     // The Files tab stands after the Changes tab and before the pane's, and the inspection sheet's tab before them all.
