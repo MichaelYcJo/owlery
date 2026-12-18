@@ -4,8 +4,10 @@
 // cleared, with a bare remote and a stand-in for the person's `gh`: what it
 // refuses before the push, at the push and at each call of gh, each with the
 // second half of the sentence the pull request stage fails with, and that a
-// refusal before the push sends nothing and calls no gh; and which branch it
-// pushes to, read as the look reads it (`pull-request-find.ts#branchRefs`).
+// refusal before the push sends nothing and calls no gh; which branch it
+// pushes to, read as the look reads it (`pull-request-find.ts#branchRefs`);
+// and which of the pull requests gh lists there it keeps as the work item's,
+// leaving a stranger's fork pull request of the name alone (#1510).
 // The stage the daemon runs from `Daemon#startChain`, which writes that
 // sentence and keeps the pull request as it was, stands in
 // `chain-pull-request.test.ts`, and the calls of gh one by one in
@@ -47,8 +49,9 @@ const branchesOf = (remote: string): string[] => git(remote, "for-each-ref", "--
 /**
  * A copy of the cleared world with a bare remote `origin` that holds `main`,
  * and a stand-in for gh: the remote, the stand-in, and `send`, which sends
- * the worktree's head as the pull request stage does and gives the sentence
- * it throws, or `sent` where it threw none.
+ * the worktree's head as the pull request stage does, for a work item that
+ * stores the pull request of the address `follows` or none, and gives the
+ * sentence it throws, or `sent` where it threw none.
  */
 async function cleared() {
   const { base, repo, main } = await clearedWork.copy(cleanups);
@@ -65,10 +68,10 @@ async function cleared() {
     return commit;
   };
   const upstream = (): string => git(repo, "config", `branch.${BRANCH}.merge`).trim();
-  const send = async (baseBranch = "main"): Promise<string> => {
+  const send = async (baseBranch = "main", follows: string | null = null): Promise<string> => {
     const at = head(repo);
     try {
-      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, baseBranch, baseCommit: main, title: "Cleared work", bodyFile: join(base, "body.md"), body: () => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }) });
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, baseBranch, baseCommit: main, title: "Cleared work", bodyFile: join(base, "body.md"), body: () => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }) });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
@@ -311,6 +314,34 @@ describe("the sending of a cleared head", () => {
       expect(await on.send(), says).toBe(says);
       expect(on.gh.calls().map((call) => call[1]), says).toEqual(["list"]);
     }
+  });
+
+  it("keeps of the branch's list the pull requests of this repository and the fork's one the work item stores, and leaves every other fork's pull request of the name alone: it opens beside a stranger's, ties this repository's one beside it, ties the stored fork's one beside another fork's, and refuses two of this repository's naming them alone (#1510, scenarios S1, S2, S4 and S5)", async () => {
+    const pull = (number: number, fork: boolean) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: "a".repeat(40), body: "", isCrossRepository: fork });
+    const at = (number: number): string => `https://github.com/owner/project/pull/${String(number)}`;
+    for (const [listed, follows, says, called] of [
+      [[pull(6, true)], null, "sent", [`pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]],
+      // A closed pull request the work item stores is not listed, and keeps no fork's pull request of another address.
+      [[pull(6, true)], at(9), "sent", [`pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]],
+      [[pull(4, false), pull(6, true)], null, "sent", [`pr edit ${at(4)} --body-file`, `pr view ${at(4)} --json`]],
+      [[pull(8, true), pull(6, true)], at(6), "sent", [`pr edit ${at(6)} --body-file`, `pr view ${at(6)} --json`]],
+      [[pull(3, false), pull(6, true), pull(5, false)], null, "the branch has the open pull requests #3, #5, and Owlery opens or updates one", []],
+    ] as const) {
+      const on = await cleared();
+      on.gh.answer("list", { out: JSON.stringify(listed) });
+      const named = `${JSON.stringify(listed)} ${String(follows)}`;
+      expect(await on.send("main", follows), named).toBe(says);
+      expect(on.gh.calls().map(heads), named).toEqual([`pr list --head ${BRANCH}`, ...called]);
+    }
+  });
+
+  it("ties this repository's one pull request on the branch the upstream names beside a fork's pull request of that name, and edits no fork's (#1510, scenario S3)", async () => {
+    const on = await cleared();
+    on.pushedUnder("person-named");
+    on.gh.answer("list", { out: JSON.stringify([{ number: 6, url: "https://github.com/owner/project/pull/6", headRefOid: on.main, body: "A stranger's words\n", isCrossRepository: true }, { number: 4, url: "https://github.com/owner/project/pull/4", headRefOid: on.main, body: "The person's words\n", isCrossRepository: false }]) });
+    expect(await on.send()).toBe("sent");
+    expect(branchesOf(on.remote)).toEqual([`main ${on.main}`, `person-named ${head(on.repo)}`]);
+    expect(on.gh.calls().map(heads)).toEqual(["pr list --head person-named", "pr edit https://github.com/owner/project/pull/4 --body-file", "pr view https://github.com/owner/project/pull/4 --json"]);
   });
 
   it("names the call whose answer does not read: at the list, at the create and at the view", async () => {
