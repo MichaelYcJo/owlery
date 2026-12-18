@@ -59,6 +59,11 @@ The `to:` lines of `## Rule changes` on `docs/roadmap.md` and `docs/roadmap.ko.m
 // each other job of the attempt that failed or was cancelled.
 ```
 
+```iadd
+verdict: fixed 9948d77a9
+answer: The rule's bold first sentence in docs/roadmap.md and docs/roadmap.ko.md, its two to: lines, the header of rerun-unstarted.mjs and the correction row's last sentence now name the jobs GitHub runs again with a rerun job, with the round's paste-ready text.
+```
+
 ## Confirmations
 
 ```iadd
