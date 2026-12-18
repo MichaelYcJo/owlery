@@ -53,7 +53,7 @@ import { readMergeMethod } from "./merge-method";
 import { readMergeReviews } from "./merge-reviews";
 import { type MergeTurn, MergeTurns, mergeOrder } from "./merge-turns";
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
-import { type FailedRewrite, type MergeAsk, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watches } from "./pull-request-watch";
+import { type FailedRewrite, type MergeAsk, type RewriteReads, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteOf, unreadBeforeMerge, watches } from "./pull-request-watch";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
@@ -472,13 +472,17 @@ export class PullRequestSubject {
   }
 
   /**
-   * Rewrites the body of the pull request the watch read (`read`) where
+   * Rewrites the body of the pull request the watch or the adoption read (`read`) where
    * `pull-request-watch.ts#rewriteOf` rewrites it: an open one whose head on
-   * GitHub is a commit the daemon did not send, as one the person pushed,
-   * where the last read of the branch found that commit at the branch's head
-   * with a cleared inspection, the branch still stands at that commit when
-   * git is asked at this read, and the worktree holds the directory of its
-   * records. It puts that head's inspection section, its
+   * GitHub is a commit the daemon did not send, as one the person pushed or
+   * one the look found open (`adopt`, which stores its `pushed` as `""`),
+   * where the branch stands at that commit when git is asked at this read,
+   * the inspection at that commit is cleared, and the worktree holds the
+   * directory of its records. It reads the branch's head itself where the
+   * daemon's reading of the branch is missing or stands at another head than
+   * GitHub's, as one kept from before the last client left, and the
+   * inspection there only where the branch stands at GitHub's head; it asks
+   * git once at a read either way. It puts that head's inspection section, its
    * section of the screenshots' links and its back's section into the body,
    * as the pull request stage does for a head it pushes
    * (`pull-request-send.ts#followCleared`), and pushes nothing. So a pull
@@ -492,12 +496,19 @@ export class PullRequestSubject {
    * passed since the failed try (`follows`).
    */
   private async followHead({ repository, item }: Held, read: PullRequest, cli: GitHubCli): Promise<PullRequest> {
+    // The daemon reads the branch only while a client is connected (`daemon-reads.ts#ReadsSubject.scheduleCommitRead`) and keeps its last reading after the last client leaves, so where it holds none, or holds one at another head than GitHub's, as one a pane's session moved past with no window connected, and the head is one the body may be rewritten for, git is asked for the branch's head now, as the merge asks it (`mergeRead`), and the inspection is read only where the branch stands at GitHub's head, the one head `rewriteOf` rewrites at.
+    let reading: RewriteReads["reading"] = this.branches.get(item.id);
+    let head: string | null | undefined;
+    if (reading?.head !== read.head && read.state === "open" && read.head !== read.pushed && item.branch !== null) {
+      head = await branchHead(repository.folder, item.branch);
+      reading = head === read.head ? { head, inspection: await this.inspectionOf(item, head) } : undefined;
+    }
     // The wait is measured on the machine's clock, as the watch's turns are (`pullRequestDue`).
-    const rewrite = rewriteOf(read, item.branch, { reading: this.branches.get(item.id), failed: this.follows.get(item.id), now: Date.now(), restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, directory: (branch) => workItemDirectory(item.worktree, branch) });
+    const rewrite = rewriteOf(read, item.branch, { reading, failed: this.follows.get(item.id), now: Date.now(), restMs: this.options.prRestPollMs ?? PR_REST_POLL_MS, directory: (branch) => workItemDirectory(item.worktree, branch) });
     if (rewrite === null) return read;
     const { branch, directory } = rewrite;
-    // The reading `rewriteOf` judged from can be older than the branch, as where the stage pushed a later head while GitHub still lists the earlier one: the body is rewritten only for a head the branch still stands at, and git giving no head leaves it, so the next read judges again.
-    if ((await branchHead(repository.folder, branch)) !== read.head) return read;
+    // A reading at GitHub's head can be older than the branch, as where the stage pushed a later head while GitHub still lists the earlier one: the body is rewritten only for a head the branch still stands at, and git giving no head leaves it, so the next read judges again. Where git was asked above, it named GitHub's head, so a read asks git for the branch's head once.
+    if (head === undefined && (await branchHead(repository.folder, branch)) !== read.head) return read;
     const body = this.pullRequestBodyFile(item.id);
     try {
       const sent = await followCleared({ cli, worktree: item.worktree, branch, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
@@ -561,7 +572,7 @@ export class PullRequestSubject {
       const [inspection, facts, chosenBase, committed] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null, fileAt(item.worktree, head, join(relative(item.worktree, directory), RECORD_FILE))]);
       const text = this.word.recordText({ repository, item });
       const unread = unreadBeforeMerge({ workItemId: item.id, read: this.recordsRead.get(item.id), look: this.lastLook.get(), committed, text });
-      given = { merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, inspection, personMerges: this.repositories.personMergesOf(repository.folder), facts, unread };
+      given = { merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, pushed: read.pushed, inspection, personMerges: this.repositories.personMergesOf(repository.folder), facts, unread };
       owed = mergeOwed({ ...given, reads: null });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -630,7 +641,9 @@ export class PullRequestSubject {
    * person opened outside Owlery or a pane's session opened: the watch reads
    * it (`github.ts#viewPullRequestUpdated`), merges it where the work item owes a
    * merge (`pull-request-watch.ts#owesMerge`) and `mergeRead` merges it, and
-   * stores it with its head as the commit pushed (`storeRead`), in place of a
+   * stores it (`storeRead`) with the commit pushed as the empty string until
+   * `followHead` has written the inspection cleared at its head into the body,
+   * which it does before the merge is asked, and then with that head, in place of a
    * closed one the work item stored: an event for each check failed at that
    * head, each keeping what the closed one's event of the same check at the
    * same head held where the look found it again at its address, as one the
@@ -638,8 +651,8 @@ export class PullRequestSubject {
    * not stand losing its text, and owes the comments read of it where
    * `commentsDue` owes one. The watch then
    * follows it, and its next read is
-   * due after `prPollMs` while its checks are pending, and after
-   * `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
+   * due after `prPollMs` while its checks are pending or GitHub's head is not
+   * the commit pushed, and after `prRestPollMs` otherwise. Where a call fails, which the log says, nothing
    * is stored. A work item that left the look while `gh` was asked
    * (`pull-request-find.ts#lookedFor`), as one archived, one whose chain
    * started or one that stored an open pull request meanwhile, keeps what it
@@ -656,7 +669,8 @@ export class PullRequestSubject {
       const { viewed, updatedAt: updated } = await viewPullRequestUpdated(cli, url);
       updatedAt = updated;
       const { inspected: _, ...shown } = viewed;
-      found = { ...shown, pushed: viewed.head, readAt: now(), failure: null };
+      found = { ...shown, pushed: "", readAt: now(), failure: null };
+      found = await this.followHead(held, found, cli);
       if (owesMerge(item, this.watchReads)) found = await this.mergeRead(held, found, viewed, cli, undefined);
     } catch (error) {
       console.error(`the pull request of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -664,7 +678,7 @@ export class PullRequestSubject {
     }
     const current = this.store.workItem(item.id)?.item;
     if (this.closed || current === undefined || !lookedFor(current, this.watchReads.chainRuns)) return false;
-    const wait = found.checks === "pending" ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
+    const wait = found.checks === "pending" || found.head !== found.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     // A hello or a `readLists` that came while gh was asked made every followed pull request due, so this one stays due.
     if (asks === this.pullRequestAsks) this.pullRequestDue.set(item.id, Date.now() + wait);
     // A closed pull request the person reopened on GitHub is listed at its own address and is the same pull request, so its events stand with their `since`, their output and their `taken`, as the stage and the press carry them (`storeRead`).

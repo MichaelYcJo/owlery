@@ -9,7 +9,7 @@ import type { HeadRuns } from "../head-runs";
 import type { MergeMethodRead } from "../merge-method";
 import type { MergeReviews } from "../merge-reviews";
 import type { RouteRows } from "../routing-declaration";
-import { heavyUnreadSays } from "./says";
+import { bodyUnwrittenSays, heavyUnreadSays } from "./says";
 
 /** The `Destination` answer of a `routing.md` that sends the work to a pull request, as `pr-check/lib/routing.py#OPEN_PR` spells it. */
 export const OPEN_PULL_REQUEST = "open the pull request";
@@ -88,7 +88,10 @@ export const INSPECTION_CHECK = "inspection";
  * `gh pr edit --base` can name another; the base passes `mergesInto`
  * against GitHub's default branch, which the
  * merge is made against; the pull request is no draft; its head is the
- * branch's head the daemon read; the inspection is cleared there; and every
+ * branch's head the daemon read; the inspection is cleared there; the head is
+ * `pushed`, the commit Owlery last sent with the pull request's body, so
+ * the body carries that inspection (`bodyUnwrittenSays`, judged before the
+ * checks); and every
  * newest run of every check GitHub lists passed, concluded neutral or was skipped, with
  * `INSPECTION_CHECK` concluded `SUCCESS` among them, since a `NEUTRAL` or a
  * `SKIPPED` one judged nothing; and
@@ -120,6 +123,8 @@ export function mergeOwed(given: {
   chosenBase: string | null;
   pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list"> & { base: string; draft: boolean; inspected: boolean };
   head: string;
+  /** The stored pull request's `pushed`, after the read's rewrite of the body. */
+  pushed: string;
   inspection: Inspection | null;
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
@@ -141,6 +146,7 @@ export function mergeOwed(given: {
   if (pullRequest.draft) return held("The pull request is a draft, and Owlery merges none.");
   if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it.`);
   if (given.inspection?.state !== "cleared") return held("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
+  if (pullRequest.head !== given.pushed) return held(bodyUnwrittenSays);
   if (pullRequest.checks === "pending") return held("A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
   const failed = pullRequest.list.find((check) => check.state === "failed");
   if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`);

@@ -363,7 +363,7 @@ describe("the pull request stage of a work item's chain", () => {
     const calls = gh.calls().length;
     const views = (): number => gh.calls().filter(([group, call]) => group === "pr" && call === "view").length;
     const after = views();
-    // The watch's next two reads both judge a rewrite from the reading at the earlier head, and the second starts once the first has stored.
+    // The watch's next two reads both find the daemon's reading cleared at the earlier head GitHub lists, and the second starts once the first has stored.
     await c.until(() => (views() >= after + 2 ? true : undefined));
     return { stored: c.workItem(a.id)?.pullRequest, earlier, at, others: gh.calls().slice(calls).map((call) => call.slice(0, 2).join(" ")).filter((call) => call !== "pr view") };
   }
@@ -496,8 +496,9 @@ describe("the pull request stage of a work item's chain", () => {
     await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
     stood.gh.answer("view", viewAt(at, { state: "MERGED", mergedAt: "2026-11-29T10:00:00Z" }));
     // The reviews, the rules, the runs and the base's tip are read at once, so their calls come in any order.
-    const asked = stood.gh.calls().slice(0, 8).map((call) => call.slice(0, 2).join(" "));
-    expect([asked.slice(0, 3), asked.slice(3, 7).sort(), asked.slice(7)]).toEqual([["pr list", "pr view", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["pr merge"]]);
+    // The adoption writes the inspection into the body, as the branch's list and the edit, before the merge's reads (#1463).
+    const asked = stood.gh.calls().slice(0, 10).map((call) => call.slice(0, 2).join(" "));
+    expect([asked.slice(0, 5), asked.slice(5, 9).sort(), asked.slice(9)]).toEqual([["pr list", "pr view", "pr list", "pr edit", "repo view"], ["api graphql", "api repos/{owner}/{repo}/rules/branches/release/x", `api repos/{owner}/{repo}/actions/runs?head_sha=${at}&per_page=100`, `api repos/{owner}/{repo}/compare/release/x...${at}`].sort(), ["pr merge"]]);
     expect(stood.gh.calls().filter(isReviewsRead)).toEqual([["api", "graphql", ...reviewsArgs(PULL_REQUEST_URL, 1, null)]]);
     expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
     const late = await client({ url, d }, cleanups);
@@ -514,6 +515,90 @@ describe("the pull request stage of a work item's chain", () => {
     // A pull request that merged leaves no step of the route to run, so the work item's view changes none (#393 scenario 32).
     onOwlChain(stood.made.repo);
     expect(await late.asked({ type: "changeRoute", requestId: 9, workItemId: a.id, route: { route: "whole", destination: "pull-request" }, grounds: "Too late." })).toEqual({ type: "error", requestId: 9, message: "The work item's pull request #1 merged, so no step of its route is left to run." });
+  });
+
+  it("merges nothing of the pull request a pane's session opened where the rewrite of its body is refused, stores it with no commit sent, and holds the merge with the sentence that the body does not carry the inspection, asking GitHub for none of the merge's reads (#1463, H2)", async () => {
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const a = stood.workItems[0]!;
+    const first = await client(await stood.start(), cleanups);
+    await first.message("ready");
+    expect(await first.startChain(a.id)).toBe("done");
+    expect((await first.chain(a.id, "stopped")).says).toMatch(/^The pull request stage failed: no gh stands on the PATH/u);
+    const at = head(a.worktree);
+    first.socket.close();
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
+    stood.gh.answer("view", viewAt(at));
+    stood.gh.answer("repo", repoView("MERGE"));
+    stood.gh.answer("edit", { exit: 1, err: "GraphQL: something went wrong" });
+    const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200 });
+    const late = await client({ url, d }, cleanups);
+    await late.message("ready");
+    const says = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";
+    await late.until(() => (late.workItem(a.id)?.pullRequest?.held === says ? true : undefined));
+    expect(late.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "open", head: at, pushed: "" });
+    expect(merges(stood.gh)).toEqual([]);
+    // The hold is judged before the merge's reads, so the reviews' read, the rules, the runs and the base's tip are asked of GitHub by no read.
+    expect(stood.gh.calls().filter(isReviewsRead)).toEqual([]);
+    expect(stood.gh.calls().some((call) => call[1] === "edit")).toBe(true);
+  });
+
+  /**
+   * A daemon whose last window read the branch at the commit before the
+   * inspector's verdict and closed, so the daemon keeps that reading; with no
+   * window connected, a pane's session then takes the branch to the cleared
+   * commit, pushes it and opens the pull request, and, where `moved`, commits
+   * again after the push. It answers the look's list with that pull request
+   * last, and gives the cleared commit and the count of gh's calls before the
+   * list's answer.
+   */
+  async function adoptedAfterTheWindowLeft(moved: boolean) {
+    const stood = await delegated(cleanups, { world: mergedWork, gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const a = stood.workItems[0]!;
+    const first = await client(await stood.start(), cleanups);
+    await first.message("ready");
+    expect(await first.startChain(a.id)).toBe("done");
+    expect((await first.chain(a.id, "stopped")).says).toMatch(/^The pull request stage failed: no gh stands on the PATH/u);
+    const at = head(a.worktree);
+    first.socket.close();
+    // The branch stands at the commit before the inspector's verdict while a window reads it, and the daemon reads git once, at the window's hello.
+    git(a.worktree, "reset", "--quiet", "--keep", "HEAD~1");
+    const earlier = head(a.worktree);
+    const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 100, prRestPollMs: 200, commitPollMs: 600_000 });
+    const window = await client({ url, d }, cleanups);
+    await window.message("ready");
+    await window.until(() => (earlier.startsWith(window.workItem(a.id)?.commits?.[0]?.hash ?? "-") ? true : undefined));
+    window.socket.close();
+    // With no window connected, a pane's session takes the branch to the cleared commit, pushes it and opens the pull request.
+    git(a.worktree, "reset", "--quiet", "--keep", at);
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    if (moved) {
+      write(a.worktree, "feature.txt", "A greeting, edited after the push\n");
+      commitAll(a.worktree, "feat: edit the greeting after the push");
+    }
+    stood.gh.answer("view", viewAt(at));
+    stood.gh.answer("repo", repoView("MERGE"));
+    const calls = stood.gh.calls().length;
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
+    return { stood, at, calls };
+  }
+
+  it("writes the inspection into the body of the cleared pull request a pane's session opened, before the merge's reads, and merges it, with no client connected, where the last window read the branch at an earlier head and closed: the daemon keeps that reading, and git is asked for the branch's head (#1463, round 1 finding 1)", async () => {
+    const { stood, at, calls } = await adoptedAfterTheWindowLeft(false);
+    await until(() => (merges(stood.gh).length > 0 ? true : undefined), "the watch's merge", { read: () => stood.gh.calls() });
+    // The look may have listed no pull request once before the list's answer, so the calls are read from the adoption's view on: the view, then the branch's list and the edit, before the merge's reads.
+    const asked = stood.gh.calls().slice(calls).map((call) => call.slice(0, 2).join(" "));
+    expect(asked.slice(asked.indexOf("pr view"), asked.indexOf("repo view"))).toEqual(["pr view", "pr list", "pr edit"]);
+    expect(merges(stood.gh)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", at]]);
+  });
+
+  it("writes no body and merges nothing of the cleared pull request a pane's session opened, with no client connected, where the daemon kept a reading at an earlier head and the branch has left the pull request's head: git names a head that is not GitHub's (#1463, round 1 finding 1)", async () => {
+    const { stood, calls } = await adoptedAfterTheWindowLeft(true);
+    const views = (): number => stood.gh.calls().slice(calls).filter(([group, call]) => group === "pr" && call === "view").length;
+    // The adoption's view, then the watch's next read, which starts once the adoption has stored.
+    await until(() => (views() >= 2 ? true : undefined), "the watch's read after the adoption", { read: () => stood.gh.calls() });
+    expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "edit")).toEqual([]);
+    expect(merges(stood.gh)).toEqual([]);
   });
 
   it("merges nothing the person delegated while the commit of a step the person marked taken is held, runs the inspection and the pull request stage again once that commit lands, since it owes the inspection again, and merges at the head they pushed once the person's look holds the heavy decision (#55, Scope item 10, scenarios 9 and 10)", async () => {
