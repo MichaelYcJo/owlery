@@ -27,6 +27,9 @@ export const SUITE_READERS = {
   // The source of every token's value, in both editions.
   "docs/design.md": ["apps/desktop/test/themes.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "docs/design.ko.md": ["apps/desktop/test/themes.test.ts"],
+  // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds.
+  "docs/aicd.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
+  "docs/aicd.ko.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],

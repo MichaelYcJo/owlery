@@ -60,7 +60,7 @@ SCRATCH = "agentic-scratch"
 # (`apps/desktop/src/shared/protocol-repository.ts#ROOT_MARKERS` reads the
 # same two): an `agentory/` is the records root only where its `README.md`
 # opens with one of them. Each is spelt as its own literal and none is built
-# from the line Owlery's setup writes (`#MARKER` there, the IADD one), so a
+# from the line Owlery's setup writes (`#MARKER` there, the AICD one), so a
 # change of the line written changes no line read here.
 MARKERS = ("# What IADD keeps in agentory/", "# What AICD keeps in agentory/")
 README = "README.md"

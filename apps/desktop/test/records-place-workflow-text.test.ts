@@ -121,4 +121,13 @@ describe("the records place", () => {
       expect(readFileSync(ownPath(WORKFLOW, __filename), "utf8")).toBe(workflowText(version));
     }
   });
+
+  it("says in docs/aicd.md and its Korean edition that Owlery writes the AICD line and rewrites no root that stands, and that a setup moves a workflow pinned before the first release that takes it (S9 of #1480)", () => {
+    const english = readFileSync(ownFile("docs/aicd.md", __filename), "utf8").replace(/\s+/gu, " ");
+    expect(english).toContain(`Owlery writes the AICD line, in the method's name, into a root its setup creates and into a root it moves from the earlier form, and rewrites no root that stands.`);
+    expect(english).toContain(`The check of an Owlery release before ${FIRST_AICD_ROOT_VERSION} takes the IADD line alone, so a setup that creates a root where Owlery's workflow is pinned to such a release moves the workflow in the same commit.`);
+    const korean = readFileSync(ownFile("docs/aicd.ko.md", __filename), "utf8");
+    expect(korean).toContain("Owlery는 설정이 새로 만드는 루트와 예전 형식에서 옮기는 루트에 방법론의 이름으로 쓴 AICD 줄을 쓰고, 이미 있는 루트는 고쳐 쓰지 않습니다.");
+    expect(korean).toContain(`${FIRST_AICD_ROOT_VERSION}보다 앞선 Owlery 릴리스의 검사는 IADD 줄만 받으므로`);
+  });
 });
