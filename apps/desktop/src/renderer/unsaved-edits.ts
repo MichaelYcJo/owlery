@@ -7,8 +7,10 @@
 // edit the person saved, undid or discarded, whose mark on the tab "Files"
 // leaves at that act; and the read of the edit the daemon kept, which ./files-view
 // takes back after a load. A daemon that does not know a hand-over is sent
-// none again, and the edit stays in the page alone (U11). What it decides
-// without the page is ./view/unsaved-edits.
+// none again, and the edit stays in the page alone (U11). An end the person
+// asks for in the window waits for the daemon's answers to every hand-over
+// first (`handedOver`, U10). What it decides without the page is
+// ./view/unsaved-edits.
 import type { ServerMessage } from "../shared/protocol";
 import type { UnsavedEdit } from "../shared/protocol-unsaved-edits";
 import { request, send } from "./shared";
@@ -39,6 +41,22 @@ const drops = new Map<number, number>();
 const reads = new Map<number, (answer: UnsavedEdit | null | { refusal: string }) => void>();
 // Whether the daemon answered a hand-over as a request it does not know.
 let unknown = false;
+// What waits for the daemon's answers to every hand-over of the window, before an end the person asked for (U10).
+const settles: (() => void)[] = [];
+
+/** Settles each wait for the daemon's answers where no hand-over is on its way or waits for one. A daemon that does not know a hand-over is sent none, so none is on its way to it. */
+function settleWhereAnswered(): void {
+  if (onItsWay.size > 0 || waiting.size > 0) return;
+  for (const settle of settles.splice(0)) settle();
+}
+
+/** Settles once the daemon answered every hand-over of the window, the one on its way and the one that waits for it of each work item, whether it kept it, refused it or does not know it (U10). A daemon that answers nothing leaves it unsettled, and the end's own wait goes on past it (./view/unsaved-edits, `beforeEnd`). */
+export function handedOver(): Promise<void> {
+  return new Promise((settle) => {
+    settles.push(settle);
+    settleWhereAnswered();
+  });
+}
 
 /** Sends a hand-over. */
 function sendHandOver(handOver: Omit<HandOver, "requestId">): void {
@@ -54,11 +72,12 @@ export function handOver(workItemId: number, edit: UnsavedEdit, said: HandOverSa
   else if (does === "send") sendHandOver({ workItemId, edit, said });
 }
 
-/** Sends the edit of the work item that waited for an answer, where one did. */
-function sendWaiting(workItemId: number): void {
+/** Follows the daemon's answer to a hand-over of the work item: sends the edit that waited for it, where one did, and settles each wait for the daemon's answers where no hand-over of the window is left on its way or waiting (U8, U10). */
+function afterAnswer(workItemId: number): void {
   const next = waiting.get(workItemId);
   waiting.delete(workItemId);
   if (next !== undefined) handOver(workItemId, next.edit, next.said);
+  settleWhereAnswered();
 }
 
 /** Lets the work item's edit go at the daemon, as the person saved it, undid it or discarded it: an edit that waited goes unsent, and the tab "Files" takes no mark from the daemon's lists until the daemon answered (U7). */
@@ -91,7 +110,7 @@ export function takeUnsavedEditKept(message: Extract<ServerMessage, { type: "uns
   // A letting go sent after the hand-over reaches the daemon after it, so while one is on its way the daemon keeps no edit.
   if (!lettingGo(message.workItemId)) kept.set(message.workItemId, answered.edit);
   answered.said.kept();
-  sendWaiting(message.workItemId);
+  afterAnswer(message.workItemId);
   return true;
 }
 
@@ -126,9 +145,7 @@ export function takeUnsavedEditRefusal(requestId: number, refusal: { message: st
   if (says === null) {
     unknown = true;
     waiting.clear();
-    return true;
-  }
-  refused.said.refused(says);
-  sendWaiting(refused.workItemId);
+  } else refused.said.refused(says);
+  afterAnswer(refused.workItemId);
   return true;
 }

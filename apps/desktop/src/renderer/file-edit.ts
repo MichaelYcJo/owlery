@@ -22,7 +22,8 @@
 // which keeps it past the page, and the head says the daemon's sentence where
 // it refused a hand-over; an edit the daemon kept is drawn again after a load
 // with its text unsaved (`drawTakenBack`), and the daemon lets it go once the
-// person saves it, undoes it or discards it. The daemon
+// person saves it, undoes it or discards it. An end the person asks for in
+// the window hands every unsaved text over first (`handedOverBeforeEnd`). The daemon
 // decides each save in the worktree's turn, so "Save" waits only while its
 // save is on its way, while the work item is held and while the file changed
 // on disk, with `aria-disabled`. The words are ./view/file-edit.
@@ -35,11 +36,11 @@ import { drawEditable, drawText, type EditableDrawing, type TextDrawing } from "
 import { newInspectionIn } from "./new-inspection";
 import { showView } from "./screens";
 import { byId, codeNodes, held, request, send, withCode } from "./shared";
-import { handOver, letGo, lettingGo } from "./unsaved-edits";
+import { handedOver, handOver, letGo, lettingGo } from "./unsaved-edits";
 import { changedOnDiskSays, DISCARD_AND_READ, discardAsks, editIs, keptGo, MESSAGE_FIELD, SAVE, saveKeyDoes, savedSays, saveRefusalSays, UNSAVED } from "./view/file-edit";
 import { wayBackSays } from "./view/hand-git";
 import { wayBackStands } from "./view/new-inspection";
-import { changedSinceKept, listsMark } from "./view/unsaved-edits";
+import { beforeEnd, changedSinceKept, listsMark } from "./view/unsaved-edits";
 
 /** The parts of the file's head an edit keeps while its file is drawn again. */
 interface Head {
@@ -457,6 +458,12 @@ export function takeKept(workItemId: number): { path: string; read: WorktreeFile
   kept.delete(workItemId);
   edit = back.edit;
   return { path: back.edit.path, read: back.edit.read, since: back.since, line: back.line, top: back.top };
+}
+
+/** Hands the whole text of each unsaved edit the page holds, the tab's and each one kept while its tab is away, to the daemon, and settles once the daemon answered each, or once the wait of an end has passed, so an end the person asks for in the window goes after it (U10). */
+export function handedOverBeforeEnd(): Promise<void> {
+  for (const each of [edit, ...[...kept.values()].map((one) => one.edit)]) if (each?.unsaved === true) handOverOf(each);
+  return beforeEnd(handedOver(), (ms, run) => void setTimeout(run, ms));
 }
 
 /** Lets go each kept edit whose work item the lists no longer hold, as where it was archived or deleted (E15). */

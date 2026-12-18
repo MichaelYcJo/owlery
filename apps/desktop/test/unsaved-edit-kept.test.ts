@@ -16,13 +16,16 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Channel } from "../src/shared/ipc";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { UnsavedEdit } from "../src/shared/protocol-unsaved-edits";
 import type { WorkItem } from "../src/shared/protocol-work-item";
-import { BuiltApp, STOP_MS } from "./built-app";
+import { HAND_OVER_BEFORE_END_MS } from "../src/renderer/view/unsaved-edits";
+import { alive, APP_END_MS, BuiltApp, STOP_MS, untilGone } from "./built-app";
 import { RECEIVER } from "./korean-pane";
+import { recordReading } from "./recorded-times";
 import { git, temporaryRepository } from "./repositories";
-import { until } from "./waits";
+import { pause, STATE_MS, until } from "./waits";
 
 /** The sentence the daemon gives while a session of the work item works. */
 const WORKING = "A session of the work item is working.";
@@ -49,9 +52,14 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   let item: WorkItem;
   let pane = 0;
   let socket: WebSocket | undefined;
-  // The work item as the daemon's last lists to the case's client held it.
+  // The work item as the daemon's last lists to the case's client held it, and its id once the daemon made it.
   let listed: WorkItem | undefined;
+  let createdId = 0;
   let requests = 100;
+  // The folder of user data the first start made, which a start after the app's quit takes again (U2).
+  let firstUserData = "";
+  /** The environment the app starts with. */
+  const ENV = (): Record<string, string> => ({ SHELL: RECEIVER, OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received"), OWLERY_RECEIVER_PATH: "/usr/bin:/bin" });
 
   /** The selector of the work item's line in the sidebar. */
   const line = (): string => `#repositories button[data-work-item="${String(item.id)}"]`;
@@ -157,6 +165,41 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
       return { editable: document.querySelector("${CONTENT}")?.getAttribute("contenteditable") ?? null, unsaved: shown("#files .file-head .unsaved-mark"), tab: document.querySelector("${MARKED}") !== null, save: shown("${SAVE}"), waits: document.querySelector("${SAVE}")?.getAttribute("aria-disabled") === "true", changed: shown("${CHANGED}"), held: held === null || held.hidden ? null : held.textContent };
     })()`);
 
+  /** Attaches the case's client to the daemon the run folder names, which from then on reads each list the daemon sends, and answers once the daemon's `ready` came: in place of the client of a daemon that ended, the lists of the daemon started in its place. */
+  const attach = async (): Promise<WebSocket> => {
+    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
+    const opened = new WebSocket(`ws://127.0.0.1:${String(port)}`);
+    socket = opened;
+    opened.addEventListener("message", (event) => {
+      const message = JSON.parse(String(event.data)) as ServerMessage;
+      if ((message.type === "inbox" || message.type === "ready") && createdId !== 0) listed = message.workItems.find((each) => each.id === createdId);
+    });
+    await new Promise<void>((resolve) => {
+      opened.addEventListener("open", () => opened.send(JSON.stringify({ type: "hello", token })));
+      opened.addEventListener("message", (event) => {
+        if ((JSON.parse(String(event.data)) as ServerMessage).type === "ready") resolve();
+      });
+    });
+    return opened;
+  };
+
+  /** The screen in front once the page has loaded. */
+  const SCREEN = `["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`;
+
+  /** Waits until a daemon other than `earlier` runs for the app, as the run folder names it, which the page's load started, and the page draws the work item's line from its lists, and attaches the case's client to it. */
+  const daemonInPlaceOf = async (earlier: number): Promise<void> => {
+    await until(() => {
+      const pid = app.daemonPid();
+      return pid === earlier || pid === undefined || !alive(pid) ? undefined : pid;
+    }, "the daemon.json of the daemon started in its place");
+    await app.until(`${SCREEN} && document.querySelector(${JSON.stringify(line())})`, "the page drawing the lists of the daemon started in its place");
+    await attach();
+  };
+
+  /** Calls the click of the application menu's entry with this id, in the main process, as a person's choice of the entry does. */
+  const choose = (id: string): Promise<boolean> =>
+    app.evaluateMain<boolean>(`(() => { const entry = electron.Menu.getApplicationMenu()?.getMenuItemById(${JSON.stringify(id)}); if (!entry) return false; entry.click(); return true; })()`);
+
   beforeAll(async () => {
     made = temporaryRepository();
     writeFileSync(join(made.repo, ".gitignore"), ".env\n");
@@ -165,30 +208,27 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     writeFileSync(join(made.repo, "gone.txt"), "a file that goes\n");
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: add the ignored names and the files");
-    app = await BuiltApp.start({ SHELL: RECEIVER, OWLERY_WORKTREES: made.root, OWLERY_RECEIVER_FILE: join(made.base, "received"), OWLERY_RECEIVER_PATH: "/usr/bin:/bin" });
-    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    // The main process's inspector is open, where the menu's entries and the app's own quit are.
+    app = await BuiltApp.start(ENV(), { inspectMain: true });
+    firstUserData = app.userData;
+    await app.until(SCREEN, "a screen in front");
 
     // A second client of the daemon makes the work item with a Claude Code pane, gives it its branch, and reads each list the daemon sends.
-    const { port, token } = JSON.parse(readFileSync(join(app.userData, "run", "daemon.json"), "utf8")) as { port: number; token: string };
-    const opened = new WebSocket(`ws://127.0.0.1:${String(port)}`);
-    socket = opened;
+    const opened = await attach();
     let paneSeen: (id: number) => void = () => {};
     const paneListed = new Promise<number>((resolve) => (paneSeen = resolve));
-    let createdId = 0;
     opened.addEventListener("message", (event) => {
       const message = JSON.parse(String(event.data)) as ServerMessage;
       if (message.type !== "inbox" || createdId === 0) return;
-      listed = message.workItems.find((each) => each.id === createdId);
       const session = message.sessions.find((each) => each.workItemId === createdId && each.kind === "claude");
       if (session !== undefined) paneSeen(session.id);
     });
     const created = await new Promise<WorkItem>((resolve) => {
-      opened.addEventListener("open", () => opened.send(JSON.stringify({ type: "hello", token })));
       opened.addEventListener("message", (event) => {
         const message = JSON.parse(String(event.data)) as ServerMessage;
-        if (message.type === "ready") opened.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Keep an edit", kind: "claude", cols: 80, rows: 24 }));
         if (message.type === "workItemCreated") resolve(message.workItem);
       });
+      opened.send(JSON.stringify({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Keep an edit", kind: "claude", cols: 80, rows: 24 }));
     });
     createdId = created.id;
     opened.send(JSON.stringify({ type: "renameWorkItem", requestId: 2, id: created.id, title: created.title, branch: true }));
@@ -205,6 +245,8 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   afterAll(async () => {
     socket?.close();
     await app?.stop();
+    // A start after the app's quit leaves the folder it took again, which the first start made (U2).
+    if (firstUserData !== "") rmSync(firstUserData, { recursive: true, force: true });
     made?.remove();
   }, STOP_MS);
 
@@ -529,6 +571,113 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
     expect(await app.evaluate(`document.getElementById("status").textContent`)).not.toContain("does not know this request");
     // The case's client lets the edit go in the page's place.
     expect(await asked({ type: "dropUnsavedEdit", workItemId: item.id })).toMatchObject({ type: "unsavedEditDropped" });
+    await noneKept();
+  });
+
+  it("hands the text typed last over at the person's second word of an update, before the main process is asked for the restart into it (U10)", async () => {
+    // The main process's handler of the restart notes each word it takes and answers that nothing was offered, so the app keeps running.
+    await app.evaluateMain(`(electron.ipcMain.removeHandler(${JSON.stringify(Channel.restartUpdate)}), electron.ipcMain.handle(${JSON.stringify(Channel.restartUpdate)}, () => { globalThis.updateRestarts = (globalThis.updateRestarts ?? 0) + 1; return null; }), true)`);
+    const tell = (state: object): Promise<unknown> => app.evaluateMain(`(electron.BrowserWindow.getAllWindows()[0].webContents.send(${JSON.stringify(Channel.updateChanged)}, ${JSON.stringify(state)}), true)`);
+    await viewFiles();
+    await open("notes.txt");
+    await typeAtFirstLine(" updated");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line updated"));
+    // What is typed next waits in the page, so the daemon takes it only where the word waits for the hand-over.
+    await holdSends(["keepUnsavedEdit"]);
+    await app.type(CONTENT, " last");
+    await tell({ kind: "downloaded", version: "9.9.5" });
+    await app.click("#update-notice");
+    await app.until(`document.getElementById("update-dialog").open && !document.getElementById("update-restart").hidden`, "the update's dialog offering the restart");
+    const pressed = Date.now();
+    await app.click("#update-restart");
+    // A wait that measures time on purpose: a word that did not wait for the hand-over reached the main process within one call of the page's bridge.
+    await pause(500, "a word that did not wait for the hand-over");
+    expect(await app.evaluateMain<number>("globalThis.updateRestarts ?? 0")).toBe(0);
+    await releaseSends();
+    await until(async () => ((await app.evaluateMain<number>("globalThis.updateRestarts ?? 0")) === 1 ? true : undefined), "the word reaching the main process after the hand-over");
+    // The word goes at the daemon's answer, and not at the end of the wait for it, which an end that missed the answer would wait out from the press.
+    const took = Date.now() - pressed;
+    recordReading("the milliseconds from the press of the update's restart to the word reaching the main process, the hand-over answered after 500 ms", took);
+    expect(took).toBeLessThan(HAND_OVER_BEFORE_END_MS);
+    await kept("notes.txt", NOTES.replace("the first line", "the first line updated last"));
+    await app.click("#update-close");
+    await tell({ kind: "none" });
+    // The dialog's close leaves the keyboard on the page, so the undo goes back to the drawing first.
+    await app.click(`${CONTENT} > .cm-line:first-child`);
+    await undoAll();
+    await noneKept();
+  });
+
+  it('hands the text typed last over at the press of "Restart Daemon…" before the daemon ends, and brings the edit back once the page attached to the daemon started in its place (U3, U10)', async () => {
+    await viewFiles();
+    await open("notes.txt");
+    await typeAtFirstLine(" restarted");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line restarted"));
+    // What is typed next waits in the page, and the dialog's button is pressed with no wait after it.
+    await holdSends(["keepUnsavedEdit"]);
+    await app.type(CONTENT, " at once");
+    const first = app.daemonPid() as number;
+    expect(await choose("restart-daemon"), "the menu holds the entry restart-daemon").toBe(true);
+    await app.until(`document.getElementById("daemon-dialog")?.open === true`, "the dialog before a restart");
+    await app.click("#daemon-submit");
+    // A wait that measures time on purpose: an end that did not wait for the hand-over has ended the daemon by now, as a stop took 7 ms where `daemon-restart.test.ts` measured it.
+    await pause(500, "an end that did not wait for the hand-over");
+    expect(alive(first)).toBe(true);
+    await releaseSends();
+    expect(await untilGone([first], STATE_MS), "the daemon the restart ends, still there").toEqual([]);
+    await daemonInPlaceOf(first);
+    await kept("notes.txt", NOTES.replace("the first line", "the first line restarted at once"));
+    await viewFiles();
+    await drawn("notes.txt");
+    expect(await lines()).toEqual(["the first line restarted at once", "a second line", "a third line"]);
+    expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true, changed: false });
+    await app.click(`${CONTENT} > .cm-line:first-child`);
+    await undoAll();
+    await noneKept();
+  });
+
+  it("brings the edit back with the text of the last hand-over the daemon answered, where the daemon is killed under the page and the page's load starts another (U3, U9)", async () => {
+    await viewFiles();
+    await open("notes.txt");
+    await typeAtFirstLine(" answered");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line answered"));
+    // What is typed next waits in the page, so the daemon has not answered it when it ends.
+    await holdSends(["keepUnsavedEdit"]);
+    await app.type(CONTENT, " unanswered");
+    const first = app.daemonPid() as number;
+    process.kill(first, "SIGKILL");
+    await daemonInPlaceOf(first);
+    await viewFiles();
+    await drawn("notes.txt");
+    expect(await lines()).toEqual(["the first line answered", "a second line", "a third line"]);
+    expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true, changed: false });
+    await app.click(`${CONTENT} > .cm-line:first-child`);
+    await undoAll();
+    await noneKept();
+  });
+
+  // The app's own quit and a second start: the limit is the sum of the bounds of the steps that can each pass near their bound, the quit's `APP_END_MS`, the start's and the waits' `STATE_MS` each, and a margin.
+  it("brings the edit back after the app quits, leaving its daemon running, and starts again on the same folder of user data (U2)", { timeout: APP_END_MS + 6 * STATE_MS }, async () => {
+    await viewFiles();
+    await open("notes.txt");
+    await typeAtFirstLine(" quit");
+    await kept("notes.txt", NOTES.replace("the first line", "the first line quit"));
+    const daemon = app.daemonPid() as number;
+    const quitting = app;
+    // What the quit entry's role runs, called once the inspector's session is closed: a main process whose inspector holds a session waits for it at its end.
+    await quitting.evaluateMain("(setTimeout(() => electron.app.quit(), 200), true)");
+    quitting.leaveMain();
+    expect(await untilGone([quitting.pid], APP_END_MS), "the app's process, still there").toEqual([]);
+    expect(alive(daemon)).toBe(true);
+    app = await BuiltApp.start(ENV(), { userDataAt: firstUserData });
+    await app.until(SCREEN, "a screen in front after the second start");
+    expect(app.daemonPid()).toBe(daemon);
+    await viewFiles();
+    await drawn("notes.txt");
+    expect(await lines()).toEqual(["the first line quit", "a second line", "a third line"]);
+    expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true, changed: false });
+    await app.click(`${CONTENT} > .cm-line:first-child`);
+    await undoAll();
     await noneKept();
   });
 });

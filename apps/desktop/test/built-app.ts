@@ -64,7 +64,8 @@ function ghFolderOf(userData: string, gh: string | undefined): string {
     return dirname(gh);
   }
   const folder = join(userData, "suite-gh");
-  mkdirSync(folder);
+  // A second start on a folder `userDataAt` named finds the folder an earlier start made, and writes its stand-in again.
+  mkdirSync(folder, { recursive: true });
   standIn(join(folder, "gh"), [`printf '%s\\n' "$*" >> ${quoted(join(userData, "run", GH_CALLS))}`, `echo "the suite's stand-in for gh answers no call, since the case named no gh of its own (apps/desktop/test/built-app.ts): gh $*" >&2`, "exit 1"].join("\n"));
   return folder;
 }
@@ -79,7 +80,7 @@ function ghFolderOf(userData: string, gh: string | undefined): string {
  */
 function shellFinding(userData: string, shell: string, folder: string): string {
   const own = join(userData, "suite-shell");
-  mkdirSync(own);
+  mkdirSync(own, { recursive: true });
   return standIn(
     join(own, basename(shell)),
     [
@@ -415,8 +416,10 @@ export class BuiltApp {
    * (`shellFinding`). The start runs outside the case whose body called it,
    * so it goes on to its end after Vitest has ended that case
    * (`outsideTheCase`). `userDataAt` names the app's folder where a view
-   * draws it, so it stands at a name no run varies; it is made, and left at
-   * the app's stop and at a start that fails, since it is the caller's to
+   * draws it, so it stands at a name no run varies, or where a case starts
+   * the app again on the folder an app it quit left, so the second start
+   * reads what the first left; it is made where it does not stand, and left
+   * at the app's stop and at a start that fails, since it is the caller's to
    * remove, where the folder of a random name is removed.
    */
   static async start(env: Record<string, string>, options: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string; userDataAt?: string } = {}): Promise<BuiltApp> {

@@ -2,11 +2,12 @@
 // The window's keeping of a work item's unsaved edit at the daemon, apart
 // from the page (`src/renderer/view/unsaved-edits.ts`): which hand-over goes
 // now, whether the daemon's lists mark the tab "Files", whether the disk
-// still holds the bytes a kept edit started from, and what the file's head
-// says where the daemon refused a hand-over (`frame/design.md` of #1205).
+// still holds the bytes a kept edit started from, what the file's head
+// says where the daemon refused a hand-over, and when an end the person asks
+// for in the window goes on after the hand-overs (`frame/design.md` of #1205).
 import { describe, expect, it } from "vitest";
 import { ARCHIVED_SAYS, tooLargeSays } from "../src/daemon/daemon-unsaved-edits";
-import { changedSinceKept, handOverDoes, handOverRefusalSays, listsMark } from "../src/renderer/view/unsaved-edits";
+import { beforeEnd, changedSinceKept, HAND_OVER_BEFORE_END_MS, handOverDoes, handOverRefusalSays, listsMark } from "../src/renderer/view/unsaved-edits";
 
 const READ = "a".repeat(64);
 const EDIT = { path: "notes.txt", text: "the first line typed\n", read: READ };
@@ -62,5 +63,38 @@ describe("what the file's head says where the daemon refused a hand-over", () =>
 
   it("says nothing where the daemon does not know the hand-over, as a daemon of an earlier build answers it (U11)", () => {
     expect(handOverRefusalSays({ message: "Unknown request type: keepUnsavedEdit", unknown: true })).toBeNull();
+  });
+});
+
+describe("the wait before an end the person asks for in the window", () => {
+  /** A wait before an end over hand-overs the case answers, with the timer it armed, and whether it settled once the page's queued work ran. */
+  const waited = (): { answer: () => void; timer: () => { ms: number; run: () => void } | null; settled: () => Promise<boolean> } => {
+    let answer = (): void => {};
+    let timer: { ms: number; run: () => void } | null = null;
+    let settled = false;
+    void beforeEnd(new Promise<void>((done) => (answer = done)), (ms, run) => (timer = { ms, run })).then(() => (settled = true));
+    return {
+      answer: () => answer(),
+      timer: () => timer,
+      settled: async () => {
+        await new Promise((done) => setImmediate(done));
+        return settled;
+      },
+    };
+  };
+
+  it("lets the end go once the daemon answered every hand-over, before the wait has passed, and not before the answers (U10)", async () => {
+    const wait = waited();
+    expect(await wait.settled()).toBe(false);
+    wait.answer();
+    expect(await wait.settled()).toBe(true);
+  });
+
+  it("lets the end go once the wait has passed where the daemon answers no hand-over (U10)", async () => {
+    const wait = waited();
+    expect(wait.timer()?.ms).toBe(HAND_OVER_BEFORE_END_MS);
+    expect(await wait.settled()).toBe(false);
+    wait.timer()?.run();
+    expect(await wait.settled()).toBe(true);
   });
 });

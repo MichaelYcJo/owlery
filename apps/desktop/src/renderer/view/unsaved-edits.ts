@@ -2,8 +2,9 @@
 // from the page that sends it (../unsaved-edits): which hand-over goes now,
 // whether the daemon's lists mark a work item's tab "Files", whether the disk
 // still holds the bytes a kept edit started from once it is taken back after
-// a load, and what the file's head says where the daemon refuses a
-// hand-over. Like every module of this folder, it draws nothing.
+// a load, what the file's head says where the daemon refuses a hand-over,
+// and how long an end the person asks for in the window waits for the
+// daemon's answers. Like every module of this folder, it draws nothing.
 import type { WorktreeFileRead } from "../../shared/protocol-files";
 import type { UnsavedEdit } from "../../shared/protocol-unsaved-edits";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -35,4 +36,22 @@ export function changedSinceKept(read: Pick<WorktreeFileRead, "edit">, kept: Pic
 /** What the file's head says where the daemon refused a hand-over of its edit: nothing where the daemon does not know a hand-over, which a daemon of an earlier build answers so (U11), and the daemon's own sentence otherwise (U12). */
 export function handOverRefusalSays(refusal: { message: string; unknown?: true }): string | null {
   return refusal.unknown === true ? null : refusal.message;
+}
+
+/** How long, in milliseconds, an end the person asks for in the window waits for the daemon's answers to the hand-overs before it goes on (U10). It is chosen and not measured: "Restart Daemon…" is what a person presses at a daemon that answers nothing, whose restart the wait delays, and an answer is one write of a file in the run folder. */
+export const HAND_OVER_BEFORE_END_MS = 3_000;
+
+/**
+ * The wait before an end the person asks for in the window, "Restart
+ * Daemon…", "Quit Owlery Completely…" or the restart into an update: it
+ * settles once `handedOver`, the daemon's answers to every hand-over of the
+ * window, settles, and otherwise once `HAND_OVER_BEFORE_END_MS` has passed,
+ * so the end goes on where the daemon does not answer (U10). `after` runs
+ * its callback after the time given, as the window's timer does.
+ */
+export function beforeEnd(handedOver: Promise<unknown>, after: (ms: number, run: () => void) => void): Promise<void> {
+  return new Promise((settle) => {
+    void handedOver.then(() => settle());
+    after(HAND_OVER_BEFORE_END_MS, settle);
+  });
 }

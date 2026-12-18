@@ -5,10 +5,12 @@
 // what that removal keeps and leaves out, and names the sessions and the
 // chain the archive ends, its delete with the dialog that names what would
 // be lost, and the dialog that asks before the daemon ends, for a restart or
-// for a complete quit, at a choice of the application menu. What each says
-// is ./view/removal's.
+// for a complete quit, at a choice of the application menu, whose press
+// hands each unsaved edit to the daemon before the end. What each says is
+// ./view/removal's.
 import type { DaemonEnd } from "../shared/ipc";
 import type { ArchivePlan, WorkItemLoss } from "../shared/protocol-work-item";
+import { handedOverBeforeEnd } from "./file-edit";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
 import { archivalOf, archiveAsks, archiveDialog, archiveRequest, daemonEnding, deleteChoice, deleteSays, deletionOf, keptFolderPlan, removalChoice, removalOf, runningSessions, type Removal } from "./view/removal";
@@ -446,7 +448,9 @@ function openDaemonEnding(chosen: DaemonEnd): void {
 
 /**
  * Asks the main process to end the daemon, at the press of the dialog's
- * button, which stays off until the answer. A refusal is shown in the
+ * button, which stays off until the answer, once the daemon answered the
+ * hand-over of each unsaved edit the page holds, or the wait for it passed
+ * (./file-edit, `handedOverBeforeEnd`). A refusal is shown in the
  * dialog. After a restart the window reloads at once: the load finds no
  * daemon and starts the one of the running build. After a complete quit the
  * app quits, and the window with it.
@@ -456,7 +460,8 @@ function endDaemon(): void {
   if (then === undefined) return;
   DAEMON.error.textContent = "";
   DAEMON.button.disabled = true;
-  void window.owlery.endDaemon(then).then((refusal) => {
+  void handedOverBeforeEnd().then(async () => {
+    const refusal = await window.owlery.endDaemon(then);
     if (refusal === null) {
       if (then === "restart") window.location.reload();
       return;
