@@ -126,12 +126,12 @@ The daemon now holds each unsaved edit, outlives the window and sees every work 
 - add
   file: docs/architecture.md
   section: State lives in three places
-  to: **The daemon keeps the text of each work item's unsaved edit of a file in `unsaved-edits/` of its run folder, one file for each work item, and none of it in the person's repository.** The window hands the text over while the person types, and the daemon answers once the file is written, so the text outlives the window's page, the app and the daemon. A file holds the path, the text and the name of the bytes the edit started from, and only the person can read it, since the text of a file git ignores, such as `.env`, stands there too. A file the daemon cannot read is kept aside under another name, as `line-comments.json` is, and its work item shows no unsaved edit. The edit goes when the person saves or discards it, and with a work item that is archived or deleted.
+  to: **The daemon keeps the text of each work item's unsaved edit of a file in `unsaved-edits/` of its run folder, one file for each work item, and none of it in the person's repository.** The window hands the text over while the person types, and the daemon answers once the file is written, so the text outlives the window's page, the app and the daemon. A file holds the path, the text and the name of the bytes the edit started from, and only the person can read it, since the text of a file git ignores, such as `.env`, stands there too. A file the daemon cannot read is kept aside under another name, as `line-comments.json` is, and its work item shows no unsaved edit. The file goes with the edit, at the acts [docs/product.md *File explorer and editor*](product.md#file-explorer-and-editor) names.
     check: apps/desktop/test/unsaved-edits.test.ts apps/desktop/test/daemon-unsaved-edits.test.ts
 - add
   file: docs/architecture.ko.md
   section: 상태는 세 곳에 둡니다
-  to: **데몬은 작업 항목마다 저장하지 않은 파일 수정의 글을 실행 폴더의 `unsaved-edits/`에 작업 항목 하나에 파일 하나로 두고, 사람의 저장소에는 아무것도 두지 않습니다.** 창은 사람이 치는 동안 그 글을 넘기고, 데몬은 파일을 다 쓴 뒤에 답합니다. 그래서 그 글은 창의 페이지, 앱, 데몬이 끝나도 남습니다. 파일은 경로, 글, 고치기 시작한 때의 바이트를 가리키는 이름을 담고, 그 사람만 읽을 수 있습니다. `.env`처럼 git이 무시하는 파일의 글도 거기에 서기 때문입니다. 데몬이 읽을 수 없는 파일은 `line-comments.json`처럼 다른 이름으로 옆에 두고, 그 작업 항목은 저장하지 않은 수정이 없는 것으로 보입니다. 수정은 사람이 저장하거나 버릴 때, 그리고 작업 항목을 보관하거나 삭제할 때 함께 사라집니다.
+  to: **데몬은 작업 항목마다 저장하지 않은 파일 수정의 글을 실행 폴더의 `unsaved-edits/`에 작업 항목 하나에 파일 하나로 두고, 사람의 저장소에는 아무것도 두지 않습니다.** 창은 사람이 치는 동안 그 글을 넘기고, 데몬은 파일을 다 쓴 뒤에 답합니다. 그래서 그 글은 창의 페이지, 앱, 데몬이 끝나도 남습니다. 파일은 경로, 글, 고치기 시작한 때의 바이트를 가리키는 이름을 담고, 그 사람만 읽을 수 있습니다. `.env`처럼 git이 무시하는 파일의 글도 거기에 서기 때문입니다. 데몬이 읽을 수 없는 파일은 `line-comments.json`처럼 다른 이름으로 옆에 두고, 그 작업 항목은 저장하지 않은 수정이 없는 것으로 보입니다. 파일은 수정과 함께 사라지고, 언제 사라지는지는 [docs/product.ko.md *파일 탐색기와 편집기*](product.ko.md#파일-탐색기와-편집기)가 말합니다.
     check: apps/desktop/test/unsaved-edits.test.ts apps/desktop/test/daemon-unsaved-edits.test.ts
 
 ## Removes
