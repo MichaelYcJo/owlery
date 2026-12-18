@@ -23,6 +23,8 @@ The tree as read at `d0c815568`, the base of `release/v0.10.3`. On 2026-12-18 th
 - an upstream on the push remote that names another branch than the local name;
 - an upstream on the push remote that names the local name;
 - an upstream that is the work item's base, as a branch cut from its base's remote-tracking branch has;
+- an upstream the branch was cut from, as `git switch -c L origin/<name>` leaves, which the oldest entry of the branch's reflog names (round 2);
+- an upstream of another name whose branch's reflog holds no creation entry (round 2);
 - an upstream on another remote than the push remote;
 - an upstream that is another local branch (remote `.`);
 - an upstream whose branch the remote no longer holds;
@@ -48,24 +50,13 @@ The tree as read at `d0c815568`, the base of `release/v0.10.3`. On 2026-12-18 th
 
 **G13. The diff changes what the built app is built from, and nothing the screenshot run selects** (read). `Check inputs` in `agentory/config.json` selects `apps/desktop/src/` for `test:app`, so the built-app files belong to the phase. Its `screenshots` entry selects `apps/desktop/src/renderer/`, `apps/desktop/src/shared/`, `apps/desktop/src/main/` and named test files, and no path this work changes, so no screenshot run is owed.
 
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: so that its upstream is a remote's branch and not the work item's base
-  to: so that its upstream is a remote's branch that is neither the work item's base nor the branch it was cut from, as the oldest entry of its reflog names it
-
-- change
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  from: upstream이 작업의 base가 아닌 리모트의 브랜치이거나
-  to: upstream이 작업의 base도, reflog의 가장 오래된 항목이 가리키는 잘라 온 브랜치도 아닌 리모트의 브랜치이거나
 
 ## Scope
 
 In:
 
-1. **The sending pushes, lists and opens under the name the push remote holds the branch under** (S1 to S5). `sendHead` in `apps/desktop/src/daemon/pull-request-send.ts`, which the stage and the press both call (G5), reads that name from git before its push, since the push writes the upstream it reads. It pushes the head by its id to that branch, writes the upstream of H1, and lists, and where none is open opens, the pull request of that branch. Everything else the sending does stays as it is (S8).
-2. **The reading of the name on one remote** (S4), in `apps/desktop/src/daemon/pull-request-find.ts`, beside `pushedAs`, whose head comment names "under which name the remote holds it" as that file's subject. The look and the watch's rewrite keep reading `pushedAs` as they do (G3, G4).
+1. **The sending pushes, lists and opens under the name the push remote holds the branch under** (S1 to S5). `sendHead` in `apps/desktop/src/daemon/pull-request-send.ts`, which the stage and the press both call (G5), reads that name from git before its push, since the push writes the upstream it reads: the upstream, and, for an upstream of another name on a remote, the oldest entry of the branch's reflog; and, where the upstream names another branch on the push remote, it lists that branch's open pull requests with `gh` once (S4). It pushes the head by its id to that branch, writes the upstream of H1, and lists, and where none is open opens, the pull request of that branch. Everything else the sending does stays as it is (S8).
+2. **The reading of the name on one remote** (S4), in `apps/desktop/src/daemon/pull-request-find.ts`, beside `pushedAs`, whose head comment names "under which name the remote holds it" as that file's subject. The look and the watch's rewrite keep reading `pushedAs`, whose upstream is now narrowed as S4 says, through `upstreamOf` (G3, G4).
 3. **The cases.** The case of *Done when* stands in `apps/desktop/test/pull-request-send-head.test.ts`, which the rule's check line names (`## Rule changes`): a branch pushed with `--set-upstream` under another name on the push remote, whose head `sendHead` sends. It reads that the remote holds no branch of the local name, that the branch of the other name stands at the head, that `gh` was asked for the pull request of the other name, and that the upstream still names it. The cases of S3 to S7 stand where the build places them, and none in `apps/desktop/test/chain-pull-request.test.ts` (G8).
 4. **The comments and docstrings of G9 that state where the sending pushes, which upstream it writes and which name it lists by,** each corrected to H1 and S4. `frame/plan.md` leaves each further place by a row.
 5. **The operations of `## Rule changes`**, written by phase 1.
@@ -124,6 +115,18 @@ The work changes no flow a user follows. The person who pushes a branch under an
   section: 순서는 코드가, 판단은 orchestrator가
   from: check: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts
   to: check: apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/pull-request-send-head.test.ts apps/desktop/test/daemon-pull-request.test.ts apps/desktop/test/issues.test.ts
+
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: so that its upstream is a remote's branch and not the work item's base
+  to: so that its upstream is a remote's branch that is neither the work item's base nor the branch it was cut from, as the oldest entry of its reflog names it
+
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: upstream이 작업의 base가 아닌 리모트의 브랜치이거나
+  to: upstream이 작업의 base도, reflog의 가장 오래된 항목이 가리키는 잘라 온 브랜치도 아닌 리모트의 브랜치이거나
 
 ## Removes
 
