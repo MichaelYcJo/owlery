@@ -12,7 +12,7 @@
 // for Electron in place of vitest, which marks its start and waits for the
 // case.
 import { type ChildProcess, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { availableParallelism, tmpdir } from "node:os";
@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { appFilesAtOnce, atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
 import { takeSlots } from "../scripts/suite-turn.mjs";
+import { copyLauncher } from "./launcher-tree";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 import { described, until as untilState } from "./waits";
@@ -255,13 +256,13 @@ describe("the launcher's slots", () => {
     const { out, dist, port, marked } = await runs();
     // The launcher of a tree whose one test file names no layer.
     const tree = folder();
-    for (const script of ["test-in-electron.mjs", "suite-turn.mjs", "layers.mjs", "installed-electron.mjs"]) cpSync(ownPath(`apps/desktop/scripts/${script}`, __filename), join(tree, "scripts", script));
+    const launcher = copyLauncher(join(tree, "scripts"), __filename);
     mkdirSync(join(tree, "test"));
     writeFileSync(join(tree, "test", "unnamed.test.ts"), "export {};\n");
     mkdirSync(join(tree, "node_modules"));
     symlinkSync(join(APP_DIR, "node_modules", "electron"), join(tree, "node_modules", "electron"));
     const held = await occupy(port);
-    const run = launch(["--all"], { port, dist, out, mark: "a", launcher: join(tree, "scripts", "test-in-electron.mjs"), cwd: tree });
+    const run = launch(["--all"], { port, dist, out, mark: "a", launcher, cwd: tree });
     await until(() => (marked("a.started") ? true : undefined));
     expect([held.connections(), run.said()]).toEqual([0, []]);
     writeFileSync(join(out, "a.go"), "");
