@@ -49,7 +49,7 @@ export interface Sending {
  * ties nor counts (#1510), as the look adopts none (`pull-request-find.ts#belonging`).
  * The sending and the watch's rewrite both read the list by it.
  */
-export function workItemsOwn(listed: readonly Listed[], follows: string | null): Listed[] {
+function workItemsOwn(listed: readonly Listed[], follows: string | null): Listed[] {
   return listed.filter((each) => !each.fromFork || each.url === follows);
 }
 
