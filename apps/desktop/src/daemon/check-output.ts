@@ -13,7 +13,6 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { FailedCheck, PullRequest } from "../shared/protocol-github";
-import { sameEvent } from "./check-failures";
 import { GATE_OUTPUT_CHARS, outputCut } from "./gate";
 import { writeWholeFile } from "./whole-file";
 
@@ -254,12 +253,12 @@ export function checkOutputAnswer(message: Extract<ClientMessage, { type: "readC
   return { type: "checkOutput", requestId, workItemId, name, head: event.head, since: event.since, text, cut: outputCut(text, CHECK_OUTPUT_CHARS) };
 }
 
-/** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again, ran again and failed again at another address, or the head moved, and `lost` where the event's text is kept no more. */
+/** What the daemon holds of a failed check a batch hands to the crafter, at the pass's start: the text it keeps, with whether it cut its start, or why it holds none: `none` where GitHub gave no text, `unread` where no read of it succeeded, `gone` where the pull request no longer holds the event, as after its check passed, ran again, ran again and failed again, at another address or at the same, or the head moved, and `lost` where the event's text is kept no more. */
 export type HandedFailure = { text: string; cut: boolean } | "none" | "unread" | "gone" | "lost";
 
-/** What the daemon holds of the failure of a check handed at the head and the address given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it. */
-export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head" | "link">, read: (event: FailedCheck) => string | null): HandedFailure {
-  const event = pullRequest?.failedChecks?.find((each) => sameEvent(each, check));
+/** What the daemon holds of the failure of a check the batch `batch` handed at the head given (`frame/design.md` W3 of #72), from the work item's stored pull request and the text kept of its event (`read`), as `HandedFailure` states it: the event is the one of the check's name at that head that the batch marked handed (`check-failures.ts#checksHandedIn`), whatever address and start a later run of the check shares with it (`frame/design.md` H2 of #1475). */
+export function handedFailure(pullRequest: PullRequest | null | undefined, check: Pick<FailedCheck, "name" | "head">, batch: number, read: (event: FailedCheck) => string | null): HandedFailure {
+  const event = pullRequest?.failedChecks?.find((each) => each.name === check.name && each.head === check.head && each.taken === batch);
   if (event === undefined) return "gone";
   if (event.output !== "kept") return event.output;
   const text = read(event);
