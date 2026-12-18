@@ -23,6 +23,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
+import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -60,8 +61,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     writeFileSync(join(answers, `${repo}.err`), failure?.err ?? "");
   };
   const refresh = async (): Promise<void> => {
-    await app.click("#refresh-lists");
-    await app.until(`!document.getElementById("refresh-lists").hasAttribute("aria-busy")`, "the refresh answered");
+    await pressRefresh(app);
   };
 
   beforeAll(async () => {
@@ -253,7 +253,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     await until(() => (opened().length > before ? true : undefined), "the opener's address of the draft", { read: opened });
     expect(opened().slice(before)).toEqual([page("project", "v0.7.0")]);
     // The refresh button stands behind the modal dialog, so the press is the page's own click.
-    const refreshBehind = (): Promise<unknown> => app.evaluate(`document.getElementById("refresh-lists").click()`);
+    const refreshBehind = (): Promise<void> => pressRefresh(app, "page");
     answer("project", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
     await refreshBehind();
     await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 1`, "the inbox's sentence of the failed read");

@@ -31,7 +31,7 @@ afterAll(() => rmSync(bytecode, { recursive: true, force: true }));
 
 /** The first line of a records root's `README.md`, which the check tells a root by. */
 export const MARKER = "# What IADD keeps in agentory/";
-/** The first line of a records root's `README.md` in the method's new name, which the check tells a root by beside `MARKER`, and which no writer of Owlery writes. */
+/** The first line of a records root's `README.md` in the method's new name, which the check tells a root by beside `MARKER`, and which Owlery's writers write. */
 export const AICD_MARKER = "# What AICD keeps in agentory/";
 
 /** Writes a file in a repository, with the folders above it. */

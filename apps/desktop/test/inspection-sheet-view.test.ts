@@ -482,14 +482,13 @@ describe("the inspection sheet in the built app", () => {
     expect(await app.evaluate<boolean>(viewOf(CLEARED.title))).toBe(false);
     expect(await app.evaluate<boolean>(pinDrawn)).toBe(false);
 
-    const at = await app.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('#repositories button[data-work-item="${String(cleared.id)}"]').getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
-    // The press and its release are sent as the page stands, apart: the case's fact is what the window draws while the button is down.
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    // The press and its release are sent apart through the held press, which presses the line once it stands and holds still, and notes where the press and the release land: the case's fact is what the window draws while the button is down.
+    const held = await app.press(`#repositories button[data-work-item="${String(cleared.id)}"]`);
     socket?.send(JSON.stringify({ type: "setWorkItem", requestId: 5, id: lapsed.id, pinned: true }));
     await app.until("window.tookPin", "the window's socket taking the inbox that pins the lapsed work item");
     // The window took the lists, and holds their drawing while the button is down.
     const drawnWhilePressed = await app.evaluate<boolean>(pinDrawn);
-    await app.rawInput("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    await held.release();
 
     await app.until(viewOf(CLEARED.title), "the view of the work item whose line was pressed");
     expect(drawnWhilePressed).toBe(false);
