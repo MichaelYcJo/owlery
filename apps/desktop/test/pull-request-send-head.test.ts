@@ -169,7 +169,7 @@ describe("the sending of a cleared head", () => {
     expect(on.gh.calls().map(heads)).toEqual([`pr list --head ${BRANCH}`, `pr create --head ${BRANCH}`, `pr view ${PULL_REQUEST_URL} --json`]);
   });
 
-  it("sends to the local name where an earlier send wrote it as the upstream, and pushes nothing and calls no gh where git cannot be read for the upstream, saying so (#1473)", async () => {
+  it("sends to the local name where an earlier send wrote it as the upstream, and pushes nothing and calls no gh where git cannot be read for the upstream, or for the reflog of a branch whose upstream names another branch, saying so (#1473)", async () => {
     const earlier = await cleared();
     earlier.pushedUnder(BRANCH);
     expect(await earlier.send()).toBe("sent");
@@ -190,6 +190,28 @@ describe("the sending of a cleared head", () => {
     }
     expect(said).toBe("Owlery could not read the branch's upstream, so it pushes nothing: fatal: the refs cannot be listed");
     expect([broken.gh.calls(), branchesOf(broken.remote)]).toEqual([[], ["main " + broken.main]]);
+
+    // A git that cannot read the reflog stops only a branch whose upstream names another branch on a remote, which alone has its reflog read.
+    const noReflog = `case "$1" in reflog) echo 'fatal: the reflog cannot be read' >&2; exit 128 ;; esac\nexec /usr/bin/git "$@"`;
+    const own = await cleared();
+    own.pushedUnder(BRANCH);
+    const local = await cleared();
+    git(local.repo, "config", `branch.${BRANCH}.remote`, ".");
+    git(local.repo, "config", `branch.${BRANCH}.merge`, "refs/heads/main");
+    const named = await cleared();
+    named.pushedUnder("person-named");
+    const reflogBin = join(named.base, "bin");
+    mkdirSync(reflogBin);
+    standIn(join(reflogBin, "git"), noReflog);
+    process.env.PATH = `${reflogBin}:${path ?? "/usr/bin:/bin"}`;
+    let sent: string[];
+    try {
+      sent = [await own.send(), await local.send(), await named.send()];
+    } finally {
+      process.env.PATH = path;
+    }
+    expect(sent).toEqual(["sent", "sent", "Owlery could not read the branch's upstream, so it pushes nothing: fatal: the reflog cannot be read"]);
+    expect([named.gh.calls(), branchesOf(named.remote)]).toEqual([[], [`main ${named.main}`, `person-named ${named.main}`]]);
   });
 
   it("calls no gh where the push fails, and says why: a push the remote refuses, a branch of the remote another clone moved, and a clone whose remotes name none to push to", async () => {
