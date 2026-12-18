@@ -258,10 +258,13 @@ function writeGhStandIn(folder: string): void {
       // `answer` makes a kind's answer stand as a folder of its parts, which nothing writes into again, and moves the link `answer-<kind>` to it in one step, so a call reads the link once and takes one whole answer.
       'a="$d/answer-$k"',
       // The watch calls gh for several pull requests at once, so a call takes its number under a lock, and the count names it once its arguments, its body and its answer are noted. A call fails once this stand-in is gone, with the folder of a case that ended while the call waited.
-      'until mkdir "$d/lock" 2>/dev/null; do [ -e "$0" ] || exit 1; sleep 0.01; done',
-      // A daemon's close ends the calls under way, the comments read it starts after a read among them, with SIGTERM to each call's process group, and each step's trap does only what holds at that step. Until its count, a call holds the lock and is counted by no one, so an ended call takes back its body, its held process id and the held mark it took, which the next call of the same number would take, and lets the lock go, or every later call would wait for it.
+      // A daemon's close ends the calls under way, the comments read it starts after a read among them, with SIGTERM to each call's process group, and each step's trap does only what holds at that step. Before the call holds the lock, its trap only notes the end, since a trap that let the lock go would remove the lock of the call that holds it. The `mkdir` runs with the signal ignored, so no signal ends it once it runs: a subshell the signal ends before its `mkdir` ran made no lock, and the noted end then ends the call with 143, holding nothing.
+      'ended=""; trap ended=1 TERM',
+      'until (trap "" TERM; exec mkdir "$d/lock" 2>/dev/null); do [ -z "$ended" ] || exit 143; [ -e "$0" ] || exit 1; sleep 0.01; done',
+      // Until its count, a call holds the lock and is counted by no one, so an ended call takes back its body, its held process id and the held mark it took, which the next call of the same number would take, and lets the lock go, or every later call would wait for it. A call ended between its `mkdir` and this trap holds nothing else, and lets the lock go.
       'n=""; taken=""',
       'trap \'rm -f "$d/body-$n" "$d/held-$n" ${taken:+"$taken"}; rmdir "$d/lock"; exit 143\' TERM',
+      '[ -z "$ended" ] || { rmdir "$d/lock"; exit 143; }',
       // The shell reads the count itself. The close's signal would end a `cat` of it too, and the number would then be 1, a counted call's, so the trap reads an `n` that is empty or the call's own.
       'c=0; if [ -e "$d/count" ]; then read -r c < "$d/count"; fi',
       'n=$((c + 1))',
@@ -273,7 +276,7 @@ function writeGhStandIn(folder: string): void {
       'r="$d/$(readlink "$a" 2>/dev/null || echo none)"',
       'if [ -e "$r/held" ] && [ ! -e "$r/held-taken" ]; then taken="$r/held-taken"; touch "$taken"; echo $$ > "$d/held-$n"; fi',
       // From the count on, the call's notes are a counted call's and stay, and once its `rmdir` has let the lock go another call may hold the lock, so the trap only notes the end, and the call ends with 143 once it has let the lock go. The `rmdir` ignores the signal, so the signal cannot end it once it runs: a subshell the signal ends, with a code past 128, ended before its `rmdir` ran, and the call lets the lock go again.
-      'ended=""; trap ended=1 TERM',
+      'trap ended=1 TERM',
       'echo "$n" > "$d/count"',
       'while (trap "" TERM; exec rmdir "$d/lock"); [ $? -gt 128 ]; do :; done',
       "trap - TERM",
