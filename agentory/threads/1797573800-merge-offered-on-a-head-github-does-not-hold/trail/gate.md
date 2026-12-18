@@ -10,3 +10,10 @@ The gate at f9ffb7f1669e ran the typecheck and 184 test files for the change sin
 run: f9ffb7f16 against 6b39f18d1
 plugin: 0.61.1
 ```
+
+The gate at 2216674bb101 ran the typecheck and 567 test files for the change since its last run at f9ffb7f1669e: passed. The 1-minute load was 5.09 when the run started and 11.66 when it ended, on 12 cores.
+
+```iadd
+run: 2216674bb against 4cf49becc
+plugin: 0.61.1
+```
