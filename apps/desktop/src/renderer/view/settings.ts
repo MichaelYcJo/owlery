@@ -84,8 +84,8 @@ export function mergesHint(defaultBranch: string | null): string {
   return `Owlery never merges a pull request into the default branch${defaultBranch === null ? "," : `, ${defaultBranch},`} nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.`;
 }
 
-/** What the settings dialog says under the box "Settle a release once its work has merged" (H1 of #239). */
-export const SETTLES_SAYS = 'Once every work item of a release opened in "Open a release…" has merged, Owlery removes the released work records it does not keep in a commit on a branch of its own and opens its pull request into the release branch, which you merge; it writes no rule change into the policy documents.';
+/** What the settings dialog says under the box "Settle a release once its work has merged" (H1 of #239): that the person merges the settle's pull request, or Owlery where the person gave Owlery the release's merge in "Open a release…" (#1107, `daemon/daemon-release-settle.ts#mergeSettle`). */
+export const SETTLES_SAYS = 'Once every work item of a release opened in "Open a release…" has merged, Owlery removes the released work records it does not keep in a commit on a branch of its own and opens its pull request into the release branch, which you merge, or Owlery merges where you gave Owlery the release\'s merge; it writes no rule change into the policy documents.';
 
 /** The settings dialog's box "Settle a release once its work has merged": whether it stands, which it does not against a daemon of an earlier build, which sends no `settlesReleases`, and whether it stands ticked as the dialog opens. */
 export function settlesRow(repository: Pick<Repository, "settlesReleases">): { shown: boolean; on: boolean } {
