@@ -39,7 +39,7 @@ import { gitIn } from "./worktree-git";
  * and its close is checked against: the last characters its command printed
  * (`gate.ts#GateEnd.output`), whether the command printed more than those
  * (`gate.ts#outputCut`), and the text it left in the file of its notes
- * (`gate.ts#gateNotes`), null where it left none. No commit holds any of it.
+ * (`gate-folder.ts#gateFolder`), null where it left none. No commit holds any of it.
  */
 export interface FailedRunText {
   output: string;

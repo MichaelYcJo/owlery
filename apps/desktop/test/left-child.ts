@@ -1,0 +1,52 @@
+// A check's command that runs a Node program, which writes where its
+// temporary folder and its notes file stand and leaves a child running past
+// the run, as a case of a suite cut short leaves one (#604). The cases of the
+// daemon's chain and of the chain command that read the run's folder run it,
+// and read the child's arguments as the machine's `ps` prints them.
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** The program: it writes a script into its temporary folder and starts it detached, in a group of its own, so no stop of the run's group reaches it. The child waits while the case's folder stands, so it never outlives the case. */
+const PROGRAM = [
+  'const { spawn } = require("node:child_process");',
+  'const { writeFileSync } = require("node:fs");',
+  'const { tmpdir } = require("node:os");',
+  'const { join } = require("node:path");',
+  "const out = process.argv[2];",
+  'const script = join(tmpdir(), "left.sh");',
+  "writeFileSync(script, 'while [ -d \"$1\" ]; do sleep 0.05; done\\n');",
+  'const child = spawn("/bin/sh", [script, out], { detached: true, stdio: "ignore" });',
+  "child.unref();",
+  'writeFileSync(join(out, "left.json"), JSON.stringify({ tmp: tmpdir(), notes: process.env.OWLERY_GATE_NOTES, child: child.pid }));',
+  "",
+].join("\n");
+
+/** The temporary folder a run of a check's command is handed: the folder `tmp` of a run's folder under `/tmp`, by its real path, named `owlery-gate-` and the six characters the system picks (H1, S6 of #604). */
+export const RUN_TMP = new RegExp(`^${realpathSync("/tmp")}/owlery-gate-[A-Za-z0-9]{6}/tmp$`, "u");
+
+/** Writes the program into the case's folder `out` and gives the command that runs it in Electron's Node, whose child waits while `out` stands. */
+export function leavingCommand(out: string): string {
+  const program = join(out, "leaves.cjs");
+  writeFileSync(program, PROGRAM);
+  return `ELECTRON_RUN_AS_NODE=1 "${process.execPath}" "${program}" "${out}"`;
+}
+
+/** What the program wrote into `out`: its temporary folder, the file `OWLERY_GATE_NOTES` named, and its child's id. */
+export function leftIn(out: string): { tmp: string; notes: string; child: number } {
+  return JSON.parse(readFileSync(join(out, "left.json"), "utf8")) as { tmp: string; notes: string; child: number };
+}
+
+/** The command line and arguments of a process as the machine's `ps` prints them. */
+export function commandLine(pid: number): string {
+  return execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).trim();
+}
+
+/** Ends the child by its id, where it still runs. */
+export function endChild(pid: number): void {
+  try {
+    process.kill(pid);
+  } catch {
+    // It has ended already.
+  }
+}

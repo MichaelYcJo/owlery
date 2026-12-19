@@ -6,8 +6,9 @@
 // `body`, and what each tells the daemon on its turn socket. Each case calls
 // the subcommands in a temporary repository, in the case's own process, and
 // reads the commits they made. No case starts an agent or reaches a remote.
-import { existsSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUNDS_CEILING } from "../src/daemon/chain/step";
@@ -36,6 +37,8 @@ import { BRANCH, BUNDLE, type Owed, commandOn, commandWorld, inspectThrough, wri
 import { DIRECTORY, cleanups, closesFixed, findingTo, finds, read, recordOf, stagesTold } from "./chain-command-cases";
 import { world } from "./worlds";
 import { git } from "./repositories";
+import { alive } from "./built-app";
+import { RUN_TMP, commandLine, endChild, leavingCommand, leftIn } from "./left-child";
 
 /** The repository on `BRANCH` every case starts from, built once, whose broad gate is `true`. A case that names a gate of its own builds its repository. */
 const greetWork = world(() => commandWorld());
@@ -44,6 +47,13 @@ const smallGreetWork = world(() => commandWorld("true", null));
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** A folder of the case's outside every repository, by its real path. */
+function outside(): string {
+  const made = realpathSync(mkdtempSync(join(tmpdir(), "owlery-command-case-")));
+  cleanups.push(() => rmSync(made, { recursive: true, force: true }));
+  return made;
+}
 
 describe("the chain command", () => {
   it("runs a chain to an inspection in the order `owed` names: it declares the routing, hands each role its prompt and rules, commits the round's record, the gate's run and the verdict, and the daemon's reader then reads the head as cleared", async () => {
@@ -452,13 +462,14 @@ describe("the chain command", () => {
     expect(status(on.repo)).toEqual([]);
   });
 
-  it("refuses a broad gate that fails, with the gate's sentence and what the command printed, and commits no run", async () => {
-    const on = await commandOn(cleanups, { gate: "echo the suite is red; exit 3" });
+  it("refuses a broad gate that fails, with the gate's sentence and what the command printed, commits no run, and removes the run's folder with what the command left in it (S3 of #604)", async () => {
+    const on = await commandOn(cleanups, { gate: 'echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left"; echo the suite is red; exit 3' });
     await on.said(["start"]);
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(on.repo);
     expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: "The broad gate failed: the command exited with code 3.\nthe suite is red\n" });
+    expect(existsSync(dirname(read(join(on.folder, "tmp")).trim()))).toBe(false);
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
     expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: before, check: "broad gate" });
@@ -487,6 +498,37 @@ describe("the chain command", () => {
       expect([existsSync(file), existsSync(dirname(file))]).toEqual([false, false]);
     }
     expect(existsSync(join(on.folder, "stood"))).toBe(false);
+  });
+
+  it("runs the broad gate's command with `TMPDIR` the folder `tmp` of a folder of the run's own under `/tmp`, and `OWLERY_GATE_NOTES` the file `notes.md` of that folder, so a child the command's program left running names the run's folder in its arguments, and the folder no longer stands once the command has recorded the pass (S2 and S6 of #604)", async () => {
+    const out = outside();
+    const on = await commandOn(cleanups, { gate: leavingCommand(out) });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    expect(await on.said(["gate"])).toMatchObject({ recorded: "gate", round: 1 });
+    const left = leftIn(out);
+    cleanups.push(() => endChild(left.child));
+    expect(left.tmp).toMatch(RUN_TMP);
+    expect(left.notes).toBe(join(dirname(left.tmp), "notes.md"));
+    expect(alive(left.child)).toBe(true);
+    expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
+    expect(existsSync(dirname(left.tmp))).toBe(false);
+  });
+
+  it("refuses a broad gate whose run's folder cannot be made before its command starts, with a sentence that says the folder was not made and why, and commits nothing (S5 of #604)", async () => {
+    const parent = join(outside(), "a-file");
+    writeFileSync(parent, "");
+    const on = await commandOn(cleanups, { gate: 'touch "$HOME/gate.ran"', gateFolderParent: parent });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    const before = head(on.repo);
+    const end = await on.run(["gate"]);
+    expect([end.code, end.out]).toEqual([1, ""]);
+    expect(end.err).toMatch(/^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*\/a-file\/owlery-gate-XXXXXX'\.\n$/u);
+    expect(existsSync(join(on.folder, "gate.ran"))).toBe(false);
+    expect(head(on.repo)).toBe(before);
   });
 
   it("asks the daemon for a turn on the machine before it runs the broad gate: it says it waits while another heavy command holds the turn and starts the command once that ends, and where no daemon answers it runs the gate at once and says so", async () => {
@@ -598,7 +640,7 @@ describe("the chain command", () => {
     expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the signal SIGKILL ended the command")}\n` });
     expect(head(signalled.repo)).toBe(before);
 
-    const limited = await commandOn(cleanups, { gate: "trap 'exit 0' TERM; while :; do sleep 0.05; done", gateLimitMs: 300 });
+    const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left"; trap 'exit 0' TERM; while :; do sleep 0.05; done`, gateLimitMs: 300 });
     await limited.said(["start"]);
     const second = await limited.said(["owed"]);
     await limited.said(["round", limited.answer("round-1.md", clean(givenRound(read(second.prompt))))]);
@@ -607,6 +649,8 @@ describe("the chain command", () => {
     const end = await limited.run(["gate"]);
     expect(end.code).toBe(1);
     expect(end.err.startsWith(`${stoppedSays("gate", 1, "the command reached its time limit and was stopped")}\n`)).toBe(true);
+    // The run's folder went with what the command left in it (S3 of #604).
+    expect(existsSync(dirname(read(join(limited.folder, "tmp")).trim()))).toBe(false);
     expect(head(limited.repo)).toBe(held);
     expect(existsSync(join(limited.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
   });

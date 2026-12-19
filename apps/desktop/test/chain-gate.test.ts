@@ -22,6 +22,7 @@ import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
+import { RUN_TMP, commandLine, endChild, leavingCommand, leftIn } from "./left-child";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -76,8 +77,14 @@ describe("the broad gate of a work item's chain", () => {
   const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
   /** How long the child of `SLEEPS` sleeps, which a case's bound reads: a close that waited for the command's own end would take this long from before the command started. */
   const SLEEP_MS = 30_000;
-  /** A command that starts a child and waits, and writes both process ids into the folder `$OUT`. */
-  const SLEEPS = `sleep ${String(SLEEP_MS / 1000)} & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait`;
+  /** A command that writes its `TMPDIR` into the folder `$OUT` and leaves a folder in it, starts a child and waits, and writes both process ids into `$OUT`. */
+  const SLEEPS = `echo "$TMPDIR" > "$OUT/tmp"; mkdir "$TMPDIR/left"; sleep ${String(SLEEP_MS / 1000)} & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait`;
+  /** The run's folder of a command that wrote its `TMPDIR` into `$OUT/<name>`, one line for each run. */
+  const runFolders = (out: string, name = "tmp"): string[] =>
+    readFileSync(join(out, name), "utf8")
+      .trim()
+      .split("\n")
+      .map((tmp) => dirname(tmp));
   /** The ids of the shell and the child a waiting command wrote, once both stand. */
   async function pidsIn(out: string): Promise<number[]> {
     const read = (name: string): string => (existsSync(join(out, name)) ? readFileSync(join(out, name), "utf8") : "");
@@ -210,6 +217,8 @@ describe("the broad gate of a work item's chain", () => {
     const chain = await c.chain(a.id, "stopped");
     expect(chain.says).toBe("The broad gate failed: the command was stopped at a request before it ended.");
     expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "the command was stopped at a request before it ended", gate: { command: SLEEPS, exitCode: null, output: false } }));
+    // The run's folder went with what the command left in it before the stage failed (S3 of #604).
+    expect(runFolders(out).map(existsSync)).toEqual([false]);
     await gone(pids);
     expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
@@ -219,8 +228,8 @@ describe("the broad gate of a work item's chain", () => {
   });
 
   describe("the machine's turn", () => {
-    /** A command that marks its start in `$OUT` with its worktree folder's name, waits until a file of that name ending `.go` stands there, and marks its end. */
-    const WAITS_ON_A_FILE = 'touch "$OUT/$(basename "$PWD").started"; while [ -d "$OUT" ] && [ ! -e "$OUT/$(basename "$PWD").go" ]; do sleep 0.05; done; touch "$OUT/$(basename "$PWD").ended"';
+    /** A command that writes its `TMPDIR` and marks its start in `$OUT` with its worktree folder's name, waits until a file of that name ending `.go` stands there, and marks its end. */
+    const WAITS_ON_A_FILE = 'echo "$TMPDIR" > "$OUT/$(basename "$PWD").tmp"; touch "$OUT/$(basename "$PWD").started"; while [ -d "$OUT" ] && [ ! -e "$OUT/$(basename "$PWD").go" ]; do sleep 0.05; done; touch "$OUT/$(basename "$PWD").ended"';
     const mark = (out: string, worktree: string, what: "started" | "go" | "ended"): string => join(out, `${basename(worktree)}.${what}`);
     /** Once the command of the worktree's gate has marked its start. */
     const startsIn = (c: Client, out: string, worktree: string): Promise<true> => c.until(() => (existsSync(mark(out, worktree, "started")) ? true : undefined));
@@ -261,10 +270,14 @@ describe("the broad gate of a work item's chain", () => {
         expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
         expect(await gateEntries(c, item.id, item.id + 10)).toMatchObject([{ state: "finished", stopped: null }]);
       }
+      // Each gate ran in a folder of its own, and neither stands once its run has ended (S3 and S4 of #604).
+      const folders = [a, b].flatMap((item) => runFolders(out, `${basename(item.worktree)}.tmp`));
+      expect(new Set(folders).size).toBe(2);
+      expect(folders.map(existsSync)).toEqual([false, false]);
     });
 
-    /** A command that fails on its first run in a worktree, once `go` stands in `$OUT`, and passes on every later one, each run leaving a note of its own. */
-    const FAILS_ONCE = 'if [ -e "$OUT/$(basename "$PWD").failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$OUT/$(basename "$PWD").failed"; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
+    /** A command that fails on its first run in a worktree, once `go` stands in `$OUT`, and passes on every later one, each run leaving a note of its own and a line of its `TMPDIR` in `$OUT/tmps`. */
+    const FAILS_ONCE = 'echo "$TMPDIR" >> "$OUT/tmps"; if [ -e "$OUT/$(basename "$PWD").failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$OUT/$(basename "$PWD").failed"; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done; exit 3';
 
     it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended, whatever the load, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
       const out = outside();
@@ -295,6 +308,10 @@ describe("the broad gate of a work item's chain", () => {
       // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
       expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
       expect(record).not.toContain("The first run failed.");
+      // The run again for the load had a folder of its own, and neither run's stands, the failed one's among them (S3 and S4 of #604).
+      const folders = runFolders(out, "tmps");
+      expect(new Set(folders).size).toBe(2);
+      expect(folders.map(existsSync)).toEqual([false, false]);
       expect(await gateEntries(c, item.id, 11)).toMatchObject([{ state: "failed" }, { state: "finished" }]);
       // Each run has its line in the runs' file: the first over the load it started at, and the second alone, over the load it started at too: it waited for no load.
       // The first run's memory is a number, or null where it ended before the sampler's first read came back: a loaded run met that (#510).
@@ -380,6 +397,7 @@ describe("the broad gate of a work item's chain", () => {
     const chain = await c.chain(a.id, "stopped");
     expect(chain.says).toBe("The broad gate failed: the command reached its time limit and was stopped.");
     expect(chain.stages.at(-1)).toEqual(gateStage({ state: "failed", failure: "the command reached its time limit and was stopped", gate: { command: gate, exitCode: 0, output: false } }));
+    expect(runFolders(out).map(existsSync)).toEqual([false]);
     await gone([shell]);
     expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
@@ -509,6 +527,21 @@ describe("the broad gate of a work item's chain", () => {
     expect(existsSync(join(out, "stood"))).toBe(false);
   });
 
+  it("runs the command with `TMPDIR` the folder `tmp` of a folder of the run's own under `/tmp`, and `OWLERY_GATE_NOTES` the file `notes.md` of that folder, so a child the command's program left running names the run's folder in its arguments, and the folder no longer stands once the stage has ended (S1 and S6 of #604)", async () => {
+    const out = outside();
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: leavingCommand(out), gateEnv: env(), roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    const left = leftIn(out);
+    cleanups.push(() => endChild(left.child));
+    expect(left.tmp).toMatch(RUN_TMP);
+    expect(left.notes).toBe(join(dirname(left.tmp), "notes.md"));
+    expect(alive(left.child)).toBe(true);
+    expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
+    expect(existsSync(dirname(left.tmp))).toBe(false);
+  });
+
   it("commits, where the command is this repository's own `scripts/gate.mjs` over a suite that stands in for its run, the line of the test files the run skipped whole right below the run's line and above the run block, which the reader takes (A7 of #1140)", async () => {
     const out = outside();
     // The suite's `pnpm` stands in: the typecheck passes, and the run of every test file passes and writes the reporter's record of one file skipped whole.
@@ -556,6 +589,9 @@ describe("the broad gate of a work item's chain", () => {
     recordReading("the milliseconds the daemon's close took with the gate's command running", ended - closing);
     expect(ended - started).toBeLessThan(SLEEP_MS);
     await gone(pids);
+    // The cut run removes its folder once its command has ended, and the close does not wait for that removal (S3 of #604).
+    const [folder = ""] = runFolders(out);
+    await until(() => (existsSync(folder) ? undefined : true), "the cut run's folder removed", { read: () => folder });
     expect((JSON.parse(readFileSync(join(stood.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain).toMatchObject({ state: "running", says: "The broad gate is running.", stages: [{ kind: "round" }, { kind: "gate", state: "working", pid: pids[1] }] });
     const ledger = (): { stage: unknown; state: string; stopped: string | null }[] => readFileSync(join(stood.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: unknown; state: string; stopped: string | null });
     const entries = ledger();
