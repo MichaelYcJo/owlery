@@ -73,8 +73,8 @@ describe("the dialog that publishes a draft release in the built app", () => {
       writeFileSync(join(made.repo, "agentory/threads", directory, "changelog.md"), text);
     };
     // The records root, which the dialog "Open a release" is offered on, and the fragment of the release before `v0.6.0`.
-    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
     fragment("1797000006-six", "# Changelog: six\n");
+    writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
     commit("feat: six (#6)", 1_800_000_001);
     git(made.repo, "tag", "v0.6.0");
     fragment("1797000007-seven", "# Changelog: seven\n\nSeven's body.\n");
