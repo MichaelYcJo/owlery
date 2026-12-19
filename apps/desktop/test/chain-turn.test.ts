@@ -196,7 +196,7 @@ const BUILDING = ["build", "comments", "round", "fix-pass", "gate", "inspection"
 const STAGED = ["frame", "build", "comments", "round", "fix-pass", "gate", "inspection"] as const;
 
 type ActWith = { accepted?: Error; owed?: boolean; held?: string | null; after?: BuiltAfter | Error };
-const GIVEN: ActGiven = { alone: null, released: false, request: null };
+const GIVEN: ActGiven = { alone: null, released: false, request: null, takes: null };
 
 /** What a step's act reads, with each read noted in `read`. */
 const actReads = (read: string[], given: ActWith = {}): ActReads => ({
@@ -309,6 +309,14 @@ describe("what the step a turn read owes", () => {
     const base = { name: "origin/main", commit: "b".repeat(40) };
     for (const [given, starts] of [[{ request: 4 }, 4], [{ request: 4, released: true }, null], [{ request: null }, null]] as const) {
       expect(await acted(STEPS.build, given, { after: { is: "takes", base } }), JSON.stringify(given)).toEqual([{ is: "takes base", base, starts }, ["accepted", "batchOwed", "batchHeld", "builtAfter"]]);
+    }
+  });
+
+  it("owes at `cleared` the merge of the base the run's start named, after the guard alone, with no start of the request's others, and at each other step what it owes where no base is named (#683 H3)", async () => {
+    const takes = { name: "origin/release/x", commit: "b".repeat(40) };
+    expect(await acted(STEPS.cleared, { request: 4, takes })).toEqual([{ is: "takes base", base: takes, starts: null }, ["accepted"]]);
+    for (const step of Object.values(STEPS).filter(({ is }) => is !== "cleared")) {
+      expect(await acted(step, { request: 4, takes }), step.is).toEqual(await acted(step, { request: 4 }));
     }
   });
 

@@ -9,7 +9,8 @@
 // it, the batch's write, the rest on the request's hold, the start of the
 // request's others, the pull request stage, the module's guard before the
 // gate, the rest on the hold of the work a build is built after or the merge
-// of the base it passed on, or the stage; and at the step `fix-pass`, which act the turn owes
+// of the base it passed on, the merge of the base the run's start named, or
+// the stage; and at the step `fix-pass`, which act the turn owes
 // before the pass, or the pass. `turnOpens`, `waitSays` and `turnStands` take each read
 // of the daemon's close, the store, the sessions and git as a function, and
 // `stepAct` takes the accepted inspectors' guard, the batch's test and the
@@ -18,8 +19,8 @@
 // run took it before the decisions stood here, so a turn ended at a check
 // takes no read that follows that check. `stepAct` takes the step, the
 // stage the run runs alone, or none, whether it already asked the request's
-// others to start and the work item's request as values the run already
-// holds, and `judgedAct` and `fixPassAct` take only values: the judgment's outcome, whether
+// others to start, the work item's request and the base the run's start named
+// as values the run already holds, and `judgedAct` and `fixPassAct` take only values: the judgment's outcome, whether
 // the branch holds a build, the routing's `Planning` answer and whether the
 // run is for the judgment alone; and the step, the stored stages, the
 // ceiling of rounds, the run's state and the standing. None of them writes the store, commits, starts a
@@ -156,8 +157,8 @@ export interface Rest {
  * What the step a turn read owes. A rest; the orchestrator's judgment of the
  * route; the batch's write, after which the turn reads the records again;
  * the merge of the base, as the hold of the work a build is built after read
- * it, into the work item's branch, after which the turn reads the records
- * again; the pull request stage, after which the chain rests at the end of its
+ * it or as the run's start named it, into the work item's branch, after which
+ * the turn reads the records again; the pull request stage, after which the chain rests at the end of its
  * route with the stage's sentence, or `says` where the stage gives none; or
  * the stage of the step. `starts` is the request whose other work items
  * start before the act, or null, and `unchanged` whether the inspector
@@ -189,11 +190,12 @@ export interface ActReads {
 /** The stage a run for one stage alone runs: the orchestrator's judgment of the route, right after a creation (`daemon-chain-start.ts#ChainStartSubject.judgeRoute`), and the pull request stage, at a person's press of "Retry pull request" (`daemon-chain-start.ts#ChainStartSubject.startPullRequestStage`); null for a run of every step the records owe. */
 export type Alone = "route" | "pull request" | null;
 
-/** What the run holds when the step is read, as values: the stage it runs alone, or null, whether it already asked the request's others to start, and the request the work item is in as the turn read it. */
+/** What the run holds when the step is read, as values: the stage it runs alone, or null, whether it already asked the request's others to start, the request the work item is in as the turn read it, and the base whose commit the run's start named for its merge into the branch (`daemon-chain-start.ts#ChainStartSubject.startBringUp`), or null where it named none or the run's first step was read. */
 export interface ActGiven {
   alone: Alone;
   released: boolean;
   request: number | null;
+  takes: TakenBase | null;
 }
 
 /** The steps that write the batch of a work item of a request first, rest on its hold and start its others before their act. */
@@ -210,7 +212,10 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  * lapse the inspection. Every other step but the rests `reviewed`,
  * `framed` and `unplanned`, which start nothing, reads the accepted
  * inspectors' guard first, whose refusal throws; `cleared` among them, even
- * where it opens no pull request. The step `route` owes the judgment
+ * where it opens no pull request. The step `cleared` of a run whose start
+ * named a base to take (`ActGiven.takes`) then owes the merge of that base
+ * into the branch, with no start of the request's others, which the turn
+ * after the merge reads. The step `route` owes the judgment
  * (`judgedAct` decides after it). The steps that build, a build, the pass of
  * the person's line comments, a round, a fix pass, the gate, the inspection
  * and `cleared`, then read whether the batch of a work item of a request is
@@ -236,6 +241,7 @@ export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Pro
   if (given.alone === "route" && step.is !== "route") return { is: "rests", state: "rested", says: ROUTE_NOT_OWED_SAYS };
   if (given.alone === "pull request" && step.is !== "cleared") return { is: "rests", state: "rested", says: PULL_REQUEST_NOT_OWED_SAYS };
   if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await reads.accepted();
+  if (step.is === "cleared" && given.takes !== null) return { is: "takes base", base: given.takes, starts: null };
   if (step.is === "route") return { is: "judges", step };
   let starts: number | null = null;
   if (BUILDS.has(step.is)) {

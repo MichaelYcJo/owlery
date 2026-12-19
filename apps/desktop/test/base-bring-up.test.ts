@@ -1,0 +1,93 @@
+// layer: logic
+// What a delegated merge held on its base's tip owes (`src/daemon/base-bring-up.ts`,
+// #683's H2, A4 to A6), decided from values: the sentence the pull request
+// carries where git cannot merge the base, where the test gave no answer,
+// where the base is a local branch or its fetch failed, and where the clone's
+// ref holds no commit the head lacks, and the merge where git can make it.
+// The turn of each base (H4, A12 to A14) stands here too: the sentence of a
+// work item that waits behind the one that holds it, each way its holder
+// frees it, and the turns of two bases and of two repositories. The reads
+// behind the values, on real git through a daemon, stand in
+// `daemon-bring-up.test.ts`.
+import { describe, expect, it } from "vitest";
+import { BaseTurns, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, localBaseSays, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
+
+const TIP = "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.";
+
+/** The reads of a merge held on the tip of `release/x`, a remote's branch fetched, whose ref holds a commit the head lacks and git can merge: each case changes one of them. */
+const reads = (more: Partial<TipReads> = {}): TipReads => ({ base: "release/x", tipSays: TIP, local: false, fetchFailed: null, lacks: true, test: { merges: true }, ...more });
+
+describe("what a merge held on the base's tip owes", () => {
+  it("names the base and each path in conflict where git cannot merge the base alone, and says Owlery merged nothing and the merge is the person's (A4)", () => {
+    expect(conflictSays("release/x", ["a.txt", "b c.txt"])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict at `a.txt`, `b c.txt`, so Owlery merged nothing and the merge of the base is yours.");
+    expect(conflictSays("release/x", [])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict, so Owlery merged nothing and the merge of the base is yours.");
+    expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] } }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]) });
+  });
+
+  it("says Owlery could not test the merge, with git's line and one full stop, where git gave the test no answer (A5)", () => {
+    expect(untestedSays("release/x", "fatal: refusing to merge unrelated histories.")).toBe("Owlery could not test whether git can merge release/x into the branch, so it merged nothing: fatal: refusing to merge unrelated histories.");
+    expect(bringUpOf(reads({ test: { merges: null, why: "error: unknown option `write-tree'" } }))).toEqual({ merges: false, held: "Owlery could not test whether git can merge release/x into the branch, so it merged nothing: error: unknown option `write-tree'." });
+  });
+
+  it("gives the tip's sentence, then why Owlery merges nothing, where the base is a branch of the clone or its fetch failed, with git's reason (A6)", () => {
+    expect(localBaseSays("release/x")).toBe("The work item's base release/x is a branch of this clone, which Owlery does not move, so Owlery merges nothing into the branch.");
+    expect(fetchFailedSays("release/x", "fatal: could not read from remote repository.")).toBe("Owlery merges nothing into the branch, since its fetch of release/x failed: fatal: could not read from remote repository.");
+    expect(bringUpOf(reads({ local: true, test: null }))).toEqual({ merges: false, held: `${TIP} ${localBaseSays("release/x")}` });
+    expect(bringUpOf(reads({ fetchFailed: "origin did not answer in 10 seconds", test: null }))).toEqual({ merges: false, held: `${TIP} ${fetchFailedSays("release/x", "origin did not answer in 10 seconds")}` });
+  });
+
+  it("gives the tip's sentence alone where the clone's ref of the base holds no commit the head lacks, and merges nothing (A6)", () => {
+    expect(bringUpOf(reads({ lacks: false, test: null }))).toEqual({ merges: false, held: TIP });
+    // H2's fifth case comes before its eighth, the merge, whatever a test gave.
+    expect(bringUpOf(reads({ lacks: false }))).toEqual({ merges: false, held: TIP });
+  });
+
+  it("owes the merge where git can make it, with the tip's sentence until it is made, and none where the test was not asked", () => {
+    expect(bringUpOf(reads())).toEqual({ merges: true, held: TIP });
+    expect(bringUpOf(reads({ test: null }))).toEqual({ merges: false, held: TIP });
+  });
+
+  it("takes the first case that holds in H2's order: the conflict, then no answer, then a local base, then a failed fetch", () => {
+    const conflict = { merges: false as const, paths: ["a.txt"] };
+    expect(bringUpOf(reads({ test: conflict, local: true, fetchFailed: "gone", lacks: false })).held).toBe(conflictSays("release/x", ["a.txt"]));
+    expect(bringUpOf(reads({ test: { merges: null, why: "no" }, local: true, fetchFailed: "gone" })).held).toBe(untestedSays("release/x", "no"));
+    expect(bringUpOf(reads({ local: true, fetchFailed: "gone", lacks: false })).held).toBe(`${TIP} ${localBaseSays("release/x")}`);
+    expect(bringUpOf(reads({ fetchFailed: "gone", lacks: false }))).toEqual({ merges: false, held: `${TIP} ${fetchFailedSays("release/x", "gone")}` });
+  });
+});
+
+/** A holder of a base's turn whose chain rests, whose pull request is open and whose merge the person chose, judged at another work item's read: each case changes one of these. */
+const holder = (more: Partial<TurnHolder> = {}): TurnHolder => ({ stands: true, chain: "rested", pullRequest: "open", chosen: true, read: null, ...more });
+
+/** A read of the holder's merge that found it given, cleared and its checks still running: each case changes one of these. */
+const waits = { given: true as const, cleared: true, checks: "pending" as const };
+
+describe("the turn of a base, which one work item holds at a time (H4)", () => {
+  it("names the work item ahead after the tip's sentence where another holds the base's turn (A11, H2's sixth case)", () => {
+    expect(behindSays("release/x", "Brought work")).toBe("Owlery brings one work item of release/x up to its tip at a time, so it merges release/x into this branch after the work item ahead of it, Brought work.");
+  });
+
+  it("is kept while the holder's chain runs or rests, and at a read that found its checks still running or none listed yet", () => {
+    expect([holder({ chain: "running" }), holder({ chain: null }), holder({ read: waits }), holder({ read: { ...waits, checks: "none" } })].map(turnFreed)).toEqual([false, false, false, false]);
+  });
+
+  it("is freed where the holder's pull request reads merged or closed, its chain stopped, it is archived or deleted, or the person's choice no longer gives Owlery its merge (A12)", () => {
+    expect([holder({ pullRequest: "merged" }), holder({ pullRequest: "closed" }), holder({ pullRequest: null }), holder({ chain: "stopped" }), holder({ stands: false }), holder({ chosen: false })].map(turnFreed)).toEqual([true, true, true, true, true, true]);
+  });
+
+  it("is freed at a read that found the routing or the choice no longer giving Owlery the merge, the inspection not cleared at the head, a check failed, or the checks passed, so the read merges it or holds it (A12)", () => {
+    expect([{ given: false as const }, { ...waits, cleared: false }, { ...waits, checks: "failed" as const }, { ...waits, checks: "passed" as const }].map((read) => turnFreed(holder({ read })))).toEqual([true, true, true, true]);
+  });
+
+  it("gives each base of each repository a turn of its own, frees every turn of the work item that frees one, and holds none in a new keeper, which reads no stored value (A13, A14)", () => {
+    const turns = new BaseTurns();
+    turns.take("/a", "release/x", 1);
+    turns.take("/a", "release/y", 2);
+    turns.take("/b", "release/x", 3);
+    expect([turns.holder("/a", "release/x"), turns.holder("/a", "release/y"), turns.holder("/b", "release/x"), turns.holder("/b", "release/y")]).toEqual([1, 2, 3, null]);
+    turns.take("/b", "release/y", 1);
+    turns.free(1);
+    expect([turns.holder("/a", "release/x"), turns.holder("/b", "release/y"), turns.holds(1), turns.holds(2)]).toEqual([null, null, false, true]);
+    expect([new BaseTurns().holder("/a", "release/y"), new BaseTurns().holds(2)]).toEqual([null, false]);
+  });
+});
