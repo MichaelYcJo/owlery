@@ -30,7 +30,7 @@
 | 8. Some links no party skips | invariants 1 to 7 below, each held by code in the daemon's chain. In a pane the judging roles are bounded by the person's own settings (#286), and the check alone holds that a pull request opens only at a cleared inspection (#369) |
 | 9. A mechanism is kept against its cost | the role bundle's core, and the inspection sheet, which shows a work item's cost beside what its rounds found ([State lives in three places](architecture.md#state-lives-in-three-places)) |
 | 10. A document is cut by who opens it | each stage of the Owl Chain's two files names the documents its launch carries ([What each session loads](architecture.md#what-each-session-loads)) |
-| 11. Records are temporary | the settle. Owlery's own command lists what a settle keeps and removes nothing yet (#139), and this repository settles with the plugin |
+| 11. Records are temporary | the settle. A person removes from the window the directories Owlery's settle reader does not keep ([Records are committed to the repository](architecture.md#records-are-committed-to-the-repository)). No settle of Owlery's writes a rule change or reads a row of `gaps.md` yet (#139), and this repository settles with the plugin |
 check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/role-bundle-texts.test.ts
 
 ## Names
