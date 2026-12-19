@@ -58,4 +58,5 @@ This pull request carries the release's version move. Phase 1's commit that adds
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-19 | Which prefix the pull request's title takes: `fix:`. | The records dialog cut a path with an ellipsis, a defect of what the window draws; the version move rides with the release's first pull request. | `docs/roadmap.md` *Releases and the tracker* |
+| 2026-12-19 | Whether the rounds end at round 1 or go on to round 2: they end at round 1. | Round 1 left no finding; its one nit, that the version move stands in the commit before the one adding `changelog.md`, changes nothing once the pull request is squashed. | The plugin's `docs/running/the-run.md` *The rounds* |
