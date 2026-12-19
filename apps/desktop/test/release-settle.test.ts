@@ -1,12 +1,72 @@
 // layer: logic
 // The decisions of a release's settle that read no git, no `gh` and no store
-// (`src/daemon/release-settle.ts`, #239, `frame/design.md` H2 and H4): the
-// settle's branch, and the title and the body of its pull request. Their
-// reach to git and GitHub stands in `release-settle-github.test.ts`.
+// (`src/daemon/release-settle.ts`, #239, `frame/design.md` *Scope* items 3 and
+// 7, H2, H4, A4 to A7, A9 to A11 and A13): whether a read of the close reads
+// the settle and what the settle then does, the settle's branch, the title and
+// the body of its pull request, and its sentences. Their reach to git and
+// GitHub stands in `release-settle-github.test.ts`, and the daemon's steps in
+// `daemon-release-settle.test.ts`.
 import { describe, expect, it } from "vitest";
-import { settleBody, settleBranch, settleTitle } from "../src/daemon/release-settle";
+import type { CloseWorkItem } from "../src/daemon/release-close";
+import { settleBody, settleBranch, settleRead, settleSays, settleStep, settleTitle } from "../src/daemon/release-settle";
 
 const TIP = "0123456789abcdef0123456789abcdef01234567";
+
+/** A work item of the release whose pull request reads as given, or none, archived where said. */
+const item = (state: "open" | "merged" | "closed" | null, archived = false): CloseWorkItem => ({ issue: 7, branch: "feat/x", archived, pullRequest: state === null ? null : { number: 11, state } });
+const UNSETTLED = [{ directory: "agentory/threads/1-x", why: null }];
+
+describe("whether a read of the close reads the settle", () => {
+  it("reads it once each work item that is not archived merged and the tip holds a directory the close waits for, and an archived one holds nothing (A4)", () => {
+    expect(settleRead({ workItems: [item("merged"), item(null, true), item("open", true)], unsettled: UNSETTLED })).toBe(true);
+  });
+
+  it("does not read it while a work item has not merged, where none is left that is not archived, or where the tip reads settled (A5, A6)", () => {
+    for (const workItems of [[item("merged"), item("open")], [item("merged"), item("closed")], [item("merged"), item(null)], [item("merged", true)], []]) expect(settleRead({ workItems, unsettled: UNSETTLED })).toBe(false);
+    expect(settleRead({ workItems: [item("merged")], unsettled: [] })).toBe(false);
+  });
+});
+
+describe("what the settle does at a read of the close", () => {
+  const BRANCH = "release/v0.12.0";
+  const pull = (number: number, state: "open" | "merged" | "closed") => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state });
+  const open = (...numbers: number[]) => numbers.map((number) => ({ number, title: `pull ${String(number)}` }));
+  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"]) => settleStep({ branch: BRANCH, openPullRequests, found, removes });
+
+  it("starts where no pull request is open into the branch, none of the tip's settle is listed and the removal removes a directory (A4, A10)", () => {
+    expect(step([], null)).toEqual({ does: "start" });
+  });
+
+  it("waits for the person's merge where the settle's pull request of the tip is open, whether or not the list of open ones held it yet, and starts nothing again (A4, A9)", () => {
+    expect(step(open(91), pull(91, "open"))).toEqual({ does: "say", says: settleSays.waits(91, BRANCH) });
+    expect(step([], pull(91, "open"))).toEqual({ does: "say", says: settleSays.waits(91, BRANCH) });
+  });
+
+  it("does nothing while another pull request is open into the branch, a settle's of an earlier tip among them, beside the tip's own or not, so the close names each (A5, A13)", () => {
+    expect(step(open(85), null)).toEqual({ does: "nothing" });
+    expect(step(open(85, 91), pull(91, "open"))).toEqual({ does: "nothing" });
+    expect(step(open(85), pull(91, "closed"))).toEqual({ does: "nothing" });
+  });
+
+  it("does nothing where the removal removes no directory, so the close names each it waits for, and nothing where the tip's settle merged (A7)", () => {
+    expect(step([], null, [])).toEqual({ does: "nothing" });
+    expect(step([], pull(91, "closed"), [])).toEqual({ does: "nothing" });
+    expect(step([], pull(91, "merged"))).toEqual({ does: "nothing" });
+  });
+
+  it("stops where the settle's pull request of the tip was closed without a merge, and opens no other (A11)", () => {
+    expect(step([], pull(91, "closed"))).toEqual({ does: "say", says: settleSays.closed(91) });
+  });
+});
+
+describe("the settle's sentences", () => {
+  it("say what the settle waits for, why it stopped, and that a call failed with its words (A4, A10, A11, A14)", () => {
+    expect(settleSays.waits(91, "release/v0.12.0")).toBe("Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/v0.12.0`.");
+    expect(settleSays.closed(91)).toBe("The settle's pull request #91 was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand.");
+    expect(settleSays.other("settle/v0.12.0-0123456", "origin", "fedcba9876543210", TIP)).toBe("The branch `settle/v0.12.0-0123456` stands on the remote origin at fedcba9, which is no settle of the tip 0123456, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.");
+    expect(settleSays.failed("0.12.0", "gh pr list exited with code 1: HTTP 502: Bad Gateway.")).toBe("Owlery could not start the settle of release 0.12.0, and tries again at the next read: gh pr list exited with code 1: HTTP 502: Bad Gateway.");
+  });
+});
 
 describe("the settle's branch and its pull request's title", () => {
   it("names the branch for the release's version and the first seven characters of the tip, and the title for the version (H2, H4)", () => {

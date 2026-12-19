@@ -10,7 +10,11 @@
 // `closed` once the pull request reads merged and the remote holds the tag on
 // its merge commit, whoever merged and tagged. Each step holds where it is
 // already done, so a read that a failure or the daemon's end cut goes on at
-// the next read. What it found is kept in the release's close
+// the next read. The close's steps run no settle: where the repository's
+// setting asks for it, the same read starts the release's settle
+// (`daemon-release-settle.ts#startSettle`, issue #239), and the close goes on
+// once the release's branch reads settled, whoever settled it. What it found
+// is kept in the release's close
 // (`releases.ts#ReleaseStore.setClose`), and every client is sent the lists
 // where that changed.
 //
@@ -34,6 +38,7 @@ import { readMergeMethod } from "./merge-method";
 import { readMergeReviews } from "./merge-reviews";
 import type { MergeTurns } from "./merge-turns";
 import { mergeRefusedSays } from "./pull-request-watch";
+import { startSettle } from "./daemon-release-settle";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
 import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease } from "./release-close-github";
 import type { ReleaseStore } from "./releases";
@@ -70,11 +75,12 @@ export interface ReleaseCloseUses {
   broadcastInbox: () => void;
 }
 
-/** What one read of a release's close reaches: the repository's folder, the person's `gh` and git there. */
+/** What one read of a release's close reaches: the repository's folder, the person's `gh` and git there, and whether the repository's setting has the daemon start the settle of its releases (`repositories.ts#StoredRepository.settlesReleases`), as the store held it at the read's start. */
 interface Reach {
   folder: string;
   cli: GitHubCli;
   git: ReleaseGit;
+  settles: boolean;
 }
 
 export class ReleaseCloseSubject {
@@ -191,7 +197,7 @@ export class ReleaseCloseSubject {
     if (repository === undefined) return;
     try {
       const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), repository.folder, "close the release"), ended: this.closing.signal };
-      const reach: Reach = { folder: repository.folder, cli, git: releaseGit(repository.folder, cli) };
+      const reach: Reach = { folder: repository.folder, cli, git: releaseGit(repository.folder, cli), settles: repository.settlesReleases === true };
       const opened = release.state === "open" ? await this.openClose(release, reach) : release;
       if (opened !== null) await this.followClose(opened, reach);
     } catch (error) {
@@ -204,6 +210,11 @@ export class ReleaseCloseSubject {
    * from its work items as the store holds them, the pull requests into its
    * branch on GitHub and its branch's tip as a fetch of its remote reads it,
    * read settled or not at that commit (`settle.ts#readSettledAt`). Where the
+   * repository's setting has the daemon start the settle of its releases, it
+   * reads the release's settle from those facts
+   * (`daemon-release-settle.ts#startSettle`), and where the settle keeps a
+   * sentence of what it waits for or why it stopped, the release keeps that
+   * sentence and the close waits. Where the
    * close is owed and the release reads `open`, it takes the release's pull
    * request from this repository's branch into the default branch, an open
    * or a merged one, and none from another repository's fork of the branch's
@@ -214,7 +225,7 @@ export class ReleaseCloseSubject {
    * pull request opened. It gives the release as it then stands, or null
    * where its close waits.
    */
-  private async openClose(release: Release, { folder, cli, git }: Reach): Promise<Release | null> {
+  private async openClose(release: Release, { folder, cli, git, settles }: Reach): Promise<Release | null> {
     const tip = await fetchTip(git, release.remote, release.branch);
     const pulls = await readPullRequestsInto(cli, release.branch);
     const workItems: CloseWorkItem[] = this.workItemsOf(release).map(({ item }) => {
@@ -223,7 +234,15 @@ export class ReleaseCloseSubject {
       const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
-    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled: (await readSettledAt(folder, tip)).unsettled });
+    const { unsettled } = await readSettledAt(folder, tip);
+    if (settles) {
+      const says = await startSettle(release, { folder, cli }, { workItems, openPullRequests: pulls.open, unsettled, tip });
+      if (says !== null) {
+        this.keep(release.id, { says });
+        return null;
+      }
+    }
+    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled });
     if (!owed.owed) {
       this.keep(release.id, { says: owed.says });
       return null;

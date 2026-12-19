@@ -1,12 +1,18 @@
 // The decisions of a release's settle that read no git, no `gh` and no store
-// (issue #239, `frame/design.md` *Scope* item 8, H2 and H4): the name of the
-// settle's branch, and the title and the body of its pull request into the
-// release's branch. The settle's commit and its pull request are made through
-// the person's git and `gh` (`release-settle-github.ts`), and what the commit
-// removes is the removal's own rule (`settle-removal.ts#readRemoval`).
+// (issue #239, `frame/design.md` *Scope* items 3, 7 and 8, H2 and H4):
+// whether a read of the release's close reads its settle and what the settle
+// then does, the name of the settle's branch, the title and the body of its
+// pull request into the release's branch, and the sentences of a settle that
+// waits or stopped. The steps that start a settle stand in
+// `daemon-release-settle.ts`, the settle's commit and its pull request are
+// made through the person's git and `gh` (`release-settle-github.ts`), and
+// what the commit removes is the removal's own rule
+// (`settle-removal.ts#readRemoval`).
 import type { SettleKept } from "../shared/protocol-settle";
 import { RECORD_FILE } from "./decision-record";
-import { codeSpan } from "./release-close";
+import { type CloseWorkItem, type OpenPullRequest, codeSpan } from "./release-close";
+import type { SettlePullRequest } from "./release-settle-github";
+import type { UnsettledDirectory } from "./settle";
 
 /** How many characters of the tip's full id the settle's branch holds. */
 const TIP_CHARS = 7;
@@ -54,3 +60,64 @@ export function settleBody(release: { version: string; branch: string }, removes
   }
   return lines.join("\n");
 }
+
+/**
+ * Whether a read of a release's close reads the release's settle
+ * (`frame/design.md` *Scope* item 3): at least one work item of the release
+ * is not archived, each that is not archived holds a pull request that reads
+ * `merged`, and the tip of the release's branch holds a directory the close
+ * waits for the settle to remove (`settle.ts#readSettledAt`). An archived work
+ * item holds nothing, as in the close (`release-close.ts#closeOwed`). Where it
+ * does not hold, the settle does nothing and the close says what it says
+ * (A5, A6).
+ */
+export function settleRead({ workItems, unsettled }: { workItems: readonly CloseWorkItem[]; unsettled: readonly UnsettledDirectory[] }): boolean {
+  const live = workItems.filter((item) => !item.archived);
+  return live.length > 0 && live.every((item) => item.pullRequest?.state === "merged") && unsettled.length > 0;
+}
+
+/** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped; or start, pushing its branch and opening its pull request. */
+export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | { does: "start" };
+
+/**
+ * What the settle does at a read of the close where `settleRead` holds, from
+ * the pull requests open into the release's branch, the settle's pull request
+ * of the tip as `release-settle-github.ts#findSettlePullRequest` found it, or
+ * null where none is listed, and the directories the removal removes at the
+ * tip (`settle-removal.ts#readRemoval`). The first of these that holds
+ * decides:
+ *
+ * - a pull request other than that open one is open into the branch, a
+ *   settle's of an earlier tip among them: nothing, and the close's sentence
+ *   names each pull request open into the branch (A5, A13);
+ * - the settle's pull request of the tip is open: it waits for the person's
+ *   merge, and nothing is pushed or opened again (A4, A9);
+ * - the removal removes no directory: nothing, and the close's sentence names
+ *   each directory it waits for (A7);
+ * - the settle's pull request of the tip was closed without a merge: it
+ *   stopped for that tip (A11);
+ * - that pull request merged: nothing, since the merge moved the tip, which
+ *   the next read fetches;
+ * - otherwise it starts (A4, A10).
+ */
+export function settleStep({ branch, openPullRequests, found, removes }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[] }): SettleStep {
+  const settling = found?.state === "open" ? found.number : null;
+  if (openPullRequests.some(({ number }) => number !== settling)) return { does: "nothing" };
+  if (found?.state === "open") return { does: "say", says: settleSays.waits(found.number, branch) };
+  if (removes.length === 0) return { does: "nothing" };
+  if (found?.state === "closed") return { does: "say", says: settleSays.closed(found.number) };
+  if (found?.state === "merged") return { does: "nothing" };
+  return { does: "start" };
+}
+
+/** The sentences of a release's settle that the release's row shows in the place of the close's (`frame/design.md` *Scope* item 7). */
+export const settleSays = {
+  /** The settle's pull request of the tip is open into the release's branch `branch`. Its merge is the person's, since Owlery merges no settle's pull request in this part (`frame/design.md` *Scope*, out item 1). */
+  waits: (number: number, branch: string): string => `Owlery opened the pull request #${String(number)} to settle the release, and it waits for your merge into ${codeSpan(branch)}.`,
+  /** The settle's pull request of the tip was closed without a merge, so no other opens for that tip (A11). */
+  closed: (number: number): string => `The settle's pull request #${String(number)} was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand.`,
+  /** A branch of the settle's name stands on the remote at a commit that is no settle of the tip, and nothing is pushed over it (A10). */
+  other: (branch: string, remote: string, commit: string, tip: string): string => `The branch ${codeSpan(branch)} stands on the remote ${remote} at ${commit.slice(0, 7)}, which is no settle of the tip ${tip.slice(0, 7)}, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.`,
+  /** A call of the settle that failed, with the call's own words; the next read tries again (A14). */
+  failed: (version: string, words: string): string => `Owlery could not start the settle of release ${version}, and tries again at the next read: ${words.replace(/\.+$/u, "")}.`,
+};
