@@ -54,7 +54,7 @@ Read on 2026-12-19 from each item's issue, its branch with `git log origin/relea
 
 ## Operational impact
 
-- The daemon writes a second file into its run folder at its start, `claude-hooks-status-line.json` (H1), and a Claude Code pane's environment gains a variable that carries the person's status line command. Nothing is migrated: `accounts.json` keeps its form, and a pane's value takes a form it already holds (`frame/design.md` row S14).
+- The daemon writes a second file into its run folder at its start, `claude-hooks-status-line.json` (H1), and a Claude Code pane's environment gains two variables, `OWLERY_STATUS_LINE`, which carries the person's status line command, and `OWLERY_STATUS_LINE_ACCOUNT`, which names the account the pane's process was launched under; both are in `PANE_VARIABLES`, so a pane's own processes do not pass them on. Nothing is migrated: `accounts.json` keeps its form, and a pane's value takes a form it already holds (`frame/design.md` row S14).
 - A daemon of an earlier build that an update keeps running starts its panes with no status line command of Owlery's until it is replaced, as `docs/architecture.md` *What a session survives* gives.
 - No dependency is added. The release's version move is #1566's.
 
