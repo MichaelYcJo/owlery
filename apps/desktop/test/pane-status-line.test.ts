@@ -95,7 +95,7 @@ async function daemonPart(runDir: string, handed: string): Promise<{ server: Hoo
   const accounts = new AccountStore(undefined);
   const accountId = accounts.addHanded("Handed", handed, "claude").id;
   const lines = new StatusLinesSubject({ sessions: new Map([[1, { info: { accountId } }]]), accounts, broadcastAccounts: () => undefined, paneLimit: () => undefined });
-  server.onStatusLine((paneId, json) => lines.take(paneId, json));
+  server.onStatusLine((paneId, accountId, json) => lines.take(paneId, accountId, json));
   const events: HookEvent[] = [];
   server.onEvent((event) => events.push(event));
   return { server, accounts, accountId, events };
@@ -146,7 +146,7 @@ describe.skipIf(!RUN)("a Claude Code pane's status line through Owlery's command
 
     /** Starts a pane under the config folder as its account, types one prompt, and waits until the line drew `line` and the account keeps both windows' values; it gives what the pane drew. */
     const ran = async (line: RegExp): Promise<string> => {
-      const { command, args, env: own } = commandFor("claude", 1, { continueLatest: false, folder: work, base: null, accountDir: config, configDir: config });
+      const { command, args, env: own } = commandFor("claude", 1, { continueLatest: false, folder: work, base: null, accountId: daemon.accountId, accountDir: config, configDir: config });
       expect(args[3]).toContain(`--settings '${statusLines}'`);
       const pane = startPane(command, args, work, { ...withoutPaneVariables(env), ...own });
       cleanups.push(() => endPane(pane));
@@ -193,7 +193,7 @@ describe.skipIf(!RUN)("a Claude Code pane's status line through Owlery's command
     const statusLines = writeStatusLineSettings(runDir, hookSettings());
     const daemon = await daemonPart(runDir, ACCOUNT);
     cleanups.push(() => daemon.server.close());
-    const { command, args, env } = paneCommands(process.env, hooks, daemon.server.socketPath, () => null, null, statusLines)("claude", 1, { continueLatest: false, folder: repository.repo, base: null, accountDir: ACCOUNT, configDir: ACCOUNT });
+    const { command, args, env } = paneCommands(process.env, hooks, daemon.server.socketPath, () => null, null, statusLines)("claude", 1, { continueLatest: false, folder: repository.repo, base: null, accountId: daemon.accountId, accountDir: ACCOUNT, configDir: ACCOUNT });
     expect(args[3], "the account folder's settings were read").toContain(`--settings '${statusLines}'`);
     const pane = startPane(command, args, repository.repo, { ...withoutPaneVariables(process.env), ...env });
     cleanups.push(() => endPane(pane));

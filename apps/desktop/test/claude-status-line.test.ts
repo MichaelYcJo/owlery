@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { personsStatusLine, SEND_WAIT_S, STATUS_LINE_FILE, STATUS_LINE_VARIABLE, statusLineCommand, statusLineOf, writeStatusLineSettings } from "../src/daemon/adapters/claude-status-line";
-import { HookServer, hookSettings, inside, paneCommands, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
+import { HookServer, hookSettings, inside, PANE_VARIABLES, paneCommands, writeHookSettings, type HookEvent } from "../src/daemon/hooks";
 import { until } from "./waits";
 
 const dirs: string[] = [];
@@ -124,21 +124,25 @@ describe("the settings of a pane whose person's status line the daemon read", ()
     expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
-  it("are a Claude Code pane's, with the person's command in its environment or none where they keep none, and a pane whose person's command is not read, a shell and a daemon that wrote no such file take what they took (#1096, S3, S5, S11)", () => {
+  it("are a Claude Code pane's, with the person's command in its environment or none where they keep none and the account its start names or none where it names none, and a pane whose person's command is not read, a shell and a daemon that wrote no such file take what they took (#1096, S3, S5, S11)", () => {
     const run = scratch();
     const hooks = writeHookSettings(run);
     const lines = writeStatusLineSettings(run, hookSettings());
     const { config, work } = places();
     const user = put(config, "settings.json", naming("printf 'person'"));
     const commandFor = paneCommands({ SHELL: "/bin/zsh" }, hooks, "/x/hooks.sock", () => null, null, lines);
-    const start = { continueLatest: false, folder: work, base: null, accountDir: null, configDir: config };
+    const start = { continueLatest: false, folder: work, base: null, accountId: 4, accountDir: null, configDir: config };
     const read = commandFor("claude", 7, start);
     expect(read.args[3]).toBe(`exec claude --settings '${lines}'`);
     expect(read.env[STATUS_LINE_VARIABLE]).toBe("printf 'person'");
+    expect(read.env[PANE_VARIABLES.statusLineAccount]).toBe("4");
+    const { accountId: _none, ...underNone } = start;
+    expect(commandFor("claude", 13, underNone).env).not.toHaveProperty(PANE_VARIABLES.statusLineAccount);
     writeFileSync(user, "{}\n");
     const none = commandFor("claude", 8, start);
     expect(none.args[3]).toBe(`exec claude --settings '${lines}'`);
     expect(none.env).not.toHaveProperty(STATUS_LINE_VARIABLE);
+    expect(none.env[PANE_VARIABLES.statusLineAccount]).toBe("4");
     // Not read: the config folder not known yet, or a file that cannot be parsed.
     const { configDir: _unknown, ...unknown } = start;
     expect(commandFor("claude", 9, unknown).args[3]).toBe(`exec claude --settings '${hooks}'`);
@@ -146,56 +150,64 @@ describe("the settings of a pane whose person's status line the daemon read", ()
     const unread = commandFor("claude", 10, start);
     expect(unread.args[3]).toBe(`exec claude --settings '${hooks}'`);
     expect(unread.env).not.toHaveProperty(STATUS_LINE_VARIABLE);
+    expect(unread.env).not.toHaveProperty(PANE_VARIABLES.statusLineAccount);
     writeFileSync(user, naming("printf 'person'"));
     expect(commandFor("shell", 11, start).env).not.toHaveProperty(STATUS_LINE_VARIABLE);
+    expect(commandFor("shell", 14, start).env).not.toHaveProperty(PANE_VARIABLES.statusLineAccount);
     const today = paneCommands({ SHELL: "/bin/zsh" }, hooks, "/x/hooks.sock")("claude", 12, start);
     expect(today.args[3]).toBe(`exec claude --settings '${hooks}'`);
     expect(today.env).not.toHaveProperty(STATUS_LINE_VARIABLE);
+    expect(today.env).not.toHaveProperty(PANE_VARIABLES.statusLineAccount);
     // The person's file holds the bytes it held.
     expect(readFileSync(user, "utf8")).toBe(naming("printf 'person'"));
   });
 });
 
 describe("what Owlery's command sends the hook socket", () => {
-  it("is read as the pane's id and the JSON, and a hook's event, a JSON cut short or one that is no object, and another first line are not (#1096, S4)", () => {
-    expect(statusLineOf(`status-line 7\n${JSON_GIVEN}`)).toEqual({ paneId: 7, json: JSON.parse(JSON_GIVEN) });
-    for (const text of [`7\n${JSON_GIVEN}`, `status-line 7\n${JSON_GIVEN.slice(0, 40)}`, "status-line 7\n[1]", "status-line 7\nnull", `status-line x\n${JSON_GIVEN}`, `status-line 7 8\n${JSON_GIVEN}`, "status-line 7", ""]) expect(statusLineOf(text), text).toBeUndefined();
+  it("is read as the pane's id, the account its process was launched under or none, and the JSON, and a hook's event, a JSON cut short or one that is no object, and another first line are not (#1096, S4, round 1 finding 1)", () => {
+    expect(statusLineOf(`status-line 7 3\n${JSON_GIVEN}`)).toEqual({ paneId: 7, accountId: 3, json: JSON.parse(JSON_GIVEN) });
+    expect(statusLineOf(`status-line 7 0\n${JSON_GIVEN}`)).toEqual({ paneId: 7, accountId: 0, json: JSON.parse(JSON_GIVEN) });
+    expect(statusLineOf(`status-line 7 \n${JSON_GIVEN}`)).toEqual({ paneId: 7, accountId: null, json: JSON.parse(JSON_GIVEN) });
+    for (const text of [`7\n${JSON_GIVEN}`, `status-line 7 3\n${JSON_GIVEN.slice(0, 40)}`, "status-line 7 3\n[1]", "status-line 7 3\nnull", `status-line x 3\n${JSON_GIVEN}`, `status-line 7\n${JSON_GIVEN}`, `status-line 7 x\n${JSON_GIVEN}`, `status-line 7 3 8\n${JSON_GIVEN}`, "status-line 7 3", ""]) expect(statusLineOf(text), text).toBeUndefined();
   });
 });
 
 describe("Owlery's status line command, run as Claude Code runs it", () => {
   /** A hook socket in a temporary folder, with each status line and each event it received. */
-  async function socket(): Promise<{ server: HookServer; lines: { paneId: number; json: Record<string, unknown> }[]; events: HookEvent[] }> {
+  async function socket(): Promise<{ server: HookServer; lines: { paneId: number; accountId: number | null; json: Record<string, unknown> }[]; events: HookEvent[] }> {
     const server = await HookServer.listen(join(scratch(), "hooks.sock"));
-    const lines: { paneId: number; json: Record<string, unknown> }[] = [];
+    const lines: { paneId: number; accountId: number | null; json: Record<string, unknown> }[] = [];
     const events: HookEvent[] = [];
-    server.onStatusLine((paneId, json) => lines.push({ paneId, json }));
+    server.onStatusLine((paneId, accountId, json) => lines.push({ paneId, accountId, json }));
     server.onEvent((event) => events.push(event));
     return { server, lines, events };
   }
 
-  it("prints what the person's command prints and exits with its status, that command having read the same JSON in /bin/sh in the same folder and environment, and hands the JSON to the daemon with the pane's id (#1096, S2, S1)", async () => {
+  it("prints what the person's command prints and exits with its status, that command having read the same JSON in /bin/sh in the same folder and environment, and hands the JSON to the daemon with the pane's id and the account it was launched under (#1096, S2, S1, round 1 finding 1)", async () => {
     const { server, lines, events } = await socket();
     const work = scratch();
     const person = `cat > "$OUT/given.json"; printf '%s|%s|%s|%s|%s\\n' "$0" "$COLUMNS" "$LINES" "$PWD" "$CARRIED"; printf 'second line'; exit 3`;
-    const env = { OWLERY_PANE_ID: "7", OWLERY_HOOK_SOCKET: server.socketPath, [STATUS_LINE_VARIABLE]: person, OUT: work, COLUMNS: "120", LINES: "40", CARRIED: "carried" };
+    const env = { OWLERY_PANE_ID: "7", OWLERY_HOOK_SOCKET: server.socketPath, [PANE_VARIABLES.statusLineAccount]: "3", [STATUS_LINE_VARIABLE]: person, OUT: work, COLUMNS: "120", LINES: "40", CARRIED: "carried" };
     const result = await runCommand(statusLineCommand(), env, JSON_GIVEN, work);
     expect(result).toEqual({ status: 3, stdout: `/bin/sh|120|40|${work}|carried\nsecond line`, stderr: "" });
     expect(readFileSync(join(work, "given.json"), "utf8")).toBe(JSON_GIVEN);
     await until(() => (lines.length > 0 ? true : undefined), "the status line's JSON at the hook socket");
-    expect(lines).toEqual([{ paneId: 7, json: JSON.parse(JSON_GIVEN) }]);
+    expect(lines).toEqual([{ paneId: 7, accountId: 3, json: JSON.parse(JSON_GIVEN) }]);
     expect(events).toEqual([]);
     await server.close();
   });
 
-  it("prints nothing and exits 0 where the pane's environment names no command of the person's, and still hands the JSON over (#1096, S3)", async () => {
+  it("prints nothing and exits 0 where the pane's environment names no command of the person's, and still hands the JSON over, naming no account where the environment names none (#1096, S3)", async () => {
     const { server, lines } = await socket();
     for (const named of [{}, { [STATUS_LINE_VARIABLE]: "" }] as Record<string, string>[]) {
       const result = await runCommand(statusLineCommand(), { OWLERY_PANE_ID: "8", OWLERY_HOOK_SOCKET: server.socketPath, ...named }, JSON_GIVEN, scratch());
       expect(result).toEqual({ status: 0, stdout: "", stderr: "" });
     }
     await until(() => (lines.length === 2 ? true : undefined), "both status lines' JSON at the hook socket");
-    expect(lines.map(({ paneId }) => paneId)).toEqual([8, 8]);
+    expect(lines.map(({ paneId, accountId }) => [paneId, accountId])).toEqual([
+      [8, null],
+      [8, null],
+    ]);
     await server.close();
   });
 
@@ -217,7 +229,7 @@ describe("Owlery's status line command, run as Claude Code runs it", () => {
     expect(slow.result).toEqual({ status: 2, stdout: "person line", stderr: "" });
     // The send waits for the close the whole of its wait, so a command that waited for the send would end after it.
     expect(slow.ms).toBeLessThan(SEND_WAIT_S * 1000);
-    await until(() => (sent === `status-line 7\n${JSON_GIVEN}` ? true : undefined), "the JSON at the socket that closes nothing", { read: () => sent });
+    await until(() => (sent === `status-line 7 \n${JSON_GIVEN}` ? true : undefined), "the JSON at the socket that closes nothing", { read: () => sent });
     for (const connection of held) connection.destroy();
     await new Promise<void>((resolve) => inside(folder, () => silent.close(() => resolve())));
   });

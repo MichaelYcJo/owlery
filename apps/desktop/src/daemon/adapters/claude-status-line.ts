@@ -21,7 +21,7 @@ export const STATUS_LINE_VARIABLE = "OWLERY_STATUS_LINE";
 /** The settings file of the run folder that adds Owlery's status line command to the hook settings. */
 export const STATUS_LINE_FILE = "claude-hooks-status-line.json";
 
-/** The word that opens the first line of what Owlery's command sends the hook socket, before the pane's id, so it is no hook's event, whose first line is the pane's id alone (`hooks.ts#parseEvent`). */
+/** The word that opens the first line of what Owlery's command sends the hook socket, before the pane's id and the id of the account its process was launched under, so it is no hook's event, whose first line is the pane's id alone (`hooks.ts#parseEvent`). */
 export const STATUS_LINE_MARK = "status-line";
 
 /** How long, in whole seconds, the send of a status line's JSON waits for the daemon to close the connection. The send runs beside the person's command and nothing waits for it. */
@@ -30,8 +30,9 @@ export const SEND_WAIT_S = 2;
 /**
  * Owlery's status line command, which `/bin/sh` runs. It reads the JSON on
  * its standard input whole, its last newline among it, and sends the mark
- * with the pane's id on a line and the JSON after it to the daemon's hook
- * socket in the background, as the hooks' command reaches the socket from
+ * with the pane's id and the account its process was launched under,
+ * `OWLERY_STATUS_LINE_ACCOUNT` or nothing where that is absent, on a line
+ * and the JSON after it to the daemon's hook socket in the background, as the hooks' command reaches the socket from
  * inside its folder (`hooks.ts`), with its output thrown away, so nothing
  * waits for the daemon and a socket that is gone or slow changes nothing
  * the line shows. Then it runs the person's command from
@@ -41,7 +42,7 @@ export const SEND_WAIT_S = 2;
  * nothing and exits 0.
  */
 export function statusLineCommand(): string {
-  const send = `{ { printf '${STATUS_LINE_MARK} %s\\n' "$OWLERY_PANE_ID"; printf '%s' "$j"; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w ${String(SEND_WAIT_S)} "\${OWLERY_HOOK_SOCKET##*/}"; }; } >/dev/null 2>&1 &`;
+  const send = `{ { printf '${STATUS_LINE_MARK} %s %s\\n' "$OWLERY_PANE_ID" "\${OWLERY_STATUS_LINE_ACCOUNT-}"; printf '%s' "$j"; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w ${String(SEND_WAIT_S)} "\${OWLERY_HOOK_SOCKET##*/}"; }; } >/dev/null 2>&1 &`;
   return `j=$(cat; printf x); j=\${j%x}; ${send} if [ -n "\${${STATUS_LINE_VARIABLE}-}" ]; then printf '%s' "$j" | /bin/sh -c "$${STATUS_LINE_VARIABLE}"; fi`;
 }
 
@@ -95,10 +96,10 @@ export function personsStatusLine(configDir: string | null, folder: string): { c
   return { command: null };
 }
 
-/** What Owlery's command sent the hook socket, read as the pane's id and the status line's JSON, or nothing where the first line is not the mark and a pane's id or the rest is no JSON object, as for a send cut short. */
-export function statusLineOf(text: string): { paneId: number; json: Record<string, unknown> } | undefined {
+/** What Owlery's command sent the hook socket, read as the pane's id, the id of the account its process was launched under or null where the line names none, and the status line's JSON, or nothing where the first line is not the mark, a pane's id and an account's id or none, or the rest is no JSON object, as for a send cut short. */
+export function statusLineOf(text: string): { paneId: number; accountId: number | null; json: Record<string, unknown> } | undefined {
   const newline = text.indexOf("\n");
-  const first = new RegExp(`^${STATUS_LINE_MARK} (\\d+)$`, "u").exec(newline < 0 ? "" : text.slice(0, newline));
+  const first = new RegExp(`^${STATUS_LINE_MARK} (\\d+) (\\d*)$`, "u").exec(newline < 0 ? "" : text.slice(0, newline));
   if (first === null) return undefined;
   let json: unknown;
   try {
@@ -107,5 +108,5 @@ export function statusLineOf(text: string): { paneId: number; json: Record<strin
     return undefined;
   }
   if (typeof json !== "object" || json === null || Array.isArray(json)) return undefined;
-  return { paneId: Number(first[1]), json: json as Record<string, unknown> };
+  return { paneId: Number(first[1]), accountId: first[2] === "" ? null : Number(first[2]), json: json as Record<string, unknown> };
 }

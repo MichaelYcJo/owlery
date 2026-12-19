@@ -33,18 +33,22 @@ export class StatusLinesSubject {
   constructor(private readonly uses: StatusLinesUses) {}
 
   /**
-   * Takes the JSON pane `paneId`'s status line handed over. For a pane the
-   * daemon lists under an account, each value `claude-status-limits.ts`
+   * Takes the JSON pane `paneId`'s status line handed over, from a process
+   * launched under the account `launchedUnder`, or none. For a pane the
+   * daemon lists under that account, each value `claude-status-limits.ts`
    * reads from it is kept with the stage the pane told, and is kept under
    * the account, with the daemon's clock as its time, where it differs, in
    * its share or its reset time, from the last value the same pane handed
    * over for its window; every client is sent the accounts where one was
-   * kept. Nothing is kept for a pane the daemon does not list, or one that
-   * runs under no account.
+   * kept. Nothing is kept for a pane the daemon does not list, one that
+   * runs under no account, or one that runs under another account than its
+   * process was launched under: a send of a process a change of the pane's
+   * account ended can land after the pane runs under the new account, and
+   * its values are the old account's.
    */
-  take(paneId: number, json: Record<string, unknown>): void {
+  take(paneId: number, launchedUnder: number | null, json: Record<string, unknown>): void {
     const accountId = this.uses.sessions.get(paneId)?.info.accountId ?? null;
-    if (accountId === null) return;
+    if (accountId === null || accountId !== launchedUnder) return;
     const last = this.last.get(paneId) ?? new Map<string, { used: number; resetsAt: number }>();
     this.last.set(paneId, last);
     let kept = false;

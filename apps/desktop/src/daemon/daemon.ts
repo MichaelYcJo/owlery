@@ -293,9 +293,9 @@ export class Daemon {
     return this.parts.panes.agentEvent(paneId, hookName, payload);
   }
 
-  /** Takes the JSON a Claude Code pane's status line handed over on the hook socket (`daemon-status-lines.ts#StatusLinesSubject.take`). */
-  statusLine(paneId: number, json: Record<string, unknown>): void {
-    this.parts.statusLines.take(paneId, json);
+  /** Takes the JSON a Claude Code pane's status line handed over on the hook socket, from a process launched under the account `accountId`, or none (`daemon-status-lines.ts#StatusLinesSubject.take`). */
+  statusLine(paneId: number, accountId: number | null, json: Record<string, unknown>): void {
+    this.parts.statusLines.take(paneId, accountId, json);
   }
 
   /**

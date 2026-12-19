@@ -118,7 +118,7 @@ async function main(): Promise<void> {
   // The prompt's event is held until the daemon has written the start snapshot of its turn; with OWLERY_DEBUG_HOOKS, each event's names are logged, and none of its values.
   hooks.onEvent(eventsTo(daemon, process.env.OWLERY_DEBUG_HOOKS === "1" ? (line) => console.log(line) : undefined));
   // What a pane's status line hands over is kept under the pane's account.
-  hooks.onStatusLine((paneId, json) => daemon.statusLine(paneId, json));
+  hooks.onStatusLine((paneId, accountId, json) => daemon.statusLine(paneId, accountId, json));
 
   const port = await daemon.listen(0);
   // A `daemon.json` that still stands names a daemon that did not remove it: one that was killed, crashed or lost its Mac's power, where no daemon answers at its address with its token.
