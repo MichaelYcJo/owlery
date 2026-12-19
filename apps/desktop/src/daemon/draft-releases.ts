@@ -88,8 +88,10 @@ function markOf(node: unknown): ReleaseMark | null {
  * `isDraft` is true, kept only where the permission is one that pushes
  * (`PUSH_PERMISSIONS`), and ordered the newest first by `createdAt` whatever
  * order the nodes came in; the marks are each node that holds a tag, a
- * draft's only where the permission pushes. It throws, with a sentence, where
- * the text is no answer of the query's form.
+ * draft's only where the permission pushes; the note is the `description` of
+ * the release the press's own query names by its tag, where the permission
+ * pushes. It throws, with a sentence, where the text is no answer of the
+ * query's form.
  */
 export function draftsOf(text: string): ReadDrafts {
   let value: unknown;
