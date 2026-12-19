@@ -60,7 +60,7 @@ export function behindSays(base: string, ahead: string): string {
 
 /**
  * What a read of the watch found of the merge of the work item that holds a
- * base's turn, in its turn of that base (`daemon-pull-request.ts#mergeRead`):
+ * base's turn, in its turn of that base (`daemon-pull-request.ts#PullRequestSubject.mergeRead`):
  * `given`, whether the routing at the branch's head and the person's choice
  * in the window still give Owlery the merge into that base; and where they
  * do, `cleared`, whether the inspection is cleared at the head, and `checks`,
