@@ -1,7 +1,7 @@
 // A repository the daemon keeps, as its clients read it: its groups, the
 // place of its work records with the plan of a setup there, and the fetch
 // of a base its work items start from.
-import type { DraftRelease, FailedTag } from "./protocol-github";
+import type { DraftRelease, FailedTag, PublishedDraft } from "./protocol-github";
 
 /** A group of a repository's work items, which the sidebar lists under the group's name. It belongs to one repository, and its id is no other group's. */
 export interface Group {
@@ -122,6 +122,8 @@ export interface Repository {
   draftsReadAt?: number;
   /** One sentence of why the latest read of the repository's drafts failed. It is sent only where that read failed, and a client reads its absence as a read that did not fail. */
   draftsFailure?: string;
+  /** Each release of the repository that a read of its drafts that succeeded held as a draft and the next read that succeeded read as published, since the daemon started (H5 of #1259), the newest first. The daemon sends none until it holds one, and neither does a daemon of an earlier build or one the switch is off for: a client reads its absence as none. */
+  published?: PublishedDraft[];
   /** The tags whose run at their push failed and that no release names, as the repository's last read of the runs at its tags that succeeded found them (H1 of #1260), the newest first by the date of the tag's commit: `[]` where that read found none. The daemon reads them only for a repository whose person can push to it, and sends none until it holds such a read, and neither does a daemon of an earlier build or one the switch is off for: a client reads its absence as no failed tag. */
   failedTags?: FailedTag[];
   /** The daemon's clock in milliseconds at the end of the read `failedTags` came from. It is sent with `failedTags`. */

@@ -14,6 +14,7 @@ import { DRAFTS_EVERY_MS } from "../src/daemon/daemon-drafts";
 import { TAGS_ARGS } from "../src/daemon/tag-runs";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Repository } from "../src/shared/protocol-repository";
+import { RELEASES } from "../src/shared/releases";
 import { cleanups, client, daemon } from "./daemon-run";
 import { draftsText, githubStandIn, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
 import { git, temporaryRepository } from "./repositories";
@@ -430,7 +431,7 @@ describe("the daemon's reads of the drafts", () => {
     // A wait that measures time on purpose: a timer that ran would read within ten intervals.
     await pause(POLL_MS * 10, "no timer reads where the daemon reads no draft");
     expect(kept.gh.calls()).toEqual([]);
-    for (const message of [...kept.c.messages, ...second.messages]) if (message.type === "ready" || message.type === "inbox") for (const repository of message.repositories) expect(Object.keys(repository).filter((key) => key.startsWith("drafts") || key.startsWith("failedTags"))).toEqual([]);
+    for (const message of [...kept.c.messages, ...second.messages]) if (message.type === "ready" || message.type === "inbox") for (const repository of message.repositories) expect(Object.keys(repository).filter((key) => key.startsWith("drafts") || key.startsWith("failedTags") || key === "published")).toEqual([]);
   });
 
   it("arranges its timed read fifteen minutes ahead where the options name no time", async () => {
@@ -442,5 +443,52 @@ describe("the daemon's reads of the drafts", () => {
     await repositoryWhere(kept.c, (r) => r.drafts?.length === 1);
     expect(DRAFTS_EVERY_MS).toBe(15 * 60_000);
     expect(arranged.mock.calls.some(([, delay]) => delay === DRAFTS_EVERY_MS)).toBe(true);
+  });
+});
+
+describe("the drafts the daemon reads as published (#1259, Scope item 10, H5)", () => {
+  /** The repository a signed Owlery updates from, as GitHub names it. */
+  const OWN = `${RELEASES.owner}/${RELEASES.repo}`;
+  /** `node` read as published, GitHub marking it latest or not and its assets holding the update's file or not. */
+  const published = (node: Record<string, unknown>, latest: boolean, updateFile: boolean): Record<string, unknown> => ({ ...node, isDraft: false, isLatest: latest, releaseAssets: { totalCount: updateFile ? 1 : 0 } });
+  /** Has the stand-in answer the drafts' read with `nodes` of the repository GitHub names `name`, and asks the daemon for a read, once the clock moved so the read's time tells it from the one before. */
+  const readAs = async (kept: Kept, name: string, nodes: Record<string, unknown>[], requestId: number): Promise<Repository> => {
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", nodes, name) });
+    kept.clock.now += 60_000;
+    kept.c.send({ type: "readLists", requestId });
+    return repositoryWhere(kept.c, (r) => r.draftsReadAt === kept.clock.now);
+  };
+
+  it("holds each draft a read held that the next read gives as published, with its title and whether installed signed apps are offered it, the newest first and across reads, keeps them over a read that failed, and sends them with the repository", async () => {
+    const kept = await watching();
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [NEWER, OLDER], OWN) });
+    await add(kept.c, kept.repo);
+    expect("published" in (await repositoryWhere(kept.c, (r) => r.drafts?.length === 2))).toBe(false);
+    const both = await readAs(kept, OWN, [published(NEWER, true, true), published({ ...OLDER, name: "" }, false, true)], 3);
+    expect(both.drafts).toEqual([]);
+    expect(both.published).toEqual([
+      { tag: "v0.7.0", title: "Owlery v0.7.0", offer: "offered" },
+      { tag: "v0.5.0", title: "", offer: "not-latest" },
+    ]);
+    const later = releaseNode("v0.8.0", "2026-12-12T10:00:00Z");
+    expect((await readAs(kept, OWN, [later, published(NEWER, false, true), published(OLDER, false, true)], 4)).published).toEqual(both.published);
+    const three = await readAs(kept, OWN, [published(later, true, false), published(NEWER, false, true), published(OLDER, false, true)], 5);
+    expect(three.published).toEqual([{ tag: "v0.8.0", title: "Owlery v0.8.0", offer: "no-update" }, ...(both.published ?? [])]);
+    // A read that fails keeps what the reads before it found published.
+    kept.gh.answer("api graphql", { err: "HTTP 502: Bad Gateway\n", exit: 1 });
+    kept.c.send({ type: "readLists", requestId: 6 });
+    expect((await repositoryWhere(kept.c, (r) => r.draftsFailure !== undefined)).published).toEqual(three.published);
+  });
+
+  it("holds nothing for a release its first read gives as published, nor for a draft that goes with no published release of its tag, and holds a null offer for a draft of another repository that was published", async () => {
+    const kept = await watching();
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [published(NEWER, true, true)], OWN) });
+    await add(kept.c, kept.repo);
+    await repositoryWhere(kept.c, (r) => r.drafts?.length === 0);
+    expect("published" in (await readAs(kept, OWN, [published(NEWER, true, true), OLDER], 3))).toBe(false);
+    // The draft is deleted, or older than the releases read.
+    expect("published" in (await readAs(kept, OWN, [published(NEWER, true, true)], 4))).toBe(false);
+    await readAs(kept, "owner/project", [published(NEWER, true, true), OLDER], 5);
+    expect((await readAs(kept, "owner/project", [published(NEWER, true, true), published(OLDER, true, true)], 6)).published).toEqual([{ tag: "v0.5.0", title: "Owlery v0.5.0", offer: null }]);
   });
 });

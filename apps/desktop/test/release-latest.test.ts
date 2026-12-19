@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import type { ReleaseMark } from "../src/daemon/draft-releases";
 import { latestDefault, versionOf } from "../src/daemon/release-latest";
 
-const published = (tag: string, prerelease = false): ReleaseMark => ({ tag, draft: false, prerelease });
-const draft = (tag: string): ReleaseMark => ({ tag, draft: true, prerelease: false });
+const published = (tag: string, prerelease = false): ReleaseMark => ({ tag, name: "", draft: false, prerelease, latest: false, updateFile: false });
+const draft = (tag: string): ReleaseMark => ({ tag, name: "", draft: true, prerelease: false, latest: false, updateFile: false });
 
 describe("the default of the box Mark as the latest release", () => {
   it("reads a tag as X.Y.Z with an optional leading v, each part a whole number, and any other tag as no version", () => {

@@ -5,7 +5,7 @@
 // temporary repository. No case reaches GitHub. The daemon's arrangement of
 // the reads, and what it holds of them, are `daemon-drafts.test.ts`'s.
 import { afterEach, describe, expect, it } from "vitest";
-import { DRAFTS_ARGS, DRAFTS_QUERY, RELEASES_READ, draftsOf, readDrafts } from "../src/daemon/draft-releases";
+import { DRAFTS_ARGS, DRAFTS_QUERY, RELEASES_READ, UPDATE_FILE, draftsOf, readDrafts } from "../src/daemon/draft-releases";
 import { calledGh, draftsText, releaseNode } from "./github-stand-in";
 import { git } from "./repositories";
 
@@ -54,11 +54,25 @@ describe("the reader of the answer to the query of the drafts", () => {
         { tag: "v0.6.0", draft: false, prerelease: false },
       ],
     });
-    expect(draftsOf(draftsText("READ", [NEWER, PUBLISHED], "owner/project")).releases).toEqual([{ tag: "v0.6.0", draft: false, prerelease: false }]);
+    expect(draftsOf(draftsText("READ", [NEWER, PUBLISHED], "owner/project")).releases).toMatchObject([{ tag: "v0.6.0", draft: false, prerelease: false }]);
     // An answer of an earlier form, with neither field, reads as no name and no prerelease.
     expect(draftsOf(draftsText("ADMIN", [NEWER])).nameWithOwner).toBeNull();
     expect(DRAFTS_QUERY).toContain("nameWithOwner viewerPermission");
-    expect(DRAFTS_QUERY).toContain("nodes { name tagName isDraft isPrerelease url createdAt }");
+    expect(DRAFTS_QUERY).toContain("nodes { name tagName isDraft isPrerelease ");
+  });
+
+  it("gives each release's title, whether GitHub marks it latest and whether it holds the update's file latest-mac.yml, for the notice of a published draft, in the same one call (#1259, Scope item 10, G4)", () => {
+    const latest = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { isDraft: false, isLatest: true, releaseAssets: { totalCount: 1 } });
+    const bare = releaseNode("v0.5.0", "2026-11-20T10:00:00Z", { isDraft: false, isLatest: false, releaseAssets: { totalCount: 0 }, name: null });
+    expect(draftsOf(draftsText("ADMIN", [latest, bare, NEWER])).releases).toEqual([
+      { tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: true, updateFile: true },
+      { tag: "v0.5.0", name: "", draft: false, prerelease: false, latest: false, updateFile: false },
+      { tag: "v0.7.0", name: "", draft: true, prerelease: false, latest: false, updateFile: false },
+    ]);
+    // An answer of an earlier form, with neither field, reads as not latest and holding no update's file.
+    expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).releases).toEqual([{ tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: false, updateFile: false }]);
+    expect(UPDATE_FILE).toBe("latest-mac.yml");
+    expect(DRAFTS_QUERY).toContain('nodes { name tagName isDraft isPrerelease isLatest url createdAt releaseAssets(first: 1, name: "latest-mac.yml") { totalCount } }');
   });
 
   it("leaves out a draft node that holds no tag, no address or no time, and reads a missing title as the empty one", () => {

@@ -56,7 +56,7 @@ import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
-import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
+import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens, publishNotifications } from "./view/notifications";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { showTerminalColours } from "./screens";
@@ -387,10 +387,11 @@ function drawLists(): void {
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head and of a person's new writing on a pull request, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head, of a person's new writing on a pull request and of a draft of the repository a signed Owlery updates from that was published, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
+  const repositoriesBefore = held.repositories;
   held.sessions = next.sessions;
   held.workItems = next.workItems;
   forgetEdits(held.workItems);
@@ -418,6 +419,10 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
       void window.owlery.comeForward();
       openQuestions(told.request);
     };
+  }
+  // A draft of the repository a signed Owlery updates from that a read found published says once whether installed signed apps are offered it, and a click brings the window forward.
+  for (const told of publishNotifications(repositoriesBefore, held.repositories)) {
+    notifier.raise(told.title, told.body).onclick = () => void window.owlery.comeForward();
   }
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
