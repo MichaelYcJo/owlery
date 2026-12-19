@@ -63,3 +63,7 @@ No migration, no environment variable and no dependency. The work stores nothing
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-19 | Whether round 3's open `should` takes a fix pass: no; it is filed as #1605 and closed `deferred #1605`, and the rounds end at round 3. | Round 3's finding is the third of one chain (round-1#2 → round-2#1 → round-3#1), which `chain_check.py` named too, so from that round each fix pass takes the open `must` findings alone and each open `should` goes to a follow-up issue; no `must` stands open. | `CLAUDE.md` *Review* |
+| 2026-12-19 | Which prefix the pull request's title takes: `feat:`. | A person gains a way to settle a connected repository's released records from its menu, which no surface gave before. | `docs/roadmap.md` *Releases and the tracker* |
+| 2026-12-19 | Under which `PATH` the broad gate runs on this Mac: the session's own, with no folder put first. | The branch merges `origin/release/v0.11.0`, which holds #1566's change of the quarantine case. | The plugin's `skills/verify/orchestration.md` *The broad gate* |
+| 2026-12-19 | Whether the screenshot run runs again for this work item: it runs once more, beside the broad gate, at the commit the gate reads. | Round 1's fix pass changed `apps/desktop/src/renderer/index.html` and `renderer.ts`, which the `screenshots` entry of `Check inputs` selects, and the merges of the base brought other work's changes of the same folder. | `CLAUDE.md` *Work items across sessions and machines* |
