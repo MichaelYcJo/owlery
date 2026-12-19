@@ -93,6 +93,11 @@ describe("whether Owlery merges the settle's pull request", () => {
     expect(settleMergeOwed({ ...given, reads })).toEqual({ owed: true, method: "squash" });
   });
 
+  it("holds with no read of GitHub where the view reads the settle's pull request merged or closed, which the list read open, before every other condition (#1107's A10)", () => {
+    expect(settleMergeOwed({ ...given, pullRequest: { ...ready, state: "merged" }, settle: false, reads: null })).toEqual({ owed: false, says: "The settle's pull request #91 merged into `release/v0.12.0`, and the close goes on at its next read." });
+    expect(settleMergeOwed({ ...given, pullRequest: { ...ready, state: "closed", draft: true }, settle: false, reads: null })).toEqual({ owed: false, says: settleSays.closed(91) });
+  });
+
   it("holds, with the sentence of the first that does not hold, for the base, the draft, each check, the inspection and the head that is no settle's commit of the tip, in that order (#1107's A3, A4, A7)", () => {
     const held = (pullRequest: Partial<ClosePullRequest>, settle = true) => settleMergeOwed({ ...given, pullRequest: { ...ready, ...pullRequest }, settle, reads });
     expect(held({ base: "main", draft: true }, false)).toEqual({ owed: false, says: "Owlery merges the settle's pull request #91 only into `release/v0.12.0`, the release's branch, and it merges into `main`." });

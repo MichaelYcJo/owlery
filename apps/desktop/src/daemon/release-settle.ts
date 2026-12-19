@@ -128,10 +128,14 @@ export function settleStep({ branch, openPullRequests, found, removes, kept, per
 }
 
 /**
- * Whether Owlery merges the settle's pull request of the tip, which is open
- * and the one pull request open into the release's branch `branch`, where the
- * release's answer gives Owlery the release's merge (#1107's `frame/design.md`
- * H3, A3 to A7): its base is `branch`, it is no draft, no newest run of a
+ * Whether Owlery merges the settle's pull request of the tip, which the list
+ * read open and the one pull request open into the release's branch `branch`,
+ * where the release's answer gives Owlery the release's merge (#1107's
+ * `frame/design.md` H3, A3 to A7): its view reads it open, since one that
+ * reads merged, as where another daemon merged it since the list, holds with
+ * the sentence that it merged and is asked no second merge (A10), and one
+ * that reads closed holds with the settle's sentence of a closed pull
+ * request; its base is `branch`, it is no draft, no newest run of a
  * check GitHub lists at its head failed or still runs, a neutral or a skipped
  * one letting the merge go, the check `INSPECTION_CHECK` concluded `SUCCESS`
  * among them, and `settle` holds, which says that its head is the settle's
@@ -150,6 +154,8 @@ export function settleStep({ branch, openPullRequests, found, removes, kept, per
 export function settleMergeOwed({ branch, tip, pullRequest, settle, reads }: { branch: string; tip: string; pullRequest: ClosePullRequest; settle: boolean; reads: MergeReads | null }): CloseMergeOwed {
   const held = (says: string): { owed: false; says: string } => ({ owed: false, says });
   const named = `the settle's pull request #${String(pullRequest.number)}`;
+  if (pullRequest.state === "merged") return held(`The settle's pull request #${String(pullRequest.number)} merged into ${codeSpan(branch)}, and the close goes on at its next read.`);
+  if (pullRequest.state === "closed") return held(settleSays.closed(pullRequest.number));
   if (pullRequest.base !== branch) return held(`Owlery merges ${named} only into ${codeSpan(branch)}, the release's branch, and it merges into ${codeSpan(pullRequest.base)}.`);
   if (pullRequest.draft) return held(`Owlery merges ${named} once it is no draft.`);
   if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.`);

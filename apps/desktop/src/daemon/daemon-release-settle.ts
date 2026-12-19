@@ -93,25 +93,29 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
 }
 
 /**
- * Owlery's merge of the settle's pull request of the tip, `found`, which is
- * open (#1107's `frame/design.md` H1 to H3): it reads the pull request through
- * the person's `gh` (`github.ts#viewPullRequest`) and whether its head is the
- * settle's commit of the tip `tip` without the directories of `removes`
+ * Owlery's merge of the settle's pull request of the tip, `found`, which the
+ * list read open (#1107's `frame/design.md` H1 to H3): it reads the pull
+ * request through the person's `gh` (`github.ts#viewPullRequest`) and, where
+ * that view reads it open, whether its head is the settle's commit of the tip
+ * `tip` without the directories of `removes`
  * (`release-settle-github.ts#readSettleHead`, H2), after a fetch of the
  * settle's branch `branch`, judges both (`release-settle.ts#settleMergeOwed`),
  * and, where the merge is owed on those, merges it through
  * `release-merge.ts#delegatedMerge` in its turn of the merges into the release
  * branch, with the reads of the turn judged by the same decision and the
- * pull request's base read again as the last read of GitHub. It gives the
- * sentence of what holds the merge, GitHub's words where GitHub refused it,
- * as it refuses a pull request another daemon merged since the list read it
- * open (A8, A10), the sentence that Owlery merged it (A9), or null where the
- * daemon's close ended the wait for the turn. A call that throws, the view,
- * the fetch or a read of the turn among them, throws out of it.
+ * pull request's base read again as the last read of GitHub. A view that
+ * reads the pull request merged or closed, as where another daemon merged it
+ * since the list read it open (A10), fetches nothing, since GitHub may have
+ * deleted the merged branch, and asks no merge. It gives the sentence of what
+ * holds the merge, GitHub's words where GitHub refused it, as it refuses a
+ * pull request merged or closed after the view (A8), the sentence that
+ * Owlery merged it (A9), or null where the daemon's close ended the wait for
+ * the turn. A call that throws, the view, the fetch or a read of the turn
+ * among them, throws out of it.
  */
 async function mergeSettle(release: SettledRelease, { folder, cli, turns }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[] }): Promise<string | null> {
   const viewed = await viewPullRequest(cli, given.found.url);
-  const settle = await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, head: viewed.head });
+  const settle = viewed.state === "open" && (await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, head: viewed.head }));
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });
   if (first.owed === false) return first.says;

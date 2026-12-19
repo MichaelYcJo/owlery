@@ -84,8 +84,8 @@ function write(repo: string, path: string, text: string): void {
  * and otherwise makes the merge commit on the remote's base as GitHub's merge
  * does, lists the pull request as merged from its head and into its base, and
  * notes `merged <number>`. A branch's name stands in a file's name with `_`
- * for each `/`. A call of a kind `fail-<kind>` names, `pulls`, `list` or
- * `create`, fails once with the words it holds. Any other call exits 97.
+ * for each `/`. A call of a kind `fail-<kind>` names, `pulls`, `list`,
+ * `create` or `view`, fails once with the words it holds. Any other call exits 97.
  */
 const released = world(() => {
   const { base, repo, root } = temporaryRepository();
@@ -552,6 +552,34 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     await run.release((release) => release.state === "closed");
     expect(w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`))).toHaveLength(asked);
     expect(w.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 92"]);
+  });
+
+  it("asks no merge and fetches no settle's branch where the view reads the settle's pull request merged, which the list read open, as where another daemon merged it and GitHub deleted its branch, and says that it merged (A10)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    const run = await w.start();
+    await run.release((release) => release.close?.says?.startsWith("A check on the head of the settle's pull request #91") === true);
+    // Another daemon merged #91 since the list read it open, and GitHub deleted its branch: the view reads it merged at the head it had, which the remote keeps under another name, and the list still reads it open.
+    const settled = w.remoteAt(w.settle);
+    git(w.remote, "update-ref", "refs/heads/kept-91", settled);
+    w.set("branch-91", "kept-91");
+    git(w.remote, "update-ref", "-d", `refs/heads/${w.settle}`);
+    w.set("merged-91", settled);
+    w.drop("pending-91");
+    await run.release((release) => release.close?.says === "The settle's pull request #91 merged into `release/v0.8.0`, and the close goes on at its next read.");
+    expect(w.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view") || call.includes("/compare/") || call === baseAgain(91))).toEqual([]);
+  });
+
+  it("keeps the close's sentence of a read that failed, with gh's words, where the view of the settle's pull request fails in a read that judges its merge, and merges it once at a later read (A1)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    const run = await w.start();
+    await run.release((release) => release.close?.says?.startsWith("A check on the head of the settle's pull request #91") === true);
+    w.set("fail-view", "HTTP 502: Bad Gateway\n");
+    w.drop("pending-91");
+    await run.release((release) => release.close?.says === "Owlery could not read the close of release 0.8.0, and reads it again: gh pr view exited with code 1: HTTP 502: Bad Gateway.");
+    await run.release((release) => release.close?.says === MERGED);
+    expect(w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`))).toEqual([`pr merge ${urlOf(91)} --merge --match-head-commit ${w.remoteAt(w.settle)}`]);
   });
 
   it("merges the settle's pull request only in its turn of the merges into the release's branch, after a merge that took its turn before it has ended (A11)", async () => {
