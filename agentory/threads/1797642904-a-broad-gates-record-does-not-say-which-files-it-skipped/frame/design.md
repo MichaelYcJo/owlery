@@ -121,11 +121,13 @@ The work changes no flow a user follows: it adds a line to a record that the run
   section: The inspection and its check
   from: and a note naming a file whose cases' code the diff changed is a `withheld` reason.
   to: and a note naming a file whose cases' code the diff changed is a `withheld` reason. The line of the test files a run skipped whole, which opens `The run at`, is no note of a file the gate passed over and gives no `withheld` reason: the inspector reads it as the run's account of what it did not run, since a skipped file runs only under its script and every later gate skips it too (`docs/testing.md` *The runs of a work item*).
+    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/role-bundle-review.test.ts
 - change
   file: docs/aicd.ko.md
   section: 검수와 그 검사
   from: diff가 바꾼 코드를 그 케이스가 다루는 파일을 밝힌 메모는 `withheld` 사유가 됩니다.
   to: diff가 바꾼 코드를 그 케이스가 다루는 파일을 밝힌 메모는 `withheld` 사유가 됩니다. 실행이 통째로 건너뛴 테스트 파일의 줄, 곧 `The run at`으로 시작하는 줄은 게이트가 넘어간 파일의 메모가 아니고 `withheld` 사유도 되지 않습니다. 검수자는 그 줄을 실행이 돌리지 않은 것을 스스로 밝힌 것으로 읽습니다. 건너뛴 파일은 제 스크립트로만 돌고, 그 뒤의 전체 검사도 모두 그 파일을 건너뛰기 때문입니다(`docs/testing.ko.md` *작업 하나가 거치는 실행*).
+    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/role-bundle-review.test.ts
 
 ## Removes
 
