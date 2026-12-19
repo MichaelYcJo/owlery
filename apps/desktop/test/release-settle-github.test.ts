@@ -175,12 +175,16 @@ describe("whether a settle's pull request's head is the settle's commit of the t
     expect(await head(commit)).toBe(true);
     // GitHub names a head by its full id, so a shorter name of the same commit is none.
     expect(await head(commit.slice(0, 12))).toBe(false);
+    // Another daemon's settle of the tip, made on the remote alone, reads as the settle's once the branch is fetched.
+    const theirs = git(w.remote, "commit-tree", `${commit}^{tree}`, "-p", w.tip, "-m", "another daemon's settle").trim();
+    git(w.remote, "update-ref", `refs/heads/${SETTLE}`, theirs);
+    expect(await head(theirs)).toBe(true);
     // Read against a removal of `1-x` alone, the settle's commit, which removes more, is no settle of the tip.
     expect(await head(commit, [`${T}/1-x`])).toBe(false);
     // A person pushes one more change onto the settle's branch, which brings `1-x` back: GitHub names that commit as the head.
     git(w.repo, "fetch", "--quiet", "origin", SETTLE);
     const more = git(w.repo, "commit-tree", `${w.tip}^{tree}`, "-p", commit, "-m", "one more change").trim();
-    git(w.repo, "push", "--quiet", "origin", `${more}:refs/heads/${SETTLE}`);
+    git(w.repo, "push", "--quiet", "--force", "origin", `${more}:refs/heads/${SETTLE}`);
     expect(await head(more)).toBe(false);
     // The same change in a commit whose one parent is the tip, with no settle under it.
     const beside = git(w.repo, "commit-tree", `${more}^{tree}`, "-p", w.tip, "-m", "the tip's tree again").trim();
