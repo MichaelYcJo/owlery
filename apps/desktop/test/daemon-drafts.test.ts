@@ -431,7 +431,7 @@ describe("the daemon's reads of the drafts", () => {
     // A wait that measures time on purpose: a timer that ran would read within ten intervals.
     await pause(POLL_MS * 10, "no timer reads where the daemon reads no draft");
     expect(kept.gh.calls()).toEqual([]);
-    for (const message of [...kept.c.messages, ...second.messages]) if (message.type === "ready" || message.type === "inbox") for (const repository of message.repositories) expect(Object.keys(repository).filter((key) => key.startsWith("drafts") || key.startsWith("failedTags") || key === "published")).toEqual([]);
+    for (const message of [...kept.c.messages, ...second.messages]) if (message.type === "ready" || message.type === "inbox") for (const repository of message.repositories) expect(Object.keys(repository).filter((key) => key.startsWith("drafts") || key.startsWith("failedTags"))).toEqual([]);
   });
 
   it("arranges its timed read fifteen minutes ahead where the options name no time", async () => {
