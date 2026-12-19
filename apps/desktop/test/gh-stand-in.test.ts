@@ -15,8 +15,10 @@
 // its count leaves its body and its held mark to no later call, and removes no
 // note of a call `calls` lists. Two more hold a call between the write of its
 // number and its count's rename, with an `mv` first on its `PATH`: `calls`
-// then lists the calls counted before it, whole, and the daemon's close there
-// leaves the call counted. The last three end a call after its count, with an
+// then lists the calls counted before it, whole, `heldBy` names no process id
+// for the call, and the daemon's close there leaves the call counted. One more
+// reads `heldBy` and `waits` by the number `calls` gives a call, where a read
+// of the draft releases took the stand-in's first number. The last three end a call after its count, with an
 // `rmdir` first on its `PATH`, and the last with an `mv` too: the call keeps
 // its notes, renames its count and lets the lock go once, and removes no lock
 // a later call holds.
@@ -24,6 +26,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { callKind, ghStandIn, NO_REVIEWS, PULL_REQUEST_URL } from "./chain-run";
@@ -374,25 +377,48 @@ describe("the stand-in for gh", () => {
     expect((await first.ended).code).toBe(0);
   });
 
-  it("lists the call counted before it, whole, while a call stands between the write of its number and its count's rename, and both once the rename ran", async () => {
+  it("lists the call counted before it, whole, while a held call stands between the write of its number and its count's rename, and names no held process id for that call, and both calls and its process id once the rename ran", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = ghStandIn(cleanups, made.base);
+    const folder = dirname(gh.gh[0]);
     const view = ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS];
+    const listing = ["pr", "list", "--head", "feature"];
     expect(await startedView(gh, made.repo)).toMatchObject({ code: 0 });
     const bin = join(made.base, "bin");
     const [arrived, released] = [join(bin, "arrived"), join(bin, "released")];
     mkdirSync(bin);
-    // The call's `mv` waits at a mark before it renames, so the call stands with its number written and its count not renamed yet.
+    // The call's `mv` waits at a mark before it renames, so the call stands with its number and its held process id written and its count not renamed yet.
     standIn(join(bin, "mv"), `touch '${arrived}'; while [ ! -e '${released}' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done; exec /bin/mv "$@"`);
-    const list = startedCall(gh, made.repo, ["pr", "list", "--head", "feature"], bin);
+    gh.answer("list", { held: true });
+    const list = startedCall(gh, made.repo, listing, bin);
     // The call's cleanup ends the stand-in and not its `mv`, which holds the call's output open, so a case that fails lets the `mv` end first.
     cleanups.push(() => writeFileSync(released, ""));
+    cleanups.push(() => gh.release("list"));
     await until(() => (existsSync(arrived) ? true : undefined), "the call at its count's rename");
     expect(gh.calls()).toEqual([view]);
+    // The call's held process id stands already, and the count does not name the call yet.
+    expect([existsSync(join(folder, "held-2")), gh.heldBy(2)]).toEqual([true, null]);
     writeFileSync(released, "");
+    await until(() => (gh.calls().length === 2 && gh.waits(2) ? true : undefined), "the call counted and waiting for its release");
+    expect([gh.calls(), gh.heldBy(2)]).toEqual([[view, listing], list.call.pid]);
+    gh.release("list");
     expect(await list.ended).toMatchObject({ code: 0 });
-    expect(gh.calls()).toEqual([view, ["pr", "list", "--head", "feature"]]);
+  });
+
+  it("names a call's held process id and its wait by the call's number among the calls `calls` lists, and none for a number it lists no call at, where a read of the draft releases took the stand-in's first number", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    // The read of the draft releases is no call `calls` lists, so the held call it comes before is the first `calls` lists and the second the stand-in counts.
+    expect((await startedCall(gh, made.repo, [...DRAFTS_ARGS]).ended).code).toBe(0);
+    gh.answer("view", { held: true });
+    const held = startedCall(gh, made.repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS]);
+    cleanups.push(() => gh.release("view"));
+    await until(() => (gh.calls().length === 1 && gh.waits(1) ? true : undefined), "the held call counted and waiting for its release");
+    expect([gh.heldBy(1), gh.waits(1), gh.heldBy(2), gh.waits(2)]).toEqual([held.call.pid, true, null, false]);
+    gh.release("view");
+    expect((await held.ended).code).toBe(0);
   });
 
   it("names the call in its count, keeps its body, lets the lock go and ends the call with 143 when the daemon's close ends the call at its count's rename", async () => {

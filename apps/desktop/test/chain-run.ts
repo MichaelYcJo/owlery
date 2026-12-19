@@ -197,7 +197,7 @@ export interface GhStandIn {
   answer: (call: GhKind, answer: GhAnswer) => void;
   /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
   release: (call: GhKind) => void;
-  /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it. */
+  /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it or `calls` lists no call of that number yet. */
   heldBy: (call: number) => number | null;
   /** Whether the call of this number, counted from 1 as `calls` lists them, waits for its release, held, with no trap of the stand-in's left: a signal that reaches it from then on ends it by the signal's own action, where between its count and that wait the stand-in turns the signal into exit 143. */
   waits: (call: number) => boolean;
@@ -364,11 +364,17 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
       renameSync(`${link}.new`, link);
     },
     release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
+    // A call's notes are read by the number the count gives it, and only once the count names it: the call writes `held-<n>` with a truncating write before its count's rename, so a read before then can find it empty, or name a call `calls` does not list yet (#1574). A number the count names no call at reads as no call.
     heldBy: (call) => {
-      const held = join(folder, `held-${String(asked()[call - 1] ?? call)}`);
+      const number = asked()[call - 1];
+      if (number === undefined) return null;
+      const held = join(folder, `held-${String(number)}`);
       return existsSync(held) ? Number(readFileSync(held, "utf8").trim()) : null;
     },
-    waits: (call) => existsSync(join(folder, `waits-${String(asked()[call - 1] ?? call)}`)),
+    waits: (call) => {
+      const number = asked()[call - 1];
+      return number !== undefined && existsSync(join(folder, `waits-${String(number)}`));
+    },
   };
 }
 
