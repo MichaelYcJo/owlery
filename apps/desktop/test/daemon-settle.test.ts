@@ -7,7 +7,7 @@
 // what a failed commit puts back are called in `settle-removal.test.ts`.
 // Every daemon runs on the fake adapter, on a repository the case makes with
 // git, and no case starts an agent or a pane.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SETTLE_CHANGED_SAYS } from "../src/daemon/settle-removal";
@@ -73,6 +73,27 @@ describe("a repository's settle", () => {
     expect([readFileSync(mark, "utf8"), git(repo, "status", "--porcelain"), git(origin, "rev-parse", "main").trim()]).toEqual(["ran\n", "", commit]);
     // Read again, the plan removes nothing.
     expect((await planned(c, 4)).removes).toEqual([]);
+  });
+
+  it("answers the plan where git cannot read one record whole beside one past 16 MiB, keeping only the directory of the record git cannot read, with git's words (#1605)", async () => {
+    const { repo, c } = await kept();
+    write(repo, `${T}/3-b/decisions.md`, ["# Decisions and questions", "", `${F}iadd`, "decision: 1 scope", "decided: No push.", `grounds: ${"g".repeat(17 * 1024 * 1024)}`, "state: decided", F, ""].join("\n"));
+    // Words that do not repeat, so the object compresses to more than its head, and half of it still holds the head git reads first.
+    const grounds = Array.from({ length: 400 }, (_, n) => `word${String((n * 7919) % 1009)}`).join(" ");
+    write(repo, `${T}/4-r/decisions.md`, ["# Decisions and questions", "", `${F}iadd`, "decision: 1 scope", "decided: No push.", `grounds: ${grounds}`, "state: decided", F, ""].join("\n"));
+    const commit = commitAll(repo, "docs: more of the release's records");
+    // The record's loose object is cut to half its bytes, so git ends the batch.
+    const object = git(repo, "rev-parse", `HEAD:${T}/4-r/decisions.md`).trim();
+    const file = join(repo, ".git", "objects", object.slice(0, 2), object.slice(2));
+    const bytes = readFileSync(file);
+    chmodSync(file, 0o644);
+    writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
+    const plan = await planned(c, 2);
+    expect(plan).toMatchObject({ commit, removes: [`${T}/1-x`, `${T}/3-b`], blocked: null });
+    expect(plan.keeps).toEqual([
+      { directory: `${T}/2-y`, rows: [{ line: 3, why: "question 1 is open; asks: May the run push the branch to `origin`?" }] },
+      { directory: `${T}/4-r`, rows: [{ line: null, why: expect.stringMatching(new RegExp(`^${T}/4-r/decisions\\.md cannot be read: git cannot read its object ${object}: \\S`, "u")) as unknown as string }] },
+    ]);
   });
 
   it("refuses a removal whose checkout changed since its plan was read, and writes nothing: a new commit, another branch, and a change of what it keeps (A7)", async () => {
