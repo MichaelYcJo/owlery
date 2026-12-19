@@ -336,7 +336,8 @@ export function readCommit(folder: string, revision: string, released = true): C
  */
 export function readSettledAt(folder: string, revision: string): SettledReading {
   const { commit, root, since, directories } = readCommit(folder, revision, false);
-  const unsettled = directories.filter((directory) => directory.unread !== null || directory.rows.length === 0).map(({ directory, unread }) => ({ directory, why: unread }));
+  // A directory the reader cannot read holds no row, so it is named too, with the reader's reason.
+  const unsettled = directories.filter((directory) => directory.rows.length === 0).map(({ directory, unread }) => ({ directory, why: unread }));
   return { commit, root, since, unsettled };
 }
 
