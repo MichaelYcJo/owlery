@@ -13,8 +13,10 @@
 // already done, so a read that a failure or the daemon's end cut goes on at
 // the next read. The close's steps run no settle: where the repository's
 // setting asks for it, the same read starts the release's settle
-// (`daemon-release-settle.ts#startSettle`, issue #239), and the close goes on
-// once the release's branch reads settled, whoever settled it. What it found
+// (`daemon-release-settle.ts#startSettle`, issue #239) and merges the
+// settle's pull request where the person gave Owlery the release's merge
+// (#1107's `frame/design.md` H3), and the close goes on once the release's
+// branch reads settled, whoever settled it. What it found
 // is kept in the release's close
 // (`releases.ts#ReleaseStore.setClose`), and every client is sent the lists
 // where that changed.
@@ -42,7 +44,7 @@ import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readSettledAt } from "./settle";
 
-/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about six times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1), so a release read every two minutes, its reviews on one page, asks under 250 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). */
+/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about six times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1). While the settle's pull request of a release is open and Owlery holds the release's merge, a read asks two more, the settle's pull request found and read, and, where the settle's merge is owed on every other condition, the five reads of its merge's turn, its reviews on one page (#1107's H3), so a closing release whose settle's merge waits on a read of the turn asks nine at a read. A release read every two minutes then asks under 300 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). */
 export const RELEASE_CLOSE_EVERY_MS = 2 * 60_000;
 
 /** The options of the daemon the close reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -237,7 +239,7 @@ export class ReleaseCloseSubject {
     });
     const { unsettled } = await readSettledAt(folder, tip);
     if (settles) {
-      const says = await startSettle(release, { folder, cli }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges });
+      const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges });
       if (says !== null) {
         this.keep(release.id, { says });
         return null;

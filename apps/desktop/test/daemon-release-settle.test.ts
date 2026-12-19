@@ -12,7 +12,7 @@
 // stand-in for the person's `gh` of this file, so no case reaches GitHub. What
 // the settle decides stands in `release-settle.test.ts`, and its reach to git
 // and `gh` in `release-settle-github.test.ts`.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
@@ -41,6 +41,8 @@ const pullLine = (number: number, title: string, state: "open" | "closed", merge
 /** The work item's pull request, merged into the release's branch. */
 const WORK = pullLine(1001, "feat: the work of 0.8.0", "closed", "2026-12-15T10:00:00Z");
 const SETTLE_TITLE = "chore: settle the records of release 0.8.0";
+/** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
+const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-16T08:0${String(minute)}:00Z`, author: { login } })) } } } } });
 
 /** The environment of the person's git and `gh` in a case: the run's `PATH` and the run's own configuration of git, so no person's configuration is read. */
 function environment(): Record<string, string> {
@@ -62,14 +64,25 @@ function write(repo: string, path: string, text: string): void {
  * and answers the calls of a close and of a settle as GitHub would: the pull
  * requests into a branch from `pulls-<branch>`, one line each; those from a
  * head from `listed-<head>`, or none; `pr create`, which takes the next
- * number of `next`, keeps the body's file as `body-<head>`, lists the pull
- * request from that head as open and adds it to the open ones into its base;
- * and `pr view` of a number, at the tip of the branch `branch-<number>` names
- * on the remote, merged where `merged-<number>` holds its merge commit and
- * open otherwise, its check `inspection` passed. A branch's name stands in a
- * file's name with `_` for each `/`. A call of a kind `fail-<kind>` names,
- * `pulls`, `list` or `create`, fails once with the words it holds. Any other
- * call exits 97.
+ * number of `next`, keeps the body's file as `body-<head>`, its base as
+ * `base-<number>` and its title as `title-<number>`, lists the pull request
+ * from that head as open and adds it to the open ones into its base; `pr view`
+ * of a number, at the tip of the branch `branch-<number>` names on the
+ * remote, into the base `base-<number>` names or `main`, merged where
+ * `merged-<number>` holds its merge commit and open otherwise, its check
+ * `inspection` passed or, where `pending-<number>` stands, running, and its
+ * base alone, read with `--json baseRefName`, as `base-again-<number>` names
+ * it where it stands, or failing with the words `base-again-fails-<number>`
+ * holds; the repository's methods, the rules on a base that allow a merge
+ * commit alone, no workflow run, how many commits of a base the head lacks on
+ * the remote, and the reviews of a pull request from `reviews`, or none; and
+ * `pr merge`, which fails with the words `refuse-<number>` holds where it
+ * stands, refuses a head that is not the tip of the pull request's branch,
+ * and otherwise makes the merge commit on the remote's base as GitHub's merge
+ * does, lists the pull request as merged from its head and into its base, and
+ * notes `merged <number>`. A branch's name stands in a file's name with `_`
+ * for each `/`. A call of a kind `fail-<kind>` names, `pulls`, `list` or
+ * `create`, fails once with the words it holds. Any other call exits 97.
  */
 const released = world(() => {
   const { base, repo, root } = temporaryRepository();
@@ -101,6 +114,10 @@ const released = world(() => {
       '  "pr list") key=list ;;',
       '  "pr create") key=create ;;',
       '  "pr view") key=view ;;',
+      '  "pr merge") key=merge ;;',
+      '  "repo view") key=repo ;;',
+      '  "api graphql") key=reviews ;;',
+      '  "api "*) key=api ;;',
       "esac",
       'if [ -e "$d/fail-$key" ]; then cat "$d/fail-$key" >&2; rm -f "$d/fail-$key"; exit 1; fi',
       "case $key in",
@@ -108,13 +125,35 @@ const released = world(() => {
       '  list) h=$(printf \'%s\' "$4" | tr / _); cat "$d/listed-$h" 2>/dev/null || echo "[]" ;;',
       '  create) prev=""; for a; do case "$prev" in --head) h=$a ;; --base) b=$a ;; --title) t=$a ;; --body-file) f=$a ;; esac; prev=$a; done',
       '    n=$(cat "$d/next"); echo $((n + 1)) > "$d/next"; hh=$(printf \'%s\' "$h" | tr / _); bb=$(printf \'%s\' "$b" | tr / _)',
-      '    cp "$f" "$d/body-$hh"; echo "$h" > "$d/branch-$n"',
+      '    cp "$f" "$d/body-$hh"; echo "$h" > "$d/branch-$n"; echo "$b" > "$d/base-$n"; echo "$t" > "$d/title-$n"',
       '    printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","state":"OPEN"}]\' "$n" "$n" > "$d/listed-$hh"',
       '    printf \'{"number":%s,"title":"%s","body":"","state":"open","merged_at":null,"repository":"owner/project"}\\n\' "$n" "$t" >> "$d/pulls-$bb"',
       '    echo "https://github.com/owner/project/pull/$n" ;;',
-      '  view) n=${3##*/}; tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
+      '  view) n=${3##*/}; base=$(cat "$d/base-$n" 2>/dev/null || echo main)',
+      '    if [ "$5" = baseRefName ]; then',
+      '      if [ -e "$d/base-again-fails-$n" ]; then cat "$d/base-again-fails-$n" >&2; exit 1; fi',
+      '      printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n" 2>/dev/null || echo "$base")"; exit 0',
+      "    fi",
+      '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
       '    s=OPEN; mc=null; if [ -e "$d/merged-$n" ]; then s=MERGED; mc="{\\"oid\\":\\"$(cat "$d/merged-$n")\\"}"; fi',
-      '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$mc" ;;',
+      '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
+      '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$base" "$mc" "$r" ;;',
+      '  repo) echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
+      `  reviews) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
+      '  api) case "$2" in',
+      '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
+      '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */compare/*) p=${2#*/compare/}; printf \'{"behind_by":%s}\\n\' "$(git -C "$R" rev-list --count "${p##*...}..refs/heads/${p%...*}")" ;;',
+      "    *) exit 97 ;;",
+      "  esac ;;",
+      '  merge) n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi',
+      '    h=$(cat "$d/branch-$n"); b=$(cat "$d/base-$n" 2>/dev/null || echo main); tip=$(git -C "$R" rev-parse "refs/heads/$h"); bt=$(git -C "$R" rev-parse "refs/heads/$b")',
+      '    if [ "$6" != "$tip" ]; then echo "GraphQL: Head branch was modified. Review and try the merge again." >&2; exit 1; fi',
+      '    m=$(git -C "$R" commit-tree "$tip^{tree}" -p "$bt" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref "refs/heads/$b" "$m" && echo "$m" > "$d/merged-$n" || exit 1',
+      '    hh=$(printf \'%s\' "$h" | tr / _); bb=$(printf \'%s\' "$b" | tr / _)',
+      '    printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","state":"MERGED"}]\' "$n" "$n" > "$d/listed-$hh"',
+      '    { grep -v "\\"number\\":$n," "$d/pulls-$bb" 2>/dev/null; printf \'{"number":%s,"title":"%s","body":"","state":"closed","merged_at":"2026-12-16T09:00:00Z","repository":"owner/project"}\\n\' "$n" "$(cat "$d/title-$n" 2>/dev/null)"; } > "$d/pulls-$bb.next" && mv "$d/pulls-$bb.next" "$d/pulls-$bb"',
+      '    printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       "  *) exit 97 ;;",
       "esac",
     ].join("\n"),
@@ -201,6 +240,7 @@ async function settling({ settles = true, open = false, release = RELEASE }: { s
     start,
     forget,
     set,
+    drop: (name: string) => rmSync(at(name), { force: true }),
     calls,
     /** The reads of the close the stand-in has answered, by its list of the pull requests into the release's branch, which each read asks for once. */
     reads: (): number => calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/pulls?base=release%2Fv0.8.0")).length,
@@ -242,6 +282,9 @@ function ownWork(repo: string): void {
 
 /** The settle's sentence of `1-a` once it declares the release's branch, where the close waits for it. */
 const KEEPS_OWN = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
+
+/** The release `RELEASE` with Owlery to merge it into `main` and tag it. */
+const OWLERY: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerge: { by: "owlery", words: releaseMergeWords("owlery", "main"), at: NOW } } };
 
 /** The release `RELEASE` read `closing` with its pull request #92 into `main` open. */
 const CLOSING: Release = { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
@@ -285,6 +328,8 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(closing.close?.says).toBe("The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
     expect(w.opened(BRANCH)).toEqual([expect.stringMatching(/^pr create --head release\/v0\.8\.0 --title Release 0\.8\.0 --body-file \S+ --base main$/u)]);
     expect(w.opened(w.settle)).toHaveLength(1);
+    // The person kept the release's merge, so no read judged Owlery's merge of the settle's pull request (#1107's A2).
+    expect(w.calls().filter((call) => call.startsWith(`pr view ${urlOf(91)}`) || call.startsWith("pr merge") || call.startsWith("repo view"))).toEqual([]);
   });
 
   it("starts no settle with the repository's setting off, and the release says what the close says (A2)", async () => {
@@ -434,5 +479,97 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.release((release) => release.close?.says === "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/v0.8.0`.");
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", w.remoteAt(w.settle)).trim()).toBe(`${w.remoteAt(w.settle)} ${w.tip}`);
     expect(git(w.remote, "for-each-ref", "--format=%(refname)", "refs/heads/settle")).toBe(`refs/heads/${w.settle}\n`);
+  });
+});
+
+describe("Owlery's merge of the settle's pull request (#1107)", () => {
+  const OPENED = "Owlery opened the pull request #91 to settle the release, and merges it into `release/v0.8.0` once its checks have passed.";
+  const MERGED = "Owlery merged the settle's pull request #91 into `release/v0.8.0`, and the close goes on at its next read.";
+  /** The call that reads the base of the pull request of a number again before its merge (`base-again.ts#readBaseAgain`), as the stand-in notes it. */
+  const baseAgain = (number: number): string => `pr view ${urlOf(number)} --json baseRefName`;
+
+  it("merges the settle's pull request at the settle's commit, right after it read its base again, where the person gave Owlery the release's merge, and the close opens, merges and tags the release's pull request with no act of the person and no sentence that a merge waits for the person (A1, A9, H1, H2)", async () => {
+    const w = await settling({ release: OWLERY });
+    const run = await w.start();
+    const closed = await run.release((release) => release.state === "closed");
+    const settled = w.remoteAt(w.settle);
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", settled).trim()).toBe(`${settled} ${w.tip}`);
+    // The release's branch is the merge of the settle's commit, and `main` the merge of that branch.
+    const branch = w.remoteAt(BRANCH);
+    expect(git(w.remote, "rev-parse", `${branch}^1`, `${branch}^2`).trim().split("\n")).toEqual([w.tip, settled]);
+    expect(git(w.remote, "rev-parse", "refs/heads/main^2").trim()).toBe(branch);
+    expect(closed.close?.mergeCommit).toBe(w.remoteAt("main"));
+    const calls = w.calls();
+    expect(calls.filter((call) => call.startsWith("pr merge"))).toEqual([`pr merge ${urlOf(91)} --merge --match-head-commit ${settled}`, `pr merge ${urlOf(92)} --merge --match-head-commit ${branch}`]);
+    const merging = calls.indexOf(`pr merge ${urlOf(91)} --merge --match-head-commit ${settled}`);
+    expect(calls[merging - 1]).toBe(baseAgain(91));
+    expect(calls).toContain(`api repos/{owner}/{repo}/compare/release/v0.8.0...${settled}`);
+    expect(w.opened(w.settle)).toHaveLength(1);
+    expect(run.said()).toEqual([OPENED, MERGED]);
+  });
+
+  it("asks no merge while a check runs at the head, with none of the merge's reads, while dana's request for changes stands, where the base read again fails or names another base, where GitHub refuses the merge, or where the head is no settle Owlery made, and goes on once the person merged it (A3 to A6, A8, A10)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    const run = await w.start();
+    const says = (said: string) => run.release((release) => release.close?.says === said);
+    await says("A check on the head of the settle's pull request #91 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
+    expect(w.calls().filter((call) => call.startsWith("repo view") || call.startsWith("api graphql") || call.includes("/compare/") || call.startsWith("pr merge"))).toEqual([]);
+    w.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
+    w.drop("pending-91");
+    await says("Owlery holds the merge of the settle's pull request #91 while the changes dana requested stand: it merges once dana approves or the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.");
+    w.set("base-again-fails-91", "HTTP 502: Bad Gateway");
+    w.drop("reviews");
+    await says("Owlery could not read the pull request's base again before its merge into release/v0.8.0, so it does not merge it: gh pr view exited with code 1: HTTP 502: Bad Gateway.");
+    w.set("base-again-91", "main");
+    w.drop("base-again-fails-91");
+    await says("The pull request's base on GitHub is now main, and Owlery judged its merge into release/v0.8.0, so it does not merge it.");
+    w.set("refuse-91", "GraphQL: Base branch was modified. Review and try the merge again.");
+    w.drop("base-again-91");
+    await says("Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Base branch was modified. Review and try the merge again.");
+    // A person pushes one more commit onto the settle's branch, so its head is no settle Owlery made.
+    const settled = w.remoteAt(w.settle);
+    const more = git(w.remote, "commit-tree", `${settled}^{tree}`, "-p", settled, "-m", "one more commit").trim();
+    git(w.remote, "update-ref", `refs/heads/${w.settle}`, more);
+    await says(`The head ${more.slice(0, 7)} of the settle's pull request #91 is not the settle Owlery made of the tip ${w.tip.slice(0, 7)}, so Owlery does not merge it, and it waits for your merge into \`release/v0.8.0\`.`);
+    w.drop("refuse-91");
+    const asked = w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`)).length;
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`))).toHaveLength(asked);
+    // The person merges it on GitHub, and the close goes on with no merge of it asked again.
+    const merge = git(w.remote, "commit-tree", `${more}^{tree}`, "-p", w.tip, "-p", more, "-m", "Merge pull request #91").trim();
+    git(w.remote, "update-ref", `refs/heads/${BRANCH}`, merge);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
+    w.closePull(91, true);
+    await run.release((release) => release.state === "closed");
+    expect(w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`))).toHaveLength(asked);
+    expect(w.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 92"]);
+  });
+
+  it("takes the merge of the settle as the person's where the answer gave Owlery the release's merge under words that do not grant it (A2)", async () => {
+    const w = await settling({ release: { ...RELEASE, answers: { ...RELEASE.answers, releaseMerge: { by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: NOW } } } });
+    const run = await w.start();
+    const waits = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/v0.8.0`.";
+    await run.release((release) => release.close?.says === waits);
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(run.said()).toEqual([waits]);
+    expect(w.calls().filter((call) => call.startsWith(`pr view ${urlOf(91)}`) || call.startsWith("pr merge") || call.startsWith("repo view"))).toEqual([]);
+  });
+
+  it("starts the settle of a closing release's tip that holds work that came later, merges its pull request, then merges and tags the release's pull request once its head holds that merge (A12)", async () => {
+    const w = await settling({ release: { ...OWLERY, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } } });
+    w.set("branch-92", BRANCH);
+    const run = await w.start();
+    const closed = await run.release((release) => release.state === "closed");
+    const settled = w.remoteAt(w.settle);
+    const branch = w.remoteAt(BRANCH);
+    expect(git(w.remote, "rev-parse", `${branch}^2`).trim()).toBe(settled);
+    expect(w.calls().filter((call) => call.startsWith("pr merge"))).toEqual([`pr merge ${urlOf(91)} --merge --match-head-commit ${settled}`, `pr merge ${urlOf(92)} --merge --match-head-commit ${branch}`]);
+    expect(closed.close?.mergeCommit).toBe(w.remoteAt("main"));
+    expect(git(w.remote, "rev-parse", "refs/tags/v0.8.0^{commit}").trim()).toBe(w.remoteAt("main"));
+    expect(w.opened(BRANCH)).toEqual([]);
+    expect(run.said()).toEqual([OPENED, MERGED]);
   });
 });

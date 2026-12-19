@@ -1,10 +1,11 @@
 // layer: process
 // The reach of a release's settle to git and GitHub
 // (`src/daemon/release-settle-github.ts`, #239, `frame/design.md` H2, H3, H4,
-// A4, A8, A10, A14 and A15): the settle's commit made from git's objects with
-// an index of its own, its push as the settle's branch, never by force, a
-// branch of that name taken or left, and the settle's pull request found and
-// opened, against a bare remote, with a stand-in for the person's `gh` of this
+// A4, A8, A10, A14 and A15, and #1107's H2 and A3): the settle's commit made
+// from git's objects with an index of its own, its push as the settle's
+// branch, never by force, a branch of that name taken or left, whether a pull
+// request's head is the settle's commit of the tip, and the settle's pull
+// request found and opened, against a bare remote, with a stand-in for the person's `gh` of this
 // file. No case reaches GitHub. The names and the words stand in
 // `release-settle.test.ts`.
 import { createHash } from "node:crypto";
@@ -12,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubCli } from "../src/daemon/github";
-import { findSettlePullRequest, openSettlePullRequest, pushSettle, settlePullRequestOf } from "../src/daemon/release-settle-github";
+import { findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleHead, settlePullRequestOf } from "../src/daemon/release-settle-github";
 import { SETTLE_SUBJECT, readRemoval } from "../src/daemon/settle-removal";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -163,6 +164,29 @@ describe("the settle's commit and its branch", () => {
     writeFileSync(`${hook}.body`, "echo the hook refuses the push >&2\nexit 1\n");
     await expect(pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-next", tip: w.tip, removes: REMOVES })).rejects.toThrow("git push to origin failed: the hook refuses the push");
     expect(w.remoteAt("settle/v0.8.0-next")).toBe("");
+  });
+});
+
+describe("whether a settle's pull request's head is the settle's commit of the tip", () => {
+  it("reads the settle's commit the settle pushed as the settle's, and a commit with one more change on it or beside it, a head the clone does not hold and a head that is no commit's id as not, with no stand-in for git (#1107's H2, A3)", async () => {
+    const w = await settled();
+    const { commit } = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES });
+    const head = (given: string, removes: readonly string[] = REMOVES) => readSettleHead(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes, head: given });
+    expect(await head(commit)).toBe(true);
+    // Read against a removal of `1-x` alone, the settle's commit, which removes more, is no settle of the tip.
+    expect(await head(commit, [`${T}/1-x`])).toBe(false);
+    // A person pushes one more change onto the settle's branch, which brings `1-x` back: GitHub names that commit as the head.
+    git(w.repo, "fetch", "--quiet", "origin", SETTLE);
+    const more = git(w.repo, "commit-tree", `${w.tip}^{tree}`, "-p", commit, "-m", "one more change").trim();
+    git(w.repo, "push", "--quiet", "origin", `${more}:refs/heads/${SETTLE}`);
+    expect(await head(more)).toBe(false);
+    // The same change in a commit whose one parent is the tip, with no settle under it.
+    const beside = git(w.repo, "commit-tree", `${more}^{tree}`, "-p", w.tip, "-m", "the tip's tree again").trim();
+    git(w.repo, "push", "--quiet", "--force", "origin", `${beside}:refs/heads/${SETTLE}`);
+    expect(await head(beside)).toBe(false);
+    expect(await head("9".repeat(40))).toBe(false);
+    expect(await head("--all")).toBe(false);
+    await expect(readSettleHead(w.reach, { remote: "origin", branch: "settle/v0.8.0-none", tip: w.tip, removes: REMOVES, head: commit })).rejects.toThrow("git fetch exited with code");
   });
 });
 
