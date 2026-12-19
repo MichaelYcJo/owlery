@@ -177,28 +177,36 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
  * form gives the section (`role-bundle/skills/implement/SKILL.md`, the
  * paragraph opening "`## Not verified` is read by a machine"): one section
  * headed exactly `## Not verified`, where that heading is the one line of
- * the whole memo whose letters alone, joined with their case folded, hold
- * `notverified`, up to the next heading of level 1 or 2, holding the table
- * `| Item | Who must answer |` or, alone, the block `- nothing` with at most
- * its one field `why:`, whose value may continue on the lines below it
- * indented four spaces; a deeper heading inside it is a line no such shape
- * holds. A row is closed where the first word of its `Item` cell is `closed`
- * and the item follows it; every other row is open, named with its 1-based
- * line, its `Item` cell and its `Who must answer` cell. A memo this
- * cannot read in that shape gives one entry that says why, and never no
- * entry, so its directory is kept as a record that cannot be read is kept.
+ * the whole memo whose letters alone (`\p{L}`), joined with their case
+ * folded, hold `notverified`, and where no table stands outside that
+ * section other than under the heading `## Not done`; the section runs up
+ * to the next heading of level 1 or 2, and holds the table `| Item | Who
+ * must answer |` or, alone, the block `- nothing` with at most its one
+ * field `why:`, whose value may continue on the lines below it indented
+ * four spaces; a deeper heading inside it is a line no such shape holds. A
+ * row is closed where the first word of its `Item` cell is `closed` and the
+ * item follows it; every other row is open, named with its 1-based line,
+ * its `Item` cell and its `Who must answer` cell. A memo this cannot read
+ * in that shape gives one entry that says why, and never no entry, so its
+ * directory is kept as a record that cannot be read is kept.
  */
 function openGapsOf(text: string): string[] {
   // A line ending in `\r` reads the same: a heading is read with its end trimmed, and every line of the section trimmed.
   const lines = text.split("\n");
   const unread = (why: string): string[] => [`${GAPS_FILE}'s Not verified cannot be read: ${why}`];
-  // Closed by construction, not by spelling: every line whose letters alone, joined with their case folded, hold `notverified` is named, whatever marks, spacing, underline, level or words stand around them, a heading, prose, a code line or a cell alike. The memo reads only where the one such line is the heading `## Not verified`, so no second section, in any spelling, can end the first or stand outside it and drop the rows under it; a memo that could go and names the words elsewhere is kept, which is the safe way to err.
+  // Closed by construction, not by spelling: every line whose letters alone, joined with their case folded, hold `notverified` is named, whatever marks, spacing, underline, level or words stand around them, a heading, prose, a code line or a cell alike. The memo reads only where the one such line is the heading `## Not verified`; a memo that could go and names the words elsewhere is kept, which is the safe way to err. A second heading whose letters do not hold `notverified`, as an entity, a setext heading of two lines or other words between the two leave them, is not named here, and the guard of the tables below holds the rows such a heading would put outside the section.
   const named = lines.flatMap((line, index) => (line.replace(/\P{L}/gu, "").toLowerCase().includes("notverified") ? [index] : []));
   const [start] = named.filter((index) => lines[index]?.trimEnd() === "## Not verified");
   if (start === undefined) return unread("it holds no section headed `## Not verified`");
   if (named.length > 1) return unread(`it reads \`Not verified\` at lines ${named.map((index) => String(index + 1)).join(", ")}, where only its one heading \`## Not verified\` may`);
   // The section runs to the next heading of level 1 or 2: up to three spaces, `#` or `##`, then a space, a tab or the line's end. A deeper heading inside it is a line of the section, which no shape of the form holds, so the memo is unread and not cut short there.
   const after = lines.findIndex((line, index) => index > start && /^ {0,3}#{1,2}(?:[ \t\r]|$)/u.test(line));
+  // A row is read only inside the section, so a table anywhere else keeps the memo unread, whatever heading stands over it and however that heading is spelt, except a table under the form's heading `## Not done`, whose rows are none of the section. Every table of the Markdown the memo is written in has a delimiter row, with or without its outer bars, and an HTML table opens with `<table`. The heading over a table is the nearest line above it that opens with up to three spaces and a `#`, or that stands, not blank, over a line of `=` or `-` alone, as the last line of a setext heading does. Markup that renders as a table some other way, an HTML table opened inside another tag among it, is not read here (#1608).
+  const isTable = (line: string): boolean => (line.includes("|") && /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t\r]*$/u.test(line)) || /^ {0,3}<table(?:[\s>]|$)/iu.test(line);
+  const isHeading = (index: number): boolean => /^ {0,3}#/u.test(lines[index] ?? "") || ((lines[index] ?? "").trim() !== "" && /^ {0,3}(?:=+|-+)[ \t\r]*$/u.test(lines[index + 1] ?? ""));
+  const headingOver = (index: number): string => (lines[lines.slice(0, index).findLastIndex((_, at) => isHeading(at))] ?? "").trim();
+  const table = lines.findIndex((line, index) => (index < start || (after !== -1 && index >= after)) && isTable(line) && headingOver(index) !== "## Not done");
+  if (table !== -1) return unread(`line ${String(table + 1)} holds a table outside the section, under no heading \`## Not done\``);
   const body = lines
     .slice(start + 1, after === -1 ? lines.length : after)
     .map((line, offset) => ({ raw: line, line: line.trim(), at: start + offset + 2 }))

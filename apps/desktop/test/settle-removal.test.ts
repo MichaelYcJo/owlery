@@ -193,13 +193,15 @@ describe("the plan of a settle", () => {
     // A heading of level 2 indented by up to three spaces ends the section as one at the line's start does, so the open row of `## Not done` is none of it.
     write(repo, `${T}/5-i/gaps.md`, ["# Closing memo: x", "", "## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", " ## Not done", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |", ""].join("\n"));
     write(repo, `${T}/6-o/gaps.md`, memo("- nothing"));
+    // A word of another script between `Not` and `verified` makes other words, as `Not yet verified` does: the line is not named, and with no table outside the section the directory goes.
+    write(repo, `${T}/7-k/gaps.md`, ["# Closing memo: x", "", "## Not verified", "", "- nothing", "", "## Not done", "", "Not 확인 verified is a note in two scripts, and holds no row.", ""].join("\n"));
     symlinkSync("../1-g/gaps.md", join(repo, `${T}/4-g/gaps.md`));
     commitAll(repo, "docs: the release's records");
     const open = { line: null, why: "a row of gaps.md's Not verified is open at line 8; item: The run on GitHub's runner | macOS; who must answer: the orchestrator, at the checks" };
     const link = `${T}/4-g/gaps.md is a link, and the settle reads a closing memo only where one stands`;
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
-      [`${T}/2-g`, `${T}/3-g`, `${T}/5-i`, `${T}/6-o`],
+      [`${T}/2-g`, `${T}/3-g`, `${T}/5-i`, `${T}/6-o`, `${T}/7-k`],
       [
         { directory: `${T}/1-g`, rows: [open] },
         { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
@@ -211,6 +213,7 @@ describe("the plan of a settle", () => {
       { directory: `${T}/4-g`, why: link },
       { directory: `${T}/5-i`, why: null },
       { directory: `${T}/6-o`, why: null },
+      { directory: `${T}/7-k`, why: null },
     ]);
     // A memo whose loose object is cut to half its bytes ends git's batch, and each object is read alone: that directory is kept with git's words, and the open row of the other is still read. A directory an open row of its memo alone keeps is not named by the close's reader.
     const object = git(repo, "rev-parse", `HEAD:${T}/3-g/gaps.md`).trim();
@@ -254,6 +257,11 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/21-w/gaps.md`, memo("## Not verified", "", "- nothing", "", "## **Not verified:**", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/22-p/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not verified (phase 2)", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/23-x/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "The run on GitHub's runner is not verified yet."));
+    // A table outside the section keeps the memo unread, under a heading whose letters do not hold `notverified` as an entity, a two-line setext heading or another word leave them, and before the section as after it.
+    write(repo, `${T}/25-e/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not&nbsp;verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/26-s/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "nothing", "", "Not", "verified", "---", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/27-b/gaps.md`, memo("## Not&nbsp;verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/28-y/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/24-n/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not\u00a0verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -278,6 +286,10 @@ describe("the plan of a settle", () => {
         { directory: `${T}/22-p`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
         { directory: `${T}/23-x`, rows: [unread("it reads `Not verified` at lines 3, 9, where only its one heading `## Not verified` may")] },
         { directory: `${T}/24-n`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
+        { directory: `${T}/25-e`, rows: [unread("line 10 holds a table outside the section, under no heading `## Not done`")] },
+        { directory: `${T}/26-s`, rows: [unread("line 16 holds a table outside the section, under no heading `## Not done`")] },
+        { directory: `${T}/27-b`, rows: [unread("line 6 holds a table outside the section, under no heading `## Not done`")] },
+        { directory: `${T}/28-y`, rows: [unread("line 10 holds a table outside the section, under no heading `## Not done`")] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
         { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
         { directory: `${T}/5-n`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
