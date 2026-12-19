@@ -6,7 +6,7 @@
 // sends nothing else; its order with the daemon's close; and two exports at
 // once. Every daemon runs on the fake adapter and starts no agent. What a
 // section holds, by a call on values, stands in `ledger-export.test.ts`.
-import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type WebSocket from "ws";
 import { describe, expect, it } from "vitest";
@@ -134,6 +134,18 @@ describe("a repository's ledger as one document", () => {
     expect(fourth).toContain("The chain's stages cost $0.05 converted.");
 
     for (const held of [greeting.repo, made.base, "session-", "person@example.com", "agents/proofer.md", "notes.md", ...TITLES]) expect(answer.markdown).not.toContain(held);
+  });
+
+  it("says that the records of a listed work item whose worktree is gone were not read because the worktree is gone, and holds its stages, as an archive that removes the folder leaves the work item (A5, Scope out 3)", async () => {
+    const { c, runDir, greeting, farewell, folderless } = await started();
+    rmSync(folderless.worktree, { recursive: true, force: true });
+    enter(runDir, entriesOf(greeting, farewell, folderless));
+    const answer = await c.asked({ type: "exportLedger", requestId: 1, repoId: greeting.repoId });
+    if (answer.type !== "ledgerExport") throw new Error(`the daemon answered ${JSON.stringify(answer)}`);
+    const third = sectionsOf(answer.markdown)[2] ?? "";
+    expect(third.split("\n")[0]).toBe(`## \`${branchOf(folderless)}\``);
+    expect(third.split("\n\n").slice(1, 2)).toEqual([NOT_READ.noWorktree]);
+    expect(third).toContain("| Build of phase 1 | | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.30 | |");
   });
 
   it("refuses an id it keeps no repository under and a repository no entry of the ledger names with a sentence that says which, and sends no document (A8)", async () => {

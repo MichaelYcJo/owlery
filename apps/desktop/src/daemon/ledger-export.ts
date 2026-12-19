@@ -31,6 +31,7 @@ export type SectionRecords = { read: true; directory: string; commit: string; re
 /** Why a section's records were not read, one sentence for each cause the daemon tells apart. */
 export const NOT_READ = {
   unlisted: "Owlery no longer lists this work item, so its records were not read.",
+  noWorktree: "Its worktree is gone, so its records were not read.",
   noDirectory: "Its worktree holds no directory of its own, so its records were not read.",
   noHead: "Owlery could not read the head of its branch, so its records were not read.",
   refused: "git did not read its records, so they were not read.",

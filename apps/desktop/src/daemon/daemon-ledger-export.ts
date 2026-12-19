@@ -9,6 +9,7 @@
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`LedgerExportUses`).
+import { existsSync } from "node:fs";
 import { relative } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
@@ -33,14 +34,17 @@ export interface LedgerExportUses {
 
 /**
  * What was read of a listed work item's records for its section, or null
- * where the daemon closed before the read of its records started. Its
- * directory is the one `decision-record.ts#workItemDirectory` finds for its
+ * where the daemon closed before the read of its records started. A
+ * worktree whose folder is gone is told apart from one that holds no
+ * directory of the work item. Its directory is the one `decision-record.ts#workItemDirectory` finds for its
  * branch in its worktree, and its records are read at the head the window's
  * sheet reads them at (`daemon-reads.ts#recordsHead`). Each cause that keeps
  * them from being read gives its sentence, and the log says what git said.
  */
 async function sectionRecords(held: Held, isClosed: () => boolean): Promise<SectionRecords | null> {
   const { item } = held;
+  // An archive that removes the folder leaves the work item listed at the folder's path, and so does a removal outside Owlery. A link to nothing reads as gone too.
+  if (!existsSync(item.worktree)) return { read: false, why: NOT_READ.noWorktree };
   const directory = workItemDirectory(item.worktree, item.branch);
   if (directory === null) return { read: false, why: NOT_READ.noDirectory };
   let head: string;
