@@ -90,39 +90,44 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
   }, STOP_MS);
 
   it("opens from Settle the records… of the repository's menu and shows the commit, the directory it removes and the row that keeps the other, writing nothing; Settle makes the one commit with the repository's hooks, after which the dialog reads the plan again and removes nothing", async () => {
-    const before = git(made.repo, "rev-parse", "HEAD").trim();
-    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
-    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
-    await app.until(`document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled`, "the dialog with the plan read");
-    expect(await text("settle-head")).toBe("Settle the records: project");
-    expect(await value<unknown[]>(`[document.getElementById("settle-commit").textContent, document.getElementById("settle-branch").textContent, document.getElementById("settle-blocked").hidden, document.getElementById("settle-reading").hidden]`)).toEqual([`Commit: ${SETTLE_SUBJECT}`, "Branch: main", true, true]);
-    expect(await parts()).toEqual([
-      ["Removes", SETTLED],
-      ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW],
-    ]);
-    expect(await value<string[]>(`[document.getElementById("settle-close").textContent, document.getElementById("settle-submit").textContent]`)).toEqual(["Close", "Settle"]);
-    // Nothing is written until the person presses Settle.
-    expect([git(made.repo, "rev-parse", "HEAD").trim(), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), existsSync(mark)]).toEqual([before, "", false]);
+    try {
+      const before = git(made.repo, "rev-parse", "HEAD").trim();
+      await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+      await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+      await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
+      await app.until(`document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled`, "the dialog with the plan read");
+      expect(await text("settle-head")).toBe("Settle the records: project");
+      expect(await value<unknown[]>(`[document.getElementById("settle-commit").textContent, document.getElementById("settle-branch").textContent, document.getElementById("settle-blocked").hidden, document.getElementById("settle-reading").hidden]`)).toEqual([`Commit: ${SETTLE_SUBJECT}`, "Branch: main", true, true]);
+      expect(await parts()).toEqual([
+        ["Removes", SETTLED],
+        ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW],
+      ]);
+      expect(await value<string[]>(`[document.getElementById("settle-close").textContent, document.getElementById("settle-submit").textContent]`)).toEqual(["Close", "Settle"]);
+      // Nothing is written until the person presses Settle.
+      expect([git(made.repo, "rev-parse", "HEAD").trim(), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), existsSync(mark)]).toEqual([before, "", false]);
 
-    await app.click("#settle-submit");
-    // While the commit's answer is awaited, Settle is off over the plan the person read.
-    await until(() => existsSync(mark) || undefined, "the hook's run");
-    expect(await value<boolean>(`document.getElementById("settle-submit").disabled`)).toBe(true);
-    expect(await parts()).toEqual([
-      ["Removes", SETTLED],
-      ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW],
-    ]);
-    writeFileSync(go, "");
-    await app.until(`document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify([["Removes", NONE_REMOVED_SAYS], ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW]]))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`, "the plan read again after the commit, with nothing to remove");
-    expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent]`)).toEqual([true, ""]);
-    expect(git(made.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
-    expect(git(made.repo, "log", "-1", "--format=%B").trim()).toBe(`${SETTLE_SUBJECT}\n\nAICD-Routing: no work item`);
-    expect(git(made.repo, "show", "--name-status", "--format=", "HEAD").trim().split("\n")).toEqual([`D\t${SETTLED}/frame/design.md`, `D\t${SETTLED}/routing.md`]);
-    expect([existsSync(join(made.repo, SETTLED)), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), readFileSync(mark, "utf8")]).toEqual([false, "", "ran\n"]);
-    expect(git(made.repo, "remote").trim()).toBe("");
-    await app.click("#settle-close");
-    await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
+      await app.click("#settle-submit");
+      // While the commit's answer is awaited, Settle is off over the plan the person read.
+      await until(() => existsSync(mark) || undefined, "the hook's run");
+      expect(await value<boolean>(`document.getElementById("settle-submit").disabled`)).toBe(true);
+      expect(await parts()).toEqual([
+        ["Removes", SETTLED],
+        ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW],
+      ]);
+      writeFileSync(go, "");
+      await app.until(`document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify([["Removes", NONE_REMOVED_SAYS], ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW]]))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`, "the plan read again after the commit, with nothing to remove");
+      expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent]`)).toEqual([true, ""]);
+      expect(git(made.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
+      expect(git(made.repo, "log", "-1", "--format=%B").trim()).toBe(`${SETTLE_SUBJECT}\n\nAICD-Routing: no work item`);
+      expect(git(made.repo, "show", "--name-status", "--format=", "HEAD").trim().split("\n")).toEqual([`D\t${SETTLED}/frame/design.md`, `D\t${SETTLED}/routing.md`]);
+      expect([existsSync(join(made.repo, SETTLED)), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), readFileSync(mark, "utf8")]).toEqual([false, "", "ran\n"]);
+      expect(git(made.repo, "remote").trim()).toBe("");
+      await app.click("#settle-close");
+      await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
+    } finally {
+      // The hook holds every commit of the repository until `go` stands, the next case's own commit among them, and a case's git is synchronous, so no bound of vitest's ends that wait.
+      if (!existsSync(go)) writeFileSync(go, "");
+    }
   });
 
   it("refuses Settle where the checkout moved since the plan was read, with the daemon's sentence above the foot, and reads the plan again (A7), each directory's path read whole; where git cannot read the commit the checkout stands at, the plan's refusal stands in place of the parts (A13); and closes once the lists hold the repository with no records root", async () => {
