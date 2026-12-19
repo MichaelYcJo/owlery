@@ -25,6 +25,11 @@ Why it matters: `changelog.md` is the record the release's notes are written fro
 - **A path is no longer.** The real path of a run's `TMPDIR`, `/private/tmp/owlery-gate-` followed by six characters and `/tmp`, is 35 bytes, shorter than the person's temporary folder on macOS, so a socket a program reaches by its full path stays within macOS's limit wherever it did before.
 ```
 
+```aicd
+verdict: fixed 9515ba4ec
+answer: Took the round's wording for both lines of `changelog.md`: line 7 now keeps a folder only where the daemon or the chain command ended before the removal did, as when one is killed during a run, which is H2's case and the `docs/architecture.md` sentence's; line 9 gives the real path of a run's `TMPDIR` as `/private/tmp/owlery-gate-` followed by six characters and `/tmp`, 35 bytes. No other path changed, so no suite reads the fix and no mutant applies. The evidence's `git grep -n -E '36 bytes|20 bytes shorter|36바이트' -- .`, run again at 9515ba4ec, prints no line of `changelog.md`; it still prints `frame/design.md:68` and `frame/plan.md:19`, which stand because the correction row of `frame/plan.md` *Judgments of the run* dated 2026-12-19 corrects both, and lines of `trail/rounds/round-1.md`, which quote the old figure as the finding's grounds.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. Each run of a check gets a folder of its own made by `apps/desktop/src/daemon/gate-folder.ts:246`, and its `TMPDIR` is that folder's `tmp`. The daemon's chain hands both variables at `apps/desktop/src/daemon/daemon-gate.ts:376`, and the pane's chain command does so at `apps/desktop/src/daemon/chain-command-stages.ts:552`. The second run for load passes through the same `gateRun` and `runGate`, so it gets its own folder. Listing, naming and ending the leftovers stay with #602, #603 and #615, which #1303 lists as separate parts. Read.
