@@ -1,7 +1,7 @@
 // layer: logic
 // The decisions of a release's settle that read no git, no `gh` and no store
 // (`src/daemon/release-settle.ts`, #239, `frame/design.md` *Scope* items 3 and
-// 7, H2, H4, A4 to A7, A9 to A11 and A13, and #1107's H3 and A1 to A9):
+// 7, H2, H4, A4 to A7, A9 to A11 and A13, and #1107's H3 and A1 to A10):
 // whether a read of the close reads the settle and what the settle then does,
 // whether Owlery merges its pull request, the settle's branch, the title and
 // the body of its pull request, and its sentences. Their reach to git and
