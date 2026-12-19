@@ -20,7 +20,7 @@ The owner's words that lay out and run this release, in this session on 2026-12-
 - **Planning: a framer**, on Fable, since it decides how the daemon keeps a release's open work items on the moving base, a core part of #1313.
 - **Implementation: a crafter**, and **Review: the review chain** with one review, since the work changes what the daemon or the window read or write.
 - **Destination: a pull request into `release/v0.13.0`**, **Automation: yes**, and **Merge: the orchestrator**, on the words above.
-- **Order:** Before #918, whose merges move the base this work follows.
+- **Order:** After #918, whose merges move the base this work follows; this branch takes #918 by a merge of the base.
 - **Branch:** cut from `origin/release/v0.12.0` at `3ae66377c` on 2026-12-20, before release 0.12.0 merged into `main`. Once `release/v0.13.0` is cut from `main`, the branch merges it, and its pull request goes into it.
 
 The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic* and `skills/implement/merge-order.md`, AgenticSeal 0.63.3.
