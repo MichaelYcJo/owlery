@@ -185,7 +185,8 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
  * entry, so its directory is kept as a record that cannot be read is kept.
  */
 function openGapsOf(text: string): string[] {
-  const lines = text.split("\n").map((line) => line.replace(/\r$/u, ""));
+  // A line ending in `\r` reads the same: a heading is read with its end trimmed, and every line of the section trimmed.
+  const lines = text.split("\n");
   const unread = (why: string): string[] => [`${GAPS_FILE}'s Not verified cannot be read: ${why}`];
   const headed = lines.flatMap((line, index) => (line.trimEnd() === "## Not verified" ? [index] : []));
   const [start] = headed;

@@ -231,6 +231,8 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/4-t/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", ...TABLE, "| closed The other run | seen |"));
     write(repo, `${T}/5-n/gaps.md`, memo("## Not verified", "", "- nothing", "- the run on GitHub's runner"));
     write(repo, `${T}/6-l/gaps.md`, memo("## Not verified", "", "- none"));
+    write(repo, `${T}/8-d/gaps.md`, memo("## Not verified", "", "| Item | Who must answer |", "| closed The screenshot run | seen |"));
+    write(repo, `${T}/9-s/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", "## Not verified", "", ...TABLE, "| closed The other run | seen |"));
     write(repo, `${T}/7-w/gaps.md`, memo("## Not verified", "", "| Item | Who answers |", "|---|---|", "| closed The screenshot run | seen |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -245,6 +247,8 @@ describe("the plan of a settle", () => {
         { directory: `${T}/5-n`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
         { directory: `${T}/6-l`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
         { directory: `${T}/7-w`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
+        { directory: `${T}/8-d`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
+        { directory: `${T}/9-s`, rows: [unread("it holds that section at lines 3, 9")] },
       ],
     ]);
     expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
