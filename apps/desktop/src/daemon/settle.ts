@@ -36,7 +36,7 @@ import { CLOSING_MEMO_FILE, memoKeeps, readClosingMemo } from "./closing-memo";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
-import { git as gitAt, opensWithMarker, rootOf } from "./records-place";
+import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. */
@@ -296,10 +296,12 @@ export interface CommitReading {
  * commit holds is left out, and its files are not read. Every record and
  * memo is read by one `git cat-file --batch` that it awaits, so a commit of
  * many directories holds the daemon's thread no longer than one of a few;
- * where git ends that batch, each is read alone. A file whose object git
- * cannot read, one its store lacks or holds corrupt among them, or holds as
- * no file, is unread, naming the object, with git's words where git gave
- * them alone. Throws where git cannot read the commit, with what git said.
+ * where git ends that batch, each is read alone, at the batch's own limit. A
+ * file whose object git cannot read, one its store lacks or holds corrupt
+ * among them, or holds as no file, is unread, naming the object; where it
+ * was read alone, also with git's words where git printed any, and otherwise
+ * with the message of the read's error, as for a read that ended with no
+ * exit code. Throws where git cannot read the commit, with what git said.
  * It reads no working tree and writes nothing.
  */
 export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
@@ -338,10 +340,14 @@ export async function readCommit(folder: string, revision: string, released = tr
   const why = new Map<string, string>();
   if (printed === null) {
     for (const object of objects) {
-      const one = await gitAt(folder, ["cat-file", "blob", object]);
-      const said = one.stderr.trim();
-      if (one.code === 0) texts.set(object, one.stdout);
-      else why.set(object, `git cannot read its object ${object}${said === "" ? "" : `: ${said}`}`);
+      // At the batch's own limit, so a record the batch reads whole reads alone too; and every failure, an exit with no code among them, is this object's reason alone.
+      const one = await new Promise<{ text: string } | { said: string }>((resolve) => {
+        execFile("git", ["-C", folder, "cat-file", "blob", object], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
+          resolve(error ? { said: stderr.toString("utf8").trim() || error.message.trim() } : { text: stdout.toString("utf8") }),
+        );
+      });
+      if ("text" in one) texts.set(object, one.text);
+      else why.set(object, `git cannot read its object ${object}${one.said === "" ? "" : `: ${one.said}`}`);
     }
   } else {
     let at = 0;

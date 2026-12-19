@@ -6,6 +6,7 @@
 // with what it puts back where git refuses it or it is ended. Each case runs
 // in a temporary repository, never in Owlery's own. The daemon's handling of
 // the two requests stands in `daemon-settle.test.ts`.
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -158,8 +159,10 @@ describe("the plan of a settle", () => {
     await expect(planSettle(repo)).rejects.toThrow(routing2);
   });
 
-  it("keeps a directory whose record git holds and cannot read whole, with git's words, and reads every other record, in the plan and in the close's reader (A1, A3)", async () => {
+  it("keeps a directory whose record git holds and cannot read whole, with git's words, and reads every other record, one past 16 MiB among them, in the plan and in the close's reader (A1, A3, #1605)", async () => {
     const { repo } = repository();
+    // A record past the 16 MiB the records place's reader takes, which the batch reads whole, so each object read alone takes the batch's limit too.
+    write(repo, `${T}/1-b/decisions.md`, record(["decision: 1 scope", "decided: No push.", `grounds: ${"g".repeat(17 * 1024 * 1024)}`, "state: decided"]));
     // Words that do not repeat, so the object compresses to more than its head, and half of it still holds the head git reads first.
     const grounds = Array.from({ length: 400 }, (_, n) => `word${String((n * 7919) % 1009)}`).join(" ");
     write(repo, `${T}/1-r/decisions.md`, record(["decision: 1 scope", "decided: No push.", `grounds: ${grounds}`, "state: decided"]));
@@ -171,12 +174,54 @@ describe("the plan of a settle", () => {
     const bytes = readFileSync(file);
     chmodSync(file, 0o644);
     writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
-    const why = expect.stringMatching(new RegExp(`^${T}/1-r/decisions\\.md cannot be read: git cannot read its object ${object}: `, "u")) as unknown as string;
-    expect((await planSettle(repo)).keeps).toEqual([
-      { directory: `${T}/1-r`, rows: [{ line: null, why }] },
-      { directory: `${T}/1-s`, rows: [OPEN_ROW] },
+    // Git's own words, and not the message of the read's error, which names the command.
+    const why = expect.stringMatching(new RegExp(`^${T}/1-r/decisions\\.md cannot be read: git cannot read its object ${object}: (?!Command failed)\\S`, "u")) as unknown as string;
+    const plan = await planSettle(repo);
+    expect([plan.removes, plan.keeps]).toEqual([
+      [`${T}/1-b`],
+      [
+        { directory: `${T}/1-r`, rows: [{ line: null, why }] },
+        { directory: `${T}/1-s`, rows: [OPEN_ROW] },
+      ],
     ]);
-    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: `${T}/1-r`, why }]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([
+      { directory: `${T}/1-b`, why: null },
+      { directory: `${T}/1-r`, why },
+    ]);
+  });
+
+  it("keeps only the directory whose record's read alone ends with no exit code, or exits with no words, naming the read's error, and reads every other record, in the plan and in the close's reader (#1605)", async () => {
+    const { base, repo } = repository();
+    write(repo, `${T}/1-k/decisions.md`, record(["decision: 1 scope", "decided: The read is ended.", "grounds: None asked.", "state: decided"]));
+    write(repo, `${T}/2-q/decisions.md`, record(["decision: 1 scope", "decided: The read exits quietly.", "grounds: None asked.", "state: decided"]));
+    write(repo, `${T}/3-d/decisions.md`, record(DECIDED));
+    write(repo, `${T}/4-s/decisions.md`, record(OPEN));
+    commitAll(repo, "docs: the release's records");
+    const killed = git(repo, "rev-parse", `HEAD:${T}/1-k/decisions.md`).trim();
+    const quiet = git(repo, "rev-parse", `HEAD:${T}/2-q/decisions.md`).trim();
+    // A git first on PATH that ends the batch, is ended by a signal on the read of one object, and exits other than 0 with no words on the read of another.
+    const shims = join(base, "shims");
+    mkdirSync(shims);
+    const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    standIn(join(shims, "git"), `case "$*" in\n*"cat-file --batch"*) exit 1 ;;\n*"cat-file blob ${killed}"*) kill -9 $$ ;;\n*"cat-file blob ${quiet}"*) exit 3 ;;\nesac\nexec "${real}" "$@"`);
+    const path = process.env.PATH;
+    process.env.PATH = `${shims}:${path ?? "/usr/bin:/bin"}`;
+    cleanups.push(() => void (process.env.PATH = path));
+    const failed = (directory: string, object: string): string => `${T}/${directory}/decisions.md cannot be read: git cannot read its object ${object}: Command failed: git -C ${repo} cat-file blob ${object}`;
+    const plan = await planSettle(repo);
+    expect([plan.removes, plan.keeps]).toEqual([
+      [`${T}/3-d`],
+      [
+        { directory: `${T}/1-k`, rows: [{ line: null, why: failed("1-k", killed) }] },
+        { directory: `${T}/2-q`, rows: [{ line: null, why: failed("2-q", quiet) }] },
+        { directory: `${T}/4-s`, rows: [OPEN_ROW] },
+      ],
+    ]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([
+      { directory: `${T}/1-k`, why: failed("1-k", killed) },
+      { directory: `${T}/2-q`, why: failed("2-q", quiet) },
+      { directory: `${T}/3-d`, why: null },
+    ]);
   });
 
   it("keeps a directory whose `gaps.md` holds an open row block, naming the row, one whose memo is of the form before this one, one whose memo holds no block and one whose memo the reader refuses, each with why, and removes one whose rows are closed or that holds `unverified: none`, in the plan and in the close's reader (#1609's A1, A3 to A6)", async () => {
