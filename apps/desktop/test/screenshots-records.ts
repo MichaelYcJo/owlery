@@ -32,24 +32,33 @@ const OVER = `(() => { const dialog = document.getElementById("records-dialog");
 /** The second repository's id, as its row in the sidebar holds it. */
 const SECOND = `[...document.querySelectorAll("#repositories section[data-repository]")].map((section) => Number(section.dataset.repository)).find((id) => id !== 1)`;
 
+/** The second repository's folder, made at the view's first show. The run draws the view once in each appearance, and each show registers the same folder again. */
+let earlier: string | undefined;
+
+/** Makes the second repository under the scene's folder, with its records in the earlier form committed, and gives its folder. */
+function earlierRepository(): string {
+  const repository = temporaryRepository("ledger", join(held.folder, "earlier"));
+  for (const [path, text] of Object.entries(FILES)) {
+    mkdirSync(dirname(join(repository.repo, path)), { recursive: true });
+    writeFileSync(join(repository.repo, path), text);
+  }
+  git(repository.repo, "add", ...Object.keys(FILES));
+  git(repository.repo, "commit", "--quiet", "-m", "chore: the plugin's records");
+  return repository.repo;
+}
+
 /** The ways to the front and back of the view. `inbox` is the view that puts the inbox in front, which ./screenshots-views.ts passes in. */
 export function recordsViews(inbox: () => Promise<void>): { show: Record<RecordsView, () => Promise<void>>; leave: Partial<Record<RecordsView, () => Promise<void>>> } {
   return {
     show: {
       "records-earlier": async () => {
-        const repository = temporaryRepository("ledger", join(held.folder, "earlier"));
-        for (const [path, text] of Object.entries(FILES)) {
-          mkdirSync(dirname(join(repository.repo, path)), { recursive: true });
-          writeFileSync(join(repository.repo, path), text);
-        }
-        git(repository.repo, "add", ...Object.keys(FILES));
-        git(repository.repo, "commit", "--quiet", "-m", "chore: the plugin's records");
+        earlier ??= earlierRepository();
         await inbox();
         // The repository is registered from the form, and the registration's answer opens the dialog with the plan of the move.
         await app.click("#new-work-item");
         await app.until(`document.getElementById("work-item-dialog").open`, 'the "New work item" form');
         await app.click("#work-item-register-only");
-        await app.evaluate(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(repository.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+        await app.evaluate(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(earlier)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
         await app.click("#work-item-create");
         await app.until(`!document.getElementById("work-item-dialog").open`, 'the "New work item" form closed');
         await app.until(`document.getElementById("records-dialog").open && !document.getElementById("records-submit").disabled && document.getElementById("records-submit").textContent === "Move and commit" && [...document.querySelectorAll("#records-files .says")].some((says) => says.textContent === ${JSON.stringify(WIDE_SAYS)}) && ${OVER}.length === 0`, "the dialog of the move of the records from the earlier form, with each path whole and the wide one wrapped");
