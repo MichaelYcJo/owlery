@@ -6,7 +6,7 @@
 // two ways a case runs the check, `check` and `run`, with the server a
 // posting run reaches.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -215,8 +215,8 @@ export const bodySection = (...block: string[]): string[] => [
   "<!-- /owlery:inspection -->",
 ];
 
-/** What the check sent a server: each request's method, path, two of its headers and its JSON body. */
-export type Sent = { method: string; url: string; authorization: string; accept: string; body: { [key: string]: unknown; output: { title: string; summary: string } } };
+/** What the check sent a server: each request's method, path, two of its headers and its JSON body, a commit status. */
+export type Sent = { method: string; url: string; authorization: string; accept: string; body: { context: string; state: string; description: string; target_url?: string } };
 
 /** A server on the loopback address that notes each request and answers it with `status`, closed when the case ends. */
 export const server = async (status = 201): Promise<{ url: string; sent: Sent[] }> => {
@@ -246,16 +246,19 @@ export const posting = (url: string): Record<string, string> => ({ GITHUB_TOKEN:
  * started. The payload holds `draft`, the head commit as `head.sha`, and
  * `body`, a line with no inspection section where none is given and no body
  * where it is null. `payload` sets fields of the payload's `pull_request`
- * last, as GitHub's `null` for an empty body.
+ * last, as GitHub's `null` for an empty body. The run's step summary is a
+ * file of its own, `summary`, empty where the run wrote none.
  */
-export const run = (made: { base: string; repo: string }, options: { draft?: boolean; body?: string | null; payload?: Record<string, unknown>; baseline?: string; args?: string[]; env?: Record<string, string> } = {}): Promise<{ exit: number | null; output: string }> => {
+export const run = (made: { base: string; repo: string }, options: { draft?: boolean; body?: string | null; payload?: Record<string, unknown>; baseline?: string; args?: string[]; env?: Record<string, string> } = {}): Promise<{ exit: number | null; output: string; summary: string }> => {
   const payload = join(made.base, "event.json");
+  const stepSummary = join(made.base, "step-summary.md");
+  rmSync(stepSummary, { force: true });
   const head = git(made.repo, "rev-parse", "HEAD").trim();
   writeFileSync(payload, JSON.stringify({ pull_request: { draft: options.draft ?? false, head: { sha: head }, ...(options.body === null ? {} : { body: options.body ?? "hello" }), ...options.payload } }));
   return new Promise((resolve, reject) => {
     const child = spawn("python3", [CHAIN_CHECK, "--baseline", options.baseline ?? "main", ...(options.args ?? [])], {
       cwd: made.repo,
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: made.base, GITHUB_EVENT_PATH: payload, PYTHONPYCACHEPREFIX: bytecode, ...options.env },
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: made.base, GITHUB_EVENT_PATH: payload, GITHUB_STEP_SUMMARY: stepSummary, PYTHONPYCACHEPREFIX: bytecode, ...options.env },
     });
     let output = "";
     const take = (chunk: string): void => {
@@ -264,7 +267,7 @@ export const run = (made: { base: string; repo: string }, options: { draft?: boo
     child.stdout.setEncoding("utf8").on("data", take);
     child.stderr.setEncoding("utf8").on("data", take);
     child.on("error", reject);
-    child.on("close", (exit) => resolve({ exit, output }));
+    child.on("close", (exit) => resolve({ exit, output, summary: existsSync(stepSummary) ? readFileSync(stepSummary, "utf8") : "" }));
   });
 };
 

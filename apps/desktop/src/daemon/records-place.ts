@@ -66,15 +66,18 @@ function configText(command: string): string {
  * that GitHub prepares, so a change the base gained and the branch has not
  * merged lapses neither the gate's run nor the inspection. The job's id,
  * `records`, is one check's name on GitHub, and the script posts its verdict
- * as a second, `inspection`, with the run's token, which the job's
- * permissions let write a check.
+ * as the commit status `inspection`, with the run's token, which the job's
+ * permissions let write a commit status. A status stands under no workflow
+ * run, so a run that a later event of the pull request cancels hides no
+ * verdict. The permissions also let the job write a check, which the check of
+ * an earlier release posts its verdict as.
  */
 export function workflowText(version: string): string {
   return `# The pull request check of Owlery: a pull request that declares a work item
 # carries the records it owes, and a ready one carries a cleared inspection
 # at its head. A pull request that declares no work item is not judged.
-# The check posts its verdict as the check \`inspection\` on the pull request's
-# head commit, which an administrator can make required.
+# The check posts its verdict as the commit status \`inspection\` on the pull
+# request's head commit, which an administrator can make required.
 # This file fetches the check from Owlery's repository at one release, the
 # one named below. That line moves when the file is written again.
 
@@ -92,6 +95,7 @@ concurrency:
 permissions:
   contents: read
   checks: write
+  statuses: write
 
 jobs:
   records:
