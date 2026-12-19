@@ -35,6 +35,11 @@ Why it matters: an archive that removes the work item's folder keeps the work it
 // sends `exportLedger`, and reads the third section's second block as NOT_READ.noWorktree.
 ```
 
+```aicd
+verdict: fixed 77a022aa1
+answer: The finding holds against `frame/design.md` *Scope* out 3, which names a work item whose worktree is gone, and A5, which asks each cause for its own sentence. `apps/desktop/src/daemon/daemon-ledger-export.ts#sectionRecords` now checks `existsSync(item.worktree)` before it looks for the directory, and gives `NOT_READ.noWorktree`, "Its worktree is gone, so its records were not read.", in `apps/desktop/src/daemon/ledger-export.ts`; the round's sentence was shortened in the fix pass's own words, since a folder removed outside Owlery is gone too and the sentence names no archive. The fix adds a branch and replaces no mechanism, and the key adds no unit, since it is a value in the body of `NOT_READ`, which the tree holds. The new case of `apps/desktop/test/daemon-ledger-export.test.ts` titled "says that the records of a listed work item whose worktree is gone were not read because the worktree is gone, …" removes the folderless work item's worktree after the daemon started and reads its section's sentence; it was seen red before the check stood, with `NOT_READ.noWorktree` already written, failing on its sentence line with the received "Its worktree holds no directory of its own, so its records were not read.", and `agentic mutate src/daemon/daemon-ledger-export.ts --replace '<the check's line>' ''` over that file printed `red: the cases failed against the mutation (exit 1)` on the same line; no mutant survived. The logic case of A5 in `apps/desktop/test/ledger-export.test.ts` iterates `Object.values(NOT_READ)` and so holds the new sentence's place in a section with no change. `trail/phases/phase-1.md` speaks of "the four sentences of `apps/desktop/src/daemon/ledger-export.ts#NOT_READ`", true of its commit `763bc36b5`; HEAD holds five.
+```
+
 ### 2. No case holds that the press says "Reading the ledger of …" in the status line while the daemon reads
 
 ```aicd
@@ -56,6 +61,11 @@ const reading = seen.findIndex((said) => said.includes(ledgerReadingSays(basenam
 expect(reading).toBeGreaterThan(-1);
 expect(reading).toBeLessThan(seen.findIndex((said) => said.includes(says)));
 // with ledgerReadingSays added to the import from "../src/renderer/view/ledger-export"
+```
+
+```aicd
+verdict: fixed 3acbc33e5
+answer: The finding holds: no case held that the press says the reading sentence. The second case of `apps/desktop/test/ledger-copy.test.ts` now notes each text the status line takes through a `MutationObserver` set before the press, and asserts that a text holding `ledgerReadingSays(<name>)` came before the one holding the copied sentence; the case's title says so. The round's paste-ready lines were read against `apps/desktop/src/renderer/sidebar.ts#tell` and applied as written but for the comment's words. `agentic mutate src/renderer/ledger-export.ts --replace '  tell(ledgerReadingSays(name));' ''` with that file as its cases printed `red: the cases failed against the mutation (exit 1)`, failing on `expect(reading).toBeGreaterThan(-1)` with "expected -1 to be greater than -1"; no mutant survived.
 ```
 
 ### 3. The new rule says nothing but the menu's press takes the ledger out, while a pull request's body takes a work item's stage costs out
@@ -82,6 +92,11 @@ The fix pass changes the two documents and the changelog. The frame's `## Rule c
 
 <!-- changelog.md:7, the heading of the item -->
 - **Nothing but the press takes a repository's whole ledger out.**
+```
+
+```aicd
+verdict: fixed 5d4830be3
+answer: The finding holds: the rule above the new one, in the same section, has the pull request's body carry one work item's sheet with its stages' costs, so "nothing but that press takes the ledger out" read two ways. The fix pass wrote the sentences in its own words, not the round's: the round's English named "the rule above", a place a later move of either rule makes false, so the new text names the rule by its opening words. `docs/architecture.md:328` now opens "**A person copies a repository's ledger out of the app as one Markdown document, from the repository's menu, and that press is the only way the ledger of a whole repository leaves the app.** A pull request's body carries the costs of its one work item alone, in the inspection sheet's section, as the rule that opens "The inspection sheet is composed from the committed records and the ledger" states."; `docs/architecture.ko.md:328` opens "**사람은 저장소 메뉴에서 그 저장소의 장부를 Markdown 문서 하나로 앱 밖에 복사하고, 저장소 하나의 장부 전체가 앱 밖으로 나가는 길은 그 누름뿐입니다.** PR 본문은 검수 시트의 구역에 그 PR의 작업 하나의 비용만 싣습니다. "검수 시트는 열 때마다 커밋된 기록과 장부로 짜고"로 여는 규칙이 그렇게 말합니다."; and the changelog's item now opens "**The press is the only way the ledger of a whole repository leaves the app.** A pull request's body still carries the costs of its one work item alone.". The rest of each paragraph is unchanged, and `node scripts/documents-check.mjs` passed. The evidence's three searches, run again at `5d4830be3`, print `frame/design.md:93`, which is A11's sentence of the request and holds; `frame/design.md:124` and `:129`, the two `to:` texts, which are the orchestrator's to write by a correction row and stand until it does; and lines of `trail/rounds/round-1.md` itself, the finding's own text.
 ```
 
 ## Confirmations
