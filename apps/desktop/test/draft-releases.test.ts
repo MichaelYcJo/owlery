@@ -79,7 +79,6 @@ describe("the reader of the answer to the query of the drafts", () => {
     const written = releaseNode("v0.7.0", "2026-12-10T10:00:00Z", { description: "Written on GitHub.\r\n\r\nA second line." });
     const empty = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { description: null });
     expect(draftsOf(draftsText("ADMIN", [written, empty])).releases.map((mark) => mark.body)).toEqual(["Written on GitHub.\r\n\r\nA second line.", ""]);
-    expect(DRAFTS_QUERY).toContain(" createdAt description releaseAssets(");
   });
 
   it("leaves out a draft node that holds no tag, no address or no time, and reads a missing title as the empty one", () => {

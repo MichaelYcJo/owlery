@@ -2,9 +2,9 @@
 // item 8), apart from the page that draws it: the draft it is opened on,
 // from the inbox's row or from a closed release's row of the dialog "Open a
 // release" (#1261), and what it says once the daemon answered the ask for
-// the note (H1): the repository and the tag, the sentence of the note's
-// range, the note the field opens with, the composed one or the one the
-// draft holds on GitHub where it holds one, the box "Mark as the latest release"
+// the note (H1): the repository and the tag, the sentence above the field,
+// the note the field opens with, the composed one or the one the draft
+// holds on GitHub where it holds one, the box "Mark as the latest release"
 // and whether "Publish" is on. The daemon composes the note and publishes
 // (`src/daemon/daemon-publish-draft.ts`); the window publishes nothing by
 // itself. Like every module of this folder, it draws nothing.
