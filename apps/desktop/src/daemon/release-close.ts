@@ -192,10 +192,12 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * item 3, A5): it merges into the release's default branch, it is no draft,
  * no newest run of a check GitHub lists at its head failed or still runs, a
  * neutral or a skipped one letting the merge go, with the check
- * `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), a
- * verdict that reads `passed` on a head still not inspected holding with
- * the sentence that Owlery could not read the result
- * (`github.ts#viewPullRequestUpdated`), and its head holds no directory its settle removes (`unsettled`, H2). Where all
+ * `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), and
+ * its head holds no directory its settle removes (`unsettled`, H2). A head
+ * whose `INSPECTION_CHECK` reads `passed` and that is still not inspected,
+ * as where `github.ts#viewPullRequestUpdated` could not read a status's
+ * description, holds with the sentence that Owlery could not read whether
+ * the check judged the work. Where all
  * of those hold and `reads` is null, it answers `read`, so the reads of GitHub
  * a merge takes are made only for a merge owed on every other condition.
  * Given `reads`, it owes the merge with the method the repository and the
