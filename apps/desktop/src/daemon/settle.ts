@@ -176,9 +176,11 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
  * directory, in the memo's order, read in the one shape the role bundle's
  * form gives the section (`role-bundle/skills/implement/SKILL.md`, the
  * paragraph opening "`## Not verified` is read by a machine"): one section
- * headed exactly `## Not verified`, holding the table `| Item | Who must
- * answer |` or, alone, the block `- nothing` with at most its one field
- * `why:`. A row is closed where the first word of its `Item` cell is
+ * headed exactly `## Not verified`, up to the next heading of level 1 or 2,
+ * holding the table `| Item | Who must answer |` or, alone, the block
+ * `- nothing` with at most its one field `why:`, whose value may continue on
+ * the lines below it indented four spaces; a deeper heading inside it is a
+ * line no such shape holds. A row is closed where the first word of its `Item` cell is
  * `closed` and the item follows it; every other row is open, named with its
  * 1-based line, its `Item` cell and its `Who must answer` cell. A memo this
  * cannot read in that shape gives one entry that says why, and never no
@@ -192,10 +194,11 @@ function openGapsOf(text: string): string[] {
   const [start] = headed;
   if (start === undefined) return unread("it holds no section headed `## Not verified`");
   if (headed.length > 1) return unread(`it holds that section at lines ${headed.map((index) => String(index + 1)).join(", ")}`);
-  const after = lines.findIndex((line, index) => index > start && /^#{1,6} /u.test(line));
+  // The section runs to the next heading of its level or above. A deeper heading inside it is a line of the section, which no shape of the form holds, so the memo is unread and not cut short there.
+  const after = lines.findIndex((line, index) => index > start && /^ {0,3}#{1,2}(?:[ \t\r]|$)/u.test(line));
   const body = lines
     .slice(start + 1, after === -1 ? lines.length : after)
-    .map((line, offset) => ({ line: line.trim(), at: start + offset + 2 }))
+    .map((line, offset) => ({ raw: line, line: line.trim(), at: start + offset + 2 }))
     .filter(({ line }) => line !== "");
   /** The cells of a line of a table, or null for a line that is none; a `\|` is a bar inside a cell. */
   const cellsOf = (line: string): string[] | null =>
@@ -210,8 +213,11 @@ function openGapsOf(text: string): string[] {
   const [first, second, ...rows] = body;
   if (first === undefined) return unread("the section is empty");
   if (first.line === "- nothing") {
-    const [why, ...more] = body.slice(1);
-    return more.length > 0 || (why !== undefined && !/^why:\s*\S/u.test(why.line)) ? unread(`the block \`- nothing\` at line ${String(first.at)} holds more than its one field \`why:\``) : [];
+    // The block's one field `why:` may continue on the lines below it indented four spaces, as the form gives every value of an item (`role-bundle/docs/forms/the-rule-changes.md`, "A value continues on the lines below it indented four spaces").
+    const [field, ...more] = body.slice(1);
+    if (field === undefined) return [];
+    if (!field.line.startsWith("why:") || more.some(({ raw }) => !raw.startsWith("    "))) return unread(`the block \`- nothing\` at line ${String(first.at)} holds more than its one field \`why:\``);
+    return [field.line.slice("why:".length), ...more.map(({ line }) => line)].join(" ").trim() === "" ? unread(`the block \`- nothing\` at line ${String(first.at)} holds its field \`why:\` with no reason`) : [];
   }
   if (cellsOf(first.line)?.join("|") !== "Item|Who must answer" || !dashes(cellsOf(second?.line ?? ""))) return unread(`line ${String(first.at)} opens no table \`| Item | Who must answer |\` and is not \`- nothing\``);
   const open: string[] = [];

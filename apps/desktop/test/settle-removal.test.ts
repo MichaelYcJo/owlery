@@ -185,7 +185,7 @@ describe("the plan of a settle", () => {
     const memo = (...lines: string[]): string => ["# Closing memo: x", "", "## Not verified", "", ...lines, "", "## Not done", "", "| Item | Who must answer |", "|---|---|", "| A row of another section | the crafter |", ""].join("\n");
     const TABLE = ["| Item | Who must answer |", "|---|---|"];
     write(repo, `${T}/1-g/gaps.md`, memo(...TABLE, "| closed The screenshot run. | the orchestrator |", "| The run on GitHub's runner \\| macOS | the orchestrator, at the checks |"));
-    write(repo, `${T}/2-g/gaps.md`, memo("- nothing", "  why: Every run was taken."));
+    write(repo, `${T}/2-g/gaps.md`, memo("- nothing", "  why: Every run was taken,", "    the run on the real path among them."));
     // Words that do not repeat, so the object compresses to more than its head, and half of it still holds the head git reads first.
     const long = Array.from({ length: 400 }, (_, n) => `word${String((n * 7919) % 1009)}`).join(" ");
     write(repo, `${T}/3-g/gaps.md`, memo(...TABLE, `| closed ${long} | the orchestrator |`));
@@ -235,6 +235,8 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/9-s/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", "## Not verified", "", ...TABLE, "| closed The other run | seen |"));
     write(repo, `${T}/10-b/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed | the orchestrator |"));
     write(repo, `${T}/7-w/gaps.md`, memo("## Not verified", "", "| Item | Who answers |", "|---|---|", "| closed The screenshot run | seen |"));
+    write(repo, `${T}/11-u/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", "### Phase 2", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/12-e/gaps.md`, memo("## Not verified", "", "- nothing", "  why:"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
     const plan = await planSettle(repo);
@@ -243,6 +245,8 @@ describe("the plan of a settle", () => {
       [
         { directory: `${T}/1-h`, rows: [unread("it holds no section headed `## Not verified`")] },
         { directory: `${T}/10-b`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed; who must answer: the orchestrator" }] },
+        { directory: `${T}/11-u`, rows: [unread("line 9 is no row of two cells under the table's head")] },
+        { directory: `${T}/12-e`, rows: [unread("the block `- nothing` at line 5 holds its field `why:` with no reason")] },
         { directory: `${T}/2-p`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
         { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
