@@ -34,5 +34,8 @@ printf '\033[?2004hhttps://example.com/owlery-basics\r\n\033]8;;https://example.
 if [ -f "${OWLERY_BASICS_LINES:-}" ]; then
   while IFS= read -r line; do printf '%s\r\n' "$line"; done < "$OWLERY_BASICS_LINES"
 fi
-echo "$$" > "$OWLERY_RECEIVER_FILE-$OWLERY_PANE_ID.pid"
+# The id is written to a file of its own and renamed into place whole, so a
+# case that reads it once it stands never reads it empty.
+echo "$$" > "$OWLERY_RECEIVER_FILE-$OWLERY_PANE_ID.pid.new"
+/bin/mv -f "$OWLERY_RECEIVER_FILE-$OWLERY_PANE_ID.pid.new" "$OWLERY_RECEIVER_FILE-$OWLERY_PANE_ID.pid"
 exec cat > "$OWLERY_RECEIVER_FILE-$OWLERY_PANE_ID"

@@ -51,9 +51,13 @@ function hangingFilter(mode: "plain" | "trapped" | "escaped" | "long-running" | 
   mkdirSync(folder);
   const filter = join(base, "hanging-filter.sh");
   // The process that leaves git's group writes its id only once it has left, so a case that reads the id reads it out of the group.
+  // Each id is written to a file of its own and renamed into place whole: `ids` reads each file once it stands, and an empty one would give the id 0, which the cleanup would signal.
+  const [sleepPid, filterPid] = [join(base, "sleep.pid"), join(base, "filter.pid")];
   const started =
-    mode === "escaped" ? `/usr/bin/perl -MPOSIX -e 'setsid(); open(my $f, ">", shift); print $f $$; close $f; sleep 600' '${join(base, "sleep.pid")}' &\n` : `sleep 600 &\necho $! > '${join(base, "sleep.pid")}'\n`;
-  writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started}echo $$ > '${join(base, "filter.pid")}'\nwhile :; do wait; done\n`);
+    mode === "escaped"
+      ? `/usr/bin/perl -MPOSIX -e 'setsid(); my $p = shift; open(my $f, ">", "$p.new"); print $f $$; close $f; rename("$p.new", $p); sleep 600' '${sleepPid}' &\n`
+      : `sleep 600 &\necho $! > '${sleepPid}.new' && /bin/mv -f '${sleepPid}.new' '${sleepPid}'\n`;
+  writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started}echo $$ > '${filterPid}.new' && /bin/mv -f '${filterPid}.new' '${filterPid}'\nwhile :; do wait; done\n`);
   if (mode === "fsmonitor") {
     chmodSync(filter, 0o755);
     git(repo, "config", "core.fsmonitor", filter);
