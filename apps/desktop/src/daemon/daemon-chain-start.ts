@@ -393,18 +393,18 @@ export class ChainStartSubject {
    * with `takes`), at the read of the watch whose bring-up of the branch to
    * its base owes that merge (`daemon-bring-up.ts#BringUpSubject.onTip`),
    * with no person's word. It throws, with nothing started, the sentence of
-   * the first that holds: nothing runs in the work item
-   * (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`); a pane of it runs a
-   * stage (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), whose tree
-   * a merge would change under it and which the start's own reads do not
-   * see; and the start is refused as any start is (`whyNoChain`). It runs in
-   * the read's turn of the base and takes no step of the queue of changes,
-   * which a step that clones or sets up a repository holds for minutes. It
-   * gives the promise of the run's end once the chain is stored `running`.
+   * the first that holds: a pane of the work item runs a stage
+   * (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), whose tree a
+   * merge would change under it and which the start's own reads do not see;
+   * and the start is refused as any start is (`whyNoChain`). The watch reads
+   * no archived work item, and the run's first turn stops, before the merge,
+   * the chain of one that is being deleted or lost its folder
+   * (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base and
+   * takes no step of the queue of changes, which a step that clones or sets
+   * up a repository holds for minutes. It gives the promise of the run's end
+   * once the chain is stored `running`.
    */
   async startBringUp(workItemId: number, base: TakenBase): Promise<{ ended: Promise<void> }> {
-    const gone = this.workItems.whyNoRun(workItemId);
-    if (gone !== null) throw new Error(gone);
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
     if (this.workItems.paneStageOf(held.item) !== null) throw new Error(`A pane of work item ${String(workItemId)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`);
