@@ -18,9 +18,6 @@ export const PUBLISH_OPENS = "Publish…";
 /** What the dialog says until the daemon answers the ask for the note. */
 export const READING_RELEASE_SAYS = "Reading the release…";
 
-/** The sentence above the field where the draft holds a note written on GitHub, which the field opens with so that "Publish" never replaces it unseen. */
-export const WRITTEN_ON_GITHUB_SAYS = "The draft holds a note written on GitHub, so the field opens with it in place of the note Owlery composed from the changelog fragments.";
-
 /** The sentence under the box of a prerelease, which GitHub never marks latest. */
 export const PRERELEASE_SAYS = "GitHub marks no prerelease as the latest release, so the box stays unticked.";
 
@@ -56,7 +53,7 @@ export interface PublishDraftWords {
   tag: string;
   /** `READING_RELEASE_SAYS` until the daemon answers the ask for the note, and empty after. */
   reading: string;
-  /** The sentence above the field once the note is read, of the note's range or `WRITTEN_ON_GITHUB_SAYS`, and empty otherwise. */
+  /** The sentence above the field once the note is read, of the note's range or of a note written on GitHub, and empty otherwise. */
   says: string;
   /** The note the field opens with once it is read, or null where the field is not drawn. */
   note: string | null;
@@ -105,8 +102,9 @@ export function rangeSays(tag: string, read: Pick<NoteRead, "since" | "fragments
  * sentence of its range above it and the box under it, ticked as the daemon
  * answered, and off with `PRERELEASE_SAYS` for a prerelease. Where the draft
  * holds a note written on GitHub, one that is not white space alone, the
- * field opens with that note in place of the composed one, under
- * `WRITTEN_ON_GITHUB_SAYS` in place of the range's sentence. "Publish" is on
+ * field opens with that note in place of the composed one, under a sentence
+ * that says so in place of the range's sentence, so that "Publish" never
+ * replaces that note unseen. "Publish" is on
  * once the note is read and while no publish's answer is awaited. A refusal
  * of the last publish stands where a refusal stands, and the note stays.
  */
@@ -119,7 +117,7 @@ export function publishDraftWords(state: PublishDraftState): PublishDraftWords {
   return {
     ...words,
     reading: "",
-    says: written ? WRITTEN_ON_GITHUB_SAYS : rangeSays(target.tag, read),
+    says: written ? "The draft holds a note written on GitHub, so the field opens with it in place of the note Owlery composed from the changelog fragments." : rangeSays(target.tag, read),
     note: written ? read.body : read.note,
     latest: { ticked: read.latest && !read.prerelease, enabled: !read.prerelease },
     prerelease: read.prerelease ? PRERELEASE_SAYS : "",

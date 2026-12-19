@@ -8,7 +8,7 @@
 // a closed release's row of the dialog "Open a release" opens it on (#1261).
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
-import { type NoteRead, type PublishDraftState, PRERELEASE_SAYS, READING_RELEASE_SAYS, WRITTEN_ON_GITHUB_SAYS, publishDraftWords, publishTargetOf, rangeSays } from "../src/renderer/view/publish-draft";
+import { type NoteRead, type PublishDraftState, PRERELEASE_SAYS, READING_RELEASE_SAYS, publishDraftWords, publishTargetOf, rangeSays } from "../src/renderer/view/publish-draft";
 import type { DraftRelease } from "../src/shared/protocol-github";
 import { PROJECT } from "./view-fixtures";
 
@@ -30,7 +30,7 @@ describe("publishDraftWords", () => {
 
   it("opens the field with the note the draft holds on GitHub in place of the composed one, under the sentence that says so, and with the composed one where that note is white space alone (round 1, finding 1)", () => {
     const body = "Written on GitHub.\r\n\r\nA second line.";
-    expect(publishDraftWords(state({ read: { ...READ, body } }))).toMatchObject({ says: WRITTEN_ON_GITHUB_SAYS, note: body, latest: { ticked: true, enabled: true }, submit: true });
+    expect(publishDraftWords(state({ read: { ...READ, body } }))).toMatchObject({ says: "The draft holds a note written on GitHub, so the field opens with it in place of the note Owlery composed from the changelog fragments.", note: body, latest: { ticked: true, enabled: true }, submit: true });
     expect(publishDraftWords(state({ read: { ...READ, body: " \r\n" } }))).toMatchObject({ says: "The note holds the changelog fragments of 2 pull requests merged since v0.6.0.", note: NOTE });
   });
 
