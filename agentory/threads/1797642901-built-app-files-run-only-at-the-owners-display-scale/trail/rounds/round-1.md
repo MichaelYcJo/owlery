@@ -33,6 +33,11 @@ In `docs/testing.ko.md:231`, replace the last sentence of the paragraph:
 측정 실행과 스크린샷 실행도 같은 배율을 따릅니다. 메모리 측정의 행에는 그 측정이 읽은 배율이 적힙니다 (`apps/desktop/test/memory.ts`).
 ```
 
+```aicd
+verdict: fixed 7b47d217c
+answer: The last sentence of the rule's paragraph at `docs/testing.md:231` and `docs/testing.ko.md:231` now reads as the `to` of the correction row at `frame/plan.md` *Judgments of the run* (the row of 2026-12-19, committed at `13f62857e`) gives it: the measurement runs and the screenshot run take the scale, and only the memory measurement's row names the scale it read (`apps/desktop/test/memory.ts`); the paste-ready fix was read against that row and the code and applied as written. The evidence's commands run again at `7b47d217c`: the search for `devicePixelRatio` or `scale` over the editors' and the launch measurement's four files still prints no line, which the documents no longer contradict; `git grep -n -F "a measurement's row names the scale"` prints no document, only `frame/design.md:98`, which the correction row corrects, and this round record; `git grep -n -F '배율이 적힙니다'` prints `docs/testing.ko.md:231` in its new sentence, `frame/design.md:103`, which the same row corrects, the row itself at `frame/plan.md:45`, and this round record. The fix is prose alone and adds no unit, so it owes no mutation run, and `changelog.md` states nothing the fix changed. Runs at `7b47d217c`: `node scripts/documents-check.mjs` from the repository's top exit 0 ("The documents' leg passed: 8 documents, each with its Korean twin."); `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/page-scale.test.ts test/page-scale-setting.test.ts` in `apps/desktop` exit 0, 2 files and 7 cases passed. `agentory/config.json` declares no `Fast checks` key, so no run over the tree followed.
+```
+
 ### 2. The frame says each measurement's row already records the scale, and the settle would write that sentence back into the testing document
 
 ```aicd
@@ -48,6 +53,13 @@ A correction row for `frame/plan.md` *Judgments of the run*, in the form the orc
 
 ```markdown
 | 2026-12-19 | Which frame statement this corrects: `frame/design.md` *Scope* item 2, "its row already records the scale (G10)", the `chosen` row of `frame/plan.md` *Alternatives considered* that says the same, G10's sentence that the rows of `measurements/editor-component.md` name their scale, and the last sentence of each `to` of `## Rule changes`. The frame now states: the memory measurement's row names the scale it read (`apps/desktop/test/memory.ts`); the rows of `measure:editors` and `measure:launch` record no scale; the last sentence of each `to` reads "The measurement runs and the screenshot run take the scale too. The memory measurement's row names the scale it read (`apps/desktop/test/memory.ts`)." and "측정 실행과 스크린샷 실행도 같은 배율을 따릅니다. 메모리 측정의 행에는 그 측정이 읽은 배율이 적힙니다 (`apps/desktop/test/memory.ts`)." | Round 1 finding 2: `apps/desktop/test/editor-measurement.ts` and `apps/desktop/test/launch.ts` print no scale, and `measurements/editor-component.md:229` says the scale was not read. | `docs/testing.md` *`check` on GitHub* |
+```
+
+
+```aicd
+verdict: fixed 13f62857e
+location: `agentory/threads/1797642901-built-app-files-run-only-at-the-owners-display-scale/frame/plan.md`
+answer: The finding holds. `frame/plan.md` *Judgments of the run* carries the round's paste-ready correction row of *Scope* item 2, the two `to` lines of `## Rule changes` and the `chosen` row, so the frame no longer states that every measurement's row records its scale. The change is to the work item's records alone.
 ```
 
 ## Confirmations
