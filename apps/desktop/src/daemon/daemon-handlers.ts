@@ -17,6 +17,7 @@ import type { ClientsSubject } from "./daemon-clients";
 import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
 import type { DiffsSubject } from "./daemon-diffs";
+import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { GateSubject } from "./daemon-gate";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
@@ -76,6 +77,7 @@ export interface Subjects {
   /** The hold's turn on the usage limit's handler: the press of "Start now". */
   usageHold: Pick<UsageHoldSubject, "startPastHold">;
   reads: ReadsSubject;
+  ledgerExport: Pick<LedgerExportSubject, "exportLedger">;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
   /** The watch's handlers: the read of a failed check's output, the read of the texts of what others wrote on the pull request and the set aside of what they wrote, each of which the root sends the subject's answer to. */
@@ -88,7 +90,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -116,6 +118,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     resize: (_socket, message) => panes.resize(message),
     stopHeadless: (socket, message) => roleSessions.stopAtRequest(socket, message),
     readLedger: (socket, message) => roleSessions.readLedger(socket, message),
+    exportLedger: (socket, message) => ledgerExport.exportLedger(socket, message),
     reverseDecision: (socket, message) => word.reverseDecision(socket, message),
     markStepTaken: (socket, message) => word.markStepTaken(socket, message),
     answerQuestions: (socket, message) => word.answerQuestions(socket, message),
