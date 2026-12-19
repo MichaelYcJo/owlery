@@ -63,8 +63,20 @@ describe("the built app started with OWLERY_TEST_SCALE=2", () => {
 
 describe("the built app started with OWLERY_TEST_SCALE naming no scale", () => {
   variableForGroup("2x");
+  // An app a start that should have refused gave all the same, which the group stops so a failing run leaves none running.
+  let app: BuiltApp | undefined;
+  afterAll(async () => {
+    await app?.stop();
+  }, STOP_MS);
 
   it("is not started, and the start's error names the variable and the value", async () => {
-    await expect(BuiltApp.start({})).rejects.toThrow(`${SCALE_VARIABLE} holds "2x"`);
+    const start = BuiltApp.start({});
+    start.then(
+      (started) => {
+        app = started;
+      },
+      () => undefined,
+    );
+    await expect(start).rejects.toThrow(`${SCALE_VARIABLE} holds "2x"`);
   });
 });
