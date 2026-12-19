@@ -8,7 +8,7 @@
 // The caller removes it once the run has ended, however it ended. Starting
 // the command is `gate.ts#startGate`'s
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -47,10 +47,11 @@ export function gateFolder(parent: string = GATE_FOLDER_PARENT): GateFolder {
   let folder: string;
   try {
     made = mkdtempSync(join(parent, GATE_FOLDER_PREFIX));
-    mkdirSync(join(made, "tmp"), { mode: 0o700 });
     folder = realpathSync(made);
+    mkdirSync(join(folder, "tmp"), { mode: 0o700 });
   } catch (error) {
-    if (made !== undefined) rmSync(made, { recursive: true, force: true });
+    // The folder holds nothing yet, and a folder made with no mode cannot be read for a recursive removal.
+    if (made !== undefined) rmdirSync(made);
     throw new Error(`the run's folder was not made: ${error instanceof Error ? error.message : String(error)}`);
   }
   const notes = join(folder, "notes.md");

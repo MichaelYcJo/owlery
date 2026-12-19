@@ -72,4 +72,16 @@ describe("the folder of a check's run", () => {
     writeFileSync(parent, "");
     expect(() => gateFolder(parent)).toThrow(/^the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*\/a-file\/owlery-gate-XXXXXX'$/u);
   });
+
+  it("is not made, and leaves nothing, where its folder `tmp` cannot be made in it (S5)", () => {
+    const parent = folder();
+    // Under a mask that takes every bit the folder is made with no mode, so nothing can be made in it.
+    const mask = process.umask(0o777);
+    try {
+      expect(() => gateFolder(parent)).toThrow(/^the run's folder was not made: EACCES: permission denied, mkdir '.*\/owlery-gate-[A-Za-z0-9]{6}\/tmp'$/u);
+    } finally {
+      process.umask(mask);
+    }
+    expect(readdirSync(parent)).toEqual([]);
+  });
 });
