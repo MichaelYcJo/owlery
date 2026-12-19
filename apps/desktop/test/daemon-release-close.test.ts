@@ -1,10 +1,12 @@
 // layer: daemon
 // The daemon's close of a release (`src/daemon/daemon-release-close.ts`,
-// #1107, `frame/design.md` A1, A3, A5 to A11, A13, A15 and A16): once each
-// work item of a release has merged and its branch reads settled, the daemon
-// opens or takes the release's pull request into `main`, merges it where the
-// person gave Owlery that merge and tags the merge commit, or waits for the
-// person's merge and tag, and reads the release `closed`. Every daemon runs on
+// #1107, `frame/design.md` A1, A3, A5 to A11, A13, A15 and A16, and #1436's
+// A1, A2, A5 to A9): once each work item of a release has merged and its
+// branch reads settled, the daemon opens or takes the release's pull request
+// into `main`, merges it where the person gave Owlery that merge, no request
+// for changes stands among its reviews and those reviews read, and tags the
+// merge commit, or waits for the person's merge and tag, and reads the
+// release `closed`. Every daemon runs on
 // the fake adapter, on a temporary repository whose remote is a bare
 // repository beside it, with a stand-in for the person's `gh` of this file
 // that merges on that remote as GitHub would, so no case reaches GitHub. What
@@ -16,6 +18,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ReleaseCloseSubject, type ReleaseCloseUses } from "../src/daemon/daemon-release-close";
 import type { MergeTurns } from "../src/daemon/merge-turns";
+import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -29,6 +32,22 @@ const NOW = new Date(2026, 11, 16, 9).getTime();
 
 /** The address of the release's pull request of a number, as the stand-in prints it. */
 const urlOf = (number: number): string => `https://github.com/owner/project/pull/${String(number)}`;
+
+/** The call of the stand-in that reads the first page of the reviews of the release's pull request of a number (`merge-reviews.ts#readMergeReviews`), as it notes it. */
+const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArgs(urlOf(number), number, null)].join(" ");
+
+/** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
+const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-16T08:0${String(minute)}:00Z`, author: { login } })) } } } } });
+
+/** Whether a process of the id stands. */
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** The environment of the person's git and `gh` in a case: the run's `PATH` and the run's own configuration of git, so no person's configuration is read. */
 function environment(): Record<string, string> {
@@ -46,14 +65,17 @@ function environment(): Record<string, string> {
  * `closed-<number>` stands, merged where `merged-<number>` holds its merge
  * commit, and open otherwise, its check `inspection` passed or, where
  * `pending-<number>` stands, running; the repository's methods, the rules on
- * a base that allow a merge commit alone, no workflow run, and how many
- * commits of `main` the head lacks on the remote; and `pr merge`, which
+ * a base that allow a merge commit alone, no workflow run, how many
+ * commits of `main` the head lacks on the remote, and the reviews of a pull
+ * request from `reviews`, or none; and `pr merge`, which
  * fails with the words `refuse-<number>` holds where it stands, and otherwise
  * makes the merge commit on the remote's `main` as GitHub's merge does and
  * notes `merged <number>`. A branch's name stands in a file's name with `_` for each
- * `/`. The next call fails with the words `fail` holds, once. While `hold`
- * stands, each call notes its process id in `held` and stands until a signal
- * ends it or the case's folder is gone. Any other call exits 97.
+ * `/`. The next call fails with the words `fail` holds, once, and the next
+ * reviews read with the words `fail-reviews` holds, once. While `hold`
+ * stands, each call, and while `hold-reviews` stands, each reviews read,
+ * notes its process id in `held` and stands until a signal ends it or the
+ * case's folder is gone. Any other call exits 97.
  */
 function closeGh(base: string, remote: string) {
   const folder = join(base, "close-gh");
@@ -64,7 +86,8 @@ function closeGh(base: string, remote: string) {
       `d='${folder}'; R='${remote}'`,
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       'if [ -e "$d/fail" ]; then cat "$d/fail" >&2; rm -f "$d/fail"; exit 1; fi',
-      'if [ -e "$d/hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.05; done; exit 0; fi',
+      'if [ "$1 $2" = "api graphql" ] && [ -e "$d/fail-reviews" ]; then cat "$d/fail-reviews" >&2; rm -f "$d/fail-reviews"; exit 1; fi',
+      'if [ -e "$d/hold" ] || { [ "$1 $2" = "api graphql" ] && [ -e "$d/hold-reviews" ]; }; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.05; done; exit 0; fi',
       'case "$1 $2" in',
       '  "api repos/{owner}/{repo}/pulls?"*) b=$(printf \'%s\' "$2" | sed \'s/.*base=\\([^&]*\\).*/\\1/; s/%2F/_/g\'); cat "$d/pulls-$b" 2>/dev/null ;;',
       '  "pr list") h=$(printf \'%s\' "$4" | tr / _); cat "$d/listed-$h" 2>/dev/null || echo "[]" ;;',
@@ -81,6 +104,7 @@ function closeGh(base: string, remote: string) {
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")"); main=$(git -C "$R" rev-parse refs/heads/main)',
       '    m=$(git -C "$R" commit-tree "$tip^{tree}" -p "$main" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref refs/heads/main "$m" && echo "$m" > "$d/merged-$n" && printf \'merged %s\\n\' "$n" >> "$d/calls" ;;',
       '  "api "*) case "$2" in',
+      `    graphql) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
       '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) printf \'{"behind_by":%s}\\n\' "$(git -C "$R" rev-list --count "${2##*...}..refs/heads/main")" ;;',
@@ -238,7 +262,7 @@ describe("the daemon's close of a release", () => {
     git(w.remote, "tag", "v0.8.0", merge);
     const closed = await w.release("0.8.0", (release) => release.state === "closed");
     expect(closed.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: true, says: null, readAt: NOW });
-    expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge") || call.startsWith("merged") || call.startsWith("api graphql"))).toEqual([]);
   });
 
   it("merges and tags a release whose kept answer carries the words of releases 0.9.0 and 0.10.0, as it does under the words now shown (#1395, A14)", async () => {
@@ -281,7 +305,7 @@ describe("the daemon's close of a release", () => {
     expect(failed.close?.says).toBe("Owlery could not read the close of release 0.8.0, and reads it again: gh api repos/{owner}/{repo}/pulls?base=release%2Fv0.8.0&state=all&per_page=100 exited with code 1: HTTP 502: Bad Gateway.");
     const waits = await w.release("0.8.0", (release) => release.state === "closing" && release.close?.says?.startsWith("A check") === true);
     expect(waits.close?.says).toBe("A check on the head of the release's pull request #80 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
-    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view"))).toEqual([]);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view") || call.startsWith("api graphql"))).toEqual([]);
     w.gh.set("refuse-80", "GraphQL: Head branch was modified. Review and try the merge again.");
     w.gh.drop("pending-80");
     await w.release("0.8.0", (release) => release.close?.says === "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again.");
@@ -341,15 +365,7 @@ describe("the daemon's close of a release", () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery")], { before: (gh) => gh.set("hold") });
     const [pid] = await w.c.until(() => (w.gh.held().length > 0 ? w.gh.held() : undefined));
     await w.d.close();
-    const alive = (): boolean => {
-      try {
-        process.kill(pid as number, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    expect(alive()).toBe(false);
+    expect(alive(pid as number)).toBe(false);
     const kept = JSON.parse(readFileSync(join(w.base, "run", RELEASES_FILE), "utf8")) as { releases: Release[] };
     expect(kept.releases[0]?.close ?? null).toBeNull();
     expect(w.gh.calls()).toHaveLength(1);
@@ -362,6 +378,55 @@ describe("the daemon's close of a release", () => {
     expect(second.close?.says).toBe("The pull request's head lacks 2 commits of main, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.");
     expect(w.gh.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 80"]);
     expect(w.remoteAt("refs/tags/v0.9.0")).toBe("");
+  });
+});
+
+describe("the daemon's close of a release whose pull request a review requests changes on", () => {
+  /** The release's pull request #80 as the store keeps it. */
+  const pullRequest = { number: 80, url: urlOf(80) };
+  const heldSays = "Owlery holds the merge of the release's pull request #80 while the changes dana requested stand: it merges once dana approves or the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.";
+
+  it("holds the merge where the reviews do not read and while dana's request for changes stands, says so and who asked, asks GitHub for no merge, and merges and tags at the first read after dana approved (#1436 A1, A2, A5)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => (gh.set("fail-reviews", "HTTP 502: Bad Gateway"), gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "COMMENTED", 2]))) });
+    const unread = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery could not read the reviews") === true);
+    expect(unread.state).toBe("closing");
+    expect(unread.close?.says).toBe("Owlery could not read the reviews of the pull request, so it does not merge it: gh api graphql exited with code 1: HTTP 502: Bad Gateway.");
+    const held = await w.release("0.8.0", (release) => release.close?.says === heldSays);
+    expect(held.state).toBe("closing");
+    expect(held.close).toEqual({ pullRequest, mergeCommit: null, tagged: false, says: heldSays, readAt: NOW });
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
+    expect(w.remoteAt("refs/tags/v0.8.0")).toBe("");
+    w.gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1], ["dana", "APPROVED", 3]));
+    const closed = await w.release("0.8.0", (release) => release.state === "closed");
+    const merge = w.remoteAt("refs/heads/main");
+    expect(closed.close).toEqual({ pullRequest, mergeCommit: merge, tagged: true, says: null, readAt: NOW });
+    expect(w.remoteAt("refs/tags/v0.8.0")).toBe(merge);
+    expect(w.gh.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 80"]);
+    expect(w.gh.calls().filter((call) => call === reviewsCall(80)).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("asks for no merge over dana's request, and tags the merge and reads closed once the person merged the release's pull request on GitHub (#1436 A8)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1])) });
+    await w.release("0.8.0", (release) => release.close?.says === heldSays);
+    const tip = w.remoteAt("refs/heads/release/v0.8.0");
+    const merge = git(w.remote, "commit-tree", `${tip}^{tree}`, "-p", w.remoteAt("refs/heads/main"), "-p", tip, "-m", "Merge pull request #80").trim();
+    git(w.remote, "update-ref", "refs/heads/main", merge);
+    w.gh.set("merged-80", merge);
+    const closed = await w.release("0.8.0", (release) => release.state === "closed");
+    expect(closed.close).toEqual({ pullRequest, mergeCommit: merge, tagged: true, says: null, readAt: NOW });
+    expect(w.remoteAt("refs/tags/v0.8.0")).toBe(merge);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
+  });
+
+  it("ends the reviews read under way at the daemon's close, and keeps nothing of the read it cut (#1436 A9)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { before: (gh) => gh.set("hold-reviews") });
+    const [pid] = await w.c.until(() => (w.gh.held().length > 0 ? w.gh.held() : undefined));
+    await w.d.close();
+    expect(alive(pid as number)).toBe(false);
+    const kept = JSON.parse(readFileSync(join(w.base, "run", RELEASES_FILE), "utf8")) as { releases: Release[] };
+    expect(kept.releases[0]?.close).toEqual({ pullRequest, mergeCommit: null, tagged: false, says: null, readAt: NOW });
+    expect(w.gh.calls().filter((call) => call.startsWith("api graphql"))).toEqual([reviewsCall(80)]);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
   });
 });
 

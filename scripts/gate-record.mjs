@@ -1,7 +1,7 @@
 // The line the broad gate writes of each of its runs, passed or failed, and
 // its reading of those lines at the next gate (`scripts/gate-course.mjs`).
-// One line stands for each run, the second run of the files that failed
-// among them, in the one form `lineOf` writes:
+// One line of the gate's stands for each run, the second run of the files
+// that failed among them, in the one form `lineOf` writes:
 //
 //   The gate at <head> ran <what> <range>: <result>.<load>
 //
@@ -23,6 +23,10 @@
 // (`scripts/gate-load.mjs`), the sentence that it was not read, or nothing
 // where the gate ran neither the typecheck nor a test file.
 //
+// The line of a run of one test file or more has right below it, on a line
+// of its own, the line of the test files that run skipped whole
+// (`scripts/gate-skipped.mjs`), and the two are written together.
+//
 // The line goes to the file `OWLERY_GATE_NOTES` names where the gate's
 // runner gives one, whose text the daemon's chain writes above the run block
 // of a passing gate (`apps/desktop/src/daemon/gate.ts#GATE_NOTES_VARIABLE`);
@@ -31,7 +35,8 @@
 // outside every `iadd` block and in no fence, where the plugin's reader of the
 // record takes it as prose. The next gate reads of a line its `<head>` and
 // each path in backticks after the line's first `failed in`, and a line that
-// does not read as this form, or stands in a fence, is no line of the gate's
+// does not read as this form, or stands in a fence, is no line of the gate's,
+// the line of the skipped files among them
 // (apps/desktop/test/gate-course.test.ts, apps/desktop/test/gate-reruns.test.ts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { reading } from "./gate-load.mjs";
@@ -111,19 +116,21 @@ export function linesIn(/** @type {string} */ text) {
 }
 
 /**
- * Writes `line` to the file `NOTES_VARIABLE` names, otherwise appends it to
- * the `trail/gate.md` of `where.workItem`, made with its heading where none
+ * Writes `line`, a run's line or a run's line with the line of the files it
+ * skipped below it, to the file `NOTES_VARIABLE` names, otherwise appends it
+ * to the `trail/gate.md` of `where.workItem`, made with its heading where none
  * stands, and gives the sentence that says where it stands. A write that
  * fails throws.
  */
 export function written(/** @type {string} */ line, /** @type {{ workItem: string | null, branch: string | null }} */ where) {
+  const lines = line.includes("\n") ? "The lines stand" : "The line stands";
   const named = process.env[NOTES_VARIABLE];
   if (named !== undefined && named !== "") {
     const before = existsSync(named) ? readFileSync(named, "utf8") : "";
     appendFileSync(named, `${before === "" ? "" : before.endsWith("\n") ? "\n" : "\n\n"}${line}\n`);
-    return `The line stands in ${named}.`;
+    return `${lines} in ${named}.`;
   }
-  if (where.workItem === null) return `No ${NOTES_VARIABLE} was given and no work item's routing names ${where.branch ?? "HEAD's branch"}, so the line is printed only.`;
+  if (where.workItem === null) return `No ${NOTES_VARIABLE} was given and no work item's routing names ${where.branch ?? "HEAD's branch"}, so ${line.includes("\n") ? "the lines are" : "the line is"} printed only.`;
   const record = `${where.workItem}/trail/gate.md`;
   if (existsSync(record)) {
     const before = readFileSync(record, "utf8");
@@ -132,5 +139,5 @@ export function written(/** @type {string} */ line, /** @type {{ workItem: strin
     mkdirSync(`${where.workItem}/trail`, { recursive: true });
     writeFileSync(record, `# Broad gate: ${where.workItem.split("/").at(-1)}\n\n${line}\n`);
   }
-  return `The line stands in ${record}.`;
+  return `${lines} in ${record}.`;
 }

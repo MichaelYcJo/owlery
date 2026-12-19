@@ -4,19 +4,22 @@
 // the tags: it notes each call's arguments, and answers each call by its
 // first two arguments, as `search repos`, `search code`, `repo view`, `repo
 // edit`, `api rate_limit` and `api graphql`, with what the case set for that
-// call, and `[]` with exit 0 where it set nothing. A call takes its answer
-// before it notes itself in `calls`, so an answer set after a call was noted
-// reaches the calls after it alone. The read of the runs at
-// the tags (`src/daemon/tag-runs.ts`) is a call of `api graphql` too, told
-// apart by its query, which alone reads the tags' refs, and answered as `api
-// graphql tags`. An answer printed has the shape the probes of #793's,
-// #811's and #1260's frames printed. No case reaches GitHub. `calledGh` is a
+// call, and `[]` with exit 0 where it set nothing. A call takes its whole
+// answer, which one rename made stand (`stand-in-answers.ts`), before it notes
+// itself in `calls`, so an answer set after a call was noted reaches the calls
+// after it alone, and a call never answers with parts of two answers. The
+// read of the runs at the tags (`src/daemon/tag-runs.ts`) is a call of `api
+// graphql` too, told apart by its query, which alone reads the tags' refs,
+// and answered as `api graphql tags`. An answer printed has the shape the
+// probes of #793's, #811's and #1260's frames printed. No case reaches
+// GitHub. `calledGh` is a
 // stand-in of its own for the cases of one call: it notes the folder the call
 // ran in and its arguments, and answers with what the case gives it.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GitHubCli } from "../src/daemon/github";
 import { temporaryRepository } from "./repositories";
+import { publishAnswer, takeAnswer } from "./stand-in-answers";
 import { standIn } from "./stand-ins";
 
 /** A call the stand-in answers, by its first two arguments, and the read of the runs at the tags by its query. */
@@ -32,7 +35,7 @@ export interface GhAnswer {
   sleep?: number;
 }
 
-/** The stand-in `gh` in a folder of its own under `base`, the `GitHubCli` that runs it in `cwd`, the calls it noted, the process ids of the calls it holds, and the setting of an answer. An `answer` set after a call stands in `calls()` reaches the calls noted after it, and not that call. */
+/** The stand-in `gh` in a folder of its own under `base`, the `GitHubCli` that runs it in `cwd`, the calls it noted, the process ids of the calls it holds, and the setting of an answer, whose parts stand by one rename. An `answer` set after a call stands in `calls()` reaches the calls noted after it, and not that call, and a call that takes its answer while `answer` runs takes every part of the answer before or every part of this one. */
 export function githubStandIn(base: string, cwd: string) {
   const folder = join(base, "gh-stand-in");
   mkdirSync(folder, { recursive: true });
@@ -44,16 +47,15 @@ export function githubStandIn(base: string, cwd: string) {
       'k="$1-$2"',
       // The read of the runs at the tags is told from the other calls of `api graphql` by its query's text, which alone reads the tags' refs.
       'if [ "$k" = api-graphql ]; then case "$*" in *refPrefix*) k=api-graphql-tags ;; esac; fi',
-      // The call takes its answer, a copy of the case's files for its key, before it notes itself, so a case that waits for the note and then sets the next answer changes what the next call answers and never what this one does.
-      't=$(mktemp -d "$d/call.XXXXXX")',
-      'for e in hold sleep err out exit; do if [ -e "$d/$k.$e" ]; then cp "$d/$k.$e" "$t/$e" 2>/dev/null; fi; done',
+      // The call takes its answer, the folder of parts one publication of `answer` made stand for its key, before it notes itself, so a case that waits for the note and then sets the next answer changes what the next call answers and never what this one does.
+      takeAnswer("$k"),
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       // A held call stands until a signal ends it, or until the case's folder, which holds the stand-in, is gone.
-      'if [ -e "$t/hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.1; done; exit 0; fi',
-      'if [ -e "$t/sleep" ]; then sleep "$(cat "$t/sleep")"; fi',
-      'if [ -e "$t/err" ]; then cat "$t/err" >&2; fi',
-      'if [ -e "$t/out" ]; then cat "$t/out"; else echo "[]"; fi',
-      'exit "$(cat "$t/exit" 2>/dev/null || echo 0)"',
+      'if [ -e "$r/hold" ]; then echo $$ >> "$d/held"; while [ -e "$0" ]; do sleep 0.1; done; exit 0; fi',
+      'if [ -e "$r/sleep" ]; then sleep "$(cat "$r/sleep")"; fi',
+      'if [ -e "$r/err" ]; then cat "$r/err" >&2; fi',
+      'if [ -e "$r/out" ]; then cat "$r/out"; else echo "[]"; fi',
+      'exit "$(cat "$r/exit" 2>/dev/null || echo 0)"',
     ].join("\n"),
   );
   const lines = (name: string): string[] => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8").split("\n").filter((line) => line !== "") : []);
@@ -63,12 +65,8 @@ export function githubStandIn(base: string, cwd: string) {
     calls: () => lines("calls"),
     held: () => lines("held").map(Number),
     answer: (call: GhCall, answer: GhAnswer): void => {
-      const key = call.replaceAll(" ", "-");
-      for (const end of ["out", "err", "exit", "hold", "sleep"] as const) {
-        const value = answer[end];
-        if (value === undefined) rmSync(join(folder, `${key}.${end}`), { force: true });
-        else writeFileSync(join(folder, `${key}.${end}`), String(value));
-      }
+      const part = (value: string | number | true | undefined): string | undefined => (value === undefined ? undefined : String(value));
+      publishAnswer(folder, call.replaceAll(" ", "-"), { out: answer.out, err: answer.err, exit: part(answer.exit), hold: part(answer.hold), sleep: part(answer.sleep) });
     },
   };
 }

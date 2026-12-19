@@ -44,19 +44,15 @@ export interface RepositoryFacts {
   methods: RepositoryMethods;
 }
 
-/** What the watch and the close of a release read of GitHub for a merge owed on every other condition, through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip. */
+/** What the watch, for a work item's merge, and the close of a release, for the release's merge, read of GitHub for a merge owed on every other condition, through the person's `gh` (`frame/design.md` H1, H3 and H4 of #918): whose request for changes stands among the pull request's reviews (`merge-reviews.ts`, *Scope* item 2 of #1359 and *Scope* item 1 of #1436), the method the base's rules allow, whether every run of GitHub's Actions on the head has ended and passed, and whether the head holds the base's tip. Both merges take this one type, so a read added to it is read for both. */
 export interface MergeReads {
+  reviews: MergeReviews;
   method: MergeMethodRead;
   runs: HeadRuns;
   tip: BaseTip;
 }
 
-/** What the watch reads of GitHub for a work item's merge: `MergeReads`, and whose request for changes stands among the pull request's reviews (`merge-reviews.ts`, *Scope* item 2 of #1359). */
-export interface WatchMergeReads extends MergeReads {
-  reviews: MergeReviews;
-}
-
-/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, and `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it; or, where `reads` was not given, that the merge is owed on every other condition and waits on `WatchMergeReads`. */
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, and `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it; or, where `reads` was not given, that the merge is owed on every other condition and waits on `MergeReads`. */
 export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[] } | { owed: "read" };
 
 /**
@@ -75,7 +71,7 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * head, the patterns of the branches the person merges
  * (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`), what `github.ts#repositoryFacts` gave, or
  * null where it gave nothing, and what the watch read of GitHub for the merge
- * (`WatchMergeReads`), or null where it has not read it yet. Where the routing
+ * (`MergeReads`), or null where it has not read it yet. Where the routing
  * delegates no merge or the pull request is not open, nothing was asked of
  * Owlery and `why` is null, so an edit of `routing.md` can take the merge
  * away. Otherwise it owes the merge only where the person chose
@@ -126,7 +122,7 @@ export function mergeOwed(given: {
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
   unread: { heavy: number; steps: number };
-  reads: WatchMergeReads | null;
+  reads: MergeReads | null;
 }): MergeOwed {
   const { pullRequest, facts } = given;
   if (given.merge !== "Owlery" || given.destination !== OPEN_PULL_REQUEST || pullRequest.state !== "open") return { owed: false, why: null };
