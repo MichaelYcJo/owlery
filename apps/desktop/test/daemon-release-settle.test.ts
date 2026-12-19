@@ -149,16 +149,17 @@ const named = (branch: string): string => branch.replace(/\//gu, "_");
 /**
  * A copy of the world whose run folder holds the work item, its pull request
  * #1001 merged into the release's branch, with the repository's setting on
- * where `settles` says, and the release with no close read; the stand-in
+ * where `settles` says, and `release`, the release with no close read where
+ * the case names none; the stand-in
  * lists #1001 as merged into the release's branch, and the next pull request
  * it opens is #91. Where `open` says, the store and `pr view` read #1001 open
  * until the case sets `merged-1001`. `start` starts a daemon that reads the close every 200 ms
  * on the run folder, with a client, and may be called again once the case
- * closed that daemon; `forget` writes the release again with no close read,
+ * closed that daemon; `forget` writes that release again as the case gave it,
  * as a daemon that lost `releases.json` and was given the release again finds
  * it.
  */
-async function settling({ settles = true, open = false }: { settles?: boolean; open?: boolean } = {}) {
+async function settling({ settles = true, open = false, release = RELEASE }: { settles?: boolean; open?: boolean; release?: Release } = {}) {
   const w = await released.copy(cleanups);
   const runDir = join(w.base, "run");
   mkdirSync(runDir);
@@ -169,7 +170,7 @@ async function settling({ settles = true, open = false }: { settles?: boolean; o
   repository.workItems = repository.workItems.map((item) => ({ ...item, pullRequest: { number: 1001, url: urlOf(1001), state: open ? "open" : "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
   if (settles) repository.settlesReleases = true;
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-  const forget = () => writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [RELEASE] }), { mode: 0o600 });
+  const forget = () => writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [release] }), { mode: 0o600 });
   forget();
   const at = (name: string): string => join(w.folder, name);
   const set = (name: string, text: string) => publishFile(at(name), text);
@@ -332,6 +333,26 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(run.said()).toEqual([keeps]);
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
+  });
+
+  it("starts the settle of a closing release's tip while the release's pull request waits for the person's merge, and says that pull request waits once the settle's merged (A13)", async () => {
+    // The release's pull request #92 into `main` opened before the tip that holds `1-a` reached the release's branch, as where a work item made later for the release merged after it.
+    const w = await settling({ release: { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } } });
+    w.set("branch-92", BRANCH);
+    const run = await w.start();
+    const waits = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/v0.8.0`.";
+    const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
+    expect(said.close?.says).toBe(waits);
+    expect(said.state).toBe("closing");
+    const commit = w.remoteAt(w.settle);
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", commit).trim()).toBe(`${commit} ${w.tip}`);
+    // The person merges the settle's pull request, so the release's branch reads settled and its pull request waits for the person's merge again.
+    git(w.remote, "update-ref", `refs/heads/${BRANCH}`, commit);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
+    w.closePull(91, true);
+    await run.release((release) => release.close?.says === "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
+    expect(w.opened(w.settle)).toHaveLength(1);
+    expect(w.opened(BRANCH)).toEqual([]);
   });
 
   it("holds the settle while the release's work has not merged and while a pull request is open into the release's branch, the settle's of an earlier tip among them, and starts it on the tip's own branch once that one closed (A5, A13)", async () => {
