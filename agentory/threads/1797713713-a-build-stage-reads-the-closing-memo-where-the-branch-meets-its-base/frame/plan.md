@@ -59,3 +59,4 @@ Each other item of release 0.13.0 that the spawn names was read on 2026-12-20, b
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-20 | Which prefix the pull request's title takes: `fix:`. | A build stage stopped on a memo its branch never held, and now reads the memo where the branch meets its base; nothing new is offered. | `docs/roadmap.md` *Releases and the tracker* |
