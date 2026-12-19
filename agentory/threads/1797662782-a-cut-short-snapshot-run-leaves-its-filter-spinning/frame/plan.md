@@ -22,7 +22,7 @@ No choice is left to the build.
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | The snapshot's test filter ends once the process it started ended, so a cut-short run leaves no process that spins. *Scope* items 1 to 3. | In `apps/desktop`: `pnpm run typecheck`; `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/worktree-snapshot.test.ts`, and the same under `OWLERY_TEST_SLOW=1`; the new case shown red with the loop of the base. The run on the real path is the file's own run: the filter is a real `/bin/sh` that a real `git add --all` starts, with no stand-in. | built at the phase's commit |
+| 1 | nothing | The snapshot's test filter ends once the process it started ended, so a cut-short run leaves no process that spins. *Scope* items 1 to 3. | In `apps/desktop`: `pnpm run typecheck`; `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/worktree-snapshot.test.ts`, and the same under `OWLERY_TEST_SLOW=1`; the new case shown red with the loop of the base. The run on the real path is the file's own run: the filter is a real `/bin/sh` that a real `git add --all` starts, with no stand-in. | built at `e8df7f303` |
 
 ## Overlap with the release
 
