@@ -2,20 +2,22 @@
 // The environment the launcher `scripts/test-in-electron.mjs` starts vitest
 // with: the real git first on `PATH` where the `git` on it is Apple's shim,
 // in a folder that holds it alone, a git that reads no person's
-// configuration, and the wrapper every stand-in links to. And the identity a
+// configuration, the wrapper every stand-in links to, and the run's app
+// folder, gone once the launcher ends however it ended. And the identity a
 // repository of the suite's helpers holds in its own configuration, which
 // costs no process. The cases that read the environment as values, with no
 // process, stand in `apps/desktop/test/suite-environment-reads.test.ts`.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAND_IN, suiteEnvironment, writeGitHome, writeStandIn } from "../scripts/test-in-electron.mjs";
 import { ownPath } from "./own-repository";
 import { git, temporaryClone, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -49,6 +51,16 @@ function firstGit(path: string, name = "git"): string | undefined {
     });
 }
 
+/** A folder in which a stand-in for Electron that runs `body` stands where `require("electron")` looks under ELECTRON_OVERRIDE_DIST_PATH: the package's path.txt where that stands, and `electron` where it does not. */
+function electronStandIn(body: string): string {
+  const dist = folder();
+  const pathFile = join(dirname(createRequire(import.meta.url).resolve("electron")), "path.txt");
+  const electron = join(dist, existsSync(pathFile) ? readFileSync(pathFile, "utf8") : "electron");
+  mkdirSync(dirname(electron), { recursive: true });
+  standIn(electron, body);
+  return dist;
+}
+
 describe("the launcher's PATH", () => {
   it.runIf(process.platform === "darwin")("gives, with the git xcrun names, a PATH whose first git is no longer the shim where the shim was first, in a first folder that holds that git alone, so `python3` is the one the folders after it give, and a git that finds its own programs; leaves a PATH whose first git is another as it is, that git finding its own; and, as the launcher's own run started with a PATH whose first git is the shim, gives vitest's Electron that PATH behind a first folder whose git links to the git xcrun names", () => {
     const named = spawnSync("xcrun", ["-f", "git"], { encoding: "utf8" });
@@ -73,14 +85,10 @@ describe("the launcher's PATH", () => {
     const otherFirst = suiteEnvironment({ PATH: anotherFirst }, "darwin", asked.realGit, kept);
     expect([otherFirst.PATH, asked.calls(), existsSync(join(kept, "git"))]).toEqual([anotherFirst, 0, false]);
     expect(findsItsOwnPrograms(firstGit(otherFirst.PATH ?? ""), otherFirst)).toBe(true);
-    // The launcher's own run, started with a PATH the case makes, whose first git is the shim, behind a folder of no git that no other PATH holds. Its Electron is a stand-in that writes the PATH it was given and what that PATH's first folder's git links to, while the launcher's folder still stands. The name is the one `require("electron")` gives under ELECTRON_OVERRIDE_DIST_PATH: the package's path.txt where that stands, and `electron` where it does not.
+    // The launcher's own run, started with a PATH the case makes, whose first git is the shim, behind a folder of no git that no other PATH holds. Its Electron is a stand-in that writes the PATH it was given and what that PATH's first folder's git links to, while the launcher's folder still stands.
     const started = `${folder()}:${rest}`;
-    const dist = folder();
-    const pathFile = join(dirname(createRequire(import.meta.url).resolve("electron")), "path.txt");
-    const electron = join(dist, existsSync(pathFile) ? readFileSync(pathFile, "utf8") : "electron");
-    mkdirSync(dirname(electron), { recursive: true });
     const given = join(folder(), "given");
-    standIn(electron, `printf '%s\\n%s\\n' "$PATH" "$(/usr/bin/readlink "\${PATH%%:*}/git")" > '${given}'`);
+    const dist = electronStandIn(`printf '%s\\n%s\\n' "$PATH" "$(/usr/bin/readlink "\${PATH%%:*}/git")" > '${given}'`);
     const launched = spawnSync(process.execPath, [ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename), "none"], { encoding: "utf8", env: { ...process.env, PATH: started, ELECTRON_OVERRIDE_DIST_PATH: dist, ELECTRON_RUN_AS_NODE: "1" } });
     const [launchedPath = "", launchedGit = ""] = readFileSync(given, "utf8").split("\n");
     expect([launched.status, launchedPath.replace(/^[^:]*\/git\/bin:/u, "<the launcher's folder>:"), launchedGit]).toEqual([0, `<the launcher's folder>:${started}`, real]);
@@ -107,6 +115,30 @@ describe("the suite's git", () => {
       expect(readdirSync(join(gitDir, "hooks"))).toEqual([]);
       expect(existsSync(join(gitDir, "info")), `${gitDir}/info`).toBe(true);
       expect(readdirSync(join(gitDir, "info"))).toEqual([]);
+    }
+  });
+});
+
+describe("the run's app folder", () => {
+  it("stands in the run's folder under the system's temporary folder while vitest runs, and is gone once the launcher ends, at vitest's own end, an interrupt, a SIGTERM and a SIGHUP", async () => {
+    // A stand-in for vitest that makes the app folder it was given as the project `app`'s global setup makes it, names it, and runs until it is let go or signalled.
+    const dist = electronStandIn(['echo $$ > "$OUT/pid"', 'mkdir -p "$OWLERY_TEST_APP/dist" && : > "$OWLERY_TEST_APP/dist/main.js"', 'printf \'%s\' "$OWLERY_TEST_APP" > "$OUT/app.partial" && mv "$OUT/app.partial" "$OUT/app"', "trap 'exit 7' INT TERM HUP", 'while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done'].join("\n"));
+    const launcher = ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename);
+    for (const end of ["its own end", "SIGINT", "SIGTERM", "SIGHUP"] as const) {
+      const out = folder();
+      const temporary = folder();
+      // The run's mark of a held turn stands in this case's environment, so the launcher takes no slot.
+      const child = spawn(process.execPath, [launcher, "none"], { env: { ...process.env, ELECTRON_OVERRIDE_DIST_PATH: dist, ELECTRON_RUN_AS_NODE: "1", TMPDIR: temporary, OUT: out }, stdio: "ignore" });
+      // A launcher a failed case left is killed, and its stand-in ends once `$OUT` is gone.
+      cleanups.push(() => void child.kill("SIGKILL"));
+      const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+      const app = await until(() => (existsSync(join(out, "app")) ? readFileSync(join(out, "app"), "utf8") : undefined), "the app folder the stand-in for vitest was given");
+      expect([end, dirname(dirname(app)) === temporary, basename(app), existsSync(join(app, "dist", "main.js"))]).toEqual([end, true, "app", true]);
+      if (end === "its own end") writeFileSync(join(out, "go"), "");
+      // An interrupt from the terminal reaches the launcher and vitest at once, and the launcher waits for vitest.
+      else if (end === "SIGINT") for (const pid of [child.pid as number, Number(readFileSync(join(out, "pid"), "utf8"))]) process.kill(pid, "SIGINT");
+      else child.kill(end);
+      expect([end, await exited, existsSync(app), readdirSync(temporary)]).toEqual([end, end === "its own end" ? 0 : 7, false, []]);
     }
   });
 });

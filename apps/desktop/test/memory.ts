@@ -615,7 +615,7 @@ export interface Measured extends Run {
  * One launch of the built app for one scenario: it starts the app with a user
  * data folder, a repository and a worktrees folder of its own, takes the
  * scenario's steps through the window's controls, samples, stops the app and
- * the daemon, and removes the folders. `dist/` is built by the caller.
+ * the daemon, and removes the folders. The run's app (`run-app.ts`) is built by the caller.
  */
 export async function measure(scenario: Scenario, run: number, start: Start): Promise<Measured> {
   const changesRead = async (app: BuiltApp): Promise<ChangesRead | undefined> => (scenario.startsWith("changes-") ? app.evaluate<ChangesRead>(CHANGES_READ) : undefined);

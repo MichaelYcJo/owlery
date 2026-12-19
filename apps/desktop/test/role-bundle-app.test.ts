@@ -24,14 +24,14 @@ import type { ServerMessage } from "../src/shared/protocol";
 import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
-import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
+import { alive, BuiltApp, untilGone } from "./built-app";
+import { buildInto, runAppDist } from "./run-app";
 import { until } from "./waits";
 import { parkedOnAQuestion } from "./chain-roles";
 import { ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
-const APP_DIR = join(__dirname, "..");
 const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
 
 /** Every file under a folder, by its path from the folder, sorted. */
@@ -55,7 +55,7 @@ describe("the built app's role bundle", () => {
   });
 
   it("is the bundle of the tree at dist/bundle, each file with the same bytes and no file more, a file an earlier build left there among them, but the definition of each stage that names a model, whose frontmatter ends with that model, and the stage agent of each pair of the protocol (acceptance rows 2 and 7 of #756)", () => {
-    // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads `dist/`, and a build rewrites the folder it writes.
+    // The build of a folder of the case's own, as `node build.mjs <folder>` names it: every app the run starts loads the run's build (`run-app.ts`), and a build rewrites the folder it writes.
     // The case makes two whole builds, past Vitest's 5 s, under the layer's limit: on GitHub's macOS runner beside two other built-app files, run 46213275662, the two and the case's reads took 5.3 s, where the median build of `measure:launch` alone on a Mac was 180 ms (issue #376's phase 1).
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-build-")));
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
@@ -102,7 +102,7 @@ describe("the built app's role bundle", () => {
     const runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-role-run-")));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
     writeRun?.(runDir);
-    const daemon = spawn(process.execPath, [join(APP_DIR, "dist", "daemon.js")], {
+    const daemon = spawn(process.execPath, [join(runAppDist(), "daemon.js")], {
       env: { ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, OWLERY_WORKTREES: made.root, SHELL: shell, HOME: made.base, USER: "person", PATH: process.env.PATH ?? "/usr/bin:/bin" },
       stdio: "ignore",
     });
@@ -168,7 +168,7 @@ describe("the built app's role bundle", () => {
     const { headless } = await message("headless", (m) => m.headless.state === "finished" || m.headless.state === "failed");
     expect([headless.state, headless.answer, headless.error, headless.role]).toEqual(["finished", "read", null, role]);
 
-    const bundleDir = join(APP_DIR, "dist", "bundle");
+    const bundleDir = join(runAppDist(), "bundle");
     const rulesFile = join(runDir, "roles", sessionRulesFileName(role, rulesText(bundleDir, stageFor(loadWorkflow(bundleDir), role))));
     // The proofer's commands write in the scratch folder the daemon made for the session, the last folder of the launch, are refused the worktree, the repository's git folder and the bundle, and read nothing of the run folder but that scratch folder.
     const args = readFileSync(join(made.base, "args"), "utf8").split("\n").slice(0, -1);
@@ -247,7 +247,7 @@ describe("the built app's role bundle", () => {
     await message("workItemCreated");
     await until(() => existsSync(out) || undefined, "the stand-in shell's note of the pane's command");
 
-    const built = join(APP_DIR, "dist");
+    const built = runAppDist();
     const launcher = join(runDir, "owl-chain");
     expect(readFileSync(out, "utf8").split("\n")).toEqual([
       `exec claude --settings '${join(runDir, "claude-hooks-status-line.json")}' --plugin-dir '${join(built, "bundle")}' --append-system-prompt-file '${join(runDir, "pane-head.md")}'`,

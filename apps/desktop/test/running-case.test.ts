@@ -5,7 +5,7 @@
 // configuration's own projects in a vitest of its own (`fixture-projects.ts`),
 // with a case that Vitest ends at its limit with its calls of `BuiltApp` still
 // to make, the case after it reading the window, and a case whose start of the
-// app outlives its limit. The fixture's run builds no `dist/`, so this file is
+// app outlives its limit. The fixture's run builds no app and starts the one of this run's folder, so this file is
 // of the layer `app`, whose run builds it before its first file
 // (`app-build.ts`). `running-case-mark.test.ts` reads the mark in its own run,
 // and `running-case-projects.test.ts` in a run of the projects. Each bound of
