@@ -106,6 +106,8 @@ export interface DaemonOptions extends DraftsOptions, ReleaseCloseOptions {
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
+  /** The folder the folder of each run of a check is made in; `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
+  gateFolderParent?: string;
   /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.resumeCut`); `CUT_WAIT_MS` of `daemon-chain-start.ts` when absent. */
   cutWaitMs?: number;
   /** The environment a broad gate's command runs with. When absent, it is a pane's without the variables that say a terminal stands and without the variables and the ports of the pane the daemon was started from (`hooks.ts#withoutPaneVariables`), with the `PATH` the person's interactive login shell prints, which the daemon asks that shell for once (`gate.ts#gateEnvironment`). */
