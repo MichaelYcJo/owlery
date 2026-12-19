@@ -957,6 +957,17 @@
       #records-unread .why { font-size: var(--size-second); color: var(--ink-muted); }
       #records-unread .says { margin-bottom: 0; }
       #records-gate-says { margin-top: calc(-1 * var(--space-3)); font-size: var(--size-second); }
+      /* The dialog of a repository's settle, as wide as the dialog of the records place: the commit's subject and branch in the face of facts, the sentence of a blocked plan in the ink of what is read, and under "Removes" and "Keeps" each directory in the face of facts, a kept one with each row that keeps it under it in the secondary colour, all read whole. */
+      #settle-dialog { width: min(720px, 92vw); }
+      #settle-dialog .fact { margin-bottom: var(--space-2); font-family: var(--font-fact); color: var(--ink); overflow-wrap: anywhere; }
+      #settle-branch { margin-bottom: var(--space-5); }
+      #settle-blocked { margin-bottom: var(--space-5); color: var(--ink); overflow-wrap: anywhere; }
+      #settle-parts ul { margin: 0; padding: 0; list-style: none; }
+      #settle-parts li { padding: var(--space-2) 0; }
+      #settle-parts li > span { display: block; overflow-wrap: anywhere; }
+      #settle-parts .path { font-family: var(--font-fact); color: var(--ink); }
+      #settle-parts .why { font-size: var(--size-second); color: var(--ink-muted); }
+      #settle-parts .says { margin-bottom: 0; }
       /* The dialog of a repository's shared workflows: each workflow or module an entry in the form of a row of a list of records, with the theme's `--line-edge` and no rule of its own, of its title, the lines of what it holds in the secondary colour, its sentence and its button, a button that is not the main one, all read whole. A run of its words between backticks is code in the fixed-width face, as the inspection sheet's is. The page's `.detail` is a column of a work item's detail, so a line of the dialog is a block. A file a plan writes is read whole, in the letters a file is read in, each line it adds in the colour of an added line and each it removes in that of a removed one, struck through, and a long one scrolls inside its own box. */
       #adoptions-dialog { width: min(720px, 92vw); }
       #adoptions-dialog .shared { margin-bottom: var(--space-5); }
@@ -1809,6 +1820,23 @@
         <div class="row end">
           <button type="button" id="records-cancel" class="quiet">Not now</button>
           <button type="submit" id="records-submit" class="primary">Set up and commit</button>
+        </div>
+      </form>
+    </dialog>
+    <!-- The dialog of a repository's settle (./settle.ts): the plan of the commit that removes the settled work records, with what it keeps and why, and the commit. -->
+    <dialog id="settle-dialog">
+      <form id="settle-form">
+        <h2 id="settle-head" class="head"></h2>
+        <p id="settle-scope" class="says"></p>
+        <p id="settle-reading" class="says" aria-live="polite" hidden></p>
+        <p id="settle-commit" class="fact" hidden></p>
+        <p id="settle-branch" class="fact" hidden></p>
+        <p id="settle-blocked" aria-live="polite" hidden></p>
+        <div id="settle-parts" hidden></div>
+        <p id="settle-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="settle-close" class="quiet">Close</button>
+          <button type="submit" id="settle-submit" class="primary">Settle</button>
         </div>
       </form>
     </dialog>

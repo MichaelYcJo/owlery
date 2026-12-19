@@ -1,0 +1,103 @@
+// layer: app
+// The dialog of a repository's settle in the built app (issue #139,
+// `frame/design.md` A1 and A2, *Scope* item 6). It starts the app once, in
+// the background, on a temporary repository whose commit holds a records
+// root with the directory of a released work item no row keeps and the
+// directory of one whose question is open, and a hook that leaves a mark,
+// and registers the repository through the form. Through Electron's
+// debugging port it opens the dialog from the repository's menu, reads the
+// directory the commit removes and the row that keeps the other, presses
+// "Settle", and reads the commit with git. The repository has no remote, so
+// nothing can be pushed.
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
+import { NONE_REMOVED_SAYS } from "../src/renderer/view/settle";
+import { MARKER } from "../src/shared/protocol-repository";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { git, temporaryRepository } from "./repositories";
+
+const F = "```";
+const SETTLED = "agentory/threads/1-x";
+const OPEN = "agentory/threads/3-y";
+/** A record whose one block is an open question, at line 3 after its head of two lines. */
+const OPEN_RECORD = ["# Decisions and questions", "", `${F}aicd`, "question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open", F, ""].join("\n");
+
+describe("the dialog of a repository's settle in the built app (A1, A2)", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let mark: string;
+
+  const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
+  const text = (id: string): Promise<string> => value(`document.getElementById(${JSON.stringify(id)}).textContent`);
+  const write = (path: string, body: string): void => {
+    mkdirSync(dirname(join(made.repo, path)), { recursive: true });
+    writeFileSync(join(made.repo, path), body);
+  };
+  /** Each part of the dialog as it is drawn: its caption, then each directory's path with the rows under it, or the part's sentence. */
+  const parts = (): Promise<string[][]> => value(`[...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent))`);
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    write("agentory/README.md", `${MARKER}\n`);
+    write(`${SETTLED}/routing.md`, "# Routing: x\n");
+    write(`${SETTLED}/frame/design.md`, "# Design: x\n");
+    write(`${OPEN}/decisions.md`, OPEN_RECORD);
+    git(made.repo, "add", "agentory");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records of a released work");
+    // The hook leaves a mark outside the repository, so the commit's run of the repository's hooks is read after it.
+    mark = join(made.base, "hook-ran");
+    const hook = join(made.repo, ".git", "hooks", "pre-commit");
+    writeFileSync(hook, `#!/bin/sh\necho ran >> '${mark}'\n`);
+    chmodSync(hook, 0o755);
+    app = await BuiltApp.start({ OWLERY_WORKTREES: made.root });
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
+    await app.click("#new-work-item");
+    await app.until(`document.getElementById("work-item-dialog").open`, "the form");
+    await app.click("#work-item-register-only");
+    await value(`(() => { const field = document.getElementById("work-item-repo"); field.value = ${JSON.stringify(made.repo)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await app.click("#work-item-create");
+    await app.until(`!document.getElementById("work-item-dialog").open`, "the form closed");
+    // The repository holds no check, so its registration offers to set one up, which the case lets go.
+    await app.until(`document.getElementById("records-dialog").open`, "the dialog of the records and the check");
+    await app.click("#records-cancel");
+    await app.until(`!document.getElementById("records-dialog").open`, "the dialog of the records and the check closed");
+  }, 120_000);
+
+  afterEach(atRestAfterFailure(() => app));
+
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+
+  it("opens from Settle the records… of the repository's menu and shows the commit, the directory it removes and the row that keeps the other, writing nothing; Settle makes the one commit with the repository's hooks, after which the dialog reads the plan again and removes nothing", async () => {
+    const before = git(made.repo, "rev-parse", "HEAD").trim();
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
+    await app.until(`document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled`, "the dialog with the plan read");
+    expect(await text("settle-head")).toBe("Settle the records: project");
+    expect(await value<unknown[]>(`[document.getElementById("settle-commit").textContent, document.getElementById("settle-branch").textContent, document.getElementById("settle-blocked").hidden, document.getElementById("settle-reading").hidden]`)).toEqual([`Commit: ${SETTLE_SUBJECT}`, "Branch: main", true, true]);
+    expect(await parts()).toEqual([
+      ["Removes", SETTLED],
+      ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?"],
+    ]);
+    expect(await value<string[]>(`[document.getElementById("settle-close").textContent, document.getElementById("settle-submit").textContent]`)).toEqual(["Close", "Settle"]);
+    // Nothing is written until the person presses Settle.
+    expect([git(made.repo, "rev-parse", "HEAD").trim(), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), existsSync(mark)]).toEqual([before, "", false]);
+
+    await app.click("#settle-submit");
+    await app.until(`document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify([["Removes", NONE_REMOVED_SAYS], ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?"]]))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`, "the plan read again after the commit, with nothing to remove");
+    expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent]`)).toEqual([true, ""]);
+    expect(git(made.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
+    expect(git(made.repo, "log", "-1", "--format=%B").trim()).toBe(`${SETTLE_SUBJECT}\n\nAICD-Routing: no work item`);
+    expect(git(made.repo, "show", "--name-status", "--format=", "HEAD").trim().split("\n")).toEqual([`D\t${SETTLED}/frame/design.md`, `D\t${SETTLED}/routing.md`]);
+    expect([existsSync(join(made.repo, SETTLED)), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), readFileSync(mark, "utf8")]).toEqual([false, "", "ran\n"]);
+    expect(git(made.repo, "remote").trim()).toBe("");
+    await app.click("#settle-close");
+    await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
+  });
+});

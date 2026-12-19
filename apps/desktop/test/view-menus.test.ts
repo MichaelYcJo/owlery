@@ -236,6 +236,18 @@ describe("repositoryMenu", () => {
     const { records: _, ...earlier } = PROJECT;
     for (const without of [PROJECT, earlier as Repository]) expect(repositoryMenu(without, []).some((item) => item.label === "Open a release…")).toBe(false);
   });
+
+  it("offers Settle the records… after Open a release… where the repository holds a records root, and not where it holds none or the daemon sends no records (A11 of #139)", () => {
+    const rooted: Repository = { ...PROJECT, records: { root: "agentory", check: null, broadGate: null } };
+    expect(plain(repositoryMenu(rooted, [])).slice(4, 7)).toEqual([
+      { label: "Open a release…", action: { do: "release", id: 1 }, divides: false },
+      { label: "Settle the records…", action: { do: "settle", id: 1 }, divides: false },
+      { label: "Show archived work items", action: { do: "archived", id: 1 }, divides: true },
+    ]);
+    expect(repositoryMenu(rooted, []).find((item) => item.label === "Settle the records…")?.description).toBe("See which work items' records a settle removes and which it keeps with why, and remove them in one commit you read first.");
+    const { records: _, ...earlier } = PROJECT;
+    for (const without of [PROJECT, earlier as Repository]) expect(repositoryMenu(without, []).some((item) => item.label === "Settle the records…")).toBe(false);
+  });
 });
 
 describe("a description on hover", () => {
