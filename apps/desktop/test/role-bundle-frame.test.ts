@@ -325,8 +325,10 @@ describe("the role bundle", () => {
     ])
       expect(skill, said).toContain(said);
     expect(skill).not.toContain("is read by a machine, so it has one shape");
-    // A line outside every block can still leave the memo unread (round 1's finding 1).
-    expect(skill).toContain("A line outside every block can still keep the directory, as a memo the reader cannot read: a line that opens an HTML comment, `<!--`, anywhere in the memo, and a line above a block that opens an HTML block, such as one that opens with `<` and a letter, as the template's guidance line does, since the reader then cannot place the fences below it. Write neither in a memo.");
+    // The rule by what the reader reads, with the reader's own sentence as the one list of the fences it cannot place (round 1's and round 2's finding 1).
+    expect(skill).toContain("The reader reads each block as a fence at the memo's top level, wherever it stands in the file, and every other line as plain prose, from which it reads no row,");
+    expect(skill).toContain("Anything the reader cannot read as one or the other leaves the memo unread and keeps the directory, and the settle names the line and why: a line that opens an HTML comment, `<!--`, and each fence line the reader cannot place, as Owlery's `record-blocks.ts#UNSURE` states,");
+    expect(skill).not.toContain("Write neither in a memo.");
     expect(skill).not.toContain("decides nothing on a line outside every block");
     expect(flat("skills/code-review/SKILL.md")).toContain("A row of `## Not verified` is ended by writing its block's `state: closed` and its `closure:`, not by taking the block out");
     expect(flat("docs/forms/the-rule-changes.md")).not.toContain("`## Not verified` reads the block the same way.");
