@@ -206,7 +206,8 @@ const MEMO_PROSE = /^(?:(?: {2})?- | {2}(?=!\[))?(?!\*(?:[ \t]|$)|\d{1,9}[.)](?:
  * the item follows it; every other row is open, named with its 1-based
  * line, its `Item` cell and its `Who must answer` cell. Any other line, one
  * that opens with a space, `>`, `|`, `<`, a `#` of any other heading, a
- * fence, an underline, `* ` or a number among them, gives one entry that names it, and
+ * fence, an underline, `* ` or a number, or that holds a carriage return
+ * that no line feed follows, among them, gives one entry that names it, and
  * never no entry, so its directory is kept as a record that cannot be read
  * is kept: a row the reader cannot see is never read as a row that is
  * closed.
@@ -237,6 +238,8 @@ function openGapsOf(text: string): string[] {
     const at = index + 1;
     const outside = (): string[] => unread(`line ${String(at)} is no line the closing memo's form writes there`);
     if (line === "") continue;
+    // A carriage return that no line feed follows ends a line in Markdown, so what follows it here could open a heading or a table that no entry reads.
+    if (line.includes("\r")) return outside();
     if (!titled && section === -1 && /^# Closing memo: \S/u.test(line)) {
       titled = true;
       continue;

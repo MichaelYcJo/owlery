@@ -316,6 +316,10 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/63-s/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", "    * ## Not yet verified"));
     write(repo, `${T}/64-n/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", "    1. ## Not yet verified"));
     write(repo, `${T}/65-f/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", `    ${F}`, "    ## Not yet verified", `    ${F}`));
+    // A carriage return that no line feed follows ends a line in Markdown, so the line after it can open a heading or a table that no entry reads: in prose, in the title and in the field `why:`.
+    write(repo, `${T}/66-r/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "Nothing.\r## Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/67-t/gaps.md`, [`# Closing memo: x\r\r## Not verified\r\r${TABLE.join("\r")}\r| The run on GitHub's runner | the orchestrator |`, "", "## Not verified", "", "- nothing", ""].join("\n"));
+    write(repo, `${T}/68-w/gaps.md`, memo("## Not verified", "", "- nothing", `  why: Every run was taken.\r\r${TABLE.join("\r")}\r| The run on GitHub's runner | the orchestrator |`));
     write(repo, `${T}/24-n/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not\u00a0verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -386,6 +390,9 @@ describe("the plan of a settle", () => {
         { directory: `${T}/63-s`, rows: [outside(7)] },
         { directory: `${T}/64-n`, rows: [outside(7)] },
         { directory: `${T}/65-f`, rows: [outside(7)] },
+        { directory: `${T}/66-r`, rows: [outside(9)] },
+        { directory: `${T}/67-t`, rows: [outside(1)] },
+        { directory: `${T}/68-w`, rows: [outside(6)] },
         { directory: `${T}/7-w`, rows: [outside(5)] },
         { directory: `${T}/8-d`, rows: [outside(6)] },
         { directory: `${T}/9-s`, rows: [outside(9)] },
