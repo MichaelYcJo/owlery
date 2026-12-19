@@ -21,6 +21,7 @@ import type { Handlers } from "./daemon-handlers";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { PanesSubject, Session } from "./daemon-panes";
+import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ConversationsSubject } from "./daemon-conversations";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
@@ -97,6 +98,8 @@ export interface DaemonParts {
   turns: TurnBounds;
   /** The panes: a pane's start and its process, the change of a running pane's account, the setup of a new worktree in a pane, the session log of a pane's agent, and the events and the state of that agent. */
   panes: PanesSubject;
+  /** The status lines: the usage limit values a Claude Code pane's status line hands over, kept under the pane's account and with the stage it told. */
+  statusLines: StatusLinesSubject;
   /** The resume: the pane records that outlive the daemon, the ended panes listed again from them, and the start of an ended pane's agent again on its conversation. */
   resume: ResumeSubject;
   /** The conversations of a repository: the list of the conversations the agent's CLI keeps for its folders, and the bring-in of one into a work item. */

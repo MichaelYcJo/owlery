@@ -188,7 +188,7 @@ describe("the stage a pane's session runs", () => {
     turn?.end();
     expect(await on.carried(item.id, (stage) => stage?.kind === "inspection")).toEqual({ kind: "inspection", round: 1, since: NOW });
   });
-  it("enters one entry in the ledger for a stage the daemon is told ended, from the clock of the first line that held it to the clock of the line that ended it, with the model of the latest line and nothing the daemon cannot read from a pane (issue #418)", async () => {
+  it("enters one entry in the ledger for a stage the daemon is told ended, from the clock of the first line that held it to the clock of the line that ended it, with the model of the latest line, no windows where its pane's status line handed over no value, and nothing the daemon cannot read from a pane (issue #418; #1096, S10)", async () => {
     const on = await stagesOn(["Built work"], { world: builtWork });
     const [item] = on.workItems as [(typeof on.workItems)[number]];
     const pane = await on.opened(item.id);
@@ -203,7 +203,7 @@ describe("the stage a pane's session runs", () => {
     on.d.stageTold({ is: "stage-ended", folder: item.worktree });
     await on.carried(item.id, (stage) => stage === null);
     expect(on.ledger()).toEqual([
-      { workItemId: item.id, repo: realpathSync(on.made.repo), branch: branchOf(item), stage: { role: "proofer", stage: "round" }, chain: { kind: "round", round: 1 }, startedAt: NOW, endedAt: NOW + 240_000, state: "finished", stopped: null, usage: null, account: null, model: "sonnet", head: null, session: null, given: null },
+      { workItemId: item.id, repo: realpathSync(on.made.repo), branch: branchOf(item), stage: { role: "proofer", stage: "round" }, chain: { kind: "round", round: 1 }, startedAt: NOW, endedAt: NOW + 240_000, state: "finished", stopped: null, usage: null, account: null, model: "sonnet", head: null, session: null, given: null, windows: null },
     ]);
     // A stage of the same kind and round handed again after the end enters a second entry.
     on.clock.now = NOW + 300_000;

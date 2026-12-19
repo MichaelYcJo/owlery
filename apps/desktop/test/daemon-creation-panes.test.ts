@@ -19,6 +19,7 @@ import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
 import type { PaneStart } from "../src/daemon/daemon-panes";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { git, temporaryRepository } from "./repositories";
 import { ASLEEP, TOKEN, NO_STATE, NO_MARKS, NOTHING_NEW, SESSION_FIELDS, WORK_ITEM_FIELDS, UNSET, NO_RECORD, NOTHING_RECORDED, FIRST_BLOCK, cleanups, daemon, client, branchedByRename, daemonWithWorkItem, withDirectory, paneWorkWorld, parkedByHand } from "./daemon-run";
@@ -183,8 +184,8 @@ describe("work items", () => {
     const { session } = await c.message("started", (m) => m.requestId === 2);
     // The pane a work item is created with is asked nothing, and the continuing pane is the one asked.
     expect(asked).toEqual([
-      ["shell", first.id, { continueLatest: false, folder: workItem.worktree, base: "main", route: null, accountDir: null, ports: FIRST_BLOCK }],
-      ["claude", session.id, { continueLatest: true, folder: workItem.worktree, base: "main", route: null, accountDir: null, ports: FIRST_BLOCK }],
+      ["shell", first.id, { continueLatest: false, folder: workItem.worktree, base: "main", route: null, accountId: SYSTEM_DEFAULT_ID, mainCheckout: workItem.repo, accountDir: null, ports: FIRST_BLOCK }],
+      ["claude", session.id, { continueLatest: true, folder: workItem.worktree, base: "main", route: null, accountId: SYSTEM_DEFAULT_ID, mainCheckout: workItem.repo, accountDir: null, ports: FIRST_BLOCK }],
     ]);
     expect(session).toEqual({ id: session.id, kind: "claude", alive: true, workItemId: workItem.id, accountId: 0, signsIn: null, ...NO_MARKS, ...NO_STATE });
     await c.until(() => (c.messages.some((m) => m.type === "output" && m.id === session.id && m.data.includes(`cwd=${workItem.worktree}\r`)) ? true : undefined));
@@ -205,7 +206,7 @@ describe("work items", () => {
     await c.message("ready");
     c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId: 1 });
     const { session } = await c.message("started");
-    expect(asked).toEqual([["claude", session.id, { continueLatest: false, folder: workItem.worktree, base: workItem.baseBranch, route: null, accountDir: null, ports: FIRST_BLOCK }]]);
+    expect(asked).toEqual([["claude", session.id, { continueLatest: false, folder: workItem.worktree, base: workItem.baseBranch, route: null, accountId: SYSTEM_DEFAULT_ID, mainCheckout: workItem.repo, accountDir: null, ports: FIRST_BLOCK }]]);
   });
 });
 
