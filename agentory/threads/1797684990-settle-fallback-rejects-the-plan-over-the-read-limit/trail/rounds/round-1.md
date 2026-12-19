@@ -38,6 +38,11 @@ apps/desktop/test/daemon-settle.test.ts:
   prints line 10 and line 89 alone, and line 89 is in the deleted case.
 ```
 
+```aicd
+verdict: fixed 5865b1692
+answer: Removed the daemon case that opens "answers the plan where git cannot read one record whole beside one past 16 MiB" and the `chmodSync` import it alone used, as the paste-ready fix states, so `apps/desktop/test/daemon-settle.test.ts` is again as `7da40fd87` holds it (`git diff --stat 7da40fd87 -- apps/desktop/test/daemon-settle.test.ts` printed nothing); the process case of `apps/desktop/test/settle-removal.test.ts` that opens "keeps a directory whose record git holds and cannot read whole" holds the fact. The evidence's `git grep -n chmodSync -- apps/desktop/test/daemon-settle.test.ts` prints nothing at `5865b1692`. The frame's two cells the finding names are corrected by the 2026-12-19 correction row of `frame/plan.md` *Judgments of the run*, and `trail/phases/phase-1.md`'s paragraph opening "What runs on the real path" still names the daemon case, which was true at `a7de13087`, its Status commit, and stands; at HEAD the real-path run through the daemon stands as that run, with no case kept. Runs at `5865b1692` in `apps/desktop`: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-settle.test.ts test/settle-removal.test.ts` passed 18 of 18 (exit 0), and `pnpm run typecheck` exited 0; no `Fast checks` key is declared.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. In the fallback, `apps/desktop/src/daemon/settle.ts:452-463` reads each object with `execFile` of `git -C <folder> cat-file blob <object>` at `maxBuffer: BRANCH_OUTPUT_BYTES`, the batch's own limit (`apps/desktop/src/daemon/worktree-git.ts:16`). Its callback resolves on every error, so no failure of one read leaves `readCommit`, and each failure becomes that object's reason alone. That answers Done when 1, held by `apps/desktop/test/settle-removal.test.ts:162` through `planSettle` and `readSettledAt`, and Done when 2, held by `apps/desktop/test/settle-removal.test.ts:193` for a read ended by a signal and for an exit with no words (read).
