@@ -231,6 +231,21 @@ async function settling({ settles = true, open = false, release = RELEASE }: { s
 /** The close's sentence of a release that waits for the settle of `1-a`. */
 const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.8.0`, and the settle removes them.";
 
+/** Pushes a tip of the release's branch at which `1-a` declares that branch, so the removal keeps it as that branch's own work while the close still counts it unsettled. */
+function ownWork(repo: string): void {
+  git(repo, "switch", "--quiet", BRANCH);
+  write(repo, `${T}/1-a/routing.md`, routing(BRANCH));
+  git(repo, "commit", "--quiet", "-am", "docs: the release's own work");
+  git(repo, "push", "--quiet", "origin", BRANCH);
+  git(repo, "switch", "--quiet", "main");
+}
+
+/** The settle's sentence of `1-a` once it declares the release's branch, where the close waits for it. */
+const KEEPS_OWN = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
+
+/** The release `RELEASE` read `closing` with its pull request #92 into `main` open. */
+const CLOSING: Release = { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
+
 describe("the settle the daemon starts in a release's close", () => {
   it("pushes the settle's branch and opens its pull request once the release's work merged, opens no second one at later reads, after a restart or with its releases lost, and the close opens the release's pull request once the person merged the settle's (A4, A8, A9, A12)", async () => {
     const w = await settling();
@@ -318,32 +333,22 @@ describe("the settle the daemon starts in a release's close", () => {
 
   it("starts no settle where the removal removes nothing at the tip, and the release says that the settle keeps the directory the close waits for, with the reason it keeps it (A7)", async () => {
     const w = await settling();
-    // `1-a` now declares the release's branch, so the removal keeps it as that branch's own work, and the close still waits for it.
-    git(w.repo, "switch", "--quiet", BRANCH);
-    write(w.repo, `${T}/1-a/routing.md`, routing(BRANCH));
-    git(w.repo, "commit", "--quiet", "-am", "docs: the release's own work");
-    git(w.repo, "push", "--quiet", "origin", BRANCH);
-    git(w.repo, "switch", "--quiet", "main");
+    ownWork(w.repo);
     const run = await w.start();
-    const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
     const kept = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
-    expect(kept.close?.says).toBe(keeps);
+    expect(kept.close?.says).toBe(KEEPS_OWN);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
-    expect(run.said()).toEqual([keeps]);
+    expect(run.said()).toEqual([KEEPS_OWN]);
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
   });
 
-  it("says, for a closing release whose merge the person kept and whose tip holds only a directory the removal keeps, that the settle keeps it and that the release's pull request waits for the person's merge (A7, A13)", async () => {
-    const w = await settling({ release: { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } } });
+  it("says, for a closing release whose tip holds only a directory the removal keeps, that the settle keeps it and that the release's pull request waits for the person's merge where the person kept it, and that the close waits for it where Owlery holds the merge (A7, A13)", async () => {
+    // Under the person's merge nothing of the close waits for `1-a`, so the sentence goes on to the one that the release's pull request waits for that merge.
+    const w = await settling({ release: CLOSING });
     w.set("branch-92", BRANCH);
-    // `1-a` declares the release's branch, so the removal keeps it as that branch's own work, and nothing of the close waits for it under the person's merge.
-    git(w.repo, "switch", "--quiet", BRANCH);
-    write(w.repo, `${T}/1-a/routing.md`, routing(BRANCH));
-    git(w.repo, "commit", "--quiet", "-am", "docs: the release's own work");
-    git(w.repo, "push", "--quiet", "origin", BRANCH);
-    git(w.repo, "switch", "--quiet", "main");
+    ownWork(w.repo);
     const run = await w.start();
     const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into \`main\`, then for the tag \`v0.8.0\` on its merge commit.`;
     const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
@@ -354,11 +359,21 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(run.said()).toEqual([keeps]);
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
+    // Where Owlery holds the merge, the read before that merge waits for `1-a`, so the sentence is the one of the close's own read, and nothing is merged.
+    const owlery = await settling({ release: { ...CLOSING, answers: { ...CLOSING.answers, releaseMerge: { by: "owlery", words: releaseMergeWords("owlery", "main"), at: NOW } } } });
+    owlery.set("branch-92", BRANCH);
+    ownWork(owlery.repo);
+    const held = await owlery.start();
+    await held.release((release) => release.close?.says === KEEPS_OWN);
+    const before = owlery.reads();
+    await held.c.until(() => (owlery.reads() >= before + 2 ? true : undefined));
+    expect(held.said()).toEqual([KEEPS_OWN]);
+    expect(owlery.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("pr create"))).toEqual([]);
   });
 
   it("starts the settle of a closing release's tip while the release's pull request waits for the person's merge, and says that pull request waits once the settle's merged (A13)", async () => {
     // The release's pull request #92 into `main` opened before the tip that holds `1-a` reached the release's branch, as where a work item made later for the release merged after it.
-    const w = await settling({ release: { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } } });
+    const w = await settling({ release: CLOSING });
     w.set("branch-92", BRANCH);
     const run = await w.start();
     const waits = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/v0.8.0`.";
@@ -381,10 +396,9 @@ describe("the settle the daemon starts in a release's close", () => {
   });
 
   it("says that a closing release's pull request waits for the person's merge where its settle does nothing, and reads no settle with the setting off (A2, A5)", async () => {
-    const closing: Release = { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
     const personMerges = "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.";
     // With the setting on and #85 open into the release's branch, the settle does nothing and the close's own steps say what they say, with no reading of whether the close is owed.
-    const on = await settling({ release: closing });
+    const on = await settling({ release: CLOSING });
     on.set("branch-92", BRANCH);
     on.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, "feat: later work", "open")}\n`);
     const held = await on.start();
@@ -392,7 +406,7 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(held.said()).toEqual([personMerges]);
     expect(on.remoteAt(on.settle)).toBe("");
     // With the setting off, a read of the closing release reads no pull request into its branch.
-    const off = await settling({ settles: false, release: closing });
+    const off = await settling({ settles: false, release: CLOSING });
     off.set("branch-92", BRANCH);
     const run = await off.start();
     await run.c.until(() => (off.calls().filter((call) => call.startsWith(`pr view ${urlOf(92)}`)).length >= 3 ? true : undefined));
