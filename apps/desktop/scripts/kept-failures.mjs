@@ -9,13 +9,21 @@
 //
 //   <shared git folder>/owlery-run-failures/<start>-<pid>.json
 //   {"started": "<ISO 8601 time of the start>", "head": "<the commit HEAD names at the run's end, or null>",
-//    "words": ["<each of the launcher's words>"], "reason": "failed" | "interrupted", "unhandled": ["<message>"],
+//    "branch": "<the branch HEAD names at the run's end, or null>",
+//    "words": ["<each of the launcher's words>"], "gate": true | false,
+//    "reason": "failed" | "interrupted", "unhandled": ["<message>"],
 //    "files": [{"file": "<test file's path from the repository's top>", "errors": ["<message>"],
 //               "cases": [{"name": "<full name>", "errors": ["<message>"]}]}]}
 //
 // `<start>` is the run's start in milliseconds since the epoch and `<pid>`
 // the launcher's process id, so two runs that end at once each keep their
-// own record. At each write it removes each record of the folder written
+// own record. `branch` is the short name of the branch HEAD names in the
+// folder the launcher was started from, as `git symbolic-ref --quiet --short
+// HEAD` prints it there, and null where HEAD names no branch, as on a
+// detached HEAD, or git could not say. `gate` is true where the broad gate
+// ran the run, which the reporter tells by the file the gate hands it in
+// `OWLERY_TEST_FAILURES`, and false otherwise. A record written before issue
+// #1587 holds neither field. At each write it removes each record of the folder written
 // more than `KEPT_DAYS` days before, and one it cannot remove stays. The
 // records stand on the machine that ran the runs. The cases stand in
 // `apps/desktop/test/kept-failures.test.ts`, and the run the launcher starts
@@ -38,7 +46,7 @@ const RECORD = /^\d+-\d+\.json$/;
 
 /**
  * @typedef {{ folder: string, started: number, pid: number, words: string[] }} Run
- * @typedef {{ reason: string, unhandled: string[], files: { file: string, errors: string[], cases: { name: string, errors: string[] }[] }[] }} Failures
+ * @typedef {{ gate: boolean, reason: string, unhandled: string[], files: { file: string, errors: string[], cases: { name: string, errors: string[] }[] }[] }} Failures
  * @typedef {(folder: string, args: string[]) => string} Git
  */
 
@@ -93,8 +101,14 @@ export function keep(run, failures, { now = Date.now(), git = runGit } = {}) {
   } catch {
     // A repository with no commit names none.
   }
+  let branch = null;
+  try {
+    branch = git(run.folder, ["symbolic-ref", "--quiet", "--short", "HEAD"]) || null;
+  } catch {
+    // A detached HEAD names no branch, and `symbolic-ref --quiet` exits 1 there.
+  }
   const path = join(folder, `${run.started}-${run.pid}.json`);
-  const record = { started: new Date(run.started).toISOString(), head, words: run.words, reason: failures.reason, unhandled: failures.unhandled, files: failures.files };
+  const record = { started: new Date(run.started).toISOString(), head, branch, words: run.words, gate: failures.gate === true, reason: failures.reason, unhandled: failures.unhandled, files: failures.files };
   try {
     mkdirSync(folder, { recursive: true });
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });

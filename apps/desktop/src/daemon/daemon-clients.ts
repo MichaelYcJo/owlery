@@ -19,6 +19,7 @@ import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { DraftsSubject } from "./daemon-drafts";
+import type { FailingCasesSubject } from "./daemon-failing-cases";
 import type { ExpectedSpendSubject } from "./daemon-expected-spend";
 import type { ReleasesSubject } from "./daemon-releases";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
@@ -88,6 +89,7 @@ export interface ClientsUses {
   pullRequest: Pick<PullRequestSubject, "scheduleWatch">;
   resume: Pick<ResumeSubject, "offerOf">;
   drafts: Pick<DraftsSubject, "look">;
+  failingCases: Pick<FailingCasesSubject, "look">;
   /** The releases the lists carry, and what the store did with a file it could not read. */
   releases: Pick<ReleasesSubject, "listed" | "notice">;
   /** The releases' close, which reads a release again once the store records a merge of one of its work items. */
@@ -129,6 +131,7 @@ export class ClientsSubject {
   private readonly pullRequest: ClientsUses["pullRequest"];
   private readonly resume: ClientsUses["resume"];
   private readonly drafts: ClientsUses["drafts"];
+  private readonly failingCases: ClientsUses["failingCases"];
   private readonly releases: ClientsUses["releases"];
   private readonly releaseClose: ClientsUses["releaseClose"];
 
@@ -155,6 +158,7 @@ export class ClientsSubject {
     this.pullRequest = uses.pullRequest;
     this.resume = uses.resume;
     this.drafts = uses.drafts;
+    this.failingCases = uses.failingCases;
     this.releases = uses.releases;
     this.releaseClose = uses.releaseClose;
     const setAside = this.store.setAside();
@@ -214,7 +218,8 @@ export class ClientsSubject {
    * hello and a `readLists` both read, so a press reads what a window that
    * connects reads. It reads the adapter's notice where one stands, makes
    * every watched pull request due now, reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`), and
-   * starts the read of each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`). It
+   * starts the read of each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`) and of
+   * its kept records of the suite's failed runs (`daemon-failing-cases.ts#FailingCasesSubject.look`). It
    * gives that read of git, what settles once the watch's turn that
    * reads those pull requests has ended, at once where the watch reads none.
    * The drafts' reads run one repository at a time, and each that changes what
@@ -229,6 +234,7 @@ export class ClientsSubject {
     const pullRequests = new Promise<void>((resolve) => this.turnWaits.push(resolve));
     this.pullRequest.scheduleWatch();
     void this.drafts.look();
+    void this.failingCases.look();
     return { commits: this.reads.readCommitsNow(), pullRequests };
   }
 

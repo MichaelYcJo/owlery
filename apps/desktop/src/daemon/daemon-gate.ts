@@ -24,8 +24,9 @@ import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateNotes, type GateProcess, gateNotes, outputCut, startGate } from "./gate";
+import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
+import { type GateFolder, gateFolder } from "./gate-folder";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
@@ -70,6 +71,7 @@ export interface GateOptions {
   now?: () => number;
   gateLimitMs?: number;
   gateOutputChars?: number;
+  gateFolderParent?: string;
 }
 
 /** The state of the daemon the gate reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -207,13 +209,17 @@ export class GateSubject {
    * daemon appends one run block, `run: <head> against <base commit>`, with
    * a line `check: <name>` where the check is not the broad gate, to
    * `trail/gate.md` as the head holds the file (`inspection-records.ts#gateText`)
-   * and commits it. Each run hands the command, in `OWLERY_GATE_NOTES`, a
-   * file made for that run outside the worktree (`gate.ts#gateNotes`), and the
-   * text a passing run left there stands directly above its run block; a
-   * text the record's reader refuses fails the stage with the reader's
-   * sentence, and the file and its folder are removed once the run ends,
-   * whatever ended it. Every other end fails the run's stage and commits no
-   * run block: an exit with another code, a signal, the time limit, a
+   * and commits it. Each run is given a folder of its own outside the
+   * worktree, made before it asks for its turn (`gate-folder.ts#gateFolder`):
+   * the command is handed its file `notes.md` in `OWLERY_GATE_NOTES` and its
+   * folder `tmp` in `TMPDIR`. The text a passing run left in the notes file
+   * stands directly above its run block; a text the record's reader refuses
+   * fails the stage with the reader's sentence. A folder that cannot be made
+   * fails the stage before the run asks for its turn. The folder is removed
+   * with all it holds once the run ends, whatever ended it, before the stage
+   * gives its result; a run the daemon's close ended removes it after its
+   * command has ended, and the close does not wait for that removal. Every
+   * other end fails the run's stage and commits no run block: an exit with another code, a signal, the time limit, a
    * `stopGate`, an end of the work item's sessions, a head that moved, and a
    * change the command left outside the work item's directory. What an earlier run of
    * the work item printed is removed before the command starts, and what
@@ -325,10 +331,10 @@ export class GateSubject {
     const gate: RunningGate = { process: undefined, asking: new AbortController(), limit: undefined, stopped: null };
     this.gates.set(item.id, gate);
     let turn: GivenTurn | null = null;
-    let notes: GateNotes | undefined;
+    let folder: GateFolder | undefined;
     try {
       try {
-        notes = gateNotes();
+        folder = gateFolder(this.options.gateFolderParent);
       } catch (error) {
         throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
       }
@@ -367,7 +373,7 @@ export class GateSubject {
       if (!listing) throw new ChainStop("the daemon no longer keeps the work item");
       this.dropGateOutput(item.id);
       const startedAt = now();
-      const started = startGate({ command, cwd: worktree, env: { ...env, [GATE_NOTES_VARIABLE]: notes.file }, outputChars: this.options.gateOutputChars });
+      const started = startGate({ command, cwd: worktree, env: { ...env, ...folder.variables }, outputChars: this.options.gateOutputChars });
       const memory = watchMemory(started.pid);
       gate.process = started;
       gate.limit = setTimeout(() => void this.stopGate(item.id, "limit", GATE_LIMIT_SAYS), this.options.gateLimitMs ?? GATE_LIMIT_MS);
@@ -394,7 +400,7 @@ export class GateSubject {
       let { failure } = outcome;
       if (failure === null) {
         try {
-          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier, notes: notes.read() }, this.turnOf(item));
+          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier, notes: folder.notes() }, this.turnOf(item));
         } catch (error) {
           if (this.closed) throw error;
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
@@ -406,11 +412,11 @@ export class GateSubject {
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
       if (failure === null) return null;
       const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-      return { failure, again, end, stop: gate.stopped?.why ?? null, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: notes.read() } };
+      return { failure, again, end, stop: gate.stopped?.why ?? null, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() } };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);
-      notes?.remove();
+      await folder?.remove();
     }
   }
 

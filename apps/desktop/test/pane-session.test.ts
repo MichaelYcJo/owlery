@@ -25,6 +25,7 @@ import { TerminalSession, terminalEnv } from "../src/daemon/pty";
 import { workflowText } from "../src/daemon/records-place";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
+import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
 
 /** The run, started by `pnpm run pane:run`. */
@@ -78,7 +79,7 @@ describe.skipIf(!RUN)("a real Claude Code pane on the owl chain, on the person's
     git(repo, "commit", "--quiet", "-m", "feat: one file");
 
     // The run folder as the daemon's entry fills it (`main.ts`): the hook settings, the head and the launcher of the built command.
-    const dist = join(__dirname, "..", "dist");
+    const dist = runAppDist();
     const runDir = join(base, "run");
     const settings = writeHookSettings(runDir);
     const chain = writePaneChain(runDir, { node: process.execPath, script: join(dist, "chain.js"), bundleDir: join(dist, "bundle") });

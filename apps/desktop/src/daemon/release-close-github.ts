@@ -107,7 +107,7 @@ export async function findReleasePullRequest(cli: GitHubCli, branch: string, bas
   return releasePullRequestOf(await ghCall(cli, "pr", "list", ["--head", branch, "--base", base, "--state", "all", "--json", "number,url,state,isCrossRepository", "--limit", "100"]));
 }
 
-/** Opens the release's pull request from `branch` into `base`, ready and no draft, with the title and the body given, through `gh pr create` with the body in a file of the system's temporary folder, which it removes. */
+/** Opens the release's pull request from `branch` into `base`, ready and no draft, with the title and the body given, through `gh pr create` with the body in a file of the system's temporary folder, which it removes. The settle of a release opens its pull request through it too (`release-settle-github.ts#openSettlePullRequest`). */
 export async function openReleasePullRequest(cli: GitHubCli, given: { branch: string; base: string; title: string; body: string }): Promise<ReleasePullRequest> {
   const folder = mkdtempSync(join(tmpdir(), "owlery-release-close-"));
   try {

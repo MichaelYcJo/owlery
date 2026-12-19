@@ -438,6 +438,17 @@
       .draft .repo, .failed-tag .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
       /* Where a repository's latest read of its drafts or of the runs at its tags failed, a sentence under the rows says when that read was last made and why it failed, wrapped. */
       .draft-note { margin: 0; padding: var(--space-3) 18px 0; font-size: var(--size-second); color: var(--ink-muted); }
+      /* A case that fails on this machine, a row of the inbox's group "Failing on this machine": no ground and the theme's edge, no button and no line, its words on the left and its button "Copy issue" at its end. Its first row holds the case's name and its age, then its file and its repository, then the sentence and each branch, then the first line of its newest message, each cut with an ellipsis where it does not fit. A branch that does not fit after the sentence goes under it, so a branch's name is cut only where it does not fit the row's width. */
+      .failing-case { display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: 100%; padding: var(--space-3) 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); }
+      .failing-case .words { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+      .failing-case .first, .failing-case .second, .failing-case .branches { display: flex; align-items: baseline; gap: var(--space-4); min-width: 0; }
+      .failing-case .branches { flex-wrap: wrap; row-gap: 1px; }
+      .failing-case .branch { max-width: 100%; }
+      .failing-case .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      .failing-case .file, .failing-case .message { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); }
+      .failing-case .file { flex: 0 1 auto; }
+      .failing-case .repo, .failing-case .says, .failing-case .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
+      .failing-case .says { flex: none; }
       /* The preview's body scrolls under its heading, and its foot stays in place. */
       .preview { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 0; }
       .preview-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -932,8 +943,9 @@
       dialog .loss .path { grid-column: 1 / -1; color: var(--ink); }
       dialog .more { margin-top: var(--space-2); font-size: var(--size-second); color: var(--ink-faint); }
       dialog h3.work-item { margin-bottom: var(--space-3); }
-      /* The dialog of the records place: a file the setup would write is read whole, in the letters a file is read in, and a long one scrolls inside its own box. */
+      /* The dialog of the records place: a file the setup would write is read whole, in the letters a file is read in, and a long one scrolls inside its own box. Each path the dialog shows reads whole, a file's path over its text and a path inside a sentence alike, and one wider than the dialog wraps onto the lines it needs, where the page's `.path` cuts it to one line. */
       #records-dialog { width: min(720px, 92vw); }
+      #records-dialog .says { overflow-wrap: anywhere; }
       /* The list of a repository's conversations: each row its title over its facts, the place, the branch, the age and the accounts, with a gone place and a running pane marked in the ink of what is read and in no state's colour, since neither fails the work item. A row a pane runs takes no pick. */
       #conversations-dialog { width: min(720px, 92vw); }
       #conversations-list { max-height: calc(8 * (var(--detail-line) + 18px)); overflow-y: auto; margin-bottom: var(--space-4); }
@@ -948,7 +960,7 @@
       /* Its own class, not `.mark`, which draws an inspection's round icon at that icon's width. */
       #conversations-list .flag { flex: none; color: var(--ink); }
       #records-files pre { max-height: 180px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); background: var(--ground-raised); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
-      #records-files .path { display: block; margin-bottom: var(--space-2); }
+      #records-files .path { display: block; margin-bottom: var(--space-2); white-space: normal; overflow-wrap: anywhere; }
       #records-files .says { margin-bottom: var(--space-2); }
       /* Before a move of the check, each work item whose records the app's readers refuse or did not read: its title, and under it its entry's sentence in the secondary colour, both whole. */
       #records-unread .named { margin-bottom: var(--space-3); }
@@ -1492,6 +1504,11 @@
           <label class="check"><input type="checkbox" id="settings-ready" />Keep a worktree ready</label>
           <p id="settings-ready-command"></p>
           <p id="settings-ready-says" class="field-hint" aria-live="polite"></p>
+        </div>
+        <!-- Hidden against a daemon of an earlier build, which starts no settle of a release. -->
+        <div id="settings-settles-field" hidden>
+          <label class="check"><input type="checkbox" id="settings-settles" />Settle a release once its work has merged</label>
+          <p id="settings-settles-says" class="field-hint"></p>
         </div>
         <!-- Hidden where the daemon keeps no account beside System default. -->
         <label id="settings-account-field" hidden>

@@ -34,6 +34,7 @@ export function wireClients(root: Wiring): void {
     pullRequest: parts.pullRequest,
     resume: parts.resume,
     drafts: parts.drafts,
+    failingCases: parts.failingCases,
     releases: parts.releases,
     releaseClose: parts.releaseClose,
   });

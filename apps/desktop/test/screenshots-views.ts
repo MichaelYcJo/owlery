@@ -25,12 +25,13 @@ import { paneOffer } from "../src/renderer/view/pane";
 import { spanSays } from "../src/renderer/view/line-comments";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { RETRYABLE_ID, STOPPED_ID, UNREWRITTEN_ID, unrewrittenBranch, againClearedAt, againLapsedBy, ALONE_ID, app, BUILDING_ID, MERGED_ID, chooseRoute, FRAMING_ID, lapsedBy, lapsedClearedAt, lapsedRoundAt, listed, made, openForm, PARKED_LINE, place, QUEUED_ID, SHOWN_ID, SIDEBAR_LINE, TOOK_ID, tookSays, UPLOADS_ID, uploadsNotCopied } from "./screenshots-app";
-import { FINISHED_SAYS, OFFERED, UNREWRITTEN, UNREWRITTEN_PULL_REQUEST_NUMBER, RETRYABLE, RETRYABLE_FAILURE, STOPPED, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { FINISHED_SAYS, OFFERED, UNREWRITTEN, UNREWRITTEN_PULL_REQUEST_NUMBER, RETRYABLE, RETRYABLE_FAILURE, STOPPED, STOPPED_FAILURE, STOPPED_PULL_REQUEST_NUMBER, HOTFIXED, HOTFIX_BRANCH, ALONE, ALONE_SAYS, CLEARED_AGAIN, RESIZED, COMPOSED, FINISHED_COMMENTS, UPLOADS_SAYS, WORK_ITEMS, SETUP_ENDS_WITH, SHOWN, PARKED, HANDED, HOME, ADDED, HOLD_LOGIN, GATE, GATE_FAILURE, GATE_FAILED_PRINTED, FINISHED, QUEUED, UPLOADS, DECIDED_FOR_UPLOADS, UPLOADS_MARK, UPLOADS_BADGE, FRAMING, FRAME_FAILURE, BUILDING, BUILD_FAILURE, BUILDING_STEP, BUILDING_HEAVY, BUILDING_MARK, HANDED_OVER, TOOK, PULL_REQUEST, CHECKS, FINISHED_RECORDS, FINISHED_FILES, FINISHED_SESSIONS, PANE_MODEL, WORKFLOW_OF_THE_BUNDLE, LAPSED, AFTER_THE_INSPECTION, REVIEWED, INSPECTED, DIRECT, JUDGED_DIRECT, JUDGED_DIRECT_LOOK, AT_REVIEW, MARKED_NAME, FOUND_WORD, FOUND_ISSUE, SHOWN_ISSUE, SHOWN_ISSUE_FACT, ASKED_OF_PARKED, PARKED_MARK, PARKED_OWED, QUEUED_COMMITS, queuedHeads, QUEUED_SESSIONS, ARCHIVED, BY_HAND, BY_HAND_MESSAGE, MERGED, MERGED_PULL_REQUEST_NUMBER, PULL_REQUEST_NUMBER , FAILING } from "./screenshots-scene";
 import { bodyStaleSays, STAGE_STOPPED_SAYS } from "../src/shared/merge-offer";
 import { rewriteFailureSays } from "../src/daemon/pull-request-watch";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { settleViews } from "./screenshots-settle";
+import { recordsViews } from "./screenshots-records";
 import { keepNoneReady, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { HeldView } from "./screenshots-held";
@@ -105,6 +106,10 @@ const dialogClosed = (id: string): Promise<void> => app.until(`!document.getElem
 const DRAFT_ROWS = `[...document.querySelectorAll("#inbox-lines .failed-tag, #inbox-lines .draft")].map((row) => [row.querySelector(".title").textContent, row.querySelector(".tag").textContent, row.querySelector(".repo").textContent].join("|")).join()`;
 /** What the scene's stand-in for gh gives the group (`fixtures/sample-gh/gh`): the tag v0.3.1, whose run of `package` failed and that no release names, first, then the three drafts, the newest first, the second with no title, so its tag stands as its title. */
 const DRAFTS_SHOWN = "The run of package failed, and no draft stands|v0.3.1|project,Release 0.3.0|v0.3.0|project,v0.2.1|v0.2.1|project,Release 0.2.0|v0.2.0|project";
+/** The rows of the inbox's group "Failing on this machine" as the window draws them, each as its name, its file, its repository, its count of branches and its buttons' words, with bars between them and commas between the rows. */
+const FAILING_ROWS = `[...document.querySelectorAll("#inbox-lines .failing-case")].map((row) => [row.querySelector(".title").textContent, row.querySelector(".file").textContent, row.querySelector(".repo").textContent, String(row.querySelectorAll(".branch").length), [...row.querySelectorAll("button")].map((button) => button.textContent).join("+")].join("|")).join()`;
+/** What the scene's kept runs give the group (`FAILING`): one case, failed on two branches, with "Copy issue" alone. */
+const FAILING_SHOWN = `${FAILING.name}|${FAILING.file}|project|2|Copy issue`;
 const QUEUED_LINE = `#repositories button[data-work-item="${QUEUED_ID}"]`;
 /** The count of the panes' tabs the view draws. */
 const TAB_COUNT = `document.querySelectorAll("#tabs .tab").length`;
@@ -198,6 +203,7 @@ async function toChanges(): Promise<void> {
 const edit = editViews(() => show.files());
 const release = releaseViews(() => show.inbox());
 const settle = settleViews(() => show.inbox());
+const recordsEarlier = recordsViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
 export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () => Promise<void>> = {
@@ -213,11 +219,11 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll("#inbox-lines button[data-work-item]").length === ${WORK_ITEMS.length} && ${JSON.stringify(HANDED_IDS)}.every((id) => document.querySelector('#inbox-lines button[data-work-item="' + String(id) + '"] .second .says')?.textContent.startsWith("Waiting for answers (")) && document.getElementById("nav-questions-count")?.textContent === "1" && document.querySelector('#inbox-screen [data-part="preview-title"]').textContent === ${JSON.stringify(SHOWN)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .says')?.textContent === ${JSON.stringify(FINISHED_SAYS)} && document.querySelector('#inbox-lines button[data-work-item="${FINISHED_ID}"] .mark[data-inspection="cleared"]') && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .says')?.textContent === "Inspection lapsed" && document.querySelector('#inbox-lines button[data-work-item="${LAPSED_ID}"] .mark[data-inspection="lapsed"]') && document.querySelector('#inbox-lines button[data-work-item="1"] .account')?.textContent === ${JSON.stringify(HANDED)} && document.querySelector('#inbox-lines button[data-work-item="1"] .second .decided')?.textContent === ${JSON.stringify(PARKED_MARK)} && document.querySelector('#inbox-lines button[data-work-item="${QUEUED_ID}"] .says')?.textContent === "Waiting for the machine" && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .says')?.textContent === ${JSON.stringify(stoppedSays("gate", 1, GATE_FAILURE))} && (() => { const line = document.querySelector('#inbox-lines button[data-work-item="${UPLOADS_ID}"] .second'); return line?.querySelector(".says")?.textContent === ${JSON.stringify(UPLOADS_SAYS)} && line.querySelector(".decided")?.textContent === ${JSON.stringify(UPLOADS_MARK)} && line.querySelector(".setup.failed")?.textContent === "Setup failed" && line.querySelector(".badge")?.textContent === ${JSON.stringify(UPLOADS_BADGE)}; })() && document.querySelector('#inbox-lines button[data-work-item="${REVIEWED_ID}"] .says')?.textContent === ${JSON.stringify(REVIEWED_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${DIRECT_ID}"] .mark[data-inspection="untaken"]')?.getAttribute("aria-label") === ${JSON.stringify(DIRECT_ROUTE_LINE)} && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .state-icon.waiting') && document.querySelector('#inbox-lines button[data-work-item="${TOOK_ID}"] .says')?.textContent === ${JSON.stringify(tookSays)} && document.querySelector('#inbox-lines button[data-work-item="${SHOWN_ID}"] .issue')?.textContent === "#${String(SHOWN_ISSUE.number)}" && document.querySelector('#inbox-lines button[data-work-item="${BUILDING_ID}"] .second .decided')?.textContent === ${JSON.stringify(BUILDING_MARK)} && document.querySelector('#inbox-preview-detail section.approval .place[data-role="crafter"] .note')?.textContent === "2 commits"`, `the inbox with its lines, the issue's number on the line of ${SHOWN}, the wait of its delegated merge for the changes lee requested, over its pull request whose checks passed, and the lit inspection on the line of ${FINISHED}, the lapsed inspection on the line of ${LAPSED}, the account and the word not committed on the line of ${PARKED}, the wait for the machine on the line of ${QUEUED}, the failed gate's sentence on the line of ${SHOWN}, the agent's words, the count of the decisions, the failed setup and the badge on the line of ${UPLOADS}, the line of ${REVIEWED} that says its route took no inspection, the line of ${DIRECT}, whose inspection's place draws nothing and says that its route takes no inspection, the line of ${TOOK} that waits and says the commit its branch took, the heavy decision and the step counted on the line of ${BUILDING}, and the preview of ${SHOWN}, whose crafter's place counts its two commits of code and not the two of its records`);
   },
   drafts: async () => {
-    // The scene's stand-in for gh answers the daemon's read of the repository's draft releases with three drafts and one published release, and its read of the runs at the tags with one tag whose run failed and that no release names, and the inbox draws the failed tag and the drafts in a group after its states' groups, which the list is scrolled to.
+    // The scene's stand-in for gh answers the daemon's read of the repository's draft releases with three drafts and one published release, and its read of the runs at the tags with one tag whose run failed and that no release names, and the inbox draws the failed tag and the drafts in a group after its states' groups, which the list is scrolled to. The scene's shared git folder keeps the broad gate's failed runs on two branches, which failed one case, so the group "Failing on this machine" stands above it, whole in the same shot.
     await show.inbox();
-    await app.until(`${DRAFT_ROWS} === ${JSON.stringify(DRAFTS_SHOWN)}`, `the inbox's group of draft releases with ${DRAFTS_SHOWN}`);
+    await app.until(`${DRAFT_ROWS} === ${JSON.stringify(DRAFTS_SHOWN)} && ${FAILING_ROWS} === ${JSON.stringify(FAILING_SHOWN)}`, `the inbox's group of draft releases with ${DRAFTS_SHOWN}, under the group of the cases failing on this machine with ${FAILING_SHOWN}`);
     await app.evaluate(`document.getElementById("inbox-lines").scrollTop = document.getElementById("inbox-lines").scrollHeight`);
-    await app.until(`document.querySelector("#inbox-lines .failed-tag").getBoundingClientRect().bottom <= document.getElementById("inbox-lines").getBoundingClientRect().bottom`, "the group's first row in sight");
+    await app.until(`document.querySelector("#inbox-lines .failing-case").closest("ul").previousElementSibling.getBoundingClientRect().top >= document.getElementById("inbox-lines").getBoundingClientRect().top && document.querySelector("#inbox-lines .failed-tag").getBoundingClientRect().bottom <= document.getElementById("inbox-lines").getBoundingClientRect().bottom`, "the head of the group of the cases failing on this machine and the drafts' group's first row in sight");
   },
   questions: async () => {
     // The sidebar's "Questions" opens the screen at the request, with every question's default chosen. Each work item's head is its title, then its issue's number.
@@ -337,6 +343,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   ...edit.show,
   ...release.show,
   ...settle.show,
+  ...recordsEarlier.show,
   ...checkViews.show,
   ...commentViews.show,
   ...wayBackViews.show,
@@ -736,6 +743,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...edit.leave,
   ...release.leave,
   ...settle.leave,
+  ...recordsEarlier.leave,
   ...checkViews.leave,
   ...commentViews.leave,
   ...wayBackViews.leave,

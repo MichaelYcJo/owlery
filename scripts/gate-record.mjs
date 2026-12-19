@@ -29,7 +29,7 @@
 //
 // The line goes to the file `OWLERY_GATE_NOTES` names where the gate's
 // runner gives one, whose text the daemon's chain writes above the run block
-// of a passing gate (`apps/desktop/src/daemon/gate.ts#GATE_NOTES_VARIABLE`);
+// of a passing gate (`apps/desktop/src/daemon/gate-folder.ts#GATE_NOTES_VARIABLE`);
 // otherwise it is appended to the work item's `trail/gate.md`, made with its
 // heading where none stands; with neither it is printed only. It stands
 // outside every `iadd` block and in no fence, where the plugin's reader of the
@@ -41,7 +41,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { reading } from "./gate-load.mjs";
 
-/** The variable that names the file the gate's runner takes the lines from (`apps/desktop/src/daemon/gate.ts#GATE_NOTES_VARIABLE`). */
+/** The variable that names the file the gate's runner takes the lines from (`apps/desktop/src/daemon/gate-folder.ts#GATE_NOTES_VARIABLE`). */
 const NOTES_VARIABLE = "OWLERY_GATE_NOTES";
 
 /** The range of a second run, of the files that failed in the run before it. */

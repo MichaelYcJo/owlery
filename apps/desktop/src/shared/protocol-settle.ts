@@ -6,7 +6,7 @@
 // and a client asks it with `planSettle` and confirms it with
 // `settleRecords` (`protocol.ts`).
 
-/** One row that keeps a directory: its 1-based line in the directory's `decisions.md`, or null for a reason that names no line of it, an open row of its `gaps.md` among them, which names its own line, and why it keeps the directory, in the words Owlery's settle command gives a row of `decisions.md`. */
+/** One row that keeps a directory: its 1-based line in the directory's `decisions.md`, or null for a reason that names no line of it, a reason its closing memo `gaps.md` gives among them, which names its own line where it stands on one, and why it keeps the directory, in the words Owlery's settle command gives a row of `decisions.md`. */
 export interface SettleRow {
   line: number | null;
   why: string;

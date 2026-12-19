@@ -6,9 +6,14 @@
 
 ## Not verified
 
-| Item | Who must answer |
-|---|---|
-| <what was not verified> | <who or what can answer it> |
+<one block for each row, the ids counted from 1; or, where nothing went out unverified, the one block `unverified: none` with its `grounds:`>
+
+```aicd
+unverified: 1
+item: <what was not verified>
+answerer: <who or what can answer it>
+state: open
+```
 
 ## Not done
 

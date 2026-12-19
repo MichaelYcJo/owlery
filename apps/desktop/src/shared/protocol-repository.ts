@@ -110,6 +110,8 @@ export interface Repository {
   chain: RepositoryChain;
   /** The patterns of the branches the person merges, in a GitHub ruleset's syntax (`protocol-route.ts#matchesBranch`), into which Owlery never merges a pull request (`protocol-route.ts#mergesInto`), nor into the repository's default branch whatever they hold, or null where the person set none: `protocol-route.ts#PERSON_MERGES_DEFAULT`, the repository's default branch alone, then stands. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   personMerges?: string[] | null;
+  /** Whether the daemon starts the settle of the repository's releases once their work has merged, which the person turns on with "Settle a release once its work has merged" in the repository's settings (H1 of #239). A daemon of this build sends it true or false. A daemon of an earlier build sends no such field, and a client reads its absence as a daemon that starts no settle, and offers no such setting. */
+  settlesReleases?: boolean;
   /** The id of the account set on the repository, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
   /** How many pull requests a person's press opened or tied under the hotfix exception in the repository, as the daemon's store keeps them (H6 of #64). The daemon sends none where the store keeps none, and neither does a daemon of an earlier build: a client reads its absence as 0. */
@@ -130,6 +132,26 @@ export interface Repository {
   failedTagsFailure?: string;
   /** The worktree the repository keeps ready, or null where the person has not turned keeping on. A daemon of an earlier build sends no such field, and a window then shows no switch. */
   readyWorktree?: ReadyWorktree | null;
+  /** Each case that the broad gates of two branches or more failed on this machine, as the daemon last read the suite's kept records of the repository's clone (H2 of #1587, `daemon/failing-cases.ts`), the newest failure first: `[]` where none stands. The daemon sends none until it has read the repository's records once, and neither does a daemon of an earlier build or one the switch is off for: a client reads its absence as no case. */
+  failingCases?: FailingCase[];
+}
+
+/**
+ * A case that the broad gates of two branches or more failed on this
+ * machine (H2 of #1587). `file` is the test file's path from the
+ * repository's top, and `name` the case's full name, or null for a failure
+ * of the file outside every case. `branches` holds each branch once, with
+ * the commit and the start, in milliseconds since the epoch, of its newest
+ * failed gate run of the case, the newest first. `message` is the first line
+ * of the first message of the newest such run's failure of the case, with
+ * the daemon's home folder written `~`, or null where that failure holds no
+ * message.
+ */
+export interface FailingCase {
+  file: string;
+  name: string | null;
+  branches: { branch: string; head: string | null; startedAt: number }[];
+  message: string | null;
 }
 
 /**

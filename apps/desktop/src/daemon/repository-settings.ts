@@ -1,6 +1,7 @@
 // The settings a person sets on a repository, decided from a client's
 // `setRepository`: its name, its icon, its base, whether it is hidden, its
-// account and the branches the person merges, or the first refusal. The
+// account, the branches the person merges and whether Owlery settles its
+// releases, or the first refusal. The
 // repositories' subject (`daemon-repositories.ts#RepositoriesSubject`) calls
 // `repositorySettings` where it checked before the decision stood here, hands
 // it the read of the account as a function it calls at the point the subject
@@ -46,7 +47,11 @@ export interface SettingMessage {
   hidden?: unknown;
   accountId?: unknown;
   personMerges?: unknown;
+  settlesReleases?: unknown;
 }
+
+/** The sentence a `setRepository` whose `settlesReleases` is no boolean is refused with. */
+export const SETTLES_RELEASES_REFUSED = "Whether Owlery settles a repository's releases is true or false.";
 
 /** What the settings read besides the message, each where `repositorySettings` asks for it. */
 export interface SettingReads {
@@ -62,12 +67,16 @@ export interface RepositorySettings {
   hidden: boolean | undefined;
   accountId: number | null | undefined;
   personMerges: string[] | null | undefined;
+  /** Whether the daemon starts the settle of the repository's releases once their work has merged (H1 of #239). */
+  settlesReleases: boolean | undefined;
 }
 
 /**
  * The settings a `setRepository` sets, or its first refusal, in this order:
  * a name, an icon or a base that is no text or null, and a hidden that is no
- * boolean; an icon of more than one character once trimmed; the account,
+ * boolean; a `settlesReleases` that is no boolean
+ * (`SETTLES_RELEASES_REFUSED`); an icon of more than one character once
+ * trimmed; the account,
  * which `reads.accountSetting` reads and may refuse, and which a refused icon
  * leaves unread; and the patterns of the branches the person merges
  * (`personMergesSetting`). A name and an icon are trimmed, and an empty one
@@ -78,9 +87,11 @@ export function repositorySettings(message: SettingMessage, reads: SettingReads)
   if ((name !== undefined && !isTextOrNull(name)) || (icon !== undefined && !isTextOrNull(icon)) || (defaultBase !== undefined && !isTextOrNull(defaultBase)) || (hidden !== undefined && typeof hidden !== "boolean")) {
     throw new Error("a repository's name, its icon and its base are each a text or null, and whether it is hidden is true or false");
   }
+  const { settlesReleases } = message;
+  if (settlesReleases !== undefined && typeof settlesReleases !== "boolean") throw new Error(SETTLES_RELEASES_REFUSED);
   const character = trimmed(icon as string | null | undefined);
   if (typeof character === "string" && characters(character) > 1) throw new Error("An icon is one character.");
   const accountId = reads.accountSetting(message.accountId);
   const personMerges = personMergesSetting(message.personMerges);
-  return { name: trimmed(name as string | null | undefined), icon: character, defaultBase: defaultBase as string | null | undefined, hidden: hidden as boolean | undefined, accountId, personMerges };
+  return { name: trimmed(name as string | null | undefined), icon: character, defaultBase: defaultBase as string | null | undefined, hidden: hidden as boolean | undefined, accountId, personMerges, settlesReleases: settlesReleases as boolean | undefined };
 }

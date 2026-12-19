@@ -2,10 +2,11 @@
 // The environment the launcher `scripts/test-in-electron.mjs` gives vitest,
 // read as values: the `PATH` it puts the real git first on where the `git`
 // on it is Apple's shim, the configuration and template folder of the
-// suite's git, and what this run's git and stand-ins read. No case starts a
+// suite's git, the run's app folder, and what this run's git and stand-ins
+// read. No case starts a
 // process; the cases that run git, `xcrun`, the launcher or the wrapper
 // stand in `apps/desktop/test/suite-environment.test.ts`.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -72,13 +73,27 @@ describe("the suite's git", () => {
   it("is given a global configuration of the run's own, no system configuration, and a template folder of the run's own, beside the caller's environment", () => {
     const home = folder();
     const env = suiteEnvironment({ PATH: "/bin", HOME: "/Users/someone", GIT_CONFIG_GLOBAL: "/Users/someone/.gitconfig" }, "linux", () => null, home);
-    expect(env).toEqual({ PATH: "/bin", HOME: "/Users/someone", ELECTRON_RUN_AS_NODE: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_TEMPLATE_DIR: join(home, "template"), OWLERY_TEST_STAND_IN: join(home, "stand-in"), OWLERY_TEST_TURN: "held" });
+    expect(env).toEqual({ PATH: "/bin", HOME: "/Users/someone", ELECTRON_RUN_AS_NODE: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_TEMPLATE_DIR: join(home, "template"), OWLERY_TEST_STAND_IN: join(home, "stand-in"), OWLERY_TEST_APP: join(home, "app"), OWLERY_TEST_TURN: "held" });
   });
 
   it("is what this run's git reads", () => {
     expect(process.env.GIT_CONFIG_NOSYSTEM).toBe("1");
     expect(readFileSync(process.env.GIT_CONFIG_GLOBAL ?? "", "utf8")).toContain("name = Owlery Test");
     expect(existsSync(process.env.GIT_TEMPLATE_DIR ?? "")).toBe(true);
+  });
+});
+
+describe("the run's app folder", () => {
+  it("is `app` in the run's folder, named by that folder's path with no link in it, so it is the path the run's apps give for their own folder", () => {
+    const home = folder();
+    const linked = join(folder(), "home");
+    symlinkSync(home, linked);
+    expect(suiteEnvironment({}, "linux", () => null, linked).OWLERY_TEST_APP).toBe(join(home, "app"));
+  });
+
+  it("is what this run's environment names, under the system's temporary folder and outside the repository", () => {
+    const named = process.env.OWLERY_TEST_APP ?? "";
+    expect([named.startsWith(`${realpathSync(tmpdir())}/`), named.endsWith("/app"), named.includes("/apps/desktop/")]).toEqual([true, true, false]);
   });
 });
 

@@ -1,8 +1,10 @@
 // The release's settle: every work item's `decisions.md` read with the
 // daemon's reader, the directories a settle keeps with the rows that keep
 // each, and the decisions the release made without asking. This module
-// removes no directory and runs no other tool: the removal a person starts
-// from the window stands in `settle-removal.ts`, and reads a commit with
+// removes no directory and runs no other tool: the removal stands in
+// `settle-removal.ts`, which a person starts from the window and the daemon
+// starts for a release whose repository's setting asks for it
+// (`daemon-release-settle.ts`, issue #239), and reads a commit with
 // `readCommit` below.
 //
 // A directory is kept while its record holds a `reversed` decision, an `open`
@@ -23,8 +25,8 @@
 //
 // `readCommit` reads a commit and nothing else, from git's objects alone, with
 // no working tree: each work item's directory the commit holds, with the rows
-// of its `decisions.md` and the open rows of its `gaps.md` that keep it, or why
-// either cannot be read. `readSettledAt` reads through
+// of its `decisions.md` that keep it, why its closing memo `gaps.md` keeps it
+// as `closing-memo.ts#memoKeeps` reads it, and why either cannot be read. `readSettledAt` reads through
 // it whether the release the commit holds is settled, which is whether it
 // holds no directory the settle would remove (issue #1107, `frame/design.md`
 // H2), and the removal reads through it what it removes (issue #139), so the
@@ -32,10 +34,11 @@
 import { execFile, execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { CLOSING_MEMO_FILE, memoKeeps, readClosingMemo } from "./closing-memo";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
-import { git as gitAt, opensWithMarker, rootOf } from "./records-place";
+import { opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. */
@@ -69,9 +72,6 @@ export interface SettleReading {
   since: string | null;
   release: ListedWorkItem[];
 }
-
-/** A work item's closing memo, whose open rows of `## Not verified` keep its directory where a commit is read (`openGapsOf`). */
-const GAPS_FILE = "gaps.md";
 
 /** The kinds of decision in the order the grammar gives them, which is the order the list counts them in. */
 const KINDS: DecisionKind[] = ["route", "default", "scope", "answered", "chosen", "fold", "local"];
@@ -164,122 +164,11 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
     const [id, file, ...deeper] = path.slice(threads.length + 1).split("/");
     if (id === undefined) continue;
     if (file === undefined && mode === "120000") links.add(id);
-    if ((file !== RECORD_FILE && file !== GAPS_FILE) || deeper.length > 0) continue;
+    if ((file !== RECORD_FILE && file !== CLOSING_MEMO_FILE) || deeper.length > 0) continue;
     if (mode === "120000") links.add(`${id}/${file}`);
     else (file === RECORD_FILE ? records : memos).set(id, object);
   }
   return { records, memos, links };
-}
-
-/** The headings of a closing memo, each spelt exactly so, each at most once, in this order (`openGapsOf`). */
-const MEMO_SECTIONS = ["## Scope confirmation", "## Not verified", "## Not done"];
-
-/**
- * The opening of a line of prose under `## Scope confirmation` or `## Not done`: at column 0 a letter, a digit, `*`, `_`, a backtick, `(` or `"`; an image, `![`; an item of a list, `- `, or of a list inside one, `  - `, followed by one of those or an image; or an image inside an item, `  ![`. Where the line's text would open, no list's marker (`* `, or a number and `.` or `)`) and no fence of backticks stands, and no heading of any level, since each opens a block whose content no opening here holds, a heading or a table among it.
- */
-const MEMO_PROSE = /^(?:(?: {2})?- | {2}(?=!\[))?(?!\*(?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3})(?:[\p{L}\p{N}*_`("]|!\[)/u;
-
-/**
- * Why each open row of a closing memo's `## Not verified` keeps its
- * directory, in the memo's order, read by a whitelist of the lines the role
- * bundle's form writes (`role-bundle/skills/implement/SKILL.md`, the
- * paragraph opening "`## Not verified` is read by a machine"), and not by a
- * list of the shapes that may hide a row. A memo lets its directory go only
- * where every line of it is one of these:
- * - a blank line;
- * - the title, `# Closing memo: ` and its words, before any heading;
- * - the headings `## Scope confirmation`, `## Not verified` and
- *   `## Not done`, spelt exactly so, each at most once, in that order, with
- *   `## Not verified` among them;
- * - in `## Not verified`, the head `| Item | Who must answer |`, its
- *   delimiter row and its rows of two cells; or, alone, the block
- *   `- nothing`, its one field `why:` with a reason, at no indent or two
- *   spaces, and the lines that continue the reason indented four spaces,
- *   each opening after its indent as a line of prose opens at column 0, with
- *   no list's marker and no fence, and holding no delimiter row;
- * - in `## Scope confirmation` and `## Not done`, a line of prose that opens
- *   as `MEMO_PROSE` gives, so no heading and no list's marker or fence
- *   where its text opens, and that holds no delimiter row of a table; and
- *   in `## Not done`, a line of a table at column 0, opening and ending
- *   with `|`.
- * A row is closed where the first word of its `Item` cell is `closed` and
- * the item follows it; every other row is open, named with its 1-based
- * line, its `Item` cell and its `Who must answer` cell. Any other line, one
- * that opens with a space, `>`, `|`, `<`, a `#` of any other heading, a
- * fence, an underline, `* ` or a number, or that holds a carriage return
- * that no line feed follows, among them, gives one entry that names it, and
- * never no entry, so its directory is kept as a record that cannot be read
- * is kept: a row the reader cannot see is never read as a row that is
- * closed.
- */
-function openGapsOf(text: string): string[] {
-  const lines = text.split("\n").map((line) => line.replace(/\r$/u, "").trimEnd());
-  const unread = (why: string): string[] => [`${GAPS_FILE}'s Not verified cannot be read: ${why}`];
-  /** The cells of a row of a table, or null for a line that is none; a `\|` is a bar inside a cell. */
-  const cellsOf = (line: string): string[] | null =>
-    /^\|.*(?<!\\)\|$/u.test(line)
-      ? line
-          .slice(1, -1)
-          .split(/(?<!\\)\|/u)
-          .map((cell) => cell.replaceAll("\\|", "|").trim())
-      : null;
-  const delimiter = /:?-+:?[ \t]*\|[ \t]*:?-+/u;
-  /** A line that continues the reason of the field `why:`: four spaces in, then text that opens as a line of prose does at column 0, so no heading, list, quote, fence or table stands inside the block `- nothing`. */
-  const reasonLine = /^ {4}(?!\*(?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3})[\p{L}\p{N}*_`("]/u;
-  const open: string[] = [];
-  let titled = false;
-  let section = -1;
-  let verified = false;
-  /** Where `## Not verified` stands in its shape: its table's head read, its delimiter row read, `- nothing` read, its field `why:` read. */
-  let shape: "head" | "rows" | "nothing" | "why" | null = null;
-  let nothingAt = 0;
-  let reason = "";
-  for (const [index, line] of lines.entries()) {
-    const at = index + 1;
-    const outside = (): string[] => unread(`line ${String(at)} is no line the closing memo's form writes there`);
-    if (line === "") continue;
-    // A carriage return that no line feed follows ends a line in Markdown, so what follows it here could open a heading or a table that no entry reads.
-    if (line.includes("\r")) return outside();
-    if (!titled && section === -1 && /^# Closing memo: \S/u.test(line)) {
-      titled = true;
-      continue;
-    }
-    const heading = MEMO_SECTIONS.indexOf(line);
-    if (heading !== -1) {
-      if (heading <= section) return outside();
-      section = heading;
-      verified ||= line === "## Not verified";
-      continue;
-    }
-    if (MEMO_SECTIONS[section] === "## Not verified") {
-      if (shape === null && line === "| Item | Who must answer |") shape = "head";
-      else if (shape === "head" && /^\|[ \t]*:?-+:?[ \t]*\|[ \t]*:?-+:?[ \t]*\|$/u.test(line)) shape = "rows";
-      else if (shape === null && line === "- nothing") {
-        shape = "nothing";
-        nothingAt = at;
-      } else if (shape === "nothing" && /^(?: {2})?why:/u.test(line)) {
-        shape = "why";
-        reason = line.replace(/^(?: {2})?why:/u, "");
-      } else if (shape === "why" && reasonLine.test(line) && !delimiter.test(line)) reason += line;
-      else if (shape === "rows") {
-        const cells = cellsOf(line);
-        if (cells?.length !== 2 || delimiter.test(line) || (cells[0] === "Item" && cells[1] === "Who must answer")) return outside();
-        const [item = "", who = ""] = cells;
-        const [word, ...rest] = item.split(/\s+/u);
-        if (word !== "closed" || rest.length === 0) open.push(`a row of ${GAPS_FILE}'s Not verified is open at line ${String(at)}; item: ${item}; who must answer: ${who}`);
-      } else return outside();
-      continue;
-    }
-    if (section === -1) return outside();
-    if (MEMO_PROSE.test(line) && !delimiter.test(line)) continue;
-    if (MEMO_SECTIONS[section] === "## Not done" && /^\|.*\|$/u.test(line)) continue;
-    return outside();
-  }
-  if (!verified) return unread("it holds no section headed `## Not verified`");
-  if (shape === null) return unread("the section is empty");
-  if (shape === "head") return unread("its table `| Item | Who must answer |` has no delimiter row");
-  if (shape === "why" && reason.trim() === "") return unread(`the block \`- nothing\` at line ${String(nothingAt)} holds its field \`why:\` with no reason`);
-  return open;
 }
 
 /** Each row of the record that keeps its directory, in the record's order. */
@@ -382,7 +271,7 @@ export interface DirectoryAt {
   unread: string | null;
   /** Each row of its record that keeps it, in the record's order; none where it is a link, its record is unread, it holds no record or holds no such row. */
   rows: KeptRow[];
-  /** Why its `gaps.md` keeps it (`openGapsOf`): each open row of its `## Not verified`, in the memo's order, or one entry where that section is not in the form's shape; none where it is a link, its memo is unread, it holds no memo, or its section is in that shape and holds no open row. */
+  /** Why its `gaps.md` keeps it, as `closing-memo.ts#memoKeeps` gives it: each open row, in the memo's order, or each reason the memo does not read, is of the form before this one or holds no block; none where it is a link, its memo is unread, it holds no memo, or its memo reads with no open row. */
   gaps: string[];
 }
 
@@ -401,17 +290,20 @@ export interface CommitReading {
 /**
  * Each work item's directory the commit holds under the records root's
  * `threads/`, read from git's objects alone with the settle's rule: the rows
- * of `rowsOf` of its `decisions.md` and of `openGapsOf` of its `gaps.md` that
- * keep it, and the reader's reason where either cannot be read.
+ * of `rowsOf` of its `decisions.md` and the reasons of
+ * `closing-memo.ts#memoKeeps` of its `gaps.md` that keep it, and the reader's
+ * reason where either cannot be read.
  * Where the commit holds no records root, it holds no directory. With
  * `released` false, each directory the newest release tag reachable from the
  * commit holds is left out, and its files are not read. Every record and
  * memo is read by one `git cat-file --batch` that it awaits, so a commit of
  * many directories holds the daemon's thread no longer than one of a few;
- * where git ends that batch, each is read alone. A file whose object git
- * cannot read, one its store lacks or holds corrupt among them, or holds as
- * no file, is unread, naming the object, with git's words where git gave
- * them alone. Throws where git cannot read the commit, with what git said.
+ * where git ends that batch, each is read alone, at the batch's own limit. A
+ * file whose object git cannot read, one its store lacks or holds corrupt
+ * among them, or holds as no file, is unread, naming the object; where it
+ * was read alone, also with git's words where git printed any, and otherwise
+ * with the message of the read's error, as for a read that ended with no
+ * exit code. Throws where git cannot read the commit, with what git said.
  * It reads no working tree and writes nothing.
  */
 export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
@@ -450,10 +342,14 @@ export async function readCommit(folder: string, revision: string, released = tr
   const why = new Map<string, string>();
   if (printed === null) {
     for (const object of objects) {
-      const one = await gitAt(folder, ["cat-file", "blob", object]);
-      const said = one.stderr.trim();
-      if (one.code === 0) texts.set(object, one.stdout);
-      else why.set(object, `git cannot read its object ${object}${said === "" ? "" : `: ${said}`}`);
+      // At the batch's own limit, so a record the batch reads whole reads alone too; and every failure, an exit with no code among them, is this object's reason alone.
+      const one = await new Promise<{ text: string } | { said: string }>((resolve) => {
+        execFile("git", ["-C", folder, "cat-file", "blob", object], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) =>
+          resolve(error ? { said: stderr.toString("utf8").trim() || error.message.trim() } : { text: stdout.toString("utf8") }),
+        );
+      });
+      if ("text" in one) texts.set(object, one.text);
+      else why.set(object, `git cannot read its object ${object}${one.said === "" ? "" : `: ${one.said}`}`);
     }
   } else {
     let at = 0;
@@ -485,8 +381,8 @@ export async function readCommit(folder: string, revision: string, released = tr
       return null;
     };
     const record = textOf(RECORD_FILE, head.records.get(id), "a record");
-    const memo = textOf(GAPS_FILE, head.memos.get(id), "a closing memo");
-    directories.push({ directory, unread: unread.length === 0 ? null : unread.join("; "), rows: record === null ? [] : rowsOf(readDecisionRecord(record)), gaps: memo === null ? [] : openGapsOf(memo) });
+    const memo = textOf(CLOSING_MEMO_FILE, head.memos.get(id), "a closing memo");
+    directories.push({ directory, unread: unread.length === 0 ? null : unread.join("; "), rows: record === null ? [] : rowsOf(readDecisionRecord(record)), gaps: memo === null ? [] : memoKeeps(readClosingMemo(memo)) });
   }
   return reading(directories);
 }
@@ -497,7 +393,7 @@ export async function readCommit(folder: string, revision: string, released = tr
  * under the records root's `threads/` at the commit that the newest release
  * tag reachable from the commit does not hold, other than a directory a
  * settle keeps, one whose `decisions.md` holds a row of `rowsOf` or whose
- * `gaps.md` gives an entry of `openGapsOf`. Where the commit holds no records
+ * `gaps.md` gives a reason of `closing-memo.ts#memoKeeps`. Where the commit holds no records
  * root, it reads settled. A directory that is a link, and one whose
  * `decisions.md` or `gaps.md` is a link or a file git cannot read, is
  * unsettled where no row keeps it, with the reader's reason. Throws where

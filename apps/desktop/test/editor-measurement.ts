@@ -226,7 +226,7 @@ async function collectedOf(app: BuiltApp, daemon: number): Promise<number> {
   return sums(split, bytes).byKind.renderer;
 }
 
-/** One launch of the built app for `launched`: the steps of its scenario, `memory.ts`'s samples, then the renderer read after the collection. `dist/` and `dist/candidates/` are made by the caller, and `files` are the bundles' files. */
+/** One launch of the built app for `launched`: the steps of its scenario, `memory.ts`'s samples, then the renderer read after the collection. The run's app folder (`run-app.ts`), its `dist/candidates/` among it, is made by the caller, and `files` are the bundles' files. */
 export async function measureEditor(launched: Launch, start: Start, files: readonly BundledFile[]): Promise<EditorMeasured> {
   const candidate = CANDIDATES.find((each) => each.name === launched.candidate) ?? null;
   const bundle = candidate === null || !isComponent(launched.scenario) ? null : bundleName(candidate.name, SETUP[launched.scenario]);

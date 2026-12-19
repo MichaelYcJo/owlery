@@ -15,6 +15,7 @@ import type { RecordRead } from "./daemon-record";
 import { COMMIT_CLOSE_WAIT_MS } from "./daemon-word";
 import type { WordTries } from "./word-tries";
 import type { DraftsOptions } from "./daemon-drafts";
+import type { FailingCasesOptions } from "./daemon-failing-cases";
 import type { ReleaseCloseOptions } from "./daemon-release-close";
 import type { BranchReading } from "./daemon-work-items";
 import type { StopCounts } from "./stop-record";
@@ -30,7 +31,7 @@ import { wireChanges } from "./daemon-wiring-changes";
 import { wirePullRequest } from "./daemon-wiring-pull-request";
 import { wireChain } from "./daemon-wiring-chain";
 import { wireClients } from "./daemon-wiring-clients";
-export interface DaemonOptions extends DraftsOptions, ReleaseCloseOptions {
+export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, ReleaseCloseOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -106,6 +107,8 @@ export interface DaemonOptions extends DraftsOptions, ReleaseCloseOptions {
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
+  /** The folder the folder of each run of a check is made in; `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
+  gateFolderParent?: string;
   /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.resumeCut`); `CUT_WAIT_MS` of `daemon-chain-start.ts` when absent. */
   cutWaitMs?: number;
   /** The environment a broad gate's command runs with. When absent, it is a pane's without the variables that say a terminal stands and without the variables and the ports of the pane the daemon was started from (`hooks.ts#withoutPaneVariables`), with the `PATH` the person's interactive login shell prints, which the daemon asks that shell for once (`gate.ts#gateEnvironment`). */
@@ -378,7 +381,7 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.parts.fetches.close();
     const sourcesRead = this.sources.close();
-    const githubAsked = Promise.all([this.parts.sharedGitHub.close(), this.parts.drafts.close(), this.parts.releases.close(), this.parts.releaseClose.close()]);
+    const githubAsked = Promise.all([this.parts.sharedGitHub.close(), this.parts.drafts.close(), this.parts.failingCases.close(), this.parts.releases.close(), this.parts.releaseClose.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.parts.mergePullRequest.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
