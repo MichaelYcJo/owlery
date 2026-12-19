@@ -160,20 +160,28 @@ const firstLine = (copy: Copy, result: string): string => `The gate at ${git(cop
 /** The second run's line at HEAD of `copy`, of `count` files, with its result. */
 const secondLine = (copy: Copy, count: number, result: string): string => `The gate at ${git(copy.repo, "rev-parse", "HEAD").trim().slice(0, 12)} ran ${count === 1 ? "1 test file" : `${count} test files`} again, since the run before failed: ${result}.${CALM_LOAD}`;
 
+/** The line below a run's at HEAD of `copy` whose record, as `failedOn` writes it, names no list of the files it skipped whole, as an older reporter's does. */
+const OLDER = (copy: Copy): string => `The run at ${git(copy.repo, "rev-parse", "HEAD").trim().slice(0, 12)} left no record of the files it skipped whole: the reporter's record of the run holds no list \`skipped\` of paths.`;
+
+/** The line below a second run's at HEAD of `copy` that passed with no record of the stand-in's, as the stand-in writes none where a case gives none. */
+const NONE = (copy: Copy): string => `The run at ${git(copy.repo, "rev-parse", "HEAD").trim().slice(0, 12)} left no record of the files it skipped whole: the reporter wrote no record of the run.`;
+
 const A = "apps/desktop/test/a.test.ts";
 const B = "apps/desktop/test/b.test.ts";
 
 describe("the files that failed pass in the second run (R5, R6)", () => {
-  it("runs the files that failed once more, at once, from the app's folder, passes where the work item's change holds none of them, writes the line of each run where OWLERY_GATE_NOTES names, and leaves no record behind", async () => {
+  it("runs the files that failed once more, at once, from the app's folder, passes where the work item's change holds none of them, writes the line of each run where OWLERY_GATE_NOTES names, each with the line of the files that run skipped whole right below it, read from that run's own record (A3 of #1140), and leaves no record behind", async () => {
     const copy = await changed();
     const notes = join(copy.base, "notes.md");
-    const ran = gate(copy, [failedOn({ [A]: ["a group > waits"], [B]: [] })], { OWLERY_GATE_NOTES: notes });
+    const S = "apps/desktop/test/s.test.ts";
+    const ran = gate(copy, [{ ...failedOn({ [A]: ["a group > waits"], [B]: [] }), skipped: [S] }, { reason: "passed", unhandled: 0, files: [], skipped: [] }], { OWLERY_GATE_NOTES: notes });
     expect([ran.status, ran.stderr, ran.pnpm]).toEqual([0, "", [TYPECHECK, run(), run("test/a.test.ts", "test/b.test.ts")]]);
-    const first = firstLine(copy, `failed in \`${A}\`, \`${B}\``);
-    const second = secondLine(copy, 2, "passed");
+    const head = git(copy.repo, "rev-parse", "HEAD").trim().slice(0, 12);
+    const first = `${firstLine(copy, `failed in \`${A}\`, \`${B}\``)}\nThe run at ${head} skipped 1 test file whole, so what each reaches stays unrun by this run: \`${S}\`, run by no script of \`apps/desktop/package.json\`.`;
+    const second = `${secondLine(copy, 2, "passed")}\nThe run at ${head} skipped no test file whole.`;
     expect(readFileSync(notes, "utf8")).toBe(`${first}\n\n${second}\n`);
     expect(ran.said).toBe(
-      `${first}\nThe line stands in ${notes}.\n2 test files, ${A}, ${B}, which failed, run once more: pnpm ${run("test/a.test.ts", "test/b.test.ts")}.\n${second}\nThe line stands in ${notes}.\nThe files that failed passed in the second run, and the work item's change holds none of them, so the gate passes.\n`,
+      `${first}\nThe lines stand in ${notes}.\n2 test files, ${A}, ${B}, which failed, run once more: pnpm ${run("test/a.test.ts", "test/b.test.ts")}.\n${second}\nThe lines stand in ${notes}.\nThe files that failed passed in the second run, and the work item's change holds none of them, so the gate passes.\n`,
     );
     // Each run was given a record's path that stood nowhere before it, and their folder is gone after the gate.
     expect(ran.records).toHaveLength(2);
@@ -186,11 +194,11 @@ describe("the files that failed pass in the second run (R5, R6)", () => {
     const routed = await changed();
     write(routed.repo, "agentory/threads/1-x/routing.md", "# Routing: 1-x\n\n| Axis | Answer |\n|---|---|\n| Branch | topic |\n");
     expect(gate(routed, [failedOn({ [A]: ["waits"] })]).status).toBe(0);
-    expect(readFileSync(join(routed.repo, "agentory/threads/1-x/trail/gate.md"), "utf8")).toBe(`# Broad gate: 1-x\n\n${firstLine(routed, `failed in \`${A}\``)}\n\n${secondLine(routed, 1, "passed")}\n`);
+    expect(readFileSync(join(routed.repo, "agentory/threads/1-x/trail/gate.md"), "utf8")).toBe(`# Broad gate: 1-x\n\n${firstLine(routed, `failed in \`${A}\``)}\n${OLDER(routed)}\n\n${secondLine(routed, 1, "passed")}\n${NONE(routed)}\n`);
     const unrouted = await changed();
     const printed = gate(unrouted, [failedOn({ [A]: ["waits"] })]);
     expect(printed.status).toBe(0);
-    expect(printed.said).toContain(`${secondLine(unrouted, 1, "passed")}\nNo OWLERY_GATE_NOTES was given and no work item's routing names topic, so the line is printed only.\n`);
+    expect(printed.said).toContain(`${secondLine(unrouted, 1, "passed")}\n${NONE(unrouted)}\nNo OWLERY_GATE_NOTES was given and no work item's routing names topic, so the lines are printed only.\n`);
     expect(git(unrouted.repo, "status", "--porcelain")).toBe(" M apps/desktop/src/x.ts\n");
   });
 
@@ -290,7 +298,7 @@ describe("a failure placed on no file, and a line that cannot be written (R7)", 
     const copy = await changed();
     const ran = gate(copy, [failedOn({ [A]: ["waits"] })], { OWLERY_GATE_NOTES: join(copy.base, "no-such-folder", "notes.md") });
     expect([ran.status, ran.pnpm]).toEqual([1, [TYPECHECK, run()]]);
-    expect(ran.said).toMatch(/\nThe line could not be written: ENOENT: .*, so the gate fails with 1\.\n$/u);
+    expect(ran.said).toMatch(/\nThe lines could not be written: ENOENT: .*, so the gate fails with 1\.\n$/u);
   });
 });
 
@@ -301,7 +309,7 @@ describe("a gate ended while its second run runs (R7)", () => {
     // The second run sleeps 30 s unless the gate sends the signal on to it, and a gate still running after 20 s is killed by SIGKILL.
     const ran = gate(copy, [failedOn({ [A]: ["waits"] })], { OWLERY_GATE_NOTES: notes, PNPM_ENDS_GATE: "1" }, 20_000);
     expect([ran.status, ran.signal, ran.pnpm]).toEqual([null, "SIGTERM", [TYPECHECK, run(), run("test/a.test.ts")]]);
-    expect(readFileSync(notes, "utf8")).toBe(`${firstLine(copy, `failed in \`${A}\``)}\n`);
+    expect(readFileSync(notes, "utf8")).toBe(`${firstLine(copy, `failed in \`${A}\``)}\n${OLDER(copy)}\n`);
     expect(ran.records).toHaveLength(2);
     for (const path of ran.records) expect(existsSync(dirname(path))).toBe(false);
   });

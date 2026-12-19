@@ -4,15 +4,21 @@
 // record, and the run's exit stays the run's own.
 //
 // Where the variable `OWLERY_TEST_FAILURES` names a file, it writes there
-// once, whole, which test files failed and which of their cases, as JSON, for
-// the broad gate (`scripts/gate-course.mjs`) to run them once more and name
-// them in its line:
+// once, whole, which test files failed and which of their cases, and which
+// test files the run skipped whole, as JSON, for the broad gate
+// (`scripts/gate-course.mjs`) to run the failed files once more and name them
+// in its line, and to name the skipped ones in the line below it
+// (`scripts/gate-skipped.mjs`):
 //
 //   {"reason": "passed" | "failed" | "interrupted", "unhandled": <count of unhandled errors>,
-//    "files": [{"file": "<test file's path from the repository's top>", "cases": ["<full name of each failed case>"]}]}
+//    "files": [{"file": "<test file's path from the repository's top>", "cases": ["<full name of each failed case>"]}],
+//    "skipped": ["<test file's path from the repository's top>"]}
 //
-// with one entry for each test file whose module failed, sorted by path, and
-// `cases` empty where the file failed outside a case, as at its collection.
+// with one entry of `files` for each test file whose module failed, sorted by
+// path, and `cases` empty where the file failed outside a case, as at its
+// collection, and one entry of `skipped` for each test file whose module
+// vitest gives the state `skipped`, as it does for a file whose every case
+// was skipped, sorted by path, in every record whatever `reason` reads.
 //
 // Where the variable `KEPT_RUN` of `kept-failures.mjs` names the run, as the
 // launcher `test-in-electron.mjs` names it, and a file or a case failed or an
@@ -74,31 +80,36 @@ export default class TestFailures {
   onTestRunEnd(testModules, unhandledErrors, reason) {
     if (!this.target && !this.run) return;
     let failed;
+    let skipped;
     try {
-      failed = testModules
-        .filter((testModule) => testModule.state() === "failed")
-        .map((testModule) => ({ file: relative(this.top, real(testModule.moduleId)), testModule }))
-        .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+      const inState = (/** @type {string} */ state) =>
+        testModules
+          .filter((testModule) => testModule.state() === state)
+          .map((testModule) => ({ file: relative(this.top, real(testModule.moduleId)), testModule }))
+          .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+      failed = inState("failed");
+      skipped = inState("skipped").map(({ file }) => file);
     } catch (error) {
       this.write(`The test failures could not be recorded: ${messageOf(error)}\n`);
       return;
     }
-    if (this.target) this.writeGate(failed, unhandledErrors, reason);
+    if (this.target) this.writeGate(failed, skipped, unhandledErrors, reason);
     if (this.run && (failed.length > 0 || unhandledErrors.length > 0)) this.keepRun(this.run, failed, unhandledErrors, reason);
   }
 
   /**
-   * The gate's record of the `failed` files.
+   * The gate's record of the `failed` files and the `skipped` ones.
    *
    * @param {{ file: string, testModule: Module }[]} failed
+   * @param {string[]} skipped
    * @param {readonly unknown[]} unhandledErrors
    * @param {string} reason
    */
-  writeGate(failed, unhandledErrors, reason) {
+  writeGate(failed, skipped, unhandledErrors, reason) {
     let text;
     try {
       const files = failed.map(({ file, testModule }) => ({ file, cases: [...testModule.children.allTests("failed")].map(({ fullName }) => fullName) }));
-      text = `${JSON.stringify({ reason, unhandled: unhandledErrors.length, files }, null, 2)}\n`;
+      text = `${JSON.stringify({ reason, unhandled: unhandledErrors.length, files, skipped }, null, 2)}\n`;
     } catch (error) {
       this.write(`The test failures could not be recorded: ${messageOf(error)}\n`);
       return;

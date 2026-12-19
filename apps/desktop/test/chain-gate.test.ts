@@ -22,6 +22,8 @@ import { recordReading } from "./recorded-times";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { BUNDLE, MODULE_M } from "./chain-command-run";
+import { ownPath } from "./own-repository";
+import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
 import { world } from "./worlds";
 
@@ -29,6 +31,9 @@ const cleanups: Cleanups = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** This repository's own broad gate, which a case runs as the command of a work item's gate. */
+const OWN_GATE = ownPath("scripts/gate.mjs", __filename);
 
 /** The work item `Cleared work` as `standing` builds it, built once for the file. */
 const builtWork = world(() => stageWorld("built"));
@@ -43,7 +48,7 @@ const givenSettled = world(() => stageWorld("settled", ["Cleared work"], { gate:
 /** Two work items, `Calm work` and `Loaded work`, each in a repository of its own, whose broad gate runs the command a case gives. */
 const givenApart = world(() => stageWorld("built", ["Calm work", "Loaded work"], { apart: true, gate: GATE_GIVEN }));
 
-// Each gate is a stand-in command the case names, never a repository's own check.
+// Each gate is a stand-in command the case names, or this repository's own `scripts/gate.mjs` over a stand-in suite.
 describe("the broad gate of a work item's chain", () => {
   const ended = (round: number, headlessId: number | null | undefined): ChainStage => ({ kind: "round", round, state: "finished", failure: null, startedAt: NOW, endedAt: NOW, headlessId: headlessId ?? null, refusals: 0, gate: null });
   /** The stage of a broad gate after round 1: one whose command, `true`, passed, with what a case names of another. Its run names its check, the broad gate where the case names none (H6 of #768). */
@@ -502,6 +507,30 @@ describe("the broad gate of a work item's chain", () => {
       expect([existsSync(file), existsSync(dirname(file))]).toEqual([false, false]);
     }
     expect(existsSync(join(out, "stood"))).toBe(false);
+  });
+
+  it("commits, where the command is this repository's own `scripts/gate.mjs` over a suite that stands in for its run, the line of the test files the run skipped whole right below the run's line and above the run block, which the reader takes (A7 of #1140)", async () => {
+    const out = outside();
+    // The suite's `pnpm` stands in: the typecheck passes, and the run of every test file passes and writes the reporter's record of one file skipped whole.
+    const bin = join(out, "bin");
+    mkdirSync(bin);
+    standIn(join(bin, "pnpm"), `if [ "$4" = "test" ]; then printf '%s' '{"reason":"passed","unhandled":0,"files":[],"skipped":["apps/desktop/test/launch.test.ts"]}' > "$OWLERY_TEST_FAILURES"; fi`);
+    const gate = `"${process.execPath}" "${OWN_GATE}"`;
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`, ELECTRON_RUN_AS_NODE: "1" }), roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    // The gate's documents' leg reads the README and its Korean twin, and its line of the skipped files reads the app's package.
+    for (const readme of ["README.md", "README.ko.md"]) write(a.worktree, readme, "# A title\n");
+    write(a.worktree, "apps/desktop/package.json", `${JSON.stringify({ name: "@owlery/desktop", scripts: { "measure:launch": "OWLERY_MEASURE_LAUNCH=1 node scripts/test-in-electron.mjs test/launch.test.ts" } })}\n`);
+    commitAll(a.worktree, "feat: the documents and the app's package");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toMatch(
+      new RegExp(
+        `^# Broad gate: ${NAME}\\n\\nThe gate at ([0-9a-f]{12}) ran the typecheck and every test file [^\\n]*: passed\\.[^\\n]*\\n` +
+          "The run at \\1 skipped 1 test file whole, so what each reaches stays unrun by this run: `apps/desktop/test/launch\\.test\\.ts`, run by `measure:launch` with `OWLERY_MEASURE_LAUNCH=1`\\.\\n\\n```aicd\\nrun: \\1",
+        "u",
+      ),
+    );
   });
 
   it("keeps the last characters of a longer output, as many as its bound, and says that the text is cut", async () => {
