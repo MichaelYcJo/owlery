@@ -50,7 +50,6 @@ Out, with why:
 - **Making a refused merge a state of the line that waits for the person.** It changes the line's rule, a message's type, the window's words and its shots (G9), which is a pull request of its own. It is the first part of *What the daemon could do beyond the issue*.
 - **Bringing a head up to its base's tip.** #683's (G6).
 - **Starting the inspection again where a clearance lapsed.** The chain's (G10).
-- **A person's press of "Merge".** It is the person's own merge, and the policy holds it to none of the watch's conditions. The fourth part of *What the daemon could do beyond the issue* offers the read for it.
 - **The release's merge into the default branch, and the merge of a settle's pull request.** Both are #1107's, which reads H1.
 - **The window.** No view changes. The hold's sentence shows where a held merge's sentence shows today.
 
@@ -75,7 +74,7 @@ The daemon outlives the window and sees every pull request, check and merge of t
 | A4. Never the default branch | Given GitHub gives the repository's default branch at the read of H1. Then no merge is asked, as A2 says, whatever the method, the runs and the tip read before it. | The daemon case of A2, with the default branch as the base GitHub gives |
 | A5. The daemon closes during the read | The close ends the `gh` call of H1 as it ends each other call of a merge under way. No merge is asked and nothing is stored. | A daemon case of the close during the read, or the existing cases of the close where they reach it |
 | A6. Two merges into one base | Given two delegated pull requests whose merges into one base are owed in one turn of the watch. Then the second's read of H1 runs after the first's merge ended, inside the second's own turn of the base. | A daemon case of the watch with two work items, by the order of the stand-in's calls |
-| A7. A press and the close of a release | A person's press of "Merge" and the release's merge into the default branch make the calls they make today. | The existing cases of the press and of the close |
+| A7. A press and the close of a release | A person's press of "Merge", in its turn of the base, reads the pull request's base once more, last, and merges nothing where that base is no longer the one it read at the press or the read fails, with the sentence H1 gives; the release's merge into the default branch makes the calls it makes today. | A case of the press, and the existing cases of the close |
 | A8. A daemon or a window of another build | No message and no field of the store changes. A hold of A2 or A3 is a text of `PullRequest.held`, which a window of an earlier build shows as it shows each other hold. | The existing cases of the protocol and the store |
 | A9. The cases that merge today | Each existing case whose watch merges against a stand-in `gh` merges with the same method and the same `--match-head-commit`. | The existing cases of the watch's merge |
 
@@ -111,6 +110,26 @@ The work changes no flow a user follows.
   section: 모든 워크플로에 성립하는 것
   from: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts
   to: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts
+- change
+  file: docs/aicd.md
+  section: What holds for every workflow
+  from: It names that head to GitHub, so GitHub refuses a head that moved after the read. GitHub's own rules on the base, its required checks among them, decide the rest: the view says beside the button where GitHub reports a conflict, a blocked merge or a head out of date, and shows GitHub's reason where it refuses.
+  to: It names that head to GitHub, so GitHub refuses a head that moved after the read. In its turn of the base it reads the pull request's base on GitHub once more, last, and merges nothing where that base is no longer the one it read at the press or that read fails, as the merges Owlery makes do. GitHub's own rules on the base, its required checks among them, decide the rest: the view says beside the button where GitHub reports a conflict, a blocked merge or a head out of date, and shows GitHub's reason where it refuses.
+- change
+  file: docs/aicd.ko.md
+  section: 모든 워크플로에 성립하는 것
+  from: 데몬은 그 head를 GitHub에 밝히므로, 읽은 뒤에 head가 움직였으면 GitHub이 머지를 거절합니다. 나머지는 base에 걸린 GitHub의 규칙이 정하고 필수 검사도 그 안에 듭니다.
+  to: 데몬은 그 head를 GitHub에 밝히므로, 읽은 뒤에 head가 움직였으면 GitHub이 머지를 거절합니다. 데몬은 그 base의 머지 차례에서 마지막으로 PR의 base를 GitHub에서 한 번 더 읽고, 그 base가 누르는 순간 읽은 base가 아니거나 그 읽기가 실패하면 Owlery가 하는 머지처럼 아무것도 머지하지 않습니다. 나머지는 base에 걸린 GitHub의 규칙이 정하고 필수 검사도 그 안에 듭니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The daemon reads the branch's head with git, the inspection at that head, and the pull request with `gh pr view`, then the method the base's rules on GitHub allow ([docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7), and calls `gh pr merge` with that method and `--match-head-commit` naming the head it read.
+  to: The daemon reads the branch's head with git, the inspection at that head, and the pull request with `gh pr view`, then the method the base's rules on GitHub allow ([docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7). In its turn of the base it reads the pull request's base again with `gh pr view`, and calls `gh pr merge` with that method and `--match-head-commit` naming the head it read.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 데몬은 git으로 브랜치의 head를, 그 head의 검수를, `gh pr view`로 PR을 읽고, 그다음 base에 걸린 GitHub의 규칙이 허락하는 머지 방식을 읽어([docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7), 그 방식과 읽은 head를 밝히는 `--match-head-commit`으로 `gh pr merge`를 부릅니다.
+  to: 데몬은 git으로 브랜치의 head를, 그 head의 검수를, `gh pr view`로 PR을 읽고, 그다음 base에 걸린 GitHub의 규칙이 허락하는 머지 방식을 읽습니다([docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7). 그 base의 머지 차례에서 `gh pr view`로 PR의 base를 다시 읽고, 그 방식과 읽은 head를 밝히는 `--match-head-commit`으로 `gh pr merge`를 부릅니다.
 
 ## Removes
 
