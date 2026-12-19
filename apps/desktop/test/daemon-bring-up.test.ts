@@ -5,7 +5,10 @@
 // base's tip, the daemon fetches the base, a remote's branch, from a bare
 // remote, tests the merge of its commit into the branch's head with real git,
 // and stores what that owes on the pull request, writing nothing to the
-// branch. Every daemon runs on the fake adapter with the suite's stand-in for
+// branch; and what the subject owes, called on the world's clone with no
+// daemon, where the base gained nothing the head lacks, gained a commit git
+// can merge, could not be fetched, or is a branch of the clone. Every daemon
+// runs on the fake adapter with the suite's stand-in for
 // `gh` (`chain-run.ts#ghStandIn`), so no case reaches GitHub and none starts
 // an agent or a pane. What each answer of the test owes, and its sentence,
 // stands in `base-bring-up.test.ts`, and the test itself in
@@ -13,8 +16,10 @@
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { conflictSays } from "../src/daemon/base-bring-up";
+import { conflictSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { Daemon } from "../src/daemon/daemon";
+import { BringUpSubject } from "../src/daemon/daemon-bring-up";
+import { BaseFetches } from "../src/daemon/worktree-bases";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { repoView, viewAt } from "./chain-delegated";
@@ -41,9 +46,7 @@ const BASE = "release/x";
  * alone with the merge into it, and whose chain the daemon's own chain ran on
  * the fake adapter: it cleared, wrote `Merge` `Owlery` into its routing, and
  * stopped at the pull request stage, which found no `gh`. The run folder
- * then holds the store as it was before the chain, with an open pull request
- * #1 into `release/x` at the branch's head, last pushed there, its check
- * `inspection` passed.
+ * then holds the store as it was before the chain.
  */
 async function broughtCleared(): Promise<StandingWorld> {
   const built = await standingWorld(TITLES);
@@ -70,9 +73,6 @@ async function broughtCleared(): Promise<StandingWorld> {
     const routing = git(worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
     if (!git(worktree, "show", `HEAD:${routing}`).includes("| Merge | Owlery |")) throw new Error(`The routing of ${worktree} does not delegate the merge.`);
     for (const name of readdirSync(built.runDir)) removeFolder(join(built.runDir, name));
-    const at = head(worktree);
-    const opened: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: BASE, draft: false };
-    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item) => ({ ...item, pullRequest: opened }));
     writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
     return built;
   } catch (error) {
@@ -95,12 +95,50 @@ function baseMoved(made: { base: string }, remote: string, files: Record<string,
   return head(mover);
 }
 
+/** The world's work item on a copy, with no daemon running: the store holds an open pull request #1 into `release/x` at the branch's head, last pushed there, its check `inspection` passed, which the next daemon's watch reads. */
+async function opened() {
+  const stood = await standing(cleanups, TITLES, { world: broughtWork });
+  await stood.d.close();
+  const [a] = stood.workItems as [(typeof stood.workItems)[number]];
+  const at = head(a.worktree);
+  const file = join(stood.runDir, "repositories.json");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+  const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: BASE, draft: false };
+  store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item) => ({ ...item, pullRequest }));
+  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  return { ...stood, a, at };
+}
+
+/** The tip's sentence for a head that lacks one commit of `release/x`. */
+const TIP = "The pull request's head lacks 1 commit of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.";
+
+describe("what the bring-up reads of the clone for a merge held on the base's tip", () => {
+  /** What the bring-up owes for the work item of the copy at its branch's head, through a keeper of fetches of its own. */
+  const onTip = (w: Awaited<ReturnType<typeof opened>>, baseBranch: string | null = STORED_BASE) => new BringUpSubject({ fetches: new BaseFetches() }).onTip({ repository: { folder: w.made.repo }, item: { baseBranch, worktree: w.a.worktree } }, w.at, BASE, TIP);
+
+  it("owes no merge, with the tip's sentence alone, where the fetched base holds no commit the head lacks, and the merge, with the tip's sentence until it is made, once the base gained a commit git can merge (A6)", async () => {
+    const w = await opened();
+    expect(await onTip(w)).toEqual({ merges: false, held: TIP });
+    const moved = baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    expect(await onTip(w)).toEqual({ merges: true, held: TIP });
+    expect(git(w.made.repo, "rev-parse", `refs/remotes/${STORED_BASE}`).trim()).toBe(moved);
+  });
+
+  it("says, after the tip's sentence, that the fetch of the base failed with git's reason, and that a base of the clone is not moved, and tests nothing (A6)", async () => {
+    const w = await opened();
+    baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    git(w.made.repo, "remote", "set-url", "origin", join(w.made.base, "gone.git"));
+    const failed = await onTip(w);
+    expect([failed.merges, failed.held.startsWith(`${TIP} Owlery merges nothing into the branch, since its fetch of ${BASE} failed: fatal: `)]).toEqual([false, true]);
+    git(w.made.repo, "branch", "local-base", "main");
+    expect(await onTip(w, "local-base")).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}` });
+  });
+});
+
 describe("the bring-up of a delegated work item's branch to its base", () => {
   it("fetches the base, names the base and each path in conflict where git cannot merge it into the branch alone, and merges nothing: the branch, its worktree and the pull request on GitHub stand as they did, and no merge is asked of GitHub (A4)", async () => {
-    const stood = await standing(cleanups, TITLES, { world: broughtWork });
-    await stood.d.close();
-    const [a] = stood.workItems as [(typeof stood.workItems)[number]];
-    const at = head(a.worktree);
+    const stood = await opened();
+    const { a, at } = stood;
     const before = status(a.worktree);
     const moved = baseMoved(stood.made, stood.remote, { "feature.txt": "Another greeting\n" });
     stood.gh.answer("view", viewAt(at));
@@ -108,7 +146,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     stood.gh.answer("compare", { out: JSON.stringify({ behind_by: 1 }) });
     const c = await client(await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
     await c.message("ready");
-    const held = await c.until(() => (c.workItem(a.id)?.pullRequest?.held?.includes(BASE) === true ? c.workItem(a.id)?.pullRequest?.held : undefined));
+    const held = await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined);
     expect(held).toBe(conflictSays(BASE, ["feature.txt"]));
     expect(git(stood.made.repo, "rev-parse", `refs/remotes/${STORED_BASE}`).trim()).toBe(moved);
     expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim()))]).toEqual([at, before, false]);

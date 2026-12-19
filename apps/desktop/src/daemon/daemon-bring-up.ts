@@ -11,10 +11,10 @@
 // nothing to the branch, the worktree or the store. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the acts of
 // other subjects it calls (`BringUpUses`).
-import { bringUpOf } from "./base-bring-up";
+import { type BringUp, bringUpOf } from "./base-bring-up";
 import { commitNamed, holdsCommit } from "./commit-reads";
 import { type MergeTest, testMerge } from "./merge-tree";
-import type { Held } from "./repositories";
+import type { StoredRepository, StoredWorkItem } from "./repositories";
 import { fetchForHold } from "./take-base";
 import { type BaseFetches, baseRef } from "./worktree-bases";
 
@@ -32,19 +32,20 @@ export class BringUpSubject {
   }
 
   /**
-   * The sentence the pull request of the work item carries where its merge
-   * is held on the base's tip, `base` as GitHub names it and `tipSays` the
-   * tip's sentence, at the branch's head `head`: the work item's stored base
+   * What a merge of the work item held on the base's tip owes, and the
+   * sentence its pull request carries meanwhile (`base-bring-up.ts#bringUpOf`),
+   * `base` as GitHub names it and `tipSays` the tip's sentence, at the
+   * branch's head `head`: the work item's stored base
    * is read as `worktree-bases.ts#baseRef` reads it, a local branch is left
    * as it stands, a remote's branch is fetched, and where the head lacks the
    * commit its ref then holds, the merge of that commit into the head is
-   * tested in the work item's worktree. Nothing is merged: where git can
-   * merge it, the pull request waits on the tip as before. A read of git that
-   * fails gives the test no answer, with git's words.
+   * tested in the work item's worktree. Nothing is merged here: where git
+   * can merge it, the pull request waits on the tip as before. A read of git
+   * that fails gives the test no answer, with git's words.
    */
-  async heldOnTip({ repository, item }: Held, head: string, base: string, tipSays: string): Promise<string> {
+  async onTip({ repository, item }: { repository: Pick<StoredRepository, "folder">; item: Pick<StoredWorkItem, "baseBranch" | "worktree"> }, head: string, base: string, tipSays: string): Promise<BringUp> {
     const stored = item.baseBranch;
-    if (stored === null) return tipSays;
+    if (stored === null) return { merges: false, held: tipSays };
     const ref = await baseRef(repository.folder, stored);
     const local = ref === `refs/heads/${stored}`;
     const fetchFailed = local ? null : ref === null ? `the clone has no branch ${stored}` : await fetchForHold(this.fetches, repository.folder, stored, ref);
@@ -60,6 +61,6 @@ export class BringUpSubject {
         test = { merges: null, why: error instanceof Error ? error.message : String(error) };
       }
     }
-    return bringUpOf({ base, tipSays, local, fetchFailed, lacks, test }).held;
+    return bringUpOf({ base, tipSays, local, fetchFailed, lacks, test });
   }
 }
