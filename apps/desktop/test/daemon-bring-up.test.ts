@@ -171,8 +171,8 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
         return Promise.resolve({ ended: Promise.resolve() });
       },
     });
-    /** What the bring-up owes for the work item of the copy at its branch's head. */
-    const onTip = (w: Awaited<ReturnType<typeof opened>>, baseBranch: string | null = STORED_BASE) => bringUp.onTip({ repository: { folder: w.made.repo }, item: { id: w.a.id, baseBranch, worktree: w.a.worktree } }, w.at, BASE, TIP);
+    /** What the bring-up owes for the work item of the copy at the head given, the branch's head at the copy's start where none is given. */
+    const onTip = (w: Awaited<ReturnType<typeof opened>>, baseBranch: string | null = STORED_BASE, at = w.at) => bringUp.onTip({ repository: { folder: w.made.repo }, item: { id: w.a.id, baseBranch, worktree: w.a.worktree } }, at, BASE, TIP);
     return { bringUp, started, onTip };
   };
 
@@ -200,7 +200,12 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     // A base that moved again is tried again with no person's start.
     const again = baseMoved(w.made, w.remote, { "later.txt": "Later work\n" });
     expect(await onTip(w)).toEqual({ merges: true, held: TIP });
-    expect(started.map(([, { commit }]) => commit)).toEqual([moved, moved, again]);
+    // So is a branch whose head moved.
+    writeFileSync(join(w.a.worktree, "more.txt"), "More work\n");
+    git(w.a.worktree, "add", "more.txt");
+    git(w.a.worktree, "commit", "--quiet", "-m", "feat: more work");
+    expect(await onTip(w, STORED_BASE, head(w.a.worktree))).toEqual({ merges: true, held: TIP });
+    expect(started.map(([, { commit }]) => commit)).toEqual([moved, moved, again, again]);
   });
 
   it("merges nothing, and carries the start's sentence, where the chain's start refuses the work item, and tries again at the next read (H2's first case)", async () => {
