@@ -43,3 +43,32 @@ Verdict: withheld reason: (1) `gaps.md:7`, the orchestrator's row 1 of `## Not v
 ```
 
 The gate's record was read once, after `gate.exit` was written (`0`) and the gate's PID had ended. Its newest run block reads `run: 7494c9915 against 3ae66377c`, which is the audited commit. It holds no `on-base:` line and no line naming a file `failing in one run of two`. `agentory/parity.json` is not in git, so no comparison with an original is owed. No stamp was queued, since the verdict is not `cleared`.
+
+## Run at `5c54ef38c`
+
+The audited commit is `5c54ef38c`, HEAD when this run started. `release/v0.12.0` resolved through `origin/release/v0.12.0` to `98550336b`, which holds #1646 after `3ae66377c`; the branch's merge base with it stays `3ae66377c`, so the diff `98550336b...HEAD` is the one the first run read. `inspection.md` held the verdict block above, whose `target:` names `7494c9915`, an ancestor of HEAD, so this run reads that block's reasons and what changed since it. `git -C <root> log --ignore-submodules=none --no-merges --name-only 7494c9915..HEAD ^98550336b` exited 0 and listed `5c54ef38c` alone, touching `gaps.md`, `inspection.md` and `trail/gate.md` of the work item, and no path under `trail/rounds/`; no merge of the base follows the block. `<scratch>` is the inspector's scratch folder of this work item.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The first reason's answer: row 1 now cites the gate's line of the files it skipped whole, names the six files that read the change with their scripts, and says their reach stays unrun. | `gaps.md:7`, written in `5c54ef38c` | read of `trail/gate.md:4` against the row; the first run's listing of `node apps/desktop/scripts/tests-reading.mjs` over the four changed source paths, whose paths no commit since changed | holds: the gate's line names `editor-measurement.test.ts` (`measure:editors`), `editor-typed.test.ts` (`editors:typed`), `launch.test.ts` (`measure:launch`), `memory.test.ts` (`measure:memory`), `pane-session.test.ts` (`pane:run`) and `role-session.test.ts` (`role:run` among others), as the row gives them. |
+| None of the runs of those six scripts asks a pull request's merge. | `gaps.md:7`, the second cell | `grep -n -i -e merge -e push -e "pr create"` over the six test files and `apps/desktop/test/role-session-cases.ts` | holds: no case of the six files names a merge, and none pushes or opens a pull request. This is a read of the cases' text, not a run of them. |
+| The second reason's answer: the sentence "No row of `frame/questions.md` names this run." is gone. | `gaps.md:9` | `git -C <root> grep -n -F "names this run" -- agentory/threads/<item>/` | holds: no record of the work item holds it; row 3 gives the press's run to a person through Q3, whose `Who can answer` cell reads `a person` (`frame/questions.md:16`). |
+| The chain's records arm owes the inspector no confirmation of a close. | `skills/code-review/scripts/chain_check.py#CONFIRMATION_OWED` | `python3 skills/code-review/scripts/chain_check.py --baseline 98550336b --root <root> --inspecting` | holds: exit 0, no finding named owed a confirmation; it printed that the inspection is behind HEAD and not cleared, which this block answers. |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `gaps.md` `## Not verified`, row 1 (`gaps.md:7`) | the settle and the pull request body read the row closed, with the six files' reach unrun and not run for this work | `trail/gate.md:4`; `docs/testing.md` *The runs of a work item*, the paragraph opening **Below the line of each run of test files**; `frame/plan.md:65`, the correction row on the screenshot run | holds: the cell cites the gate's line and says of the six files' reach only that it stayed unrun, as `docs/testing.md` has such a row read, and it says plainly that the orchestrator does not run those scripts, so no reader takes them for run. Its "every other test file" is wider than the run, which also skipped `screenshots.test.ts`, owed no run by the correction row, and three pane files the listing does not name for this change; no reader acts on it otherwise, so it gives no reason. |
+| `gaps.md` `## Not verified`, row 2 (`gaps.md:8`) | the person, through Q1 | `frame/questions.md` Q1, `a person` | holds, unchanged since the first run. |
+| `gaps.md` `## Not verified`, row 3 (`gaps.md:9`) | the person and the settle read that Q3 gives the press's run to a person | `frame/questions.md:16` Q3, `a person`, default taken | holds: a person's row whose question row stands. |
+| The gate's record | the chain's broad gate arm | `trail/gate.md`, read once, no PID named; its last block `run: 7494c9915 against 3ae66377c` | holds: only `agentory/threads/<item>/` paths follow `7494c9915`. The block holds no `on-base:` or `on-base-by-hand:` line, and the file names no file `failing in one run of two`. |
+
+```aicd
+target: 5c54ef38c4d685354e1a260e7bb4e17c28e95773 against 98550336be153fae36410079677f394319d87768
+Verdict: cleared
+```
+
+`agentory/parity.json` is not in git, so no comparison with an original is owed.
