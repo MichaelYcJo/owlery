@@ -658,7 +658,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: drop the closing memo");
   });
 
-  it("stops the next build stage of the phase, read at the head an earlier stage's commit that removed the memo left, and names the removal in that stage's prompt, from the commits since the phase's start (A4, A5)", async () => {
+  it("stops the next build stage of the phase, read at the head an earlier stage's commit that removed the memo left, and names the removal in that stage's prompt, from the commits since the chain's base (A4, A5)", async () => {
     const { worktree, place, standing, step, base, code } = built(READING_MEMO);
     git(worktree, "rm", "--quiet", "--", MEMO);
     git(worktree, "commit", "--quiet", "-m", "chore: drop the closing memo");
@@ -668,6 +668,25 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(memoSaid(removed));
     await expect(recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removed}. ${MEMO_HOLDS}`));
     expect([head(worktree), status(worktree)]).toEqual([dropped, [`?? ${phaseRecord(1)}`]]);
+  });
+
+  it("stops the next build stage of a first phase where a commit of the plan alone stands after the commit that removed the memo, and names the removal in its prompt (A4, A5)", async () => {
+    const { worktree, place, standing, step, base, code } = built(READING_MEMO);
+    git(worktree, "rm", "--quiet", "--", MEMO);
+    git(worktree, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    // A correction row or a fold commits the plan alone while the chain rests, and `phaseCommits` then takes that commit as the first phase's start.
+    write(worktree, PLAN, `${readFileSync(join(worktree, PLAN), "utf8")}\nA correction row of the run.\n`);
+    git(worktree, "add", "--", PLAN);
+    git(worktree, "commit", "--quiet", "-m", "docs: correct the plan");
+    const next: Standing = { ...standing, head: head(worktree) };
+    const removed = `the closing memo ${MEMO} was removed: the branch held it at ${code.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(memoSaid(removed));
+    write(worktree, "src/more.ts", "export {};\n");
+    git(worktree, "add", "--", "src/more.ts");
+    git(worktree, "commit", "--quiet", "-m", "feat: build more of the part");
+    const more = head(worktree);
+    await expect(recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removed}. ${MEMO_HOLDS}`));
+    expect([head(worktree), status(worktree)]).toEqual([more, [`?? ${phaseRecord(1)}`]]);
   });
 
   it("names in a build's prompt why the memo would stop the phase's record commit, and holds no such line where the memo reads or none stands (A5)", async () => {

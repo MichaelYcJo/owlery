@@ -242,8 +242,8 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
  * each path of the worktree no commit holds, which an earlier stage of this
  * phase left (`commit-reads.ts#uncommittedPaths`), why the work item's
  * closing memo would stop the phase's record commit, read at the head the
- * stage starts from, at the phase's start and at each commit since
- * (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
+ * stage starts from, at the chain's base and at each commit on the
+ * branch's line since (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
  * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
  * where such a path or such a commit touches a record the build does not
@@ -255,11 +255,11 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
   const loose = (await uncommittedPaths(worktree)).sort();
   const touched = looseRecords(loose, standing.directory, step.phase);
   if (touched !== null) throw new ChainStop(touched);
-  const { start, commits } = await phaseCommits(worktree, standing, step.phase, standing.head);
+  const { commits } = await phaseCommits(worktree, standing, step.phase, standing.head);
   const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
   const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
   const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
-  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, [standing.head, start]), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
+  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, [standing.head, standing.base]), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
 }
 
 /**
@@ -280,9 +280,10 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * the phase's record `trail/phases/phase-<N>.md` stands as a plain file
  * that holds the heading `## What this phase found` where a renderer shows
  * it; and the work item's closing memo reads, or no memo stands in the
- * worktree, at the head the prompt named, at the phase's start or at a
+ * worktree, at the head the prompt named, at the chain's base or at a
  * commit since (`stage-commit.ts#memoStops`), so a memo an earlier stage of
- * the phase removed by a commit is read as removed.
+ * the phase removed by a commit is read as removed, whatever commit of the
+ * plan stands after it.
  * In the worktree's turn, before the commit, it writes the phase's
  * Status cell of `frame/plan.md` as the head's first eight characters
  * between backticks (`plan-record.ts#withClosed`), and the commit holds the
@@ -324,7 +325,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   // The cell is written in the worktree's turn, on the plan as the worktree holds it, which no change no commit holds touches.
   const write = (): void => writeRecordFile(worktree, plan, withClosed(repositoryFileText(plan) ?? "", step.phase, head));
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: [standing.head, start] }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: [standing.head, standing.base] }, inTurn);
   return { asks };
 }
 
