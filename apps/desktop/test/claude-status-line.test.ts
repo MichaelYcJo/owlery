@@ -73,45 +73,64 @@ describe("the person's own status line command", () => {
   it("is the one the project local settings name before the shared project settings and the user settings of the config folder, as Claude Code orders them, and a level whose statusLine names no command passes to the next (#1096, S6)", () => {
     const { config, work } = places();
     put(config, "settings.json", naming("user-line"));
-    expect(personsStatusLine(config, work)).toEqual({ command: "user-line" });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: "user-line" });
     put(work, ".claude/settings.json", naming("project-line"));
-    expect(personsStatusLine(config, work)).toEqual({ command: "project-line" });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: "project-line" });
     put(work, ".claude/settings.local.json", naming("local-line"));
-    expect(personsStatusLine(config, work)).toEqual({ command: "local-line" });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: "local-line" });
     put(work, ".claude/settings.local.json", `${JSON.stringify({ statusLine: { padding: 4 } })}\n`);
-    expect(personsStatusLine(config, work)).toEqual({ command: "project-line" });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: "project-line" });
     put(work, ".claude/settings.json", `${JSON.stringify({ theme: "light" })}\n`);
-    expect(personsStatusLine(config, work)).toEqual({ command: "user-line" });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: "user-line" });
+  });
+
+  it("is, for a pane opened in a worktree, the one the main checkout's project local settings name before the worktree's own project local and shared project settings and the user settings, and never the one the main checkout's shared project settings name, as Claude Code orders them there; and a pane opened in the main checkout reads its project local settings as its own (#1096, S6, the inspection)", () => {
+    const { config, work } = places();
+    const main = join(work, "..", "main");
+    put(main, ".claude/settings.json", naming("main-project"));
+    put(config, "settings.json", naming("user-line"));
+    expect(personsStatusLine(config, work, main)).toEqual({ command: "user-line" });
+    put(work, ".claude/settings.json", naming("project-line"));
+    put(work, ".claude/settings.local.json", naming("local-line"));
+    expect(personsStatusLine(config, work, main)).toEqual({ command: "local-line" });
+    const mainLocal = put(main, ".claude/settings.local.json", naming("main-local"));
+    expect(personsStatusLine(config, work, main)).toEqual({ command: "main-local" });
+    expect(personsStatusLine(config, main, main)).toEqual({ command: "main-local" });
+    // A main checkout's project local statusLine that names no command passes to the worktree's; one that is no JSON leaves the pane to Claude Code.
+    writeFileSync(mainLocal, `${JSON.stringify({ statusLine: { padding: 4 } })}\n`);
+    expect(personsStatusLine(config, work, main)).toEqual({ command: "local-line" });
+    writeFileSync(mainLocal, "{ not json");
+    expect(personsStatusLine(config, work, main)).toBeNull();
   });
 
   it("is none where no file names one, the files absent or holding no statusLine, and where a `.claude` of the folder is no folder (#1096, S3)", () => {
     const { config, work } = places();
-    expect(personsStatusLine(config, work)).toEqual({ command: null });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: null });
     put(config, "settings.json", `${JSON.stringify({ theme: "dark", statusLine: null })}\n`);
     put(work, ".claude/settings.json", "{}\n");
-    expect(personsStatusLine(config, work)).toEqual({ command: null });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: null });
     const { config: other, work: plain } = places();
     put(plain, ".claude", "a file\n");
-    expect(personsStatusLine(other, plain)).toEqual({ command: null });
+    expect(personsStatusLine(other, plain, null)).toEqual({ command: null });
   });
 
   it("is not read where the config folder is not known yet, or where a file before the one that names it cannot be read or is no JSON object, and is read where only a file after it is so (#1096, S5)", () => {
     const { config, work } = places();
     put(config, "settings.json", naming("user-line"));
-    expect(personsStatusLine(null, work)).toBeNull();
+    expect(personsStatusLine(null, work, null)).toBeNull();
     const local = put(work, ".claude/settings.local.json", "{ not json");
-    expect(personsStatusLine(config, work)).toBeNull();
+    expect(personsStatusLine(config, work, null)).toBeNull();
     for (const text of ["[]\n", "3\n", "null\n"]) {
       writeFileSync(local, text);
-      expect(personsStatusLine(config, work), text).toBeNull();
+      expect(personsStatusLine(config, work, null), text).toBeNull();
     }
     writeFileSync(local, naming("local-line"));
     chmodSync(local, 0o000);
-    expect(personsStatusLine(config, work)).toBeNull();
+    expect(personsStatusLine(config, work, null)).toBeNull();
     chmodSync(local, 0o600);
     // A file after the one that names the command is not read.
     writeFileSync(join(config, "settings.json"), "{ not json");
-    expect(personsStatusLine(config, work)).toEqual({ command: "local-line" });
+    expect(personsStatusLine(config, work, null)).toEqual({ command: "local-line" });
   });
 });
 
@@ -124,7 +143,7 @@ describe("the settings of a pane whose person's status line the daemon read", ()
     expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
-  it("are a Claude Code pane's, with the person's command in its environment or none where they keep none and the account its start names or none where it names none, and a pane whose person's command is not read, a shell and a daemon that wrote no such file take what they took (#1096, S3, S5, S11)", () => {
+  it("are a Claude Code pane's, with the person's command in its environment, the main checkout's the start names among the folders it is read from, or none where they keep none and the account its start names or none where it names none, and a pane whose person's command is not read, a shell and a daemon that wrote no such file take what they took (#1096, S3, S5, S11)", () => {
     const run = scratch();
     const hooks = writeHookSettings(run);
     const lines = writeStatusLineSettings(run, hookSettings());
@@ -135,6 +154,10 @@ describe("the settings of a pane whose person's status line the daemon read", ()
     const read = commandFor("claude", 7, start);
     expect(read.args[3]).toBe(`exec claude --settings '${lines}'`);
     expect(read.env[STATUS_LINE_VARIABLE]).toBe("printf 'person'");
+    // The project local settings of the main checkout the start names come first.
+    const main = join(work, "..", "main");
+    put(main, ".claude/settings.local.json", naming("printf 'main'"));
+    expect(commandFor("claude", 15, { ...start, mainCheckout: main }).env[STATUS_LINE_VARIABLE]).toBe("printf 'main'");
     expect(read.env[PANE_VARIABLES.statusLineAccount]).toBe("4");
     const { accountId: _none, ...underNone } = start;
     expect(commandFor("claude", 13, underNone).env).not.toHaveProperty(PANE_VARIABLES.statusLineAccount);

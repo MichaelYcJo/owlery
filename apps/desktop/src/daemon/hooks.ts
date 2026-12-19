@@ -216,7 +216,8 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * (`issue-record.ts#issueRecordSays`), whatever it carries of the chain.
  * A Claude Code pane takes `statusLineFile`, where the daemon wrote one,
  * where the person's own status line command is read for the start's
- * config folder and folder (`claude-status-line.ts#personsStatusLine`), and
+ * config folder, folder and main checkout
+ * (`claude-status-line.ts#personsStatusLine`), and
  * then holds that command in `STATUS_LINE_VARIABLE`, or no such variable
  * where the person keeps none, and the id of the account the start names in
  * `PANE_VARIABLES.statusLineAccount`, which Owlery's command sends with each
@@ -243,7 +244,7 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
 export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null, statusLineFile: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
   return (kind, id, start) => {
     const carried = kind === "claude" ? carries(start) : null;
-    const person = kind === "claude" && statusLineFile !== null ? personsStatusLine(start.configDir ?? null, start.folder) : null;
+    const person = kind === "claude" && statusLineFile !== null ? personsStatusLine(start.configDir ?? null, start.folder, start.mainCheckout ?? null) : null;
     const settings = person === null || statusLineFile === null ? settingsFile : statusLineFile;
     const chain = carried?.launcher === undefined ? null : carried;
     const account: Record<string, string> = kind === "claude" || start.accountDir === null ? {} : { [CONFIG_DIR_VARIABLE]: start.accountDir };

@@ -77,6 +77,8 @@ export interface PaneStart {
   accountDir: string | null;
   /** The id of the account the pane is launched under, System default's among them; absent for a pane that runs under none. */
   accountId?: number;
+  /** The top-level folder of the main checkout of the work item's repository (`repositories.ts#StoredRepository`'s `folder`), whose project local settings Claude Code reads for a pane opened in the work item's worktree (`claude-status-line.ts#personsStatusLine`); absent where the daemon holds no such work item. */
+  mainCheckout?: string;
   /** The config folder the pane's agent then reads: the account's, or under System default the default login's as the adapter last found it (`daemon-accounts.ts#AccountsSubject`, its `foldersOf`). Present only where it is known, so a start that names none reads as a folder not known yet. */
   configDir?: string;
   /** The id of the conversation a pane resumes, given only where a pane's account is changed or an ended pane is resumed, and its hook events carried one. */
@@ -580,10 +582,11 @@ export class PanesSubject {
     return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
   }
 
-  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike: the pane's account `accountId`, or none, and its folders as the launch reads them (`AccountsSubject.foldersOf`), the account's folder and the config folder where it is known; and the ports the work item holds. */
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike: the pane's account `accountId`, or none, and its folders as the launch reads them (`AccountsSubject.foldersOf`), the account's folder and the config folder where it is known; the main checkout of the work item's repository; and the ports the work item holds. */
   private paneStart(workItemId: number, folder: string, continueLatest: boolean, accountId: number | null): PaneStart {
     const folders = this.accountsSubject.foldersOf(accountId);
-    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), ...(accountId === null ? {} : { accountId }), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId), ports: this.store.workItem(workItemId)?.item.ports ?? null };
+    const repo = this.store.workItem(workItemId)?.repository.folder;
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), ...(accountId === null ? {} : { accountId }), ...(repo === undefined ? {} : { mainCheckout: repo }), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId), ports: this.store.workItem(workItemId)?.item.ports ?? null };
   }
 
   /**

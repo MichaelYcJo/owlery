@@ -4,8 +4,10 @@
 // `statusLine` given with `--settings` over the person's user, project and
 // local settings, keeping the person's other fields of it, such as
 // `refreshInterval`, and running the command in `/bin/sh`. So as the daemon
-// launches a pane it reads the person's own command from those three files,
-// in Claude Code's order, and the pane's settings name Owlery's command,
+// launches a pane it reads the person's own command from those files, the
+// project local settings of the main checkout of a worktree the pane opens
+// in among them, in Claude Code's order, and the pane's settings name
+// Owlery's command,
 // which hands the JSON to the daemon and runs the person's command with the
 // same JSON, printing what it prints. The person's command reaches Owlery's
 // in the pane's environment, so one settings file serves every pane, and
@@ -77,19 +79,28 @@ function commandIn(file: string): string | null | undefined {
 
 /**
  * The person's own status line command for a pane whose agent reads the
- * config folder `configDir` and opens in `folder`: the command of the first
- * of the project local settings, `.claude/settings.local.json` of the
- * folder, the shared project settings, `.claude/settings.json` of it, and
- * the user settings, `settings.json` of the config folder, that names one,
- * Claude Code's order, or null as the command where none names one. Null in
- * place of the answer where the config folder is not known yet, or where a
- * file of the three before the one that names the command stands and cannot
- * be read or is no JSON object, so the pane runs no command of Owlery's.
- * Nothing is written.
+ * config folder `configDir` and opens in `folder`, a worktree of the
+ * repository whose main checkout's top-level folder is `mainCheckout`, or
+ * null where the pane's start names none: the command of the first of the
+ * project local settings of the main checkout, `.claude/settings.local.json`
+ * of `mainCheckout`, which are the folder's own where the pane opens in the
+ * main checkout, the project local settings of the folder,
+ * `.claude/settings.local.json` of it, the shared project settings, `.claude/settings.json` of the folder, and the
+ * user settings, `settings.json` of the config folder, that names one, or
+ * null as the command where none names one. That is Claude Code's order: a
+ * run of Claude Code 2.1.341 opened at the top of a git worktree drew the
+ * main checkout's project local command over the worktree's own, the
+ * worktree's own where the main checkout's named none, and the worktree's
+ * shared project command where neither did, and never the main checkout's
+ * shared project command (2026-12-19). Null in place of the answer where
+ * the config folder is not known yet, or where a file before the one that
+ * names the command stands and cannot be read or is no JSON object, so the
+ * pane runs no command of Owlery's. Nothing is written.
  */
-export function personsStatusLine(configDir: string | null, folder: string): { command: string | null } | null {
+export function personsStatusLine(configDir: string | null, folder: string, mainCheckout: string | null): { command: string | null } | null {
   if (configDir === null) return null;
-  for (const file of [join(folder, ".claude", "settings.local.json"), join(folder, ".claude", "settings.json"), join(configDir, "settings.json")]) {
+  const mainLocal = mainCheckout === null ? [] : [join(mainCheckout, ".claude", "settings.local.json")];
+  for (const file of [...mainLocal, join(folder, ".claude", "settings.local.json"), join(folder, ".claude", "settings.json"), join(configDir, "settings.json")]) {
     const command = commandIn(file);
     if (command === undefined) return null;
     if (command !== null) return { command };
