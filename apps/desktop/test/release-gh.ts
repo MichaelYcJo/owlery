@@ -51,8 +51,8 @@ export function releaseGh(base: string) {
       // A fail is spent by its rename away from its name, which one call alone wins, and it holds its code on its first line and its words after it.
       'f=""; h=""; g=""; if mv "$d/fail-$key" "$d/spent-$$" 2>/dev/null; then f="$d/spent-$$"; elif [ -e "$d/hold-$key" ]; then h=1; elif [ "$key" = list ] && mv "$d/gate-list" "$d/gated-$$" 2>/dev/null; then g=1; fi',
       // The call opens the file it answers from before its note: each file is replaced whole by a rename and never written in place, so what it opened stays the answer it took.
-      'a=""; case $key in list) a=milestones.json ;; make|describe) a=made.json ;; issues) a=issues.json ;; view) a="view-$3.json" ;; esac',
-      'o=""; if [ -n "$a" ] && [ -e "$d/$a" ]; then exec 3< "$d/$a"; o=1; fi',
+      'file=""; case $key in list) file=milestones.json ;; make|describe) file=made.json ;; issues) file=issues.json ;; view) file="view-$3.json" ;; esac',
+      'o=""; if [ -n "$file" ] && [ -e "$d/$file" ]; then exec 3< "$d/$file"; o=1; fi',
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       'if [ -n "$f" ]; then tail -n +2 "$f" >&2; exit "$(head -n 1 "$f")"; fi',
       'if [ -n "$h" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
@@ -65,7 +65,7 @@ export function releaseGh(base: string) {
       '  milestone) if [ -e "$d/in-$3" ]; then printf \'{"milestone":{"number":33,"title":"release: 0.8.0"}}\'; else printf \'{"milestone":null}\'; fi ;;',
       '  edit) touch "$d/in-$3"; echo "https://github.com/owner/project/issues/$3" ;;',
       // A read of an issue with no file fails as the `cat` of a missing file fails.
-      '  view) if [ -n "$o" ]; then cat <&3; else echo "cat: $d/$a: No such file or directory" >&2; exit 1; fi ;;',
+      '  view) if [ -n "$o" ]; then cat <&3; else echo "cat: $d/$file: No such file or directory" >&2; exit 1; fi ;;',
       "  *) exit 97 ;;",
       "esac",
     ].join("\n"),
