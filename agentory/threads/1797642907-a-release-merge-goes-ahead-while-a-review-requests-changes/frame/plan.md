@@ -52,3 +52,4 @@ No migration, no new environment variable and no new dependency. This pull reque
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-19 | Correction of `frame/design.md` A9's *Verifiable how* cell: the scenario is held by the new case of `daemon-release-close.test.ts` phase 1 wrote, not by the existing case "ends the call of gh under way at the daemon's close". | The existing case holds the close's first call of `gh`, so it never reaches the reviews' read; a mutant that left that read running at the daemon's close stayed green under it (`trail/phases/phase-1.md`). | The plugin's `skills/implement/SKILL.md` *Review incorporation* |
