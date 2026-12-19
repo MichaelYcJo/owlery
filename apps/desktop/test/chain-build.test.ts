@@ -121,7 +121,8 @@ describe("a work item's chain", () => {
       expect(await c.startChain(a.id)).toBe("done");
       const stopped = await c.chain(a.id, "stopped");
       expect(stopped.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["build", 1, "failed"], ["build", 1, "finished"], ["round", 1, "failed"]]);
-      expect(started[1]?.prompt).toContain(["- The phase starts after: `main`", ""].join("\n"));
+      // The daemon's base is the branch `main`, and the phase starts after the commit the branch last shared with it, whole.
+      expect(started[1]?.prompt).toContain([`- The phase starts after: \`${git(a.worktree, "merge-base", "HEAD", "main").trim()}\``, ""].join("\n"));
       // The failed stage's commit is the phase's too, and the next stage is told of it beside the paths it left.
       const part = git(a.worktree, "rev-parse", "HEAD~2").trim();
       expect(started[1]?.prompt).toContain(`\n- \`${part.slice(0, 8)}\` feat: build part 1\n`);
