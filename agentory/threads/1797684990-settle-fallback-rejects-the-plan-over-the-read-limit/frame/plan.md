@@ -48,4 +48,4 @@ None. The work adds no setting, no dependency and no migration, and it does not 
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-19 | Which frame statement this corrects: `frame/design.md` *Verifiable how*, the row "Big record beside a cut object", and phase 1's *Verified by* cell, where each asks for a case that starts the daemon. In their place: the process case of `settle-removal.test.ts` holds the fact, and the daemon case goes in round 1's fix pass; the daemon's two answers, a plan and an error, already have cases that run end to end. The real-path run through the daemon stands, executed at `a7de13087` and recorded in `trail/phases/phase-1.md`. | Round 1's finding 1: the daemon case duplicates the process case, which also asserts more. | `docs/testing.md` *The layers*, its rule that a case reaching a function's decision through the daemon moves to a direct call, and its definition of a duplicate |
