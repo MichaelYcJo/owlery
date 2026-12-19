@@ -63,9 +63,9 @@ describe("mergePatterns", () => {
     expect(mergePatterns(" , ")).toBeNull();
   });
 
-  it("says in the field's hint that the default branch is never merged into whatever the patterns hold, naming the one the plan gave (scenario 9)", () => {
-    expect(mergesHint("main")).toBe("Owlery never merges a pull request into the default branch, main, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
-    expect(mergesHint(null)).toBe("Owlery never merges a pull request into the default branch, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
+  it("says in the field's hint that no work item's pull request is merged into the default branch or a branch the patterns match, and only a release's and its settle's where the person gave Owlery the release's merge, naming the default branch the plan gave (scenario 9, #1107)", () => {
+    expect(mergesHint("main")).toBe("Owlery merges no work item's pull request into the default branch, main, nor into a branch these patterns match. Into them it merges only a release's pull request and the pull request of its settle, where you gave Owlery the release's merge in \"Open a release…\". Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
+    expect(mergesHint(null)).toBe("Owlery merges no work item's pull request into the default branch, nor into a branch these patterns match. Into them it merges only a release's pull request and the pull request of its settle, where you gave Owlery the release's merge in \"Open a release…\". Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
   });
 });
 
