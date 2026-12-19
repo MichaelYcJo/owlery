@@ -12,6 +12,7 @@
 // identity and the repository's hooks, and nothing is pushed. It writes no
 // rule change of a removed design into the policy documents and reads no row
 // of `gaps.md`.
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { SettleKept, SettlePlan, SettleRow } from "../shared/protocol-settle";
@@ -19,6 +20,7 @@ import { ROUTING_FILE } from "./decision-record";
 import { git } from "./records-place";
 import { declaredBranch } from "./routing-declaration";
 import { readCommit } from "./settle";
+import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 import { type CommitBounds, commitRunner, underWay } from "./worktree-stands";
 
 /** The subject of the settle's commit. */
@@ -61,7 +63,7 @@ const byPath = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** The modes git gives a file: one it cannot run, and one it can. */
 const FILE_MODES = ["100644", "100755"];
 
-/** The branch each directory's `routing.md` declares at the commit, by the directory, for those whose `routing.md` is a file of the commit and declares one. */
+/** The branch each directory's `routing.md` declares at the commit, by the directory, for those whose `routing.md` is a file of the commit and declares one. Every `routing.md` is read by one `git cat-file --batch` that it awaits, as `settle.ts#readCommit` reads the records; it throws, naming the object, where git cannot read one. */
 async function declaredAt(folder: string, commit: string, threads: string): Promise<Map<string, string>> {
   const listed = await git(folder, ["ls-tree", "-r", "-z", commit, "--", `${threads}/`]);
   if (listed.code !== 0) throw new Error(listed.stderr.trim() || "git could not list the commit's records");
@@ -74,15 +76,37 @@ async function declaredAt(folder: string, commit: string, threads: string): Prom
     if (parts.length !== 2 || parts[1] !== ROUTING_FILE || !FILE_MODES.includes(mode)) continue;
     routings.push({ directory: `${threads}/${parts[0] ?? ""}`, object });
   }
+  // One git prints every file, as "<object> blob <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or cannot read, a corrupt one among them; each object is a file's, so git holds it as a blob.
+  const objects = [...new Set(routings.map(({ object }) => object))];
+  const printed =
+    objects.length === 0
+      ? Buffer.alloc(0)
+      : await new Promise<Buffer>((resolve, reject) => {
+          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+            if (error) reject(new Error(stderr.toString("utf8").trim() || "git could not read the commit's routing files"));
+            else resolve(stdout);
+          });
+          // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
+          child.stdin?.on("error", () => undefined);
+          child.stdin?.end(`${objects.join("\n")}\n`);
+        });
+  const texts = new Map<string, string>();
+  let at = 0;
+  for (const object of objects) {
+    const end = printed.indexOf(10, at);
+    const [, , size = ""] = printed.subarray(at, end).toString("utf8").split(" ");
+    at = end + 1;
+    if (!/^\d+$/u.test(size)) continue;
+    texts.set(object, printed.subarray(at, at + Number(size)).toString("utf8"));
+    at += Number(size) + 1;
+  }
   const declared = new Map<string, string>();
-  await Promise.all(
-    routings.map(async ({ directory, object }) => {
-      const text = await git(folder, ["cat-file", "blob", object]);
-      if (text.code !== 0) throw new Error(text.stderr.trim() || `git could not read ${directory}/${ROUTING_FILE}`);
-      const branch = declaredBranch(text.stdout);
-      if (branch !== null) declared.set(directory, branch);
-    }),
-  );
+  for (const { directory, object } of routings) {
+    const text = texts.get(object);
+    if (text === undefined) throw new Error(`git could not read ${directory}/${ROUTING_FILE}: it cannot read its object ${object}`);
+    const branch = declaredBranch(text);
+    if (branch !== null) declared.set(directory, branch);
+  }
   return declared;
 }
 
@@ -124,7 +148,7 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
   });
   // A branch with no commit yet holds nothing.
   if (atHead.code !== 0) return plan("", [], [], NO_ROOT_SAYS);
-  const reading = readCommit(folder, atHead.stdout.trim());
+  const reading = await readCommit(folder, atHead.stdout.trim());
   if (reading.root === null) return plan(reading.commit, [], [], NO_ROOT_SAYS);
   const threads = `${reading.root}/threads`;
   const declared = await declaredAt(folder, reading.commit, threads);

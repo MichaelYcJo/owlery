@@ -28,13 +28,14 @@
 // holds no directory the settle would remove (issue #1107, `frame/design.md`
 // H2), and the removal reads through it what it removes (issue #139), so the
 // two read one rule.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
 import { opensWithMarker, rootOf } from "./records-place";
+import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. */
 export interface KeptRow {
@@ -285,11 +286,15 @@ export interface CommitReading {
  * of `rowsOf` that keep it, or the reader's reason where it cannot be read.
  * Where the commit holds no records root, it holds no directory. With
  * `released` false, each directory the newest release tag reachable from the
- * commit holds is left out, and its record is not read. Throws where git
- * cannot read the commit, with what git said. It reads no working tree and
- * writes nothing.
+ * commit holds is left out, and its record is not read. Every record is
+ * read by one `git cat-file --batch` that it awaits, so a commit of many
+ * directories holds the daemon's thread no longer than one of a few: a
+ * record whose object git cannot read, one its store lacks or holds corrupt
+ * among them, or holds as no file, is unread, naming the object. Throws
+ * where git cannot read the commit, with what git said. It reads no working
+ * tree and writes nothing.
  */
-export function readCommit(folder: string, revision: string, released = true): CommitReading {
+export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
   const commit = git(folder, "rev-parse", "--verify", `${revision}^{commit}`).trim();
   const readme = entryAt(folder, commit, `${ROOT}/README.md`);
   if (readme === null || !FILE_MODES.includes(readme.mode) || !opensWithMarker(git(folder, "cat-file", "blob", readme.object))) return { commit, root: null, since: null, directories: [] };
@@ -300,25 +305,56 @@ export function readCommit(folder: string, revision: string, released = true): C
   if (place?.mode === "120000") return reading([{ directory: threads, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [] }]);
   const before = new Set(from === null ? [] : git(folder, "ls-tree", "-z", "--name-only", from, `${threads}/`).split("\0").filter((path) => path !== ""));
   const head = headOf(folder, threads, commit);
-  const directories: DirectoryAt[] = [];
+  const entries: { mode: string; directory: string; id: string }[] = [];
   for (const entry of git(folder, "ls-tree", "-z", commit, "--", `${threads}/`).split("\0")) {
     const match = /^([0-7]{6}) [a-z]+ [0-9a-f]+\t(.*)$/s.exec(entry);
     if (match === null) continue;
     const [, mode, directory] = match as unknown as [string, string, string];
-    const id = directory.slice(threads.length + 1);
     if (mode !== "040000" && mode !== "120000") continue;
     if (!released && before.has(directory)) continue;
+    entries.push({ mode, directory, id: directory.slice(threads.length + 1) });
+  }
+  // One git prints every record, as "<object> <type> <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or cannot read, a corrupt one among them.
+  const objects = [...new Set(entries.flatMap(({ id }) => head.records.get(id) ?? []))];
+  const printed =
+    objects.length === 0
+      ? Buffer.alloc(0)
+      : await new Promise<Buffer>((resolve, reject) => {
+          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+            const said = stderr.toString("utf8").trim();
+            if (error) reject(new Error(`git cat-file --batch failed${said === "" ? "" : `: ${said}`}`));
+            else resolve(stdout);
+          });
+          // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
+          child.stdin?.on("error", () => undefined);
+          child.stdin?.end(`${objects.join("\n")}\n`);
+        });
+  /** Each object's text where git holds it as a file, and otherwise why it is no record. */
+  const texts = new Map<string, string>();
+  const why = new Map<string, string>();
+  let at = 0;
+  for (const object of objects) {
+    const end = printed.indexOf(10, at);
+    const [, type = "", size = ""] = printed.subarray(at, end).toString("utf8").split(" ");
+    at = end + 1;
+    if (!/^\d+$/u.test(size)) {
+      why.set(object, `git cannot read its object ${object}`);
+      continue;
+    }
+    if (type === "blob") texts.set(object, printed.subarray(at, at + Number(size)).toString("utf8"));
+    else why.set(object, `git holds ${object} there as a ${type}, not a file`);
+    at += Number(size) + 1;
+  }
+  const directories: DirectoryAt[] = [];
+  for (const { mode, directory, id } of entries) {
     const read = (unread: string | null, rows: KeptRow[] = []): void => void directories.push({ directory, unread, rows });
+    const object = head.records.get(id);
+    const text = object === undefined ? undefined : texts.get(object);
     if (mode === "120000") read(`${directory} is a link, and the settle reads a work item's directory only where one stands`);
     else if (head.links.has(`${id}/${RECORD_FILE}`)) read(`${directory}/${RECORD_FILE} is a link, and the settle reads a record only where one stands`);
-    else {
-      const object = head.records.get(id);
-      try {
-        read(null, object === undefined ? [] : rowsOf(readDecisionRecord(git(folder, "cat-file", "blob", object))));
-      } catch (error) {
-        read((error as Error).message);
-      }
-    }
+    else if (object === undefined) read(null);
+    else if (text !== undefined) read(null, rowsOf(readDecisionRecord(text)));
+    else read(`${directory}/${RECORD_FILE} cannot be read: ${why.get(object) ?? ""}`);
   }
   return reading(directories);
 }
@@ -334,8 +370,8 @@ export function readCommit(folder: string, revision: string, released = true): C
  * unsettled, with the reader's reason. Throws where git cannot read the
  * commit, with what git said. It reads no working tree and writes nothing.
  */
-export function readSettledAt(folder: string, revision: string): SettledReading {
-  const { commit, root, since, directories } = readCommit(folder, revision, false);
+export async function readSettledAt(folder: string, revision: string): Promise<SettledReading> {
+  const { commit, root, since, directories } = await readCommit(folder, revision, false);
   // A directory the reader cannot read holds no row, so it is named too, with the reader's reason.
   const unsettled = directories.filter((directory) => directory.rows.length === 0).map(({ directory, unread }) => ({ directory, why: unread }));
   return { commit, root, since, unsettled };

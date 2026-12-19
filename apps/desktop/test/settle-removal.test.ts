@@ -105,6 +105,8 @@ describe("the plan of a settle", () => {
   it("removes each directory no row keeps and keeps each other with the rows that keep it, in the order of their paths, read at the checkout's commit, and writes nothing (A1)", async () => {
     const { repo } = repository();
     const commit = released(repo);
+    // The submodules of `5-z` stand at the commit before the release's, which git's store holds as a commit and not a file.
+    const submodule = git(repo, "rev-parse", `${commit}~1`).trim();
     // An edit outside the records' directories changes nothing of the plan.
     write(repo, "other.txt", "the person's\n");
     const before = [head(repo), status(repo)];
@@ -114,7 +116,7 @@ describe("the plan of a settle", () => {
     expect(plan.keeps).toEqual([
       { directory: `${T}/3-y`, rows: [OPEN_ROW, REVERSED_ROW] },
       { directory: `${T}/4-z`, rows: [{ line: null, why: `${T}/4-z/decisions.md is a link, and the settle reads a record only where one stands` }] },
-      { directory: `${T}/5-z`, rows: [{ line: null, why: expect.stringMatching(/^git cat-file blob [0-9a-f]{40} failed: /u) as unknown as string }] },
+      { directory: `${T}/5-z`, rows: [{ line: null, why: `${T}/5-z/decisions.md cannot be read: git holds ${submodule} there as a commit, not a file` }] },
       { directory: `${T}/6-w`, rows: [own("main")] },
       { directory: `${T}/7-w`, rows: [own("main"), OPEN_ROW] },
       { directory: `${T}/9-l`, rows: [{ line: null, why: `${T}/9-l is a link, and the settle reads a work item's directory only where one stands` }] },
@@ -131,6 +133,31 @@ describe("the plan of a settle", () => {
     expect(other.stamp).not.toBe(plan.stamp);
   });
 
+  it("keeps a directory whose record's object git cannot read, naming the object, and reads the records after it; and refuses the plan where git cannot read a `routing.md`'s object, naming it (A1, A13)", async () => {
+    const { repo } = repository();
+    write(repo, `${T}/1-r/decisions.md`, record(DECIDED));
+    write(repo, `${T}/1-s/decisions.md`, record(OPEN));
+    write(repo, `${T}/2-r/routing.md`, routing("other"));
+    commitAll(repo, "docs: the release's records");
+    /** The path of the loose file git's store holds the object of that file in, in a repository never packed, and the object's id. */
+    const stored = (path: string): [string, string] => {
+      const object = git(repo, "rev-parse", `HEAD:${path}`).trim();
+      return [join(repo, ".git", "objects", object.slice(0, 2), object.slice(2)), object];
+    };
+    // The record's object is gone from the store.
+    const [lost, record1] = stored(`${T}/1-r/decisions.md`);
+    rmSync(lost);
+    expect((await planSettle(repo)).keeps).toEqual([
+      { directory: `${T}/1-r`, rows: [{ line: null, why: `${T}/1-r/decisions.md cannot be read: git cannot read its object ${record1}` }] },
+      { directory: `${T}/1-s`, rows: [OPEN_ROW] },
+    ]);
+    // The routing's object stands and is corrupt.
+    const [corrupt, routing2] = stored(`${T}/2-r/routing.md`);
+    rmSync(corrupt);
+    writeFileSync(corrupt, "no object\n");
+    await expect(planSettle(repo)).rejects.toThrow(routing2);
+  });
+
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
     const { repo } = repository();
     write(repo, `${T}/1-old/decisions.md`, record(REVERSED));
@@ -143,7 +170,7 @@ describe("the plan of a settle", () => {
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps, plan.blocked]).toEqual([[`${T}/1-old`, `${T}/1-old-2`], [], null]);
     // The close reads the release since the tag alone, so it names the new directory and not the old one.
-    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([{ directory: `${T}/1-old-2`, why: null }]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: `${T}/1-old-2`, why: null }]);
   });
 
   it("says nothing is left to remove where the commit holds no `threads/`, only a file there, or only directories it keeps, and is not blocked; a removal then is refused and commits nothing (A5)", async () => {
@@ -265,11 +292,11 @@ describe("the settle's commit", () => {
     const { repo } = repository();
     released(repo);
     git(repo, "checkout", "--quiet", "-b", "settle");
-    expect(readSettledAt(repo, "HEAD").unsettled.filter((directory) => directory.why === null).map(({ directory }) => directory)).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/6-w`, `${T}/8-o`]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled.filter((directory) => directory.why === null).map(({ directory }) => directory)).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/6-w`, `${T}/8-o`]);
     const plan = await planSettle(repo);
     await settleRecords(repo, plan.stamp);
     const unread = plan.keeps.flatMap(({ directory, rows }) => rows.filter((row) => row.line === null).map((row) => ({ directory, why: row.why })));
-    expect(readSettledAt(repo, "HEAD").unsettled).toEqual(unread);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual(unread);
     expect(unread.map(({ directory }) => directory)).toEqual([`${T}/4-z`, `${T}/5-z`, `${T}/9-l`]);
   });
 

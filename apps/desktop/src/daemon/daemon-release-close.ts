@@ -223,7 +223,7 @@ export class ReleaseCloseSubject {
       const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
-    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled: readSettledAt(folder, tip).unsettled });
+    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled: (await readSettledAt(folder, tip)).unsettled });
     if (!owed.owed) {
       this.keep(release.id, { says: owed.says });
       return null;
@@ -298,7 +298,7 @@ export class ReleaseCloseSubject {
     const { folder, cli } = reach;
     const number = viewed.number;
     if ((await this.openClose(release, reach)) === null) return null;
-    const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: readSettledAt(folder, viewed.head).unsettled };
+    const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: (await readSettledAt(folder, viewed.head)).unsettled };
     const first = closeMergeOwed({ ...given, reads: null });
     if (first.owed === false) {
       this.keep(release.id, { says: first.says });
