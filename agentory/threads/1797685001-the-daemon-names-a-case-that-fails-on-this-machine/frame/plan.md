@@ -96,4 +96,4 @@ Read on 2026-12-19: each other work item of release 0.12.0 had pushed its branch
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-19 | Which frame statement this corrects: *Phases*, phase 3, and the press "Hide" of phase 4, with H3. In their place: the work builds phases 1, 2, 4 without "Hide", and 5; the hide is cut into #1621 in `backlog: ideas`, which carries H3 as its design. Each row of "Failing on this machine" carries "Copy issue" alone. | Five phases hold a feature beside its harness change, past what one pull request should hold in this release; the frame names phase 3 with phase 4's "Hide" as the part to cut where the run must shrink, and the group shows its fact without it. | `CLAUDE.md` *Work items across sessions and machines*, the bullet *A unit of work stays small enough to finish, check and merge before what it stands on moves* |
