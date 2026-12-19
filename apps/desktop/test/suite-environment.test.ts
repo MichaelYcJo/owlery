@@ -121,8 +121,8 @@ describe("the suite's git", () => {
 
 describe("the run's app folder", () => {
   it("stands in the run's folder under the system's temporary folder while vitest runs, and is gone once the launcher ends, at vitest's own end, an interrupt, a SIGTERM and a SIGHUP", async () => {
-    // A stand-in for vitest that makes the app folder it was given as the project `app`'s global setup makes it, names it, and runs until it is let go or signalled.
-    const dist = electronStandIn(['echo $$ > "$OUT/pid"', 'mkdir -p "$OWLERY_TEST_APP/dist" && : > "$OWLERY_TEST_APP/dist/main.js"', 'printf \'%s\' "$OWLERY_TEST_APP" > "$OUT/app.partial" && mv "$OUT/app.partial" "$OUT/app"', "trap 'exit 7' INT TERM HUP", 'while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done'].join("\n"));
+    // A stand-in for vitest that sets its trap first, since the case signals it once it has named its app folder, then makes the app folder it was given as the project `app`'s global setup makes it, names it, and runs until it is let go or signalled.
+    const dist = electronStandIn(["trap 'exit 7' INT TERM HUP", 'echo $$ > "$OUT/pid"', 'mkdir -p "$OWLERY_TEST_APP/dist" && : > "$OWLERY_TEST_APP/dist/main.js"', 'printf \'%s\' "$OWLERY_TEST_APP" > "$OUT/app.partial" && mv "$OUT/app.partial" "$OUT/app"', 'while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done'].join("\n"));
     const launcher = ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename);
     for (const end of ["its own end", "SIGINT", "SIGTERM", "SIGHUP"] as const) {
       const out = folder();
