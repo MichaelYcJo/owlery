@@ -50,6 +50,13 @@ describe("the issue proposed for a case that fails on this machine", () => {
     expect(fenced.body).toContain("\n````\nexpected ``` to be `x`\n````\n");
   });
 
+  it("wraps a name, a file and a branch that hold backticks in a longer run of them, with a space inside where one opens or ends the text, so each stays one code span (S9)", () => {
+    const ticked = proposedIssue({ ...NAMED, name: "reads at a `readLists`", file: "test/``odd``.test.ts", branches: [{ ...NAMED.branches[0]!, branch: "feat/`x`" }, NAMED.branches[1]!] }, "project");
+    expect(ticked.title).toBe("`` reads at a `readLists` `` in ```test/``odd``.test.ts``` failed in the broad gates of 2 branches on one machine");
+    expect(ticked.body).toContain(`\n- \`\` feat/\`x\` \`\`, at \`${"b".repeat(40)}\`, in`);
+    expect(proposedIssue({ ...NAMED, name: "a `b` c" }, "project").title).toMatch(/^``a `b` c`` in /u);
+  });
+
   it("counts the branches in the title and the body", () => {
     const three = proposedIssue({ ...NAMED, branches: [...NAMED.branches, { branch: "feat/three", head: "c".repeat(40), startedAt: T - 60_000 }] }, "project");
     expect([three.title.endsWith("failed in the broad gates of 3 branches on one machine"), three.body.includes("each of these 3 branches")]).toEqual([true, true]);

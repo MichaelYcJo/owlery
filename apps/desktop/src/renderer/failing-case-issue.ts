@@ -24,10 +24,16 @@ function fenceFor(text: string): string {
 
 /** The issue for `failing`, a case of the repository named `repository`. */
 export function proposedIssue(failing: FailingCase, repository: string): ProposedIssue {
-  const what = failing.name === null ? `A failure outside every case of \`${failing.file}\`` : `\`${failing.name}\` in \`${failing.file}\``;
+  // `text` as one code span of Markdown: in a run of backticks one longer than the longest run it holds, with a space inside each end where it opens or ends with a backtick, which Markdown takes off again. A case's name, a file and a branch may each hold backticks.
+  const span = (text: string): string => {
+    const ticks = "`".repeat(Math.max(0, ...[...text.matchAll(/`+/gu)].map((run) => run[0].length)) + 1);
+    const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+    return `${ticks}${pad}${text}${pad}${ticks}`;
+  };
+  const what = failing.name === null ? `A failure outside every case of ${span(failing.file)}` : `${span(failing.name)} in ${span(failing.file)}`;
   const count = failing.branches.length;
   const title = `${what} failed in the broad gates of ${count} branches on one machine`;
-  const branches = failing.branches.map(({ branch, head, startedAt }) => `- \`${branch}\`, ${head === null ? "at a commit the run did not name" : `at \`${head}\``}, in the gate run started ${new Date(startedAt).toISOString()}`);
+  const branches = failing.branches.map(({ branch, head, startedAt }) => `- ${span(branch)}, ${head === null ? "at a commit the run did not name" : `at ${span(head)}`}, in the gate run started ${new Date(startedAt).toISOString()}`);
   const message = failing.message === null ? ["The newest failure kept no message."] : ["The first line of the newest failure's message:", "", fenceFor(failing.message), failing.message, fenceFor(failing.message)];
   const body = [
     `${what} of ${repository} failed in the broad gate of each of these ${count} branches on one machine, each with the commit and the start of its newest failed run:`,
