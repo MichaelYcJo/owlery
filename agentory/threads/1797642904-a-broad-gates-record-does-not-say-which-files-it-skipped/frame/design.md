@@ -116,6 +116,16 @@ The work changes no flow a user follows: it adds a line to a record that the run
   section: 작업 하나가 거치는 실행
   to: **전체 검사는 테스트 파일을 돌린 실행마다 그 실행의 줄 아래에, 그 실행이 통째로 건너뛴 테스트 파일과 각 파일을 돌리는 `apps/desktop/package.json`의 스크립트를 적은 줄을 남깁니다. 전체 검사가 답하는 *Not verified* 행은 건너뛴 파일에 대해 그 줄을 인용하고, 그 파일이 닿는 곳에 대해서는 돌지 않았다는 말만 합니다.** 리포터 `apps/desktop/scripts/test-failures.mjs`는 실패한 파일과 함께, vitest가 모든 테스트를 건너뛴 파일을 기록에 적습니다. 전체 검사는 그런 파일마다 그 파일을 짚는 `apps/desktop/package.json`의 스크립트를, 그 명령이 정하는 변수와 함께 적습니다. 파일의 가드는 변수를 함수 뒤에 숨기거나 여러 변수를 엮을 수 있기 때문입니다. 줄은 `scripts/gate-skipped.mjs`가 쓰는 대로 `The run at <head> skipped <count> whole, so what each reaches stays unrun by this run:` 뒤에 파일과 스크립트를 적거나, `The run at <head> skipped no test file whole.`로 씁니다. 기록을 읽지 못한 실행은 그렇게 말하는 줄을 남깁니다. 이 줄은 전체 검사의 종료 코드를 바꾸지 않고, 다음 전체 검사는 이 줄을 실행으로 읽지 않습니다. 건너뛴 파일은 제 스크립트로만 돌므로, 전체 검사가 통과해도 그 파일이 닿는 곳에 대해서는, 파일의 글이 무엇을 적든, 아무것도 말해 주지 않습니다. 릴리스 0.6.0에서 #1050, #1051, #1053, #1055, #1056의 닫는 행은 건너뛴 파일을 손으로 다시 적었고, 검수는 그 행 때문에 다섯 번 보류했습니다. 그 행들은 다섯 파일을 건너뛰었는데 빌드한 앱 파일이 모두 통과했다고 적었고, 일곱 파일을 건너뛰었는데 다섯만 적었고, 건너뛴 파일이 붙들고 있는 작업을 통해 변경에 닿는데도 변경에 닿지 않는다고 적었습니다(이슈 #1140).
     check: apps/desktop/test/gate-course.test.ts apps/desktop/test/test-failures-record.test.ts
+- change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: and a note naming a file whose cases' code the diff changed is a `withheld` reason.
+  to: and a note naming a file whose cases' code the diff changed is a `withheld` reason. The line of the test files a run skipped whole, which opens `The run at`, is no note of a file the gate passed over and gives no `withheld` reason: the inspector reads it as the run's account of what it did not run, since a skipped file runs only under its script and every later gate skips it too (`docs/testing.md` *The runs of a work item*).
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: diff가 바꾼 코드를 그 케이스가 다루는 파일을 밝힌 메모는 `withheld` 사유가 됩니다.
+  to: diff가 바꾼 코드를 그 케이스가 다루는 파일을 밝힌 메모는 `withheld` 사유가 됩니다. 실행이 통째로 건너뛴 테스트 파일의 줄, 곧 `The run at`으로 시작하는 줄은 게이트가 넘어간 파일의 메모가 아니고 `withheld` 사유도 되지 않습니다. 검수자는 그 줄을 실행이 돌리지 않은 것을 스스로 밝힌 것으로 읽습니다. 건너뛴 파일은 제 스크립트로만 돌고, 그 뒤의 전체 검사도 모두 그 파일을 건너뛰기 때문입니다(`docs/testing.ko.md` *작업 하나가 거치는 실행*).
 
 ## Removes
 
