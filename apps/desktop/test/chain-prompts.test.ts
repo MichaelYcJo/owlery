@@ -352,6 +352,16 @@ describe("a stage's prompt", () => {
     expect(spaced).toContain("commit it yourself there with `git -C '/repos/my repo'\\''s wt'`. Merge no other work item's branch");
   });
 
+  it("names, as the last line of the list of a build's, a fix pass's and a line comments pass's prompt, why the closing memo would stop the stage's record commit, after the sentence the last pass stopped with, and no such line where it would not (#1626 A5)", () => {
+    const memo = `the closing memo ${DIRECTORY}/gaps.md holds no row block and no \`unverified: none\` block of the closing memo's form`;
+    const said = `- Owlery would not commit this stage's record as the worktree stands: ${memo}. It commits the record only once the memo reads, so mend the memo in this stage.`;
+    const built = { worktree: WORKTREE, directory: DIRECTORY, phase: 1, of: 1, last: true, head: HEAD, base: "main", from: "main", issue: false, decisions: false, gaps: true, earlier: [], commits: [], drafts: [], runs: NO_RUNS };
+    const passed = { round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: memo, runs: NO_RUNS };
+    const commented = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [], drafts: [], stopped: memo, runs: NO_RUNS };
+    for (const [stage, shown, before] of [["build", buildPrompt({ ...built, memo }).shown, `- The closing memo: \`${DIRECTORY}/gaps.md\``], ["fix pass", fixPassPrompt({ ...passed, memo }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`], ["comments", commentsPrompt({ ...commented, memo }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`]] as const) expect(shown, stage).toContain(`\n${before}\n${said}\n\n`);
+    for (const shown of [buildPrompt(built).shown, fixPassPrompt({ ...passed, memo: null }).shown, commentsPrompt(commented).shown]) expect(shown).not.toContain("Owlery would not commit");
+  });
+
   it("gives the pass of a batch of line comments the form of a `closes:` block for every comment, says that it edits no line of the batch's record, and names the sentence the chain's last pass stopped with where one is given (#869 Scope items 6 and 8)", () => {
     const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, handed: false, check: null, body: "The person's words: End it.", close: null };
     const given = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [comment], drafts: [], runs: NO_RUNS };

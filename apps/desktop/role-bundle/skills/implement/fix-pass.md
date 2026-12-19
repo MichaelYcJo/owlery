@@ -224,8 +224,10 @@ and commits no change to the record: Owlery places the blocks in the round
 record as it was committed before the pass, and commits it. It refuses
 the pass, and commits nothing of the record, where the record in the
 worktree differs from the committed one, where two blocks close one
-finding, and where a block closes a finding the record does not hold open,
-and its sentence names the finding or the first line that differs. It
+finding, where a block closes a finding the record does not hold open, and
+where the work item's `gaps.md` does not read in the closing memo's form or
+the memo the branch held was removed, and its sentence names the
+finding, the first line that differs, or the memo's line and why. It
 commits the record only where each `fixed <commit>` names a commit the
 branch holds and the round's target does not, and the worktree holds no
 change outside the work item's directory, so every fix is committed before

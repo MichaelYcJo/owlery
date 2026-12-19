@@ -1,0 +1,5 @@
+Closes #1626. A crafter stage's closing memo, `gaps.md`, is now read where it is written. Before Owlery commits the record of a build, a fix pass, a pass on line comments or a pass on a failed check, in its own chain and in a pane's chain command, it reads the memo with the settle's reader. Where the memo does not read, or was removed though the branch held it since the stage's work began, the chain stops with the memo's path, each line and why, and commits nothing. Each of those stages' prompts names such a memo, so the crafter mends it in the same stage. Before, a memo the settle could not read was first found at the settle, after the work had merged, with no crafter at hand.
+
+A build stage on a real crafter session, from the app built from this branch, committed a memo the settle's plan read with no reason but its open rows, before and after the review's fixes. A narrow case the third round found, a base read by its name, is deferred to #1638 of release 0.13.0.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
