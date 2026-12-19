@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { LEDGER_FILE } from "../src/daemon/ledger";
-import { ledgerCopiedSays, ledgerRefusedSays } from "../src/renderer/view/ledger-export";
+import { ledgerCopiedSays, ledgerReadingSays, ledgerRefusedSays } from "../src/renderer/view/ledger-export";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -111,10 +111,17 @@ describe("a repository's ledger copied from its menu in the built app", () => {
     expect(await clipboard()).toBe("");
   });
 
-  it("puts the repository's ledger on the clipboard as one document, with the work item's findings beside its stages' costs and nothing of a folder, a session, an account or a title, and says in the status line of how many work items (A1, A10, A11)", async () => {
+  it("puts the repository's ledger on the clipboard as one document, with the work item's findings beside its stages' costs and nothing of a folder, a session, an account or a title, and says in the status line that it reads the ledger, then of how many work items it copied (A1, A10, A11)", async () => {
+    // Each text the status line takes, noted as it lands, since the daemon's answer can replace the sentence of the read before a poll reads it.
+    await app.evaluate(`(() => { const status = document.getElementById("status"); const seen = []; window.statusSeen = seen; new MutationObserver(() => seen.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true }); })()`);
     await copyLedgerOf(1);
     const says = ledgerCopiedSays(basename(made.repo), 1);
     await app.until(`${STATUS}.includes(${JSON.stringify(says)})`, "the copy in the status line");
+    // The status line said that the daemon reads the ledger before it said that the ledger was copied.
+    const seen = await app.evaluate<string[]>("window.statusSeen");
+    const reading = seen.findIndex((said) => said.includes(ledgerReadingSays(basename(made.repo))));
+    expect(reading).toBeGreaterThan(-1);
+    expect(reading).toBeLessThan(seen.findIndex((said) => said.includes(says)));
     const copied = await clipboard();
     expect(copied.startsWith("# Ledger\n\n")).toBe(true);
     expect(copied.endsWith("\n")).toBe(true);
