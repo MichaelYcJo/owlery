@@ -315,7 +315,7 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
   });
 
-  it("starts no settle where the removal removes nothing at the tip, and the release says what the close says, naming the directory it waits for (A7)", async () => {
+  it("starts no settle where the removal removes nothing at the tip, and the release says that the settle keeps the directory the close waits for, with the reason it keeps it (A7)", async () => {
     const w = await settling();
     // `1-a` now declares the release's branch, so the removal keeps it as that branch's own work, and the close still waits for it.
     git(w.repo, "switch", "--quiet", BRANCH);
@@ -324,10 +324,12 @@ describe("the settle the daemon starts in a release's close", () => {
     git(w.repo, "push", "--quiet", "origin", BRANCH);
     git(w.repo, "switch", "--quiet", "main");
     const run = await w.start();
-    const waits = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
-    expect(waits.close?.says).toBe(WAITS_FOR_SETTLE);
+    const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.`;
+    const kept = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
+    expect(kept.close?.says).toBe(keeps);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(run.said()).toEqual([keeps]);
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
   });

@@ -8,6 +8,7 @@
 // `daemon-release-settle.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { CloseWorkItem } from "../src/daemon/release-close";
+import type { SettleKept } from "../src/shared/protocol-settle";
 import { settleBody, settleBranch, settleRead, settleSays, settleStep, settleTitle } from "../src/daemon/release-settle";
 
 const TIP = "0123456789abcdef0123456789abcdef01234567";
@@ -31,7 +32,9 @@ describe("what the settle does at a read of the close", () => {
   const BRANCH = "release/v0.12.0";
   const pull = (number: number, state: "open" | "merged" | "closed") => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state });
   const open = (...numbers: number[]) => numbers.map((number) => ({ number, title: `pull ${String(number)}` }));
-  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"]) => settleStep({ branch: BRANCH, openPullRequests, found, removes });
+  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = []) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept });
+  /** A directory the close waits for that the removal keeps, as the release's branch's own work. */
+  const OWN: SettleKept = { directory: "agentory/threads/2-y", rows: [{ line: null, why: "its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work" }] };
 
   it("starts where no pull request is open into the branch, none of the tip's settle is listed and the removal removes a directory (A4, A10)", () => {
     expect(step([], null)).toEqual({ does: "start" });
@@ -48,10 +51,15 @@ describe("what the settle does at a read of the close", () => {
     expect(step(open(85), pull(91, "closed"))).toEqual({ does: "nothing" });
   });
 
-  it("does nothing where the removal removes no directory, so the close names each it waits for, and nothing where the tip's settle merged (A7)", () => {
+  it("says that the settle keeps each directory the close waits for where the removal removes none, a closed pull request of the tip's settle beside it or not, and nothing where it keeps none of them or the tip's settle merged (A7)", () => {
+    expect(step([], null, [], [OWN])).toEqual({ does: "say", says: settleSays.keeps([OWN]) });
+    expect(step([], pull(91, "closed"), [], [OWN])).toEqual({ does: "say", says: settleSays.keeps([OWN]) });
     expect(step([], null, [])).toEqual({ does: "nothing" });
-    expect(step([], pull(91, "closed"), [])).toEqual({ does: "nothing" });
     expect(step([], pull(91, "merged"))).toEqual({ does: "nothing" });
+  });
+
+  it("starts where the removal removes a directory beside one it keeps that the close waits for (A7, A8)", () => {
+    expect(step([], null, ["agentory/threads/1-x"], [OWN])).toEqual({ does: "start" });
   });
 
   it("stops where the settle's pull request of the tip was closed without a merge, and opens no other (A11)", () => {
@@ -65,6 +73,20 @@ describe("the settle's sentences", () => {
     expect(settleSays.closed(91)).toBe("The settle's pull request #91 was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand.");
     expect(settleSays.other("settle/v0.12.0-0123456", "origin", "fedcba9876543210", TIP)).toBe("The branch `settle/v0.12.0-0123456` stands on the remote origin at fedcba9, which is no settle of the tip 0123456, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.");
     expect(settleSays.failed("0.12.0", "gh pr list exited with code 1: HTTP 502: Bad Gateway.")).toBe("Owlery could not start the settle of release 0.12.0, and tries again at the next read: gh pr list exited with code 1: HTTP 502: Bad Gateway.");
+  });
+
+  it("say that the settle keeps each directory the close waits for, each with the reasons the removal keeps it, so it starts none (A7)", () => {
+    expect(settleSays.keeps([{ directory: "agentory/threads/1-x", rows: [{ line: null, why: "its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work" }] }])).toBe(
+      "Owlery's settle keeps agentory/threads/1-x (its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work), which the close of the release waits for, so it starts no settle: mend or remove it by hand.",
+    );
+    expect(
+      settleSays.keeps([
+        { directory: "agentory/threads/1-x", rows: [{ line: null, why: "its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work" }, { line: null, why: "agentory/threads/1-x/decisions.md is a link" }] },
+        { directory: "agentory/threads/2-x", rows: [{ line: null, why: "agentory/threads/2-x is a link" }] },
+      ]),
+    ).toBe(
+      "Owlery's settle keeps agentory/threads/1-x (its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work; agentory/threads/1-x/decisions.md is a link) and agentory/threads/2-x (agentory/threads/2-x is a link), which the close of the release waits for, so it starts no settle: mend or remove them by hand.",
+    );
   });
 });
 

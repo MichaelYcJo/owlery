@@ -34,7 +34,10 @@ export interface SettleFacts {
  * finds the settle's pull request of the tip from the settle's branch
  * (`release-settle.ts#settleBranch`) into the release's branch, and reads what
  * the removal removes at the tip with the release's branch as the branch whose
- * own work it keeps (`settle-removal.ts#readRemoval`). Where
+ * own work it keeps (`settle-removal.ts#readRemoval`), and hands
+ * `release-settle.ts#settleStep` each directory the removal keeps that the
+ * close waits for, which the settle's sentence names where the removal
+ * removes none (A7). Where
  * `release-settle.ts#settleStep` starts the settle, it pushes the settle's
  * branch, or takes one that already holds the settle of the tip (A10, A15),
  * and opens the settle's pull request with its title and its body, or takes
@@ -48,7 +51,9 @@ export async function startSettle(release: Pick<Release, "version" | "branch" | 
   try {
     const branch = settleBranch(release.version, facts.tip);
     const [found, removal] = await Promise.all([findSettlePullRequest(reach.cli, branch, release.branch), readRemoval(reach.folder, facts.tip, { name: release.branch, of: "release" })]);
-    const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes });
+    // The directories the close waits for that the removal keeps, which the settle's sentence names where it removes none (A7).
+    const kept = removal.keeps.filter(({ directory }) => facts.unsettled.some((each) => each.directory === directory));
+    const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept });
     if (step.does === "nothing") return null;
     if (step.does === "say") return step.says;
     const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: facts.tip, removes: removal.removes });

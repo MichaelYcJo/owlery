@@ -9,6 +9,7 @@
 // what the commit removes is the removal's own rule
 // (`settle-removal.ts#readRemoval`).
 import type { SettleKept } from "../shared/protocol-settle";
+import { joinedWithAnd } from "./daemon-text";
 import { RECORD_FILE } from "./decision-record";
 import { type CloseWorkItem, type OpenPullRequest, codeSpan } from "./release-close";
 import type { SettlePullRequest } from "./release-settle-github";
@@ -83,28 +84,31 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  * What the settle does at a read of the close where `settleRead` holds, from
  * the pull requests open into the release's branch, the settle's pull request
  * of the tip as `release-settle-github.ts#findSettlePullRequest` found it, or
- * null where none is listed, and the directories the removal removes at the
- * tip (`settle-removal.ts#readRemoval`). The first of these that holds
- * decides:
+ * null where none is listed, the directories the removal removes at the tip
+ * (`settle-removal.ts#readRemoval`), and `kept`, each directory the removal
+ * keeps there that the close waits for (`settle.ts#readSettledAt`), with the
+ * rows that keep it. The first of these that holds decides:
  *
  * - a pull request other than that open one is open into the branch, a
  *   settle's of an earlier tip among them: nothing, and the close's sentence
  *   names each pull request open into the branch (A5, A13);
  * - the settle's pull request of the tip is open: it waits for the person's
  *   merge, and nothing is pushed or opened again (A4, A9);
- * - the removal removes no directory: nothing, and the close's sentence names
- *   each directory it waits for (A7);
+ * - the removal removes no directory: the settle's own sentence, which names
+ *   each directory of `kept` with the reasons the removal keeps it, since the
+ *   close would say that the settle removes them (A7); nothing where `kept`
+ *   holds none;
  * - the settle's pull request of the tip was closed without a merge: it
  *   stopped for that tip (A11);
  * - that pull request merged: nothing, since the merge moved the tip, which
  *   the next read fetches;
  * - otherwise it starts (A4, A10).
  */
-export function settleStep({ branch, openPullRequests, found, removes }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[] }): SettleStep {
+export function settleStep({ branch, openPullRequests, found, removes, kept }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[] }): SettleStep {
   const settling = found?.state === "open" ? found.number : null;
   if (openPullRequests.some(({ number }) => number !== settling)) return { does: "nothing" };
   if (found?.state === "open") return { does: "say", says: settleSays.waits(found.number, branch) };
-  if (removes.length === 0) return { does: "nothing" };
+  if (removes.length === 0) return kept.length === 0 ? { does: "nothing" } : { does: "say", says: settleSays.keeps(kept) };
   if (found?.state === "closed") return { does: "say", says: settleSays.closed(found.number) };
   if (found?.state === "merged") return { does: "nothing" };
   return { does: "start" };
@@ -116,6 +120,8 @@ export const settleSays = {
   waits: (number: number, branch: string): string => `Owlery opened the pull request #${String(number)} to settle the release, and it waits for your merge into ${codeSpan(branch)}.`,
   /** The settle's pull request of the tip was closed without a merge, so no other opens for that tip (A11). */
   closed: (number: number): string => `The settle's pull request #${String(number)} was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand.`,
+  /** Every directory the close waits for is one the removal keeps, a directory whose `routing.md` declares the release's branch or one the reader cannot read, so no settle starts: each is named with the reasons the removal keeps it (A7). */
+  keeps: (kept: readonly SettleKept[]): string => `Owlery's settle keeps ${joinedWithAnd(kept.map(({ directory, rows }) => `${directory} (${rows.map(({ why }) => why).join("; ")})`))}, which the close of the release waits for, so it starts no settle: mend or remove ${kept.length === 1 ? "it" : "them"} by hand.`,
   /** A branch of the settle's name stands on the remote at a commit that is no settle of the tip, and nothing is pushed over it (A10). */
   other: (branch: string, remote: string, commit: string, tip: string): string => `The branch ${codeSpan(branch)} stands on the remote ${remote} at ${commit.slice(0, 7)}, which is no settle of the tip ${tip.slice(0, 7)}, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.`,
   /** A call of the settle that failed, with the call's own words; the next read tries again (A14). */
