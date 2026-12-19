@@ -10,6 +10,7 @@ import { INSPECTION_CHECK, type PullRequest } from "../shared/protocol-github";
 import { type Release, releaseTag } from "../shared/protocol-release";
 import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { joinedWithAnd } from "./daemon-text";
+import { changesStandSays } from "./merge-reviews";
 import type { UnsettledDirectory } from "./settle";
 
 /** A work item of a release as the close reads it: its issue's number and its branch where it holds them, whether it is archived, and its stored pull request. */
@@ -182,7 +183,7 @@ export function releaseTagOf(version: string): { name: string; message: string }
 /** The release's pull request as `github.ts#viewPullRequest` gives it, with what the merge reads of it. */
 export type ClosePullRequest = Pick<PullRequest, "number" | "state" | "head" | "checks" | "list"> & { base: string; draft: boolean; inspected: boolean };
 
-/** What `closeMergeOwed` answers: the merge owed with its method; none, with the sentence of what it waits for; or, where `reads` was not given, that it is owed on every other condition and waits on `MergeReads`. */
+/** What `closeMergeOwed` answers: the merge owed with its method; none, with the sentence of what it waits for; or, where `reads` was not given, that it is owed on every other condition and waits on `MergeReads`, the reviews read among them. */
 export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false; says: string } | { owed: "read" };
 
 /**
@@ -196,9 +197,16 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * of those hold and `reads` is null, it answers `read`, so the reads of GitHub
  * a merge takes are made only for a merge owed on every other condition.
  * Given `reads`, it owes the merge with the method the repository and the
- * base's rules allow (#918's H1), only where the head holds the base's tip
- * (H4) and every newest run of each workflow of GitHub's Actions at the head
- * ended and passed (H3). Where it does not, `says` is the first that fails.
+ * base's rules allow (#918's H1), only where the reviews were read and no
+ * request for changes stands among them (#1436's *Scope* item 1,
+ * `merge-reviews.ts`), the head holds the base's tip (H4) and every newest
+ * run of each workflow of GitHub's Actions at the head ended and passed
+ * (H3). Where it does not, `says` is the first that fails. A request for
+ * changes is the one hold of `reads` that only a person's act on GitHub
+ * ends, so it is the first of them, as in a work item's merge
+ * (`chain/pull-request.ts#mergeOwed`), and its sentence is the close's own
+ * (`closeSays.changesHeld`), since a release has no work item's view; a
+ * read of the reviews that failed holds with the read's own sentence.
  */
 export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }: { defaultBranch: string; pullRequest: ClosePullRequest; unsettled: readonly UnsettledDirectory[]; reads: MergeReads | null }): CloseMergeOwed {
   const held = (says: string): { owed: false; says: string } => ({ owed: false, says });
@@ -211,14 +219,17 @@ export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }:
   if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);
   if (unsettled.length > 0) return held(`The head of ${named} holds ${joinedWithAnd(unsettled.map(({ directory }) => directory))}, which the settle removes, so Owlery does not merge it.`);
   if (reads === null) return { owed: "read" };
+  if (reads.reviews.holds) return held(reads.reviews.changes.length > 0 ? closeSays.changesHeld(pullRequest.number, reads.reviews.changes) : reads.reviews.why);
   if (reads.method.method === null) return held(reads.method.why);
   if (!reads.tip.holds) return held(reads.tip.why);
   if (!reads.runs.ended) return held(reads.runs.why);
   return { owed: true, method: reads.method.method };
 }
 
-/** The sentences of a close that waits after its pull request opened or stopped (A8, A9, A11). */
+/** The sentences of a close that waits after its pull request opened or stopped (A8, A9, A11, and #1436's A1 and A4). */
 export const closeSays = {
+  /** Owlery's merge of the release's pull request holds while the requests for changes of `authors` stand, oldest first (`merge-reviews.ts#changesStandSays`), and the person's own merge on GitHub goes over them. */
+  changesHeld: (number: number, authors: readonly (string | null)[]): string => `Owlery holds the merge of the release's pull request #${String(number)} ${changesStandSays(authors)}, and your own merge of the pull request on GitHub goes over ${authors.length > 1 ? "them" : "it"}.`,
   /** The person kept the merge, and the pull request is open. */
   personMerges: (number: number, defaultBranch: string, tag: string): string => `The release's pull request #${String(number)} waits for your merge into \`${defaultBranch}\`, then for the tag \`${tag}\` on its merge commit.`,
   /** The pull request merged, and the remote holds no tag of the release. */

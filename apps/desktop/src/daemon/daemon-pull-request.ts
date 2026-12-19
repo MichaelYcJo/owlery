@@ -32,7 +32,7 @@ import { type CheckOutputRead, type GhRead, type HandedFailure, KeptOutputs, che
 import { CHAIN_STAGES_KEPT } from "./chain/store";
 import type { ChainBase } from "./chain/standing";
 import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
-import { type WatchMergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, type RepositoryMethods, mergeOwed, pullRequestOwed } from "./chain/pull-request";
+import { type MergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, type RepositoryMethods, mergeOwed, pullRequestOwed } from "./chain/pull-request";
 import type { Standing, Step } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
 import type { ReadsSubject } from "./daemon-reads";
@@ -640,8 +640,8 @@ export class PullRequestSubject {
     }
   }
 
-  /** What the watch reads of GitHub for a merge of the pull request `viewed` into its base at `head` (`chain/pull-request.ts#WatchMergeReads`), through the person's `gh` in the worktree, four reads at once: the pull request's reviews, a call for each page (`merge-reviews.ts#readMergeReviews`), the rules on the base, given the repository's methods (`merge-method.ts#readMergeMethod`), the runs of GitHub's Actions on the head (`head-runs.ts#readHeadRuns`) and how the head compares with the base (`base-tip.ts#readBaseTip`). None throws: a call that fails gives a hold with its sentence. */
-  private async mergeReads(cli: GitHubCli, viewed: Pick<Viewed, "url" | "number" | "base">, head: string, methods: RepositoryMethods): Promise<WatchMergeReads> {
+  /** What the watch reads of GitHub for a merge of the pull request `viewed` into its base at `head` (`chain/pull-request.ts#MergeReads`), through the person's `gh` in the worktree, four reads at once: the pull request's reviews, a call for each page (`merge-reviews.ts#readMergeReviews`), the rules on the base, given the repository's methods (`merge-method.ts#readMergeMethod`), the runs of GitHub's Actions on the head (`head-runs.ts#readHeadRuns`) and how the head compares with the base (`base-tip.ts#readBaseTip`). None throws: a call that fails gives a hold with its sentence. */
+  private async mergeReads(cli: GitHubCli, viewed: Pick<Viewed, "url" | "number" | "base">, head: string, methods: RepositoryMethods): Promise<MergeReads> {
     const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
     const { base } = viewed;
     const [reviews, method, runs, tip] = await Promise.all([readMergeReviews(ask, viewed.url, viewed.number), readMergeMethod(ask, base, methods), readHeadRuns(ask, head), readBaseTip(ask, base, head)]);
