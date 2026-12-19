@@ -97,5 +97,9 @@ describe("the cases that fail on this machine", () => {
     expect(shape(runs)).toEqual(expected);
     expect(shape([...runs].reverse())).toEqual(expected);
     expect(shape([runs[2]!, runs[0]!, runs[3]!, runs[1]!])).toEqual(expected);
+    // Two runs of one branch that started at once give the branch, and the message, the run of the lower commit, in either order.
+    const at = (branch: string, head: string): KeptRun => ({ started: T, head, branch, gate: true, reason: "failed", files: [{ file: "d.test.ts", errors: [], cases: [{ name: "x", errors: [`from ${head}`] }] }] });
+    const twins = [at("one", "c9"), at("one", "c8"), at("two", "c7")];
+    for (const given of [twins, [...twins].reverse()]) expect(failingCasesOf(given, HOME).map(({ branches, message }) => [branches.map(({ head }) => head), message])).toEqual([[["c8", "c7"], "from c8"]]);
   });
 });
