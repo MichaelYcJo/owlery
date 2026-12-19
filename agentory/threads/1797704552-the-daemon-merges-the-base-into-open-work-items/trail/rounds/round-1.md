@@ -34,6 +34,11 @@ The orchestrator corrects it. This is the row's statement as a correction row, w
 
 The same commit rewrites `routing.md:23` as `- **Order:** After #918, whose merges move the base this work follows; this branch takes #918 by a merge of the base.`
 
+```aicd
+verdict: fixed 9be112da1
+answer: The first row of *Judgments of the run* now opens with `Which frame statement this corrects:` and names the *Overlap* row of #918; that row reads `Merges first` #918 with grounds rewritten in place, and `routing.md` *Order* reads after #918.
+```
+
 ## Confirmations
 
 What matched: whether the change does what the issue asks. The issue's body asks for a merge of the base into each open work item. The owner's comment on the issue narrows it: "#1081's queue supersedes this issue's rule of merging the base into every branch, so this issue's frame reads #1081 first and keeps only what the queue leaves to a merge of the base". The build brings one delegated work item of a base up to the base's tip at a time. It merges only where `git merge-tree` reports no conflict, leaves a conflict with a sentence naming its paths, runs the broad gate only where the merge brought a path of its input, and has a case for a clean merge and one for a conflicting merge. Executed `gh issue view 683 --comments` and `gh issue view 1081`; read `apps/desktop/src/daemon/daemon-pull-request.ts:640-645`, `apps/desktop/src/daemon/daemon-bring-up.ts:82-115`, `apps/desktop/src/daemon/merge-tree.ts:33-58`, and the cases at `apps/desktop/test/daemon-bring-up.test.ts:323-382`.
