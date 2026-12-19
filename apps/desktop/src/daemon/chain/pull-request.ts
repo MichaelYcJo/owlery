@@ -52,8 +52,8 @@ export interface MergeReads {
   tip: BaseTip;
 }
 
-/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, and `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it; or, where `reads` was not given, that the merge is owed on every other condition and waits on `MergeReads`. */
-export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[] } | { owed: "read" };
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, and `tip`, only where the head lacks commits of the base's tip and nothing else holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge is owed on every other condition and waits on `MergeReads`. */
+export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
 
 /**
  * Whether the watch owes a pull request Owlery's merge (`docs/aicd.md` *What
@@ -113,7 +113,10 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * shows, which at the base names the default branch or the patterns that
  * match the base. A request for changes is the one hold of `reads` that only
  * a person's act on GitHub ends, so it is the first of them, and its answer
- * names in `changes` whose request holds the merge.
+ * names in `changes` whose request holds the merge. A hold on the base's tip
+ * where GitHub counted the commits of the base the head lacks is marked
+ * `tip`, since the daemon can merge those commits into the branch; one whose
+ * comparison was not read is not, as it says nothing of what the head lacks.
  */
 export function mergeOwed(given: {
   merge: RouteRows["merge"];
@@ -159,7 +162,7 @@ export function mergeOwed(given: {
   if (reads === null) return { owed: "read" };
   if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? { owed: false, why: reads.reviews.why, changes: reads.reviews.changes } : held(reads.reviews.why);
   if (reads.method.method === null) return held(reads.method.why);
-  if (!reads.tip.holds) return held(reads.tip.why);
+  if (!reads.tip.holds) return reads.tip.behind === null ? held(reads.tip.why) : { owed: false, why: reads.tip.why, tip: true };
   if (!reads.runs.ended) return held(reads.runs.why);
   return { owed: true, method: reads.method.method };
 }

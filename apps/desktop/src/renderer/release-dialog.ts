@@ -6,12 +6,16 @@
 // an opening that stopped, which first asks the plan of the release's version
 // and then sends the setup command that plan shows, each answered by the
 // release's `releaseOpened`, which closes the dialog, or by a refusal it
-// shows; and the answer again on who merges a release whose kept answer asks
-// it (#1107). What it says and sends is ./view/release's; this module draws it and
-// sends the requests.
+// shows; the answer again on who merges a release whose kept answer asks
+// it (#1107); and, on a closed release whose build waits as a draft, the
+// presses that open the draft on GitHub (#1261) and that open the dialog
+// publishing it (./publish-draft, #1259). What it says and sends is
+// ./view/release's; this module draws it and sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { DestinationChoice } from "../shared/protocol-route";
 import { DRAFT_OPENS } from "./view/drafts";
+import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
+import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
 import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, RELEASE_DRAFT_OPENS, toggled, versionMoveOf } from "./view/release";
@@ -106,12 +110,21 @@ export function showRelease(): void {
         });
         item.append(button);
       }
-      // A closed release whose build waits as a draft on GitHub offers one press, which opens the draft's page in the browser and publishes nothing (#1261).
+      // A closed release whose build waits as a draft on GitHub offers two presses: one opens the draft's page in the browser and publishes nothing (#1261), and "Publish…" closes this dialog and opens the one that publishes the draft, as the inbox's row of the draft does (#1259).
       if (row.draft !== null) {
         const address = row.draft;
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: RELEASE_DRAFT_OPENS, title: DRAFT_OPENS });
         button.addEventListener("click", () => void window.owlery.openLink(address));
         item.append(button);
+        const target = publishTargetOf(repository, address);
+        if (target !== null) {
+          const publish = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: PUBLISH_OPENS });
+          publish.addEventListener("click", () => {
+            releaseDialogElement.close();
+            openPublishDraft(target);
+          });
+          item.append(publish);
+        }
       }
       // A release whose kept answer gave Owlery its merge under words that do not grant it offers the two answers again, each sent with its words; the lists the daemon sends then carry the answer, and the window tells a refusal as it tells any other.
       item.classList.toggle("asks", row.asks.length > 0);

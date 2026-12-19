@@ -64,7 +64,8 @@ export const AT_ONCE: InTurn = (act) => act();
  * stage gives. Where the record it carries owes the row of an answer of the
  * person's to a framer's question of the batch, the commit first writes the
  * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Where the stage gives
- * `memo`, the chain's base for a build, or the round's target, the batch's
+ * `memo`, the commit the head last shared with the chain's base, for a
+ * build, or the round's target, the batch's
  * head or the failure's head for a pass, and the head the stage started
  * from, it first reads the
  * work item's closing memo (`memoStops`), and where the memo stops the
@@ -122,8 +123,8 @@ export const MEMO_HOLDS = "Owlery commits the stage's record only once the memo 
  * the form before this one, as a memo that does not read or as one with no
  * block, with each reason `closing-memo.ts#memoKeeps` gives; and where the
  * worktree holds none and the branch held it, as a memo removed. The branch
- * held it where one of the commits in `held` holds it, the chain's base for
- * a build, or the round's target, the batch's head or the failure's head for
+ * held it where one of the commits in `held` holds it, the commit the head
+ * last shared with the chain's base, for a build, or the round's target, the batch's head or the failure's head for
  * a pass, and the head the stage started from, or where a commit on the line from one of them to the
  * worktree's head holds it (`commit-reads.ts#lineSubjects`), so a memo a
  * commit of an earlier stage of the same phase or pass removed is read as

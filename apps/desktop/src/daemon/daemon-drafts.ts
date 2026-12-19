@@ -5,8 +5,9 @@
 // repository's turn reads its drafts, and then, where the daemon then holds
 // that the person can push to the repository, the runs at its tags, with a
 // call of their own. It reads every repository the daemon keeps at each
-// client's hello and each `readLists`, and a repository the moment it is
-// added, and, while at least one client is connected, it reads again every
+// client's hello and each `readLists`, a repository the moment it is added,
+// and a repository at the word of the press that published one of its drafts
+// (`readNow`), and, while at least one client is connected, it reads again every
 // `DRAFTS_EVERY_MS` each repository whose last read of the drafts that
 // succeeded gave a permission that pushes. It reads one repository at a time,
 // so the reads reach neither GitHub's limit of requests at once nor the
@@ -18,7 +19,14 @@
 // reads gave in memory alone, and sends every client the lists
 // (`broadcastInbox`) where the drafts, the failed tags, a failure or the
 // permission of a repository changed, which the time of a read that gave the
-// same does not. The failed tags of a repository whose person cannot push are
+// same does not. It holds too, for each repository, each release a read that
+// succeeded held as a draft and the next read that succeeded gives as
+// published, with whether installed signed apps are offered it as that read
+// gives it (`release-offer.ts`), the newest first, for the daemon's life, and
+// sends it with the repository (`Repository.published`, H5 of #1259), so the
+// window tells a publish made from the window or on GitHub once. A draft that
+// goes with no published release of its tag joins nothing, and a release a
+// daemon first reads as published was published before it started. The failed tags of a repository whose person cannot push are
 // dropped, since GitHub shows that person no draft. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
@@ -30,10 +38,11 @@
 // stores nothing from a read it ended, and waits for the turns under way
 // (`close`).
 import type { WebSocket } from "ws";
-import type { DraftRelease, FailedTag } from "../shared/protocol-github";
+import type { DraftRelease, FailedTag, PublishedDraft } from "../shared/protocol-github";
 import type { Repository } from "../shared/protocol-repository";
 import type { GitHubCli } from "./github";
-import { PUSH_PERMISSIONS, readDrafts } from "./draft-releases";
+import { PUSH_PERMISSIONS, type ReadDrafts, readDrafts } from "./draft-releases";
+import { offerOf } from "./release-offer";
 import { readFailedTags } from "./tag-runs";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 
@@ -74,21 +83,29 @@ interface HeldTags {
   failure: string | null;
 }
 
-/** What the daemon holds of one repository's reads. `drafts` and `readAt` are those of the last read of the drafts that succeeded, or null before one did, and `pushes` is whether that read gave a permission that pushes. `failure` is why the latest read of the drafts failed, or null where it did not. `tags` is what the reads of the runs at its tags gave. */
+/** What the daemon holds of one repository's reads. `drafts` and `readAt` are those of the last read of the drafts that succeeded, or null before one did, and `pushes` is whether that read gave a permission that pushes. `failure` is why the latest read of the drafts failed, or null where it did not. `published` is each release a read that succeeded held as a draft and the next read that succeeded gave as published, the newest first (`publishedSince`). `tags` is what the reads of the runs at its tags gave. */
 interface Held {
   drafts: DraftRelease[] | null;
   readAt: number | null;
   pushes: boolean;
   failure: string | null;
+  published: PublishedDraft[];
   tags: HeldTags;
 }
 
 /** What is held of the runs at a repository's tags before any read of them, and once the person cannot push to it. */
 const NO_TAGS: HeldTags = { failed: null, readAt: null, failure: null };
 
-/** Whether a read changed what a client is shown: the drafts, the failed tags, a failure or whether the person can push. The time of a read is not one. */
+/** Whether a read changed what a client is shown: the drafts, the failed tags, a failure or whether the person can push. The time of a read is not one. A read that adds a published draft takes that draft from the drafts, so the drafts tell that change too. */
 const changed = (before: Held | undefined, after: Held): boolean =>
   before === undefined || before.failure !== after.failure || before.pushes !== after.pushes || JSON.stringify(before.drafts) !== JSON.stringify(after.drafts) || before.tags.failure !== after.tags.failure || JSON.stringify(before.tags.failed) !== JSON.stringify(after.tags.failed);
+
+/** The releases `drafts`, the drafts of the read that succeeded before, that `read` gives as published, in `read`'s order, the newest first, each with its title and its offer as `read` gives them (`release-offer.ts#offerOf`). A draft `read` does not give, deleted or older than the releases read, is none of them. */
+function publishedSince(drafts: readonly DraftRelease[] | null, read: ReadDrafts): PublishedDraft[] {
+  if (drafts === null) return [];
+  const held = new Set(drafts.map((draft) => draft.tag));
+  return read.releases.filter((mark) => !mark.draft && held.has(mark.tag)).map((mark) => ({ tag: mark.tag, title: mark.name, offer: offerOf(read.nameWithOwner, mark) }));
+}
 
 /** The sentence of a read that failed, with no full stop at its end. */
 const sentenceOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
@@ -133,19 +150,26 @@ export class DraftsSubject {
     void this.queue(repository.id);
   }
 
+  /** Reads a repository at once, in the queue of every other read, on the word of the press that published one of its drafts (`daemon-publish-draft.ts`), so the row goes once GitHub reads the release as published. It resolves once the read has ended, and at once where the daemon reads no draft or keeps no such repository. It never rejects. */
+  readNow(id: number): Promise<void> {
+    if (!this.on || this.uses.store.repository(id) === undefined) return Promise.resolve();
+    return this.queue(id);
+  }
+
   /** Forgets what was read of a repository that was removed. A read of it under way stores nothing. */
   dropped(id: number): void {
     this.held.delete(id);
   }
 
-  /** The fields of `Repository` that carry what the daemon holds of the repository's drafts (H1 of #811) and of the runs at its tags (H1 of #1260): none where the daemon reads no draft or holds no reading of them. */
-  shown(id: number): Pick<Repository, "drafts" | "draftsReadAt" | "draftsFailure" | "failedTags" | "failedTagsReadAt" | "failedTagsFailure"> {
+  /** The fields of `Repository` that carry what the daemon holds of the repository's drafts (H1 of #811), of the drafts it read as published since (H5 of #1259) and of the runs at its tags (H1 of #1260): none where the daemon reads no draft or holds no reading of them, and no `published` where it read none published. */
+  shown(id: number): Pick<Repository, "drafts" | "draftsReadAt" | "draftsFailure" | "published" | "failedTags" | "failedTagsReadAt" | "failedTagsFailure"> {
     const held = this.options.draftReleases === true ? this.held.get(id) : undefined;
     if (held === undefined) return {};
     const { tags } = held;
     return {
       ...(held.drafts === null || held.readAt === null ? {} : { drafts: held.drafts, draftsReadAt: held.readAt }),
       ...(held.failure === null ? {} : { draftsFailure: held.failure }),
+      ...(held.published.length === 0 ? {} : { published: held.published }),
       ...(tags.failed === null || tags.readAt === null ? {} : { failedTags: tags.failed, failedTagsReadAt: tags.readAt }),
       ...(tags.failure === null ? {} : { failedTagsFailure: tags.failure }),
     };
@@ -222,10 +246,10 @@ export class DraftsSubject {
     try {
       const read = await readDrafts(await this.cli(repository.folder, "read the repository's releases"));
       const pushes = read.permission !== null && PUSH_PERMISSIONS.includes(read.permission);
-      after = { drafts: read.drafts, readAt: now(), pushes, failure: null, tags: pushes ? (before?.tags ?? NO_TAGS) : NO_TAGS };
+      after = { drafts: read.drafts, readAt: now(), pushes, failure: null, published: [...publishedSince(before?.drafts ?? null, read), ...(before?.published ?? [])], tags: pushes ? (before?.tags ?? NO_TAGS) : NO_TAGS };
     } catch (error) {
       // The drafts of the last read that succeeded stay, and say why the latest read failed.
-      after = { drafts: before?.drafts ?? null, readAt: before?.readAt ?? null, pushes: before?.pushes ?? false, failure: sentenceOf(error), tags: before?.tags ?? NO_TAGS };
+      after = { drafts: before?.drafts ?? null, readAt: before?.readAt ?? null, pushes: before?.pushes ?? false, failure: sentenceOf(error), published: before?.published ?? [], tags: before?.tags ?? NO_TAGS };
     }
     if (!this.keeps(id)) return;
     this.held.set(id, after);

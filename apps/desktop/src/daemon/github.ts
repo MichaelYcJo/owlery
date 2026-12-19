@@ -145,16 +145,25 @@ export interface Ended {
  * so do the calls of the dialog of a repository's shared workflows and of a
  * release's milestones (`github-search.ts#callGh`). Each stream keeps its first
  * `PRINTED_CHARS` characters, and with `keepEnd` the output stream keeps its
- * last, for a text read from its end, as a failed step's log is.
+ * last, for a text read from its end, as a failed step's log is. With `input`
+ * the process reads that text on its standard input, which then ends, as the
+ * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`); without
+ * it the process's standard input is closed.
  */
-export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean }): Promise<Ended> {
+export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string }): Promise<Ended> {
   return new Promise((resolve) => {
     const { ended } = options;
     if (ended?.aborted) {
       resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
       return;
     }
-    const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const spawned = { cwd: options.cwd, env: options.env, detached: true };
+    const child = options.input === undefined ? spawn(command, args, { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, args, { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
+    if (options.input !== undefined && child.stdin !== null) {
+      // A process that exits before it reads its input closes the pipe, and the write's error is no end of the run: the exit says how it ended.
+      child.stdin.on("error", () => undefined);
+      child.stdin.end(options.input);
+    }
     const printed = { out: "", err: "" };
     // The output's last pieces, where it keeps its end: a piece leaves once the pieces after it hold the bound, so no more than the bound and one piece is held.
     const tail: string[] = [];

@@ -43,6 +43,22 @@ export interface DraftRelease {
   createdAt: string;
 }
 
+/**
+ * A release the daemon read as a draft and a later read of the same
+ * repository read as published (H5 of #1259): its tag, its title as that
+ * later read gives it, which may be empty, and whether installed signed apps
+ * are offered it, as that read gave it. `offer` is null for a repository that
+ * is not the one a signed Owlery updates from (`releases.ts#RELEASES`);
+ * otherwise `"offered"` where GitHub marks the release latest and it holds the
+ * update's file, `"not-latest"` where GitHub does not mark it latest, and
+ * `"no-update"` where it marks it latest and it holds no update's file.
+ */
+export interface PublishedDraft {
+  tag: string;
+  title: string;
+  offer: "offered" | "not-latest" | "no-update" | null;
+}
+
 /** A tag of a repository whose run at its push failed and that no release names, as the daemon read it through the person's `gh` (H1 of #1260): the tag's name, the name of the workflow whose failed run GitHub updated last, its check suite's conclusion as GitHub spells it, such as `FAILURE` or `CANCELLED`, the address of the run's page, and when GitHub last updated the suite, in ISO 8601. */
 export interface FailedTag {
   tag: string;

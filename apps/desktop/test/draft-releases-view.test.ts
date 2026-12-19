@@ -12,14 +12,21 @@
 // opens, as the system's browser would open it. A closed release of the first
 // repository, 0.7.0, stands in the run folder's `releases.json`, and the
 // dialog "Open a release" says of it that its build waits as a draft while
-// the drafts read holds the draft of its tag (#1261).
+// the drafts read holds the draft of its tag (#1261). The window keeps its
+// notifications in `window.__notifications`, since the app starts in the
+// background, and the last case reads there the notice of a draft published
+// in the repository a signed Owlery updates from, whose name the stand-in's
+// answer gives (#1259).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { DRAFT_OPENS, FAILED_TAG_OPENS } from "../src/renderer/view/drafts";
+import { OFFER_SAYS } from "../src/renderer/view/notifications";
+import { PUBLISH_OPENS } from "../src/renderer/view/publish-draft";
 import { RELEASE_DRAFT_OPENS, RELEASE_DRAFT_SAYS } from "../src/renderer/view/release";
 import { MARKER } from "../src/shared/protocol-repository";
+import { RELEASES } from "../src/shared/releases";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
@@ -199,8 +206,8 @@ describe("the inbox's group of draft releases in the built app", () => {
     await refresh();
     await app.until(`document.querySelectorAll("#inbox-lines .failed-tag").length === 1`, "the group with the failed tag's row");
     const target = `#inbox-lines button.failed-tag[data-run="${run}"]`;
-    // The row stands first in the group's list, before the two drafts, and names how the run ended, its age, the tag and the repository.
-    expect(await app.evaluate(`[...document.querySelector(${JSON.stringify(target)}).closest("ul").querySelectorAll("button")].map((row) => row.className).join()`)).toBe("failed-tag,draft,draft");
+    // The row stands first in the group's list, before the two drafts, each with its "Publish…" after it and the failed tag's row with none, and names how the run ended, its age, the tag and the repository.
+    expect(await app.evaluate(`[...document.querySelector(${JSON.stringify(target)}).closest("ul").querySelectorAll("button")].map((row) => row.className).join()`)).toBe("failed-tag,draft,quiet publish,draft,quiet publish");
     expect(await app.evaluate(`(() => { const row = document.querySelector(${JSON.stringify(target)}); return [".title", ".tag", ".repo"].map((part) => row.querySelector(part).textContent).join("|"); })()`)).toBe("The run of package failed, and no draft stands|v0.9.0|project");
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(target)} + " .age").textContent`)).toMatch(/^2 h \d+ min$/u);
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(target)}).title`)).toBe(FAILED_TAG_OPENS);
@@ -246,7 +253,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     const sentence = (): Promise<string> => app.evaluate(`${row}.querySelector("span").textContent`);
     await app.until(`${row}?.querySelector("button")`, "the closed release's row with its press");
     expect(await sentence()).toBe(`Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc. ${RELEASE_DRAFT_SAYS}`);
-    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
+    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS, PUBLISH_OPENS]);
     expect(await app.evaluate(`${row}.querySelector("button").title`)).toBe(DRAFT_OPENS);
     const before = opened().length;
     await app.click(`#release-releases li button`);
@@ -257,7 +264,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     answer("project", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
     await refreshBehind();
     await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 1`, "the inbox's sentence of the failed read");
-    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
+    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS, PUBLISH_OPENS]);
     expect(await app.evaluate(`document.getElementById("release-dialog").textContent`)).not.toContain("HTTP 502");
     answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { isDraft: false })]));
     // The second repository holds a draft of the same tag, which the first repository's row does not take (#1261 A7).
@@ -267,5 +274,25 @@ describe("the inbox's group of draft releases in the built app", () => {
     await app.until(`document.querySelectorAll("#release-releases li button").length === 0`, "the row without its press once the release is published");
     expect(await sentence()).toBe("Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc.");
     await app.click("#release-cancel");
+  });
+
+  it("raises one notification once a read finds published a draft of the repository a signed Owlery updates from, saying that installed signed apps are offered it, and none for the same publish at the next read, nor for the publish of another repository's draft the case before read (#1259, Scope item 11, H5)", async () => {
+    const own = `${RELEASES.owner}/${RELEASES.repo}`;
+    const told = (): Promise<{ title: string; body: string }[]> => app.evaluate(`(window.__notifications ?? []).filter((kept) => kept.title.endsWith(" is published")).map(({ title, body }) => ({ title, body }))`);
+    answer("project", draftsText("ADMIN", [releaseNode("v0.9.0", ago(30 * 60_000), { url: page("project", "v0.9.0") })], own));
+    await refresh();
+    await app.until(`document.querySelector('#inbox-lines button.draft[data-draft="${page("project", "v0.9.0")}"]') !== null`, "the inbox's row of the draft v0.9.0");
+    answer("project", draftsText("ADMIN", [releaseNode("v0.9.0", ago(30 * 60_000), { isDraft: false, isLatest: true, releaseAssets: { totalCount: 1 } })], own));
+    await refresh();
+    await app.until(`document.querySelector('#inbox-lines button.draft[data-draft="${page("project", "v0.9.0")}"]') === null`, "the inbox without the published draft");
+    await until(async () => ((await told()).length > 0 ? true : undefined), "the notification of the publish", { read: told });
+    expect(await told()).toEqual([{ title: "Owlery v0.9.0 is published", body: OFFER_SAYS.offered }]);
+    // A click is the call of the handler the window gave the kept notification, which brings the window forward.
+    expect(await app.evaluate(`typeof window.__notifications.find((kept) => kept.title.endsWith(" is published")).onclick`)).toBe("function");
+    // The next read's lists still hold the publish, beside a new draft that makes the daemon send them.
+    answer("project", draftsText("ADMIN", [releaseNode("v0.10.0", ago(5 * 60_000), { url: page("project", "v0.10.0") }), releaseNode("v0.9.0", ago(30 * 60_000), { isDraft: false, isLatest: true, releaseAssets: { totalCount: 1 } })], own));
+    await refresh();
+    await app.until(`document.querySelector('#inbox-lines button.draft[data-draft="${page("project", "v0.10.0")}"]') !== null`, "the inbox's row of the draft v0.10.0");
+    expect(await told()).toEqual([{ title: "Owlery v0.9.0 is published", body: OFFER_SAYS.offered }]);
   });
 });

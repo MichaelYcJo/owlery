@@ -384,6 +384,8 @@ export class Daemon {
     const githubAsked = Promise.all([this.parts.sharedGitHub.close(), this.parts.drafts.close(), this.parts.failingCases.close(), this.parts.releases.close(), this.parts.releaseClose.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.parts.mergePullRequest.close();
+    // A press that composes a draft's note or publishes it is ended with its git and its calls of gh.
+    const publishing = this.parts.publishDraft.close();
     // The reads of a Changes tab under way are waited for, so the close leaves no git of theirs at work.
     const diffsRead = this.parts.diffs.close();
     // The exports of a ledger under way are waited for, and each starts no read of a further work item's records.
@@ -403,7 +405,7 @@ export class Daemon {
     // A chain's run ends at its next step once the daemon has closed, and its stored chain stays `running`, which the next daemon reads as stopped and starts again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
     // A read of git under way, of the commits or of one branch, the watch's turn, the turn of the hold of a build on the work it is built after and a person's press of a pull request, whose calls of gh and push the signal ended, are waited for too, so the close leaves no git and no gh at work; what a read throws is the next read's to say.
     const reads = [this.readingCommits, ...this.branchReads, this.parts.pullRequest.watching, this.parts.prerequisites.turning, ...this.parts.openPullRequest.underWay()].map((read) => read?.catch(() => undefined));
-    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, diffsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
+    await Promise.all([new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve())), ...stops, words, ...this.chains.values(), ...reads, fetched, sourcesRead, githubAsked, merging, publishing, diffsRead, ledgersExported, commentsSent, snapshotsWritten, readyEnded]);
     // Then the last step of the queue and the last measure: one queued after the close starts nothing, so each that runs was queued before them.
     await this.changing;
     await this.parts.machine.measured();

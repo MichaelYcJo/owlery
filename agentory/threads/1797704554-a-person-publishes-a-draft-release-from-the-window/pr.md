@@ -1,0 +1,5 @@
+Closes #1259. A person now publishes a draft release from the window. "Publish…" stands on each draft row of the inbox and on a closed release's row of the release dialog. It opens a dialog with the release's note, which Owlery composes from the release's merged pull requests where GitHub holds no note, or which is GitHub's own note where the person wrote one there. The press publishes the draft through the person's `gh`. The dialog refuses where the release is no longer a draft, where `gh` cannot reach it, and where the note on GitHub changed after the dialog opened, so nothing the person wrote on GitHub is overwritten. Once the draft is published, its row leaves the inbox, and a notice says whether installed signed apps are offered the update.
+
+The cases hold it against a stand-in for GitHub. The reads it makes ran read-only against this repository's drafts and a public release. The first real publish is left to the person (`gaps.md`).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
