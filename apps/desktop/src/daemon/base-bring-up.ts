@@ -63,11 +63,10 @@ export function behindSays(base: string, ahead: string): string {
  * base's turn, in its turn of that base (`daemon-pull-request.ts#mergeRead`):
  * `given`, whether the routing at the branch's head and the person's choice
  * in the window still give Owlery the merge into that base; and where they
- * do, `cleared`, whether the inspection is cleared at the head, `checks`, the
- * checks GitHub gave for the pull request, and `tip`, whether the read held
- * the merge on the base's tip, so the bring-up is asked again.
+ * do, `cleared`, whether the inspection is cleared at the head, and `checks`,
+ * the checks GitHub gave for the pull request.
  */
-export type TurnRead = { given: false } | { given: true; cleared: boolean; checks: PullRequest["checks"]; tip: boolean };
+export type TurnRead = { given: false } | { given: true; cleared: boolean; checks: PullRequest["checks"] };
 
 /**
  * What the daemon holds of the work item that holds a base's turn: `stands`,
@@ -92,17 +91,20 @@ export interface TurnHolder {
  * closed, or the person's choice no longer gives Owlery its merge; or the
  * read given found that its routing or that choice no longer gives Owlery the
  * merge, that the inspection is not cleared at its head, that a check failed,
- * or that the checks passed and the merge is held on another than the base's
- * tip. A chain that runs keeps the turn, and so does a read that found the
- * checks still running or none listed yet, or the merge held on the tip,
- * where the holder is brought up again.
+ * or that the checks passed, so the read merges it or holds it. A chain that
+ * runs keeps the turn, and so does a read that found the checks still running
+ * or none listed yet. A holder whose read holds the merge on the base's tip
+ * again frees the turn in that read's turn of the base, and takes it back
+ * there where the bring-up starts its chain again
+ * (`daemon-bring-up.ts#BringUpSubject.onTip`), so no other work item takes it
+ * between the two.
  */
 export function turnFreed(holder: TurnHolder): boolean {
   if (!holder.stands || holder.chain === "stopped" || holder.pullRequest !== "open" || !holder.chosen) return true;
   const { read } = holder;
   if (read === null) return false;
   if (!read.given) return true;
-  return !read.cleared || read.checks === "failed" || (read.checks === "passed" && !read.tip);
+  return !read.cleared || read.checks === "failed" || read.checks === "passed";
 }
 
 /**

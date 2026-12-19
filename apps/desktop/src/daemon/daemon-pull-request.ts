@@ -585,7 +585,7 @@ export class PullRequestSubject {
    * base the work item holds (`daemon-bring-up.ts#BringUpSubject.onRead`):
    * that the routing or the person's choice no longer gives Owlery the merge
    * into the pull request's base, or else whether the inspection is cleared
-   * at the head, the checks, and whether the merge is held on the tip.
+   * at the head, and the checks.
    * Where the merge is owed, does not wait (`mergeWaits`) and the branch's
    * head, read again just before the merge, is still the head it read, it calls
    * `gh pr merge` with the method and `--match-head-commit` at that head
@@ -625,10 +625,10 @@ export class PullRequestSubject {
       return read;
     }
     // What this read found of the merge, for a turn of the bring-up of a branch to its base that the work item holds (`daemon-bring-up.ts#BringUpSubject.onRead`).
-    const found = (tip: boolean): TurnRead => (given.destination === OPEN_PULL_REQUEST && given.chosen && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks, tip } : { given: false });
+    const found: TurnRead = given.destination === OPEN_PULL_REQUEST && given.chosen && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     const asked = mergeTurn(owed, head, viewed, this.mergeAsks.get(item.id));
     if ("holds" in asked) {
-      this.bringUp.onRead(item.id, found(false));
+      this.bringUp.onRead(item.id, found);
       return asked.holds === null ? read : { ...read, held: asked.holds };
     }
     // A turn of another base, as where the pull request's base changed on GitHub since the store, holds no merge of this one.
@@ -638,7 +638,8 @@ export class PullRequestSubject {
       await mine.ready;
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
       const owing = mergeOwed({ ...given, reads: await this.mergeReads(cli, viewed, head, (given.facts as RepositoryFacts).methods) });
-      this.bringUp.onRead(item.id, found(owing.owed === false && owing.tip === true));
+      // In this turn of the base, so a holder held on the tip again takes the turn back at its bring-up before another work item's read of the base.
+      this.bringUp.onRead(item.id, found);
       // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
       if (owing.owed === false && owing.tip === true) return { ...read, held: (await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why)).held };
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }) } : read;

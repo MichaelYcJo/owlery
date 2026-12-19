@@ -222,9 +222,9 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const { bringUp, started, onTip } = subject((id) => (refusing && id === w.a.id ? "refused" : null));
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
     expect((await onTip(w)).merges).toBe(true);
-    bringUp.onRead(w.a.id, { given: true, cleared: true, checks: "pending", tip: false });
+    bringUp.onRead(w.a.id, { given: true, cleared: true, checks: "pending" });
     expect((await onTip(w, STORED_BASE, w.at, 2)).merges).toBe(false);
-    bringUp.onRead(w.a.id, { given: true, cleared: true, checks: "failed", tip: false });
+    bringUp.onRead(w.a.id, { given: true, cleared: true, checks: "failed" });
     expect((await onTip(w, STORED_BASE, w.at, 2)).merges).toBe(true);
     // Work item 2 holds the turn; at the same head and commit it starts nothing again, and frees the turn, which the first then takes once a person started its chain.
     expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: false, held: TIP });
@@ -479,7 +479,9 @@ describe("the turn of a base among the delegated work items that wait on its tip
    * where it runs to the remote's `release/x`, as GitHub's merge moves its
    * base, and notes `merged <number>`. GitHub's comparison counts the commits
    * of the remote's `release/x` that the head lacks, or one where the clone
-   * holds no such commit yet. No rule, workflow run, review or written word
+   * holds no such commit yet. A workflow run of the head of the pull request
+   * of the folder where it runs is in progress while `running-<number>`
+   * stands, and none stands otherwise. No rule, review or written word
    * stands, `repo view` names merge as the person's default, and a failed
    * check holds no output.
    */
@@ -504,7 +506,7 @@ describe("the turn of a base among the delegated work items that wait on its tip
         `  "api graphql") case "$*" in *reviewThreads*) echo '${NO_WRITING}' ;; *"query MergeReviews("*) echo '${NO_REVIEWS}' ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
         '  "api "*) case "$2" in',
         "    */rules/branches/*) echo '[]' ;;",
-        "    */actions/runs*) echo '{\"total_count\":0,\"workflow_runs\":[]}' ;;",
+        '    */actions/runs*) if [ -e "$d/running-$(cat "$d/pr-$(basename "$PWD")")" ]; then echo \'{"total_count":1,"workflow_runs":[{"id":9,"workflow_id":3,"event":"pull_request","name":"check","status":"in_progress","conclusion":null,"run_started_at":"2026-12-16T10:00:00Z"}]}\'; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',
         "    */check-runs*) echo '{\"total_count\":0,\"check_runs\":[]}' ;;",
         "    */annotations*) echo '[]' ;;",
         "    */status*) echo '{\"state\":\"pending\",\"statuses\":[]}' ;;",
@@ -583,6 +585,17 @@ describe("the turn of a base among the delegated work items that wait on its tip
     await w.c.until(() => w.merged(w.second));
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
     expect([w.c.workItem(w.first.id)?.pullRequest?.state, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", []]);
+  });
+
+  it("frees the turn at the read that finds the holder's checks passed and holds its merge on a workflow run of its head, and merges the base into the other at that read (A12)", async () => {
+    const w = await waiting("false", { "other.txt": "Other work\n" });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    w.gh.set("running-1");
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => w.merged(w.second));
+    expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
+    expect([w.c.workItem(w.first.id)?.pullRequest?.held, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go.", []]);
   });
 
   it("frees the turn at the read that finds the holder's routing no longer delegating the merge, and merges the base into the other at that read (A12)", async () => {
