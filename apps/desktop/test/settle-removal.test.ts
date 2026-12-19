@@ -135,12 +135,13 @@ describe("the plan of a settle", () => {
     commitAll(repo, "docs: a release that left a reversal");
     git(repo, "tag", "v1.0.0");
     write(repo, `${T}/1-old/decisions.md`, record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: carried #5", "reversal: Frame it."]));
-    write(repo, `${T}/2-new/frame/design.md`, "# Design\n");
+    // Git lists `1-old-2/` before `1-old/`, and the plan lists them in the order of their paths.
+    write(repo, `${T}/1-old-2/frame/design.md`, "# Design\n");
     commitAll(repo, "docs: the reversal is carried, and the next release");
     const plan = await planSettle(repo);
-    expect([plan.removes, plan.keeps, plan.blocked]).toEqual([[`${T}/1-old`, `${T}/2-new`], [], null]);
+    expect([plan.removes, plan.keeps, plan.blocked]).toEqual([[`${T}/1-old`, `${T}/1-old-2`], [], null]);
     // The close reads the release since the tag alone, so it names the new directory and not the old one.
-    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([{ directory: `${T}/2-new`, why: null }]);
+    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([{ directory: `${T}/1-old-2`, why: null }]);
   });
 
   it("says nothing is left to remove where the commit holds no `threads/`, only a file there, or only directories it keeps, and is not blocked; a removal then is refused and commits nothing (A5)", async () => {
