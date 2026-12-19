@@ -37,3 +37,35 @@ The audited commit is `e3bffdc33`, the clone's HEAD at the start, against the ba
 target: e3bffdc33 against 25eceeefd
 Verdict: withheld reason: no broad run at HEAD: `trail/gate.md` holds no run block at `e3bffdc33`, whose two runs failed in `apps/desktop/test/daemon-role-sessions.test.ts`; and that failure is this change's, which no round found: the case opening "gives each role's session the places its commands write and are refused, as real paths" fails at `apps/desktop/test/daemon-role-sessions.test.ts:244` under the real-path `TMPDIR` that H1 of `frame/design.md` has every gate run hand its command, and passes under the session's own `TMPDIR`, since its line 222 assumes the system's temporary folder is reached through a link; so the repository's own suite fails under the daemon's gate the change builds, against S6's "this repository's suite passing under a daemon's gate", and `gaps.md` row 2 is answered red; the build (crafter, phase 1) owes the case a link of its own in place of the one `tmpdir()` gave, and a round reads that fix
 ```
+
+## Run at `d3a80a226`
+
+The audited commit is `d3a80a226`, against `25eceeefd`. A commit since the block above, `7dc78c55c`, adds `trail/rounds/round-2.md`, so this run audits as a first run does. The base did not move, and the frame, `changelog.md`, `routing.md` and the code under `apps/desktop/src` are as the run above read them at `e3bffdc33`. The rows below are what this run read or ran again. `<clone>` is the same clone, checked out at `d3a80a226`, and `<run folder>` a folder made with `mktemp -d /tmp/owlery-gate-XXXXXX` holding an empty `tmp`, removed after.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Round 2's finding 1, closed `fixed 92eb0a794`: the case before the fix fails under the run folder's `TMPDIR` | `trail/rounds/round-2.md` finding 1; `trail/phases/phase-1.md`, the table under *The inspection's finding* | the run above at `e3bffdc33`: `TMPDIR=<run folder>/tmp OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-role-sessions.test.ts` | holds, executed: exit 1 at `:244`, `expected true to be false` |
+| The fixed case passes under the run folder's `TMPDIR` | the same | In `<clone>/apps/desktop` at `d3a80a226`: `TMPDIR=<run folder>/tmp OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-role-sessions.test.ts` | holds, executed: exit 0, `Tests  24 passed (24)` |
+| First judged clause of *A small change*: the fixed case fails with the code it holds taken out, under the run folder's `TMPDIR` | `trail/phases/phase-1.md`, the `agentic mutate` row | In `<clone>/apps/desktop`: `agentic mutate src/daemon/daemon-role-sessions.ts`, one mutant dropping `realpathSync.native` from `unread`, one dropping it from the scratch folder `makeScratch` returns, `--tests "env TMPDIR=<run folder>/tmp OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-role-sessions.test.ts -t 'as real paths'"` | holds, executed: `2 mutants, 2 red, 0 SURVIVED`, failing at `:259` and `:253`, as the phase record says. `git status --porcelain` in `<clone>` printed nothing after |
+| Second judged clause of *A small change*: the fix alters no format another program reads | `92eb0a794` | `git diff e3bffdc33..HEAD -- apps` | holds, read: the one file changed is a test, six lines of a case's setup |
+| The fixed case acts on reached states (`skills/code-review/when-a-case-acts.md`) | `daemon-role-sessions.test.ts:221-260` | read | holds, read: the fix changes synchronous setup lines before the case's first act, and the case waits for every start through `c.until` before it reads a scratch folder |
+| The broad gate passed at a commit only the work item's records follow | `trail/gate.md:9-15` | `git log --ignore-submodules=none --no-merges --name-only d6770d11b..d3a80a226 ^25eceeefd` | holds, executed: run block `run: d6770d11b against 25eceeefd`; the commits after it, `7dc78c55c` and `d3a80a226`, touch only paths under `agentory/threads/<item>/`. The file names no file `failing in one run of two` and holds no `on-base:` line |
+| The check of the chain owes `confirms: round-2#1` and no other | — | `python3 <plugin>/skills/code-review/scripts/chain_check.py --baseline 25eceeefd --root <root> --inspecting` | holds, executed: it names `round-2#1` alone |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `gaps.md` row 1, closed | the settle and the pull request body | `trail/gate.md`: the run at `e3bffdc33` ran the typecheck and every test file but the ten it names as skipped whole, and failed in `daemon-role-sessions.test.ts` alone; the run at `d6770d11b` ran the typecheck and the files the change since reads, with the file that failed, and passed. Between the two, the branch changed that test file alone | holds |
+| `gaps.md` row 2, closed | the same | the first run's `TMPDIR`, which the run above read in the gate's processes with `ps eww`; this run's pass of the fixed file under a `TMPDIR` of the same shape; the close names round 2's finding 1 and `92eb0a794` | holds. The second run's `TMPDIR` is the orchestrator's claim, which this inspector did not see; the file it re-ran passes under such a `TMPDIR` in this run |
+| `frame/plan.md` *Judgments of the run*, the row of 2026-12-20 for the title's prefix | the pull request body, which quotes it | issue #604's title, `feat: …`; the diff adds a behaviour of the gate, a folder of each run's own | holds |
+| `frame/plan.md` *Phases*, *Operational impact*; `frame/design.md` `## Rule changes`, `## Removes`; `frame/questions.md`; `changelog.md`; `routing.md` | as the run above gives | unchanged since `e3bffdc33`, as `git diff e3bffdc33..HEAD` shows | holds, as the run above read them |
+| `user-flow.md` | the pull request body | `frame/design.md` `## User flow` | holds: none owed and none stands |
+
+```aicd
+target: d3a80a226 against 25eceeefd
+confirms: round-2#1
+Verdict: cleared
+```
