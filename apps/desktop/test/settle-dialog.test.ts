@@ -8,11 +8,13 @@
 // debugging port it opens the dialog from the repository's menu, reads the
 // directory the commit removes and the row that keeps the other, presses
 // "Settle", and reads the commit with git. The repository has no remote, so
-// nothing can be pushed.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// nothing can be pushed. It then moves the checkout after a plan was read,
+// and takes the repository's folder away, and reads what the dialog says of
+// each.
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
+import { SETTLE_CHANGED_SAYS, SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { NONE_REMOVED_SAYS } from "../src/renderer/view/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -97,6 +99,40 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     expect(git(made.repo, "show", "--name-status", "--format=", "HEAD").trim().split("\n")).toEqual([`D\t${SETTLED}/frame/design.md`, `D\t${SETTLED}/routing.md`]);
     expect([existsSync(join(made.repo, SETTLED)), git(made.repo, "status", "--porcelain=v1", "--untracked-files=all"), readFileSync(mark, "utf8")]).toEqual([false, "", "ran\n"]);
     expect(git(made.repo, "remote").trim()).toBe("");
+    await app.click("#settle-close");
+    await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
+  });
+
+  it("refuses Settle where the checkout moved since the plan was read, with the daemon's sentence above the foot, and reads the plan again (A7); where the repository's folder is gone, the plan's refusal stands in place of the parts (A13)", async () => {
+    const removes = (...directories: string[]): string => `document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled && [...document.querySelectorAll("#settle-parts section:first-child .path")].map((path) => path.textContent).join() === ${JSON.stringify(directories.join())}`;
+    write("agentory/threads/4-v/routing.md", "# Routing: v\n");
+    git(made.repo, "add", "agentory");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records of another released work");
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Settle the records…").click()`);
+    await app.until(removes("agentory/threads/4-v"), "the plan that removes 4-v");
+
+    // The checkout moves after the plan was read, so the commit the person read is not the one Settle would make.
+    write("agentory/threads/5-v/routing.md", "# Routing: v\n");
+    git(made.repo, "add", "agentory");
+    git(made.repo, "commit", "--quiet", "-m", "chore: the records of a third released work");
+    const moved = git(made.repo, "rev-parse", "HEAD").trim();
+    await app.click("#settle-submit");
+    await app.until(removes("agentory/threads/4-v", "agentory/threads/5-v"), "the plan read again after the refusal");
+    expect(await text("settle-error")).toBe(SETTLE_CHANGED_SAYS);
+    expect(git(made.repo, "rev-parse", "HEAD").trim()).toBe(moved);
+
+    // The folder goes, and the plan read again after the refused commit says so in place of the parts.
+    const gone = `${made.repo}-gone`;
+    renameSync(made.repo, gone);
+    try {
+      await app.click("#settle-submit");
+      await app.until(`document.getElementById("settle-reading").textContent === ${JSON.stringify(`The repository's folder is gone: ${made.repo}`)}`, "the plan's refusal in place of the parts");
+      expect(await value<unknown[]>(`[document.getElementById("settle-parts").hidden, document.getElementById("settle-commit").hidden, document.getElementById("settle-submit").disabled]`)).toEqual([true, true, true]);
+    } finally {
+      renameSync(gone, made.repo);
+    }
     await app.click("#settle-close");
     await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
   });
