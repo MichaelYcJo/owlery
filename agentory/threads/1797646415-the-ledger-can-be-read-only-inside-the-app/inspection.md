@@ -40,3 +40,40 @@ The audited commit is `e9138ca48`, the clone's HEAD when this run started. The b
 target: e9138ca4820349e867fde3cf96528670f6e9635c against ace24d6d86a8998892a379606bfb55d60216d172
 Verdict: withheld reason: no broad run at HEAD: `trail/gate.md` holds no run block at e9138ca48, since both runs at e9138ca48203 failed in `apps/desktop/test/daemon-restart.test.ts`, `apps/desktop/test/dialog-foot.test.ts`, `apps/desktop/test/korean-input.test.ts`, `apps/desktop/test/machine-dialog.test.ts` and `apps/desktop/test/unsaved-edit-kept.test.ts`, and no on-base line records that the base fails them; the audit found no other reason
 ```
+
+## Run after the block at `e9138ca48`
+
+The audited commit is `de32134a0`, the clone's HEAD when this run started. The base `release/v0.11.0` resolved through `origin/release/v0.11.0` to `953fa82c2`. The block above stands on the audit its tables hold, and no commit since it touches `trail/rounds/`. So this run reads the following:
+- the block's reason;
+- the gate's record;
+- the branch's commits since `e9138ca48`;
+- the resolution of the base's merge.
+
+`git log --ignore-submodules=none --no-merges --name-only e9138ca48..HEAD ^953fa82c2` lists two commits:
+- `b15ae71e6`, which changes `gaps.md` alone;
+- `342d4c960`, which changes `inspection.md` and `trail/gate.md`, both closing records.
+
+The merge is `de32134a0`, of `342d4c960` and `953fa82c2`.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The block's reason: no broad run at HEAD | the block above | read `trail/gate.md` once, after the run's end, which the orchestrator reported | settled. The last `aicd` block reads `run: de32134a0 against 953fa82c2`, which is the audited commit, and its run at `de32134a0e79` passed. The file holds no `on-base:` or `on-base-by-hand:` line and no line that names a file `failing in one run of two`. The five files of the block's reason failed at `e9138ca48` alone, and the run that passed is the course that runs again the files that failed in the run before |
+| The `executed` claims that the phases' test files pass, and the typecheck | `trail/phases/phase-1.md:62-87`, `trail/phases/phase-2.md:58-105` | none: the `Broad gate` key's command runs these suites | holds: answered by the broad run of `trail/gate.md` at the audited commit `de32134a0` |
+| The merge's resolution changes nothing of either side | `de32134a0` | `git show --cc de32134a0` | holds: the commit's header and no resolution hunk |
+| The close still waits for the exports under way after the base's change of `daemon.ts` | `trail/phases/phase-1.md:53-58` | `grep -n "ledgersExported" apps/desktop/src/daemon/daemon.ts` at HEAD | holds: `daemon.ts:387` takes `ledgerExport.close()`, and `:403` awaits it among the close's waits. The base's `daemon-parts.ts` change keeps `ledgerExport` (`:135`), and the wiring stands in `daemon-wiring-work-items.ts:149` and `daemon-wiring-clients.ts:12` |
+| `python3 skills/code-review/scripts/chain_check.py --baseline 953fa82c2 --root <root> --inspecting` | step 4 | as named | exit 0. It names no finding whose close it owes the inspector. It reads the committed `trail/gate.md`, which holds no run block yet, and the run block above stands uncommitted in the worktree |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `gaps.md` `## Not verified`, the closed row `b15ae71e6` writes | the pull request body quotes it | the screenshot run's exit file and log in the orchestrator's scratch directory, and the commit's time | holds: the exit is `0`, and the log shows `test/screenshots.test.ts` passed in 306.6 s. The run started at 14:40, before the row was committed at 14:46, so it ran at `e9138ca48`. The branch's commits since `e9138ca48` change no path the `screenshots` entry of `Check inputs` selects. The merge brings the base's own changes, which passed their own inspection. The row keeps the earlier `why` on the runs of each phase on the real path |
+| `frame/design.md` `## Rule changes` after the base's change of `docs/architecture.md` and `docs/roadmap.md` | the documents' leg and the settle | the four documents at HEAD | holds: each `to:` text stands verbatim in its file, and no `from:` text stands |
+| `inspection.md` and `trail/gate.md` as `342d4c960` commits them | closing records | | not read as outgoing records: they are closing records |
+
+```aicd
+target: de32134a0e792ab88de8a6af8754105cc64bd549 against 953fa82c277e165590e21b7df5392531d912d8a1
+Verdict: cleared
+```
