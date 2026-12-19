@@ -5,11 +5,15 @@
 // What the group holds and says is decided in ./view/drafts. A row is a
 // button that takes no part in the lines: it is no work item's line, it
 // selects nothing, and J and K do not reach it. A draft's press opens the
-// draft's page on GitHub, where the person edits and publishes it, and a
+// draft's page on GitHub, where the person can edit and publish it, and a
 // failed tag's press opens its run's page, each through the window's
-// `openLink`.
+// `openLink`. After a draft's button stands "Publish…", which opens the
+// dialog that publishes the draft (./publish-draft); a failed tag's row has
+// none.
+import { openPublishDraft } from "./publish-draft";
 import { part } from "./shared";
 import { DRAFT_OPENS, type DraftGroup, type DraftRow, FAILED_TAG_OPENS, type FailedTagRow } from "./view/drafts";
+import { PUBLISH_OPENS } from "./view/publish-draft";
 
 /** A row's button, which holds the row's first and second lines, says `opens` to a pointer and opens `url` at a press. */
 function rowButton(className: string, opens: string, url: string, first: HTMLElement[], second: HTMLElement[]): HTMLButtonElement {
@@ -31,10 +35,17 @@ function listItem(button: HTMLButtonElement): HTMLElement {
   return item;
 }
 
+/** A draft's item: the row's button, and after it "Publish…", a button and not the main one, whose press opens the dialog that publishes the draft and selects nothing. */
 function draftElement(draft: DraftRow): HTMLElement {
   const button = rowButton("draft", DRAFT_OPENS, draft.url, [part("title", draft.title), part("age", draft.age)], [part("tag", draft.tag), part("repo", draft.repository)]);
   button.dataset.draft = draft.url;
-  return listItem(button);
+  const item = listItem(button);
+  item.className = "draft-item";
+  const publish = Object.assign(document.createElement("button"), { type: "button", className: "quiet publish", textContent: PUBLISH_OPENS });
+  const { repositoryId, repository, tag, title } = draft;
+  publish.addEventListener("click", () => openPublishDraft({ repositoryId, repository, tag, title }));
+  item.append(publish);
+  return item;
 }
 
 function failedTagElement(failed: FailedTagRow): HTMLElement {

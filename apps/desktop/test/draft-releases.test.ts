@@ -5,7 +5,7 @@
 // temporary repository. No case reaches GitHub. The daemon's arrangement of
 // the reads, and what it holds of them, are `daemon-drafts.test.ts`'s.
 import { afterEach, describe, expect, it } from "vitest";
-import { DRAFTS_ARGS, DRAFTS_QUERY, RELEASES_READ, draftsOf, readDrafts } from "../src/daemon/draft-releases";
+import { DRAFTS_ARGS, DRAFTS_QUERY, RELEASES_READ, UPDATE_FILE, draftsOf, readDrafts } from "../src/daemon/draft-releases";
 import { calledGh, draftsText, releaseNode } from "./github-stand-in";
 import { git } from "./repositories";
 
@@ -30,19 +30,56 @@ const PUBLISHED = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { isDraft: false
 
 describe("the reader of the answer to the query of the drafts", () => {
   it("keeps the nodes whose isDraft is true, the newest first by createdAt whatever order they came in, each with its title as GitHub gives it, its tag, its address and its time", () => {
-    expect(draftsOf(draftsText("ADMIN", [OLDER, PUBLISHED, NEWER]))).toEqual({
-      permission: "ADMIN",
-      drafts: [
-        { name: "", tag: "v0.7.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.7.0", createdAt: "2026-12-10T10:00:00Z" },
-        { name: "Owlery v0.5.0", tag: "v0.5.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.5.0", createdAt: "2026-11-20T10:00:00Z" },
-      ],
-    });
+    const read = draftsOf(draftsText("ADMIN", [OLDER, PUBLISHED, NEWER]));
+    expect(read.permission).toBe("ADMIN");
+    expect(read.drafts).toEqual([
+      { name: "", tag: "v0.7.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.7.0", createdAt: "2026-12-10T10:00:00Z" },
+      { name: "Owlery v0.5.0", tag: "v0.5.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.5.0", createdAt: "2026-11-20T10:00:00Z" },
+    ]);
     expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).drafts).toEqual([]);
   });
 
   it("keeps a draft where the permission is WRITE, MAINTAIN or ADMIN, and none where it is READ, TRIAGE or none, since GitHub shows a draft to a caller who can push alone (D6)", () => {
     for (const permission of ["WRITE", "MAINTAIN", "ADMIN"]) expect(draftsOf(draftsText(permission, [NEWER])).drafts).toHaveLength(1);
-    for (const permission of ["READ", "TRIAGE", null]) expect(draftsOf(draftsText(permission, [NEWER]))).toEqual({ permission, drafts: [] });
+    for (const permission of ["READ", "TRIAGE", null]) expect(draftsOf(draftsText(permission, [NEWER]))).toMatchObject({ permission, drafts: [] });
+  });
+
+  it("gives the repository's owner and name, and the tag, the draft mark and the prerelease mark of each release in the answer's order, a draft's only where the permission pushes, for the press that publishes a draft (#1259, Scope item 3)", () => {
+    const prerelease = releaseNode("v0.8.0-rc.1", "2026-12-11T10:00:00Z", { isPrerelease: true });
+    expect(draftsOf(draftsText("WRITE", [NEWER, prerelease, PUBLISHED], "owner/project"))).toMatchObject({
+      nameWithOwner: "owner/project",
+      releases: [
+        { tag: "v0.7.0", draft: true, prerelease: false },
+        { tag: "v0.8.0-rc.1", draft: true, prerelease: true },
+        { tag: "v0.6.0", draft: false, prerelease: false },
+      ],
+    });
+    expect(draftsOf(draftsText("READ", [NEWER, PUBLISHED], "owner/project")).releases).toMatchObject([{ tag: "v0.6.0", draft: false, prerelease: false }]);
+    // An answer of an earlier form, with neither field, reads as no name and no prerelease.
+    expect(draftsOf(draftsText("ADMIN", [NEWER])).nameWithOwner).toBeNull();
+    expect(DRAFTS_QUERY).toContain("nameWithOwner viewerPermission");
+    expect(DRAFTS_QUERY).toContain("nodes { name tagName isDraft isPrerelease ");
+  });
+
+  it("gives each release's title, whether GitHub marks it latest and whether it holds the update's file latest-mac.yml, for the notice of a published draft, in the same one call (#1259, Scope item 10, G4)", () => {
+    const latest = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { isDraft: false, isLatest: true, releaseAssets: { totalCount: 1 } });
+    const bare = releaseNode("v0.5.0", "2026-11-20T10:00:00Z", { isDraft: false, isLatest: false, releaseAssets: { totalCount: 0 }, name: null });
+    expect(draftsOf(draftsText("ADMIN", [latest, bare, NEWER])).releases).toEqual([
+      { tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: true, updateFile: true },
+      { tag: "v0.5.0", name: "", draft: false, prerelease: false, latest: false, updateFile: false },
+      { tag: "v0.7.0", name: "", draft: true, prerelease: false, latest: false, updateFile: false },
+    ]);
+    // An answer of an earlier form, with neither field, reads as not latest and holding no update's file.
+    expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).releases).toEqual([{ tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: false, updateFile: false }]);
+    expect(UPDATE_FILE).toBe("latest-mac.yml");
+    expect(DRAFTS_QUERY).toContain('nodes { name tagName isDraft isPrerelease isLatest url createdAt releaseAssets(first: 1, name: "latest-mac.yml") { totalCount } }');
+  });
+
+  it("gives the note GitHub holds of the release the press's read names by its tag, the empty note where GitHub gives null, as it does for a draft whose note is empty, and where the answer names no release, as the timed read's does, and none where the permission does not push (#1259, round 2, findings 1 and 2)", () => {
+    expect(draftsOf(draftsText("ADMIN", [NEWER], "owner/project", "Written on GitHub.\r\n\r\nA second line.")).body).toBe("Written on GitHub.\r\n\r\nA second line.");
+    expect(draftsOf(draftsText("ADMIN", [NEWER], "owner/project", null)).body).toBe("");
+    expect(draftsOf(draftsText("ADMIN", [NEWER], "owner/project")).body).toBe("");
+    expect(draftsOf(draftsText("READ", [NEWER], "owner/project", "Written on GitHub.")).body).toBe("");
   });
 
   it("leaves out a draft node that holds no tag, no address or no time, and reads a missing title as the empty one", () => {
@@ -68,9 +105,23 @@ describe("the call of gh api graphql", () => {
     expect(DRAFTS_QUERY).toContain(`releases(first: ${String(RELEASES_READ)}, orderBy: {field: CREATED_AT, direction: DESC})`);
     expect(RELEASES_READ).toBe(100);
     expect(DRAFTS_QUERY).toContain("viewerPermission");
-    // The one call of gh about a release reads: Owlery publishes, edits and deletes none. The stand-ins' guards compare the call by its arguments joined by a space, so the query holds no newline.
+    // The one call of the drafts' read reads: Owlery publishes a draft only at the person's press of "Publish" in the dialog the draft's row opens (`daemon-publish-draft.test.ts`), and edits and deletes none otherwise. The stand-ins' guards compare the call by its arguments joined by a space, so the query holds no newline.
     expect(DRAFTS_QUERY.startsWith("query(")).toBe(true);
     expect(DRAFTS_QUERY).not.toContain("\n");
+  });
+
+  it("reads no release's note in the timed read, and, given the press's tag, runs one call of the same query that also reads the note of the release of that tag, the tag a variable of its own, and gives that note (#1259, round 2, findings 1 and 2)", async () => {
+    expect(DRAFTS_QUERY).not.toContain("description");
+    const { cli, noted, repo } = calling({ out: draftsText("ADMIN", [NEWER], "owner/project", "Written on GitHub.") });
+    const read = await readDrafts(cli, "v0.7.0");
+    expect(read).toMatchObject({ body: "Written on GitHub.", drafts: [{ tag: "v0.7.0" }] });
+    const args = noted();
+    expect(args.slice(0, 9)).toEqual([repo, ...DRAFTS_ARGS.slice(0, 6), "-f", "tag=v0.7.0"]);
+    expect(args.length).toBe(11);
+    expect(args[9]).toBe("-f");
+    // The releases it reads are the timed read's, field for field.
+    expect(args[10]).toContain(DRAFTS_QUERY.slice(DRAFTS_QUERY.indexOf(" releases(")));
+    expect(args[10]).toContain("query($owner: String!, $name: String!, $tag: String!) { repository(owner: $owner, name: $name) { nameWithOwner viewerPermission release(tagName: $tag) { description } releases(");
   });
 
   it("says that gh is not logged in where it exits with 4, whatever it printed, and names what to run (D7)", async () => {

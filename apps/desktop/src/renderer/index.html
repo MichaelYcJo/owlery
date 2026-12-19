@@ -436,6 +436,9 @@
       .failed-tag .title { color: var(--state-failed); }
       .draft .tag, .failed-tag .tag { flex: none; font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); }
       .draft .repo, .failed-tag .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
+      /* A draft's item holds its row and, after it, "Publish…", a button and not the main one, which opens the dialog that publishes the draft; the row takes the room the button leaves, and the button's right edge stands where the rows' text ends, as "Copy issue" of a failing case does, clear of the list's scroll bar. */
+      .draft-item { display: flex; align-items: center; gap: var(--space-3); padding-right: 10px; }
+      .draft-item > .draft { flex: 1; min-width: 0; }
       /* Where a repository's latest read of its drafts or of the runs at its tags failed, a sentence under the rows says when that read was last made and why it failed, wrapped. */
       .draft-note { margin: 0; padding: var(--space-3) 18px 0; font-size: var(--size-second); color: var(--ink-muted); }
       /* A case that fails on this machine, a row of the inbox's group "Failing on this machine": no ground and the theme's edge, no button and no line, its words on the left and its button "Copy issue" at its end. Its first row holds the case's name and its age, then its file and its repository, then the sentence and each branch, then the first line of its newest message, each cut with an ellipsis where it does not fit. A branch that does not fit after the sentence goes under it, so a branch's name is cut only where it does not fit the row's width. */
@@ -980,6 +983,15 @@
       #settle-parts .path { font-family: var(--font-fact); color: var(--ink); white-space: normal; }
       #settle-parts .why { font-size: var(--size-second); color: var(--ink-muted); }
       #settle-parts .says { margin-bottom: 0; }
+      /* The dialog that publishes a draft release (./publish-draft.ts), as wide as the dialog of the settle: under its heading the repository's name in the secondary colour and the tag in the fixed-width face, the sentence of the note's range wrapped, the note in a field of several lines in the form of a field, which scrolls inside its own box, and the box that marks the release latest in the form of a dialog's choice. */
+      #publish-draft-dialog { width: min(720px, 92vw); }
+      #publish-draft-repository { margin-bottom: var(--space-1); color: var(--ink-muted); overflow-wrap: anywhere; }
+      #publish-draft-tag { margin-bottom: var(--space-5); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); overflow-wrap: anywhere; }
+      #publish-draft-says { overflow-wrap: anywhere; }
+      #publish-draft-note { display: block; box-sizing: border-box; width: 100%; height: 16rem; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-control); background: var(--ground-sunken); box-shadow: var(--field-edge); color: var(--ink-strong); font: inherit; font-size: var(--size-text); overflow-y: auto; resize: none; user-select: text; }
+      #publish-draft-note:focus { outline: none; }
+      #publish-draft-note:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      #publish-draft-prerelease { margin-top: calc(-1 * var(--space-3)); }
       /* The dialog of a repository's shared workflows: each workflow or module an entry in the form of a row of a list of records, with the theme's `--line-edge` and no rule of its own, of its title, the lines of what it holds in the secondary colour, its sentence and its button, a button that is not the main one, all read whole. A run of its words between backticks is code in the fixed-width face, as the inspection sheet's is. The page's `.detail` is a column of a work item's detail, so a line of the dialog is a block. A file a plan writes is read whole, in the letters a file is read in, each line it adds in the colour of an added line and each it removes in that of a removed one, struck through, and a long one scrolls inside its own box. */
       #adoptions-dialog { width: min(720px, 92vw); }
       #adoptions-dialog .shared { margin-bottom: var(--space-5); }
@@ -1854,6 +1866,24 @@
         <div class="row end">
           <button type="button" id="settle-close" class="quiet">Close</button>
           <button type="submit" id="settle-submit" class="primary">Settle</button>
+        </div>
+      </form>
+    </dialog>
+    <!-- The dialog that publishes a draft release (./publish-draft.ts): the repository and the tag, the sentence of the note's range, the note the person can edit, the box that marks the release latest, and the publish. -->
+    <dialog id="publish-draft-dialog">
+      <form id="publish-draft-form">
+        <h2 id="publish-draft-head" class="head"></h2>
+        <p id="publish-draft-repository"></p>
+        <p id="publish-draft-tag"></p>
+        <p id="publish-draft-reading" class="says" aria-live="polite" hidden></p>
+        <p id="publish-draft-says" class="says" aria-live="polite" hidden></p>
+        <label id="publish-draft-note-field" hidden><textarea id="publish-draft-note" aria-label="The release's note" spellcheck="false"></textarea></label>
+        <label id="publish-draft-latest-field" class="check" hidden><input type="checkbox" id="publish-draft-latest" />Mark as the latest release</label>
+        <p id="publish-draft-prerelease" class="field-hint" hidden></p>
+        <p id="publish-draft-error" class="refusal" role="alert"></p>
+        <div class="row end">
+          <button type="button" id="publish-draft-cancel" class="quiet">Cancel</button>
+          <button type="submit" id="publish-draft-submit" class="primary">Publish</button>
         </div>
       </form>
     </dialog>

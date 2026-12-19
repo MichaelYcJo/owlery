@@ -1,9 +1,10 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { lapseNotifications, notificationFor, notificationOpens, pullRequestNotifications } from "../src/renderer/view/notifications";
-import type { PullRequest } from "../src/shared/protocol-github";
+import { OFFER_SAYS, lapseNotifications, notificationFor, notificationOpens, publishNotifications, pullRequestNotifications } from "../src/renderer/view/notifications";
+import type { PublishedDraft, PullRequest } from "../src/shared/protocol-github";
+import type { Repository } from "../src/shared/protocol-repository";
 import type { CameBack, WorkItem } from "../src/shared/protocol-work-item";
-import { KINDS, LOGIN, SEARCH, session } from "./view-fixtures";
+import { KINDS, LOGIN, PROJECT, SEARCH, session } from "./view-fixtures";
 
 describe("notificationFor", () => {
   it("names the work item and says it waits, when a session's state becomes waiting", () => {
@@ -105,6 +106,38 @@ describe("the notifications of a way back (#72, W7)", () => {
     expect(notified([wayBack("pending")], wayBack("passed"), 1)).toEqual([]);
     // A way back that ended at another cleared commit before ends again at this one.
     expect(notified([wayBack("passed", { cameBack: back(CLEARED_AT) })], wayBack("passed"))).toEqual([{ workItemId: 1, title: "Fix the login bug", body: "Inspection cleared again after check records came back (and 1 more)" }]);
+  });
+});
+
+describe("the notifications of a published draft (#1259, Scope item 11, H5)", () => {
+  const OTHER: Repository = { ...PROJECT, id: 2, folder: "/r/other", name: "other" };
+  const release = (tag: string, offer: PublishedDraft["offer"], title = `Owlery ${tag.slice(1)}`): PublishedDraft => ({ tag, title, offer });
+  const holding = (repository: Repository, published?: PublishedDraft[]): Repository => (published === undefined ? repository : { ...repository, published });
+
+  it("raises one for each release a repository holds as published that it did not hold before, titled with the release's title and is published, and says whether installed signed apps are offered it and why not", () => {
+    const now = [release("v0.13.0", "offered"), release("v0.12.1", "not-latest"), release("v0.12.0", "no-update")];
+    expect(publishNotifications([PROJECT], [holding(PROJECT, now)])).toEqual([
+      { title: "Owlery 0.13.0 is published", body: "Installed signed apps are offered this version." },
+      { title: "Owlery 0.12.1 is published", body: "Installed signed apps are not offered this version, because GitHub's latest release is another." },
+      { title: "Owlery 0.12.0 is published", body: "Installed signed apps are not offered this version, because the release holds no update files." },
+    ]);
+    expect(Object.keys(OFFER_SAYS)).toEqual(["offered", "not-latest", "no-update"]);
+  });
+
+  it("names the release by its tag where it has no title", () => {
+    expect(publishNotifications([PROJECT], [holding(PROJECT, [release("v0.13.0", "offered", "")])])).toEqual([{ title: "v0.13.0 is published", body: OFFER_SAYS.offered }]);
+  });
+
+  it("raises none for a release the same repository held before by its tag, and one for a release only another repository held before", () => {
+    const earlier = [release("v0.12.0", "offered")];
+    const now = [release("v0.13.0", "not-latest"), ...earlier];
+    expect(publishNotifications([holding(PROJECT, earlier)], [holding(PROJECT, now)])).toEqual([{ title: "Owlery 0.13.0 is published", body: OFFER_SAYS["not-latest"] }]);
+    expect(publishNotifications([holding(PROJECT, now)], [holding(PROJECT, now)])).toEqual([]);
+    expect(publishNotifications([holding(OTHER, now), PROJECT], [holding(PROJECT, now)])).toHaveLength(2);
+  });
+
+  it("raises none for a release whose offer is null, a release of a repository a signed Owlery does not update from, nor for a repository that holds none", () => {
+    expect(publishNotifications([PROJECT, OTHER], [holding(PROJECT, [release("v0.13.0", null)]), OTHER])).toEqual([]);
   });
 });
 
