@@ -174,7 +174,8 @@ describe("the plan of a settle", () => {
     const bytes = readFileSync(file);
     chmodSync(file, 0o644);
     writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
-    const why = expect.stringMatching(new RegExp(`^${T}/1-r/decisions\\.md cannot be read: git cannot read its object ${object}: `, "u")) as unknown as string;
+    // Git's own words, and not the message of the read's error, which names the command.
+    const why = expect.stringMatching(new RegExp(`^${T}/1-r/decisions\\.md cannot be read: git cannot read its object ${object}: (?!Command failed)\\S`, "u")) as unknown as string;
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
       [`${T}/1-b`],
