@@ -43,7 +43,9 @@ function untouched(worktree: string, folder: string): unknown[] {
  * long-running filter (`filter.<driver>.process`), and under `fsmonitor` its
  * fsmonitor hook (`core.fsmonitor`), which `git add --all` runs and waits
  * for. `ids` gives the ids written so far, and `alive` says of one whether it
- * still runs. The cleanups end both.
+ * still runs. The cleanups end both. The filter waits only while the process
+ * it started runs, and ends once that process ended, so a run cut short
+ * before its cleanups leaves no filter spinning on a `wait` with no child.
  */
 function hangingFilter(mode: "plain" | "trapped" | "escaped" | "long-running" | "fsmonitor") {
   const { repo, base } = repository();
@@ -57,7 +59,7 @@ function hangingFilter(mode: "plain" | "trapped" | "escaped" | "long-running" | 
     mode === "escaped"
       ? `/usr/bin/perl -MPOSIX -e 'setsid(); my $p = shift; open(my $f, ">", "$p.new"); print $f $$; close $f; rename("$p.new", $p); sleep 600' '${sleepPid}' &\n`
       : `sleep 600 &\necho $! > '${sleepPid}.new' && /bin/mv -f '${sleepPid}.new' '${sleepPid}'\n`;
-  writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started}echo $$ > '${filterPid}.new' && /bin/mv -f '${filterPid}.new' '${filterPid}'\nwhile :; do wait; done\n`);
+  writeFileSync(filter, `${mode === "trapped" ? "trap '' TERM\n" : ""}${started}echo $$ > '${filterPid}.new' && /bin/mv -f '${filterPid}.new' '${filterPid}'\nstarted=$!\nwhile kill -0 \"$started\" 2>/dev/null; do wait; done\n`);
   if (mode === "fsmonitor") {
     chmodSync(filter, 0o755);
     git(repo, "config", "core.fsmonitor", filter);
@@ -211,6 +213,19 @@ describe("snapshotWorktree", () => {
     await until(() => (alive(ids()[1] ?? 0) ? undefined : true), "the end of the filter in git's group", { read: () => ids().map(alive) });
     // The filter in git's group ended; the process that left the group is out of the signal's reach, and the cleanups end it.
     expect(ids().map(alive)).toEqual([true, false]);
+  });
+
+  // A run cut short before its cleanups, at a worker's limit among them, leaves the filter and its git to the machine; the filter that waits on no child would spin a core until a person ends it (#1603).
+  it("ends a filter that ignores SIGTERM on its own once the process it started ended, where no cleanup and no signal of the snapshot reached it", async () => {
+    const { repo, folder, ids, alive } = hangingFilter("trapped");
+    const ended = new AbortController();
+    const writing = snapshotWorktree(repo, folder, ended.signal);
+    await bothStarted(ids);
+    const [sleep, filter] = ids();
+    process.kill(sleep ?? 0, "SIGKILL");
+    await until(() => (alive(filter ?? 0) ? undefined : true), "the end of the filter once the process it started ended", { read: () => ids().map(alive) });
+    ended.abort();
+    await writing.catch(() => undefined);
   });
 
   it("starts no git where the signal has aborted before the snapshot began", async () => {
