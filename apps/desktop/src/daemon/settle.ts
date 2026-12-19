@@ -171,75 +171,106 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
   return { records, memos, links };
 }
 
+/** The headings of a closing memo, each spelt exactly so, each at most once, in this order (`openGapsOf`). */
+const MEMO_SECTIONS = ["## Scope confirmation", "## Not verified", "## Not done"];
+
+/**
+ * The opening of a line of prose under `## Scope confirmation` or `## Not done`: at column 0 a letter, a digit, `*`, `_`, a backtick, `(` or `"`; an image, `![`; an item of a list, `- `, or of a list inside one, `  - `, followed by one of those or an image; an image inside an item, `  ![`; or a heading of level 3, `### `, followed by one of those.
+ */
+const MEMO_PROSE = /^(?:[\p{L}\p{N}*_`("]|!\[|(?: {2})?- (?:[\p{L}\p{N}*_`("]|!\[)| {2}!\[|### [\p{L}\p{N}*_`("])/u;
+
 /**
  * Why each open row of a closing memo's `## Not verified` keeps its
- * directory, in the memo's order, read in the one shape the role bundle's
- * form gives the section (`role-bundle/skills/implement/SKILL.md`, the
- * paragraph opening "`## Not verified` is read by a machine"): one section
- * headed exactly `## Not verified`, where that heading is the one line of
- * the whole memo whose letters alone (`\p{L}`), joined with their case
- * folded, hold `notverified`, and where no table stands outside that
- * section other than under the heading `## Not done`; the section runs up
- * to the next heading of level 1 or 2, and holds the table `| Item | Who
- * must answer |` or, alone, the block `- nothing` with at most its one
- * field `why:`, whose value may continue on the lines below it indented
- * four spaces; a deeper heading inside it is a line no such shape holds. A
- * row is closed where the first word of its `Item` cell is `closed` and the
- * item follows it; every other row is open, named with its 1-based line,
- * its `Item` cell and its `Who must answer` cell. A memo this cannot read
- * in that shape gives one entry that says why, and never no entry, so its
- * directory is kept as a record that cannot be read is kept.
+ * directory, in the memo's order, read by a whitelist of the lines the role
+ * bundle's form writes (`role-bundle/skills/implement/SKILL.md`, the
+ * paragraph opening "`## Not verified` is read by a machine"), and not by a
+ * list of the shapes that may hide a row. A memo lets its directory go only
+ * where every line of it is one of these:
+ * - a blank line;
+ * - the title, `# Closing memo: ` and its words, before any heading;
+ * - the headings `## Scope confirmation`, `## Not verified` and
+ *   `## Not done`, spelt exactly so, each at most once, in that order, with
+ *   `## Not verified` among them;
+ * - in `## Not verified`, the head `| Item | Who must answer |`, its
+ *   delimiter row and its rows of two cells; or, alone, the block
+ *   `- nothing`, its one field `why:` with a reason, at no indent or two
+ *   spaces, and the lines that continue the reason indented four spaces;
+ * - in `## Scope confirmation` and `## Not done`, a line of prose that opens
+ *   as `MEMO_PROSE` gives, that is no item of a numbered list and no fence
+ *   of backticks, and that holds no delimiter row of a table; and in `## Not done`, a line of a table at
+ *   column 0, opening and ending with `|`.
+ * A row is closed where the first word of its `Item` cell is `closed` and
+ * the item follows it; every other row is open, named with its 1-based
+ * line, its `Item` cell and its `Who must answer` cell. Any other line, one
+ * that opens with a space, `>`, `|`, `<`, a `#` of another heading, a fence,
+ * an underline or a number among them, gives one entry that names it, and
+ * never no entry, so its directory is kept as a record that cannot be read
+ * is kept: a row the reader cannot see is never read as a row that is
+ * closed.
  */
 function openGapsOf(text: string): string[] {
-  // A line ending in `\r` reads the same: a heading is read with its end trimmed, and every line of the section trimmed.
-  const lines = text.split("\n");
+  const lines = text.split("\n").map((line) => line.replace(/\r$/u, "").trimEnd());
   const unread = (why: string): string[] => [`${GAPS_FILE}'s Not verified cannot be read: ${why}`];
-  // Closed by construction, not by spelling: every line whose letters alone, joined with their case folded, hold `notverified` is named, whatever marks, spacing, underline, level or words stand around them, a heading, prose, a code line or a cell alike. The memo reads only where the one such line is the heading `## Not verified`; a memo that could go and names the words elsewhere is kept, which is the safe way to err. A second heading whose letters do not hold `notverified`, as an entity, a setext heading of two lines or other words between the two leave them, is not named here, and the guard of the tables below holds the rows such a heading would put outside the section.
-  const named = lines.flatMap((line, index) => (line.replace(/\P{L}/gu, "").toLowerCase().includes("notverified") ? [index] : []));
-  const [start] = named.filter((index) => lines[index]?.trimEnd() === "## Not verified");
-  if (start === undefined) return unread("it holds no section headed `## Not verified`");
-  if (named.length > 1) return unread(`it reads \`Not verified\` at lines ${named.map((index) => String(index + 1)).join(", ")}, where only its one heading \`## Not verified\` may`);
-  // The section runs to the next heading of level 1 or 2: up to three spaces, `#` or `##`, then a space, a tab or the line's end. A deeper heading inside it is a line of the section, which no shape of the form holds, so the memo is unread and not cut short there.
-  const after = lines.findIndex((line, index) => index > start && /^ {0,3}#{1,2}(?:[ \t\r]|$)/u.test(line));
-  // A row is read only inside the section, so a table anywhere else keeps the memo unread, whatever heading stands over it and however that heading is spelt, except a table under the form's heading `## Not done`, whose rows are none of the section. Every table of the Markdown the memo is written in has a delimiter row, with or without its outer bars, and an HTML table opens with `<table`. The heading over a table is the nearest line above it that opens with up to three spaces and a `#`, or that stands, not blank, over a line of `=` or `-` alone, as the last line of a setext heading does. Markup that renders as a table some other way, an HTML table opened inside another tag among it, is not read here (#1608).
-  const isTable = (line: string): boolean => (line.includes("|") && /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t\r]*$/u.test(line)) || /^ {0,3}<table(?:[\s>]|$)/iu.test(line);
-  const isHeading = (index: number): boolean => /^ {0,3}#/u.test(lines[index] ?? "") || ((lines[index] ?? "").trim() !== "" && /^ {0,3}(?:=+|-+)[ \t\r]*$/u.test(lines[index + 1] ?? ""));
-  const headingOver = (index: number): string => (lines[lines.slice(0, index).findLastIndex((_, at) => isHeading(at))] ?? "").trim();
-  const table = lines.findIndex((line, index) => (index < start || (after !== -1 && index >= after)) && isTable(line) && headingOver(index) !== "## Not done");
-  if (table !== -1) return unread(`line ${String(table + 1)} holds a table outside the section, under no heading \`## Not done\``);
-  const body = lines
-    .slice(start + 1, after === -1 ? lines.length : after)
-    .map((line, offset) => ({ raw: line, line: line.trim(), at: start + offset + 2 }))
-    .filter(({ line }) => line !== "");
-  /** The cells of a line of a table, or null for a line that is none; a `\|` is a bar inside a cell. */
+  /** The cells of a row of a table, or null for a line that is none; a `\|` is a bar inside a cell. */
   const cellsOf = (line: string): string[] | null =>
-    line.startsWith("|")
+    /^\|.*(?<!\\)\|$/u.test(line)
       ? line
-          .slice(1)
-          .replace(/(?<!\\)\|$/u, "")
+          .slice(1, -1)
           .split(/(?<!\\)\|/u)
           .map((cell) => cell.replaceAll("\\|", "|").trim())
       : null;
-  const dashes = (cells: string[] | null): boolean => cells !== null && cells.length === 2 && cells.every((cell) => /^:?-+:?$/u.test(cell));
-  const [first, second, ...rows] = body;
-  if (first === undefined) return unread("the section is empty");
-  if (first.line === "- nothing") {
-    // The block's one field `why:` may continue on the lines below it indented four spaces, as the form gives every value of an item (`role-bundle/docs/forms/the-rule-changes.md`, "A value continues on the lines below it indented four spaces").
-    const [field, ...more] = body.slice(1);
-    if (field === undefined) return [];
-    if (!field.line.startsWith("why:") || more.some(({ raw }) => !raw.startsWith("    "))) return unread(`the block \`- nothing\` at line ${String(first.at)} holds more than its one field \`why:\``);
-    return [field.line.slice("why:".length), ...more.map(({ line }) => line)].join(" ").trim() === "" ? unread(`the block \`- nothing\` at line ${String(first.at)} holds its field \`why:\` with no reason`) : [];
-  }
-  if (cellsOf(first.line)?.join("|") !== "Item|Who must answer" || !dashes(cellsOf(second?.line ?? ""))) return unread(`line ${String(first.at)} opens no table \`| Item | Who must answer |\` and is not \`- nothing\``);
+  const delimiter = /:?-+:?[ \t]*\|[ \t]*:?-+/u;
   const open: string[] = [];
-  for (const { line, at } of rows) {
-    const cells = cellsOf(line);
-    if (cells === null || cells.length !== 2 || dashes(cells) || cells[0] === "Item") return unread(`line ${String(at)} is no row of two cells under the table's head`);
-    const [item = "", who = ""] = cells;
-    const [word, ...rest] = item.split(/\s+/u);
-    if (word === "closed" && rest.length > 0) continue;
-    open.push(`a row of ${GAPS_FILE}'s Not verified is open at line ${String(at)}; item: ${item}; who must answer: ${who}`);
+  let titled = false;
+  let section = -1;
+  let verified = false;
+  /** Where `## Not verified` stands in its shape: its table's head read, its delimiter row read, `- nothing` read, its field `why:` read. */
+  let shape: "head" | "rows" | "nothing" | "why" | null = null;
+  let nothingAt = 0;
+  let reason = "";
+  for (const [index, line] of lines.entries()) {
+    const at = index + 1;
+    const outside = (): string[] => unread(`line ${String(at)} is no line the closing memo's form writes there`);
+    if (line === "") continue;
+    if (!titled && section === -1 && /^# Closing memo: \S/u.test(line)) {
+      titled = true;
+      continue;
+    }
+    const heading = MEMO_SECTIONS.indexOf(line);
+    if (heading !== -1) {
+      if (heading <= section) return outside();
+      section = heading;
+      verified ||= line === "## Not verified";
+      continue;
+    }
+    if (MEMO_SECTIONS[section] === "## Not verified") {
+      if (shape === null && line === "| Item | Who must answer |") shape = "head";
+      else if (shape === "head" && /^\|[ \t]*:?-+:?[ \t]*\|[ \t]*:?-+:?[ \t]*\|$/u.test(line)) shape = "rows";
+      else if (shape === null && line === "- nothing") {
+        shape = "nothing";
+        nothingAt = at;
+      } else if (shape === "nothing" && /^(?: {2})?why:/u.test(line)) {
+        shape = "why";
+        reason = line.replace(/^(?: {2})?why:/u, "");
+      } else if (shape === "why" && /^ {4}\S/u.test(line)) reason += line;
+      else if (shape === "rows") {
+        const cells = cellsOf(line);
+        if (cells?.length !== 2 || delimiter.test(line) || (cells[0] === "Item" && cells[1] === "Who must answer")) return outside();
+        const [item = "", who = ""] = cells;
+        const [word, ...rest] = item.split(/\s+/u);
+        if (word !== "closed" || rest.length === 0) open.push(`a row of ${GAPS_FILE}'s Not verified is open at line ${String(at)}; item: ${item}; who must answer: ${who}`);
+      } else return outside();
+      continue;
+    }
+    if (section === -1) return outside();
+    if (MEMO_PROSE.test(line) && !/^(?:\d+[.)](?:[ \t]|$)|`{3})/u.test(line) && !delimiter.test(line)) continue;
+    if (MEMO_SECTIONS[section] === "## Not done" && /^\|.*\|$/u.test(line)) continue;
+    return outside();
   }
+  if (!verified) return unread("it holds no section headed `## Not verified`");
+  if (shape === null) return unread("the section is empty");
+  if (shape === "head") return unread("its table `| Item | Who must answer |` has no delimiter row");
+  if (shape === "why" && reason.trim() === "") return unread(`the block \`- nothing\` at line ${String(nothingAt)} holds its field \`why:\` with no reason`);
   return open;
 }
 

@@ -190,30 +190,36 @@ describe("the plan of a settle", () => {
     const long = Array.from({ length: 400 }, (_, n) => `word${String((n * 7919) % 1009)}`).join(" ");
     write(repo, `${T}/3-g/gaps.md`, memo(...TABLE, `| closed ${long} | the orchestrator |`));
     write(repo, `${T}/4-g/frame/design.md`, "# Design\n");
-    // A heading of level 2 indented by up to three spaces ends the section as one at the line's start does, so the open row of `## Not done` is none of it.
+    // A heading indented by a space is no line the form writes, so the memo is unread and its directory is kept, whatever the open row under it belongs to.
     write(repo, `${T}/5-i/gaps.md`, ["# Closing memo: x", "", "## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", " ## Not done", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |", ""].join("\n"));
     write(repo, `${T}/6-o/gaps.md`, memo("- nothing"));
-    // A word of another script between `Not` and `verified` makes other words, as `Not yet verified` does: the line is not named, and with no table outside the section the directory goes.
+    // Prose under `## Not done` that names the words `not verified` is a line the form writes, and holds no row, so the directory goes.
     write(repo, `${T}/7-k/gaps.md`, ["# Closing memo: x", "", "## Not verified", "", "- nothing", "", "## Not done", "", "Not 확인 verified is a note in two scripts, and holds no row.", ""].join("\n"));
+    // Each line a closing memo writes, in each section, and the field `why:` at no indent: the memo reads, its one row is closed, and the directory goes.
+    write(repo, `${T}/8-p/gaps.md`, ["# Closing memo: x", "", "## Scope confirmation", "", "The scope holds two phases.", "2 phases.", "*Both* phases.", "_Both_ phases.", "`gaps.md` is read.", "(Both phases.)", '"Both" phases.', "![The dialog](a.png)", "- A phase.", "- *A* phase.", "- `a` phase.", "- 2 phases.", "- _a_ phase.", "- (a) phase.", '- "a" phase.', "- ![The dialog](a.png)", "  - A phase inside.", "  ![The dialog](a.png)", "### A part", "", "## Not verified", "", ...TABLE, "| closed The run | seen |", "", "## Not done", "", "Nothing.", "| A | B |", "|---|---|", "| a | b |", ""].join("\n"));
+    write(repo, `${T}/9-w/gaps.md`, memo("- nothing", "why: Every run was taken."));
     symlinkSync("../1-g/gaps.md", join(repo, `${T}/4-g/gaps.md`));
     commitAll(repo, "docs: the release's records");
     const open = { line: null, why: "a row of gaps.md's Not verified is open at line 8; item: The run on GitHub's runner | macOS; who must answer: the orchestrator, at the checks" };
     const link = `${T}/4-g/gaps.md is a link, and the settle reads a closing memo only where one stands`;
+    const indented = { line: null, why: "gaps.md's Not verified cannot be read: line 9 is no line the closing memo's form writes there" };
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
-      [`${T}/2-g`, `${T}/3-g`, `${T}/5-i`, `${T}/6-o`, `${T}/7-k`],
+      [`${T}/2-g`, `${T}/3-g`, `${T}/6-o`, `${T}/7-k`, `${T}/8-p`, `${T}/9-w`],
       [
         { directory: `${T}/1-g`, rows: [open] },
         { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
+        { directory: `${T}/5-i`, rows: [indented] },
       ],
     ]);
     expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([
       { directory: `${T}/2-g`, why: null },
       { directory: `${T}/3-g`, why: null },
       { directory: `${T}/4-g`, why: link },
-      { directory: `${T}/5-i`, why: null },
       { directory: `${T}/6-o`, why: null },
       { directory: `${T}/7-k`, why: null },
+      { directory: `${T}/8-p`, why: null },
+      { directory: `${T}/9-w`, why: null },
     ]);
     // A memo whose loose object is cut to half its bytes ends git's batch, and each object is read alone: that directory is kept with git's words, and the open row of the other is still read. A directory an open row of its memo alone keeps is not named by the close's reader.
     const object = git(repo, "rev-parse", `HEAD:${T}/3-g/gaps.md`).trim();
@@ -226,6 +232,7 @@ describe("the plan of a settle", () => {
       { directory: `${T}/1-g`, rows: [open] },
       { directory: `${T}/3-g`, rows: [{ line: null, why: cut }] },
       { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
+      { directory: `${T}/5-i`, rows: [indented] },
     ]);
   });
 
@@ -247,7 +254,7 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/12-e/gaps.md`, memo("## Not verified", "", "- nothing", "  why:"));
     write(repo, `${T}/13-f/gaps.md`, memo("## Not verified", "", "- nothing", "  file: the run on GitHub's runner"));
     write(repo, `${T}/14-m/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken.", "- the run on GitHub's runner"));
-    // Any line but the one heading whose letters alone, in any case, read `not verified` keeps the memo unread, a heading in any spelling, prose or a cell among them, so no second section can end the first, or stand after another heading, and drop the open row under it.
+    // A heading the form does not write, in any spelling, keeps the memo unread at its line, so no second section can end the first, or stand after another heading, and drop the open row under it.
     write(repo, `${T}/15-i/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", " ## Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/16-t/gaps.md`, memo("## Not verified", "", "- nothing", "", "##\tNot verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/17-l/gaps.md`, memo("## Not verified", "", "- nothing", "", "##  Not \t verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
@@ -257,53 +264,100 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/21-w/gaps.md`, memo("## Not verified", "", "- nothing", "", "## **Not verified:**", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/22-p/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not verified (phase 2)", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/23-x/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "The run on GitHub's runner is not verified yet."));
-    // A table outside the section keeps the memo unread, under a heading whose letters do not hold `notverified` as an entity, a two-line setext heading or another word leave them, and before the section as after it.
+    // A table outside `## Not verified` and `## Not done`, under a heading spelt with an entity, set over two lines or with another word, keeps the memo unread, before the section as after it.
     write(repo, `${T}/25-e/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not&nbsp;verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/26-s/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "nothing", "", "Not", "verified", "---", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/27-b/gaps.md`, memo("## Not&nbsp;verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |", "", "## Not verified", "", "- nothing"));
     write(repo, `${T}/28-y/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/29-g/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", "Item | Who must answer", " :--- | --- ", "The run on GitHub's runner | the orchestrator"));
     write(repo, `${T}/30-h/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", "<table><tr><td>The run on GitHub's runner</td><td>the orchestrator</td></tr></table>"));
+    // A table inside a block quote or a list item, a quoted heading, and a `## Not done` inside a fence or indented as code: none is a line the form writes, so each keeps the memo unread whatever it hides. Prose that names the words is one the form writes, and lets its directory go.
+    const F = "```";
+    write(repo, `${T}/31-q/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", "> | Item | Who must answer |", "> |---|---|", "> | The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/32-l/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", "10. The runs", "", "    | Item | Who must answer |", "    |---|---|", "    | The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/33-f/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", F, "## Not done", F, "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/35-c/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", "    ## Not done", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/34-j/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "> ## Not yet verified", ">", "> | Item | Who must answer |", "> |---|---|", "> | The run on GitHub's runner | the orchestrator |"));
+    // A heading spelt with an entity, a letter of another script or a tag, and a line that opens with a tag, over an open row: no heading the form writes (#1608).
+    write(repo, `${T}/36-e/gaps.md`, memo("## Not verified", "", "- nothing", "", "## N&#111;t verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/37-k/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not v\u0435rified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/38-t/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not<br>verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/39-h/gaps.md`, memo("## Not verified", "", "- nothing", "", "<h2>Not verified</h2>", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    // Each line the whitelist refuses at its line alone: a numbered item, a fence of either mark, an underline of either mark, a heading out of order, a table outside `## Not done`, a line opening with a tag, a line before any heading, a second title, a delimiter in prose and a second delimiter row.
+    write(repo, `${T}/40-n/gaps.md`, memo("## Scope confirmation", "", "1. The runs", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/41-f/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", F, "The run", F));
+    write(repo, `${T}/42-t/gaps.md`, memo("## Scope confirmation", "", "~~~", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/43-u/gaps.md`, memo("## Scope confirmation", "", "The scope", "---", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/44-o/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Scope confirmation", "", "The scope"));
+    write(repo, `${T}/45-p/gaps.md`, memo("## Scope confirmation", "", ...TABLE, "| The run | the orchestrator |", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/46-a/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "<details>"));
+    write(repo, `${T}/47-w/gaps.md`, memo("The scope", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/48-x/gaps.md`, memo("# Closing memo: y", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/49-d/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "The run --|-- holds a delimiter."));
+    write(repo, `${T}/50-r/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The run | seen |", "|---|---|"));
+    write(repo, `${T}/51-y/gaps.md`, memo("## Scope confirmation", "", "The scope", "===", "", "## Not verified", "", "- nothing"));
     write(repo, `${T}/24-n/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not\u00a0verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
+    /** The entry of a line that is none the closing memo's form writes. */
+    const outside = (line: number): { line: null; why: string } => unread(`line ${String(line)} is no line the closing memo's form writes there`);
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
-      [],
+      [`${T}/23-x`],
       [
-        { directory: `${T}/1-h`, rows: [unread("it holds no section headed `## Not verified`")] },
+        { directory: `${T}/1-h`, rows: [outside(3)] },
         { directory: `${T}/10-b`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed; who must answer: the orchestrator" }] },
-        { directory: `${T}/11-u`, rows: [unread("line 9 is no row of two cells under the table's head")] },
+        { directory: `${T}/11-u`, rows: [outside(9)] },
         { directory: `${T}/12-e`, rows: [unread("the block `- nothing` at line 5 holds its field `why:` with no reason")] },
-        { directory: `${T}/13-f`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
-        { directory: `${T}/14-m`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
-        { directory: `${T}/15-i`, rows: [unread("it reads `Not verified` at lines 3, 9, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/16-t`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/17-l`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/18-m`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/19-h`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/2-p`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
-        { directory: `${T}/20-s`, rows: [unread("it reads `Not verified` at lines 3, 11, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/21-w`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/22-p`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/23-x`, rows: [unread("it reads `Not verified` at lines 3, 9, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/24-n`, rows: [unread("it reads `Not verified` at lines 3, 7, where only its one heading `## Not verified` may")] },
-        { directory: `${T}/25-e`, rows: [unread("line 10 holds a table outside the section, under no heading `## Not done`")] },
-        { directory: `${T}/26-s`, rows: [unread("line 16 holds a table outside the section, under no heading `## Not done`")] },
-        { directory: `${T}/27-b`, rows: [unread("line 6 holds a table outside the section, under no heading `## Not done`")] },
-        { directory: `${T}/28-y`, rows: [unread("line 10 holds a table outside the section, under no heading `## Not done`")] },
-        { directory: `${T}/29-g`, rows: [unread("line 10 holds a table outside the section, under no heading `## Not done`")] },
+        { directory: `${T}/13-f`, rows: [outside(6)] },
+        { directory: `${T}/14-m`, rows: [outside(7)] },
+        { directory: `${T}/15-i`, rows: [outside(9)] },
+        { directory: `${T}/16-t`, rows: [outside(7)] },
+        { directory: `${T}/17-l`, rows: [outside(7)] },
+        { directory: `${T}/18-m`, rows: [outside(7)] },
+        { directory: `${T}/19-h`, rows: [outside(7)] },
+        { directory: `${T}/2-p`, rows: [outside(5)] },
+        { directory: `${T}/20-s`, rows: [outside(12)] },
+        { directory: `${T}/21-w`, rows: [outside(7)] },
+        { directory: `${T}/22-p`, rows: [outside(7)] },
+        { directory: `${T}/24-n`, rows: [outside(7)] },
+        { directory: `${T}/25-e`, rows: [outside(7)] },
+        { directory: `${T}/26-s`, rows: [outside(13)] },
+        { directory: `${T}/27-b`, rows: [outside(3)] },
+        { directory: `${T}/28-y`, rows: [outside(7)] },
+        { directory: `${T}/29-g`, rows: [outside(7)] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
-        { directory: `${T}/30-h`, rows: [unread("line 9 holds a table outside the section, under no heading `## Not done`")] },
-        { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
-        { directory: `${T}/5-n`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
-        { directory: `${T}/6-l`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
-        { directory: `${T}/7-w`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
-        { directory: `${T}/8-d`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
-        { directory: `${T}/9-s`, rows: [unread("it reads `Not verified` at lines 3, 9, where only its one heading `## Not verified` may")] },
+        { directory: `${T}/30-h`, rows: [outside(7)] },
+        { directory: `${T}/31-q`, rows: [outside(7)] },
+        { directory: `${T}/32-l`, rows: [outside(7)] },
+        { directory: `${T}/33-f`, rows: [outside(7)] },
+        { directory: `${T}/34-j`, rows: [outside(9)] },
+        { directory: `${T}/35-c`, rows: [outside(7)] },
+        { directory: `${T}/36-e`, rows: [outside(7)] },
+        { directory: `${T}/37-k`, rows: [outside(7)] },
+        { directory: `${T}/38-t`, rows: [outside(7)] },
+        { directory: `${T}/39-h`, rows: [outside(7)] },
+        { directory: `${T}/4-t`, rows: [outside(9)] },
+        { directory: `${T}/40-n`, rows: [outside(5)] },
+        { directory: `${T}/41-f`, rows: [outside(9)] },
+        { directory: `${T}/42-t`, rows: [outside(5)] },
+        { directory: `${T}/43-u`, rows: [outside(6)] },
+        { directory: `${T}/44-o`, rows: [outside(7)] },
+        { directory: `${T}/45-p`, rows: [outside(5)] },
+        { directory: `${T}/46-a`, rows: [outside(9)] },
+        { directory: `${T}/47-w`, rows: [outside(3)] },
+        { directory: `${T}/48-x`, rows: [outside(3)] },
+        { directory: `${T}/49-d`, rows: [outside(9)] },
+        { directory: `${T}/5-n`, rows: [outside(6)] },
+        { directory: `${T}/50-r`, rows: [outside(8)] },
+        { directory: `${T}/51-y`, rows: [outside(6)] },
+        { directory: `${T}/6-l`, rows: [outside(5)] },
+        { directory: `${T}/7-w`, rows: [outside(5)] },
+        { directory: `${T}/8-d`, rows: [outside(6)] },
+        { directory: `${T}/9-s`, rows: [outside(9)] },
       ],
     ]);
-    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: `${T}/23-x`, why: null }]);
   });
 
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
