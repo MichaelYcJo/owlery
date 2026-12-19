@@ -78,6 +78,14 @@ describe("the reader of a closing memo", () => {
     });
     expect(readClosingMemo(memo(...NONE, ...CLOSED))).toEqual({ is: "unread", problems: [{ line: 3, why: "the memo holds a row block, so this `unverified: none` block is not read: a memo holds its rows or says it holds none" }] });
     expect(readClosingMemo(memo(...NONE, ...NONE))).toEqual({ is: "unread", problems: [{ line: 7, why: "a block above reads `unverified: none` too: a memo holds one, so this block is not read" }] });
+    // The problems stand in line order, a refusal of the memo's own reader above one of the block reader's among them.
+    expect(readClosingMemo(memo(...NONE, ...NONE, "", "<!-- a note -->"))).toEqual({
+      is: "unread",
+      problems: [
+        { line: 7, why: "a block above reads `unverified: none` too: a memo holds one, so this block is not read" },
+        { line: 12, why: COMMENT_LINE },
+      ],
+    });
   });
 
   it("keeps its directory where the block reader refuses a line or names one as not read: a fence it cannot place, in a list item or under an HTML heading, a fence that never closes, an HTML comment and a fence like a block, beside a row that reads (A3)", () => {
