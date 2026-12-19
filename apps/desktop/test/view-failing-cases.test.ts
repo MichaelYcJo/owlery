@@ -42,15 +42,15 @@ describe("failingGroup", () => {
   it("orders the cases of every repository together, the one the sidebar hides among them: the newest failure first, then by file, then by name with a failure outside every case first, then by repository (S11, S13)", () => {
     const group = failingGroup(
       [
-        repository({ id: 1, name: "project", failingCases: [failing("b.test.ts", "z", 5), failing("a.test.ts", "m", 30), failing("b.test.ts", null, 5)] }),
-        repository({ id: 2, name: "tool", hidden: true, failingCases: [failing("b.test.ts", "a", 5), failing("a.test.ts", "m", 30)] }),
+        repository({ id: 2, name: "tool", hidden: true, failingCases: [failing("b.test.ts", "a", 5), failing("c.test.ts", "m", 30)] }),
+        repository({ id: 1, name: "project", failingCases: [failing("b.test.ts", "z", 5), failing("c.test.ts", "m", 30), failing("b.test.ts", null, 5), failing("a.test.ts", "y", 5)] }),
         repository({ id: 3, name: "docs", failingCases: [] }),
       ],
       "",
       "all",
       NOW,
     );
-    expect(group?.rows.map(({ file, name, repository: of }) => `${file} ${name} ${of}`)).toEqual([`b.test.ts ${OUTSIDE_A_CASE} project`, "b.test.ts a tool", "b.test.ts z project", "a.test.ts m project", "a.test.ts m tool"]);
+    expect(group?.rows.map(({ file, name, repository: of }) => `${file} ${name} ${of}`)).toEqual(["a.test.ts y project", `b.test.ts ${OUTSIDE_A_CASE} project`, "b.test.ts a tool", "b.test.ts z project", "c.test.ts m project", "c.test.ts m tool"]);
   });
 
   it("draws no group where a state is chosen, a search is typed, no repository holds a case, or the daemon sent no field, as one of an earlier build sends none (S11, S12)", () => {
@@ -60,6 +60,11 @@ describe("failingGroup", () => {
     expect(failingGroup([repository({ failingCases: [] })], "", "all", NOW)).toBeNull();
     expect(failingGroup([repository({})], "", "all", NOW)).toBeNull();
     expect(failingGroup([holding], "", "all", NOW)).not.toBeNull();
+  });
+
+  it("counts the branches of each case in the sentence before them", () => {
+    const three: FailingCase = { ...failing("a.test.ts", "x", 1), branches: [...failing("a.test.ts", "x", 1).branches, { branch: "three", head: null, startedAt: NOW - 600 * MINUTE }] };
+    expect(failingGroup([repository({ failingCases: [three] })], "", "all", NOW)?.rows.map(({ branchesSay, branches }) => [branchesSay, branches])).toEqual([["Failed in the broad gates of 3 branches:", ["two", "one", "three"]]]);
   });
 
   it("has the status line say whose issue stands on the clipboard (S9)", () => {

@@ -49,4 +49,9 @@ describe("the issue proposed for a case that fails on this machine", () => {
     const fenced = proposedIssue({ ...NAMED, message: "expected ``` to be `x`" }, "project");
     expect(fenced.body).toContain("\n````\nexpected ``` to be `x`\n````\n");
   });
+
+  it("counts the branches in the title and the body", () => {
+    const three = proposedIssue({ ...NAMED, branches: [...NAMED.branches, { branch: "feat/three", head: "c".repeat(40), startedAt: T - 60_000 }] }, "project");
+    expect([three.title.endsWith("failed in the broad gates of 3 branches on one machine"), three.body.includes("each of these 3 branches")]).toEqual([true, true]);
+  });
 });
