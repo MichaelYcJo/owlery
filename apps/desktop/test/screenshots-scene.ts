@@ -337,6 +337,8 @@ export const MERGED_PULL_REQUEST_NUMBER = 13;
 export const MERGED_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/13";
 /** The pull request the run stores as merged under the hotfix exception before the app started, kept with the repository after its work item went (H5 of #67), so the repository counts one such merge: its branch, its number and its address. */
 export const HOTFIX_MERGE = { branch: "hotfix/login-redirect", number: 9, url: "https://github.com/owner/project/pull/9" };
+/** The case the broad gates of the finished work item's and the shown work item's branches failed, which the run keeps in the scene's shared git folder before the app starts, as the suite's launcher keeps a failed run (`scripts/kept-failures.mjs#keep`): its file, its name, and the first line of what it threw, which names no folder. The finished one's run started `FAILING_HOURS[0]` hours before the store and the shown one's `FAILING_HOURS[1]`, so the shown one's branch stands first. */
+export const FAILING = { file: "apps/web/test/uploads.test.ts", name: "the uploads > retries a failed upload once", message: "AssertionError: expected 'failed' to be 'retried'", hours: [5, 2] } as const;
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
 export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */

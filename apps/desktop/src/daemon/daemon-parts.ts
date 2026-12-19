@@ -34,6 +34,7 @@ import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { SettleSubject } from "./daemon-settle";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
+import type { FailingCasesSubject } from "./daemon-failing-cases";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import type { ArchiveSubject } from "./daemon-archive";
 import type { CreationSubject } from "./daemon-creation";
@@ -120,6 +121,8 @@ export interface DaemonParts {
   archive: ArchiveSubject;
   /** The draft releases of the repositories: when the daemon reads each one's through the person's `gh`, and what it holds of what it read. */
   drafts: DraftsSubject;
+  /** The cases that fail on this machine: when the daemon reads each repository's kept records of the suite's failed runs, and the cases the gates of several branches failed. */
+  failingCases: FailingCasesSubject;
   /** The repositories: adding, setting and removing one, its groups, its records place, and a repository as the lists carry it. */
   repositories: RepositoriesSubject;
   /** The shared workflows and inspector modules of a repository: the listing of a source, the repository's own files and its copies with each one's state, and the plan and the commit of an adoption or an update. */

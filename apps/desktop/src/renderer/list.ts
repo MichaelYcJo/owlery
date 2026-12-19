@@ -3,10 +3,12 @@
 // finished, and the archived screen over the archived work items of one
 // repository. Each is a copy of the page's `list-screen` template.
 import { draftsPart } from "./drafts";
+import { failingPart } from "./failing-cases";
 import { byId, changedSince, detail, drawMark, entries, filterOptions, held, lineMarkIcons, marked, part, markPlace, showState, stateIcon, titleClass } from "./shared";
 import { lineAccount } from "./view/accounts";
 import { decisionMark } from "./view/decisions";
 import { draftGroup } from "./view/drafts";
+import { failingGroup } from "./view/failing-cases";
 import { expectedMark } from "./view/expected-spend";
 import { ahead } from "./view/facts";
 import { untakenSays } from "./view/inspection";
@@ -218,7 +220,8 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     if (name === "inbox") {
       // A pinned work item stands first in its state's group.
       const groups = inboxGroups(pinnedFirst(shown));
-      // The draft releases stand after the states' groups, outside the lines' keys, and only where nothing narrows the inbox.
+      // The cases that fail on this machine, then the draft releases, stand after the states' groups, outside the lines' keys, and only where nothing narrows the inbox.
+      const failing = failingGroup(held.repositories, held.query, held.filter, Date.now());
       const drafts = draftGroup(held.repositories, held.query, held.filter, Date.now());
       lines.replaceChildren(
         ...groups.flatMap((group) => {
@@ -227,6 +230,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
           heading.append(part("word", group.heading), part("count", String(group.entries.length)));
           return [heading, listOf(group.entries)];
         }),
+        ...(failing === null ? [] : failingPart(failing)),
         ...(drafts === null ? [] : draftsPart(drafts)),
       );
       displayedGroups = groups.map((group) => group.entries.map(({ workItem }) => workItem.id));
