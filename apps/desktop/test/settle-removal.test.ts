@@ -196,7 +196,7 @@ describe("the plan of a settle", () => {
     // Prose under `## Not done` that names the words `not verified` is a line the form writes, and holds no row, so the directory goes.
     write(repo, `${T}/7-k/gaps.md`, ["# Closing memo: x", "", "## Not verified", "", "- nothing", "", "## Not done", "", "Not 확인 verified is a note in two scripts, and holds no row.", ""].join("\n"));
     // Each line a closing memo writes, in each section, and the field `why:` at no indent: the memo reads, its one row is closed, and the directory goes.
-    write(repo, `${T}/8-p/gaps.md`, ["# Closing memo: x", "", "## Scope confirmation", "", "The scope holds two phases.", "2 phases.", "*Both* phases.", "_Both_ phases.", "`gaps.md` is read.", "(Both phases.)", '"Both" phases.', "![The dialog](a.png)", "- A phase.", "- *A* phase.", "- `a` phase.", "- 2 phases.", "- _a_ phase.", "- (a) phase.", '- "a" phase.', "- ![The dialog](a.png)", "  - A phase inside.", "  ![The dialog](a.png)", "**Both** phases.", "", "## Not verified", "", ...TABLE, "| closed The run | seen |", "", "## Not done", "", "Nothing.", "| A | B |", "|---|---|", "| a | b |", ""].join("\n"));
+    write(repo, `${T}/8-p/gaps.md`, ["# Closing memo: x", "", "## Scope confirmation", "", "The scope holds two phases.", "2 phases.", "*Both* phases.", "_Both_ phases.", "`gaps.md` is read.", "(Both phases.)", '"Both" phases.', "1234567890. phases, a number too long to open a list.", "![The dialog](a.png)", "- A phase.", "- *A* phase.", "- `a` phase.", "- 2 phases.", "- _a_ phase.", "- (a) phase.", '- "a" phase.', "- ![The dialog](a.png)", "  - A phase inside.", "  ![The dialog](a.png)", "**Both** phases.", "", "## Not verified", "", ...TABLE, "| closed The run | seen |", "", "## Not done", "", "Nothing.", "| A | B |", "|---|---|", "| a | b |", ""].join("\n"));
     write(repo, `${T}/9-w/gaps.md`, memo("- nothing", "why: Every run was taken."));
     // Lines that end in a carriage return or in spaces are read as the same lines without them.
     write(repo, `${T}/10-c/gaps.md`, ["# Closing memo: x", "", "## Not verified  ", "", ...TABLE, "| closed The run | seen |  ", "", "## Not done", "", "Nothing.", ""].join("\r\n"));
@@ -311,6 +311,11 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/59-r/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken.", "    | Item | Who must answer |", "    |---|---|", "    | The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/60-q/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken.", "    ## Not yet verified", "    The run on GitHub's runner waits for the orchestrator."));
     write(repo, `${T}/61-d/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", "    the run --|-- holds a delimiter."));
+    // Prose two spaces in that is no image, and a reason that continues with a list's marker or a fence: each is refused at its line alone.
+    write(repo, `${T}/62-i/gaps.md`, memo("## Scope confirmation", "", "- A phase.", "  The phase adds a line.", "", "## Not verified", "", "- nothing"));
+    write(repo, `${T}/63-s/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", "    * ## Not yet verified"));
+    write(repo, `${T}/64-n/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", "    1. ## Not yet verified"));
+    write(repo, `${T}/65-f/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", `    ${F}`, "    ## Not yet verified", `    ${F}`));
     write(repo, `${T}/24-n/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not\u00a0verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -377,6 +382,10 @@ describe("the plan of a settle", () => {
         { directory: `${T}/6-l`, rows: [outside(5)] },
         { directory: `${T}/60-q`, rows: [outside(7)] },
         { directory: `${T}/61-d`, rows: [outside(7)] },
+        { directory: `${T}/62-i`, rows: [outside(6)] },
+        { directory: `${T}/63-s`, rows: [outside(7)] },
+        { directory: `${T}/64-n`, rows: [outside(7)] },
+        { directory: `${T}/65-f`, rows: [outside(7)] },
         { directory: `${T}/7-w`, rows: [outside(5)] },
         { directory: `${T}/8-d`, rows: [outside(6)] },
         { directory: `${T}/9-s`, rows: [outside(9)] },
