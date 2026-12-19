@@ -118,6 +118,9 @@ describe("wholeCopy on macOS", () => {
   // The form of the value the files of an app installed from a downloaded `.dmg` carry, as the frame's probe read it on
   // 2026-12-14, with the name of the program that downloaded the image replaced.
   const QUARANTINE = "01c1;6b0e4dd7;a browser;1B05CFE4-3B3A-4BC6-81A7-722FAAD761AD";
+  // macOS's own tool, by its path: a Mac's `PATH` can find another program named `xattr` first, such as the one of
+  // Python's `xattr` package, which takes no `-r` (#1566).
+  const XATTR = "/usr/bin/xattr";
 
   it.runIf(process.platform === "darwin")("makes no file of the copy carry com.apple.quarantine where each file of the app's folder carries it, gives each its source's bytes, and keeps node-pty's helper one that can be run", async () => {
     const base = folder();
@@ -127,15 +130,15 @@ describe("wholeCopy on macOS", () => {
     put(app, "dist/bundle/agents/crafter.md", "a role's definition");
     put(app, "node_modules/node-pty/build/Release/pty.node", "node-pty's native file");
     put(app, "node_modules/node-pty/build/Release/spawn-helper", "#!/bin/sh\nexit 0\n", 0o755);
-    expect(spawnSync("xattr", ["-r", "-w", "com.apple.quarantine", QUARANTINE, app]).status).toBe(0);
+    expect(spawnSync(XATTR, ["-r", "-w", "com.apple.quarantine", QUARANTINE, app]).status).toBe(0);
     const sources = filesOf(app);
     // Each file of the stand-in app folder carries the attribute, so a copy that kept a file's attributes would carry it too.
-    for (const path of sources) expect(spawnSync("xattr", ["-p", "com.apple.quarantine", join(app, path)], { encoding: "utf8" }).stdout.trim(), path).toBe(QUARANTINE);
+    for (const path of sources) expect(spawnSync(XATTR, ["-p", "com.apple.quarantine", join(app, path)], { encoding: "utf8" }).stdout.trim(), path).toBe(QUARANTINE);
     const runDir = join(base, "run");
 
     const copy = dirname(await wholeCopy(app, runDir));
 
-    const listed = spawnSync("xattr", ["-r", copy], { encoding: "utf8" });
+    const listed = spawnSync(XATTR, ["-r", copy], { encoding: "utf8" });
     expect(listed.status).toBe(0);
     expect(listed.stdout.split("\n").filter((line) => line.includes("com.apple.quarantine"))).toEqual([]);
     const copied = filesOf(copy);
