@@ -149,7 +149,7 @@ describe("the release's pull request and its tag", () => {
 describe("whether the close merges the release's pull request", () => {
   const ready: ClosePullRequest = { number: 90, state: "open", base: "main", draft: false, head: "abc1234def", checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], inspected: true };
   const given = { defaultBranch: "main", pullRequest: ready, unsettled: [] };
-  const reads: MergeReads = { method: { method: "merge", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
+  const reads: MergeReads = { reviews: { holds: false, why: null }, method: { method: "merge", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
 
   it("asks for the reads of GitHub only once every other condition holds, and merges with the method they give once they hold too (A5)", () => {
     expect(closeMergeOwed({ ...given, reads: null })).toEqual({ owed: "read" });
@@ -173,6 +173,21 @@ describe("whether the close merges the release's pull request", () => {
     expect(held({ method: { method: null, why: "no method" }, tip: { holds: false, behind: 1, why: "behind" } })).toEqual({ owed: false, says: "no method" });
     expect(held({ tip: { holds: false, behind: 1, why: "behind" }, runs: { ended: false, reason: "running", why: "running" } })).toEqual({ owed: false, says: "behind" });
     expect(held({ runs: { ended: false, reason: "running", why: "running" } })).toEqual({ owed: false, says: "running" });
+  });
+
+  it("waits for a request for changes before the method, the base's tip and the runs, with the close's own sentence, for a read of the reviews that failed with that read's sentence, and for no review where a condition judged before the reads holds (#1436 A1, A5, A6)", () => {
+    const behind = { holds: false as const, behind: 1, why: "behind" };
+    const all: MergeReads = { reviews: { holds: true, changes: ["dana"], why: "the work item's sentence" }, method: { method: null, why: "no method" }, tip: behind, runs: { ended: false, reason: "running", why: "running" } };
+    expect(closeMergeOwed({ ...given, reads: all })).toEqual({ owed: false, says: closeSays.changesHeld(90, ["dana"]) });
+    expect(closeMergeOwed({ ...given, reads: { ...all, reviews: { holds: true, changes: [], why: "Owlery could not read the reviews of the pull request, so it does not merge it: HTTP 502." } } })).toEqual({ owed: false, says: "Owlery could not read the reviews of the pull request, so it does not merge it: HTTP 502." });
+    expect(closeMergeOwed({ ...given, reads: { ...reads, tip: behind } })).toEqual({ owed: false, says: "behind" });
+    expect(closeMergeOwed({ ...given, pullRequest: { ...ready, checks: "pending" }, reads: all })).toEqual({ owed: false, says: "A check on the head of the release's pull request #90 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go." });
+  });
+
+  it("says whose requests for changes hold the release's merge, oldest first, what releases it, and that the person's own merge on GitHub goes over them, naming no button of a work item's view (#1436 A1, A4)", () => {
+    expect(closeSays.changesHeld(90, ["dana"])).toBe("Owlery holds the merge of the release's pull request #90 while the changes dana requested stand: it merges once dana approves or the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.");
+    expect(closeSays.changesHeld(90, ["dana", "lee"])).toBe("Owlery holds the merge of the release's pull request #90 while the changes dana and lee requested stand: it merges once each of them approves or their request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over them.");
+    expect(closeSays.changesHeld(90, [null])).toBe("Owlery holds the merge of the release's pull request #90 while the changes a deleted account requested stand: it merges once the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.");
   });
 
   it("says what a close waits for after its pull request opened or stopped (A8, A9, A11)", () => {
