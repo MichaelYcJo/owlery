@@ -309,7 +309,7 @@ describe("the line of the test files a run skipped whole (#1140)", () => {
       "measure:launch": "OWLERY_MEASURE_LAUNCH=1 node scripts/test-in-electron.mjs test/launch.test.ts",
       "role:run": "OWLERY_ROLE_RUN=1 node scripts/test-in-electron.mjs test/role-session.test.ts",
       "role:refusal:framer": "OWLERY_ROLE_REFUSAL=framer OWLERY_PANE_ACCOUNT=a node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
-      "korean:typed": "OWLERY_KOREAN_TYPED=1 node scripts/test-in-electron.mjs test/korean-input.test.ts && OWLERY_KOREAN_TYPED=1 node scripts/test-in-electron.mjs test/korean-file-edit.test.ts",
+      "korean:typed": "OWLERY_KOREAN_TYPED=1 node scripts/test-in-electron.mjs test/korean-input.test.ts && OWLERY_KOREAN_TYPED=1 OWLERY_FILE_EDIT=1 node scripts/test-in-electron.mjs test/korean-file-edit.test.ts",
       plain: "node scripts/test-in-electron.mjs test/plain.test.ts",
       names: "echo test/orphan.test.ts",
     },
@@ -342,7 +342,7 @@ describe("the line of the test files a run skipped whole (#1140)", () => {
     const ran = gate(copy, recording(copy, passedSkipping(skipped)));
     const below = [
       `The run at ${headOf(copy).slice(0, 12)} skipped 5 test files whole, so what each reaches stays unrun by this run: `,
-      "`apps/desktop/test/korean-file-edit.test.ts`, run by `korean:typed` with `OWLERY_KOREAN_TYPED=1`; ",
+      "`apps/desktop/test/korean-file-edit.test.ts`, run by `korean:typed` with `OWLERY_KOREAN_TYPED=1` and `OWLERY_FILE_EDIT=1`; ",
       "`apps/desktop/test/launch.test.ts`, run by `measure:launch` with `OWLERY_MEASURE_LAUNCH=1`; ",
       "`apps/desktop/test/orphan.test.ts`, run by no script of `apps/desktop/package.json`; ",
       "`apps/desktop/test/plain.test.ts`, run by `plain` with no variable; ",
