@@ -5,7 +5,9 @@
 // `stand-in-answers.ts`: a call takes its whole answer before it notes itself
 // in `calls`, so an answer a case sets once `calls` lists a call is for the
 // calls after it. Each case holds the call at its first `cat`, which a `cat`
-// first on its `PATH` holds, once the call is noted and before it prints.
+// first on its `PATH` holds, once the call is noted and before it prints. One
+// more case reads that an answer set with no part leaves its kind with none,
+// so a read of one issue falls back to the answer of every read.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -60,6 +62,17 @@ describe("the stand-ins for gh of the issue reads and of a release's opening", (
     expect(await first).toEqual({ out: "first", err: "warned", code: 3 });
     expect(await printed(gh.gh[0], ["issue", "view", "7"])).toEqual({ out: "second", err: "", code: 0 });
     expect(gh.calls()).toEqual(["issue view 7", "issue view 7"]);
+  });
+
+  it("answer a read of one issue with its own answer while one stands, and with the answer of every read once its own is set with no part", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = issueGh(made.base);
+    gh.answer("view", { out: "every" });
+    gh.answer("view-7", { out: "seventh" });
+    expect(await printed(gh.gh[0], ["issue", "view", "7"])).toEqual({ out: "seventh", err: "", code: 0 });
+    gh.answer("view-7", {});
+    expect(await printed(gh.gh[0], ["issue", "view", "7"])).toEqual({ out: "every", err: "", code: 0 });
   });
 
   it("answer a noted call of the release's list of milestones with the list that stood at its note, and the next calls with the fail and the list set after", async () => {
