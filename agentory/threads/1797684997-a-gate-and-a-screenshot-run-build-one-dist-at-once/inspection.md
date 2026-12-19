@@ -26,6 +26,10 @@ The audited commit is `6dab09e51`, HEAD when this run started. The base `release
 | At `4293fbd5b`: the prefix row stands, and the body's records part composes. | `frame/plan.md:60` | `agentic pr-body agentory/threads/1797684997-a-gate-and-a-screenshot-run-build-one-dist-at-once --records` | holds: the row reads `fix:`, and the command exits 0. executed |
 | At `4293fbd5b`: the absence search after #604's merge. | `frame/plan.md:58` | `git grep --no-color -n -e '__dirname, "\.\.", "dist"' -e 'APP_DIR, "dist"' -- apps/desktop/test` | holds: the one line `apps/desktop/test/run-app.test.ts:51`, exit 0. executed |
 | At `4293fbd5b`: the broad gate's run at the tip. | `trail/gate.md` | waited for this worktree's gate process to end, then read the record once | holds: `run: 4293fbd5b against 99dfb3b62`, the typecheck and 341 test files passed; no `on-base:` line and no file `failing in one run of two`. read |
+| At `f12e8bac2`, the re-audit after the block at `4293fbd5b`: the branch's commits since it, `c784e1159` (`inspection.md`, `trail/gate.md`), `efc726c72` (`pr.md`), `93e85fe0e` and `db5e6877a` (`trail/gate.md`), `f12e8bac2` (`frame/plan.md`), and the base merges `6b9e5a0da` (#1609) and `8743a4eba` (#1587). | the branch's log | `git log --ignore-submodules=none --no-merges --name-only 4293fbd5b..HEAD ^72d95c8fc`; `git show --format= --remerge-diff 6b9e5a0da`; the same of `8743a4eba` | holds: each commit touches only the work item's records, no round record among them; both remerge-diffs printed nothing, so neither merge resolved anything. executed |
+| At `f12e8bac2`: the broad gate's runs at the two merges. | `trail/gate.md` | read once; `git log --ignore-submodules=none --no-merges --name-only 8743a4eba..f12e8bac2 ^72d95c8fc` | holds: `run: 6b9e5a0da against 5eef3974f` and `run: 8743a4eba against 72d95c8fc` each passed, the last over every test file; no `on-base:` line and no file `failing in one run of two`; the newest run's commit is an ancestor of HEAD, followed only by `db5e6877a` and `f12e8bac2`, both under the work item's records. executed and read |
+| At `f12e8bac2`: the new row of *Judgments of the run*, that the two merges owe the broad gate at each and no screenshot run. | `frame/plan.md:61` | `git ls-files` of the work item's folder for `screenshots`; `trail/gate.md`; `gh pr view 1630` | holds: the work item commits no shot, so no merge owes a screenshot run (`CLAUDE.md` *A heavy check runs where its input changed*); the gate ran and passed at each merge; pull request #1630 is open on `release/v0.12.0` at head `f12e8bac2`. The row's account of the ruleset's refusal was not checked against the ruleset's log. read |
+| At `f12e8bac2`: the absence search and the body's records part after the two merges. | `frame/plan.md:58`, `frame/plan.md:60` | the absence `git grep` above; `agentic pr-body agentory/threads/1797684997-a-gate-and-a-screenshot-run-build-one-dist-at-once --records` | holds: the one line `apps/desktop/test/run-app.test.ts:51`, exit 0; the body's command exits 0. executed |
 
 ## The outgoing records
 
@@ -58,6 +62,13 @@ Verdict: withheld reason: (1) `gaps.md:8`, the orchestrator's close of the five 
 
 ```aicd
 target: 4293fbd5b against 99dfb3b62
+confirms: round-1#1
+confirms: round-1#2
+Verdict: cleared
+```
+
+```aicd
+target: f12e8bac2 against 72d95c8fc
 confirms: round-1#1
 confirms: round-1#2
 Verdict: cleared
