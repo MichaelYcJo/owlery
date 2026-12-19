@@ -4,7 +4,8 @@
 // plan reads the commit the checkout stands at with `settle.ts#readCommit`,
 // the reading the close of a release reads a branch with, so the close reads
 // the settle's commit as settled. A directory stays where that reading keeps
-// it, for a row of its `decisions.md` or an open row of its `gaps.md`, where
+// it, for a row of its `decisions.md` or a reason its closing memo `gaps.md`
+// gives (`closing-memo.ts#memoKeeps`), an open row among them, where
 // either cannot be read, and where its `routing.md` declares
 // the branch the checkout stands on, which is that branch's own work; every
 // other one goes, one an earlier release left among them. The commit lands on
@@ -119,8 +120,10 @@ async function declaredAt(folder: string, commit: string, threads: string): Prom
  * the row that says so first, where `settle.ts#readCommit` cannot read it,
  * with the reader's reason, where its record holds a row that keeps it,
  * with each such row at its line in the words Owlery's settle command gives
- * it, and where its `gaps.md` holds an open row of `## Not verified`, with
- * each such row's line, item and answerer in its words; every other
+ * it, and where its `gaps.md` keeps it as `closing-memo.ts#memoKeeps` reads
+ * it, with each reason in its words: each open row with its id, line, item
+ * and answerer, and a memo that does not read, is of the form before this
+ * one or holds no block, with why; every other
  * directory is removed, one the newest release tag holds among them. An entry there that is a file is neither.
  *
  * The plan is blocked by the first of these that holds, with one sentence:
