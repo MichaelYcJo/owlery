@@ -78,7 +78,7 @@ describe("the menus in the built app", () => {
   startApp();
 
   /** The items a repository's menu holds. */
-  const repositoryItems = (): string[] => ["Settings", "Change icon", "Records and check…", "Show archived work items", "New group", "Open in", "Copy path", "Hide from sidebar", "Remove"];
+  const repositoryItems = (): string[] => ["Settings", "Change icon", "Records and check…", "Show archived work items", "New group", "Open in", "Copy path", "Copy ledger as Markdown", "Hide from sidebar", "Remove"];
   /** The items the "Open in" submenu holds on this Mac: the apps are the ones the main process finds installed. */
   const openInItems = (): string[] => ["Finder", ...installedApps(existsSync, homedir()).map(({ name }) => name)];
 
