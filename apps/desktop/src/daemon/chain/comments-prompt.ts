@@ -12,7 +12,7 @@ import { RECORD_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
 import { type BatchCommentRead, WHOLE_PULL_REQUEST } from "../comment-batch";
 import { fenced } from "../issue-record";
-import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, heavyRunsLines, openingLine, stoppedLine } from "./prompts";
+import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
 import { COMMENTS_FOLDER, batchFile } from "./record-names";
 import { listed } from "./says";
 
@@ -102,7 +102,9 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * and where the pass's stage wrote the committed batch's record back over
  * the worktree's (`rewritten`, `comment-stages.ts#commentsStage`), a line
  * after it says so and that any close block the worktree's text held was
- * never committed.
+ * never committed. Where the work item's closing memo would stop the pass's
+ * record commit (`memo`, `stage-commit.ts#memoStops`), the list's last line
+ * says why (`prompts.ts#memoLine`).
  *
  * A failed check the person handed from the pull request
  * (`comment-batch.ts#HandedCheck`) stands at the pull request as a whole,
@@ -121,7 +123,7 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * (`gate-failure-stages.ts#failurePrompt`), so the window that shows the
  * prompt holds none of it.
  */
-export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure }): StagePrompt {
+export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: string | null; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = batchRecordPath(given.directory, given.batch);
   const open = given.comments.filter(({ close }) => close === null);
@@ -145,6 +147,7 @@ export function commentsPrompt(given: { batch: number; worktree: string; directo
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
     ...(given.rewritten === true ? ["- The worktree did not hold the batch's record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each comment you answer."] : []),
+    ...memoLine(given.memo ?? null),
     "",
     `${cameSays(mine, handed && comments, checks)} Each is a finding of the record, as the record holds it:`,
     "",

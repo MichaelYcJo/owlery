@@ -1,4 +1,4 @@
-// What the fake roles of a chain's cases answer with: the round records a fake proofer writes, the fix a fake crafter makes, the blocks a fake orchestrator answers with, the section a fake inspector answers with, the records of a cleared chain a case commits itself, a work item parked on a question, which a built-app case stores and answers so that the built daemon resumes its chain and launches a stand-in for the CLI, and the fake adapter that acts as the roles given.
+// What the fake roles of a chain's cases answer with: the round records a fake proofer writes, the fix a fake crafter makes, the blocks a fake orchestrator answers with, the section a fake inspector answers with, the closing memos a crafter stage leaves and what Owlery says of them, the records of a cleared chain a case commits itself, a work item parked on a question, which a built-app case stores and answers so that the built daemon resumes its chain and launches a stand-in for the CLI, and the fake adapter that acts as the roles given.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -11,6 +11,7 @@ import { readRoundRecord } from "../src/daemon/round-record";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { type NewDecision, readDecisionRecord, withDecision, withNoBatch, withQuestion } from "../src/daemon/decision-record-text";
 import { gateText, inspectionText } from "../src/daemon/inspection-records";
+import { MEMO_HOLDS } from "../src/daemon/stage-commit";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { RoleStage } from "../src/shared/protocol-roles";
@@ -368,6 +369,27 @@ export function phaseOf(prompt: string): number {
 export function phaseRecord(phase: number): string {
   return `${DIRECTORY}/trail/phases/phase-${String(phase)}.md`;
 }
+
+/** A work item's closing memo, from the worktree's top. */
+export const MEMO = `${DIRECTORY}/gaps.md`;
+
+/** A closing memo of one open row, in the form the settle reads (`closing-memo.ts`), which a crafter stage's record commit lets through. */
+export const READING_MEMO = ["# Closing memo", "", "## Not verified", "", "```aicd", "unverified: 1", "item: The run on the real path.", "answerer: the orchestrator", "state: open", "```", ""].join("\n");
+
+/** A closing memo in the form before this one, whose table's head stands at line 5, which a crafter stage's record commit refuses. */
+export const OLD_FORM_MEMO = ["# Closing memo", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| The run on the real path. | the orchestrator |", ""].join("\n");
+
+/** Why `OLD_FORM_MEMO` at `memo`, a path from the worktree's top, stops a crafter stage's record commit (`stage-commit.ts#memoStops`), as a stage's prompt names it. */
+export const oldFormSays = (memo: string): string => `the closing memo ${memo} does not read: gaps.md is in the closing memo's form before this one, whose table's head \`| Item | Who must answer |\` stands at line 5: each row is rewritten as an \`aicd\` block of the closing memo's form`;
+
+/** `oldFormSays` of the memo of `DIRECTORY`. */
+export const OLD_FORM_SAYS = oldFormSays(MEMO);
+
+/** The sentence a crafter stage's record commit stops with over `OLD_FORM_MEMO` (`stage-commit.ts#commitRecords`). */
+export const OLD_FORM_STOPS = `${OLD_FORM_SAYS}. ${MEMO_HOLDS}`;
+
+/** The line of a crafter stage's prompt that names why its memo would stop its record commit (`chain/prompts.ts#memoLine`). */
+export const memoSaid = (says: string): string => `\n- Owlery would not commit this stage's record as the worktree stands: ${says}. It commits the record only once the memo reads, so mend the memo in this stage.\n`;
 
 /** A crafter's build of the phase its prompt names: it commits one file of code and writes the phase's record in the directory the prompt names; a fix pass's prompt it answers as `fixes` does, with the answer it gives. */
 export function builds(cwd: string, prompt: string): string | undefined {

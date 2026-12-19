@@ -575,8 +575,9 @@ export class ChainRunSubject {
    * only one the record holds open, the reader refuses no line, each `fixed <commit>`
    * names a commit the branch's head holds and the round's target does not,
    * which changed a path its finding's `location:` or its close block's names,
-   * and the worktree holds no change outside the work item's directory.
-   * Where one does not hold, nothing is committed. The record's commit
+   * the worktree holds no change outside the work item's directory, and the
+   * work item's closing memo reads, or none stands
+   * (`stage-commit.ts#memoStops`). Where one does not hold, nothing is committed. The record's commit
    * carries each decision the prompt gave as reversed, written `applied`
    * with the branch's head after the pass, and the trailer `AICD-Built-By:`
    * with the id the crafter's session named, where it named one that a
