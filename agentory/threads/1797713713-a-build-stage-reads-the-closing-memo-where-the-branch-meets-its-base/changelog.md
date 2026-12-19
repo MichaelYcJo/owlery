@@ -1,0 +1,7 @@
+# Changelog: a build stage reads the closing memo where the branch meets its base
+
+Issue #1638: in the daemon's chain, a build stage is given its base as a branch's name, and it read the work item's closing memo, `gaps.md`, at that branch's tip. Where the base's tip held the work item's memo by a commit the branch had not merged, the stage stopped on a memo the branch never held. Its sentence then cut the base's name to seven characters as if it were a commit, as in "the branch held it at release". The phase's start and the prompt's line "The phase starts after" named the base by its name in the same way.
+
+- **A build reads the memo at a commit the branch holds.** A build stage's prompt and its record commit read the memo at the head the stage started from and at the commit that head last shared with the base, then along the branch's own line from each to the worktree's head. A memo only the base's tip holds stops nothing, a removal is named at the branch's own commit, and a removal before a merge of a moved base still stops the next stage.
+- **The phase's start is a commit.** Where no earlier phase closed and no commit of the plan alone stands, the phase starts after the commit the branch last shared with its base. The prompt names that commit whole, and the stop of a phase that holds no commit of its own names its first seven characters.
+- **The documents say it.** `docs/architecture.md` *Records are committed to the repository* and its Korean edition say that a build reads the memo at the commit the branch last shared with its base.
