@@ -542,6 +542,18 @@ describe("the broad gate of a work item's chain", () => {
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 
+  it("stops the chain before the gate asks for its turn where the run's folder cannot be made, with a sentence that says the folder was not made and why, and the command does not run (S5 of #604)", async () => {
+    const out = outside();
+    const parent = join(out, "a-file");
+    writeFileSync(parent, "");
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: 'touch "$OUT/gate.ran"', gateEnv: env({ OUT: out }), gateFolderParent: parent, roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    expect((await c.chain(a.id, "stopped")).says).toMatch(/^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*\/a-file\/owlery-gate-XXXXXX'\.$/u);
+    expect(existsSync(join(out, "gate.ran"))).toBe(false);
+    expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
+  });
+
   it("commits, where the command is this repository's own `scripts/gate.mjs` over a suite that stands in for its run, the line of the test files the run skipped whole right below the run's line and above the run block, which the reader takes (A7 of #1140)", async () => {
     const out = outside();
     // The suite's `pnpm` stands in: the typecheck passes, and the run of every test file passes and writes the reporter's record of one file skipped whole.
