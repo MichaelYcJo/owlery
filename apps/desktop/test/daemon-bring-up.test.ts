@@ -28,7 +28,7 @@ import { behindSays, conflictSays, localBaseSays } from "../src/daemon/base-brin
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { chainStoppedSays } from "../src/daemon/chain/says";
 import { Daemon } from "../src/daemon/daemon";
-import { BringUpSubject } from "../src/daemon/daemon-bring-up";
+import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
 import { type TakenBase, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -176,7 +176,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
    */
   const subject = (refuses: (workItemId: number) => string | null = () => null) => {
     const started: [number, TakenBase][] = [];
-    const stored = new Map<number, ReturnType<typeof holding>>();
+    const stored = new Map<number, Stored>();
     const bringUp = new BringUpSubject({
       fetches: new BaseFetches(),
       start: (workItemId, base) => {
@@ -192,8 +192,10 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const onTip = (w: Awaited<ReturnType<typeof opened>>, baseBranch: string | null = STORED_BASE, at = w.at, id = w.a.id) => bringUp.onTip({ repository: { folder: w.made.repo }, item: { id, baseBranch, worktree: w.a.worktree } }, at, BASE, TIP);
     return { bringUp, started, stored, onTip };
   };
+  /** What the store holds of a work item, as the bring-up reads it for a base's turn. */
+  type Stored = NonNullable<ReturnType<BringUpUses["workItem"]>>;
   /** What the store holds of the work item of the id given once its chain for the merge of the base started: its title, its chain running, its pull request open and the merge chosen. */
-  const holding = (id: number) => ({ title: `Work ${String(id)}`, archivedAt: null, chain: { state: "running" as const, says: "", stages: [], since: NOW }, pullRequest: { state: "open" } as PullRequest, route: { route: "inspection", destination: "merge", answeredAt: NOW } as const });
+  const holding = (id: number): Stored => ({ title: `Work ${String(id)}`, archivedAt: null, chain: { state: "running", says: "", stages: [], since: NOW }, pullRequest: { state: "open" } as PullRequest, route: { route: "inspection", destination: "merge", answeredAt: NOW } });
 
   it("starts the chain of one work item of a base at a time: another that git can merge into waits with the sentence that names the one ahead, until the store shows the holder's pull request merged, and a holder that lacks the tip again is brought up again (A11, A12, H2's sixth case)", async () => {
     const w = await opened();
@@ -214,9 +216,10 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(started).toEqual([[w.a.id, { name: STORED_BASE, commit: moved }], [w.a.id, { name: STORED_BASE, commit: again }], [2, { name: STORED_BASE, commit: again }]]);
   });
 
-  it("frees the turn at a read of the watch that finds the holder's check failed, and that of a holder for which nothing starts, and gives none to a work item whose start is refused (A12)", async () => {
+  it("frees the turn at a read of the watch that finds the holder's check failed, and that of a holder for which nothing starts, its start refused among it (A12)", async () => {
     const w = await opened();
-    const { bringUp, started, onTip } = subject();
+    let refusing = false;
+    const { bringUp, started, onTip } = subject((id) => (refusing && id === w.a.id ? "refused" : null));
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
     expect((await onTip(w)).merges).toBe(true);
     bringUp.onRead(w.a.id, { given: true, cleared: true, checks: "pending", tip: false });
@@ -228,10 +231,33 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     bringUp.personStarted(w.a.id);
     expect((await onTip(w)).merges).toBe(true);
     expect(started.map(([id]) => id)).toEqual([w.a.id, 2, w.a.id]);
-    // A start refused takes no turn: the first's start is refused, and the second then starts.
-    const refused = subject((id) => (id === w.a.id ? "refused" : null));
-    expect(await refused.onTip(w)).toEqual({ merges: false, held: "refused" });
-    expect(await refused.onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: true, held: TIP });
+    // The first holds the turn, the base moves, and its start is refused: the turn is free for the second.
+    baseMoved(w.made, w.remote, { "later.txt": "Later work\n" });
+    refusing = true;
+    expect(await onTip(w)).toEqual({ merges: false, held: "refused" });
+    expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: true, held: TIP });
+  });
+
+  it("frees the turn of a holder the store shows archived, deleted or with its chain stopped, whose merge the person no longer chose, or into which git cannot merge the base, and gives each turn to the next that waits (A12)", async () => {
+    const w = await opened();
+    const { stored, started, onTip } = subject();
+    baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    const ahead = (id: number) => ({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(id)}`)}` });
+    expect((await onTip(w, STORED_BASE, w.at, 1)).merges).toBe(true);
+    expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual(ahead(1));
+    stored.set(1, { ...holding(1), archivedAt: NOW });
+    expect((await onTip(w, STORED_BASE, w.at, 2)).merges).toBe(true);
+    stored.set(2, { ...holding(2), chain: { state: "stopped", says: "", stages: [], since: NOW } });
+    expect((await onTip(w, STORED_BASE, w.at, 3)).merges).toBe(true);
+    stored.set(3, { ...holding(3), route: { route: "inspection", destination: "pull-request", answeredAt: NOW } });
+    expect((await onTip(w, STORED_BASE, w.at, 4)).merges).toBe(true);
+    stored.delete(4);
+    expect((await onTip(w, STORED_BASE, w.at, 5)).merges).toBe(true);
+    // The holder's branch then meets a base it conflicts with, and the next, at a head that does not, takes the turn.
+    baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    expect((await onTip(w, STORED_BASE, w.at, 5)).merges).toBe(false);
+    expect((await onTip(w, STORED_BASE, git(w.a.worktree, "rev-parse", "main").trim(), 6)).merges).toBe(true);
+    expect(started.map(([id]) => id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it("owes no merge, with the tip's sentence alone, where the fetched base holds no commit the head lacks, and once the base gained a commit git can merge starts the chain for its merge under the stored base's name, with the tip's sentence (A6, H2's eighth case)", async () => {
@@ -551,6 +577,18 @@ describe("the turn of a base among the delegated work items that wait on its tip
     await w.c.until(() => w.merged(w.second));
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
     expect([w.c.workItem(w.first.id)?.pullRequest?.state, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", []]);
+  });
+
+  it("frees the turn at the read that finds the holder's routing no longer delegating the merge, and merges the base into the other at that read (A12)", async () => {
+    const w = await waiting("false", { "other.txt": "Other work\n" });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    const routing = join(w.first.worktree, routingOf(w.first.worktree));
+    writeFileSync(routing, readFileSync(routing, "utf8").replace("| Merge | Owlery |", "| Merge | the person |"));
+    git(w.first.worktree, "commit", "--quiet", "-am", "docs: keep the merge");
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => w.merged(w.second));
+    expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
   });
 
   it("stops the chain where the broad gate fails at the merged head, pushes nothing, leaves the pull request at the head it had, and frees the turn for the other (A8)", async () => {
