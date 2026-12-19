@@ -11,8 +11,10 @@
 // it would be without it. It then runs its course and exits with its code:
 // the typecheck and the test files the change since its last run reaches,
 // every test file at a work item's first gate, the files that failed run once
-// more, and one line of each run in the work item's record
-// (`scripts/gate-course.mjs`, `scripts/gate-record.mjs`).
+// more, and one line of each run in the work item's record, with the line of
+// the test files the run skipped whole below the line of each run of test
+// files (`scripts/gate-course.mjs`, `scripts/gate-record.mjs`,
+// `scripts/gate-skipped.mjs`).
 //
 // `--decide --base <ref>` prints `documents` or `suite` against that ref,
 // `documents` where the change since its merge base with HEAD, with each path
