@@ -221,6 +221,31 @@ describe("the plan of a settle", () => {
     ]);
   });
 
+  it("keeps a directory whose `gaps.md` it cannot read in the form's shape, or whose row opens with a word that is not `closed`, naming why, in the plan and in the close's reader (A1, A3)", async () => {
+    const { repo } = repository();
+    const TABLE = ["| Item | Who must answer |", "|---|---|"];
+    const memo = (...lines: string[]): string => ["# Closing memo: x", "", ...lines, ""].join("\n");
+    write(repo, `${T}/1-h/gaps.md`, memo("## Not Verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/2-p/gaps.md`, memo("## Not verified", "", "The run on GitHub's runner waits for the orchestrator."));
+    write(repo, `${T}/3-c/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed: the run on GitHub's runner is still to take | the orchestrator |"));
+    write(repo, `${T}/4-t/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", ...TABLE, "| closed The other run | seen |"));
+    write(repo, `${T}/5-n/gaps.md`, memo("## Not verified", "", "- nothing", "- the run on GitHub's runner"));
+    commitAll(repo, "docs: the release's records");
+    const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
+    const plan = await planSettle(repo);
+    expect([plan.removes, plan.keeps]).toEqual([
+      [],
+      [
+        { directory: `${T}/1-h`, rows: [unread("it holds no section headed `## Not verified`")] },
+        { directory: `${T}/2-p`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
+        { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
+        { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
+        { directory: `${T}/5-n`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
+      ],
+    ]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
+  });
+
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
     const { repo } = repository();
     write(repo, `${T}/1-old/decisions.md`, record(REVERSED));

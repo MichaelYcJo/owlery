@@ -172,28 +172,55 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
 }
 
 /**
- * Why each open row of a closing memo's `## Not verified` table keeps its
- * directory, in the memo's order: each row of that table under its head and
- * its line of dashes whose `Item` cell does not open with `closed`, named
- * with its 1-based line in the memo, its `Item` cell and its `Who must
- * answer` cell. A list entry such as `- nothing` is no row, and nor is a row
- * of another section.
+ * Why each open row of a closing memo's `## Not verified` keeps its
+ * directory, in the memo's order, read in the one shape the role bundle's
+ * form gives the section (`role-bundle/skills/implement/SKILL.md`, the
+ * paragraph opening "`## Not verified` is read by a machine"): one section
+ * headed exactly `## Not verified`, holding the table `| Item | Who must
+ * answer |` or, alone, the block `- nothing` with at most its one field
+ * `why:`. A row is closed where the first word of its `Item` cell is
+ * `closed` and the item follows it; every other row is open, named with its
+ * 1-based line, its `Item` cell and its `Who must answer` cell. A memo this
+ * cannot read in that shape gives one entry that says why, and never no
+ * entry, so its directory is kept as a record that cannot be read is kept.
  */
 function openGapsOf(text: string): string[] {
+  const lines = text.split("\n").map((line) => line.replace(/\r$/u, ""));
+  const unread = (why: string): string[] => [`${GAPS_FILE}'s Not verified cannot be read: ${why}`];
+  const headed = lines.flatMap((line, index) => (line.trimEnd() === "## Not verified" ? [index] : []));
+  const [start] = headed;
+  if (start === undefined) return unread("it holds no section headed `## Not verified`");
+  if (headed.length > 1) return unread(`it holds that section at lines ${headed.map((index) => String(index + 1)).join(", ")}`);
+  const after = lines.findIndex((line, index) => index > start && /^#{1,6} /u.test(line));
+  const body = lines
+    .slice(start + 1, after === -1 ? lines.length : after)
+    .map((line, offset) => ({ line: line.trim(), at: start + offset + 2 }))
+    .filter(({ line }) => line !== "");
+  /** The cells of a line of a table, or null for a line that is none; a `\|` is a bar inside a cell. */
+  const cellsOf = (line: string): string[] | null =>
+    line.startsWith("|")
+      ? line
+          .slice(1)
+          .replace(/(?<!\\)\|$/u, "")
+          .split(/(?<!\\)\|/u)
+          .map((cell) => cell.replaceAll("\\|", "|").trim())
+      : null;
+  const dashes = (cells: string[] | null): boolean => cells !== null && cells.length === 2 && cells.every((cell) => /^:?-+:?$/u.test(cell));
+  const [first, second, ...rows] = body;
+  if (first === undefined) return unread("the section is empty");
+  if (first.line === "- nothing") {
+    const [why, ...more] = body.slice(1);
+    return more.length > 0 || (why !== undefined && !/^why:\s*\S/u.test(why.line)) ? unread(`the block \`- nothing\` at line ${String(first.at)} holds more than its one field \`why:\``) : [];
+  }
+  if (cellsOf(first.line)?.join("|") !== "Item|Who must answer" || !dashes(cellsOf(second?.line ?? ""))) return unread(`line ${String(first.at)} opens no table \`| Item | Who must answer |\` and is not \`- nothing\``);
   const open: string[] = [];
-  let section = "";
-  let table = 0;
-  for (const [index, line] of text.split("\n").entries()) {
-    if (line.startsWith("## ")) section = line.slice(3).trim();
-    if (section !== "Not verified" || !line.startsWith("|")) continue;
-    // The table's head and its line of dashes come first, and every line after them is a row; a `\|` is a bar inside a cell.
-    table += 1;
-    if (table <= 2) continue;
-    const [item = "", who = ""] = line
-      .slice(1)
-      .split(/(?<!\\)\|/u)
-      .map((cell) => cell.replaceAll("\\|", "|").trim());
-    if (!/^closed\b/u.test(item)) open.push(`a row of ${GAPS_FILE}'s Not verified is open at line ${index + 1}; item: ${item}; who must answer: ${who}`);
+  for (const { line, at } of rows) {
+    const cells = cellsOf(line);
+    if (cells === null || cells.length !== 2 || dashes(cells) || cells[0] === "Item") return unread(`line ${String(at)} is no row of two cells under the table's head`);
+    const [item = "", who = ""] = cells;
+    const [word, ...rest] = item.split(/\s+/u);
+    if (word === "closed" && rest.length > 0) continue;
+    open.push(`a row of ${GAPS_FILE}'s Not verified is open at line ${String(at)}; item: ${item}; who must answer: ${who}`);
   }
   return open;
 }
@@ -298,7 +325,7 @@ export interface DirectoryAt {
   unread: string | null;
   /** Each row of its record that keeps it, in the record's order; none where it is a link, its record is unread, it holds no record or holds no such row. */
   rows: KeptRow[];
-  /** Why each open row of its `gaps.md` keeps it, in the memo's order (`openGapsOf`); none where it is a link, its memo is unread, it holds no memo or holds no such row. */
+  /** Why its `gaps.md` keeps it (`openGapsOf`): each open row of its `## Not verified`, in the memo's order, or one entry where that section is not in the form's shape; none where it is a link, its memo is unread, it holds no memo, or its section is in that shape and holds no open row. */
   gaps: string[];
 }
 
@@ -413,7 +440,7 @@ export async function readCommit(folder: string, revision: string, released = tr
  * under the records root's `threads/` at the commit that the newest release
  * tag reachable from the commit does not hold, other than a directory a
  * settle keeps, one whose `decisions.md` holds a row of `rowsOf` or whose
- * `gaps.md` holds a row of `openGapsOf`. Where the commit holds no records
+ * `gaps.md` gives an entry of `openGapsOf`. Where the commit holds no records
  * root, it reads settled. A directory that is a link, and one whose
  * `decisions.md` or `gaps.md` is a link or a file git cannot read, is
  * unsettled where no row keeps it, with the reader's reason. Throws where
