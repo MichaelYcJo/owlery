@@ -24,7 +24,9 @@ flowchart TD
     run["The work item's chain starts and merges the base into the branch in one commit of its own"]
     gate{"Did the merge bring a path of the broad gate's input?"}
     broad["The broad gate runs at the merged head"]
-    gateFails["The chain stops at the gate's failure, and the next work item of the base takes its turn"]
+    handsOver{"Does the chain hand the failure to a crafter's fix pass: the route takes review rounds, the last round is under the ceiling of rounds, and no earlier failure of the check repeats, was rejected or no longer holds?"}
+    fixPass["A crafter's fix pass answers the failure and a review round reads the fix; the chain keeps running, and the watch reads no pull request of a running chain, so the work item keeps its turn of the base while the chain runs the steps its order owes at the fixed head, the gate among them"]
+    gateFails["The pull request carries the gate's sentence, the chain stops, and the next work item of the base takes its turn"]
     push["The pull request stage pushes the merged head, and GitHub runs the checks"]
     checks{"Do the head's checks pass?"}
     checkFails["The pull request shows the failed check, and the next work item of the base takes its turn"]
@@ -57,7 +59,10 @@ flowchart TD
     pane -- "no" --> run
     run --> gate
     gate -- "yes" --> broad
-    broad -- "fails" --> gateFails
+    broad -- "fails" --> handsOver
+    handsOver -- "yes" --> fixPass
+    fixPass --> broad
+    handsOver -- "no" --> gateFails
     broad -- "passes" --> push
     gate -- "no" --> push
     push --> checks
