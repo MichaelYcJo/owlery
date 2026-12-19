@@ -36,6 +36,9 @@ function lineOf(message: string, home: string): string {
   return home === "" ? line : line.split(home).join("~");
 }
 
+/** The key a case's name is ordered by: the failure outside every case before every name. */
+const nameOrder = (name: string | null): string => (name === null ? "0" : `1${name}`);
+
 /** The key a case is known by: its file and its name, or its file alone for a failure outside every case. */
 const keyOf = (file: string, name: string | null): string => JSON.stringify([file, name]);
 
@@ -73,9 +76,7 @@ export function failingCasesOf(runs: readonly KeptRun[], home: string): FailingC
     const [x, y] = [a.branches[0]?.startedAt ?? 0, b.branches[0]?.startedAt ?? 0];
     if (x !== y) return y - x;
     if (a.file !== b.file) return a.file < b.file ? -1 : 1;
-    if (a.name === b.name) return 0;
-    if (a.name === null) return -1;
-    if (b.name === null) return 1;
-    return a.name < b.name ? -1 : 1;
+    const [p, q] = [nameOrder(a.name), nameOrder(b.name)];
+    return p < q ? -1 : p > q ? 1 : 0;
   });
 }

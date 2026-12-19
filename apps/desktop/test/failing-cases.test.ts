@@ -76,7 +76,9 @@ describe("the cases that fail on this machine", () => {
   });
 
   it("orders the cases the newest failure first, then by file, then by name with the failure outside every case first, and each case's branches the newest first, whatever the order of the runs (S13)", () => {
-    const run = (branch: string, at: number, files: KeptRun["files"]): KeptRun => ({ started: at, head: `${branch}-${at}`, branch, gate: true, reason: "failed", files });
+    // The commits run against the branches' order, so the order of two runs that started at once is the branches'.
+    const heads: Record<string, string> = { one: "c2", two: "c1", three: "c4", four: "c5" };
+    const run = (branch: string, at: number, files: KeptRun["files"]): KeptRun => ({ started: at, head: heads[branch] ?? null, branch, gate: true, reason: "failed", files });
     const failed = (file: string, names: string[], outside = false): KeptRun["files"][number] => ({ file, errors: outside ? ["outside"] : [], cases: names.map((name) => ({ name, errors: ["why"] })) });
     const runs = [
       run("one", T, [failed("b.test.ts", ["z", "a"], true), failed("a.test.ts", ["m"])]),
