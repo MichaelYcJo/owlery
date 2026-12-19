@@ -109,9 +109,9 @@ export class FailingCasesSubject {
     return Promise.all(this.uses.store.repositories().map((repository) => this.queue(repository.id, true))).then(() => undefined);
   }
 
-  /** Reads a repository at once where a client is connected, after it was added. */
+  /** Reads a repository at once after a client's `addRepository` added it, so a client is connected. */
   added(repository: StoredRepository): void {
-    if (!this.on || this.uses.clients.size === 0) return;
+    if (!this.on) return;
     this.arm();
     void this.queue(repository.id, true);
   }
@@ -135,9 +135,9 @@ export class FailingCasesSubject {
     await Promise.all(this.reading.values());
   }
 
-  /** Arranges the next timed listing, where none is arranged. Each caller runs while a client is connected: a hello, a `readLists`, an adding with a client connected, and a timed listing that found one. The timer holds neither the daemon nor the Mac. */
+  /** Arranges the next timed listing, where none is arranged. Each caller runs while the reads are on and a client is connected: a hello, a `readLists`, a client's adding, and a timed listing that found one. The timer holds neither the daemon nor the Mac. */
   private arm(): void {
-    if (!this.on || this.timer !== undefined) return;
+    if (this.timer !== undefined) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.tick();

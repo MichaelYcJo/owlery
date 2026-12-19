@@ -14,7 +14,7 @@ import { keep } from "../scripts/kept-failures.mjs";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { FailingCase, Repository } from "../src/shared/protocol-repository";
-import { cleanups, client, daemon } from "./daemon-run";
+import { cleanups, client, daemon, watchedGit } from "./daemon-run";
 import { git, temporaryRepository } from "./repositories";
 import { pause } from "./waits";
 
@@ -103,8 +103,10 @@ describe("the daemon's reads of the cases that fail on this machine", () => {
     expect(c.messages.some((m) => m.type === "done" && m.requestId !== 1)).toBe(false);
   });
 
-  it("lists the kept folders on the timer only while a client is connected, so with none connected it reads nothing (S8)", async () => {
+  it("lists the kept folders on the timer only while a client is connected, so with none connected it reads nothing, and a timed listing asks git nothing (S8)", async () => {
     const made = repositoryWith([]);
+    const watched = watchedGit(made.base);
+    const asked = () => watched.noted().filter((line) => line.includes("--git-common-dir")).length;
     // An interval no other timer of the daemon takes, so the spy counts the listings' timer alone.
     const every = 47;
     const arranged = vi.spyOn(globalThis, "setTimeout");
@@ -115,9 +117,10 @@ describe("the daemon's reads of the cases that fail on this machine", () => {
     await c.message("ready");
     await add(c, made.repo);
     await casesWhere(c, () => true);
+    const askedAtAdding = asked();
     // A wait that measures time on purpose: the listings run on the timer while the client is connected.
     await pause(every * 10, "the timer lists while a client is connected");
-    expect(listings()).toBeGreaterThan(2);
+    expect([askedAtAdding > 0, listings() > 2, asked()]).toEqual([true, true, askedAtAdding]);
     c.socket.close();
     await c.until(() => c.closed());
     const atClose = listings();
