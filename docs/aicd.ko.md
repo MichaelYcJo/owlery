@@ -30,7 +30,7 @@
 | 8. 어느 쪽도 건너뛰지 못하는 연결이 있다 | 아래 불변식 1부터 7. 데몬의 체인에서는 하나하나를 코드가 지킵니다. 칸에서는 판단하는 역할을 사람의 설정이 묶고(#286), 합격한 검수에서만 PR을 연다는 것은 검사만 지킵니다(#369) |
 | 9. 메커니즘은 비용에 비춰 남긴다 | 역할 묶음의 core, 그리고 작업의 비용을 그 회차들이 찾은 것 옆에 보여 주는 검수 시트([상태는 세 곳에 둡니다](architecture.ko.md#상태는-세-곳에-둡니다)) |
 | 10. 문서는 누가 여는지에 따라 자른다 | Owl Chain의 두 파일은 단계마다 띄울 때 싣는 문서를 밝힙니다([세션마다 싣는 것](architecture.ko.md#세션마다-싣는-것)) |
-| 11. 기록은 임시이다 | settle. Owlery 자신의 명령은 settle이 남길 것을 보여 줄 뿐 아직 아무것도 지우지 않고(#139), 이 저장소는 플러그인으로 settle합니다 |
+| 11. 기록은 임시이다 | settle. 사람은 Owlery의 settle 리더가 남기지 않는 작업 폴더를 창에서 지웁니다([기록은 저장소에 커밋합니다](architecture.ko.md#기록은-저장소에-커밋합니다)). Owlery의 settle은 아직 규칙 변경을 쓰지 않으며(#139), 이 저장소는 플러그인으로 settle합니다 |
 check: apps/desktop/test/claude-adapter.test.ts apps/desktop/test/claude-launch.test.ts apps/desktop/test/claude-roles.test.ts apps/desktop/test/decision-record-text.test.ts apps/desktop/test/settle.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/role-bundle-texts.test.ts
 
 ## 이름
