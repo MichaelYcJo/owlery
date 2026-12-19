@@ -249,6 +249,18 @@ describe("the settle's commit", () => {
     expect([again.removes, again.keeps, again.blocked]).toEqual([[], plan.keeps, null]);
   });
 
+  it("removes a directory whose name git would read as a pattern, and no directory the pattern would match (A1, A2)", async () => {
+    const { repo } = repository();
+    write(repo, `${T}/1-a*/frame/design.md`, "# Design\n");
+    write(repo, `${T}/1-ab/decisions.md`, record(OPEN));
+    const commit = commitAll(repo, "docs: the release's records");
+    const plan = await planSettle(repo);
+    expect([plan.removes, plan.keeps.map(({ directory }) => directory)]).toEqual([[`${T}/1-a*`], [`${T}/1-ab`]]);
+    await settleRecords(repo, plan.stamp);
+    expect(git(repo, "diff", "--name-status", "--no-renames", commit, "HEAD")).toBe(`D\t${T}/1-a*/frame/design.md\n`);
+    expect([existsSync(join(repo, `${T}/1-ab/decisions.md`)), status(repo)]).toEqual([true, ""]);
+  });
+
   it("is read as settled by the close's reader: at the settle's commit it names no directory that reads and that no row keeps, and each one it names is one the plan kept with the reader's reason (A3)", async () => {
     const { repo } = repository();
     released(repo);

@@ -168,7 +168,8 @@ export async function settleRecords(folder: string, stamp: string, bounds: Commi
   if (plan.blocked !== null) throw new Error(plan.blocked);
   const [first, ...rest] = plan.removes;
   if (first === undefined) throw new Error(NOTHING_TO_REMOVE_SAYS);
-  const paths = [first, ...rest];
+  // Each path is handed to git as itself and no pattern, so a directory whose name holds `*`, `?` or `[` takes no other directory with it, as `hand-save.ts` commits a file.
+  const paths = [first, ...rest].map((path) => `:(literal)${path}`);
   const bounded = commitRunner(bounds);
   try {
     const removal = await git(folder, ["rm", "-r", "--quiet", "--", ...paths]);
