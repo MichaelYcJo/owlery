@@ -434,9 +434,15 @@ grounds: Every run the phase owed was taken, the run on the real path among them
 A block opens with the line of three backticks and `aicd` alone, at the
 start of its line and outside every other fence, and its lines follow one
 after another with no blank line between them. The reader reads a block
-wherever it stands in the file and decides nothing on a line outside every
-block, so the heading `## Not verified` is where a person looks, and no
-spelling of a heading or a table hides a row or makes one. The settle reads
+wherever it stands in the file and reads no row from a heading or a table
+outside every block, so the heading `## Not verified` is where a person
+looks, and no spelling of a heading or a table hides a row or makes one. A
+line outside every block can still keep the directory, as a memo the reader
+cannot read: a line that opens an HTML comment, `<!--`, anywhere in the
+memo, and a line above a block that opens an HTML block, such as one that
+opens with `<` and a letter, as the template's guidance line does, since
+the reader then cannot place the fences below it. Write neither in a memo.
+The settle reads
 a memo as one it cannot read, and keeps its directory, where a block does
 not read, where two blocks hold one id, where `unverified: none` stands
 beside a row or twice, and where a value is still a placeholder between `<`

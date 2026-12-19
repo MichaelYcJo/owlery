@@ -294,7 +294,7 @@ describe("the role bundle", () => {
     expect(skill).not.toContain("The second cell of a closed row");
   });
 
-  it("holds the closing memo's form to the settle's reader: the template, as it stands, is refused at its placeholder, and each example block of the implement skill's section on the memo reads, a row open, a row closed and `unverified: none` among them (A11 of #1609)", () => {
+  it("holds the closing memo's form to the settle's reader: the template, as it stands, is refused at the fences below its guidance line, and with its prose filled in at its block's placeholder, and each example block of the implement skill's section on the memo reads, a row open, a row closed and `unverified: none` among them (A11 of #1609)", () => {
     const template = read("templates/records/sdd-gaps.md");
     const lines = template.split("\n");
     // As it stands, a line of prose that is whole one placeholder opens what the walk reads as an HTML block, so it places no fence below it.
@@ -325,6 +325,9 @@ describe("the role bundle", () => {
     ])
       expect(skill, said).toContain(said);
     expect(skill).not.toContain("is read by a machine, so it has one shape");
+    // A line outside every block can still leave the memo unread (round 1's finding 1).
+    expect(skill).toContain("A line outside every block can still keep the directory, as a memo the reader cannot read: a line that opens an HTML comment, `<!--`, anywhere in the memo, and a line above a block that opens an HTML block, such as one that opens with `<` and a letter, as the template's guidance line does, since the reader then cannot place the fences below it. Write neither in a memo.");
+    expect(skill).not.toContain("decides nothing on a line outside every block");
     expect(flat("skills/code-review/SKILL.md")).toContain("A row of `## Not verified` is ended by writing its block's `state: closed` and its `closure:`, not by taking the block out");
     expect(flat("docs/forms/the-rule-changes.md")).not.toContain("`## Not verified` reads the block the same way.");
   });

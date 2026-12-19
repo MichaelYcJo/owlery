@@ -2,9 +2,10 @@
 // row of what went out unverified is one `aicd` block of the kind
 // `record-blocks.ts#CLOSING_MEMO_BLOCK`, and a memo with nothing unverified
 // holds the block `unverified: none`. The reader reads a block wherever it
-// stands in the file and decides nothing on a line outside every block, a
+// stands in the file and reads no row from a line outside every block, a
 // heading and a table among them, so no spelling of Markdown hides a row or
-// makes one.
+// makes one. A line outside every block that the block reader refuses, an
+// HTML comment's opener or a fence it cannot place, makes the memo `unread`.
 //
 // A memo reads as the first of these that holds: `old form`, where a line of
 // it is the table's head of the form before this one; `unread`, where the
