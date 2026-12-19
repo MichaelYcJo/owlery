@@ -3,7 +3,7 @@
 // whether a read of the release's close reads its settle and what the settle
 // then does, the name of the settle's branch, the title and the body of its
 // pull request into the release's branch, and the sentences of a settle that
-// waits or stopped. The steps that start a settle stand in
+// waits, stopped, or keeps each directory the close waits for. The steps that start a settle stand in
 // `daemon-release-settle.ts`, the settle's commit and its pull request are
 // made through the person's git and `gh` (`release-settle-github.ts`), and
 // what the commit removes is the removal's own rule
