@@ -1,8 +1,12 @@
 // What a delegated merge held on its base's tip owes (`frame/design.md` H2 of
 // #683), from values alone: whether the daemon merges the base into the work
-// item's branch now, or which sentence the pull request carries in `held`.
-// The daemon's subject that reads the values and acts on the answer is
-// `daemon-bring-up.ts`; the test of the merge is `merge-tree.ts`.
+// item's branch now, or which sentence the pull request carries in `held`;
+// and the turn of each base (H4), which one work item holds at a time, and
+// when its holder has freed it. The daemon's subject that reads the values and
+// acts on the answer is `daemon-bring-up.ts`; the test of the merge is
+// `merge-tree.ts`.
+import type { Chain } from "../shared/protocol-chain";
+import type { PullRequest } from "../shared/protocol-github";
 import type { MergeTest } from "./merge-tree";
 
 /**
@@ -47,6 +51,90 @@ export function localBaseSays(base: string): string {
 /** The sentence after the tip's where the fetch of the base failed, with git's reason (H2's fourth case). */
 export function fetchFailedSays(base: string, why: string): string {
   return `Owlery merges nothing into the branch, since its fetch of ${base} failed: ${why.replace(/\.+$/u, "")}.`;
+}
+
+/** The sentence after the tip's where another work item holds the base's turn, naming it by its title (H2's sixth case). */
+export function behindSays(base: string, ahead: string): string {
+  return `Owlery brings one work item of ${base} up to its tip at a time, so it merges ${base} into this branch after the work item ahead of it, ${ahead}.`;
+}
+
+/**
+ * What a read of the watch found of the merge of the work item that holds a
+ * base's turn, in its turn of that base (`daemon-pull-request.ts#mergeRead`):
+ * `given`, whether the routing at the branch's head and the person's choice
+ * in the window still give Owlery the merge into that base; and where they
+ * do, `cleared`, whether the inspection is cleared at the head, `checks`, the
+ * checks GitHub gave for the pull request, and `tip`, whether the read held
+ * the merge on the base's tip, so the bring-up is asked again.
+ */
+export type TurnRead = { given: false } | { given: true; cleared: boolean; checks: PullRequest["checks"]; tip: boolean };
+
+/**
+ * What the daemon holds of the work item that holds a base's turn: `stands`,
+ * whether the store holds it and it is not archived; `chain`, the state its
+ * chain is stored in, or null; `pullRequest`, the state of the pull request
+ * it stores, or null; `chosen`, whether the person's choice in the window
+ * still gives Owlery its merge (`pull-request-watch.ts#mergeChosen`); and
+ * `read`, what a read of the watch just found of it, or null where the turn
+ * is judged at another work item's read.
+ */
+export interface TurnHolder {
+  stands: boolean;
+  chain: Chain["state"] | null;
+  pullRequest: PullRequest["state"] | null;
+  chosen: boolean;
+  read: TurnRead | null;
+}
+
+/**
+ * Whether the work item that holds a base's turn has freed it (H4): it is
+ * archived or deleted, its chain stopped, its pull request reads merged or
+ * closed, or the person's choice no longer gives Owlery its merge; or the
+ * read given found that its routing or that choice no longer gives Owlery the
+ * merge, that the inspection is not cleared at its head, that a check failed,
+ * or that the checks passed and the merge is held on another than the base's
+ * tip. A chain that runs keeps the turn, and so does a read that found the
+ * checks still running or none listed yet, or the merge held on the tip,
+ * where the holder is brought up again.
+ */
+export function turnFreed(holder: TurnHolder): boolean {
+  if (!holder.stands || holder.chain === "stopped" || holder.pullRequest !== "open" || !holder.chosen) return true;
+  const { read } = holder;
+  if (read === null) return false;
+  if (!read.given) return true;
+  return !read.cleared || read.checks === "failed" || (read.checks === "passed" && !read.tip);
+}
+
+/**
+ * The turns of the bring-up of branches to their bases (H4): for each base,
+ * as GitHub names it, of each repository, by its folder, the one work item
+ * that holds it, if any. They are kept in memory alone, so a daemon that
+ * starts again holds no turn (A14). Who takes a turn, and when it is freed,
+ * is the caller's (`daemon-bring-up.ts#BringUpSubject`, `turnFreed`).
+ */
+export class BaseTurns {
+  // The work item that holds each turn, by the repository's folder and the base.
+  private readonly holders = new Map<string, number>();
+
+  /** The id of the work item that holds the turn of `base` in the repository whose folder is `repository`, or null where none does. */
+  holder(repository: string, base: string): number | null {
+    return this.holders.get(JSON.stringify([repository, base])) ?? null;
+  }
+
+  /** Gives the turn of `base` in the repository whose folder is `repository` to the work item. */
+  take(repository: string, base: string, workItemId: number): void {
+    this.holders.set(JSON.stringify([repository, base]), workItemId);
+  }
+
+  /** Whether the work item holds a turn of any base. */
+  holds(workItemId: number): boolean {
+    return [...this.holders.values()].includes(workItemId);
+  }
+
+  /** Frees each turn the work item holds. */
+  free(workItemId: number): void {
+    for (const [key, holder] of [...this.holders]) if (holder === workItemId) this.holders.delete(key);
+  }
 }
 
 /**

@@ -14,7 +14,7 @@ import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 /** Builds the pull request's parts, in the order the root built them. */
 export function wirePullRequest(root: Wiring): void {
   const { options, parts } = root;
-  parts.bringUp = new BringUpSubject({ fetches: parts.fetches, start: (workItemId, base) => parts.chainStart.startBringUp(workItemId, base) });
+  parts.bringUp = new BringUpSubject({ fetches: parts.fetches, start: (workItemId, base) => parts.chainStart.startBringUp(workItemId, base), workItem: (workItemId) => parts.store.workItem(workItemId)?.item });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
     ledger: parts.ledger,

@@ -4,10 +4,13 @@
 // carries where git cannot merge the base, where the test gave no answer,
 // where the base is a local branch or its fetch failed, and where the clone's
 // ref holds no commit the head lacks, and the merge where git can make it.
-// The reads behind the values, on real git through a daemon, stand in
+// The turn of each base (H4, A12 to A14) stands here too: the sentence of a
+// work item that waits behind the one that holds it, each way its holder
+// frees it, and the turns of two bases and of two repositories. The reads
+// behind the values, on real git through a daemon, stand in
 // `daemon-bring-up.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type TipReads, bringUpOf, conflictSays, fetchFailedSays, localBaseSays, untestedSays } from "../src/daemon/base-bring-up";
+import { BaseTurns, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, localBaseSays, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
 
 const TIP = "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.";
 
@@ -50,5 +53,41 @@ describe("what a merge held on the base's tip owes", () => {
     expect(bringUpOf(reads({ test: { merges: null, why: "no" }, local: true, fetchFailed: "gone" })).held).toBe(untestedSays("release/x", "no"));
     expect(bringUpOf(reads({ local: true, fetchFailed: "gone", lacks: false })).held).toBe(`${TIP} ${localBaseSays("release/x")}`);
     expect(bringUpOf(reads({ fetchFailed: "gone", lacks: false }))).toEqual({ merges: false, held: `${TIP} ${fetchFailedSays("release/x", "gone")}` });
+  });
+});
+
+/** A holder of a base's turn whose chain rests, whose pull request is open and whose merge the person chose, judged at another work item's read: each case changes one of these. */
+const holder = (more: Partial<TurnHolder> = {}): TurnHolder => ({ stands: true, chain: "rested", pullRequest: "open", chosen: true, read: null, ...more });
+
+/** A read of the holder's merge that found it given, cleared and its checks still running: each case changes one of these. */
+const waits = { given: true as const, cleared: true, checks: "pending" as const, tip: false };
+
+describe("the turn of a base, which one work item holds at a time (H4)", () => {
+  it("names the work item ahead after the tip's sentence where another holds the base's turn (A11, H2's sixth case)", () => {
+    expect(behindSays("release/x", "Brought work")).toBe("Owlery brings one work item of release/x up to its tip at a time, so it merges release/x into this branch after the work item ahead of it, Brought work.");
+  });
+
+  it("is kept while the holder's chain runs or rests, and at a read that found its checks still running or none listed yet, or its merge held on the base's tip again", () => {
+    expect([holder({ chain: "running" }), holder({ chain: null }), holder({ read: waits }), holder({ read: { ...waits, checks: "none" } }), holder({ read: { ...waits, checks: "passed", tip: true } })].map(turnFreed)).toEqual([false, false, false, false, false]);
+  });
+
+  it("is freed where the holder's pull request reads merged or closed, its chain stopped, it is archived or deleted, or the person's choice no longer gives Owlery its merge (A12)", () => {
+    expect([holder({ pullRequest: "merged" }), holder({ pullRequest: "closed" }), holder({ pullRequest: null }), holder({ chain: "stopped" }), holder({ stands: false }), holder({ chosen: false })].map(turnFreed)).toEqual([true, true, true, true, true, true]);
+  });
+
+  it("is freed at a read that found the routing or the choice no longer giving Owlery the merge, the inspection not cleared at the head, a check failed, or the checks passed and the merge held on another than the tip (A12)", () => {
+    expect([{ given: false as const }, { ...waits, cleared: false }, { ...waits, checks: "failed" as const }, { ...waits, checks: "passed" as const }].map((read) => turnFreed(holder({ read })))).toEqual([true, true, true, true]);
+  });
+
+  it("gives each base of each repository a turn of its own, frees every turn of the work item that frees one, and holds none in a new keeper, which reads no stored value (A13, A14)", () => {
+    const turns = new BaseTurns();
+    turns.take("/a", "release/x", 1);
+    turns.take("/a", "release/y", 2);
+    turns.take("/b", "release/x", 3);
+    expect([turns.holder("/a", "release/x"), turns.holder("/a", "release/y"), turns.holder("/b", "release/x"), turns.holder("/b", "release/y")]).toEqual([1, 2, 3, null]);
+    turns.take("/b", "release/y", 1);
+    turns.free(1);
+    expect([turns.holder("/a", "release/x"), turns.holder("/b", "release/y"), turns.holds(1), turns.holds(2)]).toEqual([null, null, false, true]);
+    expect([new BaseTurns().holder("/a", "release/y"), new BaseTurns().holds(2)]).toEqual([null, false]);
   });
 });

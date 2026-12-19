@@ -401,16 +401,16 @@ export class ChainStartSubject {
    * the chain of one that is being deleted or lost its folder
    * (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base and
    * takes no step of the queue of changes, which a step that clones or sets
-   * up a repository holds for minutes. It gives the promise of the run's end
-   * once the chain is stored `running`.
+   * up a repository holds for minutes. It returns once the chain is stored
+   * `running`, and the bring-up reads how the run ended from the stored chain
+   * (`base-bring-up.ts#turnFreed`).
    */
-  async startBringUp(workItemId: number, base: TakenBase): Promise<{ ended: Promise<void> }> {
+  async startBringUp(workItemId: number, base: TakenBase): Promise<void> {
     const held = this.store.workItem(workItemId);
     if (!held) throw new Error(`no work item ${String(workItemId)}`);
     if (this.workItems.paneStageOf(held.item) !== null) throw new Error(`A pane of work item ${String(workItemId)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`);
     await this.beginChain(workItemId, held.item.worktree, false, null, base);
     this.broadcastInbox();
-    return { ended: this.chains.get(workItemId) ?? Promise.resolve() };
   }
 
   /**
