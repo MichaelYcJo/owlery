@@ -4,7 +4,7 @@
 flowchart TD
     settings["The person opens a repository's menu, chooses Settings, ticks Settle a release once its work has merged, reads the sentence under it, and saves; against a daemon of an earlier build the box is not drawn"]
     release["The person opens a release of the repository with Open a release…"]
-    read["The daemon reads the release's close at its start, after a merge of one of the release's work items, and at its interval: it fetches the tip of the release's branch and lists the pull requests into it. While the release reads open the read is the close's own; once the release's pull request into the default branch is open, it is the read before Owlery's merge of that pull request, or the read before the person's merge where the person keeps the merge"]
+    read["The daemon reads the release's close at its start, after a merge of one of the release's work items, and at its interval: it fetches the tip of the release's branch and lists the pull requests into it, save in the read before the person's merge with the setting off, which reads neither. While the release reads open the read is the close's own; once the release's pull request into the default branch is open, it is the read before Owlery's merge of that pull request, or the read before the person's merge where the person keeps the merge"]
     on{"Is the repository's setting on?"}
     owed{"Is a work item of the release left that is not archived, has each such work item merged, and does the tip hold a directory the close waits for?"}
     others{"Is a pull request open into the release's branch other than the settle's of this tip, a settle's of an earlier tip among them?"}
