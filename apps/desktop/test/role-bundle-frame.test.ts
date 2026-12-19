@@ -308,6 +308,9 @@ describe("the role bundle", () => {
     const placeholder = lines.indexOf("item: <what was not verified>") + 1;
     expect(placeholder).toBeGreaterThan(0);
     expect(readClosingMemo(filled)).toEqual({ is: "unread", problems: [{ line: placeholder, why: expect.stringMatching(/^`item: <what was not verified>` does not read whole as `item: <value>`: /u) as unknown as string }] });
+    // With the block's own placeholders filled in too, the template gives one open row.
+    const whole = readClosingMemo(filled.replace(/<[^<>\n]*>/gu, "Filled in."));
+    expect(whole.is === "rows" ? whole.rows.map((row) => [row.id, row.state]) : whole).toEqual([[1, "open"]]);
     const section = /^### 4\. The closing memo[^\n]*\n([\s\S]*?)^### /mu.exec(read("skills/implement/SKILL.md"))?.[1] ?? "";
     const examples = [...section.matchAll(/^```aicd\n[\s\S]*?^```$/gmu)].map((found) => found[0]);
     const readings = examples.map((example) => readClosingMemo(example));
