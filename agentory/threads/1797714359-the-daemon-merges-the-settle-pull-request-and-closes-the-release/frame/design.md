@@ -207,6 +207,16 @@ The work changes a flow a user follows, so it owes `user-flow.md`. The user is t
   section: 부분과 그 상태
   from: 그 PR은 사람이 머지한다는 것, 그리고 규칙 변경을 정책 문서에 쓰지 않는다는 것을 말합니다.
   to: 그 PR은 사람이 머지하거나 사람이 릴리스의 머지를 Owlery에 맡겼으면 Owlery가 머지한다는 것, 그리고 규칙 변경을 정책 문서에 쓰지 않는다는 것을 말합니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: a sentence says that Owlery never merges into the default branch, named where the daemon read it, nor into a branch the patterns match, how a pattern is written
+  to: a sentence says that Owlery merges no work item's pull request into the default branch, named where the daemon read it, nor into a branch the patterns match, and only a release's pull request and its settle's where the person gave Owlery the release's merge, how a pattern is written
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: Owlery가 머지하는 곳은 기본 브랜치가 아니고 패턴에 맞지 않는 브랜치뿐이라는 것과
+  to: Owlery는 작업의 PR을 기본 브랜치에도 패턴에 맞는 브랜치에도 머지하지 않고, 사람이 릴리스의 머지를 Owlery에 맡겼으면 그런 브랜치로 릴리스의 PR과 그 settle의 PR만 머지한다는 것과
 
 ## Removes
 
