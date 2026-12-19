@@ -121,6 +121,11 @@ The case the fix owes stands beside the case at `settle-removal.test.ts:182`. Th
   });
 ```
 
+```aicd
+verdict: fixed cec3d4ced
+answer: The round's reader was read against the role bundle's form (`apps/desktop/role-bundle/skills/implement/SKILL.md`, the paragraph opening "`## Not verified` is read by a machine" and the one after it) and `settle.ts`'s rule that a record that cannot be read is not a record with nothing open. It was applied at `9cf5c0fa5` with one change: after `- nothing`, the section may hold at most the block's one field `why:` with a value, as the form says, and anything else there, a table among it, gives the entry "the block `- nothing` at line N holds more than its one field `why:`". `0f6366c55` took out the map of line ends, which the mutation run showed dead, since every line the reader compares is trimmed. Any shape other than the form's gives one entry that says why, so the plan keeps the directory and the close's reader does not name it, as for an open row. The round's case stands in `settle-removal.test.ts`, "keeps a directory whose `gaps.md` it cannot read in the form's shape…". It holds the round's four memos, and `f07983ce6`, `0f6366c55` and `cec3d4ced` add a `- nothing` beside a second item, a list entry `- none`, a table under another head, a head with no line of dashes, two `## Not verified` sections and a bare `closed`. Each directory's row is pinned word for word. Before the fix, at `ef6c5019f`'s code, the case was red at `settle-removal.test.ts:236`, with every directory removed (executed). It passes after the fix (executed). Mutants of the reader at `0f6366c55`, executed: 16, with 15 red at first. The survivor, a bare `closed` read as closed, was red after `cec3d4ced` added its memo (`settle-removal.test.ts:241`). The two earlier survivors, a list entry other than `- nothing` and a table head that is not the form's, were red after `f07983ce6`. The list of shapes comes from taking the reader apart into each test it makes: the one heading, the section's end, the empty section, the `- nothing` block and its field, the table's head and line of dashes, each row's two cells, the escaped bar, and the closed word. The domain of spellings is unbounded, and the reader names every shape it does not read, so no spelling gives zero rows. A probe over this repository's own memos at HEAD, `readCommit` over `agentory/threads/` with its file deleted after the run, read 11 directories (executed). It named four open rows and no memo it could not read. The documents' rule is rewritten in place in `docs/architecture.md` and its Korean edition, and so is the changelog's *What stays*. The docstrings of `openGapsOf`, of `DirectoryAt.gaps` and of `readSettledAt` now say an entry is given where the section is out of shape. The narrow set at `cec3d4ced`, `settle-removal`, `settle`, `view-settle`, `daemon-settle`, `daemon-release-close` and `settle-dialog`, passed, 6 files and 66 cases (executed).
+```
+
 ### 2. Where the first built-app case fails before it releases the held commit, the second case's own commit waits in the hook with no bound
 
 ```aicd
@@ -149,6 +154,11 @@ The fix releases the hold whatever the first case gives. Precondition: none beyo
   });
 ```
 
+```aicd
+verdict: fixed b43411b6a
+answer: The round's fix was applied as written. The first built-app case's body stands in a `try`, and its `finally` writes `go` where it does not stand, so the repository's `pre-commit` hook lets every later commit through whatever the case gives. Shown before the fix: at `d7ea0d853`'s case against the code before that commit, the first case failed at `settle-dialog.test.ts:100`, before the press, and the file had not ended after about 21 minutes, when the crafter stopped it (executed). Shown after: `agentic mutate` over `settle-dialog.test.ts` with the first case's head assertion broken (`settle-dialog.test.ts:99`), before the press, ran the whole file in 32 s and exited 1 (executed). The first case failed there, and the second case ran and failed on the plan its fixture expects, because the first case made no commit. So the run ends at once, and the run no longer hangs on the held commit. The file passes whole at `cec3d4ced`, 2 cases (executed).
+```
+
 ### 3. No record shows the built-app run on the real path of the fix that changed its case
 
 ```aicd
@@ -167,6 +177,11 @@ and writes in its close block of this finding the commit, the exit code and the
 line of the cases the run printed. Where the run cannot be taken, the work item's
 gaps.md gains a row of `## Not verified` that names the run and the party that
 answers it.
+```
+
+```aicd
+verdict: fixed e35407e34
+answer: The built-app run on the real path, `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/settle-removal.test.ts test/settle.test.ts test/view-settle.test.ts test/daemon-settle.test.ts test/daemon-release-close.test.ts test/settle-dialog.test.ts` in `apps/desktop` at `cec3d4ced`, after the fix of finding 2, exited 0. It printed `✓ |app| test/settle-dialog.test.ts (2 tests)`, and 66 tests passed over the 6 files (executed). The case it ran pins `GAPS_ROW` under "Keeps", the row an open `gaps.md` row gives in the dialog. The file also passed at `b43411b6a`, beside `daemon-settle` and `daemon-release-close`, 23 tests (executed). `e35407e34` names the run in the closed row of `gaps.md` `## Not verified`, the row whose item holds the account of each pass's runs. A run of the file at `d7ea0d853` itself does not stand: the crafter's run before that commit took the tree before its last edit of `openGapsOf`, and that run is not named as one at the commit.
 ```
 
 ## Confirmations
