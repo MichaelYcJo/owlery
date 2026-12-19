@@ -55,6 +55,11 @@ Why it matters: `settleRecords` hands each directory of the plan to git as a pat
   });
 ```
 
+```aicd
+verdict: fixed 156fd3c4e
+answer: `settleRecords` now hands each planned directory to git as `:(literal)<path>`, as `hand-save.ts` commits a file, so the five git calls that take a plan path (`rm`, `commit`, `diff --cached`, `reset`, `checkout`) read each as itself and no pattern; the `status` and `ls-tree` calls take the records root's constant `agentory/threads` and stay as they were. The round's case stands in `apps/desktop/test/settle-removal.test.ts`, "removes a directory whose name git would read as a pattern", with `--no-renames` on its diff and the status read clean after the commit; it was red against the code before the fix on its diff line (`settle-removal.test.ts:277`, the commit also deleting `1-ab/decisions.md`), executed, and green after it, executed in the run of the narrow set at `137d6ebd6`. The rule the fix decides by is that a planned path is a path and no pattern, so the case holds one pattern character, `*`, for the open set.
+```
+
 ### 2. The plan of a repository that was never settled holds the daemon's event loop for seconds
 
 ```aicd
@@ -104,6 +109,12 @@ export function blobsOf(folder: string, objects: readonly string[]): Promise<Map
 
 A case for the fix holds what the daemon shows: in `apps/desktop/test/daemon-settle.test.ts`, a repository with some hundreds of directories, where a second request sent while the plan is read is answered before the plan.
 
+```aicd
+verdict: fixed 137d6ebd6
+answer: `settle.ts#readCommit` is now asynchronous and reads every record the commit holds through one `git cat-file --batch` it awaits, and `settle-removal.ts#declaredAt` reads every `routing.md` the same way; both reads are written into the bodies of those two functions, so no unit outside the frame was added and the round's `blobsOf` was not built. `readSettledAt` awaits `readCommit`, and `daemon-release-close.ts` awaits `readSettledAt` at its two callers. Measured with the round's probe, 400 directories with a `decisions.md` and a `routing.md`, three plans timed against a 5 ms timer, beside six other test files: before the fix the plan took 5349, 5616 and 6621 ms and the longest stall was 3952, 4499 and 5664 ms; after it the plan took 257, 218 and 290 ms and the longest stall was 82, 70 and 95 ms, executed. The stall left comes from the fixed set of blocking calls `headOf`, `newestTag` and `entryAt` make (rev-parse, describe, ls-tree, the README's blob), one each per plan whatever the count of directories, which the round's sketch kept. No daemon case of a second request was written: the plan awaits git twice before `readCommit` starts, so whether such a request is answered first against the code before the fix turns on when it lands, and the measurement stands for the case. What the replaced lines handled, each kept: a record that reads, with its rows (the A1 case's `3-y`); one with no row (A1's `2-x`); a directory with no record (A1's `1-x`); a record git holds as no file, a submodule's commit (A1's `5-z`, whose reason now reads `... cannot be read: git holds <id> there as a commit, not a file` in place of git's `git cat-file blob <id> failed: ...`); a record whose object git cannot read (the new case "keeps a directory whose record's object git cannot read", green before the fix while it asserted only that the reason names the object, then tightened to the new sentence); a `routing.md` that declares the checkout's branch or another (A1's `6-w`, `7-w`, `8-o`); a `routing.md` whose object git cannot read, which still refuses the plan naming the object (the same new case, a corrupt object, which git's batch reports as `missing`). Dropped: the old `catch` around the reader, since `readDecisionRecord` throws on no text; and a git that fails the whole batch now throws `git cat-file --batch failed: <git's words>` where the old read kept each directory unread, a path no case reaches, since git exits other than 0 there only where it cannot open the repository, which the calls before it read first. Mutants, executed: 7 of `settle.ts` (the missing object's skip, the blob's type, the step past an object, no record, the rows, both reasons) all red, 5 of `settle-removal.ts` (the missing object's skip, the text kept, the step past an object, the throw, the seam `await readCommit`) all red, and 2 of `daemon-release-close.ts` (each `await readSettledAt`) red on `daemon-release-close.test.ts:230`; none survived. The narrow set, `settle-removal`, `settle`, `daemon-settle`, `daemon-release-close`, `release-close`, `release-close-github` and `settle-dialog`, passed at `137d6ebd6`, 98 cases, executed.
+location: `apps/desktop/src/daemon/daemon-release-close.ts`, `apps/desktop/test/settle.test.ts`, `apps/desktop/test/settle-removal.test.ts`
+```
+
 ### 3. The built-app case's read of a plan the daemon could not read races the daemon's read of the records place, which closes the dialog
 
 ```aicd
@@ -132,6 +143,11 @@ Why it matters: the second case renames the repository's folder away (`settle-di
 
 The precondition is that `moved` is a loose object, which it is in a repository the case just committed to and never packed. `renameSync` then leaves the file's imports. The case's title, and the file's head comment, which name the folder that is gone, take the refusal of a commit git cannot read in its place.
 
+```aicd
+verdict: fixed 6bbde49f2
+answer: The second built-app case now takes the commit's loose object out of git's store, as the round proposed, in place of renaming the repository's folder, so the records root still stands in the working tree and the daemon's read of the records place every 3 s leaves the dialog open; the case's title, its comment and the file's head comment say so, and `renameSync` left the imports. The fix changes the case's input, not a race of the code, so no window is held open. The step can fail: with the window's route of a plan's refusal to the dialog taken out of `renderer.ts`'s `error` handler, the case was red at `settle-dialog.test.ts:150`, "the window never showed the plan's refusal in place of the parts", executed by `agentic mutate`; it passed at `137d6ebd6`, executed. The sentence of `trail/phases/phase-2.md:7` that names "a plan the daemon could not read because the repository's folder is gone (A13)" stays as it reads; at HEAD the case's A13 step is a commit git cannot read, and the folder's loss stays held by `daemon-settle.test.ts`'s case of A13.
+```
+
 ### 4. A directory's path in the dialog is cut with an ellipsis where it is wider than the dialog
 
 ```aicd
@@ -145,6 +161,12 @@ Why it matters: each directory of "Removes" and "Keeps" is a `span.path` (`rende
 
 ```css
       #settle-parts .path { font-family: var(--font-fact); color: var(--ink); white-space: normal; }
+```
+
+```aicd
+verdict: fixed 6bbde49f2
+answer: `#settle-parts .path` now sets `white-space: normal`, the round's rule, so the page's `nowrap` no longer cuts a path, and the span's `overflow-wrap: anywhere` breaks a path wider than the dialog. The second built-app case now moves the checkout to a directory whose path is wider than the dialog (`LONG`, 168 characters) and reads each path's `scrollWidth` against its `clientWidth`; with the rule reverted it was red at `settle-dialog.test.ts:142`, `[true, false, true]`, executed by `agentic mutate`, and it passed at `137d6ebd6`, executed. The screenshot run at `137d6ebd6` exited 0; its settle shots draw the dialog as the committed ones do, since the view's paths are short, and differ only in the scene behind it (a commit's short id and an age), so no shot was committed. The records dialog's like rule was left, as the round's scope says.
+location: `apps/desktop/test/settle-dialog.test.ts`
 ```
 
 ## Confirmations
