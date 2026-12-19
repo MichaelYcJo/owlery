@@ -85,18 +85,19 @@ async function started() {
   return { ...stood, greeting, farewell, folderless };
 }
 
-/** The entries of the three work items and of a work item the daemon does not list, interleaved as stages end, a charged cost among them. */
+/** The entries of the three work items, each started after all three were created, and of a work item the daemon does not list, interleaved as stages end, a charged cost among them. */
 function entriesOf(greeting: WorkItem, farewell: WorkItem, folderless: WorkItem): LedgerEntry[] {
   const gone = { id: 99, repo: greeting.repo, branch: "feat/gone-work" };
+  const from = Math.max(greeting.createdAt, farewell.createdAt, folderless.createdAt);
   return [
-    stage(greeting, "round", 1, 10, 0.28),
-    stage(farewell, "round", 1, 20, 0.1),
-    stage(greeting, "fix-pass", 1, 30, 0.41, false),
-    stage(folderless, "build", 1, 40, 0.3, false),
-    stage(greeting, "round", 2, 50, 0.19),
-    stage(gone, "round", 1, 60, 0.05),
-    stage(greeting, "gate", 2, 70, null),
-    stage(greeting, "inspection", 2, 80, 0.22),
+    stage(greeting, "round", 1, from + 10, 0.28),
+    stage(farewell, "round", 1, from + 20, 0.1),
+    stage(greeting, "fix-pass", 1, from + 30, 0.41, false),
+    stage(folderless, "build", 1, from + 40, 0.3, false),
+    stage(greeting, "round", 2, from + 50, 0.19),
+    stage(gone, "round", 1, from + 60, 0.05),
+    stage(greeting, "gate", 2, from + 70, null),
+    stage(greeting, "inspection", 2, from + 80, 0.22),
   ];
 }
 
@@ -104,14 +105,17 @@ function entriesOf(greeting: WorkItem, farewell: WorkItem, folderless: WorkItem)
 const sectionsOf = (markdown: string): string[] => markdown.split(/\n\n(?=## )/u).slice(1);
 
 describe("a repository's ledger as one document", () => {
-  it("answers an `exportLedger` with one section for each work item the ledger names, in the order of its first entry: a listed work item's findings at its branch's head beside its stages' costs, a converted cost apart from a charged one, and the stages alone of a work item with no directory and of one the daemon no longer lists, with nothing of a folder, a session, an account, a launch or a title (A1, A3, A4, A5)", async () => {
+  it("answers an `exportLedger` with one section for each work item the ledger names, in the order of its first entry: a listed work item's findings at its branch's head beside its stages' costs, a converted cost apart from a charged one, and the stages alone of a work item with no directory, of one the daemon no longer lists and of an entry of a listed number from before its creation, with nothing of a folder, a session, an account, a launch or a title (A1, A3, A4, A5, A7)", async () => {
     const { c, runDir, made, greeting, farewell, folderless } = await started();
-    enter(runDir, entriesOf(greeting, farewell, folderless));
+    // An entry of the greeting's number that started before the greeting was created is an earlier work item's that had the number.
+    enter(runDir, [...entriesOf(greeting, farewell, folderless), stage(greeting, "round", 1, greeting.createdAt - 1, 0.02)]);
     const answer = await c.asked({ type: "exportLedger", requestId: 1, repoId: greeting.repoId });
     if (answer.type !== "ledgerExport") throw new Error(`the daemon answered ${JSON.stringify(answer)}`);
-    expect(answer).toMatchObject({ requestId: 1, repoId: greeting.repoId, workItems: 4 });
-    const [first, second, third, fourth] = sectionsOf(answer.markdown) as [string, string, string, string];
-    expect([first, second, third, fourth].map((section) => section.split("\n")[0])).toEqual([`## \`${branchOf(greeting)}\``, `## \`${branchOf(farewell)}\``, `## \`${branchOf(folderless)}\``, "## `feat/gone-work`"]);
+    expect(answer).toMatchObject({ requestId: 1, repoId: greeting.repoId, workItems: 5 });
+    const [first, second, third, fourth, fifth] = sectionsOf(answer.markdown) as [string, string, string, string, string];
+    expect([first, second, third, fourth, fifth].map((section) => section.split("\n")[0])).toEqual([`## \`${branchOf(greeting)}\``, `## \`${branchOf(farewell)}\``, `## \`${branchOf(folderless)}\``, "## `feat/gone-work`", `## \`${branchOf(greeting)}\``]);
+    expect(fifth.split("\n\n").slice(1, 2)).toEqual([NOT_READ.unlisted]);
+    expect(fifth).toContain("The chain's stages cost $0.02 converted.");
 
     const head = git(made.repo, "rev-parse", `refs/heads/${branchOf(greeting)}`).trim();
     const fix = git(greeting.worktree, "log", "--format=%H", "-1", "--grep=fix: end the greeting").trim();
