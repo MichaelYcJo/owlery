@@ -577,6 +577,51 @@ export const PREREQUISITES_BLOCK = kind(
   },
 );
 
+/** A value of a closing memo's block: text, and not one placeholder between `<` and `>` alone, as the memo's template writes one. */
+const MEMO_TEXT = `(?!<[^<>]*>$)${TEXT}`;
+const MEMO_TEXT_SAYS = "it is text after the key, opening with a character that is no white space, and no placeholder between `<` and `>` alone";
+/** The keys of a closing memo's block that a row holds, each once, and that a block `unverified: none` holds none of. */
+const ROW_KEYS = ["item:", "answerer:", "state:"] as const;
+
+/**
+ * A row of a work item's closing memo, `gaps.md` (`closing-memo.ts`): its id,
+ * what was not verified, who or what can answer it, its state, and, exactly
+ * where its state is `closed`, what closed it. A memo with nothing unverified
+ * holds the block `unverified: none` with its `grounds:` alone. The lines
+ * stand in the order of the keys. No check of the pull request reads it, so
+ * the pull request check spells none of it.
+ */
+export const CLOSING_MEMO_BLOCK = kind(
+  "closing memo",
+  [
+    ["unverified:", spec(`(?<id>${ID})|none`, "one", `it is the row's id, ${ID_SAYS}, or \`none\` for a memo with nothing unverified`)],
+    ["item:", spec(MEMO_TEXT, "at most one", MEMO_TEXT_SAYS)],
+    ["answerer:", spec(MEMO_TEXT, "at most one", MEMO_TEXT_SAYS)],
+    ["state:", spec("open|closed", "at most one", "a row's state is `open` or `closed`")],
+    ["closure:", spec(MEMO_TEXT, "at most one", MEMO_TEXT_SAYS)],
+    ["grounds:", spec(MEMO_TEXT, "at most one", MEMO_TEXT_SAYS)],
+  ],
+  (block) => {
+    const order = [...block.kind.keys.keys()];
+    const held = [...block.fields].map(([key, [one]]) => ({ key, line: one?.line ?? 0 })).sort((a, b) => a.line - b.line);
+    const early = held.find((each, at) => at > 0 && order.indexOf(each.key) < order.indexOf(held[at - 1]?.key ?? ""));
+    if (early !== undefined) return `the closing memo block holds \`${early.key}\` after a key that follows it: it holds ${listed(order)}, in that order`;
+    const has = (key: string): boolean => block.fields.has(key);
+    if (field(block, "unverified:")?.value === "none") {
+      const stray = [...ROW_KEYS, "closure:"].find(has);
+      if (stray !== undefined) return `the closing memo block reads \`unverified: none\` and holds the key \`${stray}\`, and a memo with nothing unverified holds its \`grounds:\` line alone`;
+      return has("grounds:") ? null : "the closing memo block reads `unverified: none` and holds no `grounds:` line: it says why nothing is unverified";
+    }
+    if (has("grounds:")) return "the closing memo block is a row and holds a `grounds:` line: only `unverified: none` holds one";
+    const lacks = ROW_KEYS.find((key) => !has(key));
+    if (lacks !== undefined) return `the closing memo block is a row and holds no \`${lacks}\` line, and a row holds one`;
+    const closed = field(block, "state:")?.value === "closed";
+    if (closed && !has("closure:")) return "the row's state is `closed` and it holds no `closure:` line: a closed row says what closed it";
+    if (!closed && has("closure:")) return "the row holds a `closure:` line and its state is `open`: an open row holds none";
+    return null;
+  },
+);
+
 // ---------------------------------------------------------------------------
 // What each refusal and notice says. The sentences shared with the Python
 // reader are its own, word for word, and the fixtures compare them.

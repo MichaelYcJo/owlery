@@ -148,8 +148,8 @@ fix pass takes the run too: a run on the real path starts the product, so
 it covers paths that a phase other than the one delivering the promise
 changed. Where the cell gives the run to another party, or the fix pass
 cannot take the run the cell gives it, the promise goes back `unverified`,
-with a row of `gaps.md` `## Not verified` whose `Who must answer` cell
-names the party that takes the run: the person a row of
+with a row of `gaps.md` `## Not verified` whose `answerer:` names the
+party that takes the run: the person a row of
 `frame/questions.md` names for it, and otherwise the party the cell names.
 The fix pass writes that row where no open row of the promise stands: an
 open row already stands for the run, and a row closed before the fix does
