@@ -1,10 +1,12 @@
 // layer: daemon
 // The daemon's close of a release (`src/daemon/daemon-release-close.ts`,
 // #1107, `frame/design.md` A1, A3, A5 to A11, A13, A15 and A16, and #1436's
-// A1, A2, A5 to A9): once each work item of a release has merged and its
-// branch reads settled, the daemon opens or takes the release's pull request
-// into `main`, merges it where the person gave Owlery that merge, no request
-// for changes stands among its reviews and those reviews read, and tags the
+// A1, A2, A5 to A9, and A13 and A14 of the frame of what remains of #1107):
+// once each work item of a release has merged and its branch reads settled,
+// the daemon opens or takes the release's pull request into `main`, merges it
+// where the person gave Owlery that merge, no request for changes stands
+// among its reviews and those reviews read, and its base read again is still
+// `main`, and tags the
 // merge commit, or waits for the person's merge and tag, and reads the
 // release `closed`. Every daemon runs on
 // the fake adapter, on a temporary repository whose remote is a bare
@@ -36,6 +38,9 @@ const urlOf = (number: number): string => `https://github.com/owner/project/pull
 /** The call of the stand-in that reads the first page of the reviews of the release's pull request of a number (`merge-reviews.ts#readMergeReviews`), as it notes it. */
 const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArgs(urlOf(number), number, null)].join(" ");
 
+/** The call of the stand-in that reads the base of the release's pull request of a number again before its merge (`base-again.ts#readBaseAgain`), as it notes it. */
+const baseAgain = (number: number): string => `pr view ${urlOf(number)} --json baseRefName`;
+
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
 const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-16T08:0${String(minute)}:00Z`, author: { login } })) } } } } });
 
@@ -64,7 +69,10 @@ function environment(): Record<string, string> {
  * the branch `branch-<number>` names on the remote, closed where
  * `closed-<number>` stands, merged where `merged-<number>` holds its merge
  * commit, and open otherwise, its check `inspection` passed or, where
- * `pending-<number>` stands, running; the repository's methods, the rules on
+ * `pending-<number>` stands, running, and its base alone, read with `--json
+ * baseRefName`, as the name `base-again-<number>` holds where it stands, or
+ * failing with the words `base-again-fails-<number>` holds; the repository's
+ * methods, the rules on
  * a base that allow a merge commit alone, no workflow run, how many
  * commits of `main` the head lacks on the remote, and the reviews of a pull
  * request from `reviews`, or none; and `pr merge`, which
@@ -95,7 +103,10 @@ function closeGh(base: string, remote: string) {
       '    for a; do if [ "$prev" = --body-file ]; then cp "$a" "$d/body"; fi; prev=$a; done',
       '    printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","state":"OPEN"}]\' "$n" "$n" > "$d/listed-$h"',
       '    echo "https://github.com/owner/project/pull/$n" ;;',
-      '  "pr view") n=${3##*/}; tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
+      '  "pr view") n=${3##*/}',
+      '    if [ "$5" = baseRefName ] && [ -e "$d/base-again-fails-$n" ]; then cat "$d/base-again-fails-$n" >&2; exit 1; fi',
+      '    if [ "$5" = baseRefName ] && [ -e "$d/base-again-$n" ]; then printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n")"; exit 0; fi',
+      '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
       '    s=OPEN; mc=null; if [ -e "$d/closed-$n" ]; then s=CLOSED; elif [ -e "$d/merged-$n" ]; then s=MERGED; mc="{\\"oid\\":\\"$(cat "$d/merged-$n")\\"}"; fi',
       '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
       '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$mc" "$r" ;;',
@@ -225,7 +236,7 @@ async function closing(releases: readonly Release[], { unsettled = false, everyM
 }
 
 describe("the daemon's close of a release", () => {
-  it("opens the release's pull request once its work merged and its branch reads settled, merges it at its own head where the person gave Owlery the merge, tags the merge commit, and reads closed (A1, A5, A6, A7)", async () => {
+  it("opens the release's pull request once its work merged and its branch reads settled, merges it at its own head where the person gave Owlery the merge, right after it read the pull request's base again behind the turn's reads, tags the merge commit, and reads closed (A1, A5, A6, A7, and H1 of the frame of what remains of #1107)", async () => {
     const w = await closing([releaseOf(1, "0.8.0", "owlery")]);
     const closed = await w.release("0.8.0", (release) => release.state === "closed");
     const tip = w.remoteAt("refs/heads/release/v0.8.0");
@@ -240,6 +251,10 @@ describe("the daemon's close of a release", () => {
     expect(calls).toContain(`api repos/{owner}/{repo}/actions/runs?head_sha=${tip}&per_page=100`);
     expect(calls).toContain(`api repos/{owner}/{repo}/compare/main...${tip}`);
     expect(calls.filter((call) => call.startsWith("pr merge"))).toEqual([`pr merge ${urlOf(80)} --merge --match-head-commit ${tip}`]);
+    const merging = calls.indexOf(`pr merge ${urlOf(80)} --merge --match-head-commit ${tip}`);
+    expect(calls[merging - 1]).toBe(baseAgain(80));
+    const turnReads = [reviewsCall(80), "repo view --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod", `api repos/{owner}/{repo}/actions/runs?head_sha=${tip}&per_page=100`, `api repos/{owner}/{repo}/compare/main...${tip}`];
+    expect(turnReads.map((call) => calls.lastIndexOf(call)).filter((at) => at < 0 || at > merging - 1)).toEqual([]);
   });
 
   it("waits for its settle and opens nothing, takes the pull request that stands open from its branch once the settle's merge removed what it removes, never merges or tags it where the person kept that, and reads closed once the person merged and tagged it (A3, A8, A11, A15)", async () => {
@@ -342,13 +357,37 @@ describe("the daemon's close of a release", () => {
     await w.release("0.8.0", (release) => release.close?.says?.startsWith("A check") === true);
     const turns = (w.d as unknown as { parts: { pullRequest: { mergeTurns: MergeTurns } } }).parts.pullRequest.mergeTurns;
     const held = turns.take(w.repo, "main");
+    // The turns the daemon takes after the case's, each by its base, so the case reads that the close waits for its turn.
+    const taken: string[] = [];
+    const take = turns.take.bind(turns);
+    turns.take = (repository, base) => {
+      taken.push(base);
+      return take(repository, base);
+    };
     w.gh.drop("pending-80");
-    await w.c.until(() => (w.gh.calls().includes("repo view --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod") ? true : undefined));
+    await w.c.until(() => (taken.includes("main") ? true : undefined));
     // A wait that measures time on purpose: the close holds no state while it waits for its turn, so the case gives a merge that did not wait the time it takes, then reads that none came.
     await pause(500, "a merge into main that did not wait for its turn");
-    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.includes("/compare/"))).toEqual([]);
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view") || call.includes("/compare/") || call === baseAgain(80))).toEqual([]);
     held.end();
     await w.release("0.8.0", (release) => release.state === "closed");
+  });
+
+  it("asks no merge where the read of the base again fails, with gh's words, or where GitHub names another base for the release's pull request, naming both, and merges at the first read after GitHub names main again (A13 and A14 of the frame of what remains of #1107)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { everyMs: 200, before: (gh) => gh.set("base-again-fails-80", "HTTP 502: Bad Gateway") });
+    const unread = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Owlery could not read the pull request's base") === true);
+    expect(unread.state).toBe("closing");
+    expect(unread.close?.says).toBe("Owlery could not read the pull request's base again before its merge into main, so it does not merge it: gh pr view exited with code 1: HTTP 502: Bad Gateway.");
+    w.gh.set("base-again-80", "release/v0.8.0");
+    w.gh.drop("base-again-fails-80");
+    const moved = await w.release("0.8.0", (release) => release.close?.says?.startsWith("The pull request's base on GitHub") === true);
+    expect(moved.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: null, tagged: false, says: "The pull request's base on GitHub is now release/v0.8.0, and Owlery judged its merge into main, so it does not merge it.", readAt: NOW });
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("merged"))).toEqual([]);
+    expect(w.remoteAt("refs/tags/v0.8.0")).toBe("");
+    w.gh.drop("base-again-80");
+    const closed = await w.release("0.8.0", (release) => release.state === "closed");
+    expect(closed.close?.mergeCommit).toBe(w.remoteAt("refs/heads/main"));
+    expect(w.gh.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 80"]);
   });
 
   it("stops after its merge where the remote holds the release's tag on another commit, names both commits, and reads closing (A11)", async () => {
