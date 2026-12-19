@@ -2,8 +2,9 @@
 // (`frame/design.md` *Scope* item 2 of #1359, and *Scope* item 1 of #1436):
 // one more of the reads of GitHub that the watch makes for a work item's
 // merge, and the close of a release for the release's merge
-// (`daemon-release-close.ts`), each for a merge owed on every other
-// condition, in the merge's turn of the base, through the person's `gh`. It
+// (`release-merge.ts`, which `daemon-release-close.ts` calls), each for a
+// merge owed on every other condition, in the merge's turn of the base,
+// through the person's `gh`. It
 // reads every review GitHub holds on the pull request, a page of
 // `REVIEWS_PAGE` at a time, with `gh api graphql`, and gives whose request
 // for changes stands (`shared/changes-requested.ts#changesRequested`).
