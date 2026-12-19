@@ -190,6 +190,8 @@ async function settling({ settles = true, open = false }: { settles?: boolean; o
       release: (where: (release: ListedRelease) => boolean): Promise<ListedRelease> => c.until(() => listed().find(where)),
       /** The release as the newest lists carry it. */
       latest: (): ListedRelease | undefined => listed().at(-1),
+      /** Each sentence the lists have carried for the release's close, once each, in the order they came. */
+      said: (): string[] => [...new Set(listed().flatMap((release) => release.close?.says ?? []))],
     };
   };
   const calls = (): string[] => (existsSync(at("calls")) ? readFileSync(at("calls"), "utf8").split("\n").filter((line) => line !== "") : []);
@@ -248,6 +250,8 @@ describe("the settle the daemon starts in a release's close", () => {
     const reads = w.reads();
     await first.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
     expect(first.latest()?.close?.says).toBe(waits);
+    // The read that opened the pull request kept its sentence, and no read said anything else.
+    expect(first.said()).toEqual([waits]);
     await first.d.close();
     w.forget();
     const second = await w.start();
