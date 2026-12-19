@@ -23,7 +23,7 @@
 // questions wait for the person's answers, beside one more made through
 // the form and archived with its folder removed before the look,
 // and writes one PNG file for each view (the summary,
-// the inbox, the inbox scrolled to its group of draft releases, the question screen at the request, a work item's view, the find bar over that view's pane, the
+// the inbox, the inbox scrolled to its group of draft releases, the inbox scrolled to its group of the cases failing on this machine, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
 // proofer's place pressed and round 1's record shown, the view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
