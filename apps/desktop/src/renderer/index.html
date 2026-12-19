@@ -438,6 +438,17 @@
       .draft .repo, .failed-tag .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
       /* Where a repository's latest read of its drafts or of the runs at its tags failed, a sentence under the rows says when that read was last made and why it failed, wrapped. */
       .draft-note { margin: 0; padding: var(--space-3) 18px 0; font-size: var(--size-second); color: var(--ink-muted); }
+      /* A case that fails on this machine, a row of the inbox's group "Failing on this machine": no ground and the theme's edge, no button and no line, its words on the left and its button "Copy issue" at its end. Its first row holds the case's name and its age, then its file and its repository, then the sentence and each branch, then the first line of its newest message, each cut with an ellipsis where it does not fit. A branch that does not fit after the sentence goes under it, so a branch's name is cut only where it does not fit the row's width. */
+      .failing-case { display: flex; align-items: center; gap: var(--space-4); box-sizing: border-box; width: 100%; padding: var(--space-3) 10px; border-radius: var(--radius-line); box-shadow: var(--line-edge); }
+      .failing-case .words { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+      .failing-case .first, .failing-case .second, .failing-case .branches { display: flex; align-items: baseline; gap: var(--space-4); min-width: 0; }
+      .failing-case .branches { flex-wrap: wrap; row-gap: 1px; }
+      .failing-case .branch { max-width: 100%; }
+      .failing-case .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      .failing-case .file, .failing-case .message { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); }
+      .failing-case .file { flex: 0 1 auto; }
+      .failing-case .repo, .failing-case .says, .failing-case .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
+      .failing-case .says { flex: none; }
       /* The preview's body scrolls under its heading, and its foot stays in place. */
       .preview { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 0; }
       .preview-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }

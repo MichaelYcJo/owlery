@@ -153,6 +153,7 @@ describe("the run's failures it keeps", () => {
       [
         RUN,
         {
+          gate: false,
           reason: "failed",
           unhandled: ["an error no case caught", "a thrown string"],
           files: [
@@ -166,7 +167,7 @@ describe("the run's failures it keeps", () => {
   });
 
   it("keeps a run whose only failure is an unhandled error, and keeps nothing and prints nothing for a run that passed", () => {
-    expect(kept([failing(join(APP_DIR, "test", "a.test.ts"), "passed", [], [], [])], [failure("an error no case caught")], "failed").handed).toEqual([[RUN, { reason: "failed", unhandled: ["an error no case caught"], files: [] }]]);
+    expect(kept([failing(join(APP_DIR, "test", "a.test.ts"), "passed", [], [], [])], [failure("an error no case caught")], "failed").handed).toEqual([[RUN, { gate: false, reason: "failed", unhandled: ["an error no case caught"], files: [] }]]);
     expect(kept([failing(join(APP_DIR, "test", "a.test.ts"), "passed", [], [], [])], [], "passed")).toEqual({ handed: [], printed: "" });
   });
 
@@ -175,6 +176,13 @@ describe("the run's failures it keeps", () => {
     const { printed } = kept([failing(join(APP_DIR, "test", "c.test.ts"), "failed", [], [], [["its case", ["expected 1 to be 2"]]])], [], "failed", { problem: "no shared git folder stands for /x: fatal: not a git repository" }, { OWLERY_TEST_FAILURES: record });
     expect(printed).toBe("The run's failures were not kept: no shared git folder stands for /x: fatal: not a git repository\n");
     expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ reason: "failed", unhandled: 0, files: [{ file: "apps/desktop/test/c.test.ts", cases: ["its case"] }], skipped: [] });
+  });
+
+  it("says the broad gate ran the run where the gate's variable names a file, and not where the variable is empty (issue #1587)", () => {
+    const record = join(folder(), "record.json");
+    const modules = () => [failing(join(APP_DIR, "test", "c.test.ts"), "failed", [], [], [["its case", ["expected 1 to be 2"]]])];
+    const gate = (env: Record<string, string>) => kept(modules(), [], "failed", undefined, env).handed.map(([, failures]) => (failures as { gate: unknown }).gate);
+    expect([gate({ OWLERY_TEST_FAILURES: record }), gate({ OWLERY_TEST_FAILURES: "" })]).toEqual([[true], [false]]);
   });
 
   it("takes the run's variable out of the environment it was given, so a launcher a case of the run starts keeps nothing in this run's record", () => {
