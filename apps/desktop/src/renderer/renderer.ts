@@ -797,6 +797,9 @@ const HANDLERS: Handlers = {
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
   releaseOpened: takeRelease,
+  // The answers of the press that publishes a draft release (#1259): this window sends neither request, so each is let go.
+  releaseNoteComposed: () => undefined,
+  draftReleasePublished: () => undefined,
 };
 
 function onMessage(message: ServerMessage): void {

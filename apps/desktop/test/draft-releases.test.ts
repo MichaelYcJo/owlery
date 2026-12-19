@@ -30,19 +30,35 @@ const PUBLISHED = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { isDraft: false
 
 describe("the reader of the answer to the query of the drafts", () => {
   it("keeps the nodes whose isDraft is true, the newest first by createdAt whatever order they came in, each with its title as GitHub gives it, its tag, its address and its time", () => {
-    expect(draftsOf(draftsText("ADMIN", [OLDER, PUBLISHED, NEWER]))).toEqual({
-      permission: "ADMIN",
-      drafts: [
-        { name: "", tag: "v0.7.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.7.0", createdAt: "2026-12-10T10:00:00Z" },
-        { name: "Owlery v0.5.0", tag: "v0.5.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.5.0", createdAt: "2026-11-20T10:00:00Z" },
-      ],
-    });
+    const read = draftsOf(draftsText("ADMIN", [OLDER, PUBLISHED, NEWER]));
+    expect(read.permission).toBe("ADMIN");
+    expect(read.drafts).toEqual([
+      { name: "", tag: "v0.7.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.7.0", createdAt: "2026-12-10T10:00:00Z" },
+      { name: "Owlery v0.5.0", tag: "v0.5.0", url: "https://github.com/owner/project/releases/tag/untagged-v0.5.0", createdAt: "2026-11-20T10:00:00Z" },
+    ]);
     expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).drafts).toEqual([]);
   });
 
   it("keeps a draft where the permission is WRITE, MAINTAIN or ADMIN, and none where it is READ, TRIAGE or none, since GitHub shows a draft to a caller who can push alone (D6)", () => {
     for (const permission of ["WRITE", "MAINTAIN", "ADMIN"]) expect(draftsOf(draftsText(permission, [NEWER])).drafts).toHaveLength(1);
-    for (const permission of ["READ", "TRIAGE", null]) expect(draftsOf(draftsText(permission, [NEWER]))).toEqual({ permission, drafts: [] });
+    for (const permission of ["READ", "TRIAGE", null]) expect(draftsOf(draftsText(permission, [NEWER]))).toMatchObject({ permission, drafts: [] });
+  });
+
+  it("gives the repository's owner and name, and the tag, the draft mark and the prerelease mark of each release in the answer's order, a draft's only where the permission pushes, for the press that publishes a draft (#1259, Scope item 3)", () => {
+    const prerelease = releaseNode("v0.8.0-rc.1", "2026-12-11T10:00:00Z", { isPrerelease: true });
+    expect(draftsOf(draftsText("WRITE", [NEWER, prerelease, PUBLISHED], "owner/project"))).toMatchObject({
+      nameWithOwner: "owner/project",
+      releases: [
+        { tag: "v0.7.0", draft: true, prerelease: false },
+        { tag: "v0.8.0-rc.1", draft: true, prerelease: true },
+        { tag: "v0.6.0", draft: false, prerelease: false },
+      ],
+    });
+    expect(draftsOf(draftsText("READ", [NEWER, PUBLISHED], "owner/project")).releases).toEqual([{ tag: "v0.6.0", draft: false, prerelease: false }]);
+    // An answer of an earlier form, with neither field, reads as no name and no prerelease.
+    expect(draftsOf(draftsText("ADMIN", [NEWER])).nameWithOwner).toBeNull();
+    expect(DRAFTS_QUERY).toContain("nameWithOwner viewerPermission");
+    expect(DRAFTS_QUERY).toContain("nodes { name tagName isDraft isPrerelease url createdAt }");
   });
 
   it("leaves out a draft node that holds no tag, no address or no time, and reads a missing title as the empty one", () => {
@@ -68,7 +84,7 @@ describe("the call of gh api graphql", () => {
     expect(DRAFTS_QUERY).toContain(`releases(first: ${String(RELEASES_READ)}, orderBy: {field: CREATED_AT, direction: DESC})`);
     expect(RELEASES_READ).toBe(100);
     expect(DRAFTS_QUERY).toContain("viewerPermission");
-    // The one call of gh about a release reads: Owlery publishes, edits and deletes none. The stand-ins' guards compare the call by its arguments joined by a space, so the query holds no newline.
+    // The one call of the drafts' read reads: Owlery publishes a draft only at the person's press of "Publish" in the dialog the draft's row opens (`daemon-publish-draft.test.ts`), and edits and deletes none otherwise. The stand-ins' guards compare the call by its arguments joined by a space, so the query holds no newline.
     expect(DRAFTS_QUERY.startsWith("query(")).toBe(true);
     expect(DRAFTS_QUERY).not.toContain("\n");
   });

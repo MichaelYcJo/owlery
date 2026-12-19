@@ -4,11 +4,15 @@
 // the person's permission on the repository and its newest releases. GitHub
 // shows a draft release to a caller who can push to the repository alone, so
 // the drafts are kept where the permission is one that pushes, and the read
-// gives none otherwise. Owlery publishes, edits and deletes no release, so
-// its calls of `gh` about a release read: this one, and the read of the runs
-// at the repository's tags (`tag-runs.ts`), which reads the tags of the same
-// releases (docs/product.md, "Foundation: the inbox, the Owl Chain and the
-// inspection sheet, with terminals on call").
+// gives none otherwise. The same call gives what the press that publishes a
+// draft reads (`daemon-publish-draft.ts`): the repository's owner and name,
+// and the tag, the draft mark and the prerelease mark of each release it
+// read. Owlery publishes a draft only at the person's press of "Publish" in
+// the dialog the draft's row opens, edits no release otherwise and deletes
+// none, so its calls of `gh` about a release read but that press's: this one,
+// and the read of the runs at the repository's tags (`tag-runs.ts`), which
+// reads the tags of the same releases (docs/product.md, "Foundation: the
+// inbox, the Owl Chain and the inspection sheet, with terminals on call").
 //
 // The answer is read by a reader that takes its text, and a failure is one
 // sentence the person can act on, told apart by an exit code or an exact
@@ -27,16 +31,25 @@ export const RELEASES_READ = 100;
 /** The permissions on a repository under which GitHub shows a caller its draft releases. */
 export const PUSH_PERMISSIONS: readonly string[] = ["WRITE", "MAINTAIN", "ADMIN"];
 
-/** The query of the read: the person's permission on the repository, and its newest releases with what a draft row names. It costs one point of the person's GraphQL limit. */
-export const DRAFTS_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { viewerPermission releases(first: ${String(RELEASES_READ)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { name tagName isDraft url createdAt } } } }`;
+/** The query of the read: the repository's owner and name, the person's permission on it, and its newest releases with what a draft row names and whether each is a prerelease. It costs one point of the person's GraphQL limit (`frame/design.md` of #1259, G4). */
+export const DRAFTS_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner viewerPermission releases(first: ${String(RELEASES_READ)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { name tagName isDraft isPrerelease url createdAt } } } }`;
 
 /** The arguments of the call of `gh`: the owner and the name are `gh`'s own placeholders, which it fills from the remotes of the folder it runs in. */
 export const DRAFTS_ARGS: readonly string[] = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f", `query=${DRAFTS_QUERY}`];
 
-/** What a read gives: the person's permission on the repository as GitHub names it, or null where it names none, and the drafts the person can see, the newest first. */
+/** A release a read gave, as the press that publishes a draft reads it: its tag, and whether GitHub holds it as a draft and as a prerelease. */
+export interface ReleaseMark {
+  tag: string;
+  draft: boolean;
+  prerelease: boolean;
+}
+
+/** What a read gives: the person's permission on the repository as GitHub names it, or null where it names none; the repository's `<owner>/<name>` as GitHub gives it, or null where it gives none; the drafts the person can see, the newest first; and each release the answer held with a tag, drafts only where the permission pushes, in the order the answer gave them. */
 export interface ReadDrafts {
   permission: string | null;
+  nameWithOwner: string | null;
   drafts: DraftRelease[];
+  releases: ReleaseMark[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -48,12 +61,20 @@ function draftOf(node: unknown): DraftRelease | null {
   return { name: typeof node.name === "string" ? node.name : "", tag: node.tagName, url: node.url, createdAt: node.createdAt };
 }
 
+/** The mark of a node of the answer, or null where the node holds no tag. A node that holds no `isPrerelease` of true is no prerelease. */
+function markOf(node: unknown): ReleaseMark | null {
+  if (!isRecord(node) || typeof node.tagName !== "string") return null;
+  return { tag: node.tagName, draft: node.isDraft === true, prerelease: node.isPrerelease === true };
+}
+
 /**
- * The permission and the drafts `gh api graphql` printed for `DRAFTS_QUERY`.
- * The drafts are the nodes whose `isDraft` is true, kept only where the
- * permission is one that pushes (`PUSH_PERMISSIONS`), and ordered the newest
- * first by `createdAt` whatever order the nodes came in. It throws, with a
- * sentence, where the text is no answer of the query's form.
+ * The permission, the repository's name, the drafts and the releases' marks
+ * `gh api graphql` printed for `DRAFTS_QUERY`. The drafts are the nodes whose
+ * `isDraft` is true, kept only where the permission is one that pushes
+ * (`PUSH_PERMISSIONS`), and ordered the newest first by `createdAt` whatever
+ * order the nodes came in; the marks are each node that holds a tag, a
+ * draft's only where the permission pushes. It throws, with a sentence, where
+ * the text is no answer of the query's form.
  */
 export function draftsOf(text: string): ReadDrafts {
   let value: unknown;
@@ -66,9 +87,12 @@ export function draftsOf(text: string): ReadDrafts {
   const nodes = isRecord(repository) && isRecord(repository.releases) ? repository.releases.nodes : undefined;
   if (!isRecord(repository) || !Array.isArray(nodes)) throw new Error("gh api graphql printed no list of releases Owlery reads");
   const permission = typeof repository.viewerPermission === "string" ? repository.viewerPermission : null;
-  if (permission === null || !PUSH_PERMISSIONS.includes(permission)) return { permission, drafts: [] };
+  const nameWithOwner = typeof repository.nameWithOwner === "string" ? repository.nameWithOwner : null;
+  const pushes = permission !== null && PUSH_PERMISSIONS.includes(permission);
+  const releases = nodes.flatMap((node) => markOf(node) ?? []).filter((mark) => pushes || !mark.draft);
+  if (!pushes) return { permission, nameWithOwner, drafts: [], releases };
   const drafts = nodes.flatMap((node) => draftOf(node) ?? []);
-  return { permission, drafts: drafts.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) };
+  return { permission, nameWithOwner, drafts: drafts.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), releases };
 }
 
 /** The sentence a call that did not end well is answered with, or null where it ended well. */

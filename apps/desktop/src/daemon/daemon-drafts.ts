@@ -5,8 +5,9 @@
 // repository's turn reads its drafts, and then, where the daemon then holds
 // that the person can push to the repository, the runs at its tags, with a
 // call of their own. It reads every repository the daemon keeps at each
-// client's hello and each `readLists`, and a repository the moment it is
-// added, and, while at least one client is connected, it reads again every
+// client's hello and each `readLists`, a repository the moment it is added,
+// and a repository at the word of the press that published one of its drafts
+// (`readNow`), and, while at least one client is connected, it reads again every
 // `DRAFTS_EVERY_MS` each repository whose last read of the drafts that
 // succeeded gave a permission that pushes. It reads one repository at a time,
 // so the reads reach neither GitHub's limit of requests at once nor the
@@ -131,6 +132,12 @@ export class DraftsSubject {
     if (!this.on || this.uses.clients.size === 0) return;
     this.arm();
     void this.queue(repository.id);
+  }
+
+  /** Reads a repository at once, in the queue of every other read, on the word of the press that published one of its drafts (`daemon-publish-draft.ts`), so the row goes once GitHub reads the release as published. It resolves once the read has ended, and at once where the daemon reads no draft or keeps no such repository. It never rejects. */
+  readNow(id: number): Promise<void> {
+    if (!this.on || this.uses.store.repository(id) === undefined) return Promise.resolve();
+    return this.queue(id);
   }
 
   /** Forgets what was read of a repository that was removed. A read of it under way stores nothing. */
