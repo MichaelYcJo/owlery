@@ -1,5 +1,5 @@
 // The dialogs of a repository: its settings, with the plan that lists its
-// bases and the row that keeps a worktree ready, the dialog that takes its icon, the dialog of its new group, and
+// bases, the row that keeps a worktree ready and the box that settles its releases, the dialog that takes its icon, the dialog of its new group, and
 // the list of the hidden repositories, each with the button that shows it
 // again. What each says is a function of a module of ./view/.
 import { byId, held, request, send } from "./shared";
@@ -7,7 +7,7 @@ import { accountChoices, offersAccounts } from "./view/accounts";
 import { hiddenRepositories } from "./view/lists";
 import { type PlanAnswered } from "./view/plan";
 import { keepReadyField, readyRow } from "./view/ready-worktree";
-import { mergesHint, mergesText, settingsBases, settingsFields } from "./view/settings";
+import { mergesHint, mergesText, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "./view/settings";
 import { type Asking, repositoryOf, opened, ask, dialogOpen } from "./dialog";
 
 const settingsDialog = byId<HTMLDialogElement>("settings-dialog");
@@ -19,6 +19,8 @@ const settingsAccountField = byId("settings-account-field");
 const settingsAccountMenu = byId<HTMLSelectElement>("settings-account");
 const settingsReadyField = byId("settings-ready-field");
 const settingsReady = byId<HTMLInputElement>("settings-ready");
+const settingsSettlesField = byId("settings-settles-field");
+const settingsSettles = byId<HTMLInputElement>("settings-settles");
 const iconDialog = byId<HTMLDialogElement>("icon-dialog");
 const iconField = byId<HTMLInputElement>("icon-field");
 const groupDialog = byId<HTMLDialogElement>("group-dialog");
@@ -79,7 +81,7 @@ export function redrawSettingsReady(): void {
   if (settingsDialog.open) showSettingsReady(false);
 }
 
-/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, and the row that keeps a worktree ready, which shows the command the same plan reads. */
+/** Opens a repository's settings: the name a person gave it, the base of its new work items, in a menu of the bases the daemon is asked for, and the patterns of the branches the person merges, with the default branch the same plan names in the hint under them, the row that keeps a worktree ready, which shows the command the same plan reads, and the box that settles its releases. */
 export function openSettings(repositoryId: number): void {
   const repository = repositoryOf(repositoryId);
   if (!repository || !opened(SETTINGS)) return;
@@ -96,6 +98,10 @@ export function openSettings(repositoryId: number): void {
   settingsMerges.value = mergesText(repository);
   settingsMergesHint.textContent = mergesHint(null);
   showSettingsReady(true);
+  const settles = settlesRow(repository);
+  settingsSettlesField.hidden = !settles.shown;
+  settingsSettles.checked = settles.on;
+  byId("settings-settles-says").textContent = SETTLES_SAYS;
   settingsName.select();
   // A plan lists the repository's bases as the form's menu lists them, and creates nothing.
   settingsPlanRequest = request();
@@ -121,7 +127,7 @@ function saveSettings(): void {
   const repository = repositoryOf(settingsOf);
   if (!repository) return;
   // A hidden menu of accounts changes no account.
-  const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...keepReadyField(repository, settingsReady.checked, settingsPlan) };
+  const fields = { ...settingsFields(repository, settingsName.value, settingsBase.value, settingsAccountField.hidden ? String(repository.accountId ?? "") : settingsAccountMenu.value, settingsMerges.value), ...settlesField(repository, settingsSettles.checked), ...keepReadyField(repository, settingsReady.checked, settingsPlan) };
   if (Object.keys(fields).length === 0) settingsDialog.close();
   else ask(SETTINGS, (requestId) => ({ type: "setRepository", requestId, id: repository.id, ...fields }));
 }

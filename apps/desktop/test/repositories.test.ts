@@ -493,6 +493,33 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps whether Owlery settles a repository's releases, writes the field true where it is on and no field where it is off, reads a repository written before it was kept and a file's false as off, and refuses a file whose value is no boolean (H1, A3 of #239)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    store.addRepository("/r/project");
+    expect(store.setRepository(1, { settlesReleases: true })).toBe(true);
+    expect(store.setRepository(1, { settlesReleases: true })).toBe(false);
+    expect((file(dir) as object[])[0]).toMatchObject({ settlesReleases: true });
+    expect(new RepositoryStore(dir).repository(1)?.settlesReleases).toBe(true);
+    // A field that is not given leaves the setting as it is.
+    expect(store.setRepository(1, { name: "The project" })).toBe(true);
+    expect(new RepositoryStore(dir).repository(1)?.settlesReleases).toBe(true);
+    expect(store.setRepository(1, { settlesReleases: false })).toBe(true);
+    expect(store.setRepository(1, { settlesReleases: false })).toBe(false);
+    expect((file(dir) as object[])[0]).not.toHaveProperty("settlesReleases");
+    expect(new RepositoryStore(dir).repositories()).toEqual([{ id: 1, folder: "/r/project", ...PLAIN, name: "The project", addedAt: 1, workItems: [] }]);
+    const before = { id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [] };
+    const written = (repository: object): string => JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [repository] });
+    for (const off of [before, { ...before, settlesReleases: false }]) {
+      writeFileSync(join(dir, "repositories.json"), written(off));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(off)).toEqual([before]);
+    }
+    for (const wrong of ["true", 1, null]) {
+      writeFileSync(join(dir, "repositories.json"), written({ ...before, settlesReleases: wrong }));
+      expect(new RepositoryStore(dir).repositories(), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+
   it("keeps each pull request a press opened under the hotfix exception with its repository, once by its number, after its work item is gone, writes them, and reads a repository written before they were kept as holding none and refuses a list that does not read (H6 of #64)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

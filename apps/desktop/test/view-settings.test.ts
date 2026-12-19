@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { mergePatterns, mergesHint, renameChoice, settingsBases, settingsFields } from "../src/renderer/view/settings";
+import { mergePatterns, mergesHint, renameChoice, SETTLES_SAYS, settingsBases, settingsFields, settlesField, settlesRow } from "../src/renderer/view/settings";
 import type { Repository } from "../src/shared/protocol-repository";
 import { PROJECT } from "./view-fixtures";
 
@@ -66,6 +66,26 @@ describe("mergePatterns", () => {
   it("says in the field's hint that the default branch is never merged into whatever the patterns hold, naming the one the plan gave (scenario 9)", () => {
     expect(mergesHint("main")).toBe("Owlery never merges a pull request into the default branch, main, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
     expect(mergesHint(null)).toBe("Owlery never merges a pull request into the default branch, nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ~DEFAULT_BRANCH names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.");
+  });
+});
+
+describe("the box that settles a repository's releases", () => {
+  it("stands where the daemon sends whether it settles the repository's releases, ticked where it does, and stands nowhere against a daemon of an earlier build, which sends nothing of it (A1, A3 of #239)", () => {
+    expect(settlesRow({ settlesReleases: true })).toEqual({ shown: true, on: true });
+    expect(settlesRow({ settlesReleases: false })).toEqual({ shown: true, on: false });
+    expect(settlesRow({})).toEqual({ shown: false, on: false });
+  });
+
+  it("sends the box's state where it is another than the repository's, and nothing where it is the same or the daemon sends nothing of it (A1, A3 of #239)", () => {
+    expect(settlesField({ settlesReleases: false }, true)).toEqual({ settlesReleases: true });
+    expect(settlesField({ settlesReleases: true }, false)).toEqual({ settlesReleases: false });
+    expect(settlesField({ settlesReleases: true }, true)).toEqual({});
+    expect(settlesField({ settlesReleases: false }, false)).toEqual({});
+    expect(settlesField({}, true)).toEqual({});
+  });
+
+  it("says under the box when Owlery settles a release, that the person merges its pull request, and that it writes no rule change", () => {
+    expect(SETTLES_SAYS).toBe('Once every work item of a release opened in "Open a release…" has merged, Owlery removes the released work records it does not keep in a commit on a branch of its own and opens its pull request into the release branch, which you merge; it writes no rule change into the policy documents.');
   });
 });
 

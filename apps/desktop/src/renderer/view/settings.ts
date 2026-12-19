@@ -1,8 +1,8 @@
 // A repository's settings, apart from the page that draws them: the menu of
 // the bases its new work items start from, what the settings dialog sends
-// and says of the branches the person merges, and the rename dialog's choice
-// of a work item's branch. Like every module of this folder, it draws
-// nothing.
+// and says of the branches the person merges and of the settle of its
+// releases, and the rename dialog's choice of a work item's branch. Like
+// every module of this folder, it draws nothing.
 import type { Repository } from "../../shared/protocol-repository";
 import { DEFAULT_BRANCH_PATTERN } from "../../shared/protocol-route";
 import { type PlanAnswered } from "./plan";
@@ -82,4 +82,18 @@ export function mergesText(repository: Pick<Repository, "personMerges">): string
 /** What the settings dialog says under the field of the branches the person merges: that the default branch is never merged into whatever the patterns hold (`shared/protocol-route.ts#mergesInto`), naming the one the plan gave where it gave one, how a pattern is written, and that the daemon refuses a pattern with the rest of a ruleset's syntax (`shared/protocol-route.ts#unreadPattern`). */
 export function mergesHint(defaultBranch: string | null): string {
   return `Owlery never merges a pull request into the default branch${defaultBranch === null ? "," : `, ${defaultBranch},`} nor into a branch these patterns match. Write them as a GitHub ruleset does, with commas between them: * matches within one part of a name, ** across /, and ${DEFAULT_BRANCH_PATTERN} names the default branch. Owlery refuses a pattern with any other part of a ruleset's syntax, such as ? or ~ALL.`;
+}
+
+/** What the settings dialog says under the box "Settle a release once its work has merged" (H1 of #239). */
+export const SETTLES_SAYS = 'Once every work item of a release opened in "Open a release…" has merged, Owlery removes the released work records it does not keep in a commit on a branch of its own and opens its pull request into the release branch, which you merge; it writes no rule change into the policy documents.';
+
+/** The settings dialog's box "Settle a release once its work has merged": whether it stands, which it does not against a daemon of an earlier build, which sends no `settlesReleases`, and whether it stands ticked as the dialog opens. */
+export function settlesRow(repository: Pick<Repository, "settlesReleases">): { shown: boolean; on: boolean } {
+  return { shown: repository.settlesReleases !== undefined, on: repository.settlesReleases === true };
+}
+
+/** What the settings dialog sends for the box "Settle a release once its work has merged", given whether it is ticked at Save: nothing where the daemon sends no `settlesReleases` or the box holds what the repository has, and the box's state otherwise. */
+export function settlesField(repository: Pick<Repository, "settlesReleases">, ticked: boolean): { settlesReleases?: boolean } {
+  if (repository.settlesReleases === undefined || ticked === repository.settlesReleases) return {};
+  return { settlesReleases: ticked };
 }
