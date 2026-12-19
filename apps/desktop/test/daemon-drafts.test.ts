@@ -464,6 +464,8 @@ describe("the drafts the daemon reads as published (#1259, Scope item 10, H5)", 
     kept.gh.answer("api graphql", { out: draftsText("ADMIN", [NEWER, OLDER], OWN) });
     await add(kept.c, kept.repo);
     expect("published" in (await repositoryWhere(kept.c, (r) => r.drafts?.length === 2))).toBe(false);
+    // A draft the next read still gives as a draft joins nothing.
+    expect("published" in (await readAs(kept, OWN, [NEWER, OLDER, releaseNode("v0.4.0", "2026-11-01T10:00:00Z")], 2))).toBe(false);
     const both = await readAs(kept, OWN, [published(NEWER, true, true), published({ ...OLDER, name: "" }, false, true)], 3);
     expect(both.drafts).toEqual([]);
     expect(both.published).toEqual([

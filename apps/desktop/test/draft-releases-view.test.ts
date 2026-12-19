@@ -287,6 +287,8 @@ describe("the inbox's group of draft releases in the built app", () => {
     await app.until(`document.querySelector('#inbox-lines button.draft[data-draft="${page("project", "v0.9.0")}"]') === null`, "the inbox without the published draft");
     await until(async () => ((await told()).length > 0 ? true : undefined), "the notification of the publish", { read: told });
     expect(await told()).toEqual([{ title: "Owlery v0.9.0 is published", body: OFFER_SAYS.offered }]);
+    // A click is the call of the handler the window gave the kept notification, which brings the window forward.
+    expect(await app.evaluate(`typeof window.__notifications.find((kept) => kept.title.endsWith(" is published")).onclick`)).toBe("function");
     // The next read's lists still hold the publish, beside a new draft that makes the daemon send them.
     answer("project", draftsText("ADMIN", [releaseNode("v0.10.0", ago(5 * 60_000), { url: page("project", "v0.10.0") }), releaseNode("v0.9.0", ago(30 * 60_000), { isDraft: false, isLatest: true, releaseAssets: { totalCount: 1 } })], own));
     await refresh();
