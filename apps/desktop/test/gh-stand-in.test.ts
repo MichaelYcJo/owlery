@@ -18,10 +18,10 @@
 // then lists the calls counted before it, whole, `heldBy` names no process id
 // for the call, and the daemon's close there leaves the call counted. One more
 // reads `heldBy` and `waits` by the number `calls` gives a call, where a read
-// of the draft releases took the stand-in's first number. The last three end a call after its count, with an
-// `rmdir` first on its `PATH`, and the last with an `mv` too: the call keeps
-// its notes, renames its count and lets the lock go once, and removes no lock
-// a later call holds.
+// of the draft releases took the stand-in's first number. The last three end
+// a call after its count, with an `rmdir` first on its `PATH`, and the last
+// with an `mv` too: the call keeps its notes, renames its count and lets the
+// lock go once, and removes no lock a later call holds.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
