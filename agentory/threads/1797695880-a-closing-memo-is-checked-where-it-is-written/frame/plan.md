@@ -67,3 +67,4 @@ Each other item of release 0.12.0 that the spawn names was read on 2026-12-20, b
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-20 | Which frame statement this corrects: A4 of `frame/design.md`, "at the head the stage started from", now "at the commit its phase or its pass started from, or at any commit the stage's work made since", written in place; the fix pass of round 1 brings the sentences of `## Rule changes` and of the stop that say where the memo stood to the same reading, and the orchestrator writes their `to` in place as the documents then hold them. | Round 1 finding 1: a stage that stopped over a memo it removed by a commit left the next build stage or failure pass to read the branch after that commit, so the removal went unseen and the next stage committed with no memo (round 1's probe). | `frame/design.md` A4, and the issue's first *Done when* item |
