@@ -31,6 +31,7 @@ import { rewriteFailureSays } from "../src/daemon/pull-request-watch";
 import { editViews } from "./screenshots-edit";
 import { releaseViews } from "./screenshots-release";
 import { settleViews } from "./screenshots-settle";
+import { recordsViews } from "./screenshots-records";
 import { keepNoneReady, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { HeldView } from "./screenshots-held";
@@ -202,6 +203,7 @@ async function toChanges(): Promise<void> {
 const edit = editViews(() => show.files());
 const release = releaseViews(() => show.inbox());
 const settle = settleViews(() => show.inbox());
+const recordsEarlier = recordsViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
 export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () => Promise<void>> = {
@@ -341,6 +343,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
   ...edit.show,
   ...release.show,
   ...settle.show,
+  ...recordsEarlier.show,
   ...checkViews.show,
   ...commentViews.show,
   ...wayBackViews.show,
@@ -740,6 +743,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   ...edit.leave,
   ...release.leave,
   ...settle.leave,
+  ...recordsEarlier.leave,
   ...checkViews.leave,
   ...commentViews.leave,
   ...wayBackViews.leave,
