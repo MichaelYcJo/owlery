@@ -4,7 +4,8 @@
 // pull request", whose offer `shared/pull-request-retry.ts` decides, the resume of
 // a chain that rests and the start again of a chain the daemon's end cut,
 // which `chain-restart.ts` decides, the start of a chain whose hold on the
-// work it is built after passed or that its usage limit no longer holds, the reads and the writes of the hold of a
+// work it is built after passed or that its usage limit no longer holds, the
+// start that merges the base into a waiting branch first, the reads and the writes of the hold of a
 // request's batch on the chains of its work items, which `request-hold.ts`
 // decides, the reads of why a chain cannot start, which
 // `chain-start-refusal.ts` decides, and the write of a chain's state. The
@@ -37,6 +38,7 @@ import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { newCommits } from "./branch-since-base";
+import type { TakenBase } from "./take-base";
 import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** The reads of a work item's chain's base at one head (`commit-reads.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
@@ -79,15 +81,17 @@ export interface ChainStartUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the chain's start calls, by the name the root holds each subject under. */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "workItemOf">;
+  workItems: Pick<WorkItemsSubject, "whyNoRun" | "works" | "workItemOf" | "paneStageOf">;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Queues a step behind every step that takes a folder or a branch, and gives the promise of its end. */
   queueChange: (step: () => Promise<void>) => Promise<void>;
-  /** Runs a work item's chain from where its records stand until it rests (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
-  runChain: (workItemId: number, byPerson: boolean, alone?: Alone) => Promise<void>;
+  /** Runs a work item's chain from where its records stand until it rests, merging first the base its start names (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
+  runChain: (workItemId: number, byPerson: boolean, alone?: Alone, takes?: TakenBase | null) => Promise<void>;
+  /** Tells the bring-up of a branch to its base that a person's word started the work item's chain (`daemon-bring-up.ts#BringUpSubject.personStarted`). */
+  personStarted: (workItemId: number) => void;
   /** The base a work item's chain reads its branch against at the head given (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
   chainBase: (item: Held["item"], directory: string | null, head: string, reads: BaseReads) => Promise<ChainBase>;
 }
@@ -106,6 +110,7 @@ export class ChainStartSubject {
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
   private readonly runChain: ChainStartUses["runChain"];
+  private readonly personStarted: ChainStartUses["personStarted"];
   private readonly chainBase: ChainStartUses["chainBase"];
 
   constructor(private readonly options: ChainStartOptions, uses: ChainStartUses) {
@@ -120,6 +125,7 @@ export class ChainStartSubject {
     this.send = uses.send;
     this.queueChange = uses.queueChange;
     this.runChain = uses.runChain;
+    this.personStarted = uses.personStarted;
     this.chainBase = uses.chainBase;
     // The leave at the daemon's start (`request-hold.ts#leavesAtStart`), for a chain stored `stopped` in a request that no write of
     // `chainSet` left: such a work item takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain
@@ -246,8 +252,12 @@ export class ChainStartSubject {
    * which `alone` names (`chain-turn.ts#Alone`), runs that stage where the
    * records owe it and rests with a sentence where they owe another step,
    * as a stopped pull request stage's press of "Retry pull request" does.
+   * `takes` is the base the run merges into the branch at its first step
+   * `cleared` (`startBringUp`). A start on a person's word is told to the
+   * bring-up of the branch to its base (`ChainStartUses.personStarted`) once
+   * the chain is stored `running`.
    */
-  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null): Promise<void> {
+  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null): Promise<void> {
     await this.words.get(worktree);
     // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save or an act of the Changes tab, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
@@ -256,7 +266,8 @@ export class ChainStartSubject {
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
-      this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone)));
+      this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone, takes)));
+      if (byPerson) this.personStarted(workItemId);
     });
     // A start refused holds back nothing queued after it in the worktree.
     this.wordCommits.set(
@@ -373,6 +384,32 @@ export class ChainStartSubject {
     const merged = held.item.pullRequest;
     if (merged?.state === "merged") throw new Error(`The work item's pull request #${String(merged.number)} merged, so no step of its route is left to run.`);
     await this.beginChain(workItemId, held.item.worktree, false);
+    this.broadcastInbox();
+  }
+
+  /**
+   * Starts a work item's chain for the merge of its base into its branch, at
+   * the commit `base` names, as its first act (`daemon-chain-run.ts#ChainRunSubject.runChain`
+   * with `takes`), at the read of the watch whose bring-up of the branch to
+   * its base owes that merge (`daemon-bring-up.ts#BringUpSubject.onTip`),
+   * with no person's word. It throws, with nothing started, the sentence of
+   * the first that holds: a pane of the work item runs a stage
+   * (`daemon-work-items.ts#WorkItemsSubject.paneStageOf`), whose tree a
+   * merge would change under it and which the start's own reads do not see;
+   * and the start is refused as any start is (`whyNoChain`). The watch reads
+   * no archived work item, and the run's first turn stops, before the merge,
+   * the chain of one that is being deleted or lost its folder
+   * (`chain-turn.ts#turnOpens`). It runs in the read's turn of the base and
+   * takes no step of the queue of changes, which a step that clones or sets
+   * up a repository holds for minutes. It returns once the chain is stored
+   * `running`, and the bring-up reads how the run ended from the stored chain
+   * (`base-bring-up.ts#turnFreed`).
+   */
+  async startBringUp(workItemId: number, base: TakenBase): Promise<void> {
+    const held = this.store.workItem(workItemId);
+    if (!held) throw new Error(`no work item ${String(workItemId)}`);
+    if (this.workItems.paneStageOf(held.item) !== null) throw new Error(`A pane of work item ${String(workItemId)} runs a stage, so Owlery merges nothing into its branch until the stage ends.`);
+    await this.beginChain(workItemId, held.item.worktree, false, null, base);
     this.broadcastInbox();
   }
 

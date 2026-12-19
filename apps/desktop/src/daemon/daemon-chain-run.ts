@@ -47,7 +47,7 @@ import { writeRecordFile } from "./record-writer";
 import { type Asker, type JudgmentRecord, type Written, convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord } from "./judgment-records";
 import type { Held, RepositoryStore } from "./repositories";
 import { inspectionStage, recordVerdict } from "./stage-records";
-import { mergeBase } from "./take-base";
+import { type TakenBase, mergeBase } from "./take-base";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { UsageHeld } from "./usage-hold";
@@ -265,7 +265,10 @@ export class ChainRunSubject {
    * where that work's pull request names no merge commit, the run merges the base, as the
    * hold read it, into the branch in the worktree's turn
    * (`take-base.ts#mergeBase`), whose conflict stops the chain, and reads the
-   * step again at the head the merge made. Before each step, while a session of the
+   * step again at the head the merge made. A run whose start named a base to
+   * take (`takes`, `daemon-chain-start.ts#ChainStartSubject.startBringUp`)
+   * merges it the same way where its first step read is `cleared`, and drops it
+   * at any other first step. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
@@ -306,7 +309,7 @@ export class ChainRunSubject {
    * `chain/step.ts#gateBefore` reads only in a run that does not settle, so
    * no step of the daemon's chain waits for it.
    */
-  async runChain(workItemId: number, byPerson: boolean, alone: Alone = null): Promise<void> {
+  async runChain(workItemId: number, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null): Promise<void> {
     const rest = (state: Chain["state"], says: string, marks: Pick<Chain, "atEnd" | "waits" | "resumesAt"> = {}): void => {
       const chain = this.store.workItem(workItemId)?.item.chain;
       // The chain rests in a state it was not in while it ran, from now on, at the end of its route and on its request's hold only where this rest says so: the run's start stored it with neither mark (`daemon-chain-start.ts#ChainStartSubject.beginChain`).
@@ -355,7 +358,9 @@ export class ChainRunSubject {
         const skeleton = await this.skeletonAt(worktree, directory, head);
         const read = stepUnder(skeleton, standing);
         // What the step owes, its rest, the accepted inspectors' guard, the judgment, the batch's write, the request's hold and start, the hold of the work a build is built after, the pull request stage or the stage, is decided from the step and the run's state, with the guard, the batch's test and the holds' reads taken as functions where the decision reaches them (`chain-turn.ts#stepAct`).
-        const act = await stepAct(read, { alone, released, request: held.item.request }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
+        const act = await stepAct(read, { alone, released, request: held.item.request, takes }, { accepted: () => this.inspectorAccepted(worktree, directory, standing.head, base, reads), batchOwed: () => this.chainStart.batchOwedBeforeBuild(held), batchHeld: () => this.chainStart.batchHeld(workItemId), builtAfter: () => this.prerequisites.builtAfterAt(held, standing.directory, standing.head) });
+        // The base the start named is the first step's to take, and no later step's.
+        takes = null;
         if (act.is === "rests") return rest(act.state, act.says, act.marks);
         if (act.is === "judges") {
           const judged = await this.runRoute(held, directory, standing, base);
@@ -376,7 +381,7 @@ export class ChainRunSubject {
           released = true;
           this.chainStart.startRequest(act.starts);
         }
-        // The work the build is built after has merged and the branch does not hold it: the base as the hold read it is merged in, and the next turn reads the step at the head the merge made.
+        // The work the build is built after has merged and the branch does not hold it, or the start named a base to take: that base is merged in, and the next turn reads the step at the head the merge made.
         if (act.is === "takes base") {
           await this.turnOf(held.item)(() => mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds()));
           first = false;
