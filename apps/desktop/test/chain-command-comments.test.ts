@@ -16,7 +16,7 @@ import { stoppedSays } from "../src/daemon/chain/says";
 import { USAGE } from "../src/daemon/chain-command-here";
 import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { commentsLeftOpen } from "../src/daemon/comment-stages";
-import { OLD_FORM_MEMO, READING_MEMO, clean, commitFix, givenInspection, givenRound, oldFormSays, runSection } from "./chain-roles";
+import { OLD_FORM_MEMO, READING_MEMO, clean, commitFix, givenInspection, givenRound, memoSaid, oldFormSays, runSection } from "./chain-roles";
 import { MEMO_HOLDS } from "../src/daemon/stage-commit";
 import { TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
@@ -173,6 +173,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     expect([read(file), status(on.repo)]).toEqual([text, []]);
     // A closing memo that does not read is refused, and the same call records the pass once it reads (#1626 A2, A3 and A7).
     write(on.repo, `${DIRECTORY}/gaps.md`, OLD_FORM_MEMO);
+    expect(read((await on.said(["owed"])).prompt)).toContain(memoSaid(oldFormSays(`${DIRECTORY}/gaps.md`)));
     await refuses(["comments", full, "--by", "agent-crafter"], `${oldFormSays(`${DIRECTORY}/gaps.md`)}. ${MEMO_HOLDS}; the batch's record at ${RECORD} stands as committed again, ${again}`);
     expect([read(file), status(on.repo)]).toEqual([text, [`?? ${DIRECTORY}/gaps.md`]]);
     // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the batch's record (round 4 of #147).
