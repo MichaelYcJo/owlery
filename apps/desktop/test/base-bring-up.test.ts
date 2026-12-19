@@ -35,6 +35,8 @@ describe("what a merge held on the base's tip owes", () => {
 
   it("gives the tip's sentence alone where the clone's ref of the base holds no commit the head lacks, and merges nothing (A6)", () => {
     expect(bringUpOf(reads({ lacks: false, test: null }))).toEqual({ merges: false, held: TIP });
+    // H2's fifth case comes before its eighth, the merge, whatever a test gave.
+    expect(bringUpOf(reads({ lacks: false }))).toEqual({ merges: false, held: TIP });
   });
 
   it("owes the merge where git can make it, with the tip's sentence until it is made, and none where the test was not asked", () => {
