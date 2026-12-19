@@ -233,6 +233,7 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/6-l/gaps.md`, memo("## Not verified", "", "- none"));
     write(repo, `${T}/8-d/gaps.md`, memo("## Not verified", "", "| Item | Who must answer |", "| closed The screenshot run | seen |"));
     write(repo, `${T}/9-s/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", "## Not verified", "", ...TABLE, "| closed The other run | seen |"));
+    write(repo, `${T}/10-b/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed | the orchestrator |"));
     write(repo, `${T}/7-w/gaps.md`, memo("## Not verified", "", "| Item | Who answers |", "|---|---|", "| closed The screenshot run | seen |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -241,6 +242,7 @@ describe("the plan of a settle", () => {
       [],
       [
         { directory: `${T}/1-h`, rows: [unread("it holds no section headed `## Not verified`")] },
+        { directory: `${T}/10-b`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed; who must answer: the orchestrator" }] },
         { directory: `${T}/2-p`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
         { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
