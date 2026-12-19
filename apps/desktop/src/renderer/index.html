@@ -1494,6 +1494,11 @@
           <p id="settings-ready-command"></p>
           <p id="settings-ready-says" class="field-hint" aria-live="polite"></p>
         </div>
+        <!-- Hidden against a daemon of an earlier build, which starts no settle of a release. -->
+        <div id="settings-settles-field" hidden>
+          <label class="check"><input type="checkbox" id="settings-settles" />Settle a release once its work has merged</label>
+          <p id="settings-settles-says" class="field-hint"></p>
+        </div>
         <!-- Hidden where the daemon keeps no account beside System default. -->
         <label id="settings-account-field" hidden>
           Sessions run under

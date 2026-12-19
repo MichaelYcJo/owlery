@@ -110,6 +110,8 @@ export interface Repository {
   chain: RepositoryChain;
   /** The patterns of the branches the person merges, in a GitHub ruleset's syntax (`protocol-route.ts#matchesBranch`), into which Owlery never merges a pull request (`protocol-route.ts#mergesInto`), nor into the repository's default branch whatever they hold, or null where the person set none: `protocol-route.ts#PERSON_MERGES_DEFAULT`, the repository's default branch alone, then stands. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   personMerges?: string[] | null;
+  /** Whether the daemon starts the settle of the repository's releases once their work has merged, which the person turns on with "Settle a release once its work has merged" in the repository's settings (H1 of #239). A daemon of this build sends it true or false. A daemon of an earlier build sends no such field, and a client reads its absence as a daemon that starts no settle, and offers no such setting. */
+  settlesReleases?: boolean;
   /** The id of the account set on the repository, or null where none is set there. A daemon of an earlier build sends no such field, and a client reads its absence as null. */
   accountId?: number | null;
   /** How many pull requests a person's press opened or tied under the hotfix exception in the repository, as the daemon's store keeps them (H6 of #64). The daemon sends none where the store keeps none, and neither does a daemon of an earlier build: a client reads its absence as 0. */

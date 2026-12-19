@@ -78,7 +78,7 @@ describe("repositories", () => {
     const ready = await c.message("ready");
     expect(ready.repositories).toEqual([
       { id: 1, folder: "/r/project", name: "The project", ...PLAIN, customName: "The project" },
-      { id: 4, folder: "/r/docs", name: "docs", customName: null, icon: "D", defaultBase: "origin/main", hidden: true, groups: [{ id: 3, name: "Later" }], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null, readyWorktree: null },
+      { id: 4, folder: "/r/docs", name: "docs", customName: null, icon: "D", defaultBase: "origin/main", hidden: true, groups: [{ id: 3, name: "Later" }], records: NO_RECORDS, chain: NO_CHAIN, accountId: null, personMerges: null, settlesReleases: false, readyWorktree: null },
     ]);
     expect(ready.workItems.map((w) => [w.id, w.repoId, w.repo, w.repoName, w.pinned, w.muted, w.groupId, w.archivedAt])).toEqual([
       [1, 1, "/r/project", "The project", false, false, null, null],
@@ -392,6 +392,25 @@ describe("repositories", () => {
     c.send({ type: "setRepository", requestId: 3, id: 1, hidden: false });
     const shown = await c.message("inbox", (m) => m.repositories[0]?.hidden === false && c.messages.some((d) => d.type === "done" && d.requestId === 3));
     expect([shown.repositories.map((r) => r.hidden), shown.workItems.map((w) => w.id)]).toEqual([[false], [1]]);
+  });
+
+  it("turns on and off whether it settles a repository's releases, lists it in each inbox, keeps it in the store as true or no field, and refuses a value that is no boolean with the setting kept (A1, A3 of #239)", async () => {
+    const { repo, root, base } = repository();
+    const runDir = runFolder(base, [storedRepository(1, repo)]);
+    const { url } = await daemon({ runDir, worktreesRoot: root });
+    const c = await client(url);
+    expect((await c.message("ready")).repositories[0]?.settlesReleases).toBe(false);
+    const stored = (): unknown => (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { settlesReleases?: unknown }[] }).repositories[0]?.settlesReleases;
+    c.send({ type: "setRepository", requestId: 2, id: 1, settlesReleases: true });
+    await c.message("done", (m) => m.requestId === 2);
+    expect((await c.message("inbox", (m) => m.repositories[0]?.settlesReleases === true)).repositories).toEqual([{ id: 1, folder: repo, name: "project", ...PLAIN, settlesReleases: true }]);
+    expect(stored()).toBe(true);
+    c.send({ type: "setRepository", requestId: 3, id: 1, settlesReleases: "yes", name: "Not set" });
+    expect(await c.message("error", (m) => m.requestId === 3)).toEqual({ type: "error", requestId: 3, message: "Whether Owlery settles a repository's releases is true or false." });
+    expect((await (await client(url)).message("ready")).repositories[0]).toMatchObject({ name: "project", settlesReleases: true });
+    c.send({ type: "setRepository", requestId: 4, id: 1, settlesReleases: false });
+    await c.message("inbox", (m) => m.repositories[0]?.settlesReleases === false && c.messages.some((d) => d.type === "done" && d.requestId === 4));
+    expect(stored()).toBeUndefined();
   });
 
   it("ends a working headless session of a repository it removes, where the removal names it, and refuses one that does not", async () => {

@@ -30,6 +30,7 @@ import { PLAN_WAIT_MS } from "../src/renderer/dialog";
 import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
 import { READY_OFF_SAYS } from "../src/renderer/view/ready-worktree";
+import { SETTLES_SAYS } from "../src/renderer/view/settings";
 import {
   aside,
   app,
@@ -241,6 +242,26 @@ describe("the menus in the built app", () => {
     } finally {
       rmSync(join(second.repo, ".worktreesetup"), { force: true });
     }
+  });
+
+  it("settles a repository's releases from its settings: the box stands clear with its sentence, a Save with it ticked keeps the setting on in the daemon's store and the dialog opened again stands ticked, and a Save with it cleared takes the setting out of the store (A1 of #239)", async () => {
+    const box = `[document.getElementById("settings-settles-field").hidden, document.getElementById("settings-settles").checked, document.getElementById("settings-settles-says").textContent]`;
+    /** What the app's daemon keeps in its store of whether it settles the releases of the repository of `second`. */
+    const stored = (): unknown => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { folder: string; settlesReleases?: unknown }[] }).repositories.find((kept) => kept.folder === second.repo)?.settlesReleases;
+    await fromMenu(2, "Settings");
+    await dialogOpen("settings-dialog");
+    expect(await value<unknown[]>(box)).toEqual([false, false, SETTLES_SAYS]);
+    await app.click("#settings-settles");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    expect(stored()).toBe(true);
+    await fromMenu(2, "Settings");
+    await dialogOpen("settings-dialog");
+    expect(await value<unknown[]>(box)).toEqual([false, true, SETTLES_SAYS]);
+    await app.click("#settings-settles");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    expect(stored()).toBeUndefined();
   });
 
   it("shows before a repository's name the one character its icon dialog takes, and refuses two there", async () => {
