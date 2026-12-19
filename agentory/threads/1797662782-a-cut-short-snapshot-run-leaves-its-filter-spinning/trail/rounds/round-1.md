@@ -31,6 +31,12 @@ The fix appends a correction row, which then is the statement over the row above
 The frame corrects the issue's first and second *Done when* items, which named the wrong end (`frame/design.md` G2).
 ```
 
+```aicd
+verdict: fixed e4ed33ae8
+answer: The round's row is appended to *Judgments of the run* as written, and stands over the row above it: it corrects both *Done when* items and puts in their place the end of the process the filter started, which the case of *Scope* item 2 shows while its `git` still waits. The routing sentence now names both items.
+location: `agentory/threads/1797662782-a-cut-short-snapshot-run-leaves-its-filter-spinning/frame/plan.md`, `agentory/threads/1797662782-a-cut-short-snapshot-run-leaves-its-filter-spinning/routing.md`
+```
+
 ## Confirmations
 
 What matched: the change does what the issue asks, read with the frame's correction of the end (finding 1 aside). The probe `<scratch>/test_tmp_filter_modes.sh` ran the filter script of `apps/desktop/test/worktree-snapshot.test.ts:58-62` verbatim, old and new, under each of the five modes `plain`, `trapped`, `escaped`, `long-running` and `fsmonitor`. It ran the script in a real `git add --all` whose parent it then killed, as a cut-short run leaves it. With the base's loop, each filter ran at 99.3 % to 100 % of a core two seconds after its started process was killed. With the new loop, each filter and its `git` had ended by then. Where `git` alone was killed first, the new filter waited at 0.0 % until its started process ended, so no mode leaves a process that spins.
