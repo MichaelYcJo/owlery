@@ -173,6 +173,8 @@ describe("whether a settle's pull request's head is the settle's commit of the t
     const { commit } = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES });
     const head = (given: string, removes: readonly string[] = REMOVES) => readSettleHead(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes, head: given });
     expect(await head(commit)).toBe(true);
+    // GitHub names a head by its full id, so a shorter name of the same commit is none.
+    expect(await head(commit.slice(0, 12))).toBe(false);
     // Read against a removal of `1-x` alone, the settle's commit, which removes more, is no settle of the tip.
     expect(await head(commit, [`${T}/1-x`])).toBe(false);
     // A person pushes one more change onto the settle's branch, which brings `1-x` back: GitHub names that commit as the head.

@@ -104,14 +104,13 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
  * branch, with the reads of the turn judged by the same decision and the
  * pull request's base read again as the last read of GitHub. It gives the
  * sentence of what holds the merge, GitHub's words where GitHub refused it,
- * the sentence that Owlery merged it (A9), or null where the pull request no
- * longer reads open, which the next read finds as it then stands (A10), or
- * where the daemon's close ended the wait for the turn. A call that throws,
- * the view, the fetch or a read of the turn among them, throws out of it.
+ * as it refuses a pull request another daemon merged since the list read it
+ * open (A8, A10), the sentence that Owlery merged it (A9), or null where the
+ * daemon's close ended the wait for the turn. A call that throws, the view,
+ * the fetch or a read of the turn among them, throws out of it.
  */
 async function mergeSettle(release: SettledRelease, { folder, cli, turns }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[] }): Promise<string | null> {
   const viewed = await viewPullRequest(cli, given.found.url);
-  if (viewed.state !== "open") return null;
   const settle = await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, head: viewed.head });
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });

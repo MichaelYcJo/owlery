@@ -15,6 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { MergeTurns } from "../src/daemon/merge-turns";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { settleBranch } from "../src/daemon/release-settle";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
@@ -23,6 +24,7 @@ import { cleanups, client, daemon } from "./daemon-run";
 import { git, temporaryRepository, writeStore } from "./repositories";
 import { publishFile } from "./stand-in-answers";
 import { standIn } from "./stand-ins";
+import { pause } from "./waits";
 import { world } from "./worlds";
 
 /** The 2026-12-16 09:00 of the machine's clock the cases' daemons read. */
@@ -77,7 +79,8 @@ function write(repo: string, path: string, text: string): void {
  * commit alone, no workflow run, how many commits of a base the head lacks on
  * the remote, and the reviews of a pull request from `reviews`, or none; and
  * `pr merge`, which fails with the words `refuse-<number>` holds where it
- * stands, refuses a head that is not the tip of the pull request's branch,
+ * stands, takes the merge and makes none where `accept-<number>` stands, as
+ * GitHub does where it queues a merge, refuses a head that is not the tip of the pull request's branch,
  * and otherwise makes the merge commit on the remote's base as GitHub's merge
  * does, lists the pull request as merged from its head and into its base, and
  * notes `merged <number>`. A branch's name stands in a file's name with `_`
@@ -146,7 +149,7 @@ const released = world(() => {
       '    */compare/*) p=${2#*/compare/}; printf \'{"behind_by":%s}\\n\' "$(git -C "$R" rev-list --count "${p##*...}..refs/heads/${p%...*}")" ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
-      '  merge) n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi',
+      '  merge) n=${3##*/}; if [ -e "$d/refuse-$n" ]; then cat "$d/refuse-$n" >&2; exit 1; fi; [ ! -e "$d/accept-$n" ] || exit 0',
       '    h=$(cat "$d/branch-$n"); b=$(cat "$d/base-$n" 2>/dev/null || echo main); tip=$(git -C "$R" rev-parse "refs/heads/$h"); bt=$(git -C "$R" rev-parse "refs/heads/$b")',
       '    if [ "$6" != "$tip" ]; then echo "GraphQL: Head branch was modified. Review and try the merge again." >&2; exit 1; fi',
       '    m=$(git -C "$R" commit-tree "$tip^{tree}" -p "$bt" -p "$tip" -m "Merge pull request #$n") && git -C "$R" update-ref "refs/heads/$b" "$m" && echo "$m" > "$d/merged-$n" || exit 1',
@@ -508,7 +511,7 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     expect(run.said()).toEqual([OPENED, MERGED]);
   });
 
-  it("asks no merge while a check runs at the head, with none of the merge's reads, while dana's request for changes stands, where the base read again fails or names another base, where GitHub refuses the merge, or where the head is no settle Owlery made, and goes on once the person merged it (A3 to A6, A8, A10)", async () => {
+  it("asks no merge while a check runs at the head, with none of the merge's reads, while dana's request for changes stands, where the base read again fails or names another base, where GitHub refuses the merge or does not read it merged after it, or where the head is no settle Owlery made, and goes on once the person merged it (A3 to A6, A8, A10)", async () => {
     const w = await settling({ release: OWLERY });
     w.set("pending-91", "");
     const run = await w.start();
@@ -527,12 +530,16 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     w.set("refuse-91", "GraphQL: Base branch was modified. Review and try the merge again.");
     w.drop("base-again-91");
     await says("Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Base branch was modified. Review and try the merge again.");
+    // GitHub takes the merge and does not read the pull request merged after it, as where it queues the merge.
+    w.set("accept-91", "");
+    w.drop("refuse-91");
+    await says("GitHub does not read the settle's pull request #91 as merged after Owlery's merge, so the close reads it again.");
     // A person pushes one more commit onto the settle's branch, so its head is no settle Owlery made.
     const settled = w.remoteAt(w.settle);
     const more = git(w.remote, "commit-tree", `${settled}^{tree}`, "-p", settled, "-m", "one more commit").trim();
     git(w.remote, "update-ref", `refs/heads/${w.settle}`, more);
     await says(`The head ${more.slice(0, 7)} of the settle's pull request #91 is not the settle Owlery made of the tip ${w.tip.slice(0, 7)}, so Owlery does not merge it, and it waits for your merge into \`release/v0.8.0\`.`);
-    w.drop("refuse-91");
+    w.drop("accept-91");
     const asked = w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`)).length;
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
@@ -545,6 +552,29 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     await run.release((release) => release.state === "closed");
     expect(w.calls().filter((call) => call.startsWith(`pr merge ${urlOf(91)}`))).toHaveLength(asked);
     expect(w.calls().filter((call) => call.startsWith("merged"))).toEqual(["merged 92"]);
+  });
+
+  it("merges the settle's pull request only in its turn of the merges into the release's branch, after a merge that took its turn before it has ended (A11)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set("pending-91", "");
+    const run = await w.start();
+    await run.release((release) => release.close?.says?.startsWith("A check on the head of the settle's pull request #91") === true);
+    const turns = (run.d as unknown as { parts: { pullRequest: { mergeTurns: MergeTurns } } }).parts.pullRequest.mergeTurns;
+    const held = turns.take(w.repo, BRANCH);
+    // The turns the daemon takes after the case's, each by its base, so the case reads that the settle's merge waits for its turn.
+    const taken: string[] = [];
+    const take = turns.take.bind(turns);
+    turns.take = (repository, base) => {
+      taken.push(base);
+      return take(repository, base);
+    };
+    w.drop("pending-91");
+    await run.c.until(() => (taken.includes(BRANCH) ? true : undefined));
+    // A wait that measures time on purpose: the merge holds no state while it waits for its turn, so the case gives a merge that did not wait the time it takes, then reads that none came.
+    await pause(500, "a merge into the release's branch that did not wait for its turn");
+    expect(w.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("repo view") || call.includes("/compare/") || call === baseAgain(91))).toEqual([]);
+    held.end();
+    await run.release((release) => release.close?.says === MERGED);
   });
 
   it("takes the merge of the settle as the person's where the answer gave Owlery the release's merge under words that do not grant it (A2)", async () => {
