@@ -30,7 +30,7 @@ import { PLAN_WAIT_MS } from "../src/renderer/dialog";
 import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
 import { READY_OFF_SAYS } from "../src/renderer/view/ready-worktree";
-import { mergesHint, SETTLES_SAYS } from "../src/renderer/view/settings";
+import { SETTLES_SAYS } from "../src/renderer/view/settings";
 import {
   aside,
   app,
@@ -110,11 +110,22 @@ describe("the menus in the built app", () => {
     await menuGone();
   }
 
-  /** Opens the settings of the repository `second` holds from its menu, and waits until the dialog has drawn the plan the opening asked the daemon for. The dialog opens before the plan and grows when the plan is drawn, which moves Save and Cancel, so a press sent before it can arrive on the button and its release land beside it, and no click reaches the button: the merges hint names the default branch only once the plan is drawn. */
+  /**
+   * Opens the settings of the repository `second` holds from its menu, and
+   * waits until the row that keeps a worktree ready says something. The
+   * dialog opens before the plan it asks the daemon for, and where keeping is
+   * off the row says nothing until the plan is drawn, which writes the row's
+   * sentence and so moves Save and Cancel down: a press sent before it can
+   * arrive on the button and its release land beside it, and no click reaches
+   * the button. Where keeping is on, the row says the ready worktree's state
+   * from the opening, and the plan, which names the command the row already
+   * shows, moves nothing. The repository has no remote, so the plan names no
+   * default branch and leaves the merges hint as it stood.
+   */
   async function openSettings(): Promise<void> {
     await fromMenu(2, "Settings");
     await dialogOpen("settings-dialog");
-    await app.until(`document.getElementById("settings-merges-hint").textContent === ${JSON.stringify(mergesHint("main"))}`, "the plan of the repository drawn in its settings");
+    await app.until(`document.getElementById("settings-ready-says").textContent !== ""`, "the sentence of the ready worktree's row in the settings");
   }
 
   it("registers a repository alone through the form's choice: the name, the base and the kind are off, the button reads Register, a refusal is shown in the form, and the repository then stands in the sidebar with no work item, as git held it", async () => {
