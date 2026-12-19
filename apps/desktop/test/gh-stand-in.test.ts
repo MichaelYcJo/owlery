@@ -13,9 +13,13 @@
 // answer stands at its release. Four more hold what a call notes: its body
 // stands once `calls` lists it, and a call that the daemon's close ends before
 // its count leaves its body and its held mark to no later call, and removes no
-// note of a call `calls` lists. The last three
-// end a call after its count, with an `rmdir` first on its `PATH`: the call
-// keeps its notes, lets the lock go once, and removes no lock a later call holds.
+// note of a call `calls` lists. Two more hold a call between the write of its
+// number and its count's rename, with an `mv` first on its `PATH`: `calls`
+// then lists the calls counted before it, whole, and the daemon's close there
+// leaves the call counted. The last three end a call after its count, with an
+// `rmdir` first on its `PATH`, and the last with an `mv` too: the call keeps
+// its notes, renames its count and lets the lock go once, and removes no lock
+// a later call holds.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -370,6 +374,48 @@ describe("the stand-in for gh", () => {
     expect((await first.ended).code).toBe(0);
   });
 
+  it("lists the call counted before it, whole, while a call stands between the write of its number and its count's rename, and both once the rename ran", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const view = ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS];
+    expect(await startedView(gh, made.repo)).toMatchObject({ code: 0 });
+    const bin = join(made.base, "bin");
+    const [arrived, released] = [join(bin, "arrived"), join(bin, "released")];
+    mkdirSync(bin);
+    // The call's `mv` waits at a mark before it renames, so the call stands with its number written and its count not renamed yet.
+    standIn(join(bin, "mv"), `touch '${arrived}'; while [ ! -e '${released}' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done; exec /bin/mv "$@"`);
+    const list = startedCall(gh, made.repo, ["pr", "list", "--head", "feature"], bin);
+    // The call's cleanup ends the stand-in and not its `mv`, which holds the call's output open, so a case that fails lets the `mv` end first.
+    cleanups.push(() => writeFileSync(released, ""));
+    await until(() => (existsSync(arrived) ? true : undefined), "the call at its count's rename");
+    expect(gh.calls()).toEqual([view]);
+    writeFileSync(released, "");
+    expect(await list.ended).toMatchObject({ code: 0 });
+    expect(gh.calls()).toEqual([view, ["pr", "list", "--head", "feature"]]);
+  });
+
+  it("names the call in its count, keeps its body, lets the lock go and ends the call with 143 when the daemon's close ends the call at its count's rename", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn(cleanups, made.base);
+    const lock = join(dirname(gh.gh[0]), "lock");
+    const bin = join(made.base, "bin");
+    mkdirSync(bin);
+    // The call's `mv` waits at a mark before it renames, so the call stands with its number written and its count not renamed yet.
+    standIn(join(bin, "mv"), `touch '${bin}/arrived'; while [ ! -e '${bin}/released' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done; exec /bin/mv "$@"`);
+    const note = join(made.base, "note.md");
+    writeFileSync(note, "The counted call's body.\n");
+    const started = startedCall(gh, made.repo, ["pr", "edit", PULL_REQUEST_URL, "--body-file", note], bin, true);
+    // The call's cleanup ends the stand-in and not its `mv`, which holds the call's output open, so a case that fails lets the `mv` end first.
+    cleanups.push(() => writeFileSync(join(bin, "released"), ""));
+    await until(() => (existsSync(join(bin, "arrived")) ? true : undefined), "the call at its count's rename");
+    signalledByClose(started.call);
+    writeFileSync(join(bin, "released"), "");
+    expect((await started.ended).code).toBe(143);
+    expect([existsSync(lock), gh.calls().length, gh.bodies()]).toEqual([false, 1, ["The counted call's body.\n"]]);
+  });
+
   it("keeps a counted call's body and held process id, and the lock a later call holds, when the daemon's close ends the call after its `rmdir` let the lock go, and the call ends with 143 once its `rmdir` ends", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
@@ -422,16 +468,17 @@ describe("the stand-in for gh", () => {
     expect([existsSync(lock), gh.calls().length, gh.bodies()]).toEqual([false, 1, ["The counted call's body.\n"]]);
   });
 
-  it("lets the lock go again where its `rmdir` ends with the code of a signal, as where the daemon's close ends the call's subshell before its `rmdir` runs", async () => {
+  it("renames its count again, and lets the lock go again, where its `mv` or its `rmdir` ends with the code of a signal, as where the daemon's close ends the call's subshell before its command runs", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = ghStandIn(cleanups, made.base);
     const lock = join(dirname(gh.gh[0]), "lock");
     const bin = join(made.base, "bin");
     mkdirSync(bin);
-    // The first `rmdir` removes nothing and ends with 143, the code of a process SIGTERM ended; the next lets the lock go.
-    standIn(join(bin, "rmdir"), `if [ ! -e '${bin}/ended' ]; then touch '${bin}/ended'; exit 143; fi\nexec /bin/rmdir "$@"`);
+    // The first `mv` and the first `rmdir` each change nothing and end with 143, the code of a process SIGTERM ended; the next of each does its work.
+    standIn(join(bin, "mv"), `if [ ! -e '${bin}/mv-ended' ]; then touch '${bin}/mv-ended'; exit 143; fi\nexec /bin/mv "$@"`);
+    standIn(join(bin, "rmdir"), `if [ ! -e '${bin}/rmdir-ended' ]; then touch '${bin}/rmdir-ended'; exit 143; fi\nexec /bin/rmdir "$@"`);
     expect(await startedView(gh, made.repo, bin)).toMatchObject({ code: 0 });
-    expect([existsSync(join(bin, "ended")), existsSync(lock)]).toEqual([true, false]);
+    expect([existsSync(join(bin, "mv-ended")), existsSync(join(bin, "rmdir-ended")), gh.calls().length, existsSync(lock)]).toEqual([true, true, 1, false]);
   });
 });

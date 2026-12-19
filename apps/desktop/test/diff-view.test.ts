@@ -84,9 +84,9 @@ describe("the Changes tab in the built app", () => {
     git(made.repo, "commit", "--quiet", "-m", "chore: add the place for work records and the feature");
     const cli = standIn(join(made.base, "cli"), `if [ "$*" = "--version" ]; then echo '2.1.330 (Claude Code)'; exit 0; fi\nexit 1`);
     const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`);
-    // The program that stands for the editor: it adds each argument it was started with to a file, on a line of its own.
+    // The program that stands for the editor: it adds each argument it was started with to a file, on a line of its own. It writes the lines to a file of its own and renames it into place whole, so the case, which reads the file once it stands, never reads it empty.
     openedFile = join(made.base, "opened");
-    const opener = standIn(join(made.base, "opener"), `printf '%s\\n' "$@" >> '${openedFile}'`);
+    const opener = standIn(join(made.base, "opener"), `{ /bin/cat '${openedFile}' 2>/dev/null; printf '%s\\n' "$@"; } > '${openedFile}.new' && /bin/mv -f '${openedFile}.new' '${openedFile}'`);
     app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root, OWLERY_OPENER: opener });
     if (EDITORS[0] !== undefined) writeFileSync(join(app.userData, "editor.json"), JSON.stringify({ editor: EDITORS[0] }));
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
