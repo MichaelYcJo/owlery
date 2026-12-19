@@ -1,7 +1,8 @@
 // Which requests for changes stand on a pull request (`frame/design.md` H3 of
 // #1359), from its reviews alone, as GitHub reads a reviewer's standing
-// opinion: the daemon's hold of a merge the person delegated reads it over
-// the reviews it reads in the merge's turn (`daemon/merge-reviews.ts`), and
+// opinion: the daemon's hold of a merge the person delegated, a work item's
+// and a release's into its default branch, reads it over the reviews it
+// reads in the merge's turn (`daemon/merge-reviews.ts`), and
 // the window's "Merge" button over the review events the comments read
 // stored (`protocol-github.ts#CommentEvent`), so the two give one answer.
 
