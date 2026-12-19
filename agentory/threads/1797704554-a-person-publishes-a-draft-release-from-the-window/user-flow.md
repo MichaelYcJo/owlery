@@ -33,6 +33,7 @@ flowchart TD
     publishRefused["The sentence of the refusal stands above the buttons, the note stays in the field, and 'Publish' is offered again"]
     noteChanged["The dialog says the note of the release on GitHub changed since the dialog opened, so Owlery published nothing, and the person opens the dialog again to read the new note"]
     ghPublishes{"Does GitHub publish the draft with the field's note and the box?"}
+    daemonClosed["The daemon ends the publish's call of gh and drops the window's connection, so no sentence reaches the dialog: the window says 'Reconnecting to the daemon…' and loads again, which closes the dialog and drops the note in the field; the inbox's next read shows the draft's row again where GitHub still holds it as a draft"]
     published["The dialog closes, Owlery reads the repository's drafts at once, and the draft's row leaves the inbox"]
     nextRead["Owlery's next read of the drafts, every 15 minutes or when a window connects, finds the release published, and the draft's row leaves the inbox"]
     updates{"Is the repository the one a signed Owlery updates from?"}
@@ -89,7 +90,7 @@ flowchart TD
     noteChanged --> opens
     stillHolds -- "yes" --> ghPublishes
     ghPublishes -- "no: GitHub refuses, and the sentence is the first line gh printed" --> publishRefused
-    ghPublishes -- "no: the daemon closed before GitHub answered" --> publishRefused
+    ghPublishes -- "the daemon closes before GitHub answered" --> daemonClosed
     publishRefused --> press
     ghPublishes -- "yes" --> published
     published --> updates
