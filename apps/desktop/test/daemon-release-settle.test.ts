@@ -151,13 +151,14 @@ const named = (branch: string): string => branch.replace(/\//gu, "_");
  * #1001 merged into the release's branch, with the repository's setting on
  * where `settles` says, and the release with no close read; the stand-in
  * lists #1001 as merged into the release's branch, and the next pull request
- * it opens is #91. `start` starts a daemon that reads the close every 200 ms
+ * it opens is #91. Where `open` says, the store and `pr view` read #1001 open
+ * until the case sets `merged-1001`. `start` starts a daemon that reads the close every 200 ms
  * on the run folder, with a client, and may be called again once the case
  * closed that daemon; `forget` writes the release again with no close read,
  * as a daemon that lost `releases.json` and was given the release again finds
  * it.
  */
-async function settling({ settles = true }: { settles?: boolean } = {}) {
+async function settling({ settles = true, open = false }: { settles?: boolean; open?: boolean } = {}) {
   const w = await released.copy(cleanups);
   const runDir = join(w.base, "run");
   mkdirSync(runDir);
@@ -165,7 +166,7 @@ async function settling({ settles = true }: { settles?: boolean } = {}) {
   const file = join(runDir, "repositories.json");
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: (Record<string, unknown> & { workItems: Record<string, unknown>[] })[] };
   const repository = store.repositories[0] as Record<string, unknown> & { workItems: Record<string, unknown>[] };
-  repository.workItems = repository.workItems.map((item) => ({ ...item, pullRequest: { number: 1001, url: urlOf(1001), state: "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
+  repository.workItems = repository.workItems.map((item) => ({ ...item, pullRequest: { number: 1001, url: urlOf(1001), state: open ? "open" : "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
   if (settles) repository.settlesReleases = true;
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   const forget = () => writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [RELEASE] }), { mode: 0o600 });
@@ -176,7 +177,7 @@ async function settling({ settles = true }: { settles?: boolean } = {}) {
   set(`pulls-${named(BRANCH)}`, `${WORK}\n`);
   set("next", "91\n");
   set("branch-1001", BRANCH);
-  set("merged-1001", w.tip);
+  if (!open) set("merged-1001", w.tip);
   const start = async () => {
     const { daemon: d, url } = await daemon({ runDir, worktreesRoot: w.root, gh: [at("gh")], gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: 200, prPollMs: 200, prRestPollMs: 200 });
     const c = await client(url);
@@ -327,12 +328,16 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
   });
 
-  it("holds the settle while a pull request is open into the release's branch, the settle's of an earlier tip among them, and starts it on the tip's own branch once that one closed (A5, A13)", async () => {
-    const w = await settling();
+  it("holds the settle while the release's work has not merged and while a pull request is open into the release's branch, the settle's of an earlier tip among them, and starts it on the tip's own branch once that one closed (A5, A13)", async () => {
+    const w = await settling({ open: true });
     const earlier = settleBranch("0.8.0", "0".repeat(40));
     w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, SETTLE_TITLE, "open")}\n`);
     w.set(`listed-${named(earlier)}`, JSON.stringify([{ number: 85, url: urlOf(85), state: "OPEN" }]));
     const run = await w.start();
+    await run.release((release) => release.close?.says === "Waits for the work to merge: a work item with no issue (feat/work) has its pull request #1001 open.");
+    expect(w.calls().filter((call) => call.startsWith("pr list") || call.startsWith("pr create"))).toEqual([]);
+    // The watch reads #1001 merged, and the close is read again.
+    w.set("merged-1001", w.tip);
     await run.release((release) => release.close?.says === `Waits for the pull requests open into \`release/v0.8.0\` to merge or close: #85 (${SETTLE_TITLE}).`);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
