@@ -60,8 +60,9 @@ export function projectsOf(root: string, cores = availableParallelism(), env: No
     { extends: true, test: { name: "pty", include: files.pty, env: { OWLERY_TEST_LAYER: "pty" }, setupFiles: [hookTimes, reachGuard, slowedProcess, runningCase], maxWorkers: atOnce, testTimeout: CASE_MS } },
     // The built-app files run in the count `scripts/layers.mjs#appFilesAtOnce` gives, or the count a run that measures names
     // (`scripts/layers.mjs#countsAtOnce`), after the other layers: Vitest runs the projects of a higher `groupOrder` once
-    // those of a lower one have ended, and the other projects keep 0. The run builds `dist/` once, before the first of them
-    // (`test/app-build.ts`), since a build beside a running file rewrites the files its app loads. Each built-app file kept a
+    // those of a lower one have ended, and the other projects keep 0. The run builds its app once, into a folder of the run's own,
+    // before the first of them (`test/app-build.ts`, `test/run-app.ts`), since a build beside a running file rewrites the files its
+    // app loads. Each built-app file kept a
     // copy of the limit before it stood here (issue #977).
     { extends: true, test: { name: "app", include: files.app, env: { OWLERY_TEST_LAYER: "app" }, setupFiles: [hookTimes, reachGuard, runningCase], globalSetup: [appBuild], maxWorkers: appAtOnce, sequence: { groupOrder: 1 }, testTimeout: CASE_MS } },
   ];

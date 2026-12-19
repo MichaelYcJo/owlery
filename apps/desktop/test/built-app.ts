@@ -13,15 +13,13 @@ import { WINDOW_SIZE } from "../src/main/window-size";
 import { type HeldPress, holdPress } from "./built-app-held-press";
 import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress, NOT_INPUT_SAYS, type Point, pressElement, pressKey, REFUSED_SAYS, typeText } from "./built-app-presses";
 import { marks, runningCase } from "./case-mark";
-import { ownPath } from "./own-repository";
 import { PageDocuments } from "./page-documents";
 import { scaleOf, scaleSwitch } from "./page-scale";
+import { buildInto, runApp, runAppDist } from "./run-app";
 import { slowingOf, slowPage } from "./slowed-page";
 import { standIn } from "./stand-ins";
 // `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
 import { PAGE_POLL_MS, STATE_MS, until, within } from "./waits";
-
-const APP_DIR = join(__dirname, "..");
 
 /**
  * Runs the app's start, or a wait of its stop, outside the async context of the case whose body called it, so it reads no
@@ -138,20 +136,10 @@ function appLayerOnly(what: string): void {
   if (layer !== "app") throw new Error(`A case of a \`${layer}\` file started the built app with ${what}. A file whose cases start the built app opens with \`// layer: app\`.`);
 }
 
-/**
- * Builds the app from the tree as it stands into `folder`, as `node build.mjs <folder>` does. The `app` project's global setup
- * (`test/app-build.ts`) builds `dist/` with it once a run, before the first built-app file, and a case whose fact is the build
- * builds into a folder of its own with it, since every app the run starts loads `dist/`.
- */
-export function buildInto(folder: string): void {
-  // The suite's binary is Electron, which runs the build script as Node while the variable is set.
-  execFileSync(process.execPath, [ownPath("apps/desktop/build.mjs", __filename), folder], { cwd: APP_DIR, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "pipe" });
-}
-
-/** Builds `dist/` from the tree as it stands, as the launch measurement times a build. */
+/** Builds the run's app from the tree as it stands into its `dist/` (`run-app.ts`), as the launch measurement times a build. */
 export function buildApp(): void {
   appLayerOnly("buildApp");
-  buildInto(join(APP_DIR, "dist"));
+  buildInto(runAppDist());
 }
 
 /** A port the system gave as free at this moment, so two worktrees that run the suite at once do not meet on one. Nothing listens on it once it is given. */
@@ -374,7 +362,7 @@ export class BuiltApp {
   ) {}
 
   /**
-   * Starts the app built in `dist/` and waits until its window shows its own
+   * Starts the run's app (`run-app.ts`) and waits until its window shows its own
    * page, the file the app's main process loads, and that page has loaded,
    * `STATE_MS` at most for the window's listing and its page together; the
    * read that finds the page marks it (`page-documents.ts`). `env`
@@ -435,8 +423,9 @@ export class BuiltApp {
 
   /** `start`'s work, which `start` runs outside the case that called it. */
   private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh, userDataAt }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string; userDataAt?: string }): Promise<BuiltApp> {
-    // The scale is read first, so a value it refuses ends the start before anything stands to be undone.
+    // The scale and the run's app folder are read first, so a value refused ends the start before anything stands to be undone.
     const scale = scaleOf();
+    const appFolder = runApp();
     // A caller that names a folder has the app's folder there, at a name no run varies, where a view draws it (the screenshot run, `screenshots-folder.ts`), and removes it itself; otherwise the folder is new under the temporary folder, and removed here.
     if (userDataAt !== undefined) mkdirSync(userDataAt, { recursive: true });
     const userData = realpathSync(userDataAt ?? mkdtempSync(join(tmpdir(), "owlery-app-")));
@@ -471,14 +460,14 @@ export class BuiltApp {
     delete appEnv.ELECTRON_RUN_AS_NODE;
     if (!keepBackground) appEnv.OWLERY_BACKGROUND = "1";
     // The inspector's switch is the binary's own, so it stands before the app's folder.
-    const args = [...(mainPort === undefined ? [] : [`--inspect=${mainPort}`]), APP_DIR, `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`, scaleSwitch(scale)];
-    // The app runs in its own folder, as it does where the suite runs from `apps/desktop`, whatever folder the case's run started in, such as a fixture run's (`fixture-projects.ts`); the guard of every layer reads a start's argument that is its own folder as no reach (`reach-guard.ts`).
-    const child = spawn(process.execPath, args, { cwd: APP_DIR, env: appEnv, stdio: "ignore" });
+    const args = [...(mainPort === undefined ? [] : [`--inspect=${mainPort}`]), appFolder, `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`, scaleSwitch(scale)];
+    // The app runs in its own folder, as `electron .` runs it in `apps/desktop`, whatever folder the case's run started in, such as a fixture run's (`fixture-projects.ts`).
+    const child = spawn(process.execPath, args, { cwd: appFolder, env: appEnv, stdio: "ignore" });
     try {
       // The port lists the window's page before the window's first load has put the app's page in it, so the start waits for that page itself (issue #1315); the listing and the load share one bound, the start's wait for its window.
       const windowBy = Date.now() + STATE_MS;
       const page = await DebugSession.open((await listed(port, (target) => target.type === "page", "the app opened no window")).webSocketDebuggerUrl);
-      const documents = new PageDocuments({ evaluate: (expression) => page.evaluate(expression), navigated: (error) => error instanceof PortError && error.navigated }, realpathSync(join(APP_DIR, "dist", "index.html")));
+      const documents = new PageDocuments({ evaluate: (expression) => page.evaluate(expression), navigated: (error) => error instanceof PortError && error.navigated }, realpathSync(join(appFolder, "dist", "index.html")));
       const focused = await documents.untilOwnPage(Math.max(0, windowBy - Date.now()));
       const main = mainPort === undefined ? undefined : await DebugSession.open((await listed(mainPort, () => true, "the main process opened no inspector")).webSocketDebuggerUrl);
       const started = new BuiltApp(child, page, documents, main, port, userData, madeUserData);

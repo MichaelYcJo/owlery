@@ -4,7 +4,8 @@
 // skipped whole, to the file `OWLERY_TEST_FAILURES` names, for the broad gate
 // to run the failed ones once more and name the skipped ones (#1140), and
 // keeps the failures of a run the launcher names with their messages in the
-// clone's shared git folder (`scripts/kept-failures.mjs`, issue #1517). The
+// clone's shared git folder (`scripts/kept-failures.mjs`, issue #1517), with
+// the branch the run stood on and whether the broad gate ran it (#1587). The
 // cases of how it reads a run, which hand the reporter the modules vitest
 // would and an environment of their own, stand in
 // `apps/desktop/test/test-failures-record.test.ts`. Each group here starts the
@@ -111,9 +112,27 @@ describe("a run the launcher starts", () => {
   });
 });
 
+/**
+ * The launcher's run of `--all` in `tree` with no held turn and the variables `extra` gives: its exit code, what it printed, its process id
+ * and the times before its start and after its end. The case's own environment holds the mark of a held turn, which the run's launcher gave
+ * it, so it is taken out, and so is any file of the gate's, and the launcher is given a turn's port that is no port, so it starts at once and
+ * takes none of the machine's slots.
+ */
+async function launch(tree: string, extra: Record<string, string> = {}): Promise<{ code: number; output: string; pid: number; from: number; to: number }> {
+  const { OWLERY_TEST_TURN: _held, OWLERY_TEST_FAILURES: _gate, ...env } = process.env;
+  const from = Date.now();
+  const child = spawn(process.execPath, [LAUNCHER, "--all"], { cwd: tree, env: { ...env, ...extra, OWLERY_TEST_TURN_PORT: "no port" } });
+  let output = "";
+  child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
+  child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
+  const code = await new Promise<number>((done) => child.on("close", (status) => done(status ?? -1)));
+  return { code, output, pid: child.pid ?? 0, from, to: Date.now() };
+}
+
 describe("a run the launcher starts with no held turn", () => {
-  // The launcher's run of a tree of the case's own, whose configuration names the reporter alone: one file fails a case inside a group,
-  // one fails at its collection, one in a group's `beforeAll`, one leaves an error no case awaits, and one passes and writes what it saw.
+  // The launcher's run of a tree of the case's own on a detached HEAD, whose configuration names the reporter alone, with no file of the
+  // gate's named: one file fails a case inside a group, one fails at its collection, one in a group's `beforeAll`, one leaves an error no
+  // case awaits, and one passes and writes what it saw.
   let tree = "";
   let head = "";
   let seen = "";
@@ -128,20 +147,12 @@ describe("a run the launcher starts with no held turn", () => {
       "unhandled.test.mjs": 'import { it } from "vitest";\nit("leaves an error no case awaits", () => { setTimeout(() => { throw new Error("an error no case awaited"); }, 0); return new Promise((done) => setTimeout(done, 100)); });\n',
       "seen.test.mjs": seenFile(seen, "OWLERY_KEPT_RUN"),
     }));
-    // The case's own environment holds the mark of a held turn, which the run's launcher gave it, so it is taken out, and the launcher is
-    // given a turn's port that is no port, so it starts at once and takes none of the machine's slots.
-    const { OWLERY_TEST_TURN: _held, ...env } = process.env;
-    const from = Date.now();
-    const child = spawn(process.execPath, [LAUNCHER, "--all"], { cwd: tree, env: { ...env, OWLERY_TEST_TURN_PORT: "no port" } });
-    let output = "";
-    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
-    child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString("utf8")));
-    const code = await new Promise<number>((done) => child.on("close", (status) => done(status ?? -1)));
-    ran = { code, output, pid: child.pid ?? 0, from, to: Date.now() };
+    git(tree, "checkout", "--quiet", "--detach");
+    ran = await launch(tree);
     // The run took about 2 s on the owner's Mac on 2026-12-18; the bound leaves the rest to a busy runner.
   }, 60_000);
 
-  it("keeps the run's failures with their messages in the shared git folder, as <start>-<pid>.json, and prints one line that names the record", () => {
+  it("keeps the run's failures with their messages in the shared git folder, as <start>-<pid>.json, with no branch on a detached HEAD and no gate's run where no file of the gate's is named, and prints one line that names the record", () => {
     const kept = join(tree, ".git", KEPT_FOLDER);
     const names = readdirSync(kept);
     expect(names).toEqual([expect.stringMatching(new RegExp(`^\\d+-${ran.pid}\\.json$`))]);
@@ -151,7 +162,9 @@ describe("a run the launcher starts with no held turn", () => {
     expect(JSON.parse(readFileSync(join(kept, names[0]!), "utf8"))).toEqual({
       started: new Date(started).toISOString(),
       head,
+      branch: null,
       words: ["--all"],
+      gate: false,
       reason: "failed",
       unhandled: [expect.stringContaining("an error no case awaited")],
       files: [
@@ -164,5 +177,27 @@ describe("a run the launcher starts with no held turn", () => {
 
   it("gives its cases no run of its own, so a launcher one of them starts keeps nothing in this run's record", () => {
     expect(readFileSync(seen, "utf8")).toBe("no variable");
+  });
+});
+
+describe("a run the broad gate starts on a branch", () => {
+  // The launcher's run of a tree of the case's own on a branch whose name holds a slash, with no held turn and the file of the gate's
+  // record named, as the broad gate names it: one file fails a case inside a group.
+  let tree = "";
+  let head = "";
+  let ran: { code: number; output: string; pid: number; from: number; to: number } = { code: 0, output: "", pid: 0, from: 0, to: 0 };
+
+  beforeAll(async () => {
+    ({ tree, head } = treeOf({ "failing.test.mjs": FAILING }));
+    git(tree, "checkout", "--quiet", "-b", "feat/1587-a-work-item");
+    ran = await launch(tree, { OWLERY_TEST_FAILURES: join(folder(), "record.json") });
+    // The run took about 2 s on the owner's Mac on 2026-12-19; the bound leaves the rest to a busy runner.
+  }, 60_000);
+
+  it("keeps a record that names the branch HEAD named and says the broad gate ran the run (issue #1587)", () => {
+    const kept = join(tree, ".git", KEPT_FOLDER);
+    const names = readdirSync(kept);
+    expect([ran.code, names]).toEqual([1, [expect.stringMatching(new RegExp(`^\\d+-${ran.pid}\\.json$`))]]);
+    expect(JSON.parse(readFileSync(join(kept, names[0]!), "utf8"))).toMatchObject({ head, branch: "feat/1587-a-work-item", gate: true, reason: "failed", files: [{ file: "failing.test.mjs", cases: [{ name: "a group > fails" }] }] });
   });
 });

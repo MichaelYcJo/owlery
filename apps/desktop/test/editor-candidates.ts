@@ -5,20 +5,25 @@
 // and their bundling into files beside the built page. No package of a
 // candidate joins the app's `package.json`, and no build of the product holds
 // a candidate: the packages stand under `node_modules/.cache`, and the
-// bundles in `dist/candidates/`, which the measurement removes when its run
-// ends, since the packager takes every file of `dist/`.
+// bundles in `dist/candidates/` of the run's app folder (`run-app.ts`), which
+// the measurement removes when its process exits, so no other file of the run
+// starts an app beside them, and the launcher removes with that folder when
+// the run ends.
 // `editor-candidates.test.ts` holds the cases of the functions.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Metafile } from "esbuild";
+import { runAppDist } from "./run-app";
 
 /** The app's folder. */
 const APP_DIR = join(__dirname, "..");
 
-/** Where the bundles stand: beside the built page, which loads them as `candidates/<file>`. */
-export const BUNDLES = join(APP_DIR, "dist", "candidates");
+/** Where the bundles stand: beside the run's built page, which loads them as `candidates/<file>`. */
+function bundlesFolder(): string {
+  return join(runAppDist(), "candidates");
+}
 
 /** Where each candidate's packages stand between runs, a folder of `node_modules` for each candidate. */
 const PACKAGES = join(APP_DIR, "node_modules", ".cache", "editor-candidates");
@@ -362,24 +367,26 @@ async function bundle(entry: string, modules: string, out: string, name: string,
  * candidate whose packages reach one it does not pin or pins outside the
  * range a dependent names, and writes the bundle
  * of each candidate and setup, and Monaco's worker, into `dist/candidates/`
- * in place of what stood there. It answers with the files it wrote.
+ * of the run's app folder in place of what stood there. It answers with the
+ * files it wrote.
  */
 export async function prepareCandidates(fetching: Fetching): Promise<BundledFile[]> {
-  rmSync(BUNDLES, { recursive: true, force: true });
-  mkdirSync(BUNDLES, { recursive: true });
+  const bundles = bundlesFolder();
+  rmSync(bundles, { recursive: true, force: true });
+  mkdirSync(bundles, { recursive: true });
   const files: BundledFile[] = [];
   for (const candidate of CANDIDATES) {
     const modules = join(PACKAGES, candidate.name, "node_modules");
     await fetchPackages(candidate.packages, modules, fetching);
     const loose = unpinned(candidate.packages, (name) => dependenciesIn(modules, name));
     if (loose.length > 0) throw new Error(`${candidate.title} reaches packages it does not pin, or pins outside a dependent's range: ${loose.join("; ")}.`);
-    for (const setup of SETUPS) files.push(...(await bundle(candidate.entries[setup], modules, BUNDLES, bundleName(candidate.name, setup), candidate.name, false)));
-    if (candidate.worker !== null) files.push(...(await bundle(candidate.worker, modules, BUNDLES, `${candidate.name}.worker`, candidate.name, true)));
+    for (const setup of SETUPS) files.push(...(await bundle(candidate.entries[setup], modules, bundles, bundleName(candidate.name, setup), candidate.name, false)));
+    if (candidate.worker !== null) files.push(...(await bundle(candidate.worker, modules, bundles, `${candidate.name}.worker`, candidate.name, true)));
   }
   return files;
 }
 
-/** Removes the bundles from `dist/`, which the packager takes whole. */
+/** Removes the bundles from the run's app folder, so no other file of the run starts an app beside them. */
 export function removeBundles(): void {
-  rmSync(BUNDLES, { recursive: true, force: true });
+  rmSync(bundlesFolder(), { recursive: true, force: true });
 }
