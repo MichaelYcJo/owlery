@@ -27,9 +27,11 @@
 # other repositories beside a hit of the source's own file, and the read of a
 # repository's topics with none. It answers the daemon's read of a
 # repository's draft releases (`api graphql`, the person's permission and the
-# newest releases) with the permission ADMIN, three drafts, one of them with
-# no title, and one published release, which the inbox's group of drafts does
-# not show. It answers the daemon's read of the runs at the repository's tags
+# newest releases) with the repository's name owner/project, the permission
+# ADMIN, three drafts, one of them with no title, and one published release,
+# which the inbox's group of drafts does not show, none of them a prerelease;
+# the dialog that publishes a draft reads the releases again with the same
+# call, and nothing here answers a call that publishes. It answers the daemon's read of the runs at the repository's tags
 # (`api graphql` whose query reads the tags' refs) with the tags of those
 # four releases, whose runs of the workflow `package` at their push passed,
 # and the newer tag v0.3.1, whose run of `package` at its push failed and that
@@ -171,8 +173,8 @@ case "$1 $2" in
         exit 0
         ;;
     esac
-    draft() { printf '{"name":"%s","tagName":"%s","isDraft":true,"url":"https://github.com/owner/project/releases/tag/untagged-%s","createdAt":"%s"}' "$1" "$2" "$3" "$4"; }
-    printf '{"data":{"repository":{"viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
+    draft() { printf '{"name":"%s","tagName":"%s","isDraft":true,"isPrerelease":false,"url":"https://github.com/owner/project/releases/tag/untagged-%s","createdAt":"%s"}' "$1" "$2" "$3" "$4"; }
+    printf '{"data":{"repository":{"nameWithOwner":"owner/project","viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"isPrerelease":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
     ;;
   *)
     echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the reads of the failure of the check records and the reads of the delegated merge alone" >&2

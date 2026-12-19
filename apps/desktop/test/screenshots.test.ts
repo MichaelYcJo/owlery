@@ -23,7 +23,7 @@
 // questions wait for the person's answers, beside one more made through
 // the form and archived with its folder removed before the look,
 // and writes one PNG file for each view (the summary,
-// the inbox, the inbox scrolled to its groups of the cases failing on this machine and of draft releases, the question screen at the request, a work item's view, the find bar over that view's pane, the
+// the inbox, the inbox scrolled to its groups of the cases failing on this machine and of draft releases, the dialog that publishes a draft with its note, the question screen at the request, a work item's view, the find bar over that view's pane, the
 // view of the parked work item, the view of the request's first work item, whose batch waits, the view of the finished work item, that view with its
 // proofer's place pressed and round 1's record shown, the view of the lapsed one, that work item's commits in the inbox's preview, the views of the three made on a route, the view of the one judged direct, the view of the one whose frame stage failed, the view of the one whose build of phase 2 failed, the view of the one whose branch took another work item's commit, the view of the one whose setup failed, a work item's menu, the route dialog of the one made on "Review only", the view of the work item at
 // review with its tabs marked in each colour and the menu of one tab open,
@@ -359,6 +359,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     // The finished work item's merge is delegated to Owlery, so the daemon reads the repository's methods, the base's rules, the head's runs, its comparison with the base and the pull request's reviews for it, and the review that requests changes holds the merge, so no call of `gh pr merge` stands among them.
     expect(calls.filter(readsForTheMerge).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("pr merge "))).toEqual([]);
+    // The view `publish-draft` reads the draft's release again with the drafts' read, and nothing presses "Publish", so no call of `gh release` stands.
+    expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
     expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });

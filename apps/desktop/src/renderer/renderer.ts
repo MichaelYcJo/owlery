@@ -19,7 +19,8 @@
 // daemon ends, for a restart or for a complete quit, at a choice of the
 // application menu, are ./removal; and the Accounts dialog is ./accounts,
 // and the usage meter with its panel ./usage. The notice of a newer release
-// and the update's dialog are ./update.
+// and the update's dialog are ./update. The dialog that publishes a draft
+// release is ./publish-draft.
 // What a dialog's wait on the daemon's answer needs is ./dialog, and the
 // lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
@@ -86,6 +87,7 @@ import { conversationsDialog, initConversations, showConversations, takeConversa
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled } from "./settle";
+import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
@@ -378,6 +380,7 @@ function drawLists(): void {
   if (adoptionsDialogElement.open) showAdoptions();
   if (releaseDialogElement.open) showRelease();
   if (settleDialogElement.open) showSettle();
+  if (publishDraftDialog.open) showPublishDraft();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
   // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
@@ -748,6 +751,8 @@ const HANDLERS: Handlers = {
     if (takeReleaseRefusal(message)) return;
     // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
     if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
+    // So is a refused ask for a draft's note or a refused publish of it, in the dialog that publishes the draft, which keeps the note.
+    if (takePublishDraftRefusal(message.requestId, message)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
     // A refused refresh of the usage panel is said in it, which stays open.
@@ -797,9 +802,9 @@ const HANDLERS: Handlers = {
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
   releaseOpened: takeRelease,
-  // The answers of the press that publishes a draft release (#1259): this window sends neither request, so each is let go.
-  releaseNoteComposed: () => undefined,
-  draftReleasePublished: () => undefined,
+  // The answers of the dialog that publishes a draft release (#1259), each its own to take: an answer to a request of a dialog that closed since is let go.
+  releaseNoteComposed: takeNoteComposed,
+  draftReleasePublished: (message) => takePublished(message.requestId),
 };
 
 function onMessage(message: ServerMessage): void {
@@ -923,6 +928,7 @@ initConversations();
 initAdoptions();
 initRelease();
 initSettle();
+initPublishDraft();
 refusalsInSight();
 
 void connect();
