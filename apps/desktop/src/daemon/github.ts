@@ -317,6 +317,18 @@ export async function pullRequestTitle(worktree: string, title: string, baseComm
  * git's first line that is not its `To <address>` line, which names the remote and not why it refused.
  */
 export async function pushBranch(cli: GitHubCli, remote: string, branch: string, commit: string, as: string): Promise<void> {
+  await pushCommit(cli, remote, commit, as);
+  await writeUpstream(cli, remote, branch, as);
+}
+
+/**
+ * Pushes the commit given to the branch `as` on the remote with the person's
+ * git, in `cli.cwd`: `git push <remote> <commit>:refs/heads/<as>`, with no
+ * force, with `GIT_TERMINAL_PROMPT=0`, and with the repository's own push
+ * hooks, `cli.ended` ending it as it ends a call of `gh`. It writes no
+ * upstream and no local branch. It throws as `pushBranch` states.
+ */
+export async function pushCommit(cli: Pick<GitHubCli, "cwd" | "env" | "limitMs" | "ended">, remote: string, commit: string, as: string): Promise<void> {
   const ended = await runProcess("git", ["push", remote, `${commit}:refs/heads/${as}`], { cwd: cli.cwd, env: { ...cli.env, GIT_TERMINAL_PROMPT: "0" }, limitMs: cli.limitMs, ended: cli.ended });
   const why = whyFailed(`git push to ${remote}`, ended, cli.limitMs);
   if (why !== null) {
@@ -324,7 +336,6 @@ export async function pushBranch(cli: GitHubCli, remote: string, branch: string,
     const line = ended.code === null ? null : firstLine(said.join("\n"));
     throw new Error(line === null ? why : `git push to ${remote} failed: ${line}`);
   }
-  await writeUpstream(cli, remote, branch, as);
 }
 
 /** Writes the remote's branch `as` as the local branch `branch`'s upstream with `git config`, which a push that names a commit does not set, in the folder and under the bounds given. It throws, with the second half of a sentence, where a `git config` did not end well. */

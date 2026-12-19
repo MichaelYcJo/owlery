@@ -1,8 +1,10 @@
 // The release's settle: every work item's `decisions.md` read with the
 // daemon's reader, the directories a settle keeps with the rows that keep
 // each, and the decisions the release made without asking. This module
-// removes no directory and runs no other tool: the removal a person starts
-// from the window stands in `settle-removal.ts`, and reads a commit with
+// removes no directory and runs no other tool: the removal stands in
+// `settle-removal.ts`, which a person starts from the window and the daemon
+// starts for a release whose repository's setting asks for it
+// (`daemon-release-settle.ts`, issue #239), and reads a commit with
 // `readCommit` below.
 //
 // A directory is kept while its record holds a `reversed` decision, an `open`

@@ -104,6 +104,8 @@ export interface StoredRepository {
   hotfixPullRequests?: HotfixPullRequest[];
   /** The pull requests a press of "Merge" merged under the hotfix exception, the oldest first, each once by its number; absent where none was, and in a store an earlier build wrote. */
   hotfixMerges?: HotfixPullRequest[];
+  /** True where the person turned on "Settle a release once its work has merged" (H1 of #239), and absent where it is off, in a store an earlier build wrote among them. A file's `false` reads as off. */
+  settlesReleases?: true;
 }
 
 /** What a creation hands the store: the repository's folder, and what the work item's branch and worktree are, and whether Owlery made the branch. */
@@ -171,8 +173,8 @@ function isStoredWorkItem(value: unknown): value is WrittenWorkItem {
   );
 }
 
-/** A stored repository as a file holds one, its work items as the file holds them: one written before accounts were kept has no account, and one written before the branches the person merges were kept has none of them. One written by a build that kept a person's choice of a chain for its Claude Code panes also holds `paneChain`, which is read as nothing, whatever its value, and is gone from the file at its next write. */
-type WrittenRepository = Omit<StoredRepository, "workItems" | "accountId" | "personMerges"> & { workItems: WrittenWorkItem[]; accountId?: number | null; personMerges?: string[] | null };
+/** A stored repository as a file holds one, its work items as the file holds them: one written before accounts were kept has no account, one written before the branches the person merges were kept has none of them, and whether Owlery settles its releases is true or false where the file holds it. One written by a build that kept a person's choice of a chain for its Claude Code panes also holds `paneChain`, which is read as nothing, whatever its value, and is gone from the file at its next write. */
+type WrittenRepository = Omit<StoredRepository, "workItems" | "accountId" | "personMerges" | "settlesReleases"> & { workItems: WrittenWorkItem[]; accountId?: number | null; personMerges?: string[] | null; settlesReleases?: boolean };
 
 /** A list of the patterns of the branches the person merges as the store keeps one: patterns that are texts, none empty, and one of them at least. */
 export function isPersonMerges(value: unknown): value is string[] {
@@ -196,7 +198,8 @@ function isStoredRepository(value: unknown): value is WrittenRepository {
     (value.accountId === undefined || isNumberOrNull(value.accountId)) &&
     (value.personMerges === undefined || value.personMerges === null || isPersonMerges(value.personMerges)) &&
     (value.hotfixPullRequests === undefined || (Array.isArray(value.hotfixPullRequests) && value.hotfixPullRequests.every(isHotfixPullRequest))) &&
-    (value.hotfixMerges === undefined || (Array.isArray(value.hotfixMerges) && value.hotfixMerges.every(isHotfixPullRequest)))
+    (value.hotfixMerges === undefined || (Array.isArray(value.hotfixMerges) && value.hotfixMerges.every(isHotfixPullRequest))) &&
+    (value.settlesReleases === undefined || typeof value.settlesReleases === "boolean")
   );
 }
 
@@ -397,7 +400,7 @@ export class RepositoryStore {
     }
     if (isStored(value)) this.counts = countsOf(value);
     // Only the fields of the store, whatever else the file's entries carry.
-    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges } of repositories) {
+    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases } of repositories) {
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
       this.held.push({
         id,
@@ -413,6 +416,7 @@ export class RepositoryStore {
         personMerges: personMerges ? [...personMerges] : null,
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
         ...(hotfixMerges === undefined || hotfixMerges.length === 0 ? {} : { hotfixMerges: hotfixMerges.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
+        ...(settlesReleases === true ? { settlesReleases } : {}),
       });
     }
     // A file with no counts, and one whose counts stand below an id it holds, gives no id twice either.
@@ -589,18 +593,21 @@ export class RepositoryStore {
    * Sets on a repository the fields given, of those a person sets: its
    * name, its icon, the base of its new work items, whether it is hidden,
    * its account, an account's id or
-   * null for none, and the patterns of the branches the person merges, or
-   * null for none, which reads as the repository's default branch alone. It answers whether the repository is another than it was,
+   * null for none, the patterns of the branches the person merges, or
+   * null for none, which reads as the repository's default branch alone, and
+   * whether Owlery settles its releases, kept only where true. It answers whether the repository is another than it was,
    * and writes the store only where it is. Undefined where no repository has
    * the id.
    */
-  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId" | "personMerges">>): boolean | undefined {
+  setRepository(id: number, fields: Partial<Pick<StoredRepository, "name" | "icon" | "defaultBase" | "hidden" | "accountId" | "personMerges">> & { settlesReleases?: boolean | undefined }): boolean | undefined {
     const repository = this.repository(id);
     if (!repository) return undefined;
-    const { name = repository.name, icon = repository.icon, defaultBase = repository.defaultBase, hidden = repository.hidden, accountId = repository.accountId, personMerges = repository.personMerges } = fields;
+    const { name = repository.name, icon = repository.icon, defaultBase = repository.defaultBase, hidden = repository.hidden, accountId = repository.accountId, personMerges = repository.personMerges, settlesReleases = repository.settlesReleases === true } = fields;
     const sameMerges = JSON.stringify(personMerges) === JSON.stringify(repository.personMerges);
-    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId && sameMerges) return false;
+    if (name === repository.name && icon === repository.icon && defaultBase === repository.defaultBase && hidden === repository.hidden && accountId === repository.accountId && sameMerges && settlesReleases === (repository.settlesReleases === true)) return false;
     Object.assign(repository, { name, icon, defaultBase, hidden, accountId, personMerges: personMerges === null ? null : [...personMerges] });
+    if (settlesReleases) repository.settlesReleases = true;
+    else delete repository.settlesReleases;
     this.write();
     return true;
   }
