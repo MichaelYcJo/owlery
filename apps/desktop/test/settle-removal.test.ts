@@ -243,6 +243,7 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/11-u/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", "### Phase 2", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/12-e/gaps.md`, memo("## Not verified", "", "- nothing", "  why:"));
     write(repo, `${T}/13-f/gaps.md`, memo("## Not verified", "", "- nothing", "  file: the run on GitHub's runner"));
+    write(repo, `${T}/14-m/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken.", "- the run on GitHub's runner"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
     const plan = await planSettle(repo);
@@ -254,6 +255,7 @@ describe("the plan of a settle", () => {
         { directory: `${T}/11-u`, rows: [unread("line 9 is no row of two cells under the table's head")] },
         { directory: `${T}/12-e`, rows: [unread("the block `- nothing` at line 5 holds its field `why:` with no reason")] },
         { directory: `${T}/13-f`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
+        { directory: `${T}/14-m`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
         { directory: `${T}/2-p`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
         { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
