@@ -22,7 +22,7 @@ const unread = (judged: string, detail: string): BaseAgain => ({ stands: false, 
  * is no record or its `baseRefName` is no text of one character or more.
  */
 export function baseAgainOf(judged: string, answer: unknown): BaseAgain {
-  const now = typeof answer === "object" && answer !== null && !Array.isArray(answer) ? (answer as Record<string, unknown>).baseRefName : undefined;
+  const now = typeof answer === "object" && answer !== null ? (answer as Record<string, unknown>).baseRefName : undefined;
   if (typeof now !== "string" || now === "") return unread(judged, "gh pr view printed no base Owlery reads");
   if (now === judged) return { stands: true, why: null };
   return { stands: false, why: `The pull request's base on GitHub is now ${now}, and Owlery judged its merge into ${judged}, so it does not merge it.` };
