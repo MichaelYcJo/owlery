@@ -1,5 +1,0 @@
-Closes #1587. The inbox now shows the cases that the broad gates of two branches or more failed on this machine, in the group "Failing on this machine" before "Draft releases". Each row names the case, its file, its repository, the age of its newest failure, each branch and the first line of its newest message, and "Copy issue" puts on the clipboard an issue Owlery proposes for the case. Owlery files no issue, and the case counts in no sentence of the inbox and raises no notification. Before, several work items' gates failed the same case on one machine, and each wrote the same workaround by hand, since nothing read their failures together.
-
-The suite's record of a failed run now says which branch it ran on and whether the broad gate ran it, and the daemon reads those records from each repository's shared git folder, keeping nothing of its own. A press that hides a case is cut into #1621, and the issue's other two asks stand in #1622 and #1623.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
