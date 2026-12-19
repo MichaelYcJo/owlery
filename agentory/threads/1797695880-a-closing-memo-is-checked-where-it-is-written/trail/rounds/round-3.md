@@ -78,6 +78,11 @@ it("reads a build's memo from the commit the branch last shared with a base give
 });
 ```
 
+```aicd
+verdict: deferred #1638
+answer: The finding is a `should` at a chain's third finding: it recurs on round-2#1, which reopened round-1#1. Under `CLAUDE.md` *Review*, from round 3 each open `should` is filed and closed deferred. #1638 holds the cause, the round's fix as tried in its clone, and the case to add. The stop it makes wrongly is reached only where the base's tip holds this work item's own memo before the branch merges it, and it stops a stage rather than letting a memo through, so no open row is lost to the settle. The orchestrator's row of `frame/plan.md` *Judgments of the run* records the deferral.
+```
+
 ## Confirmations
 
 ```aicd
