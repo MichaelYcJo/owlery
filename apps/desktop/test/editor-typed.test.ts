@@ -94,7 +94,7 @@ const tabStands = (label: string): string => `[...document.querySelectorAll("#ta
 
 describe.runIf(typedRunning(process.env))("the editors' typed run", () => {
   it("takes a person's Korean typed into each component, and prints what read otherwise and what only eyes read", async () => {
-    // The packager takes every file of `dist/`, so the bundles leave it with the run, a run a person stops with Ctrl-C among them.
+    // The bundles leave the run's app folder with the run's process, a run a person stops with Ctrl-C among them, so no other file of the run starts an app beside them.
     process.once("exit", removeBundles);
     const record = typedRecord<TypedResult, TypingEnd>("owlery-editors-typed-", versions(new Date()));
     // Written to the run's own output: the suite's runner shows nothing a case hands to `console.log`.

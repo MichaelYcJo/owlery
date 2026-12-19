@@ -32,6 +32,7 @@ import { pause, STATE_MS, until } from "./waits";
 import { ANSWER_WAIT_MS } from "../src/renderer/view/connection";
 import { openReceiverPane, Received, RECEIVER } from "./korean-pane";
 import { temporaryRepository } from "./repositories";
+import { runAppDist } from "./run-app";
 import { leastSpan } from "./timer-bounds";
 
 /** The title `openReceiverPane` gives the work item it creates. */
@@ -91,7 +92,7 @@ describe("a restart of the daemon in the built app", () => {
   beforeAll(async () => {
     bystanderDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-bystander-")));
     // The daemon's own script, on the suite's binary as Node. `SHELL` is the receiver, so nothing of the person's starts where this daemon looks for a shell.
-    bystander = spawn(process.execPath, [join(__dirname, "..", "dist", "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: bystanderDir, SHELL: RECEIVER }, stdio: "ignore" });
+    bystander = spawn(process.execPath, [join(runAppDist(), "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: bystanderDir, SHELL: RECEIVER }, stdio: "ignore" });
     await until(() => named(bystanderDir), "the bystander daemon's daemon.json");
     ({ app, repository, received } = await startWithPane());
   }, 120_000);
@@ -110,7 +111,7 @@ describe("a restart of the daemon in the built app", () => {
   it("starts the daemon of an app started from a checkout from the app's own dist/daemon.js, which daemon.json names as its script, and writes nothing under builds/ of the run folder", async () => {
     const runDir = join(app.userData, "run");
     await until(() => app.daemonPid(), "the app's daemon.json");
-    expect(discovery(runDir).script).toBe(join(__dirname, "..", "dist", "daemon.js"));
+    expect(discovery(runDir).script).toBe(join(runAppDist(), "daemon.js"));
     expect(existsSync(join(runDir, "builds"))).toBe(false);
   });
 
@@ -121,7 +122,7 @@ describe("a restart of the daemon in the built app", () => {
     expect([first, pane].map(alive)).toEqual([true, true]);
 
     // The daemon the app started is of the app's own build: it wrote the SHA-256 of the script it runs, and the status line says nothing of it.
-    const build = createHash("sha256").update(readFileSync(join(__dirname, "..", "dist", "daemon.js"))).digest("hex");
+    const build = createHash("sha256").update(readFileSync(join(runAppDist(), "daemon.js"))).digest("hex");
     const written = discovery(runDir);
     expect(written.build).toBe(build);
     expect(await app.evaluate(STATUS)).toEqual({ text: "Daemon running, no agent", notice: false });
@@ -169,7 +170,7 @@ describe("a restart of the daemon in the built app", () => {
 
   it("replaces at the window's load, without a question, a daemon whose daemon.json holds no build and that runs nothing: the earlier daemon is gone, the new one is of this build, the status line says nothing of another build, and the bystander daemon still runs", async () => {
     const runDir = join(app.userData, "run");
-    const build = createHash("sha256").update(readFileSync(join(__dirname, "..", "dist", "daemon.js"))).digest("hex");
+    const build = createHash("sha256").update(readFileSync(join(runAppDist(), "daemon.js"))).digest("hex");
     // The daemon the restart above started holds no live pane, no headless session and no running chain: the pane ended with the daemon before it.
     const earlier = discovery(runDir);
     writeFileSync(join(runDir, "daemon.json"), JSON.stringify({ port: earlier.port, token: earlier.token, pid: earlier.pid }));
@@ -342,7 +343,7 @@ describe("the daemon's log of how a daemon ended", () => {
   /** Starts the built daemon's script on the run folder, with `env` over the case's environment, its output appended to the folder's `daemon.log` as the app opens it. */
   function spawnDaemon(runDir: string, env: NodeJS.ProcessEnv = {}): ChildProcess {
     const log = openSync(join(runDir, "daemon.log"), "a", 0o600);
-    const child = spawn(process.execPath, [join(__dirname, "..", "dist", "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, SHELL: RECEIVER, ...env }, stdio: ["ignore", log, log] });
+    const child = spawn(process.execPath, [join(runAppDist(), "daemon.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OWLERY_RUN_DIR: runDir, SHELL: RECEIVER, ...env }, stdio: ["ignore", log, log] });
     closeSync(log);
     started.push(child.pid as number);
     return child;

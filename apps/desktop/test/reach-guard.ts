@@ -27,8 +27,8 @@ import { declaredPlaces } from "./own-repository";
 /** The repository's top. */
 const TOP = join(__dirname, "..", "..", "..");
 
-/** The folders under the top whose reads the suite already owns: git's own, the built app's (K8), and the suite's own files and fixtures. Each `node_modules` folder is excluded too, wherever it stands. */
-const EXCLUDED = [".git", "apps/desktop/dist", "apps/desktop/test"];
+/** The folders under the top whose reads the suite already owns: git's own, and the suite's own files and fixtures. Each `node_modules` folder is excluded too, wherever it stands. The worktree's `apps/desktop/dist` is none of them: a run's apps run from a folder of the run's own (`run-app.ts`), and a case that reaches the worktree's build reads whatever `pnpm start` or the packager last wrote there (issue #1607). */
+const EXCLUDED = [".git", "apps/desktop/test"];
 
 /** Where a reach is judged: the top, the folder a relative path resolves against, the places declared, by their absolute paths, and whether a path exists. */
 export type Judged = { top: string; base: string; declared: readonly string[]; exists: (path: string) => boolean };
