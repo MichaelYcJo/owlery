@@ -107,6 +107,8 @@ async function main(): Promise<void> {
     ...(beside === undefined ? {} : { bundleDir: join(beside, "bundle") }),
     // Each repository's draft releases, and the runs at its tags, are read through the person's `gh` while a window is connected, for the inbox's group of them.
     draftReleases: true,
+    // Each repository's kept records of the suite's failed runs are read while a window is connected, for the inbox's group of the cases that fail on this machine.
+    failingCases: true,
     // Each open release's close is read and run through the person's `gh` and git, whether or not a window is connected.
     releaseClose: true,
     onIdle: () => void stop(0, "idle"),

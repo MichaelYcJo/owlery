@@ -1,5 +1,5 @@
 // The builder of the work items and the repositories: the work items, the
-// archive, the drafts, the repositories, the adoptions, the settle of a
+// archive, the drafts, the failing cases, the repositories, the adoptions, the settle of a
 // repository's records, the calls of GitHub of the shared workflows, the
 // creation, the releases, the reads from outside and the ledger's export.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
@@ -10,6 +10,7 @@ import { AdoptionsSubject } from "./daemon-adoptions";
 import { SettleSubject } from "./daemon-settle";
 import { SharedGitHubSubject } from "./daemon-shared-github";
 import { DraftsSubject } from "./daemon-drafts";
+import { FailingCasesSubject } from "./daemon-failing-cases";
 import { WorkItemsSubject } from "./daemon-work-items";
 import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
@@ -75,8 +76,10 @@ export function wireWorkItems(root: Wiring): void {
     letGoUnsavedEdit: (workItemId) => parts.unsavedEdits.letGo([workItemId]),
   });
   parts.drafts = new DraftsSubject(options, { store: parts.store, clients: root.clients, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.failingCases = new FailingCasesSubject(options, { store: parts.store, clients: root.clients, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.repositories = new RepositoriesSubject(options, {
     drafts: parts.drafts,
+    failingCases: parts.failingCases,
     store: parts.store,
     branches: root.branches,
     archiving: root.archiving,
