@@ -67,3 +67,18 @@ agentic mutate: 4 mutants, 4 red, 0 SURVIVED, 0 with no verdict (1440.8s)
 ```
 
 The breaks of the removal left run folders under `/tmp` and the mutants of the maker a folder of no mode in a case's folder, each named by its path and removed once its call had ended; the cases now clean up without the unit they break (`7ddad6af8`). The run against `95ff46673` left `/tmp/left.sh`, which the program wrote where no `TMPDIR` was given, and it was removed.
+
+## The inspection's finding: a case leaned on the temporary folder being a link
+
+The inspection of `e3bffdc33` (`inspection.md`) withheld its verdict: under a `TMPDIR` of the run folder's shape, the case of `apps/desktop/test/daemon-role-sessions.test.ts` opening "gives each role's session the places its commands write and are refused, as real paths" failed at `:244`, `expect(scratches.startsWith(runDir)).toBe(false)`, since it made its run folder under `tmpdir()` and took that folder to be reached through a link, and H1 of `frame/design.md` hands `TMPDIR` as a real path. Commit `92eb0a794`, outside any round, changes that case alone: it makes its run folder under the real path of a folder of its own and reaches it through a link it makes, as the same case already does for the worktrees. What the case proves is kept, that each role's places reach the session as real paths. The case still uses `tmpdir()` for where its folder stands, and no longer for whether a link stands on the way.
+
+Executed, each from `apps/desktop`, `<run folder>` being a folder made with `mktemp -d /private/tmp/owlery-gate-XXXXXX` with its folder `tmp`, removed after:
+
+| Command | Result |
+|---|---|
+| The case at `e3bffdc33`, put back by a scratch index as contract rule 22 gives it: `TMPDIR=<run folder>/tmp OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-role-sessions.test.ts -t "as real paths"` | exit 1, `1 failed \| 23 skipped`, at `:244`, `expected true to be false` |
+| At `92eb0a794`: `TMPDIR=<run folder>/tmp OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-role-sessions.test.ts` | exit 0, `24 passed` |
+| At `92eb0a794`, under the session's own `TMPDIR`: `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-role-sessions.test.ts` | exit 0, `24 passed` |
+| `agentic mutate src/daemon/daemon-role-sessions.ts`, one mutant handing the run folder unmade real in `unread`, one making a scratch folder without its real path, with `--tests` running the case under `TMPDIR=<run folder>/tmp` | `2 mutants, 2 red, 0 SURVIVED`: the first fails at `:259`, the framer's `unread`, the second at `:253`, the scratch folders' parent. Under that `TMPDIR` the old case could tell neither mutant from the code |
+
+Other cases that lean on the temporary folder being a link, a sample: `git grep -n -i -E "reached through a link|not its real one|is not (its|the) real|tmpdir\(\)[^;]*(link|real)" -- apps scripts` and `git grep -n -E "\.not\.toBe\(realpathSync|startsWith\([^)]*\)\)\.toBe\(false\)" -- apps scripts` printed, among tests, this case's two comments, `claude-memory.test.ts:51`, which makes its own link, and `chain-command-stages.test.ts:497` and `chain-pull-request.test.ts:157`, whose paths stand under no temporary folder. The broad run of `trail/gate.md` ran every other test file under such a `TMPDIR` and failed in this file alone; of the ten files it skipped, the lines that call `tmpdir()` or `realpath`, read through `grep -n -E "tmpdir\(\)|realpath"` over them, take the real path of a folder under it or a folder under it, and none of those lines asserts a link.
