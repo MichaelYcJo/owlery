@@ -34,7 +34,7 @@ import { join } from "node:path";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
-import { opensWithMarker, rootOf } from "./records-place";
+import { git as gitAt, opensWithMarker, rootOf } from "./records-place";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** One row of a record that keeps its directory: a reversed decision, an open question, or a refusal of the reader, at its 1-based line. */
@@ -288,11 +288,12 @@ export interface CommitReading {
  * `released` false, each directory the newest release tag reachable from the
  * commit holds is left out, and its record is not read. Every record is
  * read by one `git cat-file --batch` that it awaits, so a commit of many
- * directories holds the daemon's thread no longer than one of a few: a
- * record whose object git cannot read, one its store lacks or holds corrupt
- * among them, or holds as no file, is unread, naming the object. Throws
- * where git cannot read the commit, with what git said. It reads no working
- * tree and writes nothing.
+ * directories holds the daemon's thread no longer than one of a few; where
+ * git ends that batch, each record is read alone. A record whose object git
+ * cannot read, one its store lacks or holds corrupt among them, or holds as
+ * no file, is unread, naming the object, with git's words where git gave
+ * them alone. Throws where git cannot read the commit, with what git said.
+ * It reads no working tree and writes nothing.
  */
 export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
   const commit = git(folder, "rev-parse", "--verify", `${revision}^{commit}`).trim();
@@ -314,17 +315,13 @@ export async function readCommit(folder: string, revision: string, released = tr
     if (!released && before.has(directory)) continue;
     entries.push({ mode, directory, id: directory.slice(threads.length + 1) });
   }
-  // One git prints every record, as "<object> <type> <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or cannot read, a corrupt one among them.
+  // One git prints every record, as "<object> <type> <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or whose head it cannot read. Git ends the whole batch, exiting other than 0, at an object whose head it reads and whose bytes it cannot, as a truncated loose object does; each object is then read alone, awaited one at a time, so that record keeps its directory with git's words and every other one still reads.
   const objects = [...new Set(entries.flatMap(({ id }) => head.records.get(id) ?? []))];
   const printed =
     objects.length === 0
       ? Buffer.alloc(0)
-      : await new Promise<Buffer>((resolve, reject) => {
-          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
-            const said = stderr.toString("utf8").trim();
-            if (error) reject(new Error(`git cat-file --batch failed${said === "" ? "" : `: ${said}`}`));
-            else resolve(stdout);
-          });
+      : await new Promise<Buffer | null>((resolve) => {
+          const child = execFile("git", ["-C", folder, "cat-file", "--batch"], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => resolve(error ? null : stdout));
           // A git that exits before it read all of its input closes the pipe, and the write's error is its exit's to tell (`hotfix-prefix.ts#fileAtName`).
           child.stdin?.on("error", () => undefined);
           child.stdin?.end(`${objects.join("\n")}\n`);
@@ -332,18 +329,27 @@ export async function readCommit(folder: string, revision: string, released = tr
   /** Each object's text where git holds it as a file, and otherwise why it is no record. */
   const texts = new Map<string, string>();
   const why = new Map<string, string>();
-  let at = 0;
-  for (const object of objects) {
-    const end = printed.indexOf(10, at);
-    const [, type = "", size = ""] = printed.subarray(at, end).toString("utf8").split(" ");
-    at = end + 1;
-    if (!/^\d+$/u.test(size)) {
-      why.set(object, `git cannot read its object ${object}`);
-      continue;
+  if (printed === null) {
+    for (const object of objects) {
+      const one = await gitAt(folder, ["cat-file", "blob", object]);
+      const said = one.stderr.trim();
+      if (one.code === 0) texts.set(object, one.stdout);
+      else why.set(object, `git cannot read its object ${object}${said === "" ? "" : `: ${said}`}`);
     }
-    if (type === "blob") texts.set(object, printed.subarray(at, at + Number(size)).toString("utf8"));
-    else why.set(object, `git holds ${object} there as a ${type}, not a file`);
-    at += Number(size) + 1;
+  } else {
+    let at = 0;
+    for (const object of objects) {
+      const end = printed.indexOf(10, at);
+      const [, type = "", size = ""] = printed.subarray(at, end).toString("utf8").split(" ");
+      at = end + 1;
+      if (!/^\d+$/u.test(size)) {
+        why.set(object, `git cannot read its object ${object}`);
+        continue;
+      }
+      if (type === "blob") texts.set(object, printed.subarray(at, at + Number(size)).toString("utf8"));
+      else why.set(object, `git holds ${object} there as a ${type}, not a file`);
+      at += Number(size) + 1;
+    }
   }
   const directories: DirectoryAt[] = [];
   for (const { mode, directory, id } of entries) {

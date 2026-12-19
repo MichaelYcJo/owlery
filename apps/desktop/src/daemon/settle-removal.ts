@@ -76,7 +76,7 @@ async function declaredAt(folder: string, commit: string, threads: string): Prom
     if (parts.length !== 2 || parts[1] !== ROUTING_FILE || !FILE_MODES.includes(mode)) continue;
     routings.push({ directory: `${threads}/${parts[0] ?? ""}`, object });
   }
-  // One git prints every file, as "<object> blob <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or cannot read, a corrupt one among them; each object is a file's, so git holds it as a blob.
+  // One git prints every file, as "<object> blob <size>\n<bytes>\n" for each object on its input in their order, and "<object> missing\n" for one the store lacks or whose head it cannot read; each object is a file's, so git holds it as a blob. Git ends the whole batch at an object whose bytes it cannot read, as a truncated loose object, and the plan is then refused with git's words.
   const objects = [...new Set(routings.map(({ object }) => object))];
   const printed =
     objects.length === 0

@@ -6,7 +6,7 @@
 // with what it puts back where git refuses it or it is ended. Each case runs
 // in a temporary repository, never in Owlery's own. The daemon's handling of
 // the two requests stands in `daemon-settle.test.ts`.
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, settleRecords } from "../src/daemon/settle-removal";
@@ -156,6 +156,27 @@ describe("the plan of a settle", () => {
     rmSync(corrupt);
     writeFileSync(corrupt, "no object\n");
     await expect(planSettle(repo)).rejects.toThrow(routing2);
+  });
+
+  it("keeps a directory whose record git holds and cannot read whole, with git's words, and reads every other record, in the plan and in the close's reader (A1, A3)", async () => {
+    const { repo } = repository();
+    // Words that do not repeat, so the object compresses to more than its head, and half of it still holds the head git reads first.
+    const grounds = Array.from({ length: 400 }, (_, n) => `word${String((n * 7919) % 1009)}`).join(" ");
+    write(repo, `${T}/1-r/decisions.md`, record(["decision: 1 scope", "decided: No push.", `grounds: ${grounds}`, "state: decided"]));
+    write(repo, `${T}/1-s/decisions.md`, record(OPEN));
+    commitAll(repo, "docs: the release's records");
+    // The record's loose object is cut to half its bytes.
+    const object = git(repo, "rev-parse", `HEAD:${T}/1-r/decisions.md`).trim();
+    const file = join(repo, ".git", "objects", object.slice(0, 2), object.slice(2));
+    const bytes = readFileSync(file);
+    chmodSync(file, 0o644);
+    writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
+    const why = expect.stringMatching(new RegExp(`^${T}/1-r/decisions\\.md cannot be read: git cannot read its object ${object}: `, "u")) as unknown as string;
+    expect((await planSettle(repo)).keeps).toEqual([
+      { directory: `${T}/1-r`, rows: [{ line: null, why }] },
+      { directory: `${T}/1-s`, rows: [OPEN_ROW] },
+    ]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: `${T}/1-r`, why }]);
   });
 
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
