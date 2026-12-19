@@ -49,3 +49,4 @@ None. The work changes the desktop app's suite alone: no migration, no environme
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-19 | Correction of *Scope* item 2: besides the two new cases, phase 1 changes the existing last case of `gh-stand-in.test.ts` ("… `rmdir` ends with the code of a signal"), which takes a stand-in `mv` that ends once with code 143. | Without it no case holds the rename's loop that runs `mv` again after a signal's code; the mutant that removed the loop stayed green until the case changed (`trail/phases/phase-1.md`). | The plugin's `skills/implement/SKILL.md` *A new test starts from its group* |
