@@ -77,7 +77,7 @@ async function failing(more: Parameters<typeof pressing>[1] = {}) {
 }
 
 describe("the press of Merge", () => {
-  it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, reads the rules on the base, merges through gh with the person's default method where no rule names one and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
+  it("merges at a cleared head into the default branch: it reads the branch's head, the inspection there and the pull request again, reads the rules on the base, reads the pull request's base again in its turn, merges through gh with the person's default method where no rule names one and --match-head-commit at that head, stores the merged pull request before the lists that carry it, and the line says Merged (scenario 2)", async () => {
     const p = await pressing();
     p.gh.answer("view", viewed(p.at));
     p.gh.answer("repo", repoView("MERGE"));
@@ -90,7 +90,7 @@ describe("the press of Merge", () => {
     p.gh.release("merge");
     expect(await answer).toEqual({ type: "pullRequestMerged", requestId: 1, workItemId: p.a.id, number: 1, url: PULL_REQUEST_URL, under: "cleared" });
     const calls = p.gh.calls().slice(from);
-    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "repo view", "api repos/{owner}/{repo}/rules/branches/main", "pr merge", "pr view"]);
+    expect(calls.map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "repo view", "api repos/{owner}/{repo}/rules/branches/main", "pr view", "pr merge", "pr view"]);
     expect(merges(calls)).toEqual([["pr", "merge", PULL_REQUEST_URL, "--merge", "--match-head-commit", p.at]]);
     const answered = p.c.messages.findIndex((m) => m.type === "pullRequestMerged");
     const listed = p.c.messages.findIndex((m) => m.type === "inbox" && m.workItems.some((item) => item.id === p.a.id && item.pullRequest?.state === "merged"));

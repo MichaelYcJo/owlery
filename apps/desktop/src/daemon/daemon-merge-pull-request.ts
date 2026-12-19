@@ -11,7 +11,9 @@
 // the base's rules on GitHub allow, the person's default among them where it
 // is (`merge-method.ts`), and asks the merge in its turn of the base, after
 // every merge into that base the daemon asked before it, the watch's among
-// them (`merge-turns.ts`). The routing's `Merge` row, the base the person
+// them (`merge-turns.ts`). In that turn it reads the pull request's base on
+// GitHub again, last, and merges nothing where that base is not the one it
+// read at the press or the read fails (`base-again.ts`). The routing's `Merge` row, the base the person
 // chose and the branches the person merges do not hold it, nor does a review's
 // request for changes, which it does not read, and it reads no
 // check GitHub lists: GitHub enforces the base's required checks, and its
@@ -30,6 +32,7 @@ import type { Inspection } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
 import { mergeOffer } from "../shared/merge-offer";
 import type { CommitMark } from "../shared/protocol-work-item";
+import { readBaseAgain } from "./base-again";
 import { branchHead } from "./branch-since-base";
 import { workItemDirectory } from "./decision-record";
 import { commitMarks } from "./inspection-sheet-records";
@@ -133,7 +136,9 @@ export class MergePullRequestSubject {
    * methods the repository allows and the person's default with `gh repo
    * view`, and the rules on the base with `gh api`, and refuses where no
    * method stands (`merge-method.ts#readMergeMethod`). It then waits for its
-   * turn of the base (`merge-turns.ts`), and merges with that method and
+   * turn of the base (`merge-turns.ts`), reads the pull request's base again
+   * (`base-again.ts#readBaseAgain`), refuses with that read's sentence where
+   * the base is not the one it read or the read fails, and merges with that method and
    * `--match-head-commit` at that head, ending its turn once the merge has
    * ended. Where `gh pr merge` fails it refuses with what `gh` printed; where
    * it goes through it stores the fields `gh pr view` reads again, or its
@@ -186,8 +191,11 @@ export class MergePullRequestSubject {
     const turn = this.uses.mergeTurns.take(repository.folder, base);
     try {
       await turn.ready;
+      // The base is read again last in the turn, since `--match-head-commit` pins the head and nothing pins the base, and another base can be given to the pull request while an earlier merge into this one takes its turn.
+      const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), read.url, base);
       // A press the person sent before an archive, a delete or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, merges nothing.
       this.runnable(workItemId);
+      if (!again.stands) throw new Refused(again.why);
       try {
         await mergePullRequest(cli, read.url, method, head);
       } catch (error) {
