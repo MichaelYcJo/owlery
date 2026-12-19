@@ -1,14 +1,14 @@
 // layer: logic
 // The settings a person sets on a repository, decided from a client's
 // `setRepository` (`src/daemon/repository-settings.ts`): its name, icon,
-// base, hidden, account and the branches the person merges, or the first
-// refusal. Each case gives the function the message and a stand-in for the
-// read of the account, notes each read it asks for, and reads what it
+// base, hidden, account, the branches the person merges and whether Owlery
+// settles its releases, or the first refusal. Each case gives the function
+// the message and a stand-in for the read of the account, notes each read it asks for, and reads what it
 // returns or the sentence it refuses with; none starts a command. The cases
 // that store a setting and send it through a daemon stand in
 // `daemon-repositories.test.ts` and `daemon-route-work-item.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type SettingMessage, type SettingReads, repositorySettings } from "../src/daemon/repository-settings";
+import { type SettingMessage, type SettingReads, repositorySettings, SETTLES_RELEASES_REFUSED } from "../src/daemon/repository-settings";
 
 const TYPES = "a repository's name, its icon and its base are each a text or null, and whether it is hidden is true or false";
 const UNREAD = (patterns: string): string => `Owlery does not read ${patterns}: of a GitHub ruleset's syntax it reads *, ** and ~DEFAULT_BRANCH, and no ?, no [ ], no backslash, no other ~ name and no refs/heads/. The settings were not changed.`;
@@ -33,7 +33,7 @@ function settings(message: SettingMessage): { taken: unknown; read: unknown[] } 
   }
 }
 
-const NOTHING = { name: undefined, icon: undefined, defaultBase: undefined, hidden: undefined, accountId: undefined, personMerges: undefined };
+const NOTHING = { name: undefined, icon: undefined, defaultBase: undefined, hidden: undefined, accountId: undefined, personMerges: undefined, settlesReleases: undefined };
 
 describe("the settings a person sets on a repository", () => {
   it("leaves every setting the message does not name as it is, and reads the account once", () => {
@@ -69,6 +69,13 @@ describe("the settings a person sets on a repository", () => {
     expect(settings({ personMerges: [" main ", "release/*", "", "main"] }).taken).toEqual({ ...NOTHING, personMerges: ["main", "release/*"] });
     for (const none of [null, [], ["", "  "]]) expect(settings({ personMerges: none }).taken, JSON.stringify(none)).toEqual({ ...NOTHING, personMerges: null });
     expect(settings({ personMerges: ["~DEFAULT_BRANCH", "hotfix/**"] }).taken).toEqual({ ...NOTHING, personMerges: ["~DEFAULT_BRANCH", "hotfix/**"] });
+  });
+
+  it("takes whether Owlery settles the repository's releases as true or false, and refuses any other value with its sentence before it reads the account (H1, A3 of #239)", () => {
+    expect(settings({ settlesReleases: true }).taken).toEqual({ ...NOTHING, settlesReleases: true });
+    expect(settings({ settlesReleases: false }).taken).toEqual({ ...NOTHING, settlesReleases: false });
+    expect(SETTLES_RELEASES_REFUSED).toBe("Whether Owlery settles a repository's releases is true or false.");
+    for (const wrong of ["yes", 1, null, {}]) expect(settings({ settlesReleases: wrong, accountId: 3 }), JSON.stringify(wrong)).toEqual({ taken: SETTLES_RELEASES_REFUSED, read: [] });
   });
 
   it("refuses patterns that are no list of texts, and a list that holds a part of the ruleset syntax Owlery does not read, naming each such pattern, after it read the account", () => {
