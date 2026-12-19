@@ -132,13 +132,14 @@ Where a record no later step acts on words a fact otherwise than the code
 does, that difference alone grounds no finding.
 
 **What the diff removes from a closing memo is read here and by no
-script.** A row of `## Not verified` is ended by marking it `closed`, not by
-taking it out (`skills/implement/SKILL.md` *4. The closing memo — only what
-the diff cannot show*). So a round reads the diff of each `gaps.md` the
-range changes for a row or a memo that left without the word `closed`, and
-each one is a finding. A row closed or reworded in place shows in a line
-diff as one line removed and one added, so a row has left only where no
-line the diff adds carries the same item. A `gaps.md` the diff removes has
+script.** A row of `## Not verified` is ended by writing its block's
+`state: closed` and its `closure:`, not by taking the block out
+(`skills/implement/SKILL.md` *4. The closing memo — only what the diff
+cannot show*). So a round reads the diff of each `gaps.md` the range changes
+for a row or a memo that left without being closed, and each one is a
+finding. A row closed or reworded in place shows in a line diff as lines of
+its block removed and added, so a row has left only where no block the memo
+holds after the range bears its id. A `gaps.md` the diff removes has
 left too, alone or with its whole directory. The one exception is a settle:
 a directory the settle under review removes whole, where it stood at the
 merge base, is a settle and not a deletion, and the pull request check

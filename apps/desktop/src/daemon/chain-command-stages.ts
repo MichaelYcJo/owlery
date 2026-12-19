@@ -25,7 +25,8 @@ import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/st
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
-import { GATE_LIMIT_MS, GATE_NOTES_VARIABLE, type GateNotes, gateEnvironment, gateNotes, runListing, startGate } from "./gate";
+import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
+import { type GateFolder, gateFolder } from "./gate-folder";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
@@ -470,8 +471,12 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * ended. Where the daemon reads the run as over the machine's load and the
  * command ended with a code or a signal, the gate runs once more, alone, as
  * the daemon's chain does (`daemon-gate.ts#GateSubject.runGate`). Each run
- * hands the command, in `OWLERY_GATE_NOTES`, a file made for that run outside
- * the worktree (`gate.ts#gateNotes`), and removes it once the run ends. A pass
+ * is given a folder of its own outside the worktree, made once its turn has
+ * come (`gate-folder.ts#gateFolder`): the command is handed its file
+ * `notes.md` in `OWLERY_GATE_NOTES` and its folder `tmp` in `TMPDIR`, and
+ * the folder is removed with all it holds once the run ends, whatever ended
+ * it. A folder that cannot be made is refused before the command starts,
+ * with why. The daemon is told nothing of the folder. A pass
  * commits one run block, with a line `check: <name>` where the check is not
  * the broad gate, below the sentence of the earlier run where there was one
  * and below the text the passing run left in its notes file. Before the
@@ -535,16 +540,16 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   let late = false;
   let ran: Ran | null = null;
   let told = false;
-  let notes: GateNotes | undefined;
+  let folder: GateFolder | undefined;
   let noted: string | null;
   try {
     try {
       run = await gateOwed(place, standing, base, check);
-      notes = gateNotes();
+      folder = gateFolder(context.gateFolderParent);
     } catch (error) {
       throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
-    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), [GATE_NOTES_VARIABLE]: notes.file } });
+    const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), ...folder.variables } });
     const memory = watchMemory(started.pid);
     const limit = setTimeout(() => {
       late = true;
@@ -552,11 +557,11 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     }, context.gateLimitMs ?? GATE_LIMIT_MS);
     end = await started.ended;
     clearTimeout(limit);
-    noted = notes.read();
+    noted = folder.notes();
     told = true;
     ran = await turn.end({ exitCode: end.exitCode, peakMemory: memory.stop() });
   } finally {
-    notes?.remove();
+    await folder?.remove();
     if (!told) await turn.end();
   }
   const { failure, again } = gateOutcome({ end, stop: late ? GATE_LIMIT_SAYS : null, first: !alone, over: ran?.over === true, commit: run.head, load: turn.load, cores: ran?.cores ?? null, beside: ran?.beside ?? 0 });

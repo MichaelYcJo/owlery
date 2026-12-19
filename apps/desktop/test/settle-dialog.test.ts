@@ -2,13 +2,14 @@
 // The dialog of a repository's settle in the built app (issue #139,
 // `frame/design.md` A1 and A2, *Scope* item 6). It starts the app once, in
 // the background, on a temporary repository whose commit holds a records
-// root with the directory of a released work item no row keeps and the
-// directory of one whose question and a row of whose `gaps.md` are open,
-// and a hook that leaves a mark
+// root with the directory of a released work item no row keeps, the
+// directory of one whose question and a row block of whose `gaps.md` are
+// open, and the directory of one whose `gaps.md` is of the closing memo's
+// form before the blocks (issue #1609), and a hook that leaves a mark
 // and holds the commit until the case lets it go,
 // and registers the repository through the form. Through Electron's
 // debugging port it opens the dialog from the repository's menu, reads the
-// directory the commit removes and the rows that keep the other, presses
+// directory the commit removes and the rows that keep the others, presses
 // "Settle", and reads the commit with git. The repository has no remote, so
 // nothing can be pushed. It then moves the checkout after a plan was read,
 // to a directory whose path is wider than the dialog, takes the commit's
@@ -28,13 +29,20 @@ import { until } from "./waits";
 const F = "```";
 const SETTLED = "agentory/threads/1-x";
 const OPEN = "agentory/threads/3-y";
+const OLD = "agentory/threads/2-t";
 /** A directory whose path is wider than the dialog, as this repository's own history holds paths of more than 128 characters. */
 const LONG = `agentory/threads/5-v-${"a-directory-whose-name-is-wider-than-the-dialog-".repeat(3)}`;
-/** A record whose one block is an open question, at line 3 after its head of two lines. */
-/** A closing memo whose `## Not verified` holds one open row, at line 7. */
-const OPEN_GAPS = ["# Closing memo: y", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| The run on GitHub's runner | the orchestrator |", ""].join("\n");
+/** A closing memo that holds one open row block, at line 5. */
+const OPEN_GAPS = ["# Closing memo: y", "", "## Not verified", "", `${F}aicd`, "unverified: 1", "item: The run on GitHub's runner.", "answerer: the orchestrator", "state: open", F, ""].join("\n");
 /** The row that keeps the directory for that open row, as the dialog shows it. */
-const GAPS_ROW = "a row of gaps.md's Not verified is open at line 7; item: The run on GitHub's runner; who must answer: the orchestrator";
+const GAPS_ROW = "row 1 of gaps.md is open at line 5; item: The run on GitHub's runner.; answerer: the orchestrator";
+/** A closing memo of the form before the blocks, whose table's head stands at line 5. */
+const OLD_GAPS = ["# Closing memo: t", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| closed The screenshot run | seen |", ""].join("\n");
+/** The row that keeps the directory for that memo, as the dialog shows it. */
+const OLD_ROW = "gaps.md is in the closing memo's form before this one, whose table's head `| Item | Who must answer |` stands at line 5: each row is rewritten as an `aicd` block of the closing memo's form";
+/** The part of the dialog that lists the directories the commit keeps, as `parts` reads it. */
+const KEEPS = ["Keeps", OLD, OLD_ROW, OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW];
+/** A record whose one block is an open question, at line 3 after its head of two lines. */
 const OPEN_RECORD = ["# Decisions and questions", "", `${F}aicd`, "question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open", F, ""].join("\n");
 
 describe("the dialog of a repository's settle in the built app (A1, A2)", () => {
@@ -59,6 +67,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     write(`${SETTLED}/frame/design.md`, "# Design: x\n");
     write(`${OPEN}/decisions.md`, OPEN_RECORD);
     write(`${OPEN}/gaps.md`, OPEN_GAPS);
+    write(`${OLD}/gaps.md`, OLD_GAPS);
     git(made.repo, "add", "agentory");
     git(made.repo, "commit", "--quiet", "-m", "chore: the records of a released work");
     // The hook leaves a mark outside the repository, so the commit's run of the repository's hooks is read after it, and holds the commit until the file `go` stands, so the case reads the dialog while it waits on the commit's answer.
@@ -100,7 +109,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
       expect(await value<unknown[]>(`[document.getElementById("settle-commit").textContent, document.getElementById("settle-branch").textContent, document.getElementById("settle-blocked").hidden, document.getElementById("settle-reading").hidden]`)).toEqual([`Commit: ${SETTLE_SUBJECT}`, "Branch: main", true, true]);
       expect(await parts()).toEqual([
         ["Removes", SETTLED],
-        ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW],
+        KEEPS,
       ]);
       expect(await value<string[]>(`[document.getElementById("settle-close").textContent, document.getElementById("settle-submit").textContent]`)).toEqual(["Close", "Settle"]);
       // Nothing is written until the person presses Settle.
@@ -112,10 +121,10 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
       expect(await value<boolean>(`document.getElementById("settle-submit").disabled`)).toBe(true);
       expect(await parts()).toEqual([
         ["Removes", SETTLED],
-        ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW],
+        KEEPS,
       ]);
       writeFileSync(go, "");
-      await app.until(`document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify([["Removes", NONE_REMOVED_SAYS], ["Keeps", OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW]]))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`, "the plan read again after the commit, with nothing to remove");
+      await app.until(`document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify([["Removes", NONE_REMOVED_SAYS], KEEPS]))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`, "the plan read again after the commit, with nothing to remove");
       expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent]`)).toEqual([true, ""]);
       expect(git(made.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
       expect(git(made.repo, "log", "-1", "--format=%B").trim()).toBe(`${SETTLE_SUBJECT}\n\nAICD-Routing: no work item`);
@@ -150,7 +159,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     expect(await text("settle-error")).toBe(SETTLE_CHANGED_SAYS);
     expect(git(made.repo, "rev-parse", "HEAD").trim()).toBe(moved);
     // No path is cut: each one's text is no wider than the line it stands on.
-    expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-parts .path")].map((path) => path.scrollWidth <= path.clientWidth)`)).toEqual([true, true, true]);
+    expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-parts .path")].map((path) => path.scrollWidth <= path.clientWidth)`)).toEqual([true, true, true, true]);
 
     // Git cannot read the commit the checkout stands at, and the plan read again after the refused commit says so in place of the parts. The records root still stands in the working tree, so the daemon's read of the records place every 3 s keeps the dialog open. The commit was made by this case and never packed, so its object is a loose file.
     const object = join(made.repo, ".git", "objects", moved.slice(0, 2), moved.slice(2));

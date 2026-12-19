@@ -354,7 +354,7 @@ describe("the role bundle", () => {
       "Where a finding's `evidence:` line names the command that lists each place stating a fact, as `skills/code-review/SKILL.md` *A paste-ready fix reaches every statement of the fact it repairs, or names where it stops* asks, the fix pass runs it again after its last fix commit, and the close block's `answer:` names each place it still prints with why that place stands, or says that it prints none.",
       "run on each name and word the fact carries, an identifier, a path, a value or a heading among them, and not on one wording of the fact",
       "Where a phase's *Verified by* cell in `frame/plan.md` names a run on the real path for a promise, and that run covers a path the fixes changed, the fix pass takes the run too",
-      "the promise goes back `unverified`, with a row of `gaps.md` `## Not verified` whose `Who must answer` cell names the party that takes the run",
+      "the promise goes back `unverified`, with a row of `gaps.md` `## Not verified` whose `answerer:` names the party that takes the run",
       "The fix pass edits no phase record: a phase record states what its phase found at the commit its Status cell in `frame/plan.md` names, so a sentence of it that a fix makes false of HEAD stays as it reads",
     ])
       expect(fixPass, said).toContain(said);
