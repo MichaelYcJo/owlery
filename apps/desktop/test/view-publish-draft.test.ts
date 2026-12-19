@@ -34,6 +34,15 @@ describe("publishDraftWords", () => {
     expect(publishDraftWords(state({ read: { ...READ, body: " \r\n" } }))).toMatchObject({ says: "The note holds the changelog fragments of 2 pull requests merged since v0.6.0.", note: NOTE });
   });
 
+  it("opens the field with the note the draft holds on GitHub where Owlery composed none, and says why none was composed, claiming no note in its place (round 2, finding 3)", () => {
+    const body = "Written on GitHub.";
+    const none = { ...READ, note: "", fragments: 0, body };
+    const missing = "The clone does not hold the tag v0.7.0, and none of its remotes names owner/project on GitHub, so Owlery fetched nothing and composed no note.";
+    expect(publishDraftWords(state({ read: { ...none, since: null, unread: missing } }))).toMatchObject({ says: `The draft holds a note written on GitHub, so the field opens with it. ${missing}`, note: body });
+    expect(publishDraftWords(state({ read: { ...none, unread: null } }))).toMatchObject({ says: "The draft holds a note written on GitHub, so the field opens with it. No changelog fragment was added since v0.6.0, so Owlery composed no note.", note: body });
+    expect(publishDraftWords(state({ read: { ...none, since: null, unread: null } })).says).toBe("The draft holds a note written on GitHub, so the field opens with it. No earlier release tag stands, and the whole history of v0.7.0 adds no changelog fragment, so Owlery composed no note.");
+  });
+
   it("leaves a prerelease's box unticked and off, with the sentence that GitHub marks no prerelease latest", () => {
     const words = publishDraftWords(state({ read: { ...READ, latest: true, prerelease: true } }));
     expect(words.latest).toEqual({ ticked: false, enabled: false });

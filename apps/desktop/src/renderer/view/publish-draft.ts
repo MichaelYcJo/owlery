@@ -102,9 +102,10 @@ export function rangeSays(tag: string, read: Pick<NoteRead, "since" | "fragments
  * sentence of its range above it and the box under it, ticked as the daemon
  * answered, and off with `PRERELEASE_SAYS` for a prerelease. Where the draft
  * holds a note written on GitHub, one that is not white space alone, the
- * field opens with that note in place of the composed one, under a sentence
- * that says so in place of the range's sentence, so that "Publish" never
- * replaces that note unseen. "Publish" is on
+ * field opens with that note, under a sentence that says so in place of the
+ * range's sentence: that it stands in place of the composed note where
+ * Owlery composed one, and otherwise why Owlery composed none, which claims
+ * no note it did not compose. "Publish" is on
  * once the note is read and while no publish's answer is awaited. A refusal
  * of the last publish stands where a refusal stands, and the note stays.
  */
@@ -114,10 +115,13 @@ export function publishDraftWords(state: PublishDraftState): PublishDraftWords {
   if (read === null) return { ...words, reading: READING_RELEASE_SAYS, refusal: "" };
   if ("refusal" in read) return { ...words, reading: "", refusal: refusalSays(read.refusal) };
   const written = read.body.trim() !== "";
+  // Where no fragment was composed, the sentence keeps why: what could not be read, or that the range adds none.
+  const noneWhy = read.unread ?? (read.since === null ? `No earlier release tag stands, and the whole history of ${target.tag} adds no changelog fragment, so Owlery composed no note.` : `No changelog fragment was added since ${read.since}, so Owlery composed no note.`);
+  const writtenSays = read.fragments === 0 ? `The draft holds a note written on GitHub, so the field opens with it. ${noneWhy}` : "The draft holds a note written on GitHub, so the field opens with it in place of the note Owlery composed from the changelog fragments.";
   return {
     ...words,
     reading: "",
-    says: written ? "The draft holds a note written on GitHub, so the field opens with it in place of the note Owlery composed from the changelog fragments." : rangeSays(target.tag, read),
+    says: written ? writtenSays : rangeSays(target.tag, read),
     note: written ? read.body : read.note,
     latest: { ticked: read.latest && !read.prerelease, enabled: !read.prerelease },
     prerelease: read.prerelease ? PRERELEASE_SAYS : "",
