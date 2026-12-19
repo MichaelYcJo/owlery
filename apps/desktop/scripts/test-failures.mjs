@@ -24,8 +24,10 @@
 // launcher `test-in-electron.mjs` names it, and a file or a case failed or an
 // error stood outside every file, it hands `kept-failures.mjs#keep` the same
 // files with the message of each error: each failed case's, and each error of
-// the file outside a case, at its collection or in a hook. It prints one line
-// that names the kept record, or says why none was kept (issue #1517).
+// the file outside a case, at its collection or in a hook, and whether the
+// broad gate ran the run, which it did where `OWLERY_TEST_FAILURES` names a
+// file (issue #1587). It prints one line that names the kept record, or says
+// why none was kept (issue #1517).
 //
 // It takes both variables out of the process's environment when vitest makes
 // it, before vitest builds the environment of the run's workers, so a
@@ -137,7 +139,7 @@ export default class TestFailures {
         errors: [...testModule.errors(), ...[...testModule.children.allSuites()].flatMap((suite) => suite.errors())].map(messageOf),
         cases: [...testModule.children.allTests("failed")].map((testCase) => ({ name: testCase.fullName, errors: (testCase.result().errors ?? []).map(messageOf) })),
       }));
-      failures = { reason, unhandled: unhandledErrors.map(messageOf), files };
+      failures = { gate: Boolean(this.target), reason, unhandled: unhandledErrors.map(messageOf), files };
     } catch (error) {
       this.write(`The run's failures were not kept: ${messageOf(error)}\n`);
       return;
