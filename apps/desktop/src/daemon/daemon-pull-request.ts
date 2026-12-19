@@ -50,6 +50,7 @@ import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, mergePullRequest, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import { PullRequestFind, branchRefs, listOpen, lookedFor, pushedAs } from "./pull-request-find";
+import { readBaseAgain } from "./base-again";
 import { readBaseTip } from "./base-tip";
 import { readHeadRuns } from "./head-runs";
 import { readMergeMethod } from "./merge-method";
@@ -586,11 +587,16 @@ export class PullRequestSubject {
    * that the routing or the person's choice no longer gives Owlery the merge
    * into the pull request's base, or else whether the inspection is cleared
    * at the head, and the checks.
-   * Where the merge is owed, does not wait (`mergeWaits`) and the branch's
-   * head, read again just before the merge, is still the head it read, it calls
-   * `gh pr merge` with the method and `--match-head-commit` at that head
+   * Where the merge is owed, it reads the pull request's base on GitHub again
+   * (`base-again.ts#readBaseAgain`), its last read of GitHub, and then the
+   * branch's head again.
+   * Where that head is still the head it read, the merge does not wait
+   * (`mergeWaits`) and the base is still the one it judged, it calls `gh pr
+   * merge` with the method and `--match-head-commit` at that head
    * (`github.ts#mergePullRequest`), and reads the pull request again where
-   * the merge went through. A merge asked once at a head with the checks GitHub
+   * the merge went through. Where the base moved or its read failed, the pull
+   * request given holds that read's sentence in `held`, and no merge is
+   * noted as asked, so the next read of the watch judges it again. A merge asked once at a head with the checks GitHub
    * listed is not asked again until the head or the checks change, whether
    * it went through or not (`mergeAsks`). The pull request given holds in
    * `held` why the merge was not owed, or why the call did not go through,
@@ -643,9 +649,12 @@ export class PullRequestSubject {
       // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
       if (owing.owed === false && owing.tip === true) return { ...read, held: (await this.bringUp.onTip({ repository, item }, head, viewed.base, owing.why)).held };
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }) } : read;
-      // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again.
+      // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge. A base that moved or was not read is no merge asked, so the next read judges again.
+      const base = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), viewed.url, viewed.base);
+      // The reads above, that of the base among them, take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again after the base, with no call of `gh` between it and the merge.
       const now = await branchHead(repository.folder, item.branch).catch(() => null);
       if (now !== head || this.mergeWaits(item.id)) return read;
+      if (!base.stands) return { ...read, held: base.why };
       try {
         await mergePullRequest(cli, viewed.url, owing.method, head);
       } catch (error) {
