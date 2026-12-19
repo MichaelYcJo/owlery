@@ -167,7 +167,7 @@ function above(stood: string): string {
  * `# Broad gate: <work item>` where no record stands, then what stands,
  * unchanged, then the sentence of an earlier run where one is given
  * (`chain/says.ts#earlierRunSays`), then the notes the run's command left
- * (`gate.ts#gateNotes`) with their ending line ends cut, where any text is
+ * (`gate-folder.ts#gateFolder`) with their ending line ends cut, where any text is
  * left of them, and below them one run block that names the head the check
  * passed on against the base's commit, with a `check:` line that names the
  * check where `run.check` names one: a run of the broad gate holds none.

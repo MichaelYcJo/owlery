@@ -219,9 +219,12 @@ describe("headless sessions", () => {
   });
 
   it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
-    // The system's temporary folder is reached through a link on macOS, so the run folder's path is not its real one either.
-    const runDir = mkdtempSync(join(tmpdir(), "owlery-scratch-run-"));
-    cleanups.push(() => removeFolder(runDir));
+    // The run folder is reached through a link the case makes, so its path is not its real one, whatever `TMPDIR` the suite runs with.
+    const runs = realpathSync(mkdtempSync(join(tmpdir(), "owlery-scratch-run-")));
+    cleanups.push(() => removeFolder(runs));
+    mkdirSync(join(runs, "run"));
+    symlinkSync(join(runs, "run"), join(runs, "via"));
+    const runDir = join(runs, "via");
     // An earlier daemon's session 1, whose ids counted from 1 as this daemon's do, left its folder, which a session that outlived that daemon may still write.
     mkdirSync(join(runDir, "scratch", "1-before"), { recursive: true });
     writeFileSync(join(runDir, "scratch", "1-before", "clone.txt"), "left");

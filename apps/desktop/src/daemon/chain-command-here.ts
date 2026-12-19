@@ -43,6 +43,8 @@ export interface CommandContext {
   now: () => number;
   /** How long the broad gate's command may run; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
+  /** The folder the folder of each run of a check is made in; `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
+  gateFolderParent?: string;
   /** The round the command stops at for the person where it leaves a finding open, where the daemon's chain settles the round's open findings instead; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** What the command's input holds, to its end. `ask` alone reads it, and a run given none reads an empty input. */

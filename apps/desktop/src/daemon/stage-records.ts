@@ -91,7 +91,7 @@ export async function gateOwed(place: Place, standing: Standing, base: ChainBase
  * (`gate-stage.ts#rejectedNoteSays`), below the sentence of an earlier
  * run that failed while the machine was over its load where `earlier` gives
  * one, and below the notes the run's command left where `notes` gives them
- * (`gate.ts#gateNotes`), and commits it. It throws a
+ * (`gate-folder.ts#gateFolder`), and commits it. It throws a
  * `ChainStop`, with nothing committed, where the head moved during the run,
  * where the command left a change outside the work item's directory, and
  * where the reader refuses a line of the notes, with the reader's sentence.
