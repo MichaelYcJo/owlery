@@ -13,7 +13,7 @@ This is the work item's first round, so no fact is carried from an earlier round
 ```aicd
 severity: should
 kind: acted-on record
-location: `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/plan.md:55` `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/design.md:69`
+location: `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/plan.md:55`, `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/design.md:69`
 evidence: executed `grep -c -F "Which frame statement this corrects:" agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/plan.md` printed 0; read `frame/plan.md:55`, `frame/design.md:69`, `apps/desktop/test/daemon-release-close.test.ts:364-372` and `:421-431`
 ```
 
@@ -25,12 +25,18 @@ Why it matters: the row at `frame/plan.md:55` says that A9's *Verifiable how* ce
 
 The row above takes the place of the row at `frame/plan.md:55`. No other part of the frame that a script reads states A9's case: `## Rule changes`, `## Removes`, *Phases* and *Operational impact* do not name it. So the row is the one edit the fix owes.
 
+
+```aicd
+verdict: fixed b59f121d6
+answer: The finding holds. `frame/plan.md` *Judgments of the run* now carries the round's paste-ready row in place of the row that opened "Correction of", so A9's *Verifiable how* cell names the case that holds the reviews read alone. The change is to the work item's records alone.
+```
+
 ### 2. G8 says the work touches no path of the screenshot run's input, and the diff changes `apps/desktop/src/shared/changes-requested.ts`, which that input selects
 
 ```aicd
 severity: should
 kind: acted-on record
-location: `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/design.md:25` `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/gaps.md`
+location: `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/design.md:25`, `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/gaps.md`
 evidence: executed `git diff --name-only origin/release/v0.11.0...HEAD --` over each path of the `screenshots` entry of `Check inputs` in `agentory/config.json`, which printed `apps/desktop/src/shared/changes-requested.ts`; executed `grep -n -i screenshot` over `trail/phases/phase-1.md` and `gaps.md`, which printed nothing (exit 1); read `CLAUDE.md:22`, `docs/architecture.md:477`, `frame/design.md:25` and `:39`
 ```
 
@@ -47,6 +53,13 @@ And in `gaps.md` `## Not verified`:
 ```
 
 Where the orchestrator judges that a change of a comment alone owes no run, the correction row states that judgment and its ground in place of the run, and the `gaps.md` row is not written.
+
+
+```aicd
+verdict: fixed b59f121d6
+location: `agentory/threads/1797642907-a-release-merge-goes-ahead-while-a-review-requests-changes/frame/plan.md`
+answer: The finding holds. `frame/plan.md` *Judgments of the run* carries the round's row correcting G8, and the orchestrator takes the screenshot run before the broad run and records its result in `pr.md`, where the report of a run the orchestrator took stands, in place of a `gaps.md` row. The change is to the work item's records alone.
+```
 
 ## Confirmations
 
