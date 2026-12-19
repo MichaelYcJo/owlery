@@ -175,9 +175,9 @@ function headOf(folder: string, threads: string, commit = "HEAD"): { records: Ma
 const MEMO_SECTIONS = ["## Scope confirmation", "## Not verified", "## Not done"];
 
 /**
- * The opening of a line of prose under `## Scope confirmation` or `## Not done`: at column 0 a letter, a digit, `*`, `_`, a backtick, `(` or `"`; an image, `![`; an item of a list, `- `, or of a list inside one, `  - `, followed by one of those or an image; an image inside an item, `  ![`; or a heading of level 3, `### `, followed by one of those.
+ * The opening of a line of prose under `## Scope confirmation` or `## Not done`: at column 0 a letter, a digit, `*`, `_`, a backtick, `(` or `"`; an image, `![`; an item of a list, `- `, or of a list inside one, `  - `, followed by one of those or an image; or an image inside an item, `  ![`. Where the line's text would open, no list's marker (`* `, or a number and `.` or `)`) and no fence of backticks stands, and no heading of any level, since each opens a block whose content no opening here holds, a heading or a table among it.
  */
-const MEMO_PROSE = /^(?:[\p{L}\p{N}*_`("]|!\[|(?: {2})?- (?:[\p{L}\p{N}*_`("]|!\[)| {2}!\[|### [\p{L}\p{N}*_`("])/u;
+const MEMO_PROSE = /^(?:(?: {2})?- | {2}(?=!\[))?(?!\*(?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3})(?:[\p{L}\p{N}*_`("]|!\[)/u;
 
 /**
  * Why each open row of a closing memo's `## Not verified` keeps its
@@ -194,16 +194,19 @@ const MEMO_PROSE = /^(?:[\p{L}\p{N}*_`("]|!\[|(?: {2})?- (?:[\p{L}\p{N}*_`("]|!\
  * - in `## Not verified`, the head `| Item | Who must answer |`, its
  *   delimiter row and its rows of two cells; or, alone, the block
  *   `- nothing`, its one field `why:` with a reason, at no indent or two
- *   spaces, and the lines that continue the reason indented four spaces;
+ *   spaces, and the lines that continue the reason indented four spaces,
+ *   each opening after its indent as a line of prose opens at column 0, with
+ *   no list's marker and no fence, and holding no delimiter row;
  * - in `## Scope confirmation` and `## Not done`, a line of prose that opens
- *   as `MEMO_PROSE` gives, that is no item of a numbered list and no fence
- *   of backticks, and that holds no delimiter row of a table; and in `## Not done`, a line of a table at
- *   column 0, opening and ending with `|`.
+ *   as `MEMO_PROSE` gives, so no heading and no list's marker or fence
+ *   where its text opens, and that holds no delimiter row of a table; and
+ *   in `## Not done`, a line of a table at column 0, opening and ending
+ *   with `|`.
  * A row is closed where the first word of its `Item` cell is `closed` and
  * the item follows it; every other row is open, named with its 1-based
  * line, its `Item` cell and its `Who must answer` cell. Any other line, one
- * that opens with a space, `>`, `|`, `<`, a `#` of another heading, a fence,
- * an underline or a number among them, gives one entry that names it, and
+ * that opens with a space, `>`, `|`, `<`, a `#` of any other heading, a
+ * fence, an underline, `* ` or a number among them, gives one entry that names it, and
  * never no entry, so its directory is kept as a record that cannot be read
  * is kept: a row the reader cannot see is never read as a row that is
  * closed.
@@ -220,6 +223,8 @@ function openGapsOf(text: string): string[] {
           .map((cell) => cell.replaceAll("\\|", "|").trim())
       : null;
   const delimiter = /:?-+:?[ \t]*\|[ \t]*:?-+/u;
+  /** A line that continues the reason of the field `why:`: four spaces in, then text that opens as a line of prose does at column 0, so no heading, list, quote, fence or table stands inside the block `- nothing`. */
+  const reasonLine = /^ {4}(?!\*(?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|`{3})[\p{L}\p{N}*_`("]/u;
   const open: string[] = [];
   let titled = false;
   let section = -1;
@@ -252,7 +257,7 @@ function openGapsOf(text: string): string[] {
       } else if (shape === "nothing" && /^(?: {2})?why:/u.test(line)) {
         shape = "why";
         reason = line.replace(/^(?: {2})?why:/u, "");
-      } else if (shape === "why" && /^ {4}\S/u.test(line)) reason += line;
+      } else if (shape === "why" && reasonLine.test(line) && !delimiter.test(line)) reason += line;
       else if (shape === "rows") {
         const cells = cellsOf(line);
         if (cells?.length !== 2 || delimiter.test(line) || (cells[0] === "Item" && cells[1] === "Who must answer")) return outside();
@@ -263,7 +268,7 @@ function openGapsOf(text: string): string[] {
       continue;
     }
     if (section === -1) return outside();
-    if (MEMO_PROSE.test(line) && !/^(?:\d+[.)](?:[ \t]|$)|`{3})/u.test(line) && !delimiter.test(line)) continue;
+    if (MEMO_PROSE.test(line) && !delimiter.test(line)) continue;
     if (MEMO_SECTIONS[section] === "## Not done" && /^\|.*\|$/u.test(line)) continue;
     return outside();
   }

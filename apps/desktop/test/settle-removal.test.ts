@@ -196,7 +196,7 @@ describe("the plan of a settle", () => {
     // Prose under `## Not done` that names the words `not verified` is a line the form writes, and holds no row, so the directory goes.
     write(repo, `${T}/7-k/gaps.md`, ["# Closing memo: x", "", "## Not verified", "", "- nothing", "", "## Not done", "", "Not 확인 verified is a note in two scripts, and holds no row.", ""].join("\n"));
     // Each line a closing memo writes, in each section, and the field `why:` at no indent: the memo reads, its one row is closed, and the directory goes.
-    write(repo, `${T}/8-p/gaps.md`, ["# Closing memo: x", "", "## Scope confirmation", "", "The scope holds two phases.", "2 phases.", "*Both* phases.", "_Both_ phases.", "`gaps.md` is read.", "(Both phases.)", '"Both" phases.', "![The dialog](a.png)", "- A phase.", "- *A* phase.", "- `a` phase.", "- 2 phases.", "- _a_ phase.", "- (a) phase.", '- "a" phase.', "- ![The dialog](a.png)", "  - A phase inside.", "  ![The dialog](a.png)", "### A part", "", "## Not verified", "", ...TABLE, "| closed The run | seen |", "", "## Not done", "", "Nothing.", "| A | B |", "|---|---|", "| a | b |", ""].join("\n"));
+    write(repo, `${T}/8-p/gaps.md`, ["# Closing memo: x", "", "## Scope confirmation", "", "The scope holds two phases.", "2 phases.", "*Both* phases.", "_Both_ phases.", "`gaps.md` is read.", "(Both phases.)", '"Both" phases.', "![The dialog](a.png)", "- A phase.", "- *A* phase.", "- `a` phase.", "- 2 phases.", "- _a_ phase.", "- (a) phase.", '- "a" phase.', "- ![The dialog](a.png)", "  - A phase inside.", "  ![The dialog](a.png)", "**Both** phases.", "", "## Not verified", "", ...TABLE, "| closed The run | seen |", "", "## Not done", "", "Nothing.", "| A | B |", "|---|---|", "| a | b |", ""].join("\n"));
     write(repo, `${T}/9-w/gaps.md`, memo("- nothing", "why: Every run was taken."));
     // Lines that end in a carriage return or in spaces are read as the same lines without them.
     write(repo, `${T}/10-c/gaps.md`, ["# Closing memo: x", "", "## Not verified  ", "", ...TABLE, "| closed The run | seen |  ", "", "## Not done", "", "Nothing.", ""].join("\r\n"));
@@ -304,6 +304,13 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/53-z/gaps.md`, memo("## Not verified", "", "## Not done", "", "Nothing."));
     write(repo, `${T}/54-h/gaps.md`, memo("## Not verified", "", "| Item | Who must answer |"));
     write(repo, `${T}/55-c/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The run | seen | the orchestrator |"));
+    // A heading of any level, or a list's marker where an item's text opens, in prose: each opens a block that can hold a second section over an open table. Inside the block `- nothing`, a line four spaces in that opens no text, or that holds a delimiter: it can stand a heading or a table inside the item.
+    write(repo, `${T}/56-h/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "### Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/57-s/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "* ## Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/58-l/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "- 1. ## Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/59-r/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken.", "    | Item | Who must answer |", "    |---|---|", "    | The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/60-q/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken.", "    ## Not yet verified", "    The run on GitHub's runner waits for the orchestrator."));
+    write(repo, `${T}/61-d/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken,", "    the run --|-- holds a delimiter."));
     write(repo, `${T}/24-n/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not\u00a0verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -363,7 +370,13 @@ describe("the plan of a settle", () => {
         { directory: `${T}/53-z`, rows: [unread("the section is empty")] },
         { directory: `${T}/54-h`, rows: [unread("its table `| Item | Who must answer |` has no delimiter row")] },
         { directory: `${T}/55-c`, rows: [outside(7)] },
+        { directory: `${T}/56-h`, rows: [outside(9)] },
+        { directory: `${T}/57-s`, rows: [outside(9)] },
+        { directory: `${T}/58-l`, rows: [outside(9)] },
+        { directory: `${T}/59-r`, rows: [outside(7)] },
         { directory: `${T}/6-l`, rows: [outside(5)] },
+        { directory: `${T}/60-q`, rows: [outside(7)] },
+        { directory: `${T}/61-d`, rows: [outside(7)] },
         { directory: `${T}/7-w`, rows: [outside(5)] },
         { directory: `${T}/8-d`, rows: [outside(6)] },
         { directory: `${T}/9-s`, rows: [outside(9)] },
