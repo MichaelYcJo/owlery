@@ -66,4 +66,4 @@ The other items of release 0.12.0 were read on 2026-12-19 by `git diff --stat or
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-19 | Which frame statement this corrects: `frame/design.md` S6, "36 bytes, 20 bytes shorter", `frame/plan.md`'s chosen row, "36 bytes", and `frame/design.md` *Grounding*'s `<28 characters>` for a person's temporary folder. In their place: the run's `TMPDIR` reads 35 bytes, `/private/tmp/owlery-gate-XXXXXX/tmp`, 21 bytes shorter than the 56 of a person's temporary folder, whose varying component holds 30 characters. | Round 1's three nits: a `node -e` probe printed 35, and `gate-folder.test.ts:310` asserts 35. | The plugin's `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* |
