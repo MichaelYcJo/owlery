@@ -39,9 +39,9 @@ jobs:
       - name: the check, at Owlery 0.13.0
         shell: bash
         run: |
-          git clone --quiet --depth 1 --branch v0.13.0 \
+          git clone --quiet --depth 1 --branch fix/1640-a-body-edit-leaves-a-cleared-pull-request-unmergeable \
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \
-          || git clone --quiet --depth 1 --branch release/v0.13.0 \
+          || git clone --quiet --depth 1 --branch fix/1640-a-body-edit-leaves-a-cleared-pull-request-unmergeable \
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"
 
       - name: a declared work item carries the records it owes
