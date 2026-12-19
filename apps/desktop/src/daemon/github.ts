@@ -580,9 +580,14 @@ function listedRounds(back: Back): number {
  * or is a sentence of the composition's own, so none is a marker line.
  */
 export function backSection(back: Back, directory: string, held = 0): string {
+  return `${[`${BACK_OPEN}\n## Inspection sheet`, ...backBlocks(back, directory, held)].join("\n\n")}\n${BACK_CLOSE}`;
+}
+
+/** The blocks of the back's section under its heading, as `backSection` writes them, with no head where the back holds no sentence there: the part a section of the ledger's export holds too (`ledger-export.ts#ledgerDocument`). */
+export function backBlocks(back: Back, directory: string, held = 0): string[] {
   const listed = back.rounds.filter((round) => round.findings.length > 0);
   const given = new Set((held > 0 ? listed.slice(-held) : []).map((round) => round.round));
-  const blocks = [`${BACK_OPEN}\n## Inspection sheet`, back.head.join(" ")];
+  const blocks = back.head.length === 0 ? [] : [back.head.join(" ")];
   for (const round of back.rounds) {
     blocks.push(`### ${round.title}`);
     if (given.has(round.round)) blocks.push(`\`${under(directory, `${ROUNDS_FOLDER}/${roundFile(round.round)}`)}\` holds this round's findings.`);
@@ -597,7 +602,7 @@ export function backSection(back: Back, directory: string, held = 0): string {
   if (back.outside !== null) blocks.push(back.outside);
   if (back.refused.length > 0) blocks.push(back.refused.map((line) => `- ${line}`).join("\n"));
   if (back.unread.length > 0) blocks.push(back.unread.join(" "));
-  return `${blocks.join("\n\n")}\n${BACK_CLOSE}`;
+  return blocks;
 }
 
 /**

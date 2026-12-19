@@ -677,6 +677,8 @@ const HANDLERS: Handlers = {
     // So is the ledger's part of that work item.
     takeLedger(message.requestId, { entries: message.entries, unread: message.unread });
   },
+  // No part of this build's window asks for a repository's ledger as a document, so an answer is let go.
+  ledgerExport() {},
   headlessDropped(message) {
     // The daemon drops only a session that ended, so no dialog that names the running sessions changes.
     dropHeadless(message.id);

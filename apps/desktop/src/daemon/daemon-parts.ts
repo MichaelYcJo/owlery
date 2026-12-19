@@ -39,6 +39,7 @@ import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReadsSubject } from "./daemon-reads";
+import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { LineCommentStore } from "./line-comments";
@@ -127,6 +128,8 @@ export interface DaemonParts {
   releases: ReleasesSubject;
   /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
   reads: ReadsSubject;
+  /** The ledger's export: a repository's ledger as one Markdown document, with the findings of each work item's committed records, at a client's request. */
+  ledgerExport: LedgerExportSubject;
   /** The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it. */
   diffs: DiffsSubject;
   lineComments: LineCommentsSubject;
