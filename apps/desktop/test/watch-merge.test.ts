@@ -3,8 +3,9 @@
 // order of the merges into one base (`src/daemon/daemon-pull-request.ts`,
 // #918's H1, H3, H4 and H5, and #1359's *Scope* items 2 and 3): no review's
 // request for changes standing, the method the base's rules allow, every run of
-// the head ended and passed, the head at the base's tip, and one merge into a
-// base at a time, the watch's and a person's press of "Merge"
+// the head ended and passed, the head at the base's tip, where the world's
+// base, a branch of the clone, leaves the daemon no base to merge into the
+// branch (#683 H2's fourth case), and one merge into a base at a time, the watch's and a person's press of "Merge"
 // (`src/daemon/daemon-merge-pull-request.ts`) alike, the work item made first
 // going first. Every daemon runs on the fake adapter, on a world of two work
 // items of one repository whose chains cleared with the merge delegated into
@@ -18,6 +19,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { localBaseSays } from "../src/daemon/base-bring-up";
 import { Daemon } from "../src/daemon/daemon";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { changesHeldSays, reviewsArgs } from "../src/daemon/merge-reviews";
@@ -196,7 +198,8 @@ const comparePath = (at: string): string => `api repos/{owner}/{repo}/compare/${
 const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArgs(urlOf(number), number, null)].join(" ");
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
 const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
-const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.`;
+/** The hold of a merge on the base's tip where the head lacks the count given of the base's commits: the tip's sentence, then why Owlery merges nothing into the branch, since the world's base is a branch of the clone (#683 H2's fourth case). */
+const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them. ${localBaseSays(BASE)}`;
 
 describe("the watch's merge of a delegated pull request", () => {
   it("merges with a squash where the base's rules allow it alone, against the person's default of merge, after it read the reviews, the rules, the runs of the head and the base's tip, and holds the next work item into that base, which lacks the commit the merge made (A1, A9)", async () => {

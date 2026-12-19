@@ -35,6 +35,7 @@ import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, r
 import { type MergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, type RepositoryMethods, mergeOwed, pullRequestOwed } from "./chain/pull-request";
 import type { Standing, Step } from "./chain/step";
 import { chainBranch } from "./daemon-chain-branch";
+import type { BringUpSubject } from "./daemon-bring-up";
 import type { ReadsSubject } from "./daemon-reads";
 import type { RecordRead } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
@@ -108,6 +109,8 @@ export interface PullRequestUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** The acts of the reads the pull request calls. */
   inspectionOf: ReadsSubject["inspectionOf"];
+  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold (`daemon-bring-up.ts`). */
+  bringUp: Pick<BringUpSubject, "heldOnTip">;
 }
 
 /** The failed-check events a read owes a read of the output of, and the machine's clock they were judged at. */
@@ -145,6 +148,7 @@ export class PullRequestSubject {
   private readonly broadcastInbox: PullRequestUses["broadcastInbox"];
   private readonly chainSet: PullRequestUses["chainSet"];
   private readonly inspectionOf: PullRequestUses["inspectionOf"];
+  private readonly bringUp: PullRequestUses["bringUp"];
   // What the watch's decisions read of the daemon beside the store (`pull-request-watch.ts#WatchReads`).
   private readonly watchReads: WatchReads;
   // The look for the open pull request of each work item that stores none, among its repository's open pull requests.
@@ -178,6 +182,7 @@ export class PullRequestSubject {
     this.broadcastInbox = uses.broadcastInbox;
     this.chainSet = uses.chainSet;
     this.inspectionOf = uses.inspectionOf;
+    this.bringUp = uses.bringUp;
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
     this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => this.adopt(held, url) });
     this.outputs = new KeptOutputs(options.runDir);
@@ -572,6 +577,9 @@ export class PullRequestSubject {
    * took one of that base as the watch's turn started, and one it takes
    * otherwise, which it ends once the merge has ended. In its turn it reads of
    * GitHub what the merge takes (`mergeReads`), and gives it to `mergeOwed`.
+   * Where that holds the merge on the base's tip, the hold stored is the one
+   * the bring-up of the branch to its base gives in that turn
+   * (`daemon-bring-up.ts#BringUpSubject.heldOnTip`).
    * Where the merge is owed, does not wait (`mergeWaits`) and the branch's
    * head, read again just before the merge, is still the head it read, it calls
    * `gh pr merge` with the method and `--match-head-commit` at that head
@@ -616,6 +624,8 @@ export class PullRequestSubject {
       await mine.ready;
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
       const owing = mergeOwed({ ...given, reads: await this.mergeReads(cli, viewed, head, (given.facts as RepositoryFacts).methods) });
+      // A hold on the base's tip asks the bring-up of the branch to its base, in this turn of the base.
+      if (owing.owed === false && owing.tip === true) return { ...read, held: await this.bringUp.heldOnTip({ repository, item }, head, viewed.base, owing.why) };
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }) } : read;
       // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again.
       const now = await branchHead(repository.folder, item.branch).catch(() => null);

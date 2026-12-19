@@ -1,9 +1,11 @@
-// The builder of the pull request: the watch and the merge Owlery makes,
+// The builder of the pull request: the watch and the merge Owlery makes, with
+// the bring-up of a branch to its base that a merge held on the tip asks,
 // each release's close, which merges through the watch's turns, the
 // person's press of "Merge", and the press that opens a pull request.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
 // order of construction.
 import type { Wiring } from "./daemon-parts";
+import { BringUpSubject } from "./daemon-bring-up";
 import { PullRequestSubject } from "./daemon-pull-request";
 import { ReleaseCloseSubject } from "./daemon-release-close";
 import { MergePullRequestSubject } from "./daemon-merge-pull-request";
@@ -12,6 +14,7 @@ import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 /** Builds the pull request's parts, in the order the root built them. */
 export function wirePullRequest(root: Wiring): void {
   const { options, parts } = root;
+  parts.bringUp = new BringUpSubject({ fetches: parts.fetches });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
@@ -30,6 +33,7 @@ export function wirePullRequest(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(), broadcast: (message) => parts.clientsSubject.broadcast(message),
     chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
     inspectionOf: (item, head) => parts.reads.inspectionOf(item, head),
+    bringUp: parts.bringUp,
   });
   parts.releaseClose = new ReleaseCloseSubject(options, { store: parts.store, releases: parts.releases.releases, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), mergeTurns: parts.pullRequest.mergeTurns, broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.mergePullRequest = new MergePullRequestSubject(options, { store: parts.store, chains: root.chains, branches: root.branches, workItems: parts.workItems, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), mergeTurns: parts.pullRequest.mergeTurns });

@@ -56,6 +56,7 @@ import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { ChainRunSubject } from "./daemon-chain-run";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
+import type { BringUpSubject } from "./daemon-bring-up";
 import type { UsageHoldSubject } from "./daemon-usage-hold";
 import type { GateSubject } from "./daemon-gate";
 import type { ClientsSubject } from "./daemon-clients";
@@ -148,6 +149,8 @@ export interface DaemonParts {
   unsavedEdits: UnsavedEditsSubject;
   /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
   pullRequest: PullRequestSubject;
+  /** The bring-up of a branch to its base: at a read of the watch whose merge is held on the base's tip, the fetch of the base and the test of its merge into the branch (`daemon-bring-up.ts`). */
+  bringUp: BringUpSubject;
   /** Each release's close: its pull request into the default branch, its merge where the person gave it and its tag. */
   releaseClose: ReleaseCloseSubject;
   /** The press of "Merge" in a work item's view: the person's own merge of its pull request. */

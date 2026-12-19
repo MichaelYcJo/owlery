@@ -78,15 +78,21 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ reads: null, merge: "the person" }))).toEqual({ owed: false, why: null });
   });
 
-  it("holds the merge with the read's sentence where no method stands for the base, the head lacks the base's tip, or a run of the head has not ended or did not pass, the method first and the tip before the runs (A2, A5, A6, A7)", () => {
+  it("holds the merge with the read's sentence where no method stands for the base, the head lacks the base's tip, marked as the tip's hold, or a run of the head has not ended or did not pass, the method first and the tip before the runs (A2, A5, A6, A7, and #683 Scope item 4)", () => {
     const method = { method: null, why: "No merge method is allowed both by the repository and by the rules on release/x, so Owlery merges nothing into it." } as const;
     const tip = { holds: false, behind: 2, why: "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them." } as const;
     const runs = { ended: false, reason: "running", why: "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go." } as const;
     expect(mergeOwed(given({ reads: { ...READS, method } }))).toEqual({ owed: false, why: method.why });
-    expect(mergeOwed(given({ reads: { ...READS, tip } }))).toEqual({ owed: false, why: tip.why });
+    expect(mergeOwed(given({ reads: { ...READS, tip } }))).toEqual({ owed: false, why: tip.why, tip: true });
     expect(mergeOwed(given({ reads: { ...READS, runs } }))).toEqual({ owed: false, why: runs.why });
     expect(mergeOwed(given({ reads: { ...READS, method, runs, tip } }))).toEqual({ owed: false, why: method.why });
-    expect(mergeOwed(given({ reads: { ...READS, runs, tip } }))).toEqual({ owed: false, why: tip.why });
+    expect(mergeOwed(given({ reads: { ...READS, runs, tip } }))).toEqual({ owed: false, why: tip.why, tip: true });
+  });
+
+  it("does not mark as the tip's hold a hold whose comparison of the head with the base was not read, as it says nothing of what the head lacks (#683 Scope item 4)", () => {
+    const unread = { holds: false, behind: null, why: "Owlery could not read how the pull request's head compares with release/x, so it does not merge it: gh api printed no comparison Owlery reads." } as const;
+    const held = mergeOwed(given({ reads: { ...READS, tip: unread } }));
+    expect([held, "tip" in held]).toEqual([{ owed: false, why: unread.why }, false]);
   });
 
   it("holds the merge where a request for changes stands, with the read's sentence and the authors oldest first, before the method, the base's tip and the runs; holds it with the read's sentence and no authors where the reviews were not read; and holds nothing on reviews where another condition fails first or nothing was asked of Owlery (#1359 S1, S8, S11, S12, S13)", () => {
