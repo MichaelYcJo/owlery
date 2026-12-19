@@ -18,7 +18,7 @@ import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { commitClearedAfterAFix, commitInspection } from "./chain-roles";
 import { client, heldGit, standing, standingWorld } from "./chain-run";
-import { cleanups } from "./daemon-run";
+import { cleanups, watchedGit } from "./daemon-run";
 import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -198,11 +198,12 @@ describe("an export under way when the daemon closes", () => {
   async function closedDuring(when: (greeting: WorkItem) => string) {
     const { c, d, runDir, made, greeting, farewell, folderless } = await started();
     enter(runDir, entriesOf(greeting, farewell, folderless));
-    const noted = join(made.base, "export-git.txt");
-    const held = heldGit(cleanups, made.base, `echo "$*" >> '${noted}'; ${when(greeting)}`);
+    // Every git notes its call through a stand-in that stays on the path after the hold is let go, and the held one is noted once it runs.
+    const watched = watchedGit(made.base);
+    const held = heldGit(cleanups, made.base, when(greeting));
     c.send({ type: "exportLedger", requestId: 1, repoId: greeting.repoId });
     await until(() => (held.waiting() ? true : undefined), "the export's held git");
-    const from = readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").length - 1;
+    const from = watched.noted().length;
     let closed = false;
     const closing = d.close().then(() => {
       closed = true;
@@ -212,7 +213,9 @@ describe("an export under way when the daemon closes", () => {
     const before = closed;
     held.release();
     await closing;
-    const calls = readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").slice(from);
+    const calls = watched.noted().slice(from);
+    // The held call runs once it is let go, so the calls hold it: a stand-in that noted nothing after the hold would pass every case below.
+    expect(calls.length).toBeGreaterThan(0);
     return { before, calls, greeting, farewell };
   }
 
