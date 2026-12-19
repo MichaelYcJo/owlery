@@ -262,6 +262,8 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/26-s/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "nothing", "", "Not", "verified", "---", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/27-b/gaps.md`, memo("## Not&nbsp;verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |", "", "## Not verified", "", "- nothing"));
     write(repo, `${T}/28-y/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/29-g/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", "Item | Who must answer", " :--- | --- ", "The run on GitHub's runner | the orchestrator"));
+    write(repo, `${T}/30-h/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not yet verified", "", "<table><tr><td>The run on GitHub's runner</td><td>the orchestrator</td></tr></table>"));
     write(repo, `${T}/24-n/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not\u00a0verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -290,7 +292,9 @@ describe("the plan of a settle", () => {
         { directory: `${T}/26-s`, rows: [unread("line 16 holds a table outside the section, under no heading `## Not done`")] },
         { directory: `${T}/27-b`, rows: [unread("line 6 holds a table outside the section, under no heading `## Not done`")] },
         { directory: `${T}/28-y`, rows: [unread("line 10 holds a table outside the section, under no heading `## Not done`")] },
+        { directory: `${T}/29-g`, rows: [unread("line 10 holds a table outside the section, under no heading `## Not done`")] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
+        { directory: `${T}/30-h`, rows: [unread("line 9 holds a table outside the section, under no heading `## Not done`")] },
         { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
         { directory: `${T}/5-n`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
         { directory: `${T}/6-l`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
