@@ -51,7 +51,9 @@ const startOf = (entry: Record<string, unknown>): Pick<PullRequestCheck, "starte
  * for `SUCCESS`, and failed for every other, except that the status
  * `INSPECTION_CHECK` in the state `SUCCESS` whose `description` is one of
  * `NEUTRAL_TITLES` is neutral, a result of Owlery's check that judged
- * nothing. Each of the two takes its
+ * nothing. `gh` prints no `description`, so that one is the description
+ * `github.ts#viewPullRequestUpdated` reads from the head's statuses and sets
+ * on the entry. Each of the two takes its
  * `startedAt` as printed (`startOf`), which for a `StatusContext` is when its
  * newest status was posted. An entry that is neither, or
  * lacks its name or its status or state, is a failed check named by its

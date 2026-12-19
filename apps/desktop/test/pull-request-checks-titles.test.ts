@@ -5,11 +5,18 @@
 // Python's own parser lists the title of every `Outcome` the check builds with
 // the conclusion `NEUTRAL`, and every other title constant the check names, so
 // the daemon's spelling and the check's cannot part (`frame/design.md` H3 of
-// #1640).
+// #1640). Each title is read as a person's daemon reads it, through
+// `github.ts#viewPullRequest` against a stand-in `gh` that prints the rollup in
+// the shape `gh pr view` prints it, with no description, and the head's
+// statuses in the shape GitHub's REST answer gives them.
 import { spawnSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
-import { checksOf, inspectedIn, inspectionCheckIn } from "../src/daemon/pull-request-checks";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { viewPullRequest } from "../src/daemon/github";
 import { ownPath } from "./own-repository";
+import { standIn } from "./stand-ins";
 
 const CHAIN_CHECK = ownPath("pr-check/skills/code-review/scripts/chain_check.py", __filename);
 
@@ -47,23 +54,33 @@ function checkTitles(): { neutral: string[]; others: string[]; loose: number } {
   return JSON.parse(ran.stdout) as { neutral: string[]; others: string[]; loose: number };
 }
 
-/** The commit status `inspection` as `gh pr view`'s `statusCheckRollup` gives it, in the state `SUCCESS` with the description given. */
-const status = (description: string) => ({ __typename: "StatusContext", context: "inspection", state: "SUCCESS", description, targetUrl: "https://github.com/owner/project/actions/runs/7" });
+const FOLDER = mkdtempSync(join(tmpdir(), "owlery-titles-"));
+afterAll(() => rmSync(FOLDER, { recursive: true, force: true }));
+
+/** The commit status `inspection` as `gh pr view`'s `statusCheckRollup` prints it, in the state `SUCCESS`, with no description. */
+const STATUS = { __typename: "StatusContext", context: "inspection", state: "SUCCESS", startedAt: "2026-12-20T10:00:00Z", targetUrl: "https://github.com/owner/project/actions/runs/7" };
+
+/** The pull request as a stand-in `gh` gives it whose head's statuses hold the status `inspection` with the description given: `gh pr view` prints `STATUS`, and `gh api` the combined statuses. */
+function viewed(description: string): ReturnType<typeof viewPullRequest> {
+  writeFileSync(join(FOLDER, "view.json"), JSON.stringify({ number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "release/x", mergedAt: null, statusCheckRollup: [STATUS] }));
+  writeFileSync(join(FOLDER, "status.json"), JSON.stringify({ state: "success", statuses: [{ context: "inspection", state: "success", description, target_url: STATUS.targetUrl }] }));
+  const gh = standIn(join(FOLDER, "gh"), `if [ "$1" = api ]; then cat '${join(FOLDER, "status.json")}'; exit 0; fi\ncat '${join(FOLDER, "view.json")}'`);
+  return viewPullRequest({ gh: [gh], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: FOLDER, limitMs: 10_000 }, "https://github.com/owner/project/pull/3");
+}
 
 describe("the titles of the check's results that judged nothing, as the daemon reads the status inspection", () => {
-  it("reads the status inspection posted in the state success with the title of each result the check concludes neutral as neutral, and with each other title the check names as passed (A4, H3 of #1640)", () => {
+  it("reads the status inspection posted in the state success with the title of each result the check concludes neutral as neutral, and with each other title the check names as passed, from the description it reads from the head's statuses (A4, H3 of #1640)", async () => {
     const { neutral, others, loose } = checkTitles();
     expect(loose, "a read of NEUTRAL outside an Outcome and STATES").toBe(0);
     expect(neutral.length).toBeGreaterThan(0);
     expect(others.length).toBeGreaterThan(0);
     for (const title of neutral) {
-      expect(inspectionCheckIn([status(title)])?.state, title).toBe("neutral");
-      expect(checksOf([status(title)], new Map()).list[0]?.state, title).toBe("neutral");
-      expect(inspectedIn([status(title)]), title).toBe(false);
+      const read = await viewed(title);
+      expect([read.inspectionCheck?.state, read.list[0]?.state, read.inspected], title).toEqual(["neutral", "neutral", false]);
     }
     for (const title of others) {
-      expect(inspectionCheckIn([status(title)])?.state, title).toBe("passed");
-      expect(inspectedIn([status(title)]), title).toBe(true);
+      const read = await viewed(title);
+      expect([read.inspectionCheck?.state, read.list[0]?.state, read.inspected], title).toEqual(["passed", "passed", true]);
     }
   });
 });

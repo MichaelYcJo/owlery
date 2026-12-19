@@ -24,8 +24,11 @@ export const INSPECTION_CHECK = "inspection";
  * newest check run of that name otherwise. Its `state` is read as a check's
  * row reads the entry, a status titled as a result of the check that judged
  * nothing reading `neutral`, and its `link` is the entry's address, or null
- * where GitHub gives none. So `state` reads `passed` exactly where the
- * delegated merge reads the head inspected.
+ * where GitHub gives none. So `state` reads `passed` wherever the delegated
+ * merge reads the head inspected, and on one head more: one whose status of
+ * that name reads `SUCCESS` and whose description the read of the head's
+ * statuses did not give, which leaves the head not inspected
+ * (`daemon/github.ts#viewPullRequestUpdated`).
  */
 export interface InspectionCheck {
   state: PullRequestCheck["state"];

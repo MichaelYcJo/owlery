@@ -13,7 +13,10 @@ import type { InspectionCheck, PullRequest } from "../src/shared/protocol-github
 
 describe("the checks of a pull request, as gh pr view's statusCheckRollup gives them", () => {
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
-  const context = (name: string, state: string, description: string | null = null) => ({ __typename: "StatusContext", context: name, state, description, targetUrl: `https://ci.example/${name}` });
+  /** A status context as `gh pr view` prints it, with no `description` (`frame/design.md` G13 of #1640). */
+  const context = (name: string, state: string) => ({ __typename: "StatusContext", context: name, state, targetUrl: `https://ci.example/${name}` });
+  /** The status context `name` as `github.ts#viewPullRequestUpdated` hands it on once it has read the description from the head's statuses, which it does for the status `inspection` that reads `SUCCESS` alone (cases in `pull-request.test.ts`). */
+  const described = (name: string, state: string, description: string | null) => ({ ...context(name, state), description });
   /** No event of a workflow run read, as where no two check runs share a name and `viewPullRequest` reads none. */
   const NONE: ReadonlyMap<string, string> = new Map();
 
@@ -220,30 +223,30 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(inspectionCheckIn([{ ...failedLater, detailsUrl: null }])).toEqual({ state: "failed", link: null });
     expect(inspectionCheckIn([run("build", "COMPLETED", "FAILURE"), context("ci/inspection", "FAILURE"), "a line"])).toBeUndefined();
     // Whatever the rollup, the newest run reads passed exactly where the head reads inspected.
-    const rollups = [[earlier], [earlier, failedLater], [failedLater, earlier], [context("inspection", "SUCCESS")], [context("inspection", "FAILURE")], [failedLater, context("inspection", "SUCCESS")], [earlier, context("inspection", "FAILURE")], [earlier, context("inspection", "SUCCESS", "Draft: judged when it is ready")], [run("build", "COMPLETED", "SUCCESS")], [inspection(null, undefined, 2, "QUEUED"), earlier]];
+    const rollups = [[earlier], [earlier, failedLater], [failedLater, earlier], [context("inspection", "SUCCESS")], [context("inspection", "FAILURE")], [failedLater, context("inspection", "SUCCESS")], [earlier, context("inspection", "FAILURE")], [earlier, described("inspection", "SUCCESS", "Draft: judged when it is ready")], [run("build", "COMPLETED", "SUCCESS")], [inspection(null, undefined, 2, "QUEUED"), earlier]];
     for (const rollup of rollups) expect(inspectionCheckIn(rollup)?.state === "passed", JSON.stringify(rollup)).toBe(inspectedIn(rollup));
   });
 
   it("reads the status inspection that reads success with the title of a result that judged nothing as neutral: its row says so, the line counts it with the neutral checks, and the head is not inspected (A4 of #1640)", () => {
-    // Each title the check posts a result that judged nothing under is read so by `pull-request-checks-titles.test.ts`; a draft's stands for them here.
+    // Each title the check posts a result that judged nothing under is read so through `viewPullRequest` by `pull-request-checks-titles.test.ts`; a draft's stands for them here, on the entry as the view completes it.
     const draft = "Draft: judged when it is ready";
-    const read = checksOf([context("inspection", "SUCCESS", draft), run("build", "COMPLETED", "SUCCESS")], NONE);
+    const read = checksOf([described("inspection", "SUCCESS", draft), run("build", "COMPLETED", "SUCCESS")], NONE);
     expect(read.list.map(({ name, state }) => `${name} ${state}`)).toEqual(["inspection neutral", "build passed"]);
     expect(read.checks).toBe("passed");
-    expect(inspectionCheckIn([context("inspection", "SUCCESS", draft)])).toEqual({ state: "neutral", link: "https://ci.example/inspection" });
-    expect(inspectedIn([context("inspection", "SUCCESS", draft)])).toBe(false);
+    expect(inspectionCheckIn([described("inspection", "SUCCESS", draft)])).toEqual({ state: "neutral", link: "https://ci.example/inspection" });
+    expect(inspectedIn([described("inspection", "SUCCESS", draft)])).toBe(false);
     // Another context's status keeps the state it reads, whatever its description says, and so does a status of the name that failed.
-    expect(checksOf([context("ci/lint", "SUCCESS", draft)], NONE).list[0]?.state).toBe("passed");
-    expect(checksOf([context("inspection", "FAILURE", draft)], NONE).list[0]?.state).toBe("failed");
+    expect(checksOf([described("ci/lint", "SUCCESS", draft)], NONE).list[0]?.state).toBe("passed");
+    expect(checksOf([described("inspection", "FAILURE", draft)], NONE).list[0]?.state).toBe("failed");
     // A title that judged something, a result that declares no work item among them, passes.
     for (const title of ["Cleared at 4293fbd", "Not judged: no work item is declared", "Draft", null]) {
-      expect(inspectionCheckIn([context("inspection", "SUCCESS", title)])?.state, String(title)).toBe("passed");
-      expect(inspectedIn([context("inspection", "SUCCESS", title)]), String(title)).toBe(true);
+      expect(inspectionCheckIn([described("inspection", "SUCCESS", title)])?.state, String(title)).toBe("passed");
+      expect(inspectedIn([described("inspection", "SUCCESS", title)]), String(title)).toBe(true);
     }
   });
 
   it("reads the status inspection as the verdict where a check run of that name stands at the same head too, whatever the run reads, and drops that run from the checks (A7 of #1640)", () => {
-    const status = (state: string) => context("inspection", state, state === "SUCCESS" ? "Cleared at 4293fbd" : "Inspection lapsed: a commit landed after 4293fbd");
+    const status = (state: string) => (state === "SUCCESS" ? described("inspection", state, "Cleared at 4293fbd") : context("inspection", state));
     for (const rollup of [[earlier, status("FAILURE")], [status("FAILURE"), earlier]]) {
       expect(inspectionCheckIn(rollup)).toEqual({ state: "failed", link: "https://ci.example/inspection" });
       expect(inspectedIn(rollup)).toBe(false);
