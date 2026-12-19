@@ -64,7 +64,6 @@ In:
 
 Out, and why:
 
-- **The release dialog's closed release offers no publish.** Its row (#1261) keeps the press that opens the draft. The issue asks for the inbox's row, and the second surface is a part of *What the daemon could do beyond the issue*.
 - **No edit of a published release, no delete of a draft, and no rerun of a failed package run.** The issue asks for none, and each is an act that leaves the machine the rule of the drafts group keeps from Owlery.
 - **No summary, no install paragraph and no header in the composed note.** Nothing in the records holds a release's summary, and the person writes it in the dialog's field where they want one.
 - **A repository whose records root stands outside its history** (local mode) has no fragment in git's objects, so its note holds none and the dialog says so (row *No fragment* below). Reading a local records root at a tag is no fact git keeps.
