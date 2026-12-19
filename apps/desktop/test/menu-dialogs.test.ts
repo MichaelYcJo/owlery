@@ -30,6 +30,7 @@ import { PLAN_WAIT_MS } from "../src/renderer/dialog";
 import { REGISTER_ONLY_SAYS } from "../src/renderer/view/form";
 import { deleteSays } from "../src/renderer/view/removal";
 import { READY_OFF_SAYS } from "../src/renderer/view/ready-worktree";
+import { SETTLES_SAYS } from "../src/renderer/view/settings";
 import {
   aside,
   app,
@@ -109,6 +110,24 @@ describe("the menus in the built app", () => {
     await menuGone();
   }
 
+  /**
+   * Opens the settings of the repository `second` holds from its menu, and
+   * waits until the row that keeps a worktree ready says something. The
+   * dialog opens before the plan it asks the daemon for, and where keeping is
+   * off the row says nothing until the plan is drawn, which writes the row's
+   * sentence and so moves Save and Cancel down: a press sent before it can
+   * arrive on the button and its release land beside it, and no click reaches
+   * the button. Where keeping is on, the row says the ready worktree's state
+   * from the opening, and the plan, which names the command the row already
+   * shows, moves nothing. The repository has no remote, so the plan names no
+   * default branch and leaves the merges hint as it stood.
+   */
+  async function openSettings(): Promise<void> {
+    await fromMenu(2, "Settings");
+    await dialogOpen("settings-dialog");
+    await app.until(`document.getElementById("settings-ready-says").textContent !== ""`, "the sentence of the ready worktree's row in the settings");
+  }
+
   it("registers a repository alone through the form's choice: the name, the base and the kind are off, the button reads Register, a refusal is shown in the form, and the repository then stands in the sidebar with no work item, as git held it", async () => {
     const before = held(second.repo);
     await app.click("#new-work-item");
@@ -172,8 +191,7 @@ describe("the menus in the built app", () => {
   });
 
   it("changes a repository's name on its row and the base of its new work items in the settings dialog, which then holds both", async () => {
-    await fromMenu(2, "Settings");
-    await dialogOpen("settings-dialog");
+    await openSettings();
     expect(await value<string[]>(`[document.getElementById("settings-name").value, document.getElementById("settings-name").placeholder]`)).toEqual(["", "second"]);
     await app.until(`[...document.getElementById("settings-base").options].some((option) => option.value === "main")`, "the repository's bases in the settings");
     expect(await value<string[]>(`[...document.getElementById("settings-base").options].map((option) => option.textContent)`)).toEqual(["The repository's default branch", "main"]);
@@ -184,8 +202,7 @@ describe("the menus in the built app", () => {
     await dialogClosed("settings-dialog");
     await app.until(`document.querySelector('${repository(2)} .fold .word').textContent === "Docs site"`, "the new name on the row");
     expect(await value<string>(`document.querySelector('${repository(2)} .repository-menu').getAttribute("aria-label")`)).toBe("Menu of Docs site");
-    await fromMenu(2, "Settings");
-    await dialogOpen("settings-dialog");
+    await openSettings();
     await app.until(`document.getElementById("settings-base").options.length === 2`, "the repository's bases in the settings");
     expect(await value<string[]>(`[document.getElementById("settings-name").value, document.getElementById("settings-base").value]`)).toEqual(["Docs site", "main"]);
     await app.click("#settings-cancel");
@@ -198,22 +215,19 @@ describe("the menus in the built app", () => {
     const box = `[document.getElementById("settings-ready-field").hidden, document.getElementById("settings-ready").checked, document.getElementById("settings-ready").disabled, document.getElementById("settings-ready-says").textContent]`;
     const state = (checked: boolean): string => `document.getElementById("settings-ready").checked === ${String(checked)} && /^(Waiting to be set up|Being set up), for /.test(document.getElementById("settings-ready-says").textContent)`;
     try {
-      await fromMenu(2, "Settings");
-      await dialogOpen("settings-dialog");
+      await openSettings();
       await app.until(`document.getElementById("settings-ready-command").textContent === "make setup"`, "the command under the box");
       expect(await value<unknown[]>(box)).toEqual([false, false, false, READY_OFF_SAYS]);
       await app.click("#settings-ready");
       await app.click("#settings-submit");
       await dialogClosed("settings-dialog");
-      await fromMenu(2, "Settings");
-      await dialogOpen("settings-dialog");
+      await openSettings();
       await app.until(state(true), "the box ticked and the ready worktree's state");
       // Keeping turned off from another window: the open dialog says so, and its box stays ticked, so a Save turns keeping on again.
       await fromElsewhere({ type: "setRepository", requestId: 3, id: 2, keepReady: null }, `document.getElementById("settings-ready-says").textContent === ${JSON.stringify(READY_OFF_SAYS)} && document.getElementById("settings-ready").checked`, "the open settings saying keeping is off, the box still ticked");
       await app.click("#settings-submit");
       await dialogClosed("settings-dialog");
-      await fromMenu(2, "Settings");
-      await dialogOpen("settings-dialog");
+      await openSettings();
       await app.until(state(true), "the box ticked and the ready worktree's state again");
       // The settings say "Waiting to be set up" before the daemon's git adds the worktree, so the listing is waited for.
       await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed");
@@ -221,16 +235,14 @@ describe("the menus in the built app", () => {
       await app.click("#settings-submit");
       await dialogClosed("settings-dialog");
       await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? undefined : true), "the ready worktree removed");
-      await fromMenu(2, "Settings");
-      await dialogOpen("settings-dialog");
+      await openSettings();
       await app.until(`document.getElementById("settings-ready-says").textContent === ${JSON.stringify(READY_OFF_SAYS)}`, "the settings saying keeping is off");
       expect(await value<unknown[]>(box)).toEqual([false, false, false, READY_OFF_SAYS]);
       // Keeping turned on from another window: the open dialog says the state with its box left clear, and the dialog opened again stands ticked.
       await fromElsewhere({ type: "setRepository", requestId: 4, id: 2, keepReady: { setupCommand: "make setup\n" } }, state(false), "the open settings saying the ready worktree's state, the box still clear");
       await app.click("#settings-cancel");
       await dialogClosed("settings-dialog");
-      await fromMenu(2, "Settings");
-      await dialogOpen("settings-dialog");
+      await openSettings();
       await app.until(state(true), "the dialog opened again ticked, with the ready worktree's state");
       // The worktree is listed before the turn-off, so the wait for its removal below reads a removal and not a worktree not yet added.
       await until(() => (git(second.repo, "worktree", "list", "--porcelain").includes("locked owlery ready worktree") ? true : undefined), "the ready worktree listed again");
@@ -241,6 +253,24 @@ describe("the menus in the built app", () => {
     } finally {
       rmSync(join(second.repo, ".worktreesetup"), { force: true });
     }
+  });
+
+  it("settles a repository's releases from its settings: the box stands clear with its sentence, a Save with it ticked keeps the setting on in the daemon's store and the dialog opened again stands ticked, and a Save with it cleared takes the setting out of the store (A1 of #239)", async () => {
+    const box = `[document.getElementById("settings-settles-field").hidden, document.getElementById("settings-settles").checked, document.getElementById("settings-settles-says").textContent]`;
+    /** What the app's daemon keeps in its store of whether it settles the releases of the repository of `second`. */
+    const stored = (): unknown => (JSON.parse(readFileSync(join(app.userData, "run", "repositories.json"), "utf8")) as { repositories: { folder: string; settlesReleases?: unknown }[] }).repositories.find((kept) => kept.folder === second.repo)?.settlesReleases;
+    await openSettings();
+    expect(await value<unknown[]>(box)).toEqual([false, false, SETTLES_SAYS]);
+    await app.click("#settings-settles");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    expect(stored()).toBe(true);
+    await openSettings();
+    expect(await value<unknown[]>(box)).toEqual([false, true, SETTLES_SAYS]);
+    await app.click("#settings-settles");
+    await app.click("#settings-submit");
+    await dialogClosed("settings-dialog");
+    expect(stored()).toBeUndefined();
   });
 
   it("shows before a repository's name the one character its icon dialog takes, and refuses two there", async () => {

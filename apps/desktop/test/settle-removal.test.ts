@@ -2,7 +2,8 @@
 // The settle's removal in a repository's main checkout
 // (`src/daemon/settle-removal.ts`): the plan of the commit that removes each
 // work item's directory Owlery's settle reader does not keep, read at the
-// commit the checkout stands at, with what blocks it, and the commit itself,
+// commit the checkout stands at, with what blocks it, what the removal takes
+// out at any commit, as a release's settle reads it, and the commit itself,
 // with what it puts back where git refuses it or it is ended. Each case runs
 // in a temporary repository, never in Owlery's own. The daemon's handling of
 // the two requests stands in `daemon-settle.test.ts`.
@@ -10,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, settleRecords } from "../src/daemon/settle-removal";
+import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, readRemoval, settleRecords } from "../src/daemon/settle-removal";
 import { readSettledAt } from "../src/daemon/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, runs, temporaryRepository } from "./repositories";
@@ -367,6 +368,30 @@ describe("the plan of a settle", () => {
     // Past five paths, the rest are counted.
     for (const name of ["a", "b", "c", "d"]) write(repo, `${T}/8-o/${name}.md`, "# More\n");
     expect((await planSettle(repo)).blocked).toBe(`Git lists ${T}/1-x/frame/design.md, ${T}/2-x/new.md, ${T}/3-y/decisions.md, ${T}/8-o/a.md, ${T}/8-o/b.md and 2 other paths under ${T}/ as staged, changed or not tracked, and Owlery settles the records as the commit holds them. Commit each path or put it back as the commit has it, and open this again.`);
+  });
+});
+
+describe("the removal read at a commit", () => {
+  it("reads a commit the checkout does not stand at, keeps the directory that declares the branch it is given, in the words of a release's branch, and is blocked by no state of the checkout (#239's *Scope* item 4)", async () => {
+    const { repo } = repository();
+    const commit = released(repo);
+    // The checkout stands detached before the release's records, with a file not tracked under `threads/`, which blocks a plan.
+    git(repo, "checkout", "--quiet", "--detach", `${commit}~1`);
+    write(repo, `${T}/1-x/new.md`, "not tracked\n");
+    const before = [head(repo), status(repo)];
+    const read = await readRemoval(repo, "main", { name: "main", of: "release" });
+    expect(read.commit).toBe(commit);
+    expect(read.root).toBe("agentory");
+    expect(read.removes).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/8-o`]);
+    const release = { line: null, why: "its routing.md declares the branch main, the release's branch, so it is that branch's own work" };
+    expect(read.keeps.filter(({ directory }) => directory.endsWith("-w"))).toEqual([
+      { directory: `${T}/6-w`, rows: [release] },
+      { directory: `${T}/7-w`, rows: [release, OPEN_ROW] },
+    ]);
+    // Given no branch, the directory that declares one and holds nothing open goes.
+    expect((await readRemoval(repo, commit, null)).removes).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/6-w`, `${T}/8-o`]);
+    expect(await readRemoval(repo, `${commit}~2`, null)).toEqual({ commit: git(repo, "rev-parse", `${commit}~2`).trim(), root: null, removes: [], keeps: [] });
+    expect([head(repo), status(repo)]).toEqual(before);
   });
 });
 

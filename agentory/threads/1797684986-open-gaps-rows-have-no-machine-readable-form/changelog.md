@@ -1,8 +1,0 @@
-# Changelog: a closing memo's rows stand in `aicd` blocks that the settle reads exactly
-
-Issue #1609: the settle kept a work item's directory while its closing memo, `gaps.md`, held an open row of `## Not verified`. It found the rows by matching a list of the lines the memo's table and prose took, so a memo spelt another way could read as one with no open row, and its directory left with a row still open.
-
-- **A row is a block, and the settle reads only the blocks.** Each row of `## Not verified` is an `aicd` block with an id, the item, who answers it and its state, `open` or `closed`, and a closed row adds what closed it. A memo with nothing unverified holds the one block `unverified: none` with its grounds. The settle keeps a directory while its memo holds an open row, and keeps it too, saying why, where the memo holds no block, where a block does not read or a value is still a placeholder, and where a line outside the blocks leaves the memo unread, as a line that opens an HTML comment does.
-- **A memo of the earlier form keeps its directory until it is rewritten.** A memo that still holds the table `| Item | Who must answer |` is kept at every settle, and the settle dialog says that each row is to be rewritten as a block. The memos that stand in the repository's history are kept the same way.
-- **The role bundle gives the new form.** The memo's template writes a row as a block, and the bundle's texts that named the table's cells, the leading `closed` or `- nothing` now name the block's keys, with examples the suite reads through the settle's reader.
-- **The documents say it.** `docs/architecture.md` *Records are committed to the repository* and its Korean edition state the reading of a memo's blocks.
