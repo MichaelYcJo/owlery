@@ -5,8 +5,9 @@
 // (`composeReleaseNote`): the daemon answers the note it composes from the
 // release's changelog fragments and the note the draft holds on GitHub, and
 // the field opens with the second in place of the first where it is not
-// empty. A press of "Publish" sends the field's text and
-// the box (`publishDraftRelease`). The daemon's `draftReleasePublished`
+// empty. A press of "Publish" sends the field's text, the box and the note
+// the draft held on GitHub when the dialog opened (`publishDraftRelease`),
+// which the daemon refuses where GitHub holds another note now. The daemon's `draftReleasePublished`
 // closes the dialog, and a refusal stands in it with the note kept. Only
 // that press publishes. What it says is ./view/publish-draft's.
 import { byId, request, send } from "./shared";
