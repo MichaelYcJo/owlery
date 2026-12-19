@@ -44,3 +44,31 @@ target: 8b4dae9b9 against 8cf2f2bcc
 confirms: round-1#1
 Verdict: withheld reason: (1) `frame/plan.md` *Judgments of the run* holds no row whose `Judgment` cell opens with `Which prefix the pull request's title takes:`, so `agentic pr-body <item> --records` refuses at `8b4dae9b9` (exit 1) and the pull request's body cannot be composed from this commit; the row is the orchestrator's, owed before the preflight. (2) The orchestrator's correction row of 2026-12-19 in `frame/plan.md` *Judgments of the run* names phase 1's *Verified by* cell as corrected and says the daemon case goes, while that cell of `frame/plan.md` *Phases* row 1, a part `agentic pr-body` reads, still gives Done when 1's run on the real path as "a case that starts the daemon on a repository committed with real git ... and asks its `planSettle`", which `5865b1692` removed from `apps/desktop/test/daemon-settle.test.ts`; the cell is rewritten in place to say what the row says. (3) The crafter's `changelog.md`, second bullet, says a kept folder's reason holds git's words "and otherwise ... the failed command", where `apps/desktop/src/daemon/settle.ts:458` gives the read's error message, which for a read past `BRANCH_OUTPUT_BYTES`, a failure the first bullet names, is `stdout maxBuffer length exceeded` and names no command (executed by a probe under `node` v22.14.0).
 ```
+
+# Inspection at `09119884f`
+
+This run audits what came after the verdict block above, whose `target:` is `8b4dae9b9`. The commits since it are `090a5b3f3`, which holds `trail/gate.md` and `inspection.md` alone, and `09119884f`, which changes `changelog.md` and `frame/plan.md` alone. Both lists come from `git -C <root> log --ignore-submodules=none --no-merges --name-only 8b4dae9b9..HEAD ^8cf2f2bcc`, which exited 0 and touched no path under `trail/rounds/` and no path outside the work item's directory. So the code, the cases and the round's close that the block above read stand as it read them.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Reason 1 is answered: the row that grounds the title's prefix stands, and the body composes from the records | `frame/plan.md` *Judgments of the run*, the row `Which prefix the pull request's title takes: fix:` | `agentic pr-body agentory/threads/1797684990-settle-fallback-rejects-the-plan-over-the-read-limit --records`, in `<root>` | holds (executed): exit 0, `composes: the records of ... give the part below ## From the records`. `fix:` agrees with issue #1605's title and with a change that mends a rejection (read). |
+| Reason 3 is answered: a reason holds what the failed read said where git printed no words | `changelog.md`, second bullet | read against `apps/desktop/src/daemon/settle.ts:458` and the probe of the block above | holds (read): "otherwise with what the failed read said, such as that git's output passed the read's limit" agrees with `stdout maxBuffer length exceeded` and with `Command failed: ...`. `git -C <root> grep -n -i 'failed command' -- <item>` prints no outgoing record. |
+| Round-1#1's close, named on the block above's `confirms:` line | `trail/rounds/round-1.md`, finding 1 | `git -C <root> log 8b4dae9b9..HEAD` (the listing above) | holds (read): no commit since the block touched `5865b1692`'s file or the round's record, so the close stands as the block above read it. |
+
+## The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `frame/plan.md` *Phases* row 1, *Verified by* (reason 2) | the body's account of phase 1's runs | the correction rows of *Judgments of the run*, and HEAD's `apps/desktop/test/settle-removal.test.ts` and `daemon-settle.test.ts` | holds (read): the cell now gives Done when 1's run on the real path to the case of `settle-removal.test.ts` over real git, and says the daemon run was executed at `a7de13087` and its case went in round 1, as both correction rows say and HEAD holds. |
+| `frame/plan.md` *Judgments of the run*, the rows `09119884f` added | the prefix the body quotes; which statements stand corrected; why the rounds end | the diff `8b4dae9b9..09119884f` and round-1's record | holds (read): the prefix row as above; the correction row names the cell it rewrote; the rounds-end row agrees with round 1's one finding and its small close. |
+| `changelog.md` | the release note | HEAD's `settle.ts#readCommit` | holds (read): both bullets and the opening paragraph agree with HEAD. |
+| `frame/design.md` *User scenarios & acceptance*, row *Big record beside a cut object*, its *Verifiable how* | none: no script reads it | the correction row of 2026-12-19 that names it | holds (read): it still names a daemon case, and the correction row states what stands in its place, so it gives no reason. |
+| `trail/gate.md` | that the broad run passed at a commit only records follow | `git -C <root> log --ignore-submodules=none --no-merges --name-only 8b4dae9b9..09119884f ^8cf2f2bcc` | holds (executed): the run block reads `run: 8b4dae9b9 against 8cf2f2bcc`, followed only by paths under `agentory/threads/1797684990-settle-fallback-rejects-the-plan-over-the-read-limit/`. It holds no `on-base:` line and no file `failing in one run of two`. |
+
+```aicd
+target: 09119884f against 8cf2f2bcc
+confirms: round-1#1
+Verdict: cleared
+```
