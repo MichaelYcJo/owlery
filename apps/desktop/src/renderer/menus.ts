@@ -16,6 +16,7 @@ import { openAdoptions } from "./adoptions";
 import { openRelease } from "./release-dialog";
 import { openRemove, archive, openDelete } from "./removal";
 import { restore } from "./restore";
+import { copyLedger } from "./ledger-export";
 
 /** Puts the screen of a repository's archived work items in front, as the root does it (`initMenus`). */
 let openArchived: (repositoryId: number) => void;
@@ -106,6 +107,11 @@ function pressMenu(action: MenuAction): void {
     case "archived":
       openArchived(action.id);
       return;
+    case "ledger": {
+      const repository = repositoryOf(action.id);
+      if (repository) copyLedger(repository.id, repository.name);
+      return;
+    }
     case "group":
       openGroup(action.id);
       return;

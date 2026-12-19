@@ -69,6 +69,7 @@ import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takePullRequestRetryDone, takePullRequestRetryRefusal } from "./pull-request-retry";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
+import { takeLedgerExport, takeLedgerExportRefusal } from "./ledger-export";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { takeFilesRefusal, takeFolderRead, takeWorktreeFile } from "./files-view";
 import { forgetEdits, takeFileSaved, takeSaveRefusal } from "./file-edit";
@@ -677,6 +678,8 @@ const HANDLERS: Handlers = {
     // So is the ledger's part of that work item.
     takeLedger(message.requestId, { entries: message.entries, unread: message.unread });
   },
+  // The answer to a press of "Copy ledger as Markdown", whose document goes on the clipboard.
+  ledgerExport: takeLedgerExport,
   headlessDropped(message) {
     // The daemon drops only a session that ended, so no dialog that names the running sessions changes.
     dropHeadless(message.id);
@@ -731,6 +734,8 @@ const HANDLERS: Handlers = {
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;
     if (takeAdoptionsRefusal(message.requestId, said)) return;
+    // A refused copy of a repository's ledger is said in the status line, with its own sentence for a daemon that does not know it.
+    if (takeLedgerExportRefusal(message)) return;
     // The refusal of a list or of the plan of the dialog "Open a release" is said in its place.
     if (takeReleaseRefusal(message)) return;
     // A refused request of the Accounts dialog is said in it.

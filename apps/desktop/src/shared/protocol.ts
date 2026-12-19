@@ -199,6 +199,8 @@ export type ClientMessage =
   | { type: "stopHeadless"; requestId: number; id: number }
   // Asks for the cost ledger of one work item, archived or not: the entries of the stages that ended in it since its `createdAt`. The daemon answers with a `ledger`, and with an `error` for an id it lists no work item under, as a deleted work item's.
   | { type: "readLedger"; requestId: number; workItemId: number }
+  // Asks for the ledger of the repository `repoId` as one Markdown document, for the person to copy out of the app (`src/daemon/ledger-export.ts#ledgerDocument`): one section for each work item an entry of the repository names, a work item the daemon no longer lists among them, each with the findings its committed records hold at its branch's head beside the cost of each of its stages. The daemon reads the ledger's file once for it, writes no file, and answers the client that asked alone, with a `ledgerExport`, and with an `error` whose sentence says why for an id it keeps no repository under and for a repository no entry names. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | { type: "exportLedger"; requestId: number; repoId: number }
   // Asks for what the committed records of one work item, archived or not, say for its inspection sheet, read at its branch's head commit, and at its worktree's `HEAD` for a work item with no branch yet. The daemon answers with a `backRecords`, with the empty value for a work item whose worktree holds no directory of its own or two, a work item with no branch among them, and with an `error` for an id it lists no work item under and for a branch whose head it cannot read.
   | { type: "readBackRecords"; requestId: number; workItemId: number }
   // Asks for the text of one record a stage left, by its path from the work item's directory, as `protocol-back-records.ts#BackRecords.left` names it, read at the commit a `readBackRecords` reads at. The daemon answers with a `recordFile`, and with an `error` whose sentence says why for an id it lists no work item under, a path outside the directory or with a `..` part, a work item whose worktree holds no directory of its own, a head it cannot read and a path the head holds no file at. A daemon of an earlier build answers with an `error` whose `unknown` is true.
@@ -294,6 +296,8 @@ export type ServerMessage =
   | { type: "pullRequestMerged"; requestId: number; workItemId: number; number: number; url: string; under: "cleared" | "hotfix" }
   // Answers a `readLedger`: the work item's entries in the order their stages ended, and how many lines of the ledger's file the daemon could not read as an entry, of any work item. A daemon of an earlier build answers a `readLedger` with nothing.
   | { type: "ledger"; requestId: number; workItemId: number; entries: LedgerEntry[]; unread: number }
+  // Answers an `exportLedger`: the document, and the count of its sections, one for each work item. The daemon keeps none of it.
+  | { type: "ledgerExport"; requestId: number; repoId: number; markdown: string; workItems: number }
   // Answers a `conversations`: the repository's conversations, the newest first, and how many conversations of the config folders read the adapter could not read, of any repository. A daemon of an earlier build refuses a `conversations` as a request it does not know.
   | { type: "conversations"; requestId: number; conversations: ListedConversation[]; unread: number }
   // Answers a `readBackRecords`. A daemon of an earlier build answers a `readBackRecords` with nothing.

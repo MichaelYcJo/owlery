@@ -1,7 +1,7 @@
 // The builder of the work items and the repositories: the work items, the
 // archive, the drafts, the repositories, the adoptions, the calls of GitHub
-// of the shared workflows, the creation, the releases and the reads from
-// outside.
+// of the shared workflows, the creation, the releases, the reads from
+// outside and the ledger's export.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
 // order of construction.
 import type { Wiring } from "./daemon-parts";
@@ -14,6 +14,7 @@ import { ArchiveSubject } from "./daemon-archive";
 import { CreationSubject } from "./daemon-creation";
 import { ReleasesSubject } from "./daemon-releases";
 import { ReadsSubject } from "./daemon-reads";
+import { LedgerExportSubject } from "./daemon-ledger-export";
 
 /** Builds the work items and the repositories, in the order the root built them. */
 export function wireWorkItems(root: Wiring): void {
@@ -145,4 +146,5 @@ export function wireWorkItems(root: Wiring): void {
     queueChange: root.queueChange,
     workflowOf: root.workflowOf,
   });
+  parts.ledgerExport = new LedgerExportSubject({ store: parts.store, ledger: parts.ledger, isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message) });
 }

@@ -43,7 +43,8 @@ export function menuTarget(on: { workItem?: number; repository?: number }, selec
  * repository's: opens its settings, its
  * icon's dialog or its removal's, opens the dialog "Open a release"
  * (`release`), hides it, opens the screen of its archived
- * work items, or, for `group`, opens the dialog of a new group. On both:
+ * work items, puts its ledger on the clipboard as one Markdown document
+ * (`ledger`), or, for `group`, opens the dialog of a new group. On both:
  * writes a text to the clipboard, or, from an item of the "Open in" submenu,
  * opens a folder in Finder, where `app` is null, or in an installed app.
  * On a pane's tab's menu: opens the dialog that renames the pane `id`, sets
@@ -58,7 +59,7 @@ export type MenuAction =
   | { do: "link"; url: string }
   | { do: "copy"; text: string }
   | { do: "set"; id: number; pinned?: boolean; muted?: boolean; groupId?: number | null }
-  | { do: "settings" | "icon" | "records" | "adoptions" | "release" | "archived" | "group" | "hide" | "remove"; id: number }
+  | { do: "settings" | "icon" | "records" | "adoptions" | "release" | "archived" | "ledger" | "group" | "hide" | "remove"; id: number }
   | { do: "pane"; accountId: number | null }
   | { do: "closePanes"; ids: number[] }
   | { do: "renamePane" | "frontPane"; id: number }
@@ -192,8 +193,10 @@ export function workItemMenu(workItem: WorkItem, apps: readonly InstalledApp[], 
  * milestone's issues (#919), where the repository holds a records root, which
  * the work items a release hands over need; Show archived work items and New group;
  * "Open in", whose submenu lists Finder and each installed editor and
- * terminal; Copy path; Hide from sidebar and Remove. The folder that is
- * opened and copied is the repository's.
+ * terminal; Copy path, and "Copy ledger as Markdown", which puts the
+ * repository's ledger on the clipboard as one document (#76); Hide from
+ * sidebar and Remove. The folder that is opened and copied is the
+ * repository's.
  */
 export function repositoryMenu(repository: Repository, apps: readonly InstalledApp[]): MenuEntry[] {
   const { id, folder } = repository;
@@ -212,6 +215,7 @@ export function repositoryMenu(repository: Repository, apps: readonly InstalledA
     { label: "New group", description: "Make a heading to gather some of this repository's work items under.", action: { do: "group", id }, divides: false },
     openEntries(folder, "the repository's", apps),
     { label: "Copy path", description: "Put the repository folder's whole path on the clipboard.", action: { do: "copy", text: folder }, divides: true },
+    { label: "Copy ledger as Markdown", description: "Put the cost of each stage and the findings of each round of this repository's work items on the clipboard, as one Markdown document. Nothing is sent anywhere else.", action: { do: "ledger", id }, divides: false },
     { label: "Hide from sidebar", description: "Take the repository out of the sidebar. Its work items stay in the inbox.", action: { do: "hide", id }, divides: true },
     { label: "Remove", description: "Take the repository and its work items off Owlery's lists. Nothing on disk is removed unless you choose it in the dialog.", action: { do: "remove", id }, divides: false },
   ];
