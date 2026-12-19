@@ -82,4 +82,4 @@ Each other item's issue and branch were read on 2026-12-19. The branches of #160
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-19 | Which frame statement this corrects: *Phases* row 3, with *Scope* items 6 and 7, item 8's `add` operations, and rows A7 to A10. In their place: this work builds phases 1 and 2 alone, and phase 3 is cut into #1626 in `release: 0.12.0`, which carries that design; the issue's first *Done when* item is met here but for "checked where it is written", which goes with #1626. | The frame names this cut as the one that leaves phases 1 and 2 whole. Phase 3 adds a check, a prompt's line and a run on the real path through a real crafter session, bound at 30 minutes, past what one pull request should hold beside two phases. | `CLAUDE.md` *Work items across sessions and machines*, the bullet *A unit of work stays small enough to finish, check and merge before what it stands on moves* |
