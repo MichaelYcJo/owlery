@@ -240,7 +240,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
 
   it("frees the turn of a holder the store shows archived, deleted or with its chain stopped, whose merge the person no longer chose, or into which git cannot merge the base, and gives each turn to the next that waits (A12)", async () => {
     const w = await opened();
-    const { stored, started, onTip } = subject();
+    const { stored, started, onTip } = subject((id) => (id === 7 ? "refused" : null));
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
     const ahead = (id: number) => ({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(id)}`)}` });
     expect((await onTip(w, STORED_BASE, w.at, 1)).merges).toBe(true);
@@ -256,8 +256,14 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     // The holder's branch then meets a base it conflicts with, and the next, at a head that does not, takes the turn.
     baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
     expect((await onTip(w, STORED_BASE, w.at, 5)).merges).toBe(false);
-    expect((await onTip(w, STORED_BASE, git(w.a.worktree, "rev-parse", "main").trim(), 6)).merges).toBe(true);
-    expect(started.map(([id]) => id)).toEqual([1, 2, 3, 4, 5, 6]);
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    expect((await onTip(w, STORED_BASE, main, 6)).merges).toBe(true);
+    // A turn found freed stays free, though no start followed and its holder stands again.
+    stored.set(6, { ...holding(6), archivedAt: NOW });
+    expect(await onTip(w, STORED_BASE, main, 7)).toEqual({ merges: false, held: "refused" });
+    stored.set(6, holding(6));
+    expect((await onTip(w, STORED_BASE, main, 8)).merges).toBe(true);
+    expect(started.map(([id]) => id)).toEqual([1, 2, 3, 4, 5, 6, 8]);
   });
 
   it("owes no merge, with the tip's sentence alone, where the fetched base holds no commit the head lacks, and once the base gained a commit git can merge starts the chain for its merge under the stored base's name, with the tip's sentence (A6, H2's eighth case)", async () => {
