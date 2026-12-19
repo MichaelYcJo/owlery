@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { DRAFT_OPENS, FAILED_TAG_OPENS } from "../src/renderer/view/drafts";
+import { PUBLISH_OPENS } from "../src/renderer/view/publish-draft";
 import { RELEASE_DRAFT_OPENS, RELEASE_DRAFT_SAYS } from "../src/renderer/view/release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
@@ -199,8 +200,8 @@ describe("the inbox's group of draft releases in the built app", () => {
     await refresh();
     await app.until(`document.querySelectorAll("#inbox-lines .failed-tag").length === 1`, "the group with the failed tag's row");
     const target = `#inbox-lines button.failed-tag[data-run="${run}"]`;
-    // The row stands first in the group's list, before the two drafts, and names how the run ended, its age, the tag and the repository.
-    expect(await app.evaluate(`[...document.querySelector(${JSON.stringify(target)}).closest("ul").querySelectorAll("button")].map((row) => row.className).join()`)).toBe("failed-tag,draft,draft");
+    // The row stands first in the group's list, before the two drafts, each with its "Publish…" after it and the failed tag's row with none, and names how the run ended, its age, the tag and the repository.
+    expect(await app.evaluate(`[...document.querySelector(${JSON.stringify(target)}).closest("ul").querySelectorAll("button")].map((row) => row.className).join()`)).toBe("failed-tag,draft,quiet publish,draft,quiet publish");
     expect(await app.evaluate(`(() => { const row = document.querySelector(${JSON.stringify(target)}); return [".title", ".tag", ".repo"].map((part) => row.querySelector(part).textContent).join("|"); })()`)).toBe("The run of package failed, and no draft stands|v0.9.0|project");
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(target)} + " .age").textContent`)).toMatch(/^2 h \d+ min$/u);
     expect(await app.evaluate(`document.querySelector(${JSON.stringify(target)}).title`)).toBe(FAILED_TAG_OPENS);
@@ -246,7 +247,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     const sentence = (): Promise<string> => app.evaluate(`${row}.querySelector("span").textContent`);
     await app.until(`${row}?.querySelector("button")`, "the closed release's row with its press");
     expect(await sentence()).toBe(`Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc. ${RELEASE_DRAFT_SAYS}`);
-    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
+    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS, PUBLISH_OPENS]);
     expect(await app.evaluate(`${row}.querySelector("button").title`)).toBe(DRAFT_OPENS);
     const before = opened().length;
     await app.click(`#release-releases li button`);
@@ -257,7 +258,7 @@ describe("the inbox's group of draft releases in the built app", () => {
     answer("project", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
     await refreshBehind();
     await app.until(`document.querySelectorAll("#inbox-lines .draft-note").length === 1`, "the inbox's sentence of the failed read");
-    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS]);
+    expect(await presses()).toEqual([RELEASE_DRAFT_OPENS, PUBLISH_OPENS]);
     expect(await app.evaluate(`document.getElementById("release-dialog").textContent`)).not.toContain("HTTP 502");
     answer("project", draftsText("ADMIN", [releaseNode("v0.7.0", ago(95 * 60_000), { isDraft: false })]));
     // The second repository holds a draft of the same tag, which the first repository's row does not take (#1261 A7).
