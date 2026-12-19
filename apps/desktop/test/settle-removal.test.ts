@@ -244,6 +244,12 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/12-e/gaps.md`, memo("## Not verified", "", "- nothing", "  why:"));
     write(repo, `${T}/13-f/gaps.md`, memo("## Not verified", "", "- nothing", "  file: the run on GitHub's runner"));
     write(repo, `${T}/14-m/gaps.md`, memo("## Not verified", "", "- nothing", "  why: Every run was taken.", "- the run on GitHub's runner"));
+    // A second heading of level 1 or 2 whose words are `Not verified` in any case or spacing counts as a second section, so it cannot end the first and drop the open row under it.
+    write(repo, `${T}/15-i/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", " ## Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/16-t/gaps.md`, memo("## Not verified", "", "- nothing", "", "##\tNot verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/17-l/gaps.md`, memo("## Not verified", "", "- nothing", "", "##  Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/18-m/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not verified ##", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/19-h/gaps.md`, memo("## Not verified", "", "- nothing", "", "#   NOT VERIFIED  #", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
     const plan = await planSettle(repo);
@@ -256,6 +262,11 @@ describe("the plan of a settle", () => {
         { directory: `${T}/12-e`, rows: [unread("the block `- nothing` at line 5 holds its field `why:` with no reason")] },
         { directory: `${T}/13-f`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
         { directory: `${T}/14-m`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
+        { directory: `${T}/15-i`, rows: [unread("it holds that section at lines 3, 9")] },
+        { directory: `${T}/16-t`, rows: [unread("it holds that section at lines 3, 7")] },
+        { directory: `${T}/17-l`, rows: [unread("it holds that section at lines 3, 7")] },
+        { directory: `${T}/18-m`, rows: [unread("it holds that section at lines 3, 7")] },
+        { directory: `${T}/19-h`, rows: [unread("it holds that section at lines 3, 7")] },
         { directory: `${T}/2-p`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
         { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
