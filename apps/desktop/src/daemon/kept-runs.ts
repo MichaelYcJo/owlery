@@ -64,13 +64,14 @@ function fileOf(value: unknown): KeptFile | null {
 
 /** The values of a record's text, or null where it does not parse or is not in the form. A record of an earlier build holds neither `gate` nor `branch`, and reads as no gate's run on no branch. */
 export function keptRunOf(text: string): KeptRun | null {
-  let record: Record<string, unknown> | null;
+  let parsed: unknown;
   try {
-    record = JSON.parse(text) as Record<string, unknown> | null;
+    parsed = JSON.parse(text);
   } catch {
     return null;
   }
-  if (record === null || typeof record !== "object" || Array.isArray(record)) return null;
+  // A value that is no object, such as null, a number or a list, holds none of the fields, and fails the test of `started` below.
+  const record = Object(parsed) as Record<string, unknown>;
   const started = typeof record.started === "string" ? Date.parse(record.started) : Number.NaN;
   const { head, branch, gate, reason, files } = record;
   if (Number.isNaN(started) || (head !== null && typeof head !== "string") || typeof reason !== "string" || !Array.isArray(files)) return null;
@@ -95,12 +96,14 @@ export async function readKeptRuns(kept: string): Promise<KeptRun[]> {
   }
   const runs = await Promise.all(
     names.map(async (name) => {
+      let text: string;
       try {
-        return keptRunOf(await readFile(join(kept, name), "utf8"));
+        text = await readFile(join(kept, name), "utf8");
       } catch {
-        // A record removed, or turned into a folder, since the listing is passed over.
+        // A record removed since the listing, or a folder of a record's name, is passed over.
         return null;
       }
+      return keptRunOf(text);
     }),
   );
   return runs.filter((run): run is KeptRun => run !== null);

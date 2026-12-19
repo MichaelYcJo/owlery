@@ -59,6 +59,8 @@ describe("the kept records of a clone", () => {
       "1-1.json": record({}),
       "2-2.json": record({}).slice(0, 40),
       "3-3.json": "[]",
+      "13-13.json": "null",
+      "14-14.json": "7",
       "4-4.json": record({ gate: "yes" }),
       "5-5.json": record({ branch: 7 }),
       "6-6.json": record({ started: "not a time" }),
