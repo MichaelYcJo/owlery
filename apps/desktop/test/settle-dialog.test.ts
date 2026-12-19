@@ -10,9 +10,10 @@
 // directory the commit removes and the row that keeps the other, presses
 // "Settle", and reads the commit with git. The repository has no remote, so
 // nothing can be pushed. It then moves the checkout after a plan was read,
-// takes the repository's folder away, and reads what the dialog says of
-// each, then takes the records root away and reads that the dialog closes.
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+// to a directory whose path is wider than the dialog, takes the commit's
+// object out of git's store, and reads what the dialog says of each, then
+// takes the records root away and reads that the dialog closes.
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SETTLE_CHANGED_SAYS, SETTLE_SUBJECT } from "../src/daemon/settle-removal";
@@ -26,6 +27,8 @@ import { until } from "./waits";
 const F = "```";
 const SETTLED = "agentory/threads/1-x";
 const OPEN = "agentory/threads/3-y";
+/** A directory whose path is wider than the dialog, as this repository's own history holds paths of more than 128 characters. */
+const LONG = `agentory/threads/5-v-${"a-directory-whose-name-is-wider-than-the-dialog-".repeat(3)}`;
 /** A record whose one block is an open question, at line 3 after its head of two lines. */
 const OPEN_RECORD = ["# Decisions and questions", "", `${F}aicd`, "question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open", F, ""].join("\n");
 
@@ -116,7 +119,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
   });
 
-  it("refuses Settle where the checkout moved since the plan was read, with the daemon's sentence above the foot, and reads the plan again (A7); where the repository's folder is gone, the plan's refusal stands in place of the parts (A13); and closes once the lists hold the repository with no records root", async () => {
+  it("refuses Settle where the checkout moved since the plan was read, with the daemon's sentence above the foot, and reads the plan again (A7), each directory's path read whole; where git cannot read the commit the checkout stands at, the plan's refusal stands in place of the parts (A13); and closes once the lists hold the repository with no records root", async () => {
     const removes = (...directories: string[]): string => `document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled && [...document.querySelectorAll("#settle-parts section:first-child .path")].map((path) => path.textContent).join() === ${JSON.stringify(directories.join())}`;
     write("agentory/threads/4-v/routing.md", "# Routing: v\n");
     git(made.repo, "add", "agentory");
@@ -127,24 +130,27 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     await app.until(removes("agentory/threads/4-v"), "the plan that removes 4-v");
 
     // The checkout moves after the plan was read, so the commit the person read is not the one Settle would make.
-    write("agentory/threads/5-v/routing.md", "# Routing: v\n");
+    write(`${LONG}/routing.md`, "# Routing: v\n");
     git(made.repo, "add", "agentory");
     git(made.repo, "commit", "--quiet", "-m", "chore: the records of a third released work");
     const moved = git(made.repo, "rev-parse", "HEAD").trim();
     await app.click("#settle-submit");
-    await app.until(removes("agentory/threads/4-v", "agentory/threads/5-v"), "the plan read again after the refusal");
+    await app.until(removes("agentory/threads/4-v", LONG), "the plan read again after the refusal");
     expect(await text("settle-error")).toBe(SETTLE_CHANGED_SAYS);
     expect(git(made.repo, "rev-parse", "HEAD").trim()).toBe(moved);
+    // No path is cut: each one's text is no wider than the line it stands on.
+    expect(await value<boolean[]>(`[...document.querySelectorAll("#settle-parts .path")].map((path) => path.scrollWidth <= path.clientWidth)`)).toEqual([true, true, true]);
 
-    // The folder goes, and the plan read again after the refused commit says so in place of the parts.
-    const gone = `${made.repo}-gone`;
-    renameSync(made.repo, gone);
+    // Git cannot read the commit the checkout stands at, and the plan read again after the refused commit says so in place of the parts. The records root still stands in the working tree, so the daemon's read of the records place every 3 s keeps the dialog open. The commit was made by this case and never packed, so its object is a loose file.
+    const object = join(made.repo, ".git", "objects", moved.slice(0, 2), moved.slice(2));
+    const kept = readFileSync(object);
+    rmSync(object);
     try {
       await app.click("#settle-submit");
-      await app.until(`document.getElementById("settle-reading").textContent === ${JSON.stringify(`The repository's folder is gone: ${made.repo}`)}`, "the plan's refusal in place of the parts");
+      await app.until(`document.getElementById("settle-reading").textContent === ${JSON.stringify(`git rev-parse --verify ${moved}^{commit} failed: fatal: Needed a single revision`)}`, "the plan's refusal in place of the parts");
       expect(await value<unknown[]>(`[document.getElementById("settle-parts").hidden, document.getElementById("settle-commit").hidden, document.getElementById("settle-submit").disabled]`)).toEqual([true, true, true]);
     } finally {
-      renameSync(gone, made.repo);
+      writeFileSync(object, kept, { mode: 0o444 });
     }
 
     // The main checkout no longer holds the records root, so the lists the daemon sends after a refresh close the dialog, which has nothing to settle.
