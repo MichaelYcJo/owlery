@@ -40,3 +40,6 @@ This pull request carries the release's version move. Phase 1's commit that adds
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-19 | Whether the rounds end at round 1 or go on to round 2: they end at round 1. | Round 1 at `2a742fc75` recorded no finding; it ran the case on this Mac's `PATH`, which finds Python's `xattr` first, red with the bare name and green with the path, and compared the version move with #1517's (`02071c567`). | `docs/running/the-run.md` *The rounds* |
+| 2026-12-19 | Which prefix the pull request's title takes: `test:`. | The change is a case of the suite and the version move every release's first pull request carries; nothing a person sees changes. | `docs/roadmap.md` *Releases and the tracker* |
+| 2026-12-19 | Under which `PATH` the broad gate runs on this Mac: the session's own, with no folder put first. | This work item's change is what let release 0.10.4's gates drop the folder of `/usr/bin/xattr`: the case now starts `/usr/bin/xattr` by its path, so the gate's run of `daemon-files-starts.test.ts` on this `PATH` is the issue's own *Done when*. | The plugin's `skills/verify/orchestration.md` *The broad gate* |
