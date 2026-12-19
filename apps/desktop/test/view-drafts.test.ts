@@ -16,20 +16,20 @@ describe("draftGroup", () => {
     const group = draftGroup([repository({ drafts: [draft("v0.6.0", "2026-12-12T12:00:00Z"), draft("v0.7.0", "2026-12-14T11:50:00Z")] })], "", "all", NOW);
     expect(group?.heading).toBe(DRAFTS_HEAD);
     expect(group?.rows).toEqual([
-      { title: "Owlery v0.7.0", tag: "v0.7.0", repository: "project", age: "10 min", url: "https://github.com/owner/project/releases/tag/untagged-v0.7.0" },
-      { title: "Owlery v0.6.0", tag: "v0.6.0", repository: "project", age: "2 days", url: "https://github.com/owner/project/releases/tag/untagged-v0.6.0" },
+      { title: "Owlery v0.7.0", tag: "v0.7.0", repositoryId: 1, repository: "project", age: "10 min", url: "https://github.com/owner/project/releases/tag/untagged-v0.7.0" },
+      { title: "Owlery v0.6.0", tag: "v0.6.0", repositoryId: 1, repository: "project", age: "2 days", url: "https://github.com/owner/project/releases/tag/untagged-v0.6.0" },
     ]);
     expect(group?.notes).toEqual([]);
   });
 
-  it("orders the drafts of every repository together by when GitHub made them, the one the sidebar hides among them", () => {
+  it("orders the drafts of every repository together by when GitHub made them, the one the sidebar hides among them, each row naming its repository's id, which its Publish… asks about", () => {
     const group = draftGroup(
       [repository({ id: 1, name: "project", drafts: [draft("v1.0.0", "2026-12-10T00:00:00Z")] }), repository({ id: 2, name: "tool", hidden: true, drafts: [draft("v2.0.0", "2026-12-13T00:00:00Z")] }), repository({ id: 3, name: "docs", drafts: [] })],
       "",
       "all",
       NOW,
     );
-    expect(group?.rows.map(({ tag, repository: name }) => `${tag} ${name}`)).toEqual(["v2.0.0 tool", "v1.0.0 project"]);
+    expect(group?.rows.map(({ tag, repository: name, repositoryId }) => `${tag} ${name} ${String(repositoryId)}`)).toEqual(["v2.0.0 tool 2", "v1.0.0 project 1"]);
   });
 
   it("names a draft with no title by its tag, and keeps two made at one time in the order given", () => {
