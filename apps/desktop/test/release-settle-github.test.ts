@@ -39,8 +39,10 @@ function write(repo: string, path: string, text: string): void {
  * A repository `project` whose `main` holds a records root and is pushed to a
  * bare remote `origin` beside it, with the branch `release/v0.8.0` pushed one
  * commit later, which adds `1-x`, a work item's directory with no record that
- * the settle removes, `2-x`, one that holds a nested folder and goes too, and
- * `3-y`, one whose record holds an open question and stays. The checkout
+ * the settle removes, `2-x`, one that holds a nested folder and goes too,
+ * `4-[x]`, whose name git would read as a pattern of `4-x` and which goes,
+ * and `3-y` and `4-x`, each one whose record holds an open question and
+ * stays. The checkout
  * stands on `main` with a file staged and one not tracked, and the folder
  * `gh` holds a stand-in for the person's `gh` that notes each call and prints
  * what the file `answer` holds, or fails with the words `fail` holds once.
@@ -58,6 +60,8 @@ const released = world(() => {
   write(repo, `${T}/1-x/frame/design.md`, "# Design\n");
   write(repo, `${T}/2-x/trail/phases/phase-1.md`, "# Phase 1\n");
   write(repo, `${T}/3-y/decisions.md`, OPEN);
+  write(repo, `${T}/4-[x]/frame/design.md`, "# Design\n");
+  write(repo, `${T}/4-x/decisions.md`, OPEN);
   write(repo, "work.txt", "the release's work\n");
   git(repo, "add", "--all");
   git(repo, "commit", "--quiet", "-m", "feat: the release's work");
@@ -102,18 +106,20 @@ async function settled() {
 }
 
 const SETTLE = "settle/v0.8.0-tip";
-const REMOVES = [`${T}/1-x`, `${T}/2-x`];
+const REMOVES = [`${T}/1-x`, `${T}/2-x`, `${T}/4-[x]`];
 
 describe("the settle's commit and its branch", () => {
   it("pushes a commit whose one parent is the tip and that removes the directories alone, with the settle's subject and trailer, and changes nothing of the clone (H2, H3, A4, A8)", async () => {
     const w = await settled();
+    // A branch whose ref ends as the settle's does, which `git ls-remote` lists for the settle's ref, is no branch of the settle's name.
+    git(w.repo, "push", "--quiet", "origin", `${w.tip}:refs/heads/old/refs/heads/${SETTLE}`);
     const before = w.clone();
     const end = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES });
     expect(end).toEqual({ stands: "pushed", commit: w.remoteAt(SETTLE) });
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", end.commit).trim()).toBe(`${end.commit} ${w.tip}`);
-    expect(git(w.remote, "diff", "--name-status", "--no-renames", w.tip, end.commit).trim().split("\n")).toEqual(["D\tagentory/threads/1-x/frame/design.md", "D\tagentory/threads/2-x/trail/phases/phase-1.md"]);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", w.tip, end.commit).trim().split("\n")).toEqual(["D\tagentory/threads/1-x/frame/design.md", "D\tagentory/threads/2-x/trail/phases/phase-1.md", "D\tagentory/threads/4-[x]/frame/design.md"]);
     expect(git(w.remote, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", end.commit).trim()).toBe(`${SETTLE_SUBJECT}\nno work item`);
-    expect(await readRemoval(w.remote, end.commit, null)).toMatchObject({ removes: [], keeps: [{ directory: `${T}/3-y` }] });
+    expect(await readRemoval(w.remote, end.commit, null)).toMatchObject({ removes: [], keeps: [{ directory: `${T}/3-y` }, { directory: `${T}/4-x` }] });
     expect(w.clone()).toEqual(before);
   });
 
@@ -127,15 +133,24 @@ describe("the settle's commit and its branch", () => {
     expect(w.remoteAt(SETTLE)).toBe(theirs);
   });
 
-  it("pushes nothing over a branch of the name that holds another commit, and names it (A10)", async () => {
+  it("pushes nothing over a branch of the name that holds another commit, the tip itself among them, and names it (A10)", async () => {
     const w = await settled();
+    // The tip itself, which the settle's commit would move forward from.
     git(w.repo, "push", "--quiet", "origin", `${w.tip}:refs/heads/${SETTLE}`);
     expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES })).toEqual({ stands: "other", commit: w.tip });
-    // A commit of the settle's tree on another parent is another commit too.
-    const elsewhere = git(w.repo, "commit-tree", `${w.tip}^{tree}`, "-m", "no parent").trim();
-    git(w.repo, "push", "--quiet", "origin", `${elsewhere}:refs/heads/settle/v0.8.0-root`);
-    expect(await pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-root", tip: w.tip, removes: [] })).toEqual({ stands: "other", commit: elsewhere });
     expect(w.remoteAt(SETTLE)).toBe(w.tip);
+    // With no directory to remove the settle's tree is the tip's, and a commit of it is another commit where its parents are not the tip alone; with the directories to remove, a commit of the tip's tree on the tip is another commit too.
+    const parent = git(w.repo, "rev-parse", `${w.tip}~1`).trim();
+    for (const [name, parents, removes] of [
+      ["parent", ["-p", parent], []],
+      ["merge", ["-p", w.tip, "-p", parent], []],
+      ["tree", ["-p", w.tip], REMOVES],
+    ] as const) {
+      const commit = git(w.repo, "commit-tree", `${w.tip}^{tree}`, ...parents, "-m", name).trim();
+      git(w.repo, "push", "--quiet", "origin", `${commit}:refs/heads/settle/v0.8.0-${name}`);
+      expect(await pushSettle(w.reach, { remote: "origin", branch: `settle/v0.8.0-${name}`, tip: w.tip, removes })).toEqual({ stands: "other", commit });
+      expect(w.remoteAt(`settle/v0.8.0-${name}`)).toBe(commit);
+    }
   });
 
   it("takes the branch another daemon pushed between its read and its push, and throws the push's words where the remote then holds none (A14, A15)", async () => {
@@ -179,8 +194,11 @@ describe("the settle's pull request", () => {
     w.answer(JSON.stringify([of(92, "OPEN")]));
     w.fail("a pull request for branch \"settle/v0.8.0-tip\" into branch \"release/v0.8.0\" already exists");
     expect(await openSettlePullRequest(w.cli, given)).toEqual({ number: 92, url: "https://github.com/owner/project/pull/92" });
-    w.answer(JSON.stringify([of(93, "CLOSED")]));
-    w.fail("HTTP 422: Validation Failed");
-    await expect(openSettlePullRequest(w.cli, given)).rejects.toThrow("gh pr create exited with code 1: HTTP 422: Validation Failed");
+    // One closed without a merge is none, and a find that fails too leaves the opening's words.
+    for (const found of [JSON.stringify([of(93, "CLOSED")]), "not json"]) {
+      w.answer(found);
+      w.fail("HTTP 422: Validation Failed");
+      await expect(openSettlePullRequest(w.cli, given)).rejects.toThrow("gh pr create exited with code 1: HTTP 422: Validation Failed");
+    }
   });
 });
