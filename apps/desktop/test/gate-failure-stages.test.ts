@@ -19,7 +19,7 @@ import type { ChainBase } from "../src/daemon/chain/standing";
 import type { FailureStanding, Standing } from "../src/daemon/chain/step";
 import { failureRecordText, readFailureRecord, withFailureClose } from "../src/daemon/gate-failure-record";
 import { type FailedRunText, failureCommitted, failureStage, recordFailure } from "../src/daemon/gate-failure-stages";
-import { commitRecords } from "../src/daemon/stage-commit";
+import { MEMO_HOLDS, commitRecords } from "../src/daemon/stage-commit";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, memoSaid } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
@@ -46,15 +46,17 @@ const answered = (...lines: string[]): string => ["The greeting ends with a full
  * broad gate failed alone on, then failure 1's open record of that commit;
  * with the stage's place, the standing the order read at the record's
  * commit, the failure as the standing holds it, the base and the record's
- * text.
+ * text. Where `memo` is given, the commit the gate failed on holds it as the
+ * work item's closing memo.
  */
-function failed() {
+function failed(memo?: string) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const worktree = made.repo;
   const base = head(worktree);
   git(worktree, "checkout", "--quiet", "-b", "work");
   write(worktree, "src/greet.ts", 'export const greeting = "Hello";\n');
+  if (memo !== undefined) write(worktree, MEMO, memo);
   const failedOn = commitAll(worktree, "feat: greet");
   const committed = failureRecordText({ workItem: NAME, number: 1, check: "broad gate", head: failedOn, exit: 1 });
   write(worktree, RECORD, committed);
@@ -233,5 +235,19 @@ describe("the stage of the pass on a failure of a check", () => {
     expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
     await recordFailure(place, standing, failure, given);
     expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([MEMO, RECORD]);
+  });
+
+  it("stops the next pass on the same failure, read at the head an earlier pass's commit that removed the memo left, and names the removal in that pass's prompt, from the commit the check failed on (#1626 A4, A5)", async () => {
+    const { worktree, place, standing, failure, base, committed, failedOn } = failed(READING_MEMO);
+    const fixed = fix(worktree);
+    git(worktree, "rm", "--quiet", "--", MEMO);
+    git(worktree, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    const dropped = head(worktree);
+    const next: Standing = { ...standing, head: dropped };
+    const removed = `the closing memo ${MEMO} was removed: the branch held it at ${failedOn.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+    expect((await failureStage(place, next, failure, RAN, base, NO_LISTING)).prompt.shown).toContain(memoSaid(removed));
+    const given = { committed, answer: answered(`verdict: fixed ${fixed}`, "case: greets with a full stop"), ran: RAN, builtBy: "fake-1" };
+    await expect(recordFailure(place, next, failure, given)).rejects.toThrow(new ChainStop(`${removed}. ${MEMO_HOLDS}; the failure record at ${RECORD} stands as committed again, and the pass hands back its close again: in the daemon's chain the next pass does`));
+    expect([head(worktree), status(worktree)]).toEqual([dropped, []]);
   });
 });

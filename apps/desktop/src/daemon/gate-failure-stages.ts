@@ -176,7 +176,8 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
  * read against the chain's base with `lists` (`build-stages.ts#heavyRunsOf`),
  * the sentence the last pass of the kind `fix-pass` stopped with where the
  * daemon's chain gives one (`stopped`), why the work item's closing memo
- * would stop the pass's record commit (`stage-commit.ts#memoStops`), and the failure record as the commit
+ * would stop the pass's record commit, read at the commits `recordFailure`
+ * reads it at (`stage-commit.ts#memoStops`), and the failure record as the commit
  * the order was read at holds it (`failureCommitted`). Before it lists those
  * paths it writes that record over the worktree's where a line of the
  * worktree's differs from it or none stands, or where the index holds it
@@ -198,7 +199,7 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
-  return { prompt: failurePrompt({ failure, worktree: place.worktree, directory: standing.directory, ran, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: failurePrompt({ failure, worktree: place.worktree, directory: standing.directory, ran, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head, failure.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -218,8 +219,9 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * `failureCloseOf` takes the answer against `ran`, the text the pass was
  * handed; the record takes a close block; and a `fixed <commit>` names a
  * commit the worktree's head holds and the failure's `head:` does not; and
- * the work item's closing memo reads, or no memo stands in the worktree or at
- * the head the order was read at (`stage-commit.ts#memoStops`). Where
+ * the work item's closing memo reads, or no memo stands in the worktree, at
+ * the head the order was read at, at the commit the check failed on (the
+ * failure's `head:`) or at a commit since (`stage-commit.ts#memoStops`). Where
  * one does not hold it throws a `ChainStop` whose sentence says which, and
  * nothing is written or committed. Where the record's commit does not land
  * after Owlery wrote its text, git or a hook refusing it among the causes,
@@ -258,7 +260,7 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: [standing.head] });
+      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: [standing.head, failure.head] });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's failure record is Owlery's alone to write, so its text the commit did not land is taken back.

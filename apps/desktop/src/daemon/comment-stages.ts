@@ -66,7 +66,8 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * (`build-stages.ts#heavyRunsOf`), the sentence the last pass of the
  * kind `fix-pass` stopped with where the daemon's chain gives one
  * (`stopped`), why the work item's closing memo would stop the pass's record
- * commit (`stage-commit.ts#memoStops`), and what the daemon holds of the failure of each check the
+ * commit, read at the commits `recordComments` reads it at
+ * (`stage-commit.ts#memoStops`), and what the daemon holds of the failure of each check the
  * batch handed where the daemon's chain gives a read of it (`failureOf`,
  * `check-output.ts#handedFailure`), read now, at the pass's start; the chain
  * command gives none. Before it lists those paths it writes the batch's record
@@ -91,8 +92,11 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
-  const { comments } = readBatchRecord(committed);
-  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
+  const { batch, comments } = readBatchRecord(committed);
+  // The batch's `head:`, as `recordComments` reads the memo at it; a name the repository does not hold holds no memo.
+  const sent = batch?.head ?? null;
+  const before = sent === null ? null : await commitNamed(place.worktree, sent);
+  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, before === null ? [standing.head] : [standing.head, before]), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
 }
 
 /**
@@ -113,8 +117,8 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * then holds a close block (`commentsLeftOpen`); and each `fixed <commit>`
  * names a commit the worktree's head holds and the batch's `head:` does not;
  * and the work item's closing memo reads, or no memo stands in the worktree,
- * at the head the order was read at or at the batch's `head:`
- * (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which,
+ * at the head the order was read at, at the batch's `head:` or at a commit
+ * since (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which,
  * and nothing is written or committed. Where the record's commit does not
  * land after Owlery wrote its text, it writes `committed` back and throws
  * the sentence `build-stages.ts#recordFixPass` throws then, of the batch's

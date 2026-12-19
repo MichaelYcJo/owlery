@@ -22,7 +22,7 @@ import { repositoryFileText } from "./repository-file";
 import { SHOTS_FOLDER } from "./shot-links";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { CLOSING_MEMO_FILE, memoKeeps, readClosingMemo } from "./closing-memo";
-import { fileAt, uncommittedPaths } from "./commit-reads";
+import { fileAt, lineSubjects, uncommittedPaths } from "./commit-reads";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
@@ -64,7 +64,8 @@ export const AT_ONCE: InTurn = (act) => act();
  * stage gives. Where the record it carries owes the row of an answer of the
  * person's to a framer's question of the batch, the commit first writes the
  * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Where the stage gives
- * `memo`, the commits a crafter's stage started from, it first reads the
+ * `memo`, the commits a crafter's stage's phase, round, batch or failure
+ * stands on and the head the stage started from, it first reads the
  * work item's closing memo (`memoStops`), and where the memo stops the
  * commit it throws a `ChainStop` with that sentence and writes nothing. It
  * throws a `ChainStop` with what a write refused, or with
@@ -119,10 +120,17 @@ export const MEMO_HOLDS = "Owlery commits the stage's record only once the memo 
  * commit where it cannot be read as a plain file, with why; where it reads as
  * the form before this one, as a memo that does not read or as one with no
  * block, with each reason `closing-memo.ts#memoKeeps` gives; and where the
- * worktree holds none and one of the commits in `held`, those the stage
- * started from, holds it, as a memo removed. A memo of rows, open or closed,
- * or of `unverified: none`, and no memo where none of `held` holds one, stop
- * nothing. It writes nothing.
+ * worktree holds none and the branch held it, as a memo removed. The branch
+ * held it where one of the commits in `held` holds it, the commits the
+ * stage's phase, round, batch or failure stands on and the head the stage
+ * started from, or where a commit on the line from one of them to the
+ * worktree's head holds it (`commit-reads.ts#lineSubjects`), so a memo a
+ * commit of an earlier stage of the same phase or pass removed is read as
+ * removed, whatever head the next stage starts from. Each commit of `held`
+ * is read before its line, the line newest first, and a commit the
+ * repository does not hold holds no memo and no line. A memo of rows, open
+ * or closed, or of `unverified: none`, and no memo where none of those
+ * commits holds one, stop nothing. It writes nothing.
  */
 export async function memoStops(worktree: string, directory: string, held: readonly string[]): Promise<string | null> {
   const file = join(directory, CLOSING_MEMO_FILE);
@@ -134,8 +142,14 @@ export async function memoStops(worktree: string, directory: string, held: reado
     return `the closing memo ${path} cannot be read: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`;
   }
   if (text === null) {
-    for (const commit of new Set(held)) {
-      if ((await fileAt(worktree, commit, path)) !== null) return `the closing memo ${path} was removed: the branch held it at ${commit.slice(0, 7)}, where the stage started, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+    const read = new Set<string>();
+    for (const from of new Set(held)) {
+      const line = await lineSubjects(worktree, from, "HEAD").catch(() => []);
+      for (const commit of [from, ...line.map(({ commit }) => commit)]) {
+        if (read.has(commit)) continue;
+        read.add(commit);
+        if ((await fileAt(worktree, commit, path)) !== null) return `the closing memo ${path} was removed: the branch held it at ${commit.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+      }
     }
     return null;
   }

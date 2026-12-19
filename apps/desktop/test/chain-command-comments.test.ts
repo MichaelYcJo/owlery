@@ -190,6 +190,27 @@ describe("the pass of a batch of line comments in a pane", () => {
     expect(await on.run(["comments", full, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: "The records owe review round 1, and `comments` records the pass of a batch of line comments. Ask `owed` for the step.\n" });
   });
 
+  it("refuses the pass whose own commit removed the closing memo the batch's head held, read after the pass as a pane reads it, and `owed` names the removal in the pass's prompt (#1626 A4, A5 and A7)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const memo = `${DIRECTORY}/gaps.md`;
+    await on.said(["start"]);
+    write(on.repo, "docs/notes.md", "# Notes\n");
+    write(on.repo, memo, READING_MEMO);
+    const batchHead = commitAll(on.repo, "docs: note the greeting");
+    batchSent(on);
+    await on.said(["owed"]);
+    const fix = commitFix(on.repo);
+    git(on.repo, "rm", "--quiet", "--", memo);
+    git(on.repo, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    const removed = `the closing memo ${memo} was removed: the branch held it at ${batchHead.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+    expect(read((await on.said(["owed"])).prompt)).toContain(memoSaid(removed));
+    const before = head(on.repo);
+    const full = on.answer("comments-1.md", `I took the comments.\n\n${closing({ 1: `fixed ${fix}`, 2: "rejected" })}`);
+    const again = "and the pass hands back its closes again: in the daemon's chain the next pass does, and in a pane the same call with the answer's file does once the cause is mended";
+    expect(await on.run(["comments", full, "--by", "agent-crafter"])).toEqual({ code: 1, out: "", err: `${stoppedSays("fix-pass", 0, `${removed}. ${MEMO_HOLDS}; the batch's record at ${RECORD} stands as committed again, ${again}`)}\n` });
+    expect([head(on.repo), status(on.repo)]).toEqual([before, []]);
+  });
+
   it("owes the lowest batch that holds an open comment, reads no file whose name is no batch's, and stops where a batch's record names another batch than its file or holds a line the reader refuses", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const text = await sent(on);

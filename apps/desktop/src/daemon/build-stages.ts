@@ -242,7 +242,8 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
  * each path of the worktree no commit holds, which an earlier stage of this
  * phase left (`commit-reads.ts#uncommittedPaths`), why the work item's
  * closing memo would stop the phase's record commit, read at the head the
- * stage starts from (`stage-commit.ts#memoStops`), and the heavy runs its
+ * stage starts from, at the phase's start and at each commit since
+ * (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
  * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
  * where such a path or such a commit touches a record the build does not
@@ -254,11 +255,11 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
   const loose = (await uncommittedPaths(worktree)).sort();
   const touched = looseRecords(loose, standing.directory, step.phase);
   if (touched !== null) throw new ChainStop(touched);
-  const { commits } = await phaseCommits(worktree, standing, step.phase, standing.head);
+  const { start, commits } = await phaseCommits(worktree, standing, step.phase, standing.head);
   const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
   const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
   const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
-  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, [standing.head]), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
+  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, [standing.head, start]), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
 }
 
 /**
@@ -279,7 +280,9 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * the phase's record `trail/phases/phase-<N>.md` stands as a plain file
  * that holds the heading `## What this phase found` where a renderer shows
  * it; and the work item's closing memo reads, or no memo stands in the
- * worktree or at the head the prompt named (`stage-commit.ts#memoStops`).
+ * worktree, at the head the prompt named, at the phase's start or at a
+ * commit since (`stage-commit.ts#memoStops`), so a memo an earlier stage of
+ * the phase removed by a commit is read as removed.
  * In the worktree's turn, before the commit, it writes the phase's
  * Status cell of `frame/plan.md` as the head's first eight characters
  * between backticks (`plan-record.ts#withClosed`), and the commit holds the
@@ -321,7 +324,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   // The cell is written in the worktree's turn, on the plan as the worktree holds it, which no change no commit holds touches.
   const write = (): void => writeRecordFile(worktree, plan, withClosed(repositoryFileText(plan) ?? "", step.phase, head));
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: [standing.head] }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: [standing.head, start] }, inTurn);
   return { asks };
 }
 
@@ -415,8 +418,8 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
  * left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read
  * against the chain's base (`heavyRunsOf`), the sentence the last pass on the
  * record stopped with where the daemon's chain gives one (`stopped`), why the
- * work item's closing memo would stop the pass's record commit
- * (`stage-commit.ts#memoStops`), and the
+ * work item's closing memo would stop the pass's record commit, read at the
+ * commits `recordFixPass` reads it at (`stage-commit.ts#memoStops`), and the
  * round record the pass's closes are placed in (`fixPassCommitted`). Before
  * it lists those paths it writes that round record over the worktree's where
  * a line of the worktree's differs from it or none stands
@@ -452,7 +455,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
   const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head, standing.rounds.at(-1)?.target.commit ?? standing.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -472,8 +475,8 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * written record, and each `fixed <commit>` names a commit the branch's head
  * holds and the round's target does not, which changed a path its finding's
  * `location:` or its close block's names, and the work item's closing memo
- * reads, or no memo stands in the worktree, at the head the order was read at
- * or at the round's target (`stage-commit.ts#memoStops`). The daemon's chain reads the order
+ * reads, or no memo stands in the worktree, at the head the order was read at,
+ * at the round's target or at a commit since (`stage-commit.ts#memoStops`). The daemon's chain reads the order
  * before the pass; the chain command reads it after the pass, at the head the
  * pass left, so there the first check always holds. Where one does not hold,
  * nothing is written or committed. Where the record's commit does not land

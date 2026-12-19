@@ -574,7 +574,11 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     // A commit of the pass's own that removes the memo: the head read after the pass holds none, and the round's target does.
     git(on.repo, "rm", "--quiet", "--force", "--", MEMO);
     git(on.repo, "commit", "--quiet", "-m", "chore: drop the closing memo");
-    await expect(pass(on.place, closesBlock(1, `fixed ${fix}`))).rejects.toThrow(`the closing memo ${MEMO} was removed: the branch held it at ${on.target.slice(0, 7)}, where the stage started, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo. ${MEMO_HOLDS}`);
+    const removed = `the closing memo ${MEMO} was removed: the branch held it at ${on.target.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+    // The prompt `owed` hands after that commit reads the memo where the pass's record commit reads it, at the round's target too.
+    const after = await owed(on.place);
+    expect((await fixPassStage(on.place, after.standing, after.step, baseAt(on.main), NO_LISTING)).prompt.shown).toContain(memoSaid(removed));
+    await expect(pass(on.place, closesBlock(1, `fixed ${fix}`))).rejects.toThrow(`${removed}. ${MEMO_HOLDS}`);
     expect(lastSubject(on.repo)).toBe("chore: drop the closing memo");
     write(on.repo, MEMO, READING_MEMO);
     const mended = await owed(on.place);
@@ -640,7 +644,7 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
 
   it("stops a phase whose stage removed the memo the branch held where it started, in the worktree or by a commit of its own, saying that a row is closed by its `state:` line; gives back the question of a stage that left no phase record with no read of the memo, and stops a stage that wrote its record and asks (A4, A6)", async () => {
     const { worktree, place, standing, step, code } = built(READING_MEMO);
-    const removed = `the closing memo ${MEMO} was removed: the branch held it at ${standing.head.slice(0, 7)}, where the stage started, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo. ${MEMO_HOLDS}`;
+    const removed = `the closing memo ${MEMO} was removed: the branch held it at ${standing.head.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo. ${MEMO_HOLDS}`;
     rmSync(join(worktree, MEMO));
     await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(removed));
     expect(head(worktree)).toBe(code);
@@ -652,6 +656,18 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     rmSync(join(worktree, phaseRecord(1)));
     expect((await recordBuild(place, standing, step, { answer: asked, builtBy: "s-1" })).asks.map(({ asks }) => asks)).toEqual(["Which greeting?"]);
     expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: drop the closing memo");
+  });
+
+  it("stops the next build stage of the phase, read at the head an earlier stage's commit that removed the memo left, and names the removal in that stage's prompt, from the commits since the phase's start (A4, A5)", async () => {
+    const { worktree, place, standing, step, base, code } = built(READING_MEMO);
+    git(worktree, "rm", "--quiet", "--", MEMO);
+    git(worktree, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    const dropped = head(worktree);
+    const next: Standing = { ...standing, head: dropped };
+    const removed = `the closing memo ${MEMO} was removed: the branch held it at ${code.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(memoSaid(removed));
+    await expect(recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removed}. ${MEMO_HOLDS}`));
+    expect([head(worktree), status(worktree)]).toEqual([dropped, [`?? ${phaseRecord(1)}`]]);
   });
 
   it("names in a build's prompt why the memo would stop the phase's record commit, and holds no such line where the memo reads or none stands (A5)", async () => {
