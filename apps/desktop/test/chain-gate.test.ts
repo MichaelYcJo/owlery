@@ -77,8 +77,8 @@ describe("the broad gate of a work item's chain", () => {
   const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
   /** How long the child of `SLEEPS` sleeps, which a case's bound reads: a close that waited for the command's own end would take this long from before the command started. */
   const SLEEP_MS = 30_000;
-  /** A command that writes its `TMPDIR` into the folder `$OUT` and leaves a folder in it, starts a child and waits, and writes both process ids into `$OUT`. */
-  const SLEEPS = `echo "$TMPDIR" > "$OUT/tmp"; mkdir "$TMPDIR/left"; sleep ${String(SLEEP_MS / 1000)} & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait`;
+  /** A command that writes its `TMPDIR` into the folder `$OUT` and leaves a folder in it, quietly where it has none, starts a child and waits, and writes both process ids into `$OUT`. */
+  const SLEEPS = `echo "$TMPDIR" > "$OUT/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; sleep ${String(SLEEP_MS / 1000)} & echo $! > "$OUT/child"; echo $$ > "$OUT/shell"; wait`;
   /** The run's folder of a command that wrote its `TMPDIR` into `$OUT/<name>`, one line for each run. */
   const runFolders = (out: string, name = "tmp"): string[] =>
     readFileSync(join(out, name), "utf8")

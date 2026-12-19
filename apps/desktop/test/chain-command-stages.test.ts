@@ -463,7 +463,7 @@ describe("the chain command", () => {
   });
 
   it("refuses a broad gate that fails, with the gate's sentence and what the command printed, commits no run, and removes the run's folder with what the command left in it (S3 of #604)", async () => {
-    const on = await commandOn(cleanups, { gate: 'echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left"; echo the suite is red; exit 3' });
+    const on = await commandOn(cleanups, { gate: 'echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; echo the suite is red; exit 3' });
     await on.said(["start"]);
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
@@ -640,7 +640,7 @@ describe("the chain command", () => {
     expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the signal SIGKILL ended the command")}\n` });
     expect(head(signalled.repo)).toBe(before);
 
-    const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left"; trap 'exit 0' TERM; while :; do sleep 0.05; done`, gateLimitMs: 300 });
+    const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while :; do sleep 0.05; done`, gateLimitMs: 300 });
     await limited.said(["start"]);
     const second = await limited.said(["owed"]);
     await limited.said(["round", limited.answer("round-1.md", clean(givenRound(read(second.prompt))))]);
