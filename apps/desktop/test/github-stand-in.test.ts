@@ -2,14 +2,17 @@
 // The order inside the stand-in for `gh` (`test/github-stand-in.ts`): a call
 // takes its answer before it notes itself in `calls`, so the cases that wait
 // for a note and then set the next answer (`daemon-drafts.test.ts`, F8) read
-// each call's answer as the one set before its note. A call that takes its
+// each call's answer as the one set before its note. The case of the order
+// holds the call at the first outside command it runs once its note stands
+// (`held-after-note.ts`). A call that takes its
 // answer while the case sets another, held inside its take by a `readlink` or
 // a `cp` first on its `PATH`, answers with every part of one of the two.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubStandIn } from "./github-stand-in";
+import { heldAfterNote } from "./held-after-note";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -37,11 +40,13 @@ describe("the stand-in for gh", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const gh = githubStandIn(made.base, made.repo);
-    gh.answer("repo view", { out: "first", err: "warned", exit: 3, sleep: 1 });
-    const first = printed(gh.gh[0], ["repo", "view"]);
-    await until(() => (gh.calls().length === 1 ? true : undefined), "the note of the first call", { read: () => gh.calls() });
-    // The answer changes while the first call, noted, is still waiting to answer.
+    gh.answer("repo view", { out: "first", err: "warned", exit: 3 });
+    const held = heldAfterNote(made.base, join(dirname(gh.gh[0]), "calls"), cleanups);
+    const first = printed(gh.gh[0], ["repo", "view"], held.bin);
+    await until(() => (held.arrived() && gh.calls().length === 1 ? true : undefined), "the first call noted and at its first outside command after its note", { read: () => gh.calls() });
+    // The answer changes while the first call, noted, is held before it answers.
     gh.answer("repo view", { out: "second" });
+    held.release();
     expect(await first).toEqual({ out: "first", err: "warned", code: 3 });
     expect(await printed(gh.gh[0], ["repo", "view"])).toEqual({ out: "second", err: "", code: 0 });
     expect(gh.calls()).toEqual(["repo view", "repo view"]);

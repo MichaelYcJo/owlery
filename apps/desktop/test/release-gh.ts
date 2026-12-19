@@ -53,6 +53,8 @@ export function releaseGh(base: string) {
       // The call opens the file it answers from before its note: each file is replaced whole by a rename and never written in place, so what it opened stays the answer it took.
       'file=""; case $key in list) file=milestones.json ;; make|describe) file=made.json ;; issues) file=issues.json ;; view) file="view-$3.json" ;; esac',
       'o=""; if [ -n "$file" ] && [ -e "$d/$file" ]; then exec 3< "$d/$file"; o=1; fi',
+      // Whether an issue stands in the milestone is the answer of the read of its milestone, so it is taken before the note too.
+      'inside=""; if [ "$key" = milestone ] && [ -e "$d/in-$3" ]; then inside=1; fi',
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       'if [ -n "$f" ]; then tail -n +2 "$f" >&2; exit "$(head -n 1 "$f")"; fi',
       'if [ -n "$h" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
@@ -62,7 +64,7 @@ export function releaseGh(base: string) {
       '  list|describe) cat <&3 ;;',
       '  make) m=$(cat <&3); printf \'[%s]\' "$m" > "$d/milestones.json.$$" && mv -f "$d/milestones.json.$$" "$d/milestones.json"; printf \'%s\\n\' "$m" ;;',
       '  issues) if [ -n "$o" ]; then cat <&3; else echo "[]"; fi ;;',
-      '  milestone) if [ -e "$d/in-$3" ]; then printf \'{"milestone":{"number":33,"title":"release: 0.8.0"}}\'; else printf \'{"milestone":null}\'; fi ;;',
+      '  milestone) if [ -n "$inside" ]; then printf \'{"milestone":{"number":33,"title":"release: 0.8.0"}}\'; else printf \'{"milestone":null}\'; fi ;;',
       '  edit) touch "$d/in-$3"; echo "https://github.com/owner/project/issues/$3" ;;',
       // A read of an issue with no file fails as the `cat` of a missing file fails.
       '  view) if [ -n "$o" ]; then cat <&3; else echo "cat: $d/$file: No such file or directory" >&2; exit 1; fi ;;',
