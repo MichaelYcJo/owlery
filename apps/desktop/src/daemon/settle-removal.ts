@@ -4,14 +4,14 @@
 // plan reads the commit the checkout stands at with `settle.ts#readCommit`,
 // the reading the close of a release reads a branch with, so the close reads
 // the settle's commit as settled. A directory stays where that reading keeps
-// it, where its record cannot be read, and where its `routing.md` declares
+// it, for a row of its `decisions.md` or an open row of its `gaps.md`, where
+// either cannot be read, and where its `routing.md` declares
 // the branch the checkout stands on, which is that branch's own work; every
 // other one goes, one an earlier release left among them. The commit lands on
 // the checkout's branch, as the setup of the records place commits there
 // (`records-place.ts#setUpRecords`): those paths alone, with the person's git
 // identity and the repository's hooks, and nothing is pushed. It writes no
-// rule change of a removed design into the policy documents and reads no row
-// of `gaps.md`.
+// rule change of a removed design into the policy documents.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -117,10 +117,11 @@ async function declaredAt(folder: string, commit: string, threads: string): Prom
  * Each directory under the records root's `threads/` at the commit is kept
  * where its `routing.md` declares the branch the checkout stands on, with
  * the row that says so first, where `settle.ts#readCommit` cannot read it,
- * with the reader's reason, and where its record holds a row that keeps it,
+ * with the reader's reason, where its record holds a row that keeps it,
  * with each such row at its line in the words Owlery's settle command gives
- * it; every other directory is removed, one the newest release tag holds
- * among them. An entry there that is a file is neither.
+ * it, and where its `gaps.md` holds an open row of `## Not verified`, with
+ * each such row's line, item and answerer in its words; every other
+ * directory is removed, one the newest release tag holds among them. An entry there that is a file is neither.
  *
  * The plan is blocked by the first of these that holds, with one sentence:
  * the commit holds no records root, and then the plan removes and keeps
@@ -155,8 +156,8 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
 
   const removes: string[] = [];
   const keeps: SettleKept[] = [];
-  for (const { directory, unread, rows } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
-    const keeping: SettleRow[] = [...(branch !== null && declared.get(directory) === branch ? [ownWork(branch)] : []), ...(unread === null ? [] : [{ line: null, why: unread }]), ...rows];
+  for (const { directory, unread, rows, gaps } of [...reading.directories].sort((a, b) => byPath(a.directory, b.directory))) {
+    const keeping: SettleRow[] = [...(branch !== null && declared.get(directory) === branch ? [ownWork(branch)] : []), ...(unread === null ? [] : [{ line: null, why: unread }]), ...rows, ...gaps.map((why) => ({ line: null, why }))];
     if (keeping.length > 0) keeps.push({ directory, rows: keeping });
     else removes.push(directory);
   }

@@ -36,7 +36,7 @@ export const NONE_KEPT_SAYS = "No directory is kept.";
 /** What the dialog says until the plan is read. */
 export const READING_SAYS = "Reading the records…";
 
-/** A row that keeps a directory as the dialog shows it: its line in the directory's `decisions.md` first where it has one, then why it keeps the directory, in the words Owlery's settle command gives the row. */
+/** A row that keeps a directory as the dialog shows it: its line in the directory's `decisions.md` first where it has one, then why it keeps the directory, in the words the daemon gives the row (`protocol-settle.ts#SettleRow`). */
 export function rowSays(row: SettleRow): string {
   return row.line === null ? row.why : `Line ${String(row.line)}: ${row.why}`;
 }

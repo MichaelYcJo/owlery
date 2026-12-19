@@ -179,6 +179,48 @@ describe("the plan of a settle", () => {
     expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: `${T}/1-r`, why }]);
   });
 
+  it("keeps a directory whose `gaps.md` holds an open row of `## Not verified`, naming the row, and removes one whose rows there are closed or that lists `- nothing`, in the plan and in the close's reader (A1, A3)", async () => {
+    const { repo } = repository();
+    /** A closing memo whose `## Not verified` holds those lines, and whose `## Not done` holds a table that is no row of it. */
+    const memo = (...lines: string[]): string => ["# Closing memo: x", "", "## Not verified", "", ...lines, "", "## Not done", "", "| Item | Who must answer |", "|---|---|", "| A row of another section | the crafter |", ""].join("\n");
+    const TABLE = ["| Item | Who must answer |", "|---|---|"];
+    write(repo, `${T}/1-g/gaps.md`, memo(...TABLE, "| closed The screenshot run. | the orchestrator |", "| The run on GitHub's runner \\| macOS | the orchestrator, at the checks |"));
+    write(repo, `${T}/2-g/gaps.md`, memo("- nothing", "  why: Every run was taken."));
+    // Words that do not repeat, so the object compresses to more than its head, and half of it still holds the head git reads first.
+    const long = Array.from({ length: 400 }, (_, n) => `word${String((n * 7919) % 1009)}`).join(" ");
+    write(repo, `${T}/3-g/gaps.md`, memo(...TABLE, `| closed ${long} | the orchestrator |`));
+    write(repo, `${T}/4-g/frame/design.md`, "# Design\n");
+    symlinkSync("../1-g/gaps.md", join(repo, `${T}/4-g/gaps.md`));
+    commitAll(repo, "docs: the release's records");
+    const open = { line: null, why: "a row of gaps.md's Not verified is open at line 8; item: The run on GitHub's runner | macOS; who must answer: the orchestrator, at the checks" };
+    const link = `${T}/4-g/gaps.md is a link, and the settle reads a closing memo only where one stands`;
+    const plan = await planSettle(repo);
+    expect([plan.removes, plan.keeps]).toEqual([
+      [`${T}/2-g`, `${T}/3-g`],
+      [
+        { directory: `${T}/1-g`, rows: [open] },
+        { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
+      ],
+    ]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([
+      { directory: `${T}/2-g`, why: null },
+      { directory: `${T}/3-g`, why: null },
+      { directory: `${T}/4-g`, why: link },
+    ]);
+    // A memo whose loose object is cut to half its bytes ends git's batch, and each object is read alone: that directory is kept with git's words, and the open row of the other is still read. A directory an open row of its memo alone keeps is not named by the close's reader.
+    const object = git(repo, "rev-parse", `HEAD:${T}/3-g/gaps.md`).trim();
+    const file = join(repo, ".git", "objects", object.slice(0, 2), object.slice(2));
+    const bytes = readFileSync(file);
+    chmodSync(file, 0o644);
+    writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
+    const cut = expect.stringMatching(new RegExp(`^${T}/3-g/gaps\\.md cannot be read: git cannot read its object ${object}: `, "u")) as unknown as string;
+    expect((await planSettle(repo)).keeps).toEqual([
+      { directory: `${T}/1-g`, rows: [open] },
+      { directory: `${T}/3-g`, rows: [{ line: null, why: cut }] },
+      { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
+    ]);
+  });
+
   it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
     const { repo } = repository();
     write(repo, `${T}/1-old/decisions.md`, record(REVERSED));
