@@ -266,11 +266,12 @@ export class ReleaseCloseSubject {
    * person's merge where the person kept it (A8), where the repository's
    * setting has the daemon start the settle of its releases after the
    * release's settle is read again (`openClose` with the sentence of that
-   * wait, #239's A13), and otherwise is merged by `merge` where the close owes the merge.
-   * A merged one keeps its merge commit, and the release reads `closed` once
-   * the remote holds the tag on it: the daemon tags it where the person gave
-   * Owlery the merge and its tag (`release-close-github.ts#tagRelease`), and
-   * reads the remote's tag where the person kept them.
+   * wait, #239's A13), and otherwise is merged by `merge` where the close
+   * owes the merge. A merged one keeps its merge commit, and the release
+   * reads `closed` once the remote holds the tag on it: the daemon tags it
+   * where the person gave Owlery the merge and its tag
+   * (`release-close-github.ts#tagRelease`), and reads the remote's tag where
+   * the person kept them.
    */
   private async followClose(release: Release, reach: Reach): Promise<void> {
     const stored = release.close?.pullRequest;
