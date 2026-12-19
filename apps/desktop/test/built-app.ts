@@ -15,6 +15,7 @@ import { type Call, isInput, type KeyStroke, KEYS, missedPress, type MousePress,
 import { marks, runningCase } from "./case-mark";
 import { ownPath } from "./own-repository";
 import { PageDocuments } from "./page-documents";
+import { scaleOf, scaleSwitch } from "./page-scale";
 import { slowingOf, slowPage } from "./slowed-page";
 import { standIn } from "./stand-ins";
 // `STATE_MS` bounds `BuiltApp#until`, `BuiltApp#reload` and the presses' waits for their element (`built-app-presses.ts`) where the case names no other bound.
@@ -406,7 +407,12 @@ export class BuiltApp {
    * before the app starts, and the daemon reads at its start what the
    * function wrote there. Where `OWLERY_TEST_SLOW` holds `1` in the suite's
    * environment, the start slows the window's page before it returns
-   * (`slowed-page.ts`). The `gh` the daemon calls is a stand-in (issue #855):
+   * (`slowed-page.ts`). Every start, a measurement's, the screenshot run's
+   * and one that passes `keepBackground` among them, has the app draw its
+   * page at one pixel to the point, or at the scale `OWLERY_TEST_SCALE`
+   * names, through Chromium's switch `--force-device-scale-factor`, and
+   * fails before it spawns the app or makes a folder where the variable
+   * holds a value that names no scale (`page-scale.ts`). The `gh` the daemon calls is a stand-in (issue #855):
    * the case's own, a file named `gh` that `gh` names, or else the suite's,
    * which answers no call and notes it in `GH_CALLS` of the run folder. The
    * app's login shell is a stand-in that runs the shell `env` or the suite's
@@ -429,6 +435,8 @@ export class BuiltApp {
 
   /** `start`'s work, which `start` runs outside the case that called it. */
   private static async launch(env: Record<string, string>, { keepBackground = false, inspectMain = false, writeRun, gh, userDataAt }: { keepBackground?: boolean; inspectMain?: boolean; writeRun?: (runDir: string) => void; gh?: string; userDataAt?: string }): Promise<BuiltApp> {
+    // The scale is read first, so a value it refuses ends the start before anything stands to be undone.
+    const scale = scaleOf();
     // A caller that names a folder has the app's folder there, at a name no run varies, where a view draws it (the screenshot run, `screenshots-folder.ts`), and removes it itself; otherwise the folder is new under the temporary folder, and removed here.
     if (userDataAt !== undefined) mkdirSync(userDataAt, { recursive: true });
     const userData = realpathSync(userDataAt ?? mkdtempSync(join(tmpdir(), "owlery-app-")));
@@ -463,7 +471,7 @@ export class BuiltApp {
     delete appEnv.ELECTRON_RUN_AS_NODE;
     if (!keepBackground) appEnv.OWLERY_BACKGROUND = "1";
     // The inspector's switch is the binary's own, so it stands before the app's folder.
-    const args = [...(mainPort === undefined ? [] : [`--inspect=${mainPort}`]), APP_DIR, `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`];
+    const args = [...(mainPort === undefined ? [] : [`--inspect=${mainPort}`]), APP_DIR, `--remote-debugging-port=${port}`, `--user-data-dir=${userData}`, scaleSwitch(scale)];
     // The app runs in its own folder, as it does where the suite runs from `apps/desktop`, whatever folder the case's run started in, such as a fixture run's (`fixture-projects.ts`); the guard of every layer reads a start's argument that is its own folder as no reach (`reach-guard.ts`).
     const child = spawn(process.execPath, args, { cwd: APP_DIR, env: appEnv, stdio: "ignore" });
     try {
