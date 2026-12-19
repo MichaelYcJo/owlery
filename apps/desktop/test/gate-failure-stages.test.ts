@@ -4,7 +4,8 @@
 // the prompt `failureStage` hands the crafter, with the failure record
 // written back as committed where the worktree holds it otherwise, and the
 // close `recordFailure` commits under the record, with the pass's subject and
-// its session's trailer, or refuses with nothing committed. What the prompt
+// its session's trailer, or refuses with nothing committed, a closing memo
+// that does not read among the refusals (#1626). What the prompt
 // and the reading of an answer say from values stands in
 // `gate-failure-pass.test.ts`. Each case builds a repository of its own and
 // starts no daemon.
@@ -20,6 +21,7 @@ import { failureRecordText, readFailureRecord, withFailureClose } from "../src/d
 import { type FailedRunText, failureCommitted, failureStage, recordFailure } from "../src/daemon/gate-failure-stages";
 import { commitRecords } from "../src/daemon/stage-commit";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, memoSaid } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -119,7 +121,7 @@ describe("the stage of the pass on a failure of a check", () => {
     const fixed = fix(worktree);
     const answer = `${answered(`verdict: fixed ${fixed}`, "case: greets with a full stop")}\n${answered("asks: Should the greeting greet by name?", "grounds: The case asks for it.")}`;
     // The records of the work item's directory the pass corrected and left, as its definition gives it to, are committed with its close (round 4 of #147).
-    write(worktree, `${DIRECTORY}/gaps.md`, "# Closing memo\n\nCorrected by the pass.\n");
+    write(worktree, MEMO, READING_MEMO);
     const { asks, close } = await recordFailure(place, standing, failure, { committed, answer, ran: RAN, builtBy: "fake-1" });
     const taken = { verdict: "fixed", commit: fixed, cases: ["greets with a full stop"], answer: null };
     expect(close).toEqual(taken);
@@ -217,5 +219,19 @@ describe("the stage of the pass on a failure of a check", () => {
     expect(head(worktree)).toBe(fixed);
     expect(readFileSync(join(worktree, RECORD), "utf8")).toBe(committed);
     expect(status(worktree)).toEqual([]);
+  });
+
+  it("names in the pass's prompt why the work item's closing memo would stop its record commit, commits nothing while the memo does not read, and commits the close with the memo once it reads (#1626 A2, A3 and A5)", async () => {
+    const { worktree, place, standing, failure, base, committed } = failed();
+    const fixed = fix(worktree);
+    write(worktree, MEMO, OLD_FORM_MEMO);
+    expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).toContain(memoSaid(OLD_FORM_SAYS));
+    const given = { committed, answer: answered(`verdict: fixed ${fixed}`, "case: greets with a full stop"), ran: RAN, builtBy: "fake-1" };
+    await expect(recordFailure(place, standing, failure, given)).rejects.toThrow(new ChainStop(`${OLD_FORM_STOPS}; the failure record at ${RECORD} stands as committed again, and the pass hands back its close again: in the daemon's chain the next pass does`));
+    expect([head(worktree), readFileSync(join(worktree, RECORD), "utf8"), status(worktree)]).toEqual([fixed, committed, [`?? ${MEMO}`]]);
+    write(worktree, MEMO, READING_MEMO);
+    expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
+    await recordFailure(place, standing, failure, given);
+    expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([MEMO, RECORD]);
   });
 });

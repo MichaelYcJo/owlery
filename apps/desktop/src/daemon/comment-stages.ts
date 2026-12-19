@@ -27,7 +27,7 @@ import { RECORD_FILE } from "./decision-record";
 import { isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
-import { AT_ONCE, type InTurn, type Place, commitRecords, noChangeOutside } from "./stage-commit";
+import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
 import { gitIn } from "./worktree-git";
 
 /** The round the pass of a batch is entered under in the chain's stages and the ledger, as a stage of the kind `fix-pass`: the newest round record's at the pass's start, or 0 where none stands. */
@@ -65,7 +65,8 @@ export function commentsLeftOpen(batch: number, open: readonly number[]): string
  * read against the chain's base with `lists`
  * (`build-stages.ts#heavyRunsOf`), the sentence the last pass of the
  * kind `fix-pass` stopped with where the daemon's chain gives one
- * (`stopped`), and what the daemon holds of the failure of each check the
+ * (`stopped`), why the work item's closing memo would stop the pass's record
+ * commit (`stage-commit.ts#memoStops`), and what the daemon holds of the failure of each check the
  * batch handed where the daemon's chain gives a read of it (`failureOf`,
  * `check-output.ts#handedFailure`), read now, at the pass's start; the chain
  * command gives none. Before it lists those paths it writes the batch's record
@@ -91,7 +92,7 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
   const { comments } = readBatchRecord(committed);
-  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
+  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
 }
 
 /**
@@ -110,8 +111,10 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * (`chain/answers.ts#firstDifference`), since the pass edits no line of it, the answer closes each comment once and only one the record holds
  * open, and the reader refuses no line of the written record; every comment
  * then holds a close block (`commentsLeftOpen`); and each `fixed <commit>`
- * names a commit the worktree's head holds and the batch's `head:` does not.
- * Where one does not hold it throws a `ChainStop` whose sentence says which,
+ * names a commit the worktree's head holds and the batch's `head:` does not;
+ * and the work item's closing memo reads, or no memo stands in the worktree,
+ * at the head the order was read at or at the batch's `head:`
+ * (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which,
  * and nothing is written or committed. Where the record's commit does not
  * land after Owlery wrote its text, it writes `committed` back and throws
  * the sentence `build-stages.ts#recordFixPass` throws then, of the batch's
@@ -138,7 +141,7 @@ export async function recordComments(place: Place, standing: Standing, step: Ext
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true });
+      await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: [standing.head, before] });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's batch's record is Owlery's alone to write, so its text the commit did not land is taken back.

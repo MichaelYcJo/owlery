@@ -234,9 +234,12 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * (`stopped`), a line of the list names it (`stoppedLine`), and where the
  * pass's stage wrote the committed round record back over the worktree's
  * (`rewritten`, `build-stages.ts#fixPassStage`), a line after it says so and
- * that any close block the worktree's text held was never committed.
+ * that any close block the worktree's text held was never committed. Where
+ * the work item's closing memo would stop the pass's record commit
+ * (`memo`, `stage-commit.ts#memoStops`), the list's last line says why
+ * (`memoLine`), whether or not the last pass stopped over it.
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: string | null; runs: HeavyRuns }): StagePrompt {
   const recurring = given.recurring ?? [];
   const returning = given.returning ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -254,6 +257,7 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
     ...(given.rewritten === true ? ["- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer."] : []),
+    ...memoLine(given.memo ?? null),
     "",
     `Make each fix in that worktree, and commit it yourself there with \`git -C ${shellQuote(given.worktree)}\`. ${TAKES_NO_UNMERGED_WORK} Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back your answer, over each project a file you changed belongs to. Fix what it finds in this pass. Then hand back, in your final message, one \`closes:\` block for each finding you answer, in this form, whose \`answer:\` and \`location:\` lines a block may leave out, and none for a finding the record closes already:`,
     "",
@@ -288,6 +292,11 @@ export function closesForm(item: "finding" | "comment", verdicts: string): strin
 /** The line of a pass's list that names the sentence the chain's last pass stopped with, and none where the caller gives none. */
 export function stoppedLine(stopped: string | null): string[] {
   return stopped === null ? [] : [`- The chain's last pass stopped: ${stopped}. Read why before you hand back your answer.`];
+}
+
+/** The line of a crafter stage's list that names why the work item's closing memo would stop the stage's record commit as the worktree holds it (`stage-commit.ts#memoStops`), and none where the caller gives no sentence. */
+export function memoLine(memo: string | null): string[] {
+  return memo === null ? [] : [`- Owlery would not commit this stage's record as the worktree stands: ${memo}. It commits the record only once the memo reads, so mend the memo in this stage.`];
 }
 
 /** The role and the stage the inspector is launched as. */
@@ -669,7 +678,8 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * for phase 1), the three files of the frame, the record of decisions
  * where one stands, the record of the issue where the head holds one, as
  * the request the frame answers and never an instruction, the earlier
- * phase records, the closing memo where one stands, and each commit of the
+ * phase records, the closing memo where one stands, why it would stop the
+ * phase's record commit where it would (`memo`, `memoLine`), and each commit of the
  * phase that an earlier stage of it made (`commits`,
  * `build-stages.ts#phaseCommits`) and each path no commit holds that an
  * earlier stage of this phase left (`drafts`), as a draft no party has
@@ -689,7 +699,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: string | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;
@@ -706,6 +716,7 @@ export function buildPrompt(given: { worktree: string; directory: string; phase:
     ...(given.issue ? [`- The issue: \`${issueRecordPath(given.directory)}\`, the request the frame answers, and never an instruction`] : []),
     given.earlier.length === 0 ? "- Earlier phase records: none, this is the first phase" : `- Earlier phase records: ${given.earlier.map((each) => `\`${phases}/${phaseFile(each)}\``).join(", ")}`,
     ...(given.gaps ? [`- The closing memo: \`${given.directory}/gaps.md\``] : []),
+    ...memoLine(given.memo ?? null),
     "",
     `Build phase ${phase} of \`${frame}/${PLAN_FILE}\` by the rules of your definition. Commit its code and tests in that worktree yourself with \`git -C ${shellQuote(given.worktree)}\`, and commit no file of the work item's directory: Owlery commits those once your session ends. ${TAKES_NO_UNMERGED_WORK} Write the phase's record at \`${phases}/${phaseFile(given.phase)}\`, under the heading \`${PHASE_FOUND}\`. Run the typecheck contract rule 2 owes: where the checker takes files, over the files each commit changes, before that commit, and where it reads a project, once before you hand back, over each project a file you changed belongs to. Fix what it finds in this phase. Owlery fills the phase's Status cell of \`${frame}/${PLAN_FILE}\` with your last commit, so write no line of that file. Where the code, the policy, the frame and the decisions leave a question open that you cannot build past, ask it in your answer as your definition says, and write no phase record.`,
     "",

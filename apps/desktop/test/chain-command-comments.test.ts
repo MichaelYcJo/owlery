@@ -16,7 +16,8 @@ import { stoppedSays } from "../src/daemon/chain/says";
 import { USAGE } from "../src/daemon/chain-command-here";
 import { type BatchComment, batchRecordText, readBatchRecord } from "../src/daemon/comment-batch";
 import { commentsLeftOpen } from "../src/daemon/comment-stages";
-import { clean, commitFix, givenInspection, givenRound, runSection } from "./chain-roles";
+import { OLD_FORM_MEMO, READING_MEMO, clean, commitFix, givenInspection, givenRound, oldFormSays, runSection } from "./chain-roles";
+import { MEMO_HOLDS } from "../src/daemon/stage-commit";
 import { TODAY, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
 import { type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { DIRECTORY, cleanups, read, recordOf, stagesTold } from "./chain-command-cases";
@@ -122,7 +123,7 @@ describe("the pass of a batch of line comments in a pane", () => {
     expect(pass).toEqual({ code: 1, out: "", err: "The records owe the pass of the person's line comments, batch 1, and `fix-pass` records a fix pass. Ask `owed` for the step.\n" });
   });
 
-  it("commits the record once the answer's file closes every comment, each close placed in its comment's section, with the pass's subject and the crafter's trailer, then owes round 1; and refuses, with the daemon's sentence and no commit, an answer that leaves a comment open, a close that names a commit the branch held when the batch was sent, a record the pass edited, a change outside the work item's directory, a call with no `--by` and one with no file (acceptance row 10, #869 S8 and S9)", async () => {
+  it("commits the record once the answer's file closes every comment, each close placed in its comment's section, with the pass's subject and the crafter's trailer, then owes round 1; and refuses, with the daemon's sentence and no commit, an answer that leaves a comment open, a close that names a commit the branch held when the batch was sent, a record the pass edited, a change outside the work item's directory, a closing memo that does not read, a call with no `--by` and one with no file (acceptance row 10, #869 S8 and S9, #1626 A7)", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     const text = await sent(on);
     const batchHead = git(on.repo, "rev-parse", "HEAD~1").trim();
@@ -170,8 +171,12 @@ describe("the pass of a batch of line comments in a pane", () => {
     refuseOnce(on.repo, "chore: record the fix pass of line comments, batch 1");
     await refuses(["comments", full, "--by", "agent-crafter"], `${RECORD} was written and not committed: the hook refuses; the batch's record at ${RECORD} stands as committed again, ${again}`);
     expect([read(file), status(on.repo)]).toEqual([text, []]);
+    // A closing memo that does not read is refused, and the same call records the pass once it reads (#1626 A2, A3 and A7).
+    write(on.repo, `${DIRECTORY}/gaps.md`, OLD_FORM_MEMO);
+    await refuses(["comments", full, "--by", "agent-crafter"], `${oldFormSays(`${DIRECTORY}/gaps.md`)}. ${MEMO_HOLDS}; the batch's record at ${RECORD} stands as committed again, ${again}`);
+    expect([read(file), status(on.repo)]).toEqual([text, [`?? ${DIRECTORY}/gaps.md`]]);
     // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the batch's record (round 4 of #147).
-    write(on.repo, `${DIRECTORY}/gaps.md`, "# Closing memo\n\nCorrected by the pass.\n");
+    write(on.repo, `${DIRECTORY}/gaps.md`, READING_MEMO);
     const recorded = await on.said<{ recorded: string; batch: number; commit: string }>(["comments", full, "--by", "agent-crafter"]);
     expect(recorded).toEqual({ recorded: "comments", batch: 1, commit: head(on.repo) });
     expect(commitsAfterMain(on.repo).at(-1)).toEqual({ subject: "chore: record the fix pass of line comments, batch 1", body: "AICD-Routing: 1795388700-greet\nAICD-Built-By: agent-crafter", paths: [`${DIRECTORY}/gaps.md`, RECORD] });

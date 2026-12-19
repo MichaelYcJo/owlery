@@ -203,9 +203,11 @@ each at the end of its finding's section of the record as it was committed
 before the pass, and commits the record, with the pass's session in the
 commit's trailer. It refuses, and commits nothing of the record, where the
 record in the worktree differs from the committed one, where two blocks
-close one finding, and where a block closes a finding the record does not
-hold open; its refusal says which, and you mend the answer or undo the
-record's edit and run it again. `--by` takes the id your subagent tool gave
+close one finding, where a block closes a finding the record does not hold
+open, and where the work item's `gaps.md` does not read in the closing
+memo's form or the pass removed the memo the branch held; its refusal says
+which, and you mend the answer, undo the record's edit or mend the memo,
+and run it again. `--by` takes the id your subagent tool gave
 for the crafter, or `the session` where you made the pass yourself, and
 then the file holds the blocks you wrote. `skills/implement/fix-pass.md`
 is the pass's procedure, and it is yours where you make the pass.

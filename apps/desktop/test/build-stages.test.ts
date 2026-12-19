@@ -3,13 +3,14 @@
 // no daemon on a repository: what a build left that Owlery refuses or
 // commits (`recordBuild`), the prompt of a phase's build and of a fix pass
 // (`buildStage`, `fixPassStage`), and the heavy runs those prompts name
-// (`runsSince`, #472); and what a round and a fix pass left that Owlery
-// refuses or commits (`recordRound`, `recordFixPass`). Each case calls the
+// (`runsSince`, #472); what a round and a fix pass left that Owlery
+// refuses or commits (`recordRound`, `recordFixPass`); and the closing memo
+// a build's and a fix pass's record commit reads (#1626). Each case calls the
 // function on a repository of its own or on a copy of the file's world, and
 // starts no daemon. The build stage the daemon runs from `Daemon#startChain`
 // stands in `chain-build.test.ts`, and its rounds and fix passes in
 // `chain-judgments.test.ts`.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ChainBase } from "../src/daemon/chain/standing";
@@ -21,13 +22,14 @@ import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { withDecision } from "../src/daemon/decision-record-text";
-import { askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, recordRound, runsSince } from "../src/daemon/build-stages";
 import { runListing } from "../src/daemon/gate";
+import { MEMO_HOLDS } from "../src/daemon/stage-commit";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";
 import { standIn } from "./stand-ins";
@@ -387,7 +389,7 @@ describe("the fix pass's record (#54)", () => {
       const fix = commitFix(repo);
       const committed = await fixPassCommitted(place, standing, step);
       // A record of the work item's directory the pass corrected and left, as its definition gives it to, is committed with the round record (round 4 of #147).
-      write(repo, `${DIRECTORY}/gaps.md`, "# Closing memo\n\nCorrected by the pass.\n");
+      write(repo, MEMO, READING_MEMO);
       // A shot of the work item's `screenshots/` folder the pass took again is committed with it (#1281).
       write(repo, `${DIRECTORY}/screenshots/view-dark.png`, "a shot taken again\n");
       await recordFixPass(place, standing, step, { committed, answer: closesBlock(1, `fixed ${fix}`), builtBy: by });
@@ -406,17 +408,18 @@ describe("a round and a fix pass held to the round record (#869)", () => {
   const REWRITTEN = "- The worktree did not hold the round record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for each finding you answer.";
   type Place = { worktree: string; branch: string; directory: string };
 
-  /** A copy of the world whose branch holds the routing, committed: the place, the base's commit and the routing's commit, which round 1 targets. */
-  const routed = async () => {
+  /** A copy of the world whose branch holds the routing, committed with the closing memo `memo` where one is given: the place, the base's commit and the routing's commit, which round 1 targets. */
+  const routed = async (memo?: string) => {
     const { repo, main } = await reviewedWork.copy(cleanups);
     write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    if (memo !== undefined) write(repo, MEMO, memo);
     const target = commitAll(repo, "chore: declare the work item's routing");
     const place: Place = { worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) };
     return { repo, main, target, place };
   };
   /** The same, with round 1's record committed as `record` writes it on the target, finding 1 at `feature.txt:1` where none is given. */
-  const reviewed = async (record = (target: string): string => roundRecord(HEADING(1), `${target} against main`, [1])) => {
-    const on = await routed();
+  const reviewed = async (record = (target: string): string => roundRecord(HEADING(1), `${target} against main`, [1]), memo?: string) => {
+    const on = await routed(memo);
     write(on.repo, RECORD, record(on.target));
     return { ...on, at: commitAll(on.repo, "chore: record review round 1") };
   };
@@ -558,5 +561,106 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     const after = await shown();
     expect(after).toContain("\n- The orchestrator's settlement, decision 1, left these to fix, each with its grounds:\n  - finding 1: The code shows where the stop goes.\n");
     expect(after).not.toContain("second finding");
+  });
+
+  it("commits nothing where the pass's closing memo does not read, or where a commit of the pass removed the memo the round's target held, read after the pass as a pane's chain command reads it, names why in the pass's prompt, and commits the record once the memo reads (#1626 A2 to A5)", async () => {
+    const on = await reviewed(undefined, READING_MEMO);
+    const fix = commitFix(on.repo);
+    write(on.repo, MEMO, OLD_FORM_MEMO);
+    const read = await owed(on.place);
+    expect((await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown).toContain(memoSaid(OLD_FORM_SAYS));
+    await expect(pass(on.place, closesBlock(1, `fixed ${fix}`))).rejects.toThrow(`${OLD_FORM_STOPS}; the round record at ${RECORD} stands as committed again, and the pass hands back its closes again`);
+    expect([lastSubject(on.repo), status(on.repo)]).toEqual(["fix: end the greeting", [` M ${MEMO}`]]);
+    // A commit of the pass's own that removes the memo: the head read after the pass holds none, and the round's target does.
+    git(on.repo, "rm", "--quiet", "--force", "--", MEMO);
+    git(on.repo, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    await expect(pass(on.place, closesBlock(1, `fixed ${fix}`))).rejects.toThrow(`the closing memo ${MEMO} was removed: the branch held it at ${on.target.slice(0, 7)}, where the stage started, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo. ${MEMO_HOLDS}`);
+    expect(lastSubject(on.repo)).toBe("chore: drop the closing memo");
+    write(on.repo, MEMO, READING_MEMO);
+    const mended = await owed(on.place);
+    expect((await fixPassStage(on.place, mended.standing, mended.step, baseAt(on.main), NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
+    await pass(on.place, closesBlock(1, `fixed ${fix}`), mended);
+    expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", paths: [MEMO, RECORD] });
+  });
+});
+
+describe("the closing memo where a crafter's build writes it (#1626)", () => {
+  const FOUND = `# Phase 1: ${NAME}\n\n## What this phase found\n\nNothing.\n`;
+  const NONE = ["# Closing memo", "", "```aicd", "unverified: none", "grounds: Every run was taken.", "```", ""].join("\n");
+  /**
+   * A repository on `main` whose frame of one phase is committed, with the
+   * closing memo `memo` where one is given, then a stage's commit of code and
+   * the phase's record written: the place, the standing read at the frame's
+   * commit, the step, the base and the code's commit.
+   */
+  const built = (memo?: string) => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const worktree = made.repo;
+    const base = head(worktree);
+    write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main"));
+    for (const [file, text] of Object.entries(framedFiles(planOf([""])))) write(worktree, `${DIRECTORY}/${file}`, text);
+    if (memo !== undefined) write(worktree, MEMO, memo);
+    const at = commitAll(worktree, "chore: record the frame of the work item");
+    write(worktree, "src/part.ts", "export {};\n");
+    const code = commitAll(worktree, "feat: build the part");
+    write(worktree, phaseRecord(1), FOUND);
+    const place = { worktree, branch: "main", directory: join(worktree, DIRECTORY) };
+    const standing: Standing = { ...NOTHING, head: at, base, implementation: "crafter", phases: [{ phase: 1, open: true, commit: null }] };
+    return { worktree, place, standing, step: { is: "build" as const, phase: 1, of: 1, last: true }, base, code };
+  };
+  const PLAN = `${DIRECTORY}/frame/plan.md`;
+  /** The subject of the worktree's newest commit and the paths it changed. */
+  const newest = (worktree: string): string[] => git(worktree, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n").filter(Boolean);
+
+  it("commits a phase whose closing memo holds an open row or `unverified: none`, and one whose branch and worktree hold none, and stops one whose memo is of the old form, holds no block, holds a line the reader refuses or is a link, with the memo's path, each line and reason, committing nothing and leaving the Status cell and what the stage left, which commits once the memo reads (A1, A2, A3)", async () => {
+    for (const [name, memo, paths] of [["an open row", READING_MEMO, [PLAN, MEMO, phaseRecord(1)]], ["none", NONE, [PLAN, MEMO, phaseRecord(1)]], ["no memo", null, [PLAN, phaseRecord(1)]]] as const) {
+      const { worktree, place, standing, step } = built();
+      if (memo !== null) write(worktree, MEMO, memo);
+      await recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" });
+      expect(newest(worktree), name).toEqual(["chore: record phase 1 of the build", ...paths]);
+    }
+    const refused: [string, (worktree: string) => void, string][] = [
+      ["the old form", (worktree) => write(worktree, MEMO, OLD_FORM_MEMO), OLD_FORM_STOPS],
+      ["no block", (worktree) => write(worktree, MEMO, "# Closing memo\n\nNothing was left.\n"), `the closing memo ${MEMO} does not read: gaps.md holds no row block and no \`unverified: none\` block of the closing memo's form. ${MEMO_HOLDS}`],
+      ["a line the reader refuses", (worktree) => write(worktree, MEMO, READING_MEMO.replace("state: open", "state: done")), `the closing memo ${MEMO} does not read: gaps.md cannot be read at line 9: \`state: done\` does not read whole as \`state: <value>\`: a row's state is \`open\` or \`closed\`. ${MEMO_HOLDS}`],
+      ["a link", (worktree) => symlinkSync(join(worktree, "src", "part.ts"), join(worktree, MEMO)), `the closing memo ${MEMO} cannot be read: gaps.md is a link, and Owlery reads it only as a file of its own. ${MEMO_HOLDS}`],
+    ];
+    for (const [name, leave, sentence] of refused) {
+      const { worktree, place, standing, step, code } = built();
+      leave(worktree);
+      await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" }), name).rejects.toThrow(new ChainStop(sentence));
+      expect([head(worktree), readFileSync(join(worktree, PLAN), "utf8"), status(worktree)], name).toEqual([code, planOf([""]), [`?? ${MEMO}`, `?? ${phaseRecord(1)}`]]);
+      rmSync(join(worktree, MEMO));
+      write(worktree, MEMO, READING_MEMO);
+      await recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" });
+      expect(newest(worktree), name).toEqual(["chore: record phase 1 of the build", PLAN, MEMO, phaseRecord(1)]);
+    }
+  });
+
+  it("stops a phase whose stage removed the memo the branch held where it started, in the worktree or by a commit of its own, saying that a row is closed by its `state:` line; gives back the question of a stage that left no phase record with no read of the memo, and stops a stage that wrote its record and asks (A4, A6)", async () => {
+    const { worktree, place, standing, step, code } = built(READING_MEMO);
+    const removed = `the closing memo ${MEMO} was removed: the branch held it at ${standing.head.slice(0, 7)}, where the stage started, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo. ${MEMO_HOLDS}`;
+    rmSync(join(worktree, MEMO));
+    await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(removed));
+    expect(head(worktree)).toBe(code);
+    git(worktree, "rm", "--quiet", "--cached", "--", MEMO);
+    git(worktree, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(removed));
+    const asked = `I cannot build past one question.\n\n${askBlock({ asks: "Which greeting?", grounds: "The frame names none." })}`;
+    await expect(recordBuild(place, standing, step, { answer: asked, builtBy: "s-1" })).rejects.toThrow(new ChainStop(removed));
+    rmSync(join(worktree, phaseRecord(1)));
+    expect((await recordBuild(place, standing, step, { answer: asked, builtBy: "s-1" })).asks.map(({ asks }) => asks)).toEqual(["Which greeting?"]);
+    expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: drop the closing memo");
+  });
+
+  it("names in a build's prompt why the memo would stop the phase's record commit, and holds no such line where the memo reads or none stands (A5)", async () => {
+    const { worktree, place, standing, step, base } = built();
+    const prompt = async (): Promise<string> => (await buildStage(place, standing, step, baseAt(base), NO_LISTING)).shown;
+    expect(await prompt()).not.toContain("Owlery would not commit this stage's record");
+    write(worktree, MEMO, OLD_FORM_MEMO);
+    expect(await prompt()).toContain(`\n- The closing memo: \`${MEMO}\`${memoSaid(OLD_FORM_SAYS)}`);
+    write(worktree, MEMO, READING_MEMO);
+    expect(await prompt()).not.toContain("Owlery would not commit this stage's record");
   });
 });
