@@ -3,7 +3,7 @@
 ## Not verified
 
 - nothing
-  why: Phase 1 took each run its *Verified by* cell gives the build, the run on the real path among them, at `fcad0b883`, and phase 2 took each run its cell gives the build, the built-app run on the real path and the screenshot run among them, at `38f75d97a`, as `trail/phases/phase-2.md` names them. Neither cell gives a run to the orchestrator.
+  why: Phase 1 took each run its *Verified by* cell gives the build, the run on the real path among them, at `fcad0b883`, and phase 2 took each run its cell gives the build, the built-app run on the real path and the screenshot run among them, at `38f75d97a`, as `trail/phases/phase-2.md` names them. The fix pass of round 1 took the built-app run on the real path (`apps/desktop/test/settle-dialog.test.ts`) and the screenshot run again at `137d6ebd6`, over the paths its fixes changed. Neither cell gives a run to the orchestrator.
 
 ## Not done
 
