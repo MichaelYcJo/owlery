@@ -16,10 +16,12 @@ import WebSocket from "ws";
 import { ACCEPTED_KEY, refusalSays } from "../src/daemon/accepted-inspectors";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { rulesText, sessionRulesFileName, stageAgentName } from "../src/daemon/adapters/claude-roles";
+import { STATUS_LINE_MARK } from "../src/daemon/adapters/claude-status-line";
 import { stageAgentText } from "../src/daemon/adapters/claude-stage-agents";
 import { paneHead } from "../src/daemon/pane-chain";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { ServerMessage } from "../src/shared/protocol";
+import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
@@ -95,7 +97,7 @@ describe("the built app's role bundle", () => {
     return standIn(join(made.base, name), body);
   };
 
-  /** Starts the built daemon with a run folder of the case's own, into which `writeRun` writes before the start where it is given, and `shell` as the person's shell, and gives the run folder, a way to send it a message, and a wait for one of its messages. */
+  /** Starts the built daemon with a run folder of the case's own, into which `writeRun` writes before the start where it is given, and `shell` as the person's shell, and gives the run folder, a way to send it a message, a wait for one of its messages, and the messages it sent. */
   async function builtDaemon(made: { base: string; root: string }, shell: string, writeRun?: (runDir: string) => void) {
     const runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-role-run-")));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
@@ -126,7 +128,7 @@ describe("the built app's role bundle", () => {
       until(() => messages.find((m): m is Extract<ServerMessage, { type: K }> => m.type === type && where(m as Extract<ServerMessage, { type: K }>)), `a message \`${type}\``, { fails: () => `no ${type}; got ${JSON.stringify(messages)}` });
     socket.send(JSON.stringify({ type: "hello", token }));
     await message("ready");
-    return { runDir, message, send: (sent: object) => socket.send(JSON.stringify(sent)) };
+    return { runDir, message, messages, send: (sent: object) => socket.send(JSON.stringify(sent)) };
   }
 
   it("is what the built daemon launches a role with: the bundle beside its script, and a rules file it writes into its run folder", async () => {
@@ -207,7 +209,7 @@ describe("the built app's role bundle", () => {
     expect(existsSync(join(made.base, "sessions"))).toBe(false);
   });
 
-  it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {
+  it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment; under the person's own status line, the settings that name Owlery's status line command with the person's command and the pane's account in its environment; and the built daemon keeps the limit values the pane hands its hook socket as Owlery's status line command does (#1096)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     // A repository on the Owl Chain, with a place for work records.
@@ -223,17 +225,24 @@ describe("the built app's role bundle", () => {
     git(made.repo, "commit", "--quiet", "-m", "chore: the check and the records place");
     // The branch the work item checks out, so the chain command finds one at the pane's start: a work item with no branch yet has none until its first commit.
     git(made.repo, "branch", "--quiet", "carried");
-    // Stands for the login shell and for the pane's shell. Asked for a Claude Code pane's command, and for no other the daemon runs through a shell, it runs no `claude`: it asks the chain command its environment names for the step owed, as a pane's session would, and writes the answer after the command it was given.
+    // Stands for the login shell and for the pane's shell. Asked for a Claude Code pane's command, and for no other the daemon runs through a shell, it runs no `claude`: it asks the chain command its environment names for the step owed, as a pane's session would, and writes the answer after the command it was given and the status line variables of its environment. Before it ends, it hands the hook socket its environment names a status line's JSON under its pane's id and the account its environment names, in the form Owlery's status line command sends (`claude-status-line.ts#statusLineCommand`), and waits for the socket to take it, so the pane still runs when the daemon reads it.
     const out = join(made.base, "pane.txt");
+    /** A status line's JSON whose five-hour window stands at 23 percent, as Claude Code passes one. */
+    const STATUS_JSON = JSON.stringify({ rate_limits: { five_hour: { used_percentage: 23, resets_at: 1_797_647_101 } } });
     const shell = script(
       made,
       "shell",
       [
-        `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then { printf '%s\\n' "$4"; printf 'chain=%s base=%s node=%s\\n' "$OWLERY_CHAIN" "$OWLERY_BASE" "\${ELECTRON_RUN_AS_NODE-unset}"; "$OWLERY_CHAIN" owed; printf 'exit=%s\\n' "$?"; } > '${out}.partial' 2>&1; mv '${out}.partial' '${out}'; exit 0; fi`,
+        `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then { printf '%s\\n' "$4"; printf 'chain=%s base=%s node=%s status=%s account=%s\\n' "$OWLERY_CHAIN" "$OWLERY_BASE" "\${ELECTRON_RUN_AS_NODE-unset}" "\${OWLERY_STATUS_LINE-unset}" "\${OWLERY_STATUS_LINE_ACCOUNT-unset}"; "$OWLERY_CHAIN" owed; printf 'exit=%s\\n' "$?"; } > '${out}.partial' 2>&1; { printf '${STATUS_LINE_MARK} %s %s\\n' "$OWLERY_PANE_ID" "\${OWLERY_STATUS_LINE_ACCOUNT-}"; printf '%s' '${STATUS_JSON}'; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w 2 "\${OWLERY_HOOK_SOCKET##*/}"; }; mv '${out}.partial' '${out}'; exit 0; fi`,
         `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '/usr/bin/false' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`,
       ].join("\n"),
     );
-    const { runDir, message, send } = await builtDaemon(made, shell);
+    // The user settings of the config folder the login shell names, under the daemon's home, name the person's own status line, and the folder keeps conversations, so the accounts name where once the adapter's lookup has found the folder.
+    mkdirSync(join(made.base, ".claude", "projects"), { recursive: true });
+    writeFileSync(join(made.base, ".claude", "settings.json"), `${JSON.stringify({ statusLine: { type: "command", command: "printf person" } })}\n`);
+    const { runDir, message, messages, send } = await builtDaemon(made, shell);
+    // A pane launched before the lookup answered takes the hook settings alone (`claude-status-line.ts#personsStatusLine`), so the pane is asked for once the accounts name System default's conversations.
+    await until(() => messages.some((m) => (m.type === "ready" || m.type === "accounts") && m.accounts?.some((account) => account.id === SYSTEM_DEFAULT_ID && account.conversations !== null)) || undefined, "System default's folder found by the adapter's lookup");
     send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Carried", branch: "carried", kind: "claude", cols: 80, rows: 24 });
     await message("workItemCreated");
     await until(() => existsSync(out) || undefined, "the stand-in shell's note of the pane's command");
@@ -241,9 +250,9 @@ describe("the built app's role bundle", () => {
     const built = join(APP_DIR, "dist");
     const launcher = join(runDir, "owl-chain");
     expect(readFileSync(out, "utf8").split("\n")).toEqual([
-      `exec claude --settings '${join(runDir, "claude-hooks.json")}' --plugin-dir '${join(built, "bundle")}' --append-system-prompt-file '${join(runDir, "pane-head.md")}'`,
-      // The pane's environment holds nothing that makes Electron run as Node, and the launcher gives it to the command's process alone.
-      `chain=${launcher} base=main node=unset`,
+      `exec claude --settings '${join(runDir, "claude-hooks-status-line.json")}' --plugin-dir '${join(built, "bundle")}' --append-system-prompt-file '${join(runDir, "pane-head.md")}'`,
+      // The pane's environment holds nothing that makes Electron run as Node, and the launcher gives it to the command's process alone. It holds the person's status line command and the account the pane runs under, System default.
+      `chain=${launcher} base=main node=unset status=printf person account=${String(SYSTEM_DEFAULT_ID)}`,
       // No directory of the records names the branch yet, so the built command, run by Electron's Node, owes the start.
       '{"step":"start"}',
       "exit=0",
@@ -251,6 +260,9 @@ describe("the built app's role bundle", () => {
     ]);
     expect(readFileSync(join(runDir, "pane-head.md"), "utf8")).toBe(paneHead());
     expect(readFileSync(launcher, "utf8")).toContain(` '${join(built, "chain.js")}' "$@"`);
+    // The daemon's main wires the hook socket's status lines to the daemon: the pane runs under System default, which keeps the value.
+    const accounts = await message("accounts", (m) => m.accounts.some((account) => account.id === SYSTEM_DEFAULT_ID && account.limits.some((limit) => limit.window === "five_hour")));
+    expect(accounts.accounts.find((account) => account.id === SYSTEM_DEFAULT_ID)?.limits.filter((limit) => limit.window === "five_hour").map(({ used, resetsAt, status }) => ({ used, resetsAt, status }))).toEqual([{ used: 0.23, resetsAt: 1_797_647_101_000, status: null }]);
   });
 });
 

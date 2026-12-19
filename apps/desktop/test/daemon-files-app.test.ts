@@ -76,6 +76,8 @@ describe("a daemon started from a copy of its build's files, once the app's fold
     const first = await parkedOnAQuestion({ repo: made.repo, root: made.root, id: 1, title: "Answered once removed", workItem: "1795396360-answered-once-removed", asks: "Which base does the work merge into?", at });
     const second = await parkedOnAQuestion({ repo: made.repo, root: made.root, id: 2, title: "Answered once replaced", workItem: "1795396361-answered-once-replaced", asks: "Which base does the work merge into?", at });
     parked = [first, second].map(({ stored, questionId }) => ({ id: stored.id, questionId }));
+    // The user settings of the config folder the login shell names, under the daemon's home, hold no JSON, so a Claude Code pane takes the hook settings alone whether or not the adapter's lookup has answered when the pane launches (`claude-status-line.ts#personsStatusLine`).
+    put(made.base, ".claude/settings.json", "the person's settings, which are no JSON\n");
 
     // Stands for the CLI: it answers the daemon's read of its version, and at a session's start appends the session's arguments and a line that ends them, then prints a session's first line and its result.
     const cli = standIn(

@@ -6,7 +6,8 @@
 // is the next of the later calls it was given, one a turn, so the calls the
 // check is about are made by the stand-in and not by a model's turn. Every
 // other streamed request to the messages endpoint, and each one after the
-// last call, is answered with one line of text. It answers only what a run
+// last call, is answered with one line of text, each streamed answer with
+// the headers it was given. It answers only what a run
 // showed the CLI asks, streamed messages
 // requests: any other request, a messages request that is not streamed among
 // it, is refused with 404 and its method and path, and the check prints every
@@ -44,8 +45,8 @@ function message(model: unknown, content: Block[], stop: "tool_use" | "end_turn"
   return { id: "msg_stand_in", type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
 }
 
-/** The answer as the server-sent events of a streamed message, in the order the API sends them. */
-function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn"): void {
+/** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own. */
+function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>): void {
   const events = [
     { type: "message_start", message: message(model, [], null) },
     { type: "content_block_start", index: 0, content_block: block.type === "tool_use" ? { ...block, input: {} } : { type: "text", text: "" } },
@@ -54,7 +55,7 @@ function streamed(response: ServerResponse, model: unknown, block: Block, stop: 
     { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } },
     { type: "message_stop" },
   ];
-  response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+  response.writeHead(200, { ...headers, "content-type": "text/event-stream", "cache-control": "no-cache" });
   for (const event of events) response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
   response.end();
 }
@@ -69,9 +70,12 @@ function streamed(response: ServerResponse, model: unknown, block: Block, stop: 
  * gives the calls it makes after that one, in order: a request whose tools
  * name `Bash` and whose messages hold `n` tool results is answered with the
  * call at `n - 1`, or with the line of text where `after` holds none there.
- * It is called when such a request arrives, for the same reason.
+ * It is called when such a request arrives, for the same reason. `headers`
+ * gives the headers each streamed answer carries beside its own, such as the
+ * usage limit headers a check reads through the CLI, and is called for each
+ * answer.
  */
-export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => []): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
+export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({})): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
   const received: Received[] = [];
   const server = createServer((request, response) => {
     let text = "";
@@ -101,7 +105,7 @@ export async function startModelStandIn(command: () => string, after: () => read
             : later === undefined
               ? { type: "text", text: STAND_IN_TEXT }
               : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input };
-        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn");
+        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers());
         return;
       }
       // No run showed the CLI ask anything else, a messages request that is not streamed among it, so it is refused by name and printed.
