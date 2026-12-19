@@ -1,0 +1,7 @@
+# Changelog: the gh stand-in's count is read empty while it is rewritten
+
+Issue #1574: the suite's stand-in for `gh` wrote its count of calls over the file it keeps it in, so the file stood empty between its truncation and the number. A case that read the calls at that moment read none, and failed in that run alone.
+
+- **The count is published whole.** A call of the stand-in writes its number to a file of its own and renames it over the count, so a case that reads the calls reads the count before or after the call, never empty. The rename runs in a subshell that ignores `SIGTERM` and runs again where a signal ended it before it ran, as the letting go of the lock does, so a daemon's close at that step still leaves the call counted with its notes.
+- **The stand-in's cases hold the new step.** Two new cases hold a call between the write of its number and its count's rename: one reads that the calls counted before it are listed whole there, and one that a daemon's close there leaves the call counted, its body kept and the lock gone. The case of a signal's code at the lock's letting go now also reads the rename done again.
+- **Other stand-ins a case reads while they write are written the same way.** The editor's note of the diff and files views, the pane's process id of the terminal cases, the process ids of the hanging filter of the worktree snapshot's cases, and the started note of the `gh` a caller's signal ends are each written to a file of their own and renamed into place, so their case never reads them empty.

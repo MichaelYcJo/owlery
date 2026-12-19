@@ -1,0 +1,70 @@
+# Phase 1: 1797642895-the-gh-stand-ins-count-is-read-empty-while-rewritten
+
+## What this phase found
+
+**The frame holds, and the plan has no correction row.** The coordinates of `frame/design.md` G1, G4, G5, G6, G8 and G9 were read at `e78dcd1b1` and match the tree. The one *no* is in G8: it says `apps/desktop/test/terminal-pane.ts` *pidOf* reads the pane's process id that `apps/desktop/test/fixtures/basics-shell.sh` writes, which holds, but `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/fixtures/basics-shell.sh` prints only `apps/desktop/test/citations.test.ts` and `apps/desktop/test/file-sizes.test.ts`. `terminal-pane.ts` reaches the script by a path it joins from its own folder, not by an import, so the listing names no file that runs the script. The phase added by hand the test files that import `./terminal-pane` (`built-app-gh`, `built-app-navigation`, `find-bar`, `pane-links`, `pane-menu`, `pane-tabs` and `terminal-basics`, each `.test.ts`) to the run below. Judged against `docs/testing.md` *The runs of a work item*, whose rule says a phase runs the files that read what it changed.
+
+**The choice taken from the `left to the build` row "The name of the new file the count is written to before its rename":** `count.new`, beside `count` in the stand-in's folder. The reader the row names is none, and no reader lists the folder (G10).
+
+**The choice taken from the `left to the build` row "How each case holds a call at its step":** a stand-in for `mv` first on the call's `PATH`, which marks that it arrived and waits for a release before it runs `/bin/mv`, as G6's case does with `rmdir`. The two new cases of `apps/desktop/test/gh-stand-in.test.ts` hold the call this way.
+
+**The choice taken from the `left to the build` row "The form of each member's new write":** a note that a stand-in adds a line to is rewritten whole. The script copies the lines it finds and adds its own into `<file>.new`, then renames that over `<file>` with `/bin/mv -f`. This applies to the editor's note of `apps/desktop/test/diff-view.test.ts` and `apps/desktop/test/files-view.test.ts` and to the started note of `apps/desktop/test/pull-request.test.ts`. A note a script writes once is written to `<file>.new` and renamed. This applies to the pane's id in `basics-shell.sh` and to `filter.pid` and `sleep.pid` in `apps/desktop/test/worktree-snapshot.test.ts`, where the `perl` of the mode `escaped` renames with its own `rename`. The members call `mv` by its absolute path, since the app, a pane and git each run them with a `PATH` the case does not set. The stand-in for `gh` calls `mv` from its `PATH`, as it calls `mkdir`, `rmdir` and `cat`, so a case can put a stand-in for it first.
+
+**The method of *Scope* item 3, what it listed, and each member.** Writes: G8's first search (`grep -rnE "(^|[^>=-])>>? ?[\"'$]" --include='*.ts'` in `apps/desktop/test`, run at `e78dcd1b1`) printed 240 lines. Two more searches were run in the same folder: one for `tee`, `cp` and the `open(` of `perl` in the `.ts` files, and one for redirections in `apps/desktop/test/fixtures`. Each line that writes a stand-in's file was read for its target, and the lines that only hold text with a `<` or `>`, such as prompts and expected strings, were set aside. Readers: each target's reader was read by its name in the file that writes it. The readers that wait while a writer may run were also listed by two searches: `until(` with `existsSync(`, and `until(` with a read of calls, ids, lines or a pid. The writes are a list made from what produces the defect, the spellings a script writes a file with. The readers are a sample, since a wait can be spelled in more ways than the two searches find.
+- Members, each fixed: the count of `apps/desktop/test/chain-run.ts`; the editor's notes of `diff-view.test.ts` and `files-view.test.ts`; the pane's id of `basics-shell.sh`; `filter.pid` and both writes of `sleep.pid` of `worktree-snapshot.test.ts`, its `perl` among them. The method also found `started` of `apps/desktop/test/pull-request.test.ts` (the case opening "is ended by the signal its caller gives as by its limit"). It is not in G8: `>>` makes the file before it writes, the case waits only for the file to stand, then reads the first line as a process id, and an empty file gives 0, which `runs` reads as the case's own process group.
+- Read and left, with the reason. These are notes a stand-in adds one line to. No reader that the two searches list waits only for the file to stand, so their readers read them as lines (G7): `calls` and `held` of `daemon-release-close.test.ts`, `release-close-github.test.ts`, `watch-merge.test.ts`, `work-item-form.test.ts` and `built-app.ts`; the `noted` lists of `daemon-word.test.ts`, `worktree-stands.test.ts`, `records-place.test.ts`, `repositories.ts`, `issues.test.ts`, `milestones.test.ts`, `daemon-run.ts`, `chain-route-change.test.ts` and `inspection-state.test.ts`; the openers of `draft-releases-view.test.ts`, `update-app.test.ts`, `work-item-form.test.ts`, `terminal-pane.ts` (read by `pane-links.test.ts` as lines) and `paths.test.ts`; `daemon-prerequisites.test.ts`, `keep-awake-hold.test.ts`, `gate-course.test.ts`, `gate-reruns.test.ts`, `repository-gate.test.ts`, `built-app-gh.test.ts`, `build-stages.test.ts`, `claude-conversations.test.ts`, `heavy-run.test.ts` (`order`), `daemon-gate.test.ts`, `chain-gate.test.ts` (`runs`) and `release-dialog.test.ts`. These are read after the writer ended, since the case awaits the call or the run first: `links.test.ts`, `paths.test.ts`, `pull-request.test.ts` (`args`, `viewing-args`, `annotating-args`), `launcher-list.test.ts`, `suite-environment.test.ts`, `role-bundle.test.ts`, `claude-role-launch.test.ts`, `claude-role-decisions.test.ts`, `claude-streams.test.ts`, `hand-save.test.ts`, `hand-push.test.ts`, `hand-commit.test.ts`, `daemon-hand-save.test.ts`, `daemon-hand-git.test.ts`, `worktree-bases.test.ts`, `worktree-setup.test.ts`, `heavy-run.test.ts` (`test.args`), `heavy-run-command.test.ts`, `chain-start.test.ts` (`$NOTED`, read once the inspector starts, after the gate ended), `chain-command-stages.test.ts`, `chain-command-inspection-reads.test.ts`, `chain-gate-failures.test.ts` and `role-session-cases.ts`. In `daemon-release-close.test.ts`, the release's close runs one read at a time (`apps/desktop/src/daemon/daemon-release-close.ts`, its head comment), so `listed-<head>`, `merged-<n>` and `body` are each read after the call that wrote them ended. These are read past a later file the reader waits for: the process ids of `daemon-resume-cases.ts` and `daemon-panes-claude.test.ts`, read after the pane's `start` line, which the script writes after the id, and the marks of `suite-turn.test.ts`, read after `<mark>.started`. These are read by a reader that waits past an empty file: `claude-adapter.test.ts` (`child`, through `pidIn`) and the files G8 names.
+- In #1477's files, named and not fixed: `apps/desktop/test/release-gh.ts`, where the call of `make` rewrites `milestones.json` with `>` while a call of `list` may `cat` it; and `apps/desktop/test/github-stand-in.ts` line 123, a note written in two writes, whose readers were not read.
+- Outside the class: `set` of `closeGh` in `daemon-release-close.test.ts` writes, from the case, a file a call of the stand-in reads, and stands empty for a moment too. Its writer is the case, so it is outside *Scope* item 3's class. `gaps.md` *Not done* names it.
+
+**A departure from *Scope* item 2: an existing case was changed beside the two new ones.** The last case of `apps/desktop/test/gh-stand-in.test.ts`, which held that the call lets the lock go again where its `rmdir` ends with a signal's code, now also puts a stand-in for `mv` first that ends with 143 once. It reads that the count names the call. Without it no case fails where the rename runs once and not again, as mutant 3 below shows. Judged against `skills/implement/SKILL.md` *Mutation-test every unit that adds behaviour* and *A new test starts from its group*: the fact is the same as that case's, for the rename. The file's head comment states the new cases and the change.
+
+**The `trap "" TERM` of the rename's subshell is held by no case, and was kept as the `chosen` row states it.** Mutant 4 took it out and the cases stayed green. The loop runs the rename again after a signal ended it, and the call still holds the lock then, so the count is named either way. By a reading of the code, what the ignored signal keeps is the call's error output: where the signal ended the subshell after its rename ran, the rename runs again and would print `mv`'s "No such file or directory" on the call's error stream. No case reaches that moment, and the frame's `chosen` row asks for the subshell "as the `rmdir`'s".
+
+The case of row 1 ("lists the call counted before it, whole, while a call stands between the write of its number and its count's rename") was seen red against the old write widened by the same hold, as row 2 of `frame/design.md` *User scenarios & acceptance* asks. The old write was rebuilt as mutant 1, `{ mv -f "$d/count.new" "$d/count.held"; echo "$n"; } > "$d/count"`, which empties the count, holds at the `mv`, then writes the number. The case failed at line 392, `expect(gh.calls()).toEqual([view])`, with `expected [] to deeply equal [ [ 'pr', 'view', …(3) ] ]`. The case of row 3 ("names the call in its count, keeps its body, lets the lock go and ends the call with 143") was seen red by mutants 2 and 6. Mutant 2, the rename run as a plain command, failed at line 416 with `expected [ false, +0, [] ]`. Mutant 6, the rename moved before `trap ended=1 TERM`, failed at line 416 with `expected [ false, 1, [ null ] ]`. The changed last case was seen red by mutants 2 and 3. Mutant 3, the rename's loop taken out, failed at line 482 with `expected [ true, true, +0, false ]`. `<scratch>` is this phase's scratch directory outside the repository. `<the rename line>` is the line `'while (trap "" TERM; exec mv -f "$d/count.new" "$d/count"); [ $? -gt 128 ]; do :; done',` of `writeGhStandIn`. Mutant 4 takes `trap "" TERM; ` out of it, and mutant 6 swaps it with the line `'trap ended=1 TERM',` above it.
+
+```
+agentic mutate test/chain-run.ts --replace "<the rename line>" "<the widened old write>" --replace "<the rename line>" "'mv -f \"\$d/count.new\" \"\$d/count\"'," --replace "<the rename line>" "<the subshell without its loop>" --replace "(trap \"\" TERM; exec mv -f" "(exec mv -f" --replace "<the write of count.new>" "<the write of count>" --replace "<the trap line and the rename line>" "<the rename line and the trap line>" --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/gh-stand-in.test.ts" --cwd <root>/apps/desktop --out <scratch>/mutants-chain-run
+agentic mutate: 6 mutants, 4 red, 1 SURVIVED, 1 with no verdict (414.9s)
+```
+
+Mutant 5 of that call, the number written straight to `count`, ran out the 300 s bound with no verdict. It printed no output, and the run's next line said the file waited for the machine's slots that another worktree's run held. It was run again alone, and failed in the case of row 1 at line 392 with two calls listed where one was expected, and in four other cases on `mv`'s error output.
+
+```
+agentic mutate test/chain-run.ts --replace "'echo \"\$n\" > \"\$d/count.new\"'," "'echo \"\$n\" > \"\$d/count\"'," --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/gh-stand-in.test.ts" --cwd <root>/apps/desktop --timeout 580 --out <scratch>/mutants-chain-run-2
+red: the cases failed against the mutation (exit 1) (8.8s)
+```
+
+The renames of the other members were broken in their own files. Each case then failed at its wait for the note, which only the rename makes stand: `worktree-snapshot.test.ts` at line 201 for the `perl`'s `rename` taken out, in all five cases of the hanging filter for the `mv` of `filter.pid` taken out, and in the four cases of the modes other than `escaped` for the `mv` of `sleep.pid` taken out; `pull-request.test.ts` at line 263, "timed out after 30000 ms waiting for the stand-in's start". No case holds a member's reader at the moment of an empty file, as row 4 of `frame/design.md` *User scenarios & acceptance* states the issue owes none.
+
+```
+agentic mutate test/worktree-snapshot.test.ts --replace ' rename("$p.new", $p);' '' --replace "<filter.pid's write and mv>" "<filter.pid's write>" --replace "<sleep.pid's write and mv>" "<sleep.pid's write>" --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/worktree-snapshot.test.ts" --cwd <root>/apps/desktop --timeout 580 --out <scratch>/mutants-worktree-snapshot
+agentic mutate: 3 mutants, 3 red, 0 SURVIVED, 0 with no verdict (376.7s)
+```
+
+```
+agentic mutate test/pull-request.test.ts --replace " && /bin/mv -f '\${started}.new' '\${started}'" "" --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pull-request.test.ts" --cwd <root>/apps/desktop --timeout 580 --out <scratch>/mutants-pull-request
+red: the cases failed against the mutation (exit 1) (60.7s)
+```
+
+The phase's runs, at `fdfcbad03`, in `apps/desktop`. Each block holds the command, then the counts it printed and its exit code. The typecheck:
+
+```
+pnpm run typecheck
+exit 0
+```
+
+The test files `node apps/desktop/scripts/tests-reading.mjs` printed for the phase's changed paths, 70 files, with the 7 files above that import `./terminal-pane`, 77 files in one run. They include `test/daemon-pull-request.test.ts`, the run on the real path that the plan's *Verified by* cell names for *Done when* 1, since its daemon calls the stand-in. `<files>` stands for those files, each written from `apps/desktop`.
+
+```
+OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs <files>
+Test Files  77 passed (77); Tests  791 passed (791); exit 0
+```
+
+The file of the new cases, slowed once:
+
+```
+OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/gh-stand-in.test.ts
+Test Files  1 passed (1); Tests  18 passed (18); exit 0
+```
+
+`agentory/config.json` declares no `Fast checks` key, so no such run was made.
