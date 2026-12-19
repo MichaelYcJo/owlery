@@ -155,11 +155,14 @@ describe("the dialog of the records place in the built app", () => {
     await app.until(`document.querySelector('#repositories section[data-repository="2"]') && !document.querySelector('${button}')`, "the row with no button of an older check");
   });
 
-  it("opens the move of the records when a repository whose records stand in the earlier form is registered, with a button on its row that names that form, and Move and commit makes the one commit, after which the button is gone", async () => {
+  it("opens the move of the records when a repository whose records stand in the earlier form is registered, with a button on its row that names that form, each path read whole and one wider than the dialog wrapped, and Move and commit makes the one commit, after which the button is gone", async () => {
     const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
     const repository = temporaryRepository("earlier");
     moved = repository;
-    mkdirSync(join(repository.repo, "seal"));
+    // A record whose path runs past the dialog's width, and whose name holds no hyphen, the one place Chromium breaks such a path by itself.
+    const note = `threads/1797643238-a-connected-repositorys-records-are-never-settled/trail/notes/${"anoteofaroundwhosenameholdsnohyphen".repeat(5)}.md`;
+    mkdirSync(join(repository.repo, "seal", ...note.split("/").slice(0, -1)), { recursive: true });
+    writeFileSync(join(repository.repo, "seal", note), "A note of the round.\n");
     writeFileSync(join(repository.repo, "seal", "README.md"), "# What AgenticSeal maintains in seal/\n");
     writeFileSync(join(repository.repo, "seal", "config.json"), `${JSON.stringify({ "Broad gate": "make check" })}\n`);
     mkdirSync(join(repository.repo, ".github", "workflows"), { recursive: true });
@@ -185,17 +188,33 @@ describe("the dialog of the records place in the built app", () => {
     expect(await value<string[]>(`[...document.querySelectorAll("#records-files .says")].map((says) => says.textContent)`)).toEqual([
       "`seal/README.md` moves to `agentory/README.md`, rewritten in AICD's forms.",
       "`seal/config.json` moves to `agentory/config.json` as it stands.",
+      `\`seal/${note}\` moves to \`agentory/${note}\` as it stands.`,
       "The commit removes `.github/workflows/owlery-seal.yml`.",
       "The commit writes this file whole.",
     ]);
     expect(await value<string[]>(`[...document.querySelectorAll("#records-files pre")].map((file) => file.textContent)`)).toEqual([workflowText(version)]);
+    // No plan lists a file's path wider than the dialog, so the case draws one beside the plan's, and every path and sentence of the dialog, and the dialog itself, is no wider than its box: nothing is cut or runs past the dialog.
+    const wide = `agentory/threads/1797643238-a-connected-repositorys-records-are-never-settled/${"aworkflowpathwiderthanthedialog".repeat(5)}.yml`;
+    const over = await value<string[]>(`(() => {
+      const files = document.getElementById("records-files");
+      const span = Object.assign(document.createElement("span"), { className: "path", textContent: ${JSON.stringify(wide)} });
+      files.prepend(span);
+      const dialog = document.getElementById("records-dialog");
+      const boxes = [...files.querySelectorAll(".path"), ...dialog.querySelectorAll(".says:not([hidden])"), dialog];
+      const over = boxes.filter((box) => box.scrollWidth > box.clientWidth).map((box) => (box.id || box.className) + " " + box.scrollWidth + " in " + box.clientWidth);
+      // The workflow's own path, which stands on one line, is the height of a line.
+      const lines = span.getBoundingClientRect().height / files.querySelector("section .path").getBoundingClientRect().height;
+      span.remove();
+      return lines > 1.5 ? over : [...over, "the wide path on one line"];
+    })()`);
+    expect(over).toEqual([]);
     expect(await value<unknown[]>(`[document.getElementById("records-gate-label").hidden, document.getElementById("records-submit").textContent]`)).toEqual([true, "Move and commit"]);
     expect([git(repository.repo, "rev-parse", "HEAD").trim(), git(repository.repo, "status", "--porcelain=v1", "--untracked-files=all")]).toEqual([before, ""]);
 
     await app.click("#records-submit");
     await dialogClosed("records-dialog");
     expect(git(repository.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
-    expect(git(repository.repo, "ls-tree", "-r", "--name-only", "HEAD").trim().split("\n")).toEqual([WORKFLOW, "README.md", "agentory/README.md", "agentory/config.json"]);
+    expect(git(repository.repo, "ls-tree", "-r", "--name-only", "HEAD").trim().split("\n")).toEqual([WORKFLOW, "README.md", "agentory/README.md", "agentory/config.json", `agentory/${note}`]);
     expect(readFileSync(join(repository.repo, "agentory", "README.md"), "utf8")).toBe(`${MARKER}\n`);
     await app.until(`document.querySelector('#repositories section[data-repository="3"]') && !document.querySelector('${button}')`, "the row with no button of the earlier form");
   });

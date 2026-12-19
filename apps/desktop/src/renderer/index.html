@@ -932,8 +932,9 @@
       dialog .loss .path { grid-column: 1 / -1; color: var(--ink); }
       dialog .more { margin-top: var(--space-2); font-size: var(--size-second); color: var(--ink-faint); }
       dialog h3.work-item { margin-bottom: var(--space-3); }
-      /* The dialog of the records place: a file the setup would write is read whole, in the letters a file is read in, and a long one scrolls inside its own box. */
+      /* The dialog of the records place: a file the setup would write is read whole, in the letters a file is read in, and a long one scrolls inside its own box. Each path the dialog shows reads whole, a file's path over its text and a path inside a sentence alike, and one wider than the dialog wraps onto the lines it needs, where the page's `.path` cuts it to one line. */
       #records-dialog { width: min(720px, 92vw); }
+      #records-dialog .says { overflow-wrap: anywhere; }
       /* The list of a repository's conversations: each row its title over its facts, the place, the branch, the age and the accounts, with a gone place and a running pane marked in the ink of what is read and in no state's colour, since neither fails the work item. A row a pane runs takes no pick. */
       #conversations-dialog { width: min(720px, 92vw); }
       #conversations-list { max-height: calc(8 * (var(--detail-line) + 18px)); overflow-y: auto; margin-bottom: var(--space-4); }
@@ -948,7 +949,7 @@
       /* Its own class, not `.mark`, which draws an inspection's round icon at that icon's width. */
       #conversations-list .flag { flex: none; color: var(--ink); }
       #records-files pre { max-height: 180px; margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-card); background: var(--ground-raised); font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-muted); user-select: text; }
-      #records-files .path { display: block; margin-bottom: var(--space-2); }
+      #records-files .path { display: block; margin-bottom: var(--space-2); white-space: normal; overflow-wrap: anywhere; }
       #records-files .says { margin-bottom: var(--space-2); }
       /* Before a move of the check, each work item whose records the app's readers refuse or did not read: its title, and under it its entry's sentence in the secondary colour, both whole. */
       #records-unread .named { margin-bottom: var(--space-3); }
