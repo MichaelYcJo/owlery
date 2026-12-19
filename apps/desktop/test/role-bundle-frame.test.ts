@@ -3,7 +3,8 @@
 // first frame's method `skills/implement/framing.md`, the frame's templates,
 // the documents the workflow's frame stage carries, and what the notice says
 // of the framer's launch, with the implement skill's rules on a work item's
-// commits and the records that name them, and each text that cites one. Each
+// commits and the records that name them, and each text that cites one, and
+// the closing memo's form, read through the settle's reader of a memo. Each
 // case reads the bundle's files in the tree.
 // What the bundle tells the proofer and the inspector stands in
 // `role-bundle-review.test.ts`, and the rest of its text in
@@ -11,6 +12,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readClosingMemo } from "../src/daemon/closing-memo";
 import { readPrerequisites } from "../src/daemon/prerequisites-record";
 import { ownPath } from "./own-repository";
 
@@ -179,7 +181,7 @@ describe("the role bundle", () => {
     const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
     for (const said of [
       "Two causes give a run to the person and excuse the build from it: it starts an agent, or it needs a platform the build's machine lacks. Where one holds, the cell names the run, says which cause holds, and says that the run is the person's.",
-      "The crafter then writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Who must answer` cell names the person, and gives the run as one `leaves:` block, which Owlery leaves to the person as a step.",
+      "The crafter then writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` names the person, and gives the run as one `leaves:` block, which Owlery leaves to the person as a step.",
       "No row of `frame/questions.md` holds such a run:",
     ])
       expect(method, said).toContain(said);
@@ -192,7 +194,7 @@ describe("the role bundle", () => {
       "A promise that a later act first applies excuses the build from its run too. A later act runs only after the pull request merges, such as the settle of the release that carries the work, so no stage of the work item can take it.",
       "For such a promise the cell names three things: the reading that holds the rule before the merge, which is a case that reads the rule's file in the tree, or, where the rule stands only as an operation of the design's `## Rule changes`, the round that reads that operation; the later act that first applies the promise; and the party that takes that act.",
       "The frame holds it in no row of `frame/questions.md`, since no answer of the person's and no measurement closes it before the pull request.",
-      "The crafter gives it no `leaves:` block, since the act is no step the person takes for this work item, and writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `Item` cell says that the act first applies the promise and whose `Who must answer` cell names the act and its party, as the cell does.",
+      "The crafter gives it no `leaves:` block, since the act is no step the person takes for this work item, and writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `item:` says that the act first applies the promise and whose `answerer:` names the act and its party, as the cell does.",
     ])
       expect(method, said).toContain(said);
     expect(method).not.toContain("Two causes alone excuse");
@@ -248,7 +250,7 @@ describe("the role bundle", () => {
   // The implement skill's three leads that other texts cite (H1 of #863), each a rule on a work item's commits and the records that name them.
   const NEVER_REWRITTEN = "A work item's branch is never rewritten, and a correction is a new commit";
   const NAMES_A_COMMIT = "A record names a commit only after `git` read it, and a pull request or a workflow's run only as the prompt gives it";
-  const SECOND_CELL = "The second cell of a closed row names exactly what closed the item";
+  const CLOSURE = "The `closure:` of a closed row names exactly what closed the item";
   const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
 
   it("holds a work item's branch to new commits: the implement skill says no commit of it is amended, rebased, reset or pushed by force, whom that binds and why, what Owlery stops, and that a rewrite is the person's; the contract's rule 6, the fix pass and the Status paragraph cite its lead (S4 of #863)", () => {
@@ -283,11 +285,45 @@ describe("the role bundle", () => {
     expect(flat("agents/framer.md")).toContain(`A commit, a pull request or a workflow's run that the frame names, in *Overlap with the release* and in a row of \`frame/questions.md\` among other places, is read as \`skills/implement/SKILL.md\` *${NAMES_A_COMMIT}* states.`);
   });
 
-  it("has the second cell of a closed row name the command, the commit read by git and what the run showed, with each part it did not show left open in a row of its own, in place of the paragraph that said only that no check judges the cell; the verify skill cites the lead (S6 of #863)", () => {
+  it("has the `closure:` of a closed row name the command, the commit read by git and what the run showed, with each part it did not show left open in a row of its own, in place of the paragraph that said only that no check judges the cell; the verify skill cites the lead (S6 of #863)", () => {
     const skill = flat("skills/implement/SKILL.md");
-    expect(skill).toContain(`**${SECOND_CELL}.** For a run, it names the command as it ran, the commit it ran at, read as \`skills/implement/SKILL.md\` *${NAMES_A_COMMIT}* states, and what the run showed of the item, in the terms its output gave. It claims no part of the item that the run did not show: each such part, a scenario, a case or a platform the run did not reach, stays open in a row of its own.`);
+    expect(skill).toContain(`**${CLOSURE}.** For a run, it names the command as it ran, the commit it ran at, read as \`skills/implement/SKILL.md\` *${NAMES_A_COMMIT}* states, and what the run showed of the item, in the terms its output gave. It claims no part of the item that the run did not show: each such part, a scenario, a case or a platform the run did not reach, stays open in a row of its own.`);
     expect(skill).not.toContain("No check judges whether the second cell of a closed row says what closed the item.");
-    expect(flat("skills/verify/SKILL.md")).toContain(`Close an item by opening its row with the word \`closed\` and saying what closed it, as \`skills/implement/SKILL.md\` *${SECOND_CELL}* states; the row stays.`);
+    expect(flat("skills/verify/SKILL.md")).toContain(`Close an item by writing its row's \`state: closed\` and a \`closure:\` that says what closed it, as \`skills/implement/SKILL.md\` *${CLOSURE}* states; the row stays.`);
+    // The cell of the table before the block form is gone with the table (#1609).
+    expect(skill).not.toContain("The second cell of a closed row");
+  });
+
+  it("holds the closing memo's form to the settle's reader: the template, as it stands, is refused at its placeholder, and each example block of the implement skill's section on the memo reads, a row open, a row closed and `unverified: none` among them (A11 of #1609)", () => {
+    const template = read("templates/records/sdd-gaps.md");
+    const lines = template.split("\n");
+    // As it stands, a line of prose that is whole one placeholder opens what the walk reads as an HTML block, so it places no fence below it.
+    const asItStands = readClosingMemo(template);
+    expect(asItStands.is).toBe("unread");
+    const fences = lines.flatMap((line, at) => (line.startsWith("```") ? [at + 1] : []));
+    expect(asItStands.is === "unread" ? asItStands.problems.map((problem) => problem.line) : []).toEqual(fences);
+    for (const problem of asItStands.is === "unread" ? asItStands.problems : []) expect(problem.why).toContain("a line above it opens an HTML block");
+    // With each such line filled in, the block's own placeholder is what the reader refuses.
+    const filled = lines.map((line) => (/^<[^<>]*>$/u.test(line) ? "Filled in." : line)).join("\n");
+    const placeholder = lines.indexOf("item: <what was not verified>") + 1;
+    expect(placeholder).toBeGreaterThan(0);
+    expect(readClosingMemo(filled)).toEqual({ is: "unread", problems: [{ line: placeholder, why: expect.stringMatching(/^`item: <what was not verified>` does not read whole as `item: <value>`: /u) as unknown as string }] });
+    const section = /^### 4\. The closing memo[^\n]*\n([\s\S]*?)^### /mu.exec(read("skills/implement/SKILL.md"))?.[1] ?? "";
+    const examples = [...section.matchAll(/^```aicd\n[\s\S]*?^```$/gmu)].map((found) => found[0]);
+    const readings = examples.map((example) => readClosingMemo(example));
+    for (const [at, reading] of readings.entries()) expect(["rows", "none"], examples[at]).toContain(reading.is);
+    expect(readings.flatMap((reading) => (reading.is === "rows" ? reading.rows.map((row) => row.state) : [reading.is]))).toEqual(["open", "none", "closed"]);
+    // The texts that state the form say blocks, and none states the table, its cells or the section's `- nothing`.
+    const skill = flat("skills/implement/SKILL.md");
+    for (const said of [
+      "**Each row of `## Not verified` is one `aicd` block, because a program reads the rows.**",
+      "A row is closed by changing its `state:` line to `state: closed` and adding its `closure:` line after it, never by deleting the block:",
+      "It keeps the directory too where the memo holds no block, and where it holds the table head of the form before this one, `| Item | Who must answer |`: each row of that form is rewritten as a block.",
+    ])
+      expect(skill, said).toContain(said);
+    expect(skill).not.toContain("is read by a machine, so it has one shape");
+    expect(flat("skills/code-review/SKILL.md")).toContain("A row of `## Not verified` is ended by writing its block's `state: closed` and its `closure:`, not by taking the block out");
+    expect(flat("docs/forms/the-rule-changes.md")).not.toContain("`## Not verified` reads the block the same way.");
   });
 
   it("takes AgenticSeal 0.52.0's texts for the framer in Owlery's words: the checklist's list of an input's cases holds the empty or unreadable input, the source in no order and the tool or ref that answers nothing; a Done when item that names an instance is held to a scenario or a cell; a question's row holds a summary, options named in bold and a default that opens with one name; and an answered row's status names one option (S3, S5 and S6 of #1029)", () => {

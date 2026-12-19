@@ -45,8 +45,8 @@ not carry the other.
 
 **What stays English whatever it says**, because these are read literally
 rather than by a person: every field name, section heading and vocabulary
-word the checkers match; the `<!-- -->` markers; the `closed` that opens a
-closed row; and all code — identifiers, comments,
+word the checkers match; the `<!-- -->` markers; the keys and the states
+of a closing memo's row, `open` and `closed` among them; and all code — identifiers, comments,
 docstrings, file names, test function names. A translated field name is
 not a translation, it is a checker that stops reading.
 
@@ -406,45 +406,74 @@ Where a work item has no `plan.md`, `## Scope confirmation` holds the one
 line that replaces it. Why the work exists is the
 changelog fragment's, and a departure from the frame is the phase record's
 that made it. A memo with nothing unverified and nothing left is correct and
-short: the no-change block and `nothing`.
+short: the block `unverified: none` and `nothing`.
 
-**`## Not verified` is read by a machine, so it has one shape** — a
-`| Item | Who must answer |` table, or alone the no-change block
-`docs/forms/the-rule-changes.md` *Rule changes* states, `- nothing` with the
-reason in its one field `why:`, which the block may leave out. Any other
-spelling of the heading, of the header row or of the `- nothing` line, a
-second item, a field other than `why:` or an empty `why:` fails the check
-rather than reporting zero, because zero reads as "everything has been
-closed". The template's placeholder row fails it too, until it is filled in
-or the block replaces the table.
+**Each row of `## Not verified` is one `aicd` block, because a program
+reads the rows.** Owlery's settle keeps a work item's directory while its
+memo holds an open row or does not read. A row's block holds these lines,
+one each, in this order:
 
-An item is closed by marking it, never by deleting it: the Item cell opens
-with the word `closed`, lower case, then the item.
-
-```
-| closed how the gates render in a TUI | seen on screen, session of 2026-08-25 |
+```aicd
+unverified: 1
+item: The run of `test/settle-dialog.test.ts` on GitHub's runner.
+answerer: the orchestrator, at the pull request's checks
+state: open
 ```
 
-An unmarked row counts open, so the silent direction is "still open", except
-for an open item whose own text begins with the word `closed`, which reads as
-closed and which only a reader catches: word such an item to open with
-another word. A bare `closed` with nothing after it is refused the same way a
-ticked checkbox is. No check at the pull request refuses a deleted row, or a
-deleted file: the proofer reads the closing memo's diff, where a row that left
-without the word `closed` shows, and so does a memo that left whole. That
-reading is what keeps "I verified it" and "I tidied it away" from being the
-same edit.
+`unverified:` is the row's id, a whole number from 1 with no leading zero,
+and no two blocks of a memo hold one id. `item:` says what was not
+verified, `answerer:` names who or what can answer it, and `state:` is
+`open` or `closed`. A memo with nothing unverified holds, in place of rows,
+one block that says why:
 
-**The second cell of a closed row names exactly what closed the item.** For
+```aicd
+unverified: none
+grounds: Every run the phase owed was taken, the run on the real path among them.
+```
+
+A block opens with the line of three backticks and `aicd` alone, at the
+start of its line and outside every other fence, and its lines follow one
+after another with no blank line between them. The reader reads a block
+wherever it stands in the file and decides nothing on a line outside every
+block, so the heading `## Not verified` is where a person looks, and no
+spelling of a heading or a table hides a row or makes one. The settle reads
+a memo as one it cannot read, and keeps its directory, where a block does
+not read, where two blocks hold one id, where `unverified: none` stands
+beside a row or twice, and where a value is still a placeholder between `<`
+and `>`, as the template's is until it is filled in. It keeps the directory
+too where the memo holds no block, and where it holds the table head of the
+form before this one, `| Item | Who must answer |`: each row of that form is
+rewritten as a block.
+
+A row is closed by changing its `state:` line to `state: closed` and adding
+its `closure:` line after it, never by deleting the block:
+
+```aicd
+unverified: 2
+item: How the gates render in a TUI.
+answerer: the person
+state: closed
+closure: seen on screen, session of 2026-08-25
+```
+
+A row whose `state:` reads `open` counts open whatever its `item:` says, so
+the silent direction is "still open". A closed row without its `closure:`,
+and an open row with one, are refused. No check at the pull request refuses
+a deleted block, or a deleted file: the proofer reads the closing memo's
+diff, where a row that left without being closed shows, and so does a memo
+that left whole. That reading is what keeps "I verified it" and "I tidied
+it away" from being the same edit.
+
+**The `closure:` of a closed row names exactly what closed the item.** For
 a run, it names the command as it ran, the commit it ran at, read as
 `skills/implement/SKILL.md` *A record names a commit only after `git` read
 it, and a pull request or a workflow's run only as the prompt gives it*
 states, and what the run showed of the item, in the terms its output gave.
 It claims no part of the item that the run did not show: each such part, a
 scenario, a case or a platform the run did not reach, stays open in a row of
-its own. No check judges the cell. A cell that says more than its run
-showed, or that leaves the original answerer in place beside the word, is
-how a closing goes out unproven, and only a reader catches it.
+its own. No check judges the `closure:`. A `closure:` that says more than
+its run showed, or that names who was to answer in place of what answered,
+is how a closing goes out unproven, and only a reader catches it.
 
 Nothing is recorded as passing that was not run. Findings from reading and
 findings from execution are labeled separately.
