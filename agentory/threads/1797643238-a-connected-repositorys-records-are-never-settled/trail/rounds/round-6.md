@@ -52,6 +52,11 @@ The case the fix owes stands in the case at `settle-removal.test.ts:224`, which 
         { directory: `${T}/11-u`, rows: [unread("line 9 is no row of two cells under the table's head")] },
 ```
 
+```aicd
+verdict: fixed fe8deafab
+answer: The round's fix was applied as written at `949e8f19d`. Before, the section ended at the first heading of any level. Now `openGapsOf` ends `## Not verified` only at a heading of level 1 or 2, with up to three spaces before it, so a deeper heading such as `### Phase 2` is a line of the section that no shape of the form holds, and the memo is kept with the line named. The docstring says the section's extent in the round's words. The round's memo `11-u` stands in the case "keeps a directory whose `gaps.md` it cannot read in the form's shape…". At `acbd2a879`'s code the case was red at `settle-removal.test.ts:243` with `11-u` among the removals (executed), and it passes after the fix (executed). `fe8deafab` adds the memo `5-i` to the case "keeps a directory whose `gaps.md` holds an open row…": a ` ## Not done` indented by one space ends the section, so the open row of `## Not done` is none of it, and the directory goes in the plan and is named unsettled by the close's reader. Mutants of the section's end, executed: back to any heading, red (the mutant that recreates the finding); and a heading at the line's start alone, which survived at `949e8f19d` and was red after `fe8deafab`. The three inputs the round listed are each held: `## Not done` ends the section (every memo of both gaps cases), a table of another section is no row (`1-g`, `5-i`), and a memo with no heading after the section reads to its end (the round-5 memos). The documents already state this rule, so neither edition changes. The narrow set at `c376b9114`, `settle-removal`, `settle`, `view-settle`, `daemon-settle`, `daemon-release-close` and `settle-dialog`, passed, 6 files and 66 cases (executed).
+```
+
 ### 2. A `- nothing` block whose `why:` continues on the next line, as the form lets a value do, keeps its directory, and the dialog says the block holds more than its one field
 
 ```aicd
@@ -97,6 +102,11 @@ The cases the fix owes: the memo `2-g` of the case at `settle-removal.test.ts:18
     write(repo, `${T}/12-e/gaps.md`, memo("## Not verified", "", "- nothing", "  why:"));
 // and in its plan's keeps, after the row of `11-u`:
         { directory: `${T}/12-e`, rows: [unread("the block `- nothing` at line 5 holds its field `why:` with no reason")] },
+```
+
+```aicd
+verdict: fixed c376b9114
+answer: The round's fix was applied as written at `949e8f19d`. Each line of the section keeps its text as the file holds it beside its trimmed text. The field `why:` after `- nothing` reads with the lines below it that open with four spaces, as `role-bundle/docs/forms/the-rule-changes.md` gives a value. A line that is not `why:`, or a line after the field that is no continuation, gives "holds more than its one field `why:`". An empty `why:` gives "holds its field `why:` with no reason". The docstring gains the continued value. The round's cases stand: the memo `2-g` wraps its reason and lets its directory go, and `12-e` holds an empty `why:`. At `acbd2a879`'s code both cases were red, at `settle-removal.test.ts:198` with `2-g` kept with the old words and at `:243` with `12-e` kept with the old words (executed). Both pass after the fix (executed). Mutants of the block, executed at `949e8f19d` and again after the pins: `- nothing` alone made unread, which survived and was red after `fe8deafab` added `6-o`; the field's name check dropped, which survived and was red after `fe8deafab` added `13-f` (`file:`); the continuation check dropped, which survived and was red after `c376b9114` added `14-m` (a second item after the field); continuation lines refused, red; the emptiness check changed, red. The inputs the round listed are each held: `- nothing` alone (`6-o`), with a reason (`2-g`), a second item (`5-n`, `14-m`), another field (`13-f`) and an empty `why:` (`12-e`). The narrow set at `c376b9114` passed, 66 cases, with `settle-dialog.test.ts (2 tests)` among them (executed), and `2d44d7060` names that run in the closed row of `gaps.md`.
 ```
 
 ## Confirmations
