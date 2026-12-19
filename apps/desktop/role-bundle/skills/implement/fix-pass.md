@@ -226,7 +226,7 @@ the pass, and commits nothing of the record, where the record in the
 worktree differs from the committed one, where two blocks close one
 finding, where a block closes a finding the record does not hold open, and
 where the work item's `gaps.md` does not read in the closing memo's form or
-the pass removed the memo the branch held, and its sentence names the
+the memo the branch held was removed, and its sentence names the
 finding, the first line that differs, or the memo's line and why. It
 commits the record only where each `fixed <commit>` names a commit the
 branch holds and the round's target does not, and the worktree holds no

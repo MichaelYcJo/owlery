@@ -205,7 +205,7 @@ commit's trailer. It refuses, and commits nothing of the record, where the
 record in the worktree differs from the committed one, where two blocks
 close one finding, where a block closes a finding the record does not hold
 open, and where the work item's `gaps.md` does not read in the closing
-memo's form or the pass removed the memo the branch held; its refusal says
+memo's form or the memo the branch held was removed; its refusal says
 which, and you mend the answer, undo the record's edit or mend the memo,
 and run it again. `--by` takes the id your subagent tool gave
 for the crafter, or `the session` where you made the pass yourself, and

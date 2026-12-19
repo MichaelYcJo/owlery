@@ -107,8 +107,10 @@ was committed before the pass, at the end of its finding's section, and
 commits it, once for the whole pass, before the verifying round starts,
 which can read only what a commit holds. It refuses the pass, and commits
 nothing of the record, where the record in the worktree differs from the
-committed one, where two blocks of the answer close one finding, and where
-a block closes a finding the record does not hold open. A finding stays
+committed one, where two blocks of the answer close one finding, where a
+block closes a finding the record does not hold open, and where the work
+item's `gaps.md` does not read in the closing memo's form or the memo the
+branch held was removed. A finding stays
 open until a fix pass's answer closes it, or the orchestrator's settlement
 rejects or defers it, whose close block Owlery writes for the settlement at
 the end of the finding's section too. A second
