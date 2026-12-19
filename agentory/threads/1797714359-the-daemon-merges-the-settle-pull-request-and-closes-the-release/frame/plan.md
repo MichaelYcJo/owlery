@@ -72,3 +72,4 @@ This repository leaves that setting off, so its releases see only the base read 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | | | | |
+| 2026-12-20 | Which frame statement this corrects: *Phases*, the Delivers cells of phases 1 and 2: phase 1 wrote the operation on the `check:` line of `docs/aicd.md` item 7 and its Korean edition, so the line names the case files that hold the base sentence phase 1 wrote, and phase 2 no longer writes it. Until phase 2 lands, item 7 reads that a settle's pull request is read again and that a person merges it, as the plan foresaw. | Phase 1 (`13b3c2085`) wrote it and named the cells that no longer held. | `frame/plan.md` *Phases* |
