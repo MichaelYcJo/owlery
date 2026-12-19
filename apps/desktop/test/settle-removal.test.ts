@@ -72,7 +72,8 @@ function repository(): { base: string; repo: string } {
  * Commits the directories of a released release: `1-x` with no record and
  * `2-x` whose record holds nothing open, which go; `3-y` with an open
  * question and a reversed decision; `4-z` whose `decisions.md` is a link and
- * `5-z` whose `decisions.md` is a submodule git cannot read as a record;
+ * `5-z` whose `decisions.md` and `routing.md` are submodules git cannot read
+ * as files;
  * `6-w`, which declares `main` and holds nothing open, and `7-w`, which
  * declares `main` and holds an open question; `8-o`, which declares another
  * branch and holds nothing open; `9-l`, a link; and a file. Gives the commit.
@@ -84,7 +85,6 @@ function released(repo: string): string {
   write(repo, `${T}/3-y/decisions.md`, record(OPEN, REVERSED));
   write(repo, `${T}/4-z/routing.md`, "# Routing\n");
   symlinkSync("routing.md", join(repo, `${T}/4-z/decisions.md`));
-  write(repo, `${T}/5-z/routing.md`, "# Routing\n");
   write(repo, `${T}/6-w/routing.md`, routing("main"));
   write(repo, `${T}/7-w/routing.md`, routing("main"));
   write(repo, `${T}/7-w/decisions.md`, record(OPEN));
@@ -92,9 +92,11 @@ function released(repo: string): string {
   write(repo, `${T}/notes.md`, "# Notes\n");
   symlinkSync("1-x", join(repo, `${T}/9-l`));
   git(repo, "add", "--all");
-  // A submodule's entry stands where the record does, and its folder stands empty, as git leaves an uninitialised one.
-  git(repo, "update-index", "--add", "--cacheinfo", `160000,${head(repo)},${T}/5-z/decisions.md`);
-  mkdirSync(join(repo, `${T}/5-z/decisions.md`));
+  // A submodule's entry stands where the record and the routing do, and each one's folder stands empty, as git leaves an uninitialised one.
+  for (const file of ["decisions.md", "routing.md"]) {
+    git(repo, "update-index", "--add", "--cacheinfo", `160000,${head(repo)},${T}/5-z/${file}`);
+    mkdirSync(join(repo, `${T}/5-z/${file}`), { recursive: true });
+  }
   git(repo, "commit", "--quiet", "-m", "docs: the release's records");
   return head(repo);
 }
