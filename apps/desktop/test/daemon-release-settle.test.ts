@@ -344,6 +344,10 @@ describe("the settle the daemon starts in a release's close", () => {
     const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(said.close?.says).toBe(waits);
     expect(said.state).toBe("closing");
+    // Two more reads keep the settle's sentence in the place of the one that says the release's pull request waits.
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(run.said()).toEqual([waits]);
     const commit = w.remoteAt(w.settle);
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", commit).trim()).toBe(`${commit} ${w.tip}`);
     // The person merges the settle's pull request, so the release's branch reads settled and its pull request waits for the person's merge again.
@@ -353,6 +357,27 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.release((release) => release.close?.says === "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
     expect(w.opened(w.settle)).toHaveLength(1);
     expect(w.opened(BRANCH)).toEqual([]);
+  });
+
+  it("says that a closing release's pull request waits for the person's merge where its settle does nothing, and reads no settle with the setting off (A2, A5)", async () => {
+    const closing: Release = { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
+    const personMerges = "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.";
+    // With the setting on and #85 open into the release's branch, the settle does nothing and the close's own steps say what they say, with no reading of whether the close is owed.
+    const on = await settling({ release: closing });
+    on.set("branch-92", BRANCH);
+    on.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, "feat: later work", "open")}\n`);
+    const held = await on.start();
+    await held.c.until(() => (on.reads() >= 3 ? true : undefined));
+    expect(held.said()).toEqual([personMerges]);
+    expect(on.remoteAt(on.settle)).toBe("");
+    // With the setting off, a read of the closing release reads no pull request into its branch.
+    const off = await settling({ settles: false, release: closing });
+    off.set("branch-92", BRANCH);
+    const run = await off.start();
+    await run.c.until(() => (off.calls().filter((call) => call.startsWith(`pr view ${urlOf(92)}`)).length >= 3 ? true : undefined));
+    expect(run.said()).toEqual([personMerges]);
+    expect(off.reads()).toBe(0);
+    expect(off.calls().filter((call) => call.startsWith("pr list") || call.startsWith("pr create"))).toEqual([]);
   });
 
   it("holds the settle while the release's work has not merged and while a pull request is open into the release's branch, the settle's of an earlier tip among them, and starts it on the tip's own branch once that one closed (A5, A13)", async () => {
