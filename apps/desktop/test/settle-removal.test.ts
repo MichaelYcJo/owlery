@@ -299,10 +299,11 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/49-d/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not done", "", "The run --|-- holds a delimiter."));
     write(repo, `${T}/50-r/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The run | seen |", "|---|---|"));
     write(repo, `${T}/51-y/gaps.md`, memo("## Scope confirmation", "", "The scope", "===", "", "## Not verified", "", "- nothing"));
-    // A memo that reads to its end and still lacks its section, a row under its table or a delimiter row under its head.
+    // A memo that reads to its end and still lacks its section, a row under its table or a delimiter row under its head, and a row of three cells.
     write(repo, `${T}/52-v/gaps.md`, memo("## Scope confirmation", "", "The scope", "", "## Not done", "", "Nothing."));
     write(repo, `${T}/53-z/gaps.md`, memo("## Not verified", "", "## Not done", "", "Nothing."));
     write(repo, `${T}/54-h/gaps.md`, memo("## Not verified", "", "| Item | Who must answer |"));
+    write(repo, `${T}/55-c/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The run | seen | the orchestrator |"));
     write(repo, `${T}/24-n/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not\u00a0verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
@@ -361,6 +362,7 @@ describe("the plan of a settle", () => {
         { directory: `${T}/52-v`, rows: [unread("it holds no section headed `## Not verified`")] },
         { directory: `${T}/53-z`, rows: [unread("the section is empty")] },
         { directory: `${T}/54-h`, rows: [unread("its table `| Item | Who must answer |` has no delimiter row")] },
+        { directory: `${T}/55-c`, rows: [outside(7)] },
         { directory: `${T}/6-l`, rows: [outside(5)] },
         { directory: `${T}/7-w`, rows: [outside(5)] },
         { directory: `${T}/8-d`, rows: [outside(6)] },
