@@ -26,6 +26,11 @@ The probe widened that window with `sleep 0.5` before the `trap` line (mutant 1)
     const dist = electronStandIn(["trap 'exit 7' INT TERM HUP", 'echo $$ > "$OUT/pid"', 'mkdir -p "$OWLERY_TEST_APP/dist" && : > "$OWLERY_TEST_APP/dist/main.js"', 'printf \'%s\' "$OWLERY_TEST_APP" > "$OUT/app.partial" && mv "$OUT/app.partial" "$OUT/app"', 'while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done'].join("\n"));
 ```
 
+```aicd
+verdict: fixed 9d6bf8b8c
+answer: The stand-in's `trap 'exit 7' INT TERM HUP` now stands first, before it writes its pid, makes the app folder and writes `$OUT/app`, so no signal the case sends after reading `$OUT/app` can find it untrapped (`apps/desktop/test/suite-environment.test.ts:127`). `OWLERY_BACKGROUND=1 agentic mutate test/suite-environment.test.ts` with two mutants under `node scripts/test-in-electron.mjs test/suite-environment.test.ts -t 'gone once the launcher ends'` (`--timeout 1200`, from `apps/desktop`) printed `agentic mutate: 2 mutants, 1 red, 1 SURVIVED, 0 with no verdict (285.0s)`. Mutant 1, the round's `sleep 0.5` put before the trap, survived: the case passes with it, which is the fix shown, and the mutant is equivalent, since the delay ends before the stand-in names its folder and the case sends no signal before that. Mutant 2, the trap moved back after the write of `$OUT/app` with the same `sleep 0.5` before it, was red: `Error: Test timed out in 60000ms.` `pnpm run typecheck` exited 0, and `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/suite-environment.test.ts` exited 0 with 6 cases passed, at `9d6bf8b8c`. The repository declares no `Fast checks` key, so none ran. The account of the read of the range stands in the crafter's hand-back.
+```
+
 ### 2. The *Verified by* cell of phase 1 says the search for readers of the worktree's `dist/` prints no line and exits 1, and at the target it prints the A5 case's own line and exits 0
 
 ```aicd
@@ -39,6 +44,12 @@ Why it matters: the cell's **Absence** sentence says the command prints no line 
 
 ```markdown
 | 2026-12-19 | Which frame statement this corrects: `frame/plan.md` *Phases*, phase 1, *Verified by*, the sentence **Absence**. The search `git grep --no-color -n -e '__dirname, "\.\.", "dist"' -e 'APP_DIR, "dist"' -- apps/desktop/test` prints one line, `apps/desktop/test/run-app.test.ts:51`, and exits 0. That line is the case of row A5, which reads by `existsSync` and `statSync` that the refused global setup wrote nothing into the worktree's `apps/desktop/dist`. No other line stands. | Round 1, finding 2: the command printed that line at `e741da272` and at `322b51034`. | `frame/design.md` *Scope* item 4 and row A5 |
+```
+
+```aicd
+verdict: fixed 9d6bf8b8c
+answer: The plan's **Absence** sentence is corrected by the orchestrator's correction row of `frame/plan.md` *Judgments of the run* (`81fdc0c44`). The phase record's sentence, false of its own commit, now says the search printed `apps/desktop/test/run-app.test.ts:51` and exited 0, that the line is the case of row A5, and that the build's own run printed nothing because `run-app.test.ts` was not yet committed and `git grep` reads no untracked file. The finding's command, `git grep --no-color -n -e '__dirname, "\.\.", "dist"' -e 'APP_DIR, "dist"' -- apps/desktop/test`, run again at `9d6bf8b8c`, still prints that one line, which stands as the A5 case's read of the worktree's `dist/` by `existsSync` and `statSync`. A search of the work item's records for `no line and exit` and `printed no line` printed the phase record's line alone before the fix, and the plan's cell, which the correction row corrects.
+location: `agentory/threads/1797684997-a-gate-and-a-screenshot-run-build-one-dist-at-once/trail/phases/phase-1.md:67`
 ```
 
 ## Confirmations
