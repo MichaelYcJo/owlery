@@ -253,8 +253,8 @@ describe("paneCommands", () => {
 });
 
 describe("withoutPaneVariables", () => {
-  it("drops every variable a pane's command sets, the route and the memory folder among them, and keeps the run folder, the config folder and every other variable (scenario 7; #533, S9)", () => {
-    const outer = { OWLERY_PANE_ID: "9", OWLERY_HOOK_SOCKET: "/x/hooks.sock", OWLERY_RUN: "/x/owl-run", OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-29"}', CLAUDE_CODE_REMOTE_MEMORY_DIR: "/Users/me/.claude", CLAUDE_CONFIG_DIR: "/accounts/1", OWLERY_RUN_DIR: "/x/run", PATH: "/usr/bin" };
+  it("drops every variable a pane's command sets, the route, the memory folder, the person's status line command and the account the status line names among them, and keeps the run folder, the config folder and every other variable (scenario 7; #533, S9; #1096)", () => {
+    const outer = { OWLERY_PANE_ID: "9", OWLERY_HOOK_SOCKET: "/x/hooks.sock", OWLERY_RUN: "/x/owl-run", OWLERY_CHAIN: "/x/owl-chain", OWLERY_BASE: "main", OWLERY_ROUTE: '{"route":"whole","destination":"pull-request","answered":"2026-11-29"}', CLAUDE_CODE_REMOTE_MEMORY_DIR: "/Users/me/.claude", OWLERY_STATUS_LINE: "printf person", OWLERY_STATUS_LINE_ACCOUNT: "4", CLAUDE_CONFIG_DIR: "/accounts/1", OWLERY_RUN_DIR: "/x/run", PATH: "/usr/bin" };
     expect(withoutPaneVariables(outer)).toEqual({ CLAUDE_CONFIG_DIR: "/accounts/1", OWLERY_RUN_DIR: "/x/run", PATH: "/usr/bin" });
   });
 

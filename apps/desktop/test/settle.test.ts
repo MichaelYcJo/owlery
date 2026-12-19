@@ -435,9 +435,9 @@ describe("a release's branch read as settled at a commit", () => {
     return { repo, head: git(repo, "rev-parse", "HEAD").trim() };
   }
 
-  it("names each directory of the release that stands at the commit and the newest release tag does not hold, and reads the commit settled once none stands (H2)", () => {
+  it("names each directory of the release that stands at the commit and the newest release tag does not hold, and reads the commit settled once none stands (H2)", async () => {
     const { repo, head } = unsettled();
-    expect(readSettledAt(repo, head)).toEqual({
+    expect(await readSettledAt(repo, head)).toEqual({
       commit: head,
       root: "agentory",
       since: "v0.0.1",
@@ -448,36 +448,36 @@ describe("a release's branch read as settled at a commit", () => {
     });
     git(repo, "rm", "--quiet", "-r", "agentory/threads/2-a", "agentory/threads/3-b");
     commit(repo, "chore: settle the release");
-    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([]);
-    expect(readSettledAt(repo, "HEAD~1").unsettled.map(({ directory }) => directory)).toEqual(["agentory/threads/2-a", "agentory/threads/3-b"]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([]);
+    expect((await readSettledAt(repo, "HEAD~1")).unsettled.map(({ directory }) => directory)).toEqual(["agentory/threads/2-a", "agentory/threads/3-b"]);
   });
 
-  it("reads the commit's objects and not the working tree, and writes nothing: a directory the working tree lacks stands at the commit, and one the working tree holds that the commit lacks does not", () => {
+  it("reads the commit's objects and not the working tree, and writes nothing: a directory the working tree lacks stands at the commit, and one the working tree holds that the commit lacks does not", async () => {
     const { repo, head } = unsettled();
     rmSync(join(repo, "agentory/threads/2-a"), { recursive: true });
     write(repo, "agentory/threads/4-c/routing.md", "# Routing: 4-c\n");
     const status = git(repo, "status", "--porcelain");
-    expect(readSettledAt(repo, head).unsettled.map(({ directory }) => directory)).toEqual(["agentory/threads/2-a", "agentory/threads/3-b"]);
+    expect((await readSettledAt(repo, head)).unsettled.map(({ directory }) => directory)).toEqual(["agentory/threads/2-a", "agentory/threads/3-b"]);
     expect(git(repo, "status", "--porcelain")).toBe(status);
   });
 
-  it("lets a directory a settle keeps stand, a reversed decision or an open question among them, and holds on one whose record holds no row, whatever else the record says", () => {
+  it("lets a directory a settle keeps stand, a reversed decision or an open question among them, and holds on one whose record holds no row, whatever else the record says", async () => {
     const { repo, head } = unsettled();
     write(repo, "agentory/threads/2-a/decisions.md", record(REVERSED));
     write(repo, "agentory/threads/3-b/decisions.md", record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: decided"]));
     write(repo, "agentory/threads/4-c/routing.md", "# Routing: 4-c\n");
     write(repo, "agentory/threads/4-c/decisions.md", record(OPEN));
     commit(repo, "chore: record the decisions");
-    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([{ directory: "agentory/threads/3-b", why: null }]);
-    expect(readSettledAt(repo, head).unsettled).toHaveLength(2);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: "agentory/threads/3-b", why: null }]);
+    expect((await readSettledAt(repo, head)).unsettled).toHaveLength(2);
   });
 
-  it("names a directory that is a link, one whose `decisions.md` is a link, and a `threads` that is a link, with the reader's reason, since no record stands behind them that is read", () => {
+  it("names a directory that is a link, one whose `decisions.md` is a link, and a `threads` that is a link, with the reader's reason, since no record stands behind them that is read", async () => {
     const { repo } = unsettled();
     symlinkSync("../../elsewhere", join(repo, "agentory/threads/4-link"));
     symlinkSync("nowhere.md", join(repo, "agentory/threads/3-b/decisions.md"));
     commit(repo, "chore: links");
-    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([
       { directory: "agentory/threads/2-a", why: null },
       { directory: "agentory/threads/3-b", why: "agentory/threads/3-b/decisions.md is a link, and the settle reads a record only where one stands" },
       { directory: "agentory/threads/4-link", why: "agentory/threads/4-link is a link, and the settle reads a work item's directory only where one stands" },
@@ -485,43 +485,43 @@ describe("a release's branch read as settled at a commit", () => {
     git(repo, "rm", "--quiet", "-r", "agentory/threads");
     symlinkSync("../elsewhere", join(repo, "agentory/threads"));
     commit(repo, "chore: threads is a link");
-    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([{ directory: "agentory/threads", why: "agentory/threads is a link, and the settle reads work items' directories only where one stands" }]);
+    expect((await readSettledAt(repo, "HEAD")).unsettled).toEqual([{ directory: "agentory/threads", why: "agentory/threads is a link, and the settle reads work items' directories only where one stands" }]);
   });
 
-  it("reads every directory as the release's where no release tag is reachable, and as settled a commit that holds no records root, nor a `threads` folder", () => {
+  it("reads every directory as the release's where no release tag is reachable, and as settled a commit that holds no records root, nor a `threads` folder", async () => {
     const { repo, head } = unsettled();
     git(repo, "tag", "--delete", "v0.0.1");
-    expect(readSettledAt(repo, head)).toMatchObject({ since: null, unsettled: [{ directory: "agentory/threads/1-old" }, { directory: "agentory/threads/2-a" }, { directory: "agentory/threads/3-b" }] });
+    expect(await readSettledAt(repo, head)).toMatchObject({ since: null, unsettled: [{ directory: "agentory/threads/1-old" }, { directory: "agentory/threads/2-a" }, { directory: "agentory/threads/3-b" }] });
     const bare = temporaryRepository();
     cleanups.push(bare.remove);
     write(bare.repo, "agentory/threads/1-a/routing.md", "# Routing: 1-a\n");
     commit(bare.repo, "chore: a threads folder with no records root");
-    expect(readSettledAt(bare.repo, "HEAD")).toMatchObject({ root: null, unsettled: [] });
+    expect(await readSettledAt(bare.repo, "HEAD")).toMatchObject({ root: null, unsettled: [] });
     write(bare.repo, "agentory/README.md", "# Not the marker\n");
     commit(bare.repo, "chore: a README that is no root's");
-    expect(readSettledAt(bare.repo, "HEAD").root).toBeNull();
+    expect((await readSettledAt(bare.repo, "HEAD")).root).toBeNull();
     const rooted = repository();
-    expect(readSettledAt(rooted, "HEAD")).toMatchObject({ root: "agentory", since: null, unsettled: [] });
+    expect(await readSettledAt(rooted, "HEAD")).toMatchObject({ root: "agentory", since: null, unsettled: [] });
   });
 
-  it("reads the newest release tag reachable from the commit and not the one HEAD reaches, and reads a README that is a folder as no records root and not an error", () => {
+  it("reads the newest release tag reachable from the commit and not the one HEAD reaches, and reads a README that is a folder as no records root and not an error", async () => {
     const { repo, head } = unsettled();
     git(repo, "rm", "--quiet", "-r", "agentory/threads/3-b");
     commit(repo, "chore: one of the two leaves");
     write(repo, "agentory/threads/3-b/routing.md", "# Routing: 3-b\n");
     commit(repo, "feat: it comes back");
     git(repo, "tag", "v0.0.2");
-    expect(readSettledAt(repo, head)).toMatchObject({ since: "v0.0.1", unsettled: [{ directory: "agentory/threads/2-a" }, { directory: "agentory/threads/3-b" }] });
-    expect(readSettledAt(repo, "HEAD")).toMatchObject({ since: "v0.0.2", unsettled: [] });
+    expect(await readSettledAt(repo, head)).toMatchObject({ since: "v0.0.1", unsettled: [{ directory: "agentory/threads/2-a" }, { directory: "agentory/threads/3-b" }] });
+    expect(await readSettledAt(repo, "HEAD")).toMatchObject({ since: "v0.0.2", unsettled: [] });
     const folder = temporaryRepository();
     cleanups.push(folder.remove);
     write(folder.repo, "agentory/README.md/inside.md", `${MARKER}\n`);
     commit(folder.repo, "chore: a folder where the README stands");
-    expect(readSettledAt(folder.repo, "HEAD")).toMatchObject({ root: null, unsettled: [] });
+    expect(await readSettledAt(folder.repo, "HEAD")).toMatchObject({ root: null, unsettled: [] });
   });
 
-  it("throws with what git said where git cannot read the commit", () => {
+  it("throws with what git said where git cannot read the commit", async () => {
     const { repo } = unsettled();
-    expect(() => readSettledAt(repo, "no-such-commit")).toThrow(/^git rev-parse --verify no-such-commit\^\{commit\} failed: /);
+    await expect(readSettledAt(repo, "no-such-commit")).rejects.toThrow(/^git rev-parse --verify no-such-commit\^\{commit\} failed: /);
   });
 });

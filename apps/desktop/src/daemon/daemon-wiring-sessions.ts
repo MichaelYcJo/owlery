@@ -1,12 +1,13 @@
 // The builder of the machine and the sessions: the machine, the ready
 // worktrees, the times of the records' blocks, the bounds of the panes'
-// turns, the panes, the resume with the pane records it is built with, the
-// conversations and the role sessions.
+// turns, the panes, the status lines, the resume with the pane records it is
+// built with, the conversations and the role sessions.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
 // order of construction.
 import type { Wiring } from "./daemon-parts";
 import { MachineSubject } from "./daemon-machine";
 import { PanesSubject } from "./daemon-panes";
+import { StatusLinesSubject } from "./daemon-status-lines";
 import { ResumeSubject } from "./daemon-resume";
 import { ConversationsSubject } from "./daemon-conversations";
 import { PaneRecords } from "./pane-records";
@@ -59,7 +60,9 @@ export function wireSessions(root: Wiring): void {
     dropStageOf: (paneId) => parts.workItems.dropStageOf(paneId),
     turns: parts.turns,
     resume: { note: (session, endedAt) => parts.resume.note(session, endedAt), forget: (session) => parts.resume.forget(session), firstEvent: (session) => parts.resume.firstEvent(session) },
+    statusLines: { ended: (paneId) => parts.statusLines.ended(paneId) },
   });
+  parts.statusLines = new StatusLinesSubject({ sessions: root.sessions, accounts: parts.accounts, broadcastAccounts: () => parts.accountsSubject.broadcastAccounts(), paneLimit: (paneId, value) => parts.workItems.paneLimit(paneId, value), now: options.now });
   parts.resume = new ResumeSubject(options, {
     records: new PaneRecords(options.runDir, options.now),
     store: parts.store,

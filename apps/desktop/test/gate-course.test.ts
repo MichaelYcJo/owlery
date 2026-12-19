@@ -12,11 +12,14 @@
 // `c.test.ts`; no file reads `src/z.ts`. `Check inputs` gives `test:app` the
 // folder `assets/` alone. The gate's commands are a stand-in `pnpm` first on
 // PATH, which notes each call and the variable `OWLERY_TEST_SLOW` a run of
-// test files was given, and exits with the code a case gives the typecheck
-// and the run. The gate runs `scripts/gate.mjs` itself, and its listing of
-// the files that read a change is this checkout's, over the copy's tree.
+// test files was given, writes the reporter's record a case gives, and exits
+// with the code a case gives the typecheck and the run. The gate runs
+// `scripts/gate.mjs` itself, and its listing of the files that read a change
+// is this checkout's, over the copy's tree. The line of the files a run
+// skipped whole (`scripts/gate-skipped.mjs`, #1140) is read from that record
+// and from the copy's `apps/desktop/package.json`.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CALM, CALM_LOAD } from "./gate-load-lines";
@@ -50,11 +53,12 @@ function commitAll(repo: string, subject: string): string {
   return git(repo, "rev-parse", "HEAD").trim();
 }
 
-/** The stand-in `pnpm`: it notes each call, and for a run of test files the variable of the slowed run. */
+/** The stand-in `pnpm`: it notes each call, and for a run of test files the variable of the slowed run, and copies the record `PNPM_RECORD` names, where it names one, to the file `OWLERY_TEST_FAILURES` names. */
 const PNPM = [
   'printf "%s\\n" "$*" >> "$PNPM_CALLS"',
   'if [ "$4" = "typecheck" ]; then exit "${TYPECHECK_EXIT:-0}"; fi',
   'printf "%s\\n" "${OWLERY_TEST_SLOW-unset}" >> "$PNPM_SLOW"',
+  'if [ -n "$PNPM_RECORD" ]; then cp "$PNPM_RECORD" "$OWLERY_TEST_FAILURES"; fi',
   'exit "${TEST_EXIT:-0}"',
 ].join("\n");
 
@@ -134,6 +138,9 @@ const CHANGE_SINCE_RUN = (commit: string): string => `The change since the last 
 const TYPECHECK = "--filter @owlery/desktop run typecheck";
 const run = (...files: string[]): string => ["--filter @owlery/desktop run test", ...files].join(" ");
 
+/** The line below a run's at `head` where the run's record names no list of the files it skipped whole, for the reason `why`. */
+const NO_RECORD = (head: string, why: string): string => `The run at ${head.slice(0, 12)} left no record of the files it skipped whole: ${why}.`;
+
 /** Commits the record with `lines`, below its heading, and gives the commit. */
 const recorded = (copy: Copy, lines: string[]): string => {
   write(copy.repo, RECORD, `# Broad gate: 1-x\n\n${lines.join("\n\n")}\n`);
@@ -148,9 +155,10 @@ describe("a work item's first gate (R1)", () => {
     commitAll(copy.repo, "feat: z and b");
     const ran = gate(copy);
     const head = headOf(copy);
-    const written = line(head, "the typecheck and every test file", SINCE_RELEASE(copy));
+    // The stand-in wrote no record of the run, so the line below the run's says so.
+    const written = `${line(head, "the typecheck and every test file", SINCE_RELEASE(copy))}\n${NO_RECORD(head, "the reporter wrote no record of the run")}`;
     expect(ran).toMatchObject({ status: 0, stderr: "", pnpm: [TYPECHECK, run()], slow: ["unset"] });
-    expect(ran.stdout).toContain(`The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/z.ts, which is no document, and the gate has no last run in this work item, so the typecheck and every test file run.\n${written}\nThe line stands in ${RECORD}.\n`);
+    expect(ran.stdout).toContain(`The change since ${RELEASE} at ${copy.release.slice(0, 12)} holds apps/desktop/src/z.ts, which is no document, and the gate has no last run in this work item, so the typecheck and every test file run.\n${written}\nThe lines stand in ${RECORD}.\n`);
     expect(readFileSync(join(copy.repo, RECORD), "utf8")).toBe(`# Broad gate: 1-x\n\n${written}\n`);
   });
 
@@ -163,12 +171,12 @@ describe("a work item's first gate (R1)", () => {
     expect(existsSync(join(copy.repo, RECORD))).toBe(false);
   });
 
-  it("fails with 1 where its line cannot be written", async () => {
+  it("fails with 1 where its line, with the line of the files the run skipped whole below it, cannot be written (A8 of #1140)", async () => {
     const copy = await repository.copy(cleanups);
     write(copy.repo, "apps/desktop/src/z.ts", "export const z = 2;\n");
     const ran = gate(copy, { OWLERY_GATE_NOTES: join(copy.base, "no-such-folder", "notes.md") });
     expect(ran).toMatchObject({ status: 1, pnpm: [TYPECHECK, run()] });
-    expect(ran.stdout).toMatch(/\nThe line could not be written: ENOENT: .*, so the gate fails with 1\.\n$/u);
+    expect(ran.stdout).toMatch(/\nThe run at [0-9a-f]{12} left no record of the files it skipped whole: the reporter wrote no record of the run\.\nThe lines could not be written: ENOENT: .*, so the gate fails with 1\.\n$/u);
   });
 });
 
@@ -205,7 +213,7 @@ describe("a gate after a run (R2, R4, R6)", () => {
     }
   });
 
-  it("runs the typecheck alone for a change of code no test file reads, and no typecheck and no file for a change of documents, each with its line", async () => {
+  it("runs the typecheck alone for a change of code no test file reads, and no typecheck and no file for a change of documents, each with its line and no line of the files skipped whole (A9 of #1140)", async () => {
     const copy = await repository.copy(cleanups);
     const ran = headOf(copy);
     recorded(copy, [line(ran, "the typecheck and every test file", SINCE_RELEASE(copy))]);
@@ -219,6 +227,7 @@ describe("a gate after a run (R2, R4, R6)", () => {
     expect(documents).toMatchObject({ status: 0, pnpm: [] });
     // The record the run before wrote stands in the change too, a document.
     expect(documents.stdout).toContain(`${CHANGE_SINCE_RUN(ran)} is 2 paths, each a document the suite does not read, so the typecheck does not run, and no test file runs.\n${line(headOf(copy), "no test file", SINCE_RUN(ran), "passed", "")}\n`);
+    for (const said of [code.stdout, documents.stdout, readFileSync(join(copy.repo, RECORD), "utf8")]) expect(said).not.toContain("The run at ");
   });
 
   it("runs each file the line of a second run names after `the gate failed in`, and each built-app file where the change holds a path the test:app entry selects", async () => {
@@ -288,5 +297,106 @@ describe("a change the listing cannot answer for (R3)", () => {
     const gated = gate(copy);
     expect(gated).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
     expect(gated.stdout).toMatch(new RegExp(`holds apps/desktop/src/x\\.ts, which is no document; the listing of the test files that read it failed: .+, so the typecheck and every test file run\\.\\n${line(headOf(copy), "the typecheck and every test file", SINCE_RUN(ran)).replaceAll(".", "\\.")}\\n`, "u"));
+  });
+});
+
+describe("the line of the test files a run skipped whole (#1140)", () => {
+  /** A package whose scripts run test files through the launcher, as `apps/desktop/package.json` does, and one that names a file without it. */
+  const PACKAGE = {
+    name: "@owlery/desktop",
+    scripts: {
+      test: "node scripts/test-in-electron.mjs --all",
+      "measure:launch": "OWLERY_MEASURE_LAUNCH=1 node scripts/test-in-electron.mjs test/launch.test.ts",
+      "role:run": "OWLERY_ROLE_RUN=1 node scripts/test-in-electron.mjs test/role-session.test.ts",
+      "role:refusal:framer": "OWLERY_ROLE_REFUSAL=framer OWLERY_PANE_ACCOUNT=a node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+      "korean:typed": "OWLERY_KOREAN_TYPED=1 node scripts/test-in-electron.mjs test/korean-input.test.ts && OWLERY_KOREAN_TYPED=1 OWLERY_FILE_EDIT=1 node scripts/test-in-electron.mjs test/korean-file-edit.test.ts",
+      plain: "node scripts/test-in-electron.mjs test/plain.test.ts",
+      names: "echo test/orphan.test.ts",
+    },
+  };
+
+  /** A copy whose working tree changes code, so the gate, at a work item's first gate, runs the typecheck and every test file. */
+  async function first(): Promise<Copy> {
+    const copy = await repository.copy(cleanups);
+    write(copy.repo, "apps/desktop/src/z.ts", "export const z = 2;\n");
+    return copy;
+  }
+
+  /** The variable that has the stand-in write `record`, as text or as JSON, as the reporter's record of the run. */
+  function recording(copy: Copy, record: unknown): Record<string, string> {
+    const path = join(copy.base, "record.json");
+    writeFileSync(path, typeof record === "string" ? record : JSON.stringify(record));
+    return { PNPM_RECORD: path };
+  }
+
+  /** The record of a run that passed and skipped `skipped` whole. */
+  const passedSkipping = (skipped: string[]): object => ({ reason: "passed", unhandled: 0, files: [], skipped });
+
+  /** The first gate's line of the run at HEAD of `copy`, a run that passed. */
+  const runLine = (copy: Copy): string => line(headOf(copy), "the typecheck and every test file", SINCE_RELEASE(copy));
+
+  it("names below the run's line each file the run skipped whole, in the order of the paths, each with every script of apps/desktop/package.json whose command, cut at each `&&`, names it after the launcher, and the variables that command sets, or with no script, and writes the two lines together into the work item's record (A1, A5)", async () => {
+    const copy = await first();
+    write(copy.repo, "apps/desktop/package.json", `${JSON.stringify(PACKAGE)}\n`);
+    const skipped = ["role-session", "launch", "korean-file-edit", "plain", "orphan"].map((name) => `apps/desktop/test/${name}.test.ts`);
+    const ran = gate(copy, recording(copy, passedSkipping(skipped)));
+    const below = [
+      `The run at ${headOf(copy).slice(0, 12)} skipped 5 test files whole, so what each reaches stays unrun by this run: `,
+      "`apps/desktop/test/korean-file-edit.test.ts`, run by `korean:typed` with `OWLERY_KOREAN_TYPED=1` and `OWLERY_FILE_EDIT=1`; ",
+      "`apps/desktop/test/launch.test.ts`, run by `measure:launch` with `OWLERY_MEASURE_LAUNCH=1`; ",
+      "`apps/desktop/test/orphan.test.ts`, run by no script of `apps/desktop/package.json`; ",
+      "`apps/desktop/test/plain.test.ts`, run by `plain` with no variable; ",
+      "`apps/desktop/test/role-session.test.ts`, run by `role:run` with `OWLERY_ROLE_RUN=1`, `role:refusal:framer` with `OWLERY_ROLE_REFUSAL=framer` and `OWLERY_PANE_ACCOUNT=a`.",
+    ].join("");
+    expect(ran).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
+    expect(ran.stdout).toContain(`\n${runLine(copy)}\n${below}\nThe lines stand in ${RECORD}.\n`);
+    expect(readFileSync(join(copy.repo, RECORD), "utf8")).toBe(`# Broad gate: 1-x\n\n${runLine(copy)}\n${below}\n`);
+  });
+
+  it("says the run skipped no test file whole where its record names none, below the run's line in the file OWLERY_GATE_NOTES names (A2)", async () => {
+    const copy = await first();
+    const notes = join(copy.base, "notes.md");
+    const ran = gate(copy, { ...recording(copy, passedSkipping([])), OWLERY_GATE_NOTES: notes });
+    expect(ran.status).toBe(0);
+    expect(readFileSync(notes, "utf8")).toBe(`${runLine(copy)}\nThe run at ${headOf(copy).slice(0, 12)} skipped no test file whole.\n`);
+  });
+
+  it("says the run left no record of the files it skipped whole, and why, where its record is no JSON or holds no list `skipped`, as an older reporter's does, and passes as before (A4)", async () => {
+    const cases: [string, unknown, string][] = [
+      ["no JSON", "{", "the reporter's record of the run is no JSON"],
+      ["an older reporter's", { reason: "passed", unhandled: 0, files: [] }, "the reporter's record of the run holds no list `skipped` of paths"],
+      ["a list of no paths", { reason: "passed", unhandled: 0, files: [], skipped: [1] }, "the reporter's record of the run holds no list `skipped` of paths"],
+    ];
+    for (const [name, record, why] of cases) {
+      const copy = await first();
+      const ran = gate(copy, recording(copy, record));
+      expect(ran.status, name).toBe(0);
+      expect(readFileSync(join(copy.repo, RECORD), "utf8"), name).toBe(`# Broad gate: 1-x\n\n${runLine(copy)}\n${NO_RECORD(headOf(copy), why)}\n`);
+    }
+  });
+
+  it("names each skipped file alone and says why no script was read where apps/desktop/package.json is absent, no JSON or holds `scripts` that is no object, and passes as before (A5)", async () => {
+    const cases: [string, string | null, string][] = [
+      ["absent", null, "`apps/desktop/package.json` could not be read"],
+      ["no JSON", "{", "`apps/desktop/package.json` is no JSON"],
+      ["scripts no object", '{ "scripts": "node x" }', "the key `scripts` of `apps/desktop/package.json` holds no object"],
+    ];
+    for (const [name, text, why] of cases) {
+      const copy = await first();
+      if (text === null) rmSync(join(copy.repo, "apps/desktop/package.json"));
+      else write(copy.repo, "apps/desktop/package.json", text);
+      const ran = gate(copy, recording(copy, passedSkipping(["apps/desktop/test/launch.test.ts", "apps/desktop/test/b.test.ts"])));
+      expect(ran.status, name).toBe(0);
+      expect(ran.stdout, name).toContain(`\n${runLine(copy)}\nThe run at ${headOf(copy).slice(0, 12)} skipped 2 test files whole, so what each reaches stays unrun by this run: \`apps/desktop/test/b.test.ts\`; \`apps/desktop/test/launch.test.ts\`. No script that runs a file was read, since ${why}.\n`);
+    }
+  });
+
+  it("reads its last run from the run's line and not from the line of the skipped files below it, so the files that run failed in run again (A6)", async () => {
+    const copy = await repository.copy(cleanups);
+    const ran = headOf(copy);
+    recorded(copy, [`${line(ran, "the typecheck and every test file", SINCE_RELEASE(copy), "failed in `apps/desktop/test/b.test.ts`")}\nThe run at ${ran.slice(0, 12)} skipped 1 test file whole, so what each reaches stays unrun by this run: \`apps/desktop/test/c.test.ts\`, run by no script of \`apps/desktop/package.json\`.`]);
+    const gated = gate(copy);
+    expect(gated).toMatchObject({ status: 0, pnpm: [run("test/b.test.ts")] });
+    expect(gated.stdout).toContain(`, so the typecheck does not run, and the files the last run failed in run: apps/desktop/test/b.test.ts.\n${line(headOf(copy), "1 test file", SINCE_RUN(ran))}\n`);
   });
 });

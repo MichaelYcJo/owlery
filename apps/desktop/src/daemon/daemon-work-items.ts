@@ -38,7 +38,8 @@ import { withBranch } from "./routing-declaration";
 import type { Ledger } from "./ledger";
 import type { LineCommentStore } from "./line-comments";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
-import { type HeldStage, entryOfHeld, heldAfter } from "./pane-stage-entries";
+import { type HeldStage, entryOfHeld, heldAfter, withPaneValue } from "./pane-stage-entries";
+import type { LimitValue } from "./stage-windows";
 import type { StageLine } from "./turn-socket";
 import { handHeldWhy } from "./hand-git-act";
 import { type HotfixPrefix, hotfixBranch } from "./hotfix-prefix";
@@ -623,6 +624,11 @@ export class WorkItemsSubject {
   /** Adds the ledger's entry of a pane's stage the daemon was told ended, at the daemon's clock. */
   private enter(held: Held, stage: HeldStage): void {
     this.ledger.add(entryOfHeld(stage, { workItemId: held.item.id, repo: held.repository.folder, branch: held.item.branch }, (this.options.now ?? Date.now)()));
+  }
+
+  /** Keeps a limit value the pane's status line handed over with the stage that pane told, where it told one (`pane-stage-entries.ts#withPaneValue`), for the stage's entry of the ledger. */
+  paneLimit(paneId: number, value: LimitValue): void {
+    for (const stage of this.paneStages.values()) if (stage.paneId === paneId) stage.limits = withPaneValue(stage.limits, value);
   }
 
   /** Drops the stage the pane told, where one stands, and says whether one stood. The caller sends the lists. */

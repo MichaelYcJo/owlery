@@ -51,8 +51,11 @@
 // the next gate then runs again with them. A failure the reporter's record
 // places on no file ends the gate with the run's code and no second run. Each
 // run that ends with its files' result gives one line
-// (`scripts/gate-record.mjs`); a typecheck that fails and a failure placed on
-// no file give none, and a line that cannot be written ends the gate with 1.
+// (`scripts/gate-record.mjs`), and a run of one test file or more, passed or
+// failed, gives right below it the line of the files it skipped whole, read
+// from that run's own record of the reporter (`scripts/gate-skipped.mjs`); a
+// typecheck that fails and a failure placed on no file give neither, and a
+// line that cannot be written ends the gate with 1.
 // The gate runs no file slowed, waits on no reading of the load, and makes no
 // third run.
 //
@@ -84,6 +87,7 @@ import { join, resolve } from "node:path";
 import { filesByLayer } from "../apps/desktop/scripts/layers.mjs";
 import { gateLines, keptNames } from "../apps/desktop/scripts/slowdowns.mjs";
 import { AGAIN, lineOf, linesIn, loadNow, loadOf, NO_BASE, since, written } from "./gate-record.mjs";
+import { skippedLineOf } from "./gate-skipped.mjs";
 import { SUITE_READS } from "./suite-reads.mjs";
 
 /** The variable that names the file of a run's failures (`apps/desktop/scripts/test-failures.mjs`). */
@@ -472,15 +476,20 @@ export async function course(/** @type {(line: string) => void} */ say) {
   else if (base !== null) from = { ref: base.ref, sha: base.sha, named: base.ref, range: since(base.ref, git(["merge-base", base.ref, "HEAD"]).trim()) };
   const plan = await taken(last, from, say);
   const range = from === null ? NO_BASE : from.range;
-  /** Writes the line of a run and says it and where it stands, or gives false where it could not be written. */
-  const line = (/** @type {Parameters<typeof lineOf>[0]} */ run) => {
-    const text = lineOf(run);
+  /**
+   * Writes the line of a run, and right below it, where the run ran test
+   * files and left its reporter's record at `failures`, the line of the files
+   * it skipped whole, says them and where they stand, or gives false where
+   * they could not be written.
+   */
+  const line = (/** @type {Parameters<typeof lineOf>[0]} */ run, /** @type {string | null} */ failures = null) => {
+    const text = failures === null ? lineOf(run) : `${lineOf(run)}\n${skippedLineOf(head, failures)}`;
     say(text);
     try {
       say(written(text, where));
       return true;
     } catch (error) {
-      say(`The line could not be written: ${error instanceof Error ? error.message : String(error)}, so the gate fails with 1.`);
+      say(`The ${failures === null ? "line" : "lines"} could not be written: ${error instanceof Error ? error.message : String(error)}, so the gate fails with 1.`);
       return false;
     }
   };
@@ -514,13 +523,13 @@ export async function course(/** @type {(line: string) => void} */ say) {
       }
     }
     const count = plan.files === "every" ? "every" : plan.files.length;
-    if (ran.status === 0) return line({ head, typecheck: plan.typecheck, files: count, range, failed: [], held: [], load: loadOf(before, after) }) ? 0 : 1;
+    if (ran.status === 0) return line({ head, typecheck: plan.typecheck, files: count, range, failed: [], held: [], load: loadOf(before, after) }, first) ? 0 : 1;
     const found = failing(first);
     if ("why" in found) {
       say(`${found.why}, so no file runs again, and the gate writes no line and fails with the run's code, ${ran.status}.`);
       return ran.status;
     }
-    if (!line({ head, typecheck: plan.typecheck, files: count, range, failed: found.files, held: [], load: loadOf(before, after) })) return 1;
+    if (!line({ head, typecheck: plan.typecheck, files: count, range, failed: found.files, held: [], load: loadOf(before, after) }, first)) return 1;
     const second = join(folder, "second.json");
     say(`${named(found.files)}, which failed, run once more: pnpm --filter ${APP_PACKAGE} run test ${found.files.map((file) => file.slice(APP.length)).join(" ")}.`);
     const again = loadNow();
@@ -536,7 +545,7 @@ export async function course(/** @type {(line: string) => void} */ say) {
     const work = base === null ? [] : changedPaths(base.ref);
     // A file of the work item's change that failed in the first run and passed in the second fails the gate whichever way the second run ended, so the line the next gate reads names it.
     const heldFiles = found.files.filter((file) => !still.files.includes(file) && work.includes(file));
-    if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: heldFiles, load: loadOf(again, ended) })) return 1;
+    if (!line({ head, typecheck: false, files: found.files.length, range: AGAIN, failed: still.files, held: heldFiles, load: loadOf(again, ended) }, second)) return 1;
     if (rerun.status !== 0) {
       say(`The second run failed, so the gate fails with its code, ${rerun.status}.`);
       return rerun.status;

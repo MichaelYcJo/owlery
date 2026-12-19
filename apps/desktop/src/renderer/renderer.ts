@@ -10,8 +10,9 @@
 // of their own: a work item's rename, its account, its route and the reverse
 // of a decision are ./work-item-dialogs; a repository's settings, its icon,
 // the dialog of its new group and the list of the hidden ones are
-// ./repository-dialogs; the dialog of its records place is ./records, and
-// that of its shared workflows and inspector modules ./adoptions; its
+// ./repository-dialogs; the dialog of its records place is ./records,
+// that of its shared workflows and inspector modules ./adoptions, and that
+// of its settle, which removes the settled work records, ./settle; its
 // removal, with its two choices to delete from disk, a work item's archive
 // with the dialog that names the sessions it ends, its delete with the
 // dialog that names what would be lost, and the dialog that asks before the
@@ -69,6 +70,7 @@ import { takeOpened, takeOpenRefused } from "./open-pull-request";
 import { takePullRequestRetryDone, takePullRequestRetryRefusal } from "./pull-request-retry";
 import { takeInspectionRefusal, takeInspectionStarted } from "./new-inspection";
 import { takeBackRefusal, takeLedger, takeBackRecords, takeRecordFile } from "./sheet";
+import { takeLedgerExport, takeLedgerExportRefusal } from "./ledger-export";
 import { takeChangesRefusal, takeDiffFile, takeDiffFiles, takeFileAt } from "./diff-view";
 import { takeFilesRefusal, takeFolderRead, takeWorktreeFile } from "./files-view";
 import { forgetEdits, takeFileSaved, takeSaveRefusal } from "./file-edit";
@@ -83,6 +85,7 @@ import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecor
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
+import { initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled } from "./settle";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
@@ -374,6 +377,7 @@ function drawLists(): void {
   if (conversationsDialog.open) showConversations();
   if (adoptionsDialogElement.open) showAdoptions();
   if (releaseDialogElement.open) showRelease();
+  if (settleDialogElement.open) showSettle();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
   // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
@@ -580,6 +584,9 @@ const HANDLERS: Handlers = {
   recordsPlan(message) {
     takeRecordsPlan(message.requestId, message.plan);
   },
+  settlePlan(message) {
+    takeSettlePlan(message.requestId, message.plan);
+  },
   workItemLoss(message) {
     if (!takeDeleteLoss(message.requestId, { loss: message.loss })) takeRemoveLoss(message.requestId, { loss: message.loss });
   },
@@ -603,6 +610,8 @@ const HANDLERS: Handlers = {
     if (takeHandedOver(message)) return;
     takeTrashed(message);
     if (takeRegistered(message)) return;
+    // The commit of a settle leaves its dialog open, which reads the plan again.
+    if (takeSettled(message.requestId, null)) return;
     if (answered(message.requestId, null)) return;
     if (takeStageModelAnswer(message.requestId, null)) return;
     // A press of "Retry pull request" started the chain, which the `inbox` that follows carries running.
@@ -677,6 +686,8 @@ const HANDLERS: Handlers = {
     // So is the ledger's part of that work item.
     takeLedger(message.requestId, { entries: message.entries, unread: message.unread });
   },
+  // The answer to a press of "Copy ledger as Markdown", whose document goes on the clipboard.
+  ledgerExport: takeLedgerExport,
   headlessDropped(message) {
     // The daemon drops only a session that ended, so no dialog that names the running sessions changes.
     dropHeadless(message.id);
@@ -731,8 +742,12 @@ const HANDLERS: Handlers = {
     if (takeRecordsPlan(message.requestId, { error: said })) return;
     if (takeConversationsRefusal(message.requestId, said)) return;
     if (takeAdoptionsRefusal(message.requestId, said)) return;
+    // A refused copy of a repository's ledger is said in the status line, with its own sentence for a daemon that does not know it.
+    if (takeLedgerExportRefusal(message)) return;
     // The refusal of a list or of the plan of the dialog "Open a release" is said in its place.
     if (takeReleaseRefusal(message)) return;
+    // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
+    if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
     // A refused refresh of the usage panel is said in it, which stays open.
@@ -904,6 +919,7 @@ initRecords();
 initConversations();
 initAdoptions();
 initRelease();
+initSettle();
 refusalsInSight();
 
 void connect();

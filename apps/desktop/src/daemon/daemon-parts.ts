@@ -21,6 +21,7 @@ import type { Handlers } from "./daemon-handlers";
 import type { AccountStore } from "./accounts";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { PanesSubject, Session } from "./daemon-panes";
+import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ConversationsSubject } from "./daemon-conversations";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
@@ -30,6 +31,7 @@ import type { WordTries } from "./word-tries";
 import type { RouteSubject } from "./daemon-route";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { AdoptionsSubject } from "./daemon-adoptions";
+import type { SettleSubject } from "./daemon-settle";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
@@ -39,6 +41,7 @@ import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReadsSubject } from "./daemon-reads";
+import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { DiffsSubject } from "./daemon-diffs";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { LineCommentStore } from "./line-comments";
@@ -97,6 +100,8 @@ export interface DaemonParts {
   turns: TurnBounds;
   /** The panes: a pane's start and its process, the change of a running pane's account, the setup of a new worktree in a pane, the session log of a pane's agent, and the events and the state of that agent. */
   panes: PanesSubject;
+  /** The status lines: the usage limit values a Claude Code pane's status line hands over, kept under the pane's account and with the stage it told. */
+  statusLines: StatusLinesSubject;
   /** The resume: the pane records that outlive the daemon, the ended panes listed again from them, and the start of an ended pane's agent again on its conversation. */
   resume: ResumeSubject;
   /** The conversations of a repository: the list of the conversations the agent's CLI keeps for its folders, and the bring-in of one into a work item. */
@@ -119,6 +124,8 @@ export interface DaemonParts {
   repositories: RepositoriesSubject;
   /** The shared workflows and inspector modules of a repository: the listing of a source, the repository's own files and its copies with each one's state, and the plan and the commit of an adoption or an update. */
   adoptions: AdoptionsSubject;
+  /** The settle of a repository's records: the plan of the commit that removes each work item's directory Owlery's settle reader does not keep, and that commit in the main checkout. */
+  settle: SettleSubject;
   /** The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for. */
   sharedGitHub: SharedGitHubSubject;
   /** The creation of a work item, from issues and by hand-over among it, its plan, the fetch of its base, and the reads of the issues it picks from. */
@@ -127,6 +134,8 @@ export interface DaemonParts {
   releases: ReleasesSubject;
   /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
   reads: ReadsSubject;
+  /** The ledger's export: a repository's ledger as one Markdown document, with the findings of each work item's committed records, at a client's request. */
+  ledgerExport: LedgerExportSubject;
   /** The diffs: a client's reads of a work item's Changes tab, a source's files, one file's hunks and a file as a commit holds it. */
   diffs: DiffsSubject;
   lineComments: LineCommentsSubject;

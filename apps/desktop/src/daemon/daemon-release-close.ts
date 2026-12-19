@@ -31,6 +31,7 @@ import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts,
 import { readHeadRuns } from "./head-runs";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import { readMergeMethod } from "./merge-method";
+import { readMergeReviews } from "./merge-reviews";
 import type { MergeTurns } from "./merge-turns";
 import { mergeRefusedSays } from "./pull-request-watch";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
@@ -40,7 +41,7 @@ import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readSettledAt } from "./settle";
 
-/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about six times, so a release read every two minutes asks under 200 of the person's 5,000 requests an hour (`frame/design.md` G13). */
+/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about six times, and one more for each page of 100 of its pull request's reviews where the merge is owed on every other condition (#1436), so a release read every two minutes, its reviews on one page, asks under 250 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). */
 export const RELEASE_CLOSE_EVERY_MS = 2 * 60_000;
 
 /** The options of the daemon the close reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -222,7 +223,7 @@ export class ReleaseCloseSubject {
       const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
-    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled: readSettledAt(folder, tip).unsettled });
+    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled: (await readSettledAt(folder, tip)).unsettled });
     if (!owed.owed) {
       this.keep(release.id, { says: owed.says });
       return null;
@@ -283,9 +284,11 @@ export class ReleaseCloseSubject {
    * the head; it reads the head settled or not
    * (`settle.ts#readSettledAt`), and, where the merge is owed on every other
    * condition, takes its turn of the merges into the pull request's base and
-   * reads in it the method the base's rules allow, the runs of GitHub's
-   * Actions at the head and whether the head holds the base's tip (#918's H1,
-   * H3 and H4). Where all hold, it calls `gh pr merge` with that method and
+   * reads in it every review of the pull request (`merge-reviews.ts#readMergeReviews`,
+   * #1436), the method the base's rules allow, the runs of GitHub's Actions
+   * at the head and whether the head holds the base's tip (#918's H1, H3 and
+   * H4), the reads a work item's merge takes (`chain/pull-request.ts#MergeReads`).
+   * Where all hold, it calls `gh pr merge` with that method and
    * `--match-head-commit` at the head it read (`github.ts#mergePullRequest`),
    * and reads the pull request again. It gives the pull request merged, or
    * null where the merge waits or GitHub refused it, whose sentence it keeps
@@ -295,7 +298,7 @@ export class ReleaseCloseSubject {
     const { folder, cli } = reach;
     const number = viewed.number;
     if ((await this.openClose(release, reach)) === null) return null;
-    const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: readSettledAt(folder, viewed.head).unsettled };
+    const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: (await readSettledAt(folder, viewed.head)).unsettled };
     const first = closeMergeOwed({ ...given, reads: null });
     if (first.owed === false) {
       this.keep(release.id, { says: first.says });
@@ -307,8 +310,8 @@ export class ReleaseCloseSubject {
     try {
       await turn.ready;
       if (this.closing.signal.aborted) return null;
-      const [method, runs, tip] = await Promise.all([readMergeMethod(ask, viewed.base, methods), readHeadRuns(ask, viewed.head), readBaseTip(ask, viewed.base, viewed.head)]);
-      const owing = closeMergeOwed({ ...given, reads: { method, runs, tip } });
+      const [reviews, method, runs, tip] = await Promise.all([readMergeReviews(ask, viewed.url, number), readMergeMethod(ask, viewed.base, methods), readHeadRuns(ask, viewed.head), readBaseTip(ask, viewed.base, viewed.head)]);
+      const owing = closeMergeOwed({ ...given, reads: { reviews, method, runs, tip } });
       if (owing.owed !== true) {
         this.keep(release.id, { says: owing.owed === false ? owing.says : null });
         return null;

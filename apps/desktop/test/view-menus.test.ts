@@ -190,7 +190,7 @@ describe("workItemMenu", () => {
 });
 
 describe("repositoryMenu", () => {
-  it("holds, in this order, Settings, Change icon, Records and check…, Show archived work items, New group, Open in, Copy path, Hide from sidebar and Remove, each with what its press does, and Open in with no action of its own and a submenu of Finder and each installed app on the repository's folder", () => {
+  it("holds, in this order, Settings, Change icon, Records and check…, Show archived work items, New group, Open in, Copy path, Copy ledger as Markdown, Hide from sidebar and Remove, each with what its press does, and Open in with no action of its own and a submenu of Finder and each installed app on the repository's folder", () => {
     expect(plain(repositoryMenu(PROJECT, APPS))).toEqual([
       { label: "Settings", action: { do: "settings", id: 1 }, divides: false },
       { label: "Change icon", action: { do: "icon", id: 1 }, divides: false },
@@ -199,6 +199,7 @@ describe("repositoryMenu", () => {
       { label: "New group", action: { do: "group", id: 1 }, divides: false },
       openIn("/r/project"),
       { label: "Copy path", action: { do: "copy", text: "/r/project" }, divides: true },
+      { label: "Copy ledger as Markdown", action: { do: "ledger", id: 1 }, divides: false },
       { label: "Hide from sidebar", action: { do: "hide", id: 1 }, divides: true },
       { label: "Remove", action: { do: "remove", id: 1 }, divides: false },
     ]);
@@ -206,13 +207,17 @@ describe("repositoryMenu", () => {
 
   it("offers Finder alone where no app is installed", () => {
     const menu = repositoryMenu(PROJECT, []);
-    expect(menu.map((item) => item.label)).toEqual(["Settings", "Change icon", "Records and check…", "Show archived work items", "New group", "Open in", "Copy path", "Hide from sidebar", "Remove"]);
+    expect(menu.map((item) => item.label)).toEqual(["Settings", "Change icon", "Records and check…", "Show archived work items", "New group", "Open in", "Copy path", "Copy ledger as Markdown", "Hide from sidebar", "Remove"]);
     expect(opened(menu, "Open in")).toEqual(["Finder"]);
+  });
+
+  it("says that Copy ledger as Markdown puts the repository's ledger on the clipboard as one document and takes it nowhere else (#76 A10)", () => {
+    expect(repositoryMenu(PROJECT, []).find((item) => item.label === "Copy ledger as Markdown")?.description).toBe("Put the cost of each stage and the findings of each round of this repository's work items on the clipboard, as one Markdown document. Nothing is sent anywhere else.");
   });
 
   it("offers no Records and check… for a repository of a daemon of an earlier build, which sends no records", () => {
     const { records: _, ...earlier } = PROJECT;
-    expect(repositoryMenu(earlier as Repository, []).map((item) => item.label)).toEqual(["Settings", "Change icon", "Show archived work items", "New group", "Open in", "Copy path", "Hide from sidebar", "Remove"]);
+    expect(repositoryMenu(earlier as Repository, []).map((item) => item.label)).toEqual(["Settings", "Change icon", "Show archived work items", "New group", "Open in", "Copy path", "Copy ledger as Markdown", "Hide from sidebar", "Remove"]);
   });
 
   it("offers Shared workflows… after Records and check… where the repository holds a records root, and not where it holds none or the daemon sends no records (Scope item 5 of #351)", () => {
@@ -236,6 +241,18 @@ describe("repositoryMenu", () => {
     const { records: _, ...earlier } = PROJECT;
     for (const without of [PROJECT, earlier as Repository]) expect(repositoryMenu(without, []).some((item) => item.label === "Open a release…")).toBe(false);
   });
+
+  it("offers Settle the records… after Open a release… where the repository holds a records root, and not where it holds none or the daemon sends no records (A11 of #139)", () => {
+    const rooted: Repository = { ...PROJECT, records: { root: "agentory", check: null, broadGate: null } };
+    expect(plain(repositoryMenu(rooted, [])).slice(4, 7)).toEqual([
+      { label: "Open a release…", action: { do: "release", id: 1 }, divides: false },
+      { label: "Settle the records…", action: { do: "settle", id: 1 }, divides: false },
+      { label: "Show archived work items", action: { do: "archived", id: 1 }, divides: true },
+    ]);
+    expect(repositoryMenu(rooted, []).find((item) => item.label === "Settle the records…")?.description).toBe("See which work items' records a settle removes and which it keeps with why, and remove them in one commit you read first.");
+    const { records: _, ...earlier } = PROJECT;
+    for (const without of [PROJECT, earlier as Repository]) expect(repositoryMenu(without, []).some((item) => item.label === "Settle the records…")).toBe(false);
+  });
 });
 
 describe("a description on hover", () => {
@@ -253,7 +270,7 @@ describe("a description on hover", () => {
       }
       expect(new Set(menu.map(({ description }) => description)).size).toBe(menu.length);
     }
-    expect(menus.map((menu) => menu.length)).toEqual([9, 9, 9, 5, 11, 11, 3, 5]);
+    expect(menus.map((menu) => menu.length)).toEqual([9, 9, 10, 5, 11, 11, 3, 5]);
     expect(submenus.map((submenu) => submenu.length)).toEqual([3, 3, 3, 3, 3, 3, 4]);
   });
 });

@@ -9,6 +9,7 @@ import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { AdoptionsSubject } from "./daemon-adoptions";
+import type { SettleSubject } from "./daemon-settle";
 import type { ArchiveSubject } from "./daemon-archive";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { ChainStartSubject } from "./daemon-chain-start";
@@ -16,6 +17,7 @@ import type { ClientsSubject } from "./daemon-clients";
 import type { ConversationsSubject } from "./daemon-conversations";
 import type { CreationSubject } from "./daemon-creation";
 import type { DiffsSubject } from "./daemon-diffs";
+import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { GateSubject } from "./daemon-gate";
 import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
@@ -62,6 +64,7 @@ export interface Subjects {
   budgets: Pick<BudgetsSubject, "setBudgets">;
   repositories: RepositoriesSubject;
   adoptions: AdoptionsSubject;
+  settle: SettleSubject;
   sharedGitHub: SharedGitHubSubject;
   workItems: WorkItemsSubject;
   archive: ArchiveSubject;
@@ -74,6 +77,7 @@ export interface Subjects {
   /** The hold's turn on the usage limit's handler: the press of "Start now". */
   usageHold: Pick<UsageHoldSubject, "startPastHold">;
   reads: ReadsSubject;
+  ledgerExport: Pick<LedgerExportSubject, "exportLedger">;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
   /** The watch's handlers: the read of a failed check's output, the read of the texts of what others wrote on the pull request and the set aside of what they wrote, each of which the root sends the subject's answer to. */
@@ -86,7 +90,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, diffs, mergePullRequest, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -114,6 +118,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     resize: (_socket, message) => panes.resize(message),
     stopHeadless: (socket, message) => roleSessions.stopAtRequest(socket, message),
     readLedger: (socket, message) => roleSessions.readLedger(socket, message),
+    exportLedger: (socket, message) => ledgerExport.exportLedger(socket, message),
     reverseDecision: (socket, message) => word.reverseDecision(socket, message),
     markStepTaken: (socket, message) => word.markStepTaken(socket, message),
     answerQuestions: (socket, message) => word.answerQuestions(socket, message),
@@ -131,6 +136,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readAdoptions: (socket, message) => adoptions.readAdoptions(socket, message),
     planAdoption: (socket, message) => adoptions.planAdoption(socket, message),
     adopt: (socket, message) => adoptions.adopt(socket, message),
+    planSettle: (socket, message) => settle.planSettle(socket, message),
+    settleRecords: (socket, message) => settle.settleRecords(socket, message),
     searchShared: (socket, message) => sharedGitHub.searchShared(socket, message),
     countUsers: (socket, message) => sharedGitHub.countUsers(socket, message),
     readMark: (socket, message) => sharedGitHub.readMark(socket, message),
