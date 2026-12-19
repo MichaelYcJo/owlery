@@ -163,7 +163,7 @@ describe("a pane's status line in a running daemon", () => {
     return { ...stood, item, clock, pane, starts, opened, fiveAt, ledger };
   }
 
-  it("keeps a pane's values under its account and sends them to every client, gives the stage the pane told the windows they rose by, and keeps a repeat again after the pane's process ended (#1096, S1, S10, S7)", async () => {
+  it("launches a Claude Code pane naming the account it runs under, keeps the pane's values under that account and sends them to every client, gives the stage the pane told the windows they rose by, and keeps a repeat again after the pane's process ended (#1096, S1, S10, S7, round 1 finding 1)", async () => {
     const on = await daemonOn();
     on.pane.command = "read line";
     const pane = await on.opened();

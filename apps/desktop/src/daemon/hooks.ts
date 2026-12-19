@@ -220,8 +220,8 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * then holds that command in `STATUS_LINE_VARIABLE`, or no such variable
  * where the person keeps none, and the id of the account the start names in
  * `PANE_VARIABLES.statusLineAccount`, which Owlery's command sends with each
- * JSON, or no such variable where the start names none; every other Claude Code pane takes
- * `settingsFile`. A shell is asked nothing, carries nothing
+ * JSON, or no such variable where the start names none; every other Claude
+ * Code pane takes `settingsFile`. A shell is asked nothing, carries nothing
  * and is told nothing, in whatever folder it opens. Where the start
  * names the folder of the pane's account, a Claude Code pane is given it in
  * its command (`claudePaneCommand`) and a shell in its environment, so a

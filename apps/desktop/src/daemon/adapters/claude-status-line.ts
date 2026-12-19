@@ -32,8 +32,9 @@ export const SEND_WAIT_S = 2;
  * its standard input whole, its last newline among it, and sends the mark
  * with the pane's id and the account its process was launched under,
  * `OWLERY_STATUS_LINE_ACCOUNT` or nothing where that is absent, on a line
- * and the JSON after it to the daemon's hook socket in the background, as the hooks' command reaches the socket from
- * inside its folder (`hooks.ts`), with its output thrown away, so nothing
+ * and the JSON after it to the daemon's hook socket in the background, as
+ * the hooks' command reaches the socket from inside its folder
+ * (`hooks.ts`), with its output thrown away, so nothing
  * waits for the daemon and a socket that is gone or slow changes nothing
  * the line shows. Then it runs the person's command from
  * `STATUS_LINE_VARIABLE` in `/bin/sh`, in the same folder and environment,
