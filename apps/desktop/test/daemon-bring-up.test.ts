@@ -122,6 +122,8 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     const moved = baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
     expect(await onTip(w)).toEqual({ merges: true, held: TIP });
     expect(git(w.made.repo, "rev-parse", `refs/remotes/${STORED_BASE}`).trim()).toBe(moved);
+    // A work item that stores no base has nothing to merge, though the watch holds its merge before the tip.
+    expect(await onTip(w, null)).toEqual({ merges: false, held: TIP });
   });
 
   it("says, after the tip's sentence, that the fetch of the base failed with git's reason, and that a base of the clone is not moved, and tests nothing (A6)", async () => {
