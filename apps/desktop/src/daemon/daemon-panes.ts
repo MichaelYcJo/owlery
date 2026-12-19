@@ -23,6 +23,7 @@ import { OutputBuffer } from "./buffer";
 import { dayOf } from "./chain/routing";
 import { roundBase } from "./chain/standing";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { MachineSubject } from "./daemon-machine";
 import { tabAsked } from "./pane-tab";
 import type { ResumedFrom, ResumeSubject } from "./daemon-resume";
@@ -74,6 +75,10 @@ export interface PaneStart {
   folder: string;
   base: string | null;
   accountDir: string | null;
+  /** The id of the account the pane is launched under, System default's among them; absent for a pane that runs under none. */
+  accountId?: number;
+  /** The top-level folder of the main checkout of the work item's repository (`repositories.ts#StoredRepository`'s `folder`), whose project local settings Claude Code reads for a pane opened in the work item's worktree (`claude-status-line.ts#personsStatusLine`); absent where the daemon holds no such work item. */
+  mainCheckout?: string;
   /** The config folder the pane's agent then reads: the account's, or under System default the default login's as the adapter last found it (`daemon-accounts.ts#AccountsSubject`, its `foldersOf`). Present only where it is known, so a start that names none reads as a folder not known yet. */
   configDir?: string;
   /** The id of the conversation a pane resumes, given only where a pane's account is changed or an ended pane is resumed, and its hook events carried one. */
@@ -135,6 +140,8 @@ export interface PanesUses {
   turns: Pick<TurnBounds, "started" | "ended">;
   /** The acts of the resume the panes call, at each change of a pane its record follows. */
   resume: Pick<ResumeSubject, "note" | "forget" | "firstEvent">;
+  /** The status lines, which forget a pane's last values at its process's end. */
+  statusLines: Pick<StatusLinesSubject, "ended">;
 }
 
 export interface Session {
@@ -192,6 +199,7 @@ export class PanesSubject {
   private readonly dropStageOf: (paneId: number) => boolean;
   private readonly turns: PanesUses["turns"];
   private readonly resume: PanesUses["resume"];
+  private readonly statusLines: PanesUses["statusLines"];
 
   constructor(private readonly options: PanesOptions, uses: PanesUses) {
     this.store = uses.store;
@@ -212,6 +220,7 @@ export class PanesSubject {
     this.dropStageOf = uses.dropStageOf;
     this.turns = uses.turns;
     this.resume = uses.resume;
+    this.statusLines = uses.statusLines;
   }
 
   /** Whether the daemon closed (`PanesUses.isClosed`). */
@@ -465,7 +474,7 @@ export class PanesSubject {
       this.sendOutput(info.id, said);
     }
     try {
-      const launch = this.options.commandFor(info.kind, info.id, { ...this.paneStart(info.workItemId, session.cwd, false, this.accountsSubject.foldersOf(to)), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
+      const launch = this.options.commandFor(info.kind, info.id, { ...this.paneStart(info.workItemId, session.cwd, false, to), ...(session.conversation === undefined ? {} : { resume: session.conversation }) });
       session.terminal = this.spawnPane(launch, session.cwd, session.size);
     } catch (error) {
       this.standsEnded(session, `\r\n[the pane could not start under "${this.accountsSubject.accountNamed(to ?? 0)}": ${error instanceof Error ? error.message : String(error)}]\r\n`);
@@ -573,9 +582,11 @@ export class PanesSubject {
     return directory === null ? {} : { issueRecord: { number: issue.number, path: relative(item.worktree, join(directory, ISSUE_FILE)) } };
   }
 
-  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike, under the folders of the pane's account as the launch reads them (`AccountsSubject.foldersOf`): the account's folder, and the config folder where it is known; and the ports the work item holds. */
-  private paneStart(workItemId: number, folder: string, continueLatest: boolean, folders: { accountDir: string | null; configDir: string | null }): PaneStart {
-    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId), ports: this.store.workItem(workItemId)?.item.ports ?? null };
+  /** What a launch of a pane of the work item in `folder` is made from (`PaneStart`), at its start and at a change of its account alike: the pane's account `accountId`, or none, and its folders as the launch reads them (`AccountsSubject.foldersOf`), the account's folder and the config folder where it is known; the main checkout of the work item's repository; and the ports the work item holds. */
+  private paneStart(workItemId: number, folder: string, continueLatest: boolean, accountId: number | null): PaneStart {
+    const folders = this.accountsSubject.foldersOf(accountId);
+    const repo = this.store.workItem(workItemId)?.repository.folder;
+    return { continueLatest, folder, base: this.paneBase(workItemId), route: this.paneRoute(workItemId), ...(accountId === null ? {} : { accountId }), ...(repo === undefined ? {} : { mainCheckout: repo }), accountDir: folders.accountDir, ...(folders.configDir === null ? {} : { configDir: folders.configDir }), ...this.paneIssue(workItemId), ports: this.store.workItem(workItemId)?.item.ports ?? null };
   }
 
   /**
@@ -599,7 +610,7 @@ export class PanesSubject {
     const held = workItemId === null ? undefined : this.store.workItem(workItemId);
     const accountId = signsIn ?? (commandOf || !held || !this.options.paneKinds.some((offered) => offered.kind === pane.kind && offered.accounts === true) ? null : accountFor(own, held.item, held.repository, this.accounts.defaultId()));
     this.accountsSubject.furnish(accountId);
-    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { ...this.paneStart(workItemId, cwd, continueLatest, this.accountsSubject.foldersOf(accountId)), ...(resume === null ? {} : { resume }) });
+    const launch = commandOf ? commandOf(id) : workItemId === null ? undefined : this.options.commandFor(pane.kind, id, { ...this.paneStart(workItemId, cwd, continueLatest, accountId), ...(resume === null ? {} : { resume }) });
     // Only a pane that runs a command of its own opens in no work item.
     if (launch === undefined) throw new Error("a pane opens in a work item");
     const size = { cols: pane.cols, rows: pane.rows };
@@ -662,6 +673,8 @@ export class PanesSubject {
       this.turns.ended(id, "pane-ended");
       // The session that told a stage is gone with its process; the lists that follow the exit carry the drop.
       this.dropStageOf(id);
+      // So is its status line, whose last values the next process does not compare with.
+      this.statusLines.ended(id);
       // A change of the account waits on this exit, unless the pane's close, an archive or a removal ended the pane meanwhile: then the exit is the pane's end.
       if (session.replacing && !session.ended) {
         clearTimeout(session.silentStart);
