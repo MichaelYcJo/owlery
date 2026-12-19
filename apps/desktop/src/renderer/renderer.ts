@@ -580,6 +580,9 @@ const HANDLERS: Handlers = {
   recordsPlan(message) {
     takeRecordsPlan(message.requestId, message.plan);
   },
+  settlePlan() {
+    // No dialog of this window asks the plan of a settle yet, so an answer is let go.
+  },
   workItemLoss(message) {
     if (!takeDeleteLoss(message.requestId, { loss: message.loss })) takeRemoveLoss(message.requestId, { loss: message.loss });
   },

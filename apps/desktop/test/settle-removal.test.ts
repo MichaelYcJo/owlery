@@ -1,0 +1,291 @@
+// layer: process
+// The settle's removal in a repository's main checkout
+// (`src/daemon/settle-removal.ts`): the plan of the commit that removes each
+// work item's directory Owlery's settle reader does not keep, read at the
+// commit the checkout stands at, with what blocks it, and the commit itself,
+// with what it puts back where git refuses it or it is ended. Each case runs
+// in a temporary repository, never in Owlery's own. The daemon's handling of
+// the two requests stands in `daemon-settle.test.ts`.
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { NOTHING_TO_REMOVE_SAYS, NO_BRANCH_SAYS, NO_ROOT_SAYS, SETTLE_SUBJECT, planSettle, settleRecords } from "../src/daemon/settle-removal";
+import { readSettledAt } from "../src/daemon/settle";
+import { MARKER } from "../src/shared/protocol-repository";
+import { git, runs, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+import { until } from "./waits";
+
+const F = "```";
+/** A record of those blocks, each an `iadd` block of its lines, after a head of two lines. */
+const record = (...blocks: string[][]): string => ["# Decisions and questions", "", ...blocks.flatMap((lines) => [`${F}iadd`, ...lines, F, ""])].join("\n");
+
+const REVERSED = [
+  "decision: 1 route",
+  "decided: The work item runs through the review chain, with no framer.",
+  "grounds: The change reaches no protocol.",
+  "by: orchestrator",
+  "state: reversed",
+  "reversal: Frame it first: the change reaches the protocol.",
+];
+const OPEN = ["question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open"];
+const DECIDED = ["decision: 1 scope", "decided: No push.", "grounds: None asked.", "state: decided"];
+const OPEN_ROW = { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" };
+const REVERSED_ROW = { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol." };
+
+/** The `routing.md` of a work item on a branch. */
+const routing = (branch: string): string => ["# Routing: x", "", "| Axis | Answer |", "|---|---|", "| Review | through the review chain |", "| Destination | open the pull request |", "| Implementation | crafter |", `| Branch | ${branch} |`, ""].join("\n");
+
+const T = "agentory/threads";
+/** The row of a directory the checkout's branch declares, as the plan words it. */
+const own = (branch: string) => ({ line: null, why: `its routing.md declares the branch ${branch}, which this checkout stands on, so it is that branch's own work` });
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+function write(repo: string, path: string, text: string): void {
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), text);
+}
+
+function commitAll(repo: string, subject: string): string {
+  git(repo, "add", "--all");
+  git(repo, "commit", "--quiet", "-m", subject);
+  return head(repo);
+}
+
+const head = (repo: string): string => git(repo, "rev-parse", "HEAD").trim();
+const status = (repo: string): string => git(repo, "status", "--porcelain=v1", "--untracked-files=all");
+
+/** A temporary repository on `main` holding a records root, committed. */
+function repository(): { base: string; repo: string } {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  write(made.repo, "agentory/README.md", `${MARKER}\n`);
+  commitAll(made.repo, "chore: add the records root");
+  return made;
+}
+
+/**
+ * Commits the directories of a released release: `1-x` with no record and
+ * `2-x` whose record holds nothing open, which go; `3-y` with an open
+ * question and a reversed decision; `4-z` whose `decisions.md` is a link and
+ * `5-z` whose `decisions.md` is a submodule git cannot read as a record;
+ * `6-w`, which declares `main` and holds nothing open, and `7-w`, which
+ * declares `main` and holds an open question; `8-o`, which declares another
+ * branch and holds nothing open; `9-l`, a link; and a file. Gives the commit.
+ */
+function released(repo: string): string {
+  write(repo, `${T}/1-x/frame/design.md`, "# Design\n");
+  write(repo, `${T}/1-x/trail/gaps.md`, "# Gaps\n");
+  write(repo, `${T}/2-x/decisions.md`, record(DECIDED));
+  write(repo, `${T}/3-y/decisions.md`, record(OPEN, REVERSED));
+  write(repo, `${T}/4-z/routing.md`, "# Routing\n");
+  symlinkSync("routing.md", join(repo, `${T}/4-z/decisions.md`));
+  write(repo, `${T}/5-z/routing.md`, "# Routing\n");
+  write(repo, `${T}/6-w/routing.md`, routing("main"));
+  write(repo, `${T}/7-w/routing.md`, routing("main"));
+  write(repo, `${T}/7-w/decisions.md`, record(OPEN));
+  write(repo, `${T}/8-o/routing.md`, routing("other"));
+  write(repo, `${T}/notes.md`, "# Notes\n");
+  symlinkSync("1-x", join(repo, `${T}/9-l`));
+  git(repo, "add", "--all");
+  // A submodule's entry stands where the record does, and its folder stands empty, as git leaves an uninitialised one.
+  git(repo, "update-index", "--add", "--cacheinfo", `160000,${head(repo)},${T}/5-z/decisions.md`);
+  mkdirSync(join(repo, `${T}/5-z/decisions.md`));
+  git(repo, "commit", "--quiet", "-m", "docs: the release's records");
+  return head(repo);
+}
+
+describe("the plan of a settle", () => {
+  it("removes each directory no row keeps and keeps each other with the rows that keep it, in the order of their paths, read at the checkout's commit, and writes nothing (A1)", async () => {
+    const { repo } = repository();
+    const commit = released(repo);
+    // An edit outside the records' directories changes nothing of the plan.
+    write(repo, "other.txt", "the person's\n");
+    const before = [head(repo), status(repo)];
+    const plan = await planSettle(repo);
+    expect(plan).toMatchObject({ branch: "main", commit, subject: SETTLE_SUBJECT, blocked: null });
+    expect(plan.removes).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/8-o`]);
+    expect(plan.keeps).toEqual([
+      { directory: `${T}/3-y`, rows: [OPEN_ROW, REVERSED_ROW] },
+      { directory: `${T}/4-z`, rows: [{ line: null, why: `${T}/4-z/decisions.md is a link, and the settle reads a record only where one stands` }] },
+      { directory: `${T}/5-z`, rows: [{ line: null, why: expect.stringMatching(/^git cat-file blob [0-9a-f]{40} failed: /u) as unknown as string }] },
+      { directory: `${T}/6-w`, rows: [own("main")] },
+      { directory: `${T}/7-w`, rows: [own("main"), OPEN_ROW] },
+      { directory: `${T}/9-l`, rows: [{ line: null, why: `${T}/9-l is a link, and the settle reads a work item's directory only where one stands` }] },
+    ]);
+    expect([head(repo), status(repo)]).toEqual(before);
+    // The stamp is the plan's: the same plan gives the same stamp, and a plan of another branch another one.
+    expect((await planSettle(repo)).stamp).toBe(plan.stamp);
+    git(repo, "checkout", "--quiet", "-b", "other");
+    const other = await planSettle(repo);
+    expect([other.removes, other.keeps.map((kept) => kept.directory)]).toEqual([
+      [`${T}/1-x`, `${T}/2-x`, `${T}/6-w`],
+      [`${T}/3-y`, `${T}/4-z`, `${T}/5-z`, `${T}/7-w`, `${T}/8-o`, `${T}/9-l`],
+    ]);
+    expect(other.stamp).not.toBe(plan.stamp);
+  });
+
+  it("removes a directory the newest release tag holds too, one an earlier settle kept for a reversal since carried among them (A4)", async () => {
+    const { repo } = repository();
+    write(repo, `${T}/1-old/decisions.md`, record(REVERSED));
+    commitAll(repo, "docs: a release that left a reversal");
+    git(repo, "tag", "v1.0.0");
+    write(repo, `${T}/1-old/decisions.md`, record(["decision: 1 route", "decided: No framer.", "grounds: Small.", "state: carried #5", "reversal: Frame it."]));
+    write(repo, `${T}/2-new/frame/design.md`, "# Design\n");
+    commitAll(repo, "docs: the reversal is carried, and the next release");
+    const plan = await planSettle(repo);
+    expect([plan.removes, plan.keeps, plan.blocked]).toEqual([[`${T}/1-old`, `${T}/2-new`], [], null]);
+    // The close reads the release since the tag alone, so it names the new directory and not the old one.
+    expect(readSettledAt(repo, "HEAD").unsettled).toEqual([{ directory: `${T}/2-new`, why: null }]);
+  });
+
+  it("says nothing is left to remove where the commit holds no `threads/`, only a file there, or only directories it keeps, and is not blocked; a removal then is refused and commits nothing (A5)", async () => {
+    const { repo } = repository();
+    const states: [string, () => void][] = [
+      ["no threads", () => undefined],
+      ["a file", () => write(repo, `${T}/notes.md`, "# Notes\n")],
+      ["kept alone", () => write(repo, `${T}/1-y/decisions.md`, record(OPEN))],
+    ];
+    for (const [state, make] of states) {
+      make();
+      if (status(repo) !== "") commitAll(repo, `docs: ${state}`);
+      const plan = await planSettle(repo);
+      expect([plan.removes, plan.blocked], state).toEqual([[], null]);
+      const before = [head(repo), status(repo)];
+      await expect(settleRecords(repo, plan.stamp), state).rejects.toThrow(NOTHING_TO_REMOVE_SAYS);
+      expect([head(repo), status(repo)], state).toEqual(before);
+    }
+  });
+
+  it("is blocked by the first that holds of: no records root, no branch, a merge under way, and a path under `threads/` staged, changed or not tracked; a removal is refused with the same sentence and writes nothing (A6, A10)", async () => {
+    // No records root, on no branch too: the first that holds is named, and nothing is listed.
+    const bare = temporaryRepository();
+    cleanups.push(bare.remove);
+    git(bare.repo, "checkout", "--quiet", "--detach");
+    expect(await planSettle(bare.repo)).toMatchObject({ branch: null, removes: [], keeps: [], blocked: NO_ROOT_SAYS });
+    // A branch with no commit yet holds no records root either.
+    git(bare.repo, "checkout", "--quiet", "--orphan", "unborn");
+    expect(await planSettle(bare.repo)).toMatchObject({ branch: "unborn", commit: "", removes: [], keeps: [], blocked: NO_ROOT_SAYS });
+
+    const { repo } = repository();
+    released(repo);
+    const refused = async (says: string, removes = [`${T}/1-x`, `${T}/2-x`, `${T}/8-o`]): Promise<void> => {
+      const plan = await planSettle(repo);
+      expect(plan.blocked).toBe(says);
+      // The parts are still listed under the sentence.
+      expect(plan.removes).toEqual(removes);
+      const before = [head(repo), status(repo)];
+      await expect(settleRecords(repo, plan.stamp)).rejects.toThrow(plan.blocked ?? "");
+      expect([head(repo), status(repo)]).toEqual(before);
+    };
+    git(repo, "checkout", "--quiet", "--detach");
+    // On no branch, no directory is the branch's own work.
+    await refused(NO_BRANCH_SAYS, [`${T}/1-x`, `${T}/2-x`, `${T}/6-w`, `${T}/8-o`]);
+    git(repo, "checkout", "--quiet", "main");
+
+    // A merge stopped at a conflict outside the records.
+    write(repo, "README.md", "main's\n");
+    commitAll(repo, "docs: main's readme");
+    git(repo, "checkout", "--quiet", "-b", "side", "HEAD~1");
+    write(repo, "README.md", "side's\n");
+    commitAll(repo, "docs: side's readme");
+    git(repo, "checkout", "--quiet", "main");
+    expect(() => git(repo, "merge", "--quiet", "side")).toThrow();
+    await refused("A merge is under way in this checkout, so nothing can be committed on its branch. Finish it or abort it, and open this again.");
+    git(repo, "merge", "--abort");
+
+    // Staged, changed and not tracked under `threads/`, each named; a file git ignores there is none of them.
+    write(repo, ".gitignore", "*.log\n");
+    commitAll(repo, "chore: ignore logs");
+    write(repo, `${T}/1-x/scratch.log`, "ignored\n");
+    expect((await planSettle(repo)).blocked).toBeNull();
+    write(repo, `${T}/3-y/decisions.md`, record(REVERSED));
+    write(repo, `${T}/2-x/new.md`, "# New\n");
+    write(repo, `${T}/1-x/frame/design.md`, "# Design, edited\n");
+    git(repo, "add", `${T}/1-x/frame/design.md`);
+    await refused(`Git lists ${T}/1-x/frame/design.md, ${T}/2-x/new.md and ${T}/3-y/decisions.md under ${T}/ as staged, changed or not tracked, and Owlery settles the records as the commit holds them. Commit each path or put it back as the commit has it, and open this again.`);
+    // Past five paths, the rest are counted.
+    for (const name of ["a", "b", "c", "d"]) write(repo, `${T}/8-o/${name}.md`, "# More\n");
+    expect((await planSettle(repo)).blocked).toBe(`Git lists ${T}/1-x/frame/design.md, ${T}/2-x/new.md, ${T}/3-y/decisions.md, ${T}/8-o/a.md, ${T}/8-o/b.md and 2 other paths under ${T}/ as staged, changed or not tracked, and Owlery settles the records as the commit holds them. Commit each path or put it back as the commit has it, and open this again.`);
+  });
+});
+
+describe("the settle's commit", () => {
+  it("removes the planned directories alone in one commit on the checkout's branch, with the subject, the trailer, the person's identity and the hooks, pushes nothing, and leaves a file git ignores (A2, A10)", async () => {
+    const { base, repo } = repository();
+    write(repo, ".gitignore", "*.log\n");
+    commitAll(repo, "chore: ignore logs");
+    const commit = released(repo);
+    const origin = join(base, "origin.git");
+    git(base, "clone", "--quiet", "--bare", repo, origin);
+    git(repo, "remote", "add", "origin", origin);
+    const mark = join(base, "hook-ran");
+    standIn(join(repo, ".git/hooks/pre-commit"), `echo ran >> '${mark}'`);
+    write(repo, `${T}/1-x/scratch.log`, "ignored\n");
+    write(repo, "other.txt", "staged by the person\n");
+    git(repo, "add", "other.txt");
+    const plan = await planSettle(repo);
+    await settleRecords(repo, plan.stamp);
+    expect(git(repo, "rev-parse", "HEAD~1").trim()).toBe(commit);
+    expect(git(repo, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("main");
+    expect(git(repo, "diff", "--name-status", "--no-renames", commit, "HEAD").split("\n").filter((line) => line !== "")).toEqual([`D\t${T}/1-x/frame/design.md`, `D\t${T}/1-x/trail/gaps.md`, `D\t${T}/2-x/decisions.md`, `D\t${T}/8-o/routing.md`]);
+    expect(git(repo, "log", "-1", "--format=%B")).toBe("chore: settle the released work records\n\nAICD-Routing: no work item\n\n");
+    expect(git(repo, "log", "-1", "--format=%an <%ae>").trim()).toBe(`${git(repo, "config", "user.name").trim()} <${git(repo, "config", "user.email").trim()}>`);
+    expect(readFileSync(mark, "utf8")).toBe("ran\n");
+    expect(git(origin, "rev-parse", "main").trim()).toBe(commit);
+    // The working tree holds no file of a removed directory but the one git ignores, and what the person staged stays staged.
+    expect([existsSync(join(repo, `${T}/1-x/frame`)), existsSync(join(repo, `${T}/2-x`)), existsSync(join(repo, `${T}/8-o`))]).toEqual([false, false, false]);
+    expect(readFileSync(join(repo, `${T}/1-x/scratch.log`), "utf8")).toBe("ignored\n");
+    expect(status(repo)).toBe("A  other.txt\n");
+    // Read again, the plan removes nothing and keeps what it kept.
+    const again = await planSettle(repo);
+    expect([again.removes, again.keeps, again.blocked]).toEqual([[], plan.keeps, null]);
+  });
+
+  it("is read as settled by the close's reader: at the settle's commit it names no directory that reads and that no row keeps, and each one it names is one the plan kept with the reader's reason (A3)", async () => {
+    const { repo } = repository();
+    released(repo);
+    git(repo, "checkout", "--quiet", "-b", "settle");
+    expect(readSettledAt(repo, "HEAD").unsettled.filter((directory) => directory.why === null).map(({ directory }) => directory)).toEqual([`${T}/1-x`, `${T}/2-x`, `${T}/6-w`, `${T}/8-o`]);
+    const plan = await planSettle(repo);
+    await settleRecords(repo, plan.stamp);
+    const unread = plan.keeps.flatMap(({ directory, rows }) => rows.filter((row) => row.line === null).map((row) => ({ directory, why: row.why })));
+    expect(readSettledAt(repo, "HEAD").unsettled).toEqual(unread);
+    expect(unread.map(({ directory }) => directory)).toEqual([`${T}/4-z`, `${T}/5-z`, `${T}/9-l`]);
+  });
+
+  it("puts each removed file back in the index and the working tree where a hook refuses the commit, where the commit runs past its bound, and where the daemon's close ends it, and says why (A8, A9)", async () => {
+    const { base, repo } = repository();
+    const commit = released(repo);
+    const design = readFileSync(join(repo, `${T}/1-x/frame/design.md`), "utf8");
+    const putBack = (): void => {
+      expect([head(repo), status(repo)]).toEqual([commit, ""]);
+      expect(readFileSync(join(repo, `${T}/1-x/frame/design.md`), "utf8")).toBe(design);
+      expect(existsSync(join(repo, ".git", "index.lock"))).toBe(false);
+    };
+    standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook refuses the settle' >&2\nexit 1");
+    await expect(settleRecords(repo, (await planSettle(repo)).stamp)).rejects.toThrow("the hook refuses the settle");
+    putBack();
+
+    // A hook that notes its process and never ends.
+    const noted = join(base, "hook-pids.txt");
+    standIn(join(repo, ".git/hooks/pre-commit"), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(base, "never")}' ] && [ -e "$0" ]; do sleep 0.2; done`);
+    const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
+    cleanups.unshift(() => {
+      for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");
+    });
+    await expect(settleRecords(repo, (await planSettle(repo)).stamp, { limitMs: 2000 })).rejects.toThrow("git commit did not end in 2 seconds and was ended");
+    putBack();
+    const ended = new AbortController();
+    const settling = settleRecords(repo, (await planSettle(repo)).stamp, { ended: ended.signal });
+    await until(() => (started().length === 2 ? true : undefined), "the second commit's hook to start");
+    ended.abort();
+    await expect(settling).rejects.toThrow("the commit was ended");
+    putBack();
+    rmSync(join(repo, ".git/hooks/pre-commit"));
+  });
+});

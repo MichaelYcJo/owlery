@@ -1,7 +1,9 @@
 // The release's settle: every work item's `decisions.md` read with the
 // daemon's reader, the directories a settle keeps with the rows that keep
-// each, and the decisions the release made without asking. It removes no
-// directory and runs no other tool.
+// each, and the decisions the release made without asking. This module
+// removes no directory and runs no other tool: the removal a person starts
+// from the window stands in `settle-removal.ts`, and reads a commit with
+// `readCommit` below.
 //
 // A directory is kept while its record holds a `reversed` decision, an `open`
 // question or a block the reader refuses: a record that cannot be read is not
@@ -19,10 +21,13 @@
 // commit that added each directory's `routing.md`, and each record `HEAD`
 // holds that the working tree lacks. It writes nothing.
 //
-// `readSettledAt` reads a commit and nothing else, from git's objects alone,
-// with no working tree: whether the release the commit holds is settled, which
-// is whether it holds no directory the settle would remove (issue #1107,
-// `frame/design.md` H2).
+// `readCommit` reads a commit and nothing else, from git's objects alone, with
+// no working tree: each work item's directory the commit holds, with the rows
+// that keep it or why its record cannot be read. `readSettledAt` reads through
+// it whether the release the commit holds is settled, which is whether it
+// holds no directory the settle would remove (issue #1107, `frame/design.md`
+// H2), and the removal reads through it what it removes (issue #139), so the
+// two read one rule.
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -252,47 +257,90 @@ function entryAt(folder: string, commit: string, path: string): { mode: string; 
   return match === null ? null : { mode: match[1] as string, object: match[2] as string };
 }
 
+/** A work item's directory as a commit holds it under the records root's `threads/`, read with the settle's rule. */
+export interface DirectoryAt {
+  /** Its path from the repository's top, such as `agentory/threads/<id>`, or `agentory/threads` itself where the commit holds that as a link. */
+  directory: string;
+  /** Whether the newest release tag reachable from the commit holds it too. */
+  released: boolean;
+  /** Why the reader cannot read it, or null where it reads: a directory that is a link, one whose `decisions.md` is a link, and one whose record git cannot read each give the reader's reason. */
+  unread: string | null;
+  /** Each row of its record that keeps it, in the record's order; none where it is unread, holds no record or holds no such row. */
+  rows: KeptRow[];
+}
+
+/** What `readCommit` reads of a commit. */
+export interface CommitReading {
+  /** The commit's full id. */
+  commit: string;
+  /** The records root's name, or null where the commit holds none. */
+  root: string | null;
+  /** The newest release tag reachable from the commit, or null where none is or the commit holds no records root. */
+  since: string | null;
+  /** Each directory under `<root>/threads/` at the commit, in the order git lists them. An entry there that is no directory and no link, a file among them, is none. */
+  directories: DirectoryAt[];
+}
+
 /**
- * Whether the release the commit holds is settled (issue #1107, `frame/design.md`
- * H2), read from git's objects alone: no directory stands under the records
- * root's `threads/` at the commit that the newest release tag reachable from
- * the commit does not hold, other than a directory a settle keeps, one whose
- * `decisions.md` holds a row of `rowsOf`. Where the commit holds no records
- * root, it reads settled. A directory that is a link, one whose `decisions.md`
- * is a link, and one whose record git cannot read is unsettled, with the
- * reader's reason. Throws where git cannot read the commit, with what git said.
- * It reads no working tree and writes nothing.
+ * Each work item's directory the commit holds under the records root's
+ * `threads/`, read from git's objects alone with the settle's rule: the rows
+ * of `rowsOf` that keep it, or the reader's reason where it cannot be read.
+ * Where the commit holds no records root, it holds no directory. With
+ * `released` false, each directory the newest release tag reachable from the
+ * commit holds is left out, and its record is not read. Throws where git
+ * cannot read the commit, with what git said. It reads no working tree and
+ * writes nothing.
  */
-export function readSettledAt(folder: string, revision: string): SettledReading {
+export function readCommit(folder: string, revision: string, released = true): CommitReading {
   const commit = git(folder, "rev-parse", "--verify", `${revision}^{commit}`).trim();
   const readme = entryAt(folder, commit, `${ROOT}/README.md`);
-  if (readme === null || !FILE_MODES.includes(readme.mode) || !opensWithMarker(git(folder, "cat-file", "blob", readme.object))) return { commit, root: null, since: null, unsettled: [] };
+  if (readme === null || !FILE_MODES.includes(readme.mode) || !opensWithMarker(git(folder, "cat-file", "blob", readme.object))) return { commit, root: null, since: null, directories: [] };
   const threads = `${ROOT}/threads`;
   const from = newestTag(folder, commit);
-  const reading = (unsettled: UnsettledDirectory[]): SettledReading => ({ commit, root: ROOT, since: from, unsettled });
+  const reading = (directories: DirectoryAt[]): CommitReading => ({ commit, root: ROOT, since: from, directories });
   const place = entryAt(folder, commit, threads);
-  if (place?.mode === "120000") return reading([{ directory: threads, why: `${threads} is a link, and the settle reads work items' directories only where one stands` }]);
+  if (place?.mode === "120000") return reading([{ directory: threads, released: false, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [] }]);
   const before = new Set(from === null ? [] : git(folder, "ls-tree", "-z", "--name-only", from, `${threads}/`).split("\0").filter((path) => path !== ""));
   const head = headOf(folder, threads, commit);
-  const unsettled: UnsettledDirectory[] = [];
+  const directories: DirectoryAt[] = [];
   for (const entry of git(folder, "ls-tree", "-z", commit, "--", `${threads}/`).split("\0")) {
     const match = /^([0-7]{6}) [a-z]+ [0-9a-f]+\t(.*)$/s.exec(entry);
     if (match === null) continue;
     const [, mode, directory] = match as unknown as [string, string, string];
     const id = directory.slice(threads.length + 1);
-    if (before.has(directory) || (mode !== "040000" && mode !== "120000")) continue;
-    if (mode === "120000") unsettled.push({ directory, why: `${directory} is a link, and the settle reads a work item's directory only where one stands` });
-    else if (head.links.has(`${id}/${RECORD_FILE}`)) unsettled.push({ directory, why: `${directory}/${RECORD_FILE} is a link, and the settle reads a record only where one stands` });
+    if (mode !== "040000" && mode !== "120000") continue;
+    const tagged = before.has(directory);
+    if (tagged && !released) continue;
+    const read = (unread: string | null, rows: KeptRow[] = []): void => void directories.push({ directory, released: tagged, unread, rows });
+    if (mode === "120000") read(`${directory} is a link, and the settle reads a work item's directory only where one stands`);
+    else if (head.links.has(`${id}/${RECORD_FILE}`)) read(`${directory}/${RECORD_FILE} is a link, and the settle reads a record only where one stands`);
     else {
       const object = head.records.get(id);
       try {
-        if (object === undefined || rowsOf(readDecisionRecord(git(folder, "cat-file", "blob", object))).length === 0) unsettled.push({ directory, why: null });
+        read(null, object === undefined ? [] : rowsOf(readDecisionRecord(git(folder, "cat-file", "blob", object))));
       } catch (error) {
-        unsettled.push({ directory, why: (error as Error).message });
+        read((error as Error).message);
       }
     }
   }
-  return reading(unsettled);
+  return reading(directories);
+}
+
+/**
+ * Whether the release the commit holds is settled (issue #1107, `frame/design.md`
+ * H2), read from git's objects alone through `readCommit`: no directory stands
+ * under the records root's `threads/` at the commit that the newest release
+ * tag reachable from the commit does not hold, other than a directory a
+ * settle keeps, one whose `decisions.md` holds a row of `rowsOf`. Where the
+ * commit holds no records root, it reads settled. A directory that is a link,
+ * one whose `decisions.md` is a link, and one whose record git cannot read is
+ * unsettled, with the reader's reason. Throws where git cannot read the
+ * commit, with what git said. It reads no working tree and writes nothing.
+ */
+export function readSettledAt(folder: string, revision: string): SettledReading {
+  const { commit, root, since, directories } = readCommit(folder, revision, false);
+  const unsettled = directories.filter((directory) => directory.unread !== null || directory.rows.length === 0).map(({ directory, unread }) => ({ directory, why: unread }));
+  return { commit, root, since, unsettled };
 }
 
 const counted = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;

@@ -1,5 +1,6 @@
 // The builder of the work items and the repositories: the work items, the
-// archive, the drafts, the repositories, the adoptions, the calls of GitHub
+// archive, the drafts, the repositories, the adoptions, the settle of a
+// repository's records, the calls of GitHub
 // of the shared workflows, the creation, the releases and the reads from
 // outside.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
@@ -7,6 +8,7 @@
 import type { Wiring } from "./daemon-parts";
 import { RepositoriesSubject } from "./daemon-repositories";
 import { AdoptionsSubject } from "./daemon-adoptions";
+import { SettleSubject } from "./daemon-settle";
 import { SharedGitHubSubject } from "./daemon-shared-github";
 import { DraftsSubject } from "./daemon-drafts";
 import { WorkItemsSubject } from "./daemon-work-items";
@@ -92,6 +94,7 @@ export function wireWorkItems(root: Wiring): void {
     ready: parts.ready,
   });
   parts.adoptions = new AdoptionsSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange });
+  parts.settle = new SettleSubject({ store: parts.store, send: (socket, message) => parts.clientsSubject.send(socket, message), queueChange: root.queueChange, commitBounds: root.commitBounds });
   parts.sharedGitHub = new SharedGitHubSubject(options, { store: parts.store, reads: root.sources, send: (socket, message) => parts.clientsSubject.send(socket, message), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does) });
   parts.creation = new CreationSubject(options, {
     store: parts.store,

@@ -25,8 +25,9 @@
 // for a repository's folders in `protocol-conversations.ts`; and what a work
 // item offers at its inspection's place in `new-inspection.ts`; whether a
 // work item offers its stopped pull request stage again in
-// `pull-request-retry.ts`; and a release
-// and the dialog that opens one in `protocol-release.ts`.
+// `pull-request-retry.ts`; a release
+// and the dialog that opens one in `protocol-release.ts`; and the plan of a
+// repository's settle in `protocol-settle.ts`.
 import type { Account } from "./protocol-accounts";
 import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
@@ -42,6 +43,7 @@ import type { OpenPullRequest, PullRequestOpened } from "./protocol-open-pull-re
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
 import type { AnswerReleaseMerge, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan } from "./protocol-release";
 import type { RouteChoice } from "./protocol-route";
+import type { SettlePlan } from "./protocol-settle";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { DropUnsavedEdit, KeepUnsavedEdit, ReadUnsavedEdit, UnsavedEditDropped, UnsavedEditKept, UnsavedEditRead } from "./protocol-unsaved-edits";
 import type { ArchivePlan, RestorePlan, WorkItem, WorkItemLoss } from "./protocol-work-item";
@@ -108,6 +110,10 @@ export type ClientMessage =
   | { type: "planRecords"; requestId: number; id: number; broadGate: string }
   // Sets up the records place of the repository `id`: the daemon makes the plan again, and refuses where its stamp is not `stamp`, where it is `blocked`, and where it writes a `config.json` and `broadGate` is empty. It creates each file of the plan only where nothing stands at its path, stages those paths alone and commits those paths alone, on the branch the main checkout stands on, with the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails, it unstages those paths, removes the files and the folders this request created, and answers with git's words. A plan that writes no file is answered with no commit. It waits behind the creations, the renames of a branch and the deletes. Where the plan is the move of the records from the earlier form, the daemon makes that commit instead, as the plan names it, after the same stamp and the same refusal where it is blocked. The daemon answers with `done`.
   | { type: "setUpRecords"; requestId: number; id: number; broadGate: string; stamp: string }
+  // Asks the plan of the settle of the repository `id`'s records (`protocol-settle.ts#SettlePlan`), read at the commit its main checkout stands at: each work item's directory under the records root's `threads/` the commit would remove, and each it keeps with the rows that keep it. The daemon writes nothing, and answers with a `settlePlan`, or with an `error` that holds git's words where git cannot read the commit, and that says so where the repository's folder is gone.
+  | { type: "planSettle"; requestId: number; id: number }
+  // Makes the commit a `planSettle` planned: the daemon plans again, and refuses with a sentence, writing nothing, where its stamp is not `stamp`, where it is blocked, and where it removes no directory. It removes those directories alone from the index and the working tree, a file git ignores there staying, and commits those paths alone on the branch the main checkout stands on, with the subject and the trailer `AICD-Routing: no work item`, the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails or is ended, each removed file stands again in the index and the working tree as the planned commit holds it, and the daemon answers with git's words. It waits behind the creations, the renames of a branch and the deletes. The daemon answers with `done`.
+  | { type: "settleRecords"; requestId: number; id: number; stamp: string }
   // Asks what the source repository at `address` holds at the commit its `HEAD` names, for the repository `id`: each workflow and inspector module at the paths a repository keeps its own, with what the loaders read of each as its copy would stand in the repository, or why it offers no adoption. The address is `https://<host>/<path>`, `file://` and an absolute path, or `<owner>/<repo>` for GitHub, and any other is refused before git runs. The daemon reads the source with the person's git, with no terminal prompt and in bounded time, writes nothing in the repository, and answers with a `sourceListing`, or an `error` that names the address where the source could not be read.
   | { type: "listSource"; requestId: number; id: number; address: string }
   // Asks for the repository `id`'s own workflows and inspector modules, the address another person adopts them by, and its copies, each with its state against its source, which the daemon reads from each source when asked. It writes nothing, and answers with an `adoptions`.
@@ -338,6 +344,8 @@ export type ServerMessage =
   | { type: "pullRequestCommentsChanged"; workItemId: number }
   // Answers a `planRecords` with what a setup of the repository `id` would do.
   | { type: "recordsPlan"; requestId: number; id: number; plan: RecordsPlan }
+  // Answers a `planSettle` with the plan of the repository `id`'s settle.
+  | { type: "settlePlan"; requestId: number; id: number; plan: SettlePlan }
   // Answers a `listSource` with what the source holds at the commit its `HEAD` names.
   | { type: "sourceListing"; requestId: number; id: number; listing: SourceListing }
   // Answers a `readAdoptions` with the repository's own shared files and its copies.
