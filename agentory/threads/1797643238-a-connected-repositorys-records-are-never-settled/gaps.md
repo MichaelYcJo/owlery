@@ -1,0 +1,10 @@
+# Closing memo: 1797643238-a-connected-repositorys-records-are-never-settled
+
+## Not verified
+
+- nothing
+  why: Phase 1 took each run its *Verified by* cell gives the build, the run on the real path among them, at `fcad0b883`, and the cell gives no run to the orchestrator.
+
+## Not done
+
+A8 names a commit git refuses where no identity is set beside one a hook refuses. No case sets the repository's identity apart, since the suite's git reads an identity from the configuration the launcher writes (`docs/testing.md` *Git in the tests*), and the refusal takes the same path through `settle-removal.ts#settleRecords` as the hook's: git exits other than 0, and each path is put back. The case of the hook that refuses holds that path.
