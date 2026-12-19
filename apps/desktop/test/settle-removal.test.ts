@@ -190,13 +190,16 @@ describe("the plan of a settle", () => {
     const long = Array.from({ length: 400 }, (_, n) => `word${String((n * 7919) % 1009)}`).join(" ");
     write(repo, `${T}/3-g/gaps.md`, memo(...TABLE, `| closed ${long} | the orchestrator |`));
     write(repo, `${T}/4-g/frame/design.md`, "# Design\n");
+    // A heading of level 2 indented by up to three spaces ends the section as one at the line's start does, so the open row of `## Not done` is none of it.
+    write(repo, `${T}/5-i/gaps.md`, ["# Closing memo: x", "", "## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", " ## Not done", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |", ""].join("\n"));
+    write(repo, `${T}/6-o/gaps.md`, memo("- nothing"));
     symlinkSync("../1-g/gaps.md", join(repo, `${T}/4-g/gaps.md`));
     commitAll(repo, "docs: the release's records");
     const open = { line: null, why: "a row of gaps.md's Not verified is open at line 8; item: The run on GitHub's runner | macOS; who must answer: the orchestrator, at the checks" };
     const link = `${T}/4-g/gaps.md is a link, and the settle reads a closing memo only where one stands`;
     const plan = await planSettle(repo);
     expect([plan.removes, plan.keeps]).toEqual([
-      [`${T}/2-g`, `${T}/3-g`],
+      [`${T}/2-g`, `${T}/3-g`, `${T}/5-i`, `${T}/6-o`],
       [
         { directory: `${T}/1-g`, rows: [open] },
         { directory: `${T}/4-g`, rows: [{ line: null, why: link }] },
@@ -206,6 +209,8 @@ describe("the plan of a settle", () => {
       { directory: `${T}/2-g`, why: null },
       { directory: `${T}/3-g`, why: null },
       { directory: `${T}/4-g`, why: link },
+      { directory: `${T}/5-i`, why: null },
+      { directory: `${T}/6-o`, why: null },
     ]);
     // A memo whose loose object is cut to half its bytes ends git's batch, and each object is read alone: that directory is kept with git's words, and the open row of the other is still read. A directory an open row of its memo alone keeps is not named by the close's reader.
     const object = git(repo, "rev-parse", `HEAD:${T}/3-g/gaps.md`).trim();
@@ -237,6 +242,7 @@ describe("the plan of a settle", () => {
     write(repo, `${T}/7-w/gaps.md`, memo("## Not verified", "", "| Item | Who answers |", "|---|---|", "| closed The screenshot run | seen |"));
     write(repo, `${T}/11-u/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", "### Phase 2", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/12-e/gaps.md`, memo("## Not verified", "", "- nothing", "  why:"));
+    write(repo, `${T}/13-f/gaps.md`, memo("## Not verified", "", "- nothing", "  file: the run on GitHub's runner"));
     commitAll(repo, "docs: the release's records");
     const unread = (why: string): { line: null; why: string } => ({ line: null, why: `gaps.md's Not verified cannot be read: ${why}` });
     const plan = await planSettle(repo);
@@ -247,6 +253,7 @@ describe("the plan of a settle", () => {
         { directory: `${T}/10-b`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed; who must answer: the orchestrator" }] },
         { directory: `${T}/11-u`, rows: [unread("line 9 is no row of two cells under the table's head")] },
         { directory: `${T}/12-e`, rows: [unread("the block `- nothing` at line 5 holds its field `why:` with no reason")] },
+        { directory: `${T}/13-f`, rows: [unread("the block `- nothing` at line 5 holds more than its one field `why:`")] },
         { directory: `${T}/2-p`, rows: [unread("line 5 opens no table `| Item | Who must answer |` and is not `- nothing`")] },
         { directory: `${T}/3-c`, rows: [{ line: null, why: "a row of gaps.md's Not verified is open at line 7; item: closed: the run on GitHub's runner is still to take; who must answer: the orchestrator" }] },
         { directory: `${T}/4-t`, rows: [unread("line 9 is no row of two cells under the table's head")] },
