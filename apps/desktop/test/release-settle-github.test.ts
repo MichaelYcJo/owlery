@@ -40,9 +40,9 @@ function write(repo: string, path: string, text: string): void {
  * bare remote `origin` beside it, with the branch `release/v0.8.0` pushed one
  * commit later, which adds `1-x`, a work item's directory with no record that
  * the settle removes, `2-x`, one that holds a nested folder and goes too,
- * `4-[x]`, whose name git would read as a pattern of `4-x` and which goes,
- * and `3-y` and `4-x`, each one whose record holds an open question and
- * stays. The checkout
+ * `4-[x]`, whose name git would read as a pattern of the file `4-x` beside
+ * it, which is no directory and stays, and which goes, and `3-y`, one whose
+ * record holds an open question and stays. The checkout
  * stands on `main` with a file staged and one not tracked, and the folder
  * `gh` holds a stand-in for the person's `gh` that notes each call and prints
  * what the file `answer` holds, or fails with the words `fail` holds once.
@@ -61,7 +61,7 @@ const released = world(() => {
   write(repo, `${T}/2-x/trail/phases/phase-1.md`, "# Phase 1\n");
   write(repo, `${T}/3-y/decisions.md`, OPEN);
   write(repo, `${T}/4-[x]/frame/design.md`, "# Design\n");
-  write(repo, `${T}/4-x/decisions.md`, OPEN);
+  write(repo, `${T}/4-x`, "a file the settle neither removes nor keeps\n");
   write(repo, "work.txt", "the release's work\n");
   git(repo, "add", "--all");
   git(repo, "commit", "--quiet", "-m", "feat: the release's work");
@@ -119,7 +119,7 @@ describe("the settle's commit and its branch", () => {
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", end.commit).trim()).toBe(`${end.commit} ${w.tip}`);
     expect(git(w.remote, "diff", "--name-status", "--no-renames", w.tip, end.commit).trim().split("\n")).toEqual(["D\tagentory/threads/1-x/frame/design.md", "D\tagentory/threads/2-x/trail/phases/phase-1.md", "D\tagentory/threads/4-[x]/frame/design.md"]);
     expect(git(w.remote, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", end.commit).trim()).toBe(`${SETTLE_SUBJECT}\nno work item`);
-    expect(await readRemoval(w.remote, end.commit, null)).toMatchObject({ removes: [], keeps: [{ directory: `${T}/3-y` }, { directory: `${T}/4-x` }] });
+    expect(await readRemoval(w.remote, end.commit, null)).toMatchObject({ removes: [], keeps: [{ directory: `${T}/3-y` }] });
     expect(w.clone()).toEqual(before);
   });
 
