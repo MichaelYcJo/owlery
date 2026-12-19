@@ -9,15 +9,16 @@
 // directory the commit removes and the row that keeps the other, presses
 // "Settle", and reads the commit with git. The repository has no remote, so
 // nothing can be pushed. It then moves the checkout after a plan was read,
-// and takes the repository's folder away, and reads what the dialog says of
-// each.
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+// takes the repository's folder away, and reads what the dialog says of
+// each, then takes the records root away and reads that the dialog closes.
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SETTLE_CHANGED_SAYS, SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { NONE_REMOVED_SAYS } from "../src/renderer/view/settle";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { pressRefresh } from "./refresh-press";
 import { git, temporaryRepository } from "./repositories";
 
 const F = "```";
@@ -103,7 +104,7 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
   });
 
-  it("refuses Settle where the checkout moved since the plan was read, with the daemon's sentence above the foot, and reads the plan again (A7); where the repository's folder is gone, the plan's refusal stands in place of the parts (A13)", async () => {
+  it("refuses Settle where the checkout moved since the plan was read, with the daemon's sentence above the foot, and reads the plan again (A7); where the repository's folder is gone, the plan's refusal stands in place of the parts (A13); and closes once the lists hold the repository with no records root", async () => {
     const removes = (...directories: string[]): string => `document.getElementById("settle-dialog").open && !document.getElementById("settle-submit").disabled && [...document.querySelectorAll("#settle-parts section:first-child .path")].map((path) => path.textContent).join() === ${JSON.stringify(directories.join())}`;
     write("agentory/threads/4-v/routing.md", "# Routing: v\n");
     git(made.repo, "add", "agentory");
@@ -133,7 +134,14 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     } finally {
       renameSync(gone, made.repo);
     }
-    await app.click("#settle-close");
-    await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed");
+
+    // The main checkout no longer holds the records root, so the lists the daemon sends after a refresh close the dialog, which has nothing to settle.
+    rmSync(join(made.repo, "agentory", "README.md"));
+    try {
+      await pressRefresh(app, "page");
+      await app.until(`!document.getElementById("settle-dialog").open`, "the dialog closed once the lists hold no records root");
+    } finally {
+      git(made.repo, "checkout", "--quiet", "--", "agentory/README.md");
+    }
   });
 });
