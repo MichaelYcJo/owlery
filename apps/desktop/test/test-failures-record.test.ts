@@ -1,6 +1,7 @@
 // layer: logic
 // The record the reporter `scripts/test-failures.mjs` writes of a run's
-// failures to the file `OWLERY_TEST_FAILURES` names, and the failures with
+// failures, and of the files it skipped whole (#1140), to the file
+// `OWLERY_TEST_FAILURES` names, and the failures with
 // their messages it hands `scripts/kept-failures.mjs#keep` for the run the
 // launcher names (issue #1517). Each case hands the
 // reporter the modules vitest would and an environment of its own, and
@@ -52,12 +53,13 @@ function report(options: ConstructorParameters<typeof TestFailures>[0], modules:
 }
 
 describe("the record of a run's failures", () => {
-  it("names each test file whose module failed from the repository's top, sorted, with its failed cases, beside the run's reason and its count of unhandled errors", () => {
+  it("names each test file whose module failed from the repository's top, sorted, with its failed cases, and each test file whose module vitest skipped whole, sorted, beside the run's reason and its count of unhandled errors", () => {
     const record = join(folder(), "record.json");
     const printed = report(
       { env: { OWLERY_TEST_FAILURES: record } },
       [
         module(join(APP_DIR, "test", "c.test.ts"), "failed", ["the group > its case", "a case of its own"]),
+        module(join(APP_DIR, "test", "f.test.ts"), "skipped"),
         module(join(APP_DIR, "test", "a.test.ts"), "passed"),
         module(join(APP_DIR, "test", "d.test.ts"), "skipped"),
         module(join(APP_DIR, "test", "b.test.ts"), "failed"),
@@ -73,7 +75,16 @@ describe("the record of a run's failures", () => {
         { file: "apps/desktop/test/b.test.ts", cases: [] },
         { file: "apps/desktop/test/c.test.ts", cases: ["the group > its case", "a case of its own"] },
       ],
+      skipped: ["apps/desktop/test/d.test.ts", "apps/desktop/test/f.test.ts"],
     });
+  });
+
+  it("names the files skipped whole in the record of a run that passed, and an empty list where the run skipped none (#1140)", () => {
+    const record = join(folder(), "record.json");
+    report({ env: { OWLERY_TEST_FAILURES: record } }, [module(join(APP_DIR, "test", "a.test.ts"), "passed"), module(join(APP_DIR, "test", "launch.test.ts"), "skipped")], [], "passed");
+    expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ reason: "passed", unhandled: 0, files: [], skipped: ["apps/desktop/test/launch.test.ts"] });
+    report({ env: { OWLERY_TEST_FAILURES: record } }, [module(join(APP_DIR, "test", "a.test.ts"), "passed")], [], "passed");
+    expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ reason: "passed", unhandled: 0, files: [], skipped: [] });
   });
 
   it("writes nothing and prints nothing where no variable names a file", () => {
@@ -163,7 +174,7 @@ describe("the run's failures it keeps", () => {
     const record = join(folder(), "record.json");
     const { printed } = kept([failing(join(APP_DIR, "test", "c.test.ts"), "failed", [], [], [["its case", ["expected 1 to be 2"]]])], [], "failed", { problem: "no shared git folder stands for /x: fatal: not a git repository" }, { OWLERY_TEST_FAILURES: record });
     expect(printed).toBe("The run's failures were not kept: no shared git folder stands for /x: fatal: not a git repository\n");
-    expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ reason: "failed", unhandled: 0, files: [{ file: "apps/desktop/test/c.test.ts", cases: ["its case"] }] });
+    expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({ reason: "failed", unhandled: 0, files: [{ file: "apps/desktop/test/c.test.ts", cases: ["its case"] }], skipped: [] });
   });
 
   it("takes the run's variable out of the environment it was given, so a launcher a case of the run starts keeps nothing in this run's record", () => {
