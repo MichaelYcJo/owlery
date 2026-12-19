@@ -689,6 +689,73 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
     expect([head(worktree), status(worktree)]).toEqual([more, [`?? ${phaseRecord(1)}`]]);
   });
 
+  /** A base given by its name, as the daemon's chain hands a build its base (#1638): a branch the round block's target takes. */
+  const BASE = "release/v0.12.0";
+  const named = (commit: string): ChainBase => ({ named: BASE, commit, reads: BASE, branch: BASE });
+  /** The sentence of a memo the branch held at `at` and the worktree holds none of. */
+  const removedAt = (at: string): string => `the closing memo ${MEMO} was removed: the branch held it at ${at.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+  /** Moves the base `BASE` by another work item's commit of `path`, which the branch `main` does not merge, and gives that commit. */
+  const moveBase = (worktree: string, path: string, text: string): string => {
+    git(worktree, "checkout", "--quiet", BASE);
+    write(worktree, path, text);
+    git(worktree, "add", "--", path);
+    git(worktree, "commit", "--quiet", "-m", "feat: another work item merged into the base");
+    const moved = head(worktree);
+    git(worktree, "checkout", "--quiet", "main");
+    return moved;
+  };
+
+  it("reads a build's memo from the commit the branch last shared with a base given by its name: a memo only the base's tip holds stops nothing, a removal while the tip holds the memo is named at the branch's commit, and a removal before a merge of the moved base still stops the next stage (#1638 A1, A2, A3)", async () => {
+    // A1: the base's tip takes the work item's memo by a commit the branch has not merged, and the branch never held one.
+    const never = built();
+    git(never.worktree, "branch", BASE, never.base);
+    const tip = moveBase(never.worktree, MEMO, READING_MEMO);
+    const onName: Standing = { ...never.standing, base: BASE };
+    expect((await buildStage(never.place, onName, never.step, named(tip), NO_LISTING)).shown).not.toContain("Owlery would not commit this stage's record");
+    await recordBuild(never.place, onName, never.step, { answer: "The phase is built.", builtBy: "s-1" });
+    expect(newest(never.worktree)).toEqual(["chore: record phase 1 of the build", PLAN, phaseRecord(1)]);
+    // A2: the branch held the memo and removed it by a commit, while the base's tip takes the same memo.
+    const removed = built(READING_MEMO);
+    git(removed.worktree, "branch", BASE, removed.base);
+    git(removed.worktree, "rm", "--quiet", "--", MEMO);
+    git(removed.worktree, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    const dropped = head(removed.worktree);
+    const held = moveBase(removed.worktree, MEMO, READING_MEMO);
+    const next: Standing = { ...removed.standing, base: BASE, head: dropped };
+    expect((await buildStage(removed.place, next, removed.step, named(held), NO_LISTING)).shown).toContain(memoSaid(removedAt(removed.code)));
+    await expect(recordBuild(removed.place, next, removed.step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removedAt(removed.code)}. ${MEMO_HOLDS}`));
+    expect([head(removed.worktree), status(removed.worktree)]).toEqual([dropped, [`?? ${phaseRecord(1)}`]]);
+    // A3: the branch removed its memo, then merged the base that another work item moved.
+    const merged = built(READING_MEMO);
+    git(merged.worktree, "branch", BASE, merged.base);
+    git(merged.worktree, "rm", "--quiet", "--", MEMO);
+    git(merged.worktree, "commit", "--quiet", "-m", "chore: drop the closing memo");
+    const moved = moveBase(merged.worktree, "src/other.ts", "export const other = 1;\n");
+    git(merged.worktree, "merge", "--quiet", "--no-ff", "--no-edit", BASE);
+    const after: Standing = { ...merged.standing, base: BASE, head: head(merged.worktree) };
+    expect((await buildStage(merged.place, after, merged.step, named(moved), NO_LISTING)).shown).toContain(memoSaid(removedAt(merged.code)));
+    await expect(recordBuild(merged.place, after, merged.step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${removedAt(merged.code)}. ${MEMO_HOLDS}`));
+  });
+
+  it("names, whole, the commit the head last shared with a base given by its name as the start of a first phase with no commit of the plan alone, in the build's prompt, and by its first seven characters where the record commit finds no commit of the phase (#1638 A5)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const worktree = made.repo;
+    const shared = head(worktree);
+    git(worktree, "branch", BASE, shared);
+    const moved = moveBase(worktree, "src/other.ts", "export const other = 1;\n");
+    write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("main"));
+    for (const [file, text] of Object.entries(framedFiles(planOf([""])))) write(worktree, `${DIRECTORY}/${file}`, text);
+    const at = commitAll(worktree, "chore: record the frame of the work item");
+    write(worktree, phaseRecord(1), FOUND);
+    const place = { worktree, branch: "main", directory: join(worktree, DIRECTORY) };
+    const standing: Standing = { ...NOTHING, head: at, base: BASE, implementation: "crafter", phases: [{ phase: 1, open: true, commit: null }] };
+    const step = { is: "build" as const, phase: 1, of: 1, last: true };
+    expect((await buildStage(place, standing, step, named(moved), NO_LISTING)).shown).toContain(`\n- The phase starts after: \`${shared}\`\n`);
+    await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`the phase holds no commit of the build after ${shared.slice(0, 7)}, where it starts`));
+    expect([head(worktree), status(worktree)]).toEqual([at, [`?? ${phaseRecord(1)}`]]);
+  });
+
   it("names in a build's prompt why the memo would stop the phase's record commit, and holds no such line where the memo reads or none stands (A5)", async () => {
     const { worktree, place, standing, step, base } = built();
     const prompt = async (): Promise<string> => (await buildStage(place, standing, step, baseAt(base), NO_LISTING)).shown;
