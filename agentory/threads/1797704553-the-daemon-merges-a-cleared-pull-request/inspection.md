@@ -117,3 +117,30 @@ Verdict: withheld reason: no broad run at HEAD. `trail/gate.md`'s newest run blo
 ```
 
 The gate's record was read once, after `gate.exit` was written (`1`); the prompt named no PID. It names no file `failing in one run of two`. `agentory/parity.json` is not in git, so no comparison with an original is owed. No stamp was queued, since the verdict is not `cleared`.
+
+## Run at `681ad2d55`
+
+The audited commit is `681ad2d55`, HEAD when this run started. `release/v0.13.0` resolved through `origin/release/v0.13.0` to `e89038369` (#1650), which the merge `681ad2d55` brought into the branch. The newest verdict block names `1e9a1b64b`, an ancestor of HEAD, and its table shows the audit it stands on, so this run reads that block's reason and what changed since it. `git -C <root> log --ignore-submodules=none --no-merges --name-only 1e9a1b64b..HEAD ^e89038369` exited 0 and listed `53b2e7d08` alone, touching `inspection.md` and `trail/gate.md` of the work item, the closing records, and no path under `trail/rounds/`. `<scratch>` is the inspector's scratch folder of this work item.
+
+### Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The merge `681ad2d55` resolved nothing: its change outside the records is the base's own change of `.github/workflows/owlery-inspection.yml`. | the merge commit, parents `53b2e7d08` and `e89038369` | `git -C <root> show --cc 681ad2d55`; `git -C <root> diff --stat 53b2e7d08 681ad2d55`; that file's diff compared with `git -C <root> show e89038369` | holds: the combined diff is empty, the merge changes that one file against its first parent, and the change is line for line the one `e89038369` makes. As the base's commit, it is read for its resolution alone, which changed no path. |
+| The newest block's reason: `records-place-workflow-text.test.ts:121` failed, as `owlery-inspection.yml` named 0.12.0 while `apps/desktop/package.json` reads 0.13.0. | the newest verdict block, `inspection.md:116` | `git -C <root> grep -n -e '0\.1[23]\.0' -- .github/workflows/owlery-inspection.yml`; read of the case at `apps/desktop/test/records-place-workflow-text.test.ts:110-123` | read: the workflow now names "the check, at Owlery 0.13.0" (`:38`) and clones `v0.13.0` or `release/v0.13.0` (`:41`, `:43`), and `package.json:3` reads `"version": "0.13.0"`. That the case passes at HEAD is the broad run's to answer: its run at `681ad2d55` ran the typecheck and 2 test files, the files reading the change since its run at `77e577fcf` and the file that run failed in, as `scripts/gate-course.mjs:35-36` gives the course, and passed. |
+| The chain's records arm owes the inspector no confirmation of a close. | `skills/code-review/scripts/chain_check.py#CONFIRMATION_OWED` | `python3 skills/code-review/scripts/chain_check.py --baseline e89038369 --root <root> --inspecting` | holds: exit 0, no finding named owed a confirmation. It printed that the inspection is not cleared, quoting the newest block, which this block answers. The newest block carries no `confirms:` line, so none is carried again. |
+
+### The outgoing records
+
+| Record | What its reader acts on | Read against | Result |
+|---|---|---|---|
+| `gaps.md` `## Not verified`, row 1 (`gaps.md:7`) | the settle and the pull request body read the suite answered by the broad run | `trail/gate.md:17-21` | holds: its cell is a claim about the run at `7494c9915`, which passed, and the suite stands answered at HEAD too, so no reader acting on it acts wrongly. The run at HEAD is the block `run: 681ad2d55 against e89038369`: the typecheck and 2 test files for the change since the run at `77e577fcf`, which ran every test file and failed only in `records-place-workflow-text.test.ts`; passed, and skipped no test file whole. `gaps.md` is no closing record, so a rewrite of the cell after this block owes the inspection again. |
+| The other outgoing records | as the block at `1e9a1b64b` lists them | `git -C <root> diff --ignore-submodules=none 1e9a1b64b..HEAD -- agentory/threads/<item>/` | holds: the diff touches `inspection.md` and `trail/gate.md` alone, so no sentence of a record step 4 lists was added or rewritten since that block. |
+| The gate's record | the chain's broad gate arm | `trail/gate.md`, uncommitted in the worktree, read once after the gate's PID ended and `gate.exit` was written (`0`); its last block `run: 681ad2d55 against e89038369` | holds: the block names the audited commit. It holds no `on-base:` or `on-base-by-hand:` line, and the file names no file `failing in one run of two`. |
+
+```aicd
+target: 681ad2d55dd875eb47e2543ebbfb4c29edaabe49 against e89038369938592404ee1783745b6ba90988ec95
+Verdict: cleared
+```
+
+`agentory/parity.json` is not in git, so no comparison with an original is owed.
