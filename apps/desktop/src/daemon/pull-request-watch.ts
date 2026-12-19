@@ -199,7 +199,7 @@ export interface MergeAsk {
   held: string | null;
 }
 
-/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#WatchMergeReads`), for a merge at the head and the checks `reads` names. */
+/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
 export type MergeTurn = { holds: string | null } | { reads: string };
 
 /**
@@ -207,7 +207,7 @@ export type MergeTurn = { holds: string | null } | { reads: string };
  * answer (`owed`), at the branch's head it read (`head`) and the checks GitHub
  * listed (`viewed`): where the merge is not owed, the hold `mergeOwed` gives,
  * which is none where nothing was asked of Owlery; where it is owed, or owed
- * on every condition but those `WatchMergeReads` gives, and a merge was asked
+ * on every condition but those `MergeReads` gives, and a merge was asked
  * before at the same head and checks (`earlier`), the hold that merge left,
  * whether it went through or not, so a merge is asked again only once the
  * head or the checks change; and otherwise it reads for the merge.

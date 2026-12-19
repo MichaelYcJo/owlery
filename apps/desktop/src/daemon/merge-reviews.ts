@@ -1,7 +1,9 @@
 // The reviews of a pull request whose merge the person delegated
-// (`frame/design.md` *Scope* item 2 of #1359): one more of the reads the watch
-// makes of GitHub for a merge owed on every other condition, in the merge's
-// turn of the base, through the person's `gh` in a work item's worktree. It
+// (`frame/design.md` *Scope* item 2 of #1359, and *Scope* item 1 of #1436):
+// one more of the reads of GitHub that the watch makes for a work item's
+// merge, and the close of a release for the release's merge
+// (`daemon-release-close.ts`), each for a merge owed on every other
+// condition, in the merge's turn of the base, through the person's `gh`. It
 // reads every review GitHub holds on the pull request, a page of
 // `REVIEWS_PAGE` at a time, with `gh api graphql`, and gives whose request
 // for changes stands (`shared/changes-requested.ts#changesRequested`).
@@ -67,12 +69,16 @@ export function mergeReviewsOf(value: unknown): ReviewsPage | { unread: string }
   return { reviews: read, next: info.hasNextPage ? (info.endCursor as string) : null };
 }
 
-/** The sentence of a merge held because the requests of `authors` stand (`changesRequested`), which names each of them and what releases the merge. */
-export function changesHeldSays(authors: readonly (string | null)[]): string {
-  const named = authorsSaid(authors);
+/** The words of a merge held because the requests of `authors` stand (`changesRequested`), after "holds the merge": who requested the changes and what releases the merge. The sentence of a work item's merge (`changesHeldSays`) and the one of a release's (`release-close.ts#closeSays`) both take them. */
+export function changesStandSays(authors: readonly (string | null)[]): string {
   const [only] = authors;
   const releases = authors.length > 1 ? "each of them approves or their request is dismissed on GitHub" : only === null || only === undefined ? "the request is dismissed on GitHub" : `${only} approves or the request is dismissed on GitHub`;
-  return `Owlery holds the merge while the changes ${named} requested stand: it merges once ${releases}, and "Merge" in the work item's view merges over ${authors.length > 1 ? "them" : "it"}.`;
+  return `while the changes ${authorsSaid(authors)} requested stand: it merges once ${releases}`;
+}
+
+/** The sentence of a work item's merge held because the requests of `authors` stand (`changesRequested`), which names each of them, what releases the merge, and that "Merge" in the work item's view merges over them. */
+export function changesHeldSays(authors: readonly (string | null)[]): string {
+  return `Owlery holds the merge ${changesStandSays(authors)}, and "Merge" in the work item's view merges over ${authors.length > 1 ? "them" : "it"}.`;
 }
 
 /** The hold of a read that did not give the reviews, naming why. */

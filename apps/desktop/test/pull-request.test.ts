@@ -255,7 +255,8 @@ describe("a call of gh past its time limit", () => {
     const made = repository();
     const started = join(made.base, "started");
     const gh = join(made.base, "gh");
-    standIn(gh, `echo $$ >> '${started}'\nexec sleep 30`);
+    // The stand-in adds its id to the lines it finds, in a file of its own renamed into place whole, so the case, which reads the file once it stands, never reads it empty.
+    standIn(gh, `{ /bin/cat '${started}' 2>/dev/null; echo $$; } > '${started}.new' && /bin/mv -f '${started}.new' '${started}'\nexec sleep 30`);
     const ending = new AbortController();
     const cli = { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 60_000, ended: ending.signal };
     const call = refusal(openPullRequests(cli, "feature"));

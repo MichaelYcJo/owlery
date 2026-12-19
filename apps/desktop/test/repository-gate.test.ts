@@ -106,6 +106,12 @@ const FIRST = ", and the gate has no last run in this work item, so the typechec
 /** The line of a run at the copy's HEAD (`scripts/gate-record.mjs`). */
 const line = (repo: string, what: string, range: string, result = "passed", load = CALM_LOAD): string => `The gate at ${git(repo, "rev-parse", "HEAD").trim().slice(0, 12)} ran ${what} ${range}: ${result}.${load}\n`;
 
+/** The line below a run's of test files at HEAD of `repo`, whose record the stand-in `pnpm` never writes (#1140). */
+const NO_SKIPPED = (repo: string): string => `The run at ${git(repo, "rev-parse", "HEAD").trim().slice(0, 12)} left no record of the files it skipped whole: the reporter wrote no record of the run.\n`;
+
+/** What the gate prints after the line of a run of test files at HEAD of `repo` where no record and no notes file names where the lines go. */
+const PRINTED_RUN = (repo: string): string => `${NO_SKIPPED(repo)}No OWLERY_GATE_NOTES was given and no work item's routing names topic, so the lines are printed only.\n`;
+
 /** The line that says the gate's line stands nowhere but in its output. */
 const PRINTED = "No OWLERY_GATE_NOTES was given and no work item's routing names topic, so the line is printed only.\n";
 
@@ -179,7 +185,7 @@ describe("a change the suite reads", () => {
     expect(gate(copy, ["--decide", "--base", RELEASE]).stderr).toBe(outside("scripts/new.mjs"));
     const ran = gate(copy);
     const since = `The change since ${RELEASE} at ${copy.release.slice(0, 12)}`;
-    expect([ran.status, ran.stdout, ran.pnpm]).toEqual([0, `${LEG}${GREW_NONE}${since} holds scripts/new.mjs, which is no document${FIRST}${line(copy.repo, "the typecheck and every test file", `for the change since ${RELEASE} at ${copy.release.slice(0, 12)}`)}${PRINTED}`, EVERY]);
+    expect([ran.status, ran.stdout, ran.pnpm]).toEqual([0, `${LEG}${GREW_NONE}${since} holds scripts/new.mjs, which is no document${FIRST}${line(copy.repo, "the typecheck and every test file", `for the change since ${RELEASE} at ${copy.release.slice(0, 12)}`)}${PRINTED_RUN(copy.repo)}`, EVERY]);
   });
 
   // Git names a moved file by its new path alone unless told otherwise, and the new path here is a document.
@@ -208,7 +214,7 @@ describe("a change the suite reads", () => {
     const ran = gate(copy);
     expect(ran).toEqual({
       status: 0,
-      stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.\nNo remote-tracking branch origin/main or origin/release/* stands and the gate has no last run to read a change from, so the typecheck and every test file run.\n${line(copy.repo, "the typecheck and every test file", "with no base to read a change from")}${PRINTED}`,
+      stdout: `${LEG}No remote-tracking branch origin/main or origin/release/* stands, so the notice names no file past the guide.\nNo remote-tracking branch origin/main or origin/release/* stands and the gate has no last run to read a change from, so the typecheck and every test file run.\n${line(copy.repo, "the typecheck and every test file", "with no base to read a change from")}${PRINTED_RUN(copy.repo)}`,
       stderr: "",
       pnpm: EVERY,
     });
@@ -277,7 +283,7 @@ describe("a change since the work item's last run", () => {
     mergedRelease(copy.repo, (repo) => write(repo, "apps/desktop/src/y.ts", "export const y = 1;\n"));
     expect(gate(copy)).toEqual({
       status: 0,
-      stdout: `${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/y.ts, which is no document; the entry install of Check inputs in agentory/config.json names no list of paths, which the suite's harness is read from, so the typecheck and every test file run.\n${line(copy.repo, "the typecheck and every test file", RANGE(run))}The line stands in ${RUN_AT}.\n`,
+      stdout: `${LEG}${GREW_NONE}${SINCE_RUN(run)} holds apps/desktop/src/y.ts, which is no document; the entry install of Check inputs in agentory/config.json names no list of paths, which the suite's harness is read from, so the typecheck and every test file run.\n${line(copy.repo, "the typecheck and every test file", RANGE(run))}${NO_SKIPPED(copy.repo)}The lines stand in ${RUN_AT}.\n`,
       stderr: "",
       pnpm: EVERY,
     });
@@ -353,7 +359,7 @@ describe("a change since the work item's last run", () => {
     const recordedAt = git(copy.repo, "rev-parse", "HEAD").trim();
     write(copy.repo, "apps/desktop/src/x.ts", "export const x = 6;\n");
     expect(gate(copy).stdout).toBe(
-      `${LEG}${GREW_NONE}${SINCE_RUN(recordedAt)} holds apps/desktop/src/x.ts, which is no document; the entry install of Check inputs in agentory/config.json names no list of paths, which the suite's harness is read from, so the typecheck and every test file run.\n${line(copy.repo, "the typecheck and every test file", RANGE(recordedAt))}The line stands in ${RUN_AT}.\n`,
+      `${LEG}${GREW_NONE}${SINCE_RUN(recordedAt)} holds apps/desktop/src/x.ts, which is no document; the entry install of Check inputs in agentory/config.json names no list of paths, which the suite's harness is read from, so the typecheck and every test file run.\n${line(copy.repo, "the typecheck and every test file", RANGE(recordedAt))}${NO_SKIPPED(copy.repo)}The lines stand in ${RUN_AT}.\n`,
     );
   });
 
@@ -416,7 +422,7 @@ describe("the notice of the files past the guide", () => {
 describe("the load in the gate's line (R8 of #1011)", () => {
   /** The first gate's lines once the change holds apps/desktop/src/x.ts, with the load `load` gives, and where the line stands. */
   const ran = (repo: string, release: string, load: string): string =>
-    `The change since ${RELEASE} at ${release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document${FIRST}${line(repo, "the typecheck and every test file", `for the change since ${RELEASE} at ${release.slice(0, 12)}`, "passed", load)}${PRINTED}`;
+    `The change since ${RELEASE} at ${release.slice(0, 12)} holds apps/desktop/src/x.ts, which is no document${FIRST}${line(repo, "the typecheck and every test file", `for the change since ${RELEASE} at ${release.slice(0, 12)}`, "passed", load)}${PRINTED_RUN(repo)}`;
 
   it("starts the run at once where the load is over the cores, and its line says the load when the run started and when it ended", async () => {
     const copy = await repository.copy(cleanups);
