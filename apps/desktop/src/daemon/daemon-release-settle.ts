@@ -19,12 +19,13 @@ import { type SettleReach, findSettlePullRequest, openSettlePullRequest, pushSet
 import type { UnsettledDirectory } from "./settle";
 import { readRemoval } from "./settle-removal";
 
-/** What the close's read of a release found, which the settle reads: the release's work items, the pull requests open into its branch, the directories its tip holds that the close waits for the settle to remove, and that tip. */
+/** What the close's read of a release found, which the settle reads: the release's work items, the pull requests open into its branch, the directories its tip holds that the close waits for the settle to remove, that tip, and `personMerges`, the sentence that the release's pull request into the default branch waits for the person's merge where the read is the one before that merge, or null in the close's own read and in the one before Owlery's merge. */
 export interface SettleFacts {
   workItems: readonly CloseWorkItem[];
   openPullRequests: readonly OpenPullRequest[];
   unsettled: readonly UnsettledDirectory[];
   tip: string;
+  personMerges: string | null;
 }
 
 /**
@@ -37,7 +38,7 @@ export interface SettleFacts {
  * own work it keeps (`settle-removal.ts#readRemoval`), and hands
  * `release-settle.ts#settleStep` each directory the removal keeps that the
  * close waits for, which the settle's sentence names where the removal
- * removes none (A7). Where
+ * removes none (A7), going on to `personMerges` where it holds one. Where
  * `release-settle.ts#settleStep` starts the settle, it pushes the settle's
  * branch, or takes one that already holds the settle of the tip (A10, A15),
  * and opens the settle's pull request with its title and its body, or takes
@@ -53,7 +54,7 @@ export async function startSettle(release: Pick<Release, "version" | "branch" | 
     const [found, removal] = await Promise.all([findSettlePullRequest(reach.cli, branch, release.branch), readRemoval(reach.folder, facts.tip, { name: release.branch, of: "release" })]);
     // The directories the close waits for that the removal keeps, which the settle's sentence names where it removes none (A7).
     const kept = removal.keeps.filter(({ directory }) => facts.unsettled.some((each) => each.directory === directory));
-    const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept });
+    const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept, personMerges: facts.personMerges });
     if (step.does === "nothing") return null;
     if (step.does === "say") return step.says;
     const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: facts.tip, removes: removal.removes });

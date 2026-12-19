@@ -335,6 +335,27 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
   });
 
+  it("says, for a closing release whose merge the person kept and whose tip holds only a directory the removal keeps, that the settle keeps it and that the release's pull request waits for the person's merge (A7, A13)", async () => {
+    const w = await settling({ release: { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } } });
+    w.set("branch-92", BRANCH);
+    // `1-a` declares the release's branch, so the removal keeps it as that branch's own work, and nothing of the close waits for it under the person's merge.
+    git(w.repo, "switch", "--quiet", BRANCH);
+    write(w.repo, `${T}/1-a/routing.md`, routing(BRANCH));
+    git(w.repo, "commit", "--quiet", "-am", "docs: the release's own work");
+    git(w.repo, "push", "--quiet", "origin", BRANCH);
+    git(w.repo, "switch", "--quiet", "main");
+    const run = await w.start();
+    const keeps = `Owlery's settle keeps ${T}/1-a (its routing.md declares the branch ${BRANCH}, the release's branch, so it is that branch's own work), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into \`main\`, then for the tag \`v0.8.0\` on its merge commit.`;
+    const said = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
+    expect(said.close?.says).toBe(keeps);
+    expect(said.state).toBe("closing");
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(run.said()).toEqual([keeps]);
+    expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
+    expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
+  });
+
   it("starts the settle of a closing release's tip while the release's pull request waits for the person's merge, and says that pull request waits once the settle's merged (A13)", async () => {
     // The release's pull request #92 into `main` opened before the tip that holds `1-a` reached the release's branch, as where a work item made later for the release merged after it.
     const w = await settling({ release: { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } } });

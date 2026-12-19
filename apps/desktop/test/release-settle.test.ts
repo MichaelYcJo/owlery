@@ -32,7 +32,7 @@ describe("what the settle does at a read of the close", () => {
   const BRANCH = "release/v0.12.0";
   const pull = (number: number, state: "open" | "merged" | "closed") => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state });
   const open = (...numbers: number[]) => numbers.map((number) => ({ number, title: `pull ${String(number)}` }));
-  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = []) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept });
+  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = [], personMerges: string | null = null) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept, personMerges });
   /** A directory the close waits for that the removal keeps, as the release's branch's own work. */
   const OWN: SettleKept = { directory: "agentory/threads/2-y", rows: [{ line: null, why: "its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work" }] };
 
@@ -56,6 +56,12 @@ describe("what the settle does at a read of the close", () => {
     expect(step([], pull(91, "closed"), [], [OWN])).toEqual({ does: "say", says: settleSays.keeps([OWN]) });
     expect(step([], null, [])).toEqual({ does: "nothing" });
     expect(step([], pull(91, "merged"))).toEqual({ does: "nothing" });
+  });
+
+  it("says, where the person keeps the merge of the release's pull request, that the settle keeps each directory and that the pull request waits for that merge, and nothing where it keeps none (A7)", () => {
+    const personMerges = "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.12.0` on its merge commit.";
+    expect(step([], null, [], [OWN], personMerges)).toEqual({ does: "say", says: settleSays.keeps([OWN], personMerges) });
+    expect(step([], null, [], [], personMerges)).toEqual({ does: "nothing" });
   });
 
   it("starts where the removal removes a directory beside one it keeps that the close waits for (A7, A8)", () => {
@@ -86,6 +92,24 @@ describe("the settle's sentences", () => {
       ]),
     ).toBe(
       "Owlery's settle keeps agentory/threads/1-x (its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work; agentory/threads/1-x/decisions.md is a link) and agentory/threads/2-x (agentory/threads/2-x is a link), which the close of the release waits for, so it starts no settle: mend or remove them by hand.",
+    );
+  });
+
+  it("say, where the person keeps the merge of the release's pull request, that the settle keeps each directory and that the pull request waits for that merge, and not that the close waits for them (A7)", () => {
+    const personMerges = "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.12.0` on its merge commit.";
+    expect(settleSays.keeps([{ directory: "agentory/threads/1-x", rows: [{ line: null, why: "agentory/threads/1-x is a link" }] }], personMerges)).toBe(
+      "Owlery's settle keeps agentory/threads/1-x (agentory/threads/1-x is a link), so it starts no settle: mend or remove it by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into `main`, then for the tag `v0.12.0` on its merge commit.",
+    );
+    expect(
+      settleSays.keeps(
+        [
+          { directory: "agentory/threads/1-x", rows: [{ line: null, why: "agentory/threads/1-x is a link" }] },
+          { directory: "agentory/threads/2-x", rows: [{ line: null, why: "agentory/threads/2-x is a link" }] },
+        ],
+        personMerges,
+      ),
+    ).toBe(
+      "Owlery's settle keeps agentory/threads/1-x (agentory/threads/1-x is a link) and agentory/threads/2-x (agentory/threads/2-x is a link), so it starts no settle: mend or remove them by hand before you merge the release's pull request. The release's pull request #92 waits for your merge into `main`, then for the tag `v0.12.0` on its merge commit.",
     );
   });
 });

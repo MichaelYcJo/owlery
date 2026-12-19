@@ -222,13 +222,15 @@ export class ReleaseCloseSubject {
    * the title and the body of `release-close.ts`, and moves the release to
    * `closing` with it. A release that reads `closing` is read again before
    * its merge (`merge`), since work may have come to its branch after its
-   * pull request opened. With `reads` `settle`, as `followClose` reads a
-   * `closing` release whose merge the person kept, it reads the release's
-   * settle alone and never whether the close is owed, and gives the release
-   * where the settle keeps no sentence. It gives the release as it then
-   * stands, or null where its close waits.
+   * pull request opened. With `personMerges`, the sentence that the
+   * release's pull request waits for the person's merge, as `followClose`
+   * reads a `closing` release whose merge the person kept, it reads the
+   * release's settle alone, hands the settle that sentence, and never reads
+   * whether the close is owed, and gives the release where the settle keeps
+   * no sentence. It gives the release as it then stands, or null where its
+   * close waits.
    */
-  private async openClose(release: Release, { folder, cli, git, settles }: Reach, reads: "close" | "settle" = "close"): Promise<Release | null> {
+  private async openClose(release: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
     const tip = await fetchTip(git, release.remote, release.branch);
     const pulls = await readPullRequestsInto(cli, release.branch);
     const workItems: CloseWorkItem[] = this.workItemsOf(release).map(({ item }) => {
@@ -239,13 +241,13 @@ export class ReleaseCloseSubject {
     });
     const { unsettled } = await readSettledAt(folder, tip);
     if (settles) {
-      const says = await startSettle(release, { folder, cli }, { workItems, openPullRequests: pulls.open, unsettled, tip });
+      const says = await startSettle(release, { folder, cli }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges });
       if (says !== null) {
         this.keep(release.id, { says });
         return null;
       }
     }
-    if (reads === "settle") return release;
+    if (personMerges !== null) return release;
     const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled });
     if (!owed.owed) {
       this.keep(release.id, { says: owed.says });
@@ -263,8 +265,8 @@ export class ReleaseCloseSubject {
    * stops the close until it is open again (A9). An open one waits for the
    * person's merge where the person kept it (A8), where the repository's
    * setting has the daemon start the settle of its releases after the
-   * release's settle is read again (`openClose` with `reads` `settle`, #239's
-   * A13), and otherwise is merged by `merge` where the close owes the merge.
+   * release's settle is read again (`openClose` with the sentence of that
+   * wait, #239's A13), and otherwise is merged by `merge` where the close owes the merge.
    * A merged one keeps its merge commit, and the release reads `closed` once
    * the remote holds the tag on it: the daemon tags it where the person gave
    * Owlery the merge and its tag (`release-close-github.ts#tagRelease`), and
@@ -281,9 +283,10 @@ export class ReleaseCloseSubject {
     if (viewed.state === "closed") return this.keep(release.id, { says: closeSays.closed(stored.number) });
     if (viewed.state === "open") {
       if (!owlery) {
-        // A work item made later for the release may have merged into its branch after the release's pull request opened, so where the repository's setting asks for it the settle is read again before the person's merge, as `merge` reads it before Owlery's (#239, A13); where it keeps a sentence, the release keeps that one.
-        if (reach.settles && (await this.openClose(release, reach, "settle")) === null) return;
-        return this.keep(release.id, { says: closeSays.personMerges(stored.number, release.defaultBranch, name) });
+        // A work item made later for the release may have merged into its branch after the release's pull request opened, so where the repository's setting asks for it the settle is read again before the person's merge, as `merge` reads it before Owlery's (#239, A13); where it keeps a sentence, the release keeps that one, which goes on to this sentence where it names the directories the settle keeps.
+        const personMerges = closeSays.personMerges(stored.number, release.defaultBranch, name);
+        if (reach.settles && (await this.openClose(release, reach, personMerges)) === null) return;
+        return this.keep(release.id, { says: personMerges });
       }
       const merged = await this.merge(release, viewed, reach);
       if (merged === null) return;
