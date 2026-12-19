@@ -6,8 +6,8 @@
 // the drafts are kept where the permission is one that pushes, and the read
 // gives none otherwise. The same call gives what the press that publishes a
 // draft reads (`daemon-publish-draft.ts`): the repository's owner and name,
-// and the tag, the draft mark and the prerelease mark of each release it
-// read, and what the notice of a published draft reads (`release-offer.ts`):
+// and the tag, the draft mark, the prerelease mark and the note GitHub holds
+// of each release it read, and what the notice of a published draft reads (`release-offer.ts`):
 // each release's title, whether GitHub marks it latest, and whether it holds
 // the update's file `latest-mac.yml`. Owlery publishes a draft only at the person's press of "Publish" in
 // the dialog the draft's row opens, edits no release otherwise and deletes
@@ -36,16 +36,17 @@ export const PUSH_PERMISSIONS: readonly string[] = ["WRITE", "MAINTAIN", "ADMIN"
 /** The name of the file of a release that a signed app reads its update from (`frame/design.md` of #1259, G6). */
 export const UPDATE_FILE = "latest-mac.yml";
 
-/** The query of the read: the repository's owner and name, the person's permission on it, and its newest releases with what a draft row names, whether each is a prerelease, whether GitHub marks it latest, and how many of its assets are named `UPDATE_FILE`, at most one. It costs one point of the person's GraphQL limit (`frame/design.md` of #1259, G4). */
-export const DRAFTS_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner viewerPermission releases(first: ${String(RELEASES_READ)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { name tagName isDraft isPrerelease isLatest url createdAt releaseAssets(first: 1, name: "${UPDATE_FILE}") { totalCount } } } } }`;
+/** The query of the read: the repository's owner and name, the person's permission on it, and its newest releases with what a draft row names, whether each is a prerelease, whether GitHub marks it latest, the note it holds (`description`), and how many of its assets are named `UPDATE_FILE`, at most one. It costs one point of the person's GraphQL limit (`frame/design.md` of #1259, G4). */
+export const DRAFTS_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner viewerPermission releases(first: ${String(RELEASES_READ)}, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { name tagName isDraft isPrerelease isLatest url createdAt description releaseAssets(first: 1, name: "${UPDATE_FILE}") { totalCount } } } } }`;
 
 /** The arguments of the call of `gh`: the owner and the name are `gh`'s own placeholders, which it fills from the remotes of the folder it runs in. */
 export const DRAFTS_ARGS: readonly string[] = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f", `query=${DRAFTS_QUERY}`];
 
-/** A release a read gave, as the press that publishes a draft and the notice of a published one read it: its tag, its title as GitHub gives it, which may be empty, whether GitHub holds it as a draft and as a prerelease, whether GitHub marks it latest, and whether it holds an asset named `UPDATE_FILE`. */
+/** A release a read gave, as the press that publishes a draft and the notice of a published one read it: its tag, its title as GitHub gives it, which may be empty, the note it holds as GitHub gives it, which may be empty, whether GitHub holds it as a draft and as a prerelease, whether GitHub marks it latest, and whether it holds an asset named `UPDATE_FILE`. */
 export interface ReleaseMark {
   tag: string;
   name: string;
+  body: string;
   draft: boolean;
   prerelease: boolean;
   latest: boolean;
@@ -72,10 +73,10 @@ function draftOf(node: unknown): DraftRelease | null {
 /** Whether a node of the answer holds an asset named `UPDATE_FILE`: a count of such assets above 0. */
 const holdsUpdateFile = (node: Record<string, unknown>): boolean => isRecord(node.releaseAssets) && typeof node.releaseAssets.totalCount === "number" && node.releaseAssets.totalCount > 0;
 
-/** The mark of a node of the answer, or null where the node holds no tag. A node that holds no `isPrerelease` of true is no prerelease, one that holds no `isLatest` of true is not marked latest, one with no count of `UPDATE_FILE` above 0 holds no such file, and one with no title has the empty one. */
+/** The mark of a node of the answer, or null where the node holds no tag. A node that holds no `isPrerelease` of true is no prerelease, one that holds no `isLatest` of true is not marked latest, one with no count of `UPDATE_FILE` above 0 holds no such file, one with no title has the empty one, and one with no `description` the empty note. */
 function markOf(node: unknown): ReleaseMark | null {
   if (!isRecord(node) || typeof node.tagName !== "string") return null;
-  return { tag: node.tagName, name: typeof node.name === "string" ? node.name : "", draft: node.isDraft === true, prerelease: node.isPrerelease === true, latest: node.isLatest === true, updateFile: holdsUpdateFile(node) };
+  return { tag: node.tagName, name: typeof node.name === "string" ? node.name : "", body: typeof node.description === "string" ? node.description : "", draft: node.isDraft === true, prerelease: node.isPrerelease === true, latest: node.isLatest === true, updateFile: holdsUpdateFile(node) };
 }
 
 /**

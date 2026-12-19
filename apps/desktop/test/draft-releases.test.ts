@@ -65,14 +65,21 @@ describe("the reader of the answer to the query of the drafts", () => {
     const latest = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { isDraft: false, isLatest: true, releaseAssets: { totalCount: 1 } });
     const bare = releaseNode("v0.5.0", "2026-11-20T10:00:00Z", { isDraft: false, isLatest: false, releaseAssets: { totalCount: 0 }, name: null });
     expect(draftsOf(draftsText("ADMIN", [latest, bare, NEWER])).releases).toEqual([
-      { tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: true, updateFile: true },
-      { tag: "v0.5.0", name: "", draft: false, prerelease: false, latest: false, updateFile: false },
-      { tag: "v0.7.0", name: "", draft: true, prerelease: false, latest: false, updateFile: false },
+      { tag: "v0.6.0", name: "Owlery v0.6.0", body: "", draft: false, prerelease: false, latest: true, updateFile: true },
+      { tag: "v0.5.0", name: "", body: "", draft: false, prerelease: false, latest: false, updateFile: false },
+      { tag: "v0.7.0", name: "", body: "", draft: true, prerelease: false, latest: false, updateFile: false },
     ]);
     // An answer of an earlier form, with neither field, reads as not latest and holding no update's file.
-    expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).releases).toEqual([{ tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: false, updateFile: false }]);
+    expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).releases).toEqual([{ tag: "v0.6.0", name: "Owlery v0.6.0", body: "", draft: false, prerelease: false, latest: false, updateFile: false }]);
     expect(UPDATE_FILE).toBe("latest-mac.yml");
-    expect(DRAFTS_QUERY).toContain('nodes { name tagName isDraft isPrerelease isLatest url createdAt releaseAssets(first: 1, name: "latest-mac.yml") { totalCount } }');
+    expect(DRAFTS_QUERY).toContain('nodes { name tagName isDraft isPrerelease isLatest url createdAt description releaseAssets(first: 1, name: "latest-mac.yml") { totalCount } }');
+  });
+
+  it("gives the note each release holds on GitHub as GitHub gives it, and the empty note where GitHub gives null, as it does for a draft whose note is empty, for the dialog that publishes a draft (#1259, round 1, finding 1)", () => {
+    const written = releaseNode("v0.7.0", "2026-12-10T10:00:00Z", { description: "Written on GitHub.\r\n\r\nA second line." });
+    const empty = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { description: null });
+    expect(draftsOf(draftsText("ADMIN", [written, empty])).releases.map((mark) => mark.body)).toEqual(["Written on GitHub.\r\n\r\nA second line.", ""]);
+    expect(DRAFTS_QUERY).toContain(" createdAt description releaseAssets(");
   });
 
   it("leaves out a draft node that holds no tag, no address or no time, and reads a missing title as the empty one", () => {

@@ -14,7 +14,9 @@
 // clone does not hold it, from the remote whose URL names the repository
 // `nameWithOwner` gives, writing `refs/tags/<tag>` alone and moving no tag the
 // clone holds, composes the note (`release-note.ts`) and the default of the
-// box "Mark as the latest release" (`release-latest.ts`). At H2 it publishes
+// box "Mark as the latest release" (`release-latest.ts`), and answers them
+// with the note the draft holds on GitHub, which the dialog opens its field
+// with where it is not empty, so a press never replaces it unseen. At H2 it publishes
 // with `gh release edit <tag> --draft=false --latest` or `--latest=false`,
 // the note on its standard input (H4), and after a publish GitHub answered it
 // asks the drafts' subject for a read of that repository at once
@@ -104,7 +106,7 @@ export class PublishDraftSubject {
       const { repository, read, release } = await this.readRelease(repositoryId, tag, "compose");
       const missing = await this.tagHeld(repository.folder, read.nameWithOwner, tag);
       const composed = missing === null ? await composeNote(releaseGit(repository.folder, await this.cli(repository.folder, "read the repository's releases")), tag) : { note: "", since: null, fragments: 0, unread: missing };
-      this.uses.send(socket, { type: "releaseNoteComposed", requestId, repositoryId, tag, ...composed, latest: latestDefault(tag, release.prerelease, read.releases), prerelease: release.prerelease });
+      this.uses.send(socket, { type: "releaseNoteComposed", requestId, repositoryId, tag, ...composed, body: release.body, latest: latestDefault(tag, release.prerelease, read.releases), prerelease: release.prerelease });
     });
   }
 

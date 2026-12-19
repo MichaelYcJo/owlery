@@ -2,14 +2,16 @@
 // item 8), opened by "Publish…" of a draft's row in the inbox (./drafts) and
 // of a closed release's row in the dialog "Open a release" (#1261,
 // ./release-dialog). At its opening it asks the daemon for the note
-// (`composeReleaseNote`), which the daemon composes from the release's
-// changelog fragments, and a press of "Publish" sends the field's text and
+// (`composeReleaseNote`): the daemon answers the note it composes from the
+// release's changelog fragments and the note the draft holds on GitHub, and
+// the field opens with the second in place of the first where it is not
+// empty. A press of "Publish" sends the field's text and
 // the box (`publishDraftRelease`). The daemon's `draftReleasePublished`
 // closes the dialog, and a refusal stands in it with the note kept. Only
 // that press publishes. What it says is ./view/publish-draft's.
 import { byId, request, send } from "./shared";
 import { type Asking, opened, repositoryOf } from "./dialog";
-import { type PublishDraftState, type PublishTarget, type Refusal, publishDraftWords } from "./view/publish-draft";
+import { type NoteRead, type PublishDraftState, type PublishTarget, type Refusal, publishDraftWords } from "./view/publish-draft";
 
 export const publishDraftDialog = byId<HTMLDialogElement>("publish-draft-dialog");
 const PUBLISH: Asking = { dialog: publishDraftDialog, error: byId("publish-draft-error"), button: byId<HTMLButtonElement>("publish-draft-submit") };
@@ -69,12 +71,12 @@ export function openPublishDraft(target: PublishTarget): void {
 }
 
 /** Takes the daemon's note, which fills the field and ticks the box once, and answers whether it was the dialog's. */
-export function takeNoteComposed(message: { requestId: number; note: string; since: string | null; fragments: number; unread: string | null; latest: boolean; prerelease: boolean }): boolean {
+export function takeNoteComposed(message: { requestId: number } & NoteRead): boolean {
   if (message.requestId !== composeRequest) return false;
   composeRequest = undefined;
   if (state === null || !publishDraftDialog.open) return true;
-  const { note, since, fragments, unread, latest, prerelease } = message;
-  state = { ...state, read: { note, since, fragments, unread, latest, prerelease } };
+  const { note, body, since, fragments, unread, latest, prerelease } = message;
+  state = { ...state, read: { note, body, since, fragments, unread, latest, prerelease } };
   const words = publishDraftWords(state);
   noteField.value = words.note ?? "";
   latestBox.checked = words.latest?.ticked === true;

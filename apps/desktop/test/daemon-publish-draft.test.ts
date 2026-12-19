@@ -2,7 +2,8 @@
 // The press that publishes a draft release from the inbox
 // (`src/daemon/daemon-publish-draft.ts`, H1, H2 and H4 of #1259): the read of
 // the releases again at each press and each refusal it gives, the fetch of a
-// tag the clone lacks, the note composed, the publish through the person's
+// tag the clone lacks, the note composed and the note the draft holds on
+// GitHub, the publish through the person's
 // `gh` with the note on its standard input, the read of the drafts at once
 // after it, one press of a repository at a time, and the daemon's close
 // during a press. Every daemon runs on a copy of one world, a repository
@@ -115,8 +116,15 @@ describe("the note of the dialog that publishes a draft", () => {
     const kept = await pressing();
     await repositoryWhere(kept.c, (r) => r.drafts !== undefined);
     const before = reads(kept);
-    expect(await compose(kept, 10)).toEqual({ type: "releaseNoteComposed", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, since: "v0.6.0", fragments: 1, unread: null, latest: true, prerelease: false });
+    expect(await compose(kept, 10)).toEqual({ type: "releaseNoteComposed", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", since: "v0.6.0", fragments: 1, unread: null, latest: true, prerelease: false });
     expect(reads(kept)).toBe(before + 1);
+    expect(releaseCalls(kept)).toEqual([]);
+  });
+
+  it("answers, beside the composed note, the note the draft holds on GitHub as the press's own read gives it, and no other release's (round 1, finding 1)", async () => {
+    const kept = await pressing();
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [{ ...DRAFT, description: "Written on GitHub." }, { ...OLDER, description: "The note of v0.6.0." }], NAME) });
+    expect(await compose(kept, 10)).toMatchObject({ type: "releaseNoteComposed", note: NOTE, body: "Written on GitHub." });
     expect(releaseCalls(kept)).toEqual([]);
   });
 

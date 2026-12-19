@@ -19,7 +19,8 @@ export interface ComposeReleaseNote {
  * reachable; `fragments` how many fragments the note holds; `unread` one
  * sentence of what could not be read, null where all read; `latest` the
  * default of the box "Mark as the latest release"; `prerelease` whether
- * GitHub holds the draft as a prerelease.
+ * GitHub holds the draft as a prerelease; `body` the note the draft holds on
+ * GitHub now, as GitHub gives it, empty where it holds none.
  */
 export interface ReleaseNoteComposed {
   type: "releaseNoteComposed";
@@ -27,6 +28,7 @@ export interface ReleaseNoteComposed {
   repositoryId: number;
   tag: string;
   note: string;
+  body: string;
   since: string | null;
   fragments: number;
   unread: string | null;

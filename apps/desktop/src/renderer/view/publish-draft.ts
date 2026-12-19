@@ -3,7 +3,8 @@
 // from the inbox's row or from a closed release's row of the dialog "Open a
 // release" (#1261), and what it says once the daemon answered the ask for
 // the note (H1): the repository and the tag, the sentence of the note's
-// range, the note the field opens with, the box "Mark as the latest release"
+// range, the note the field opens with, the composed one or the one the
+// draft holds on GitHub where it holds one, the box "Mark as the latest release"
 // and whether "Publish" is on. The daemon composes the note and publishes
 // (`src/daemon/daemon-publish-draft.ts`); the window publishes nothing by
 // itself. Like every module of this folder, it draws nothing.
@@ -17,6 +18,9 @@ export const PUBLISH_OPENS = "Publish…";
 /** What the dialog says until the daemon answers the ask for the note. */
 export const READING_RELEASE_SAYS = "Reading the release…";
 
+/** The sentence above the field where the draft holds a note written on GitHub, which the field opens with so that "Publish" never replaces it unseen. */
+export const WRITTEN_ON_GITHUB_SAYS = "The draft holds a note written on GitHub, so the field opens with it in place of the note Owlery composed from the changelog fragments.";
+
 /** The sentence under the box of a prerelease, which GitHub never marks latest. */
 export const PRERELEASE_SAYS = "GitHub marks no prerelease as the latest release, so the box stays unticked.";
 
@@ -29,7 +33,7 @@ export interface PublishTarget {
 }
 
 /** What the daemon answered the ask for the note with (H1). */
-export type NoteRead = Pick<ReleaseNoteComposed, "note" | "since" | "fragments" | "unread" | "latest" | "prerelease">;
+export type NoteRead = Pick<ReleaseNoteComposed, "note" | "body" | "since" | "fragments" | "unread" | "latest" | "prerelease">;
 
 /** A refusal of the daemon's, whose `unknown` says it does not know the request. */
 export interface Refusal {
@@ -52,7 +56,7 @@ export interface PublishDraftWords {
   tag: string;
   /** `READING_RELEASE_SAYS` until the daemon answers the ask for the note, and empty after. */
   reading: string;
-  /** The sentence of the note's range once the note is read, and empty otherwise. */
+  /** The sentence above the field once the note is read, of the note's range or `WRITTEN_ON_GITHUB_SAYS`, and empty otherwise. */
   says: string;
   /** The note the field opens with once it is read, or null where the field is not drawn. */
   note: string | null;
@@ -99,7 +103,10 @@ export function rangeSays(tag: string, read: Pick<NoteRead, "since" | "fragments
  * ask stands where a refusal stands, and the field, the box and "Publish"
  * are not offered. A note that was read stands in the field with the
  * sentence of its range above it and the box under it, ticked as the daemon
- * answered, and off with `PRERELEASE_SAYS` for a prerelease. "Publish" is on
+ * answered, and off with `PRERELEASE_SAYS` for a prerelease. Where the draft
+ * holds a note written on GitHub, one that is not white space alone, the
+ * field opens with that note in place of the composed one, under
+ * `WRITTEN_ON_GITHUB_SAYS` in place of the range's sentence. "Publish" is on
  * once the note is read and while no publish's answer is awaited. A refusal
  * of the last publish stands where a refusal stands, and the note stays.
  */
@@ -108,11 +115,12 @@ export function publishDraftWords(state: PublishDraftState): PublishDraftWords {
   const words = { head: `Publish ${target.title}`, repository: target.repository, tag: target.tag, says: "", note: null, latest: null, prerelease: "", submit: false };
   if (read === null) return { ...words, reading: READING_RELEASE_SAYS, refusal: "" };
   if ("refusal" in read) return { ...words, reading: "", refusal: refusalSays(read.refusal) };
+  const written = read.body.trim() !== "";
   return {
     ...words,
     reading: "",
-    says: rangeSays(target.tag, read),
-    note: read.note,
+    says: written ? WRITTEN_ON_GITHUB_SAYS : rangeSays(target.tag, read),
+    note: written ? read.body : read.note,
     latest: { ticked: read.latest && !read.prerelease, enabled: !read.prerelease },
     prerelease: read.prerelease ? PRERELEASE_SAYS : "",
     refusal: refused === null ? "" : refusalSays(refused),

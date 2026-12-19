@@ -3,7 +3,8 @@
 // items 7 and 8), on the real path but for GitHub itself: "Publish…" after a
 // draft's row in the inbox and after a closed release's row in the dialog
 // "Open a release" (#1261), the dialog's wait for the note, the note the
-// daemon composes from the clone's changelog fragments, the person's edit
+// daemon composes from the clone's changelog fragments, the note written on
+// the draft on GitHub in its place, the person's edit
 // and box sent with the publish, the dialog closed at the daemon's answer
 // and the row gone after the read that follows, and the refusals of GitHub
 // and of a release published meanwhile. The app starts with one repository,
@@ -19,7 +20,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
-import { READING_RELEASE_SAYS } from "../src/renderer/view/publish-draft";
+import { READING_RELEASE_SAYS, WRITTEN_ON_GITHUB_SAYS } from "../src/renderer/view/publish-draft";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { draftsText, githubStandIn, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
@@ -158,6 +159,20 @@ describe("the dialog that publishes a draft release in the built app", () => {
     expect(await app.evaluate(`document.getElementById("release-dialog").open`)).toBe(false);
     expect((await said()).split("|").slice(0, 3).join("|")).toBe("Publish Owlery 0.7.0|project|v0.7.0");
     await cancel();
+  });
+
+  it("opens the field with the note the draft holds on GitHub in place of the composed note, under the sentence that says so (round 1, finding 1)", async () => {
+    const body = "Written on GitHub.\n\nA second line.";
+    gh.answer("api graphql", { out: draftsText("ADMIN", [{ ...DRAFT, description: body }, OLDER], NAME) });
+    try {
+      await openFromRow();
+      await app.until(`${DIALOG}.open && !document.getElementById("publish-draft-note-field").hidden`, "the dialog with its field");
+      expect(await app.evaluate(`document.getElementById("publish-draft-note").value`)).toBe(body);
+      expect(await said()).toBe(`Publish Owlery 0.7.0|project|v0.7.0||${WRITTEN_ON_GITHUB_SAYS}|`);
+      await cancel();
+    } finally {
+      gh.answer("api graphql", { out: draftsText("ADMIN", [DRAFT, OLDER], NAME) });
+    }
   });
 
   it("publishes the note as the person changed it with the box as they left it, holds Publish off until GitHub answers, closes at the answer, and the row goes once the read after it finds the release published (Publish, The person's edit)", async () => {

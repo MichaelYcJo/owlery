@@ -2,18 +2,19 @@
 // What the dialog that publishes a draft release says and offers
 // (`src/renderer/view/publish-draft.ts`, #1259 *Scope* item 8): its head, the
 // wait for the note, the sentence of the note's range, the field and the
-// box once the note is read, a prerelease's box, the refusals of the ask for
+// box once the note is read, the note written on the draft on GitHub, a
+// prerelease's box, the refusals of the ask for
 // the note and of the publish, a daemon of an earlier build, and the draft
 // a closed release's row of the dialog "Open a release" opens it on (#1261).
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_REQUEST_SAYS } from "../src/renderer/view/connection";
-import { type NoteRead, type PublishDraftState, PRERELEASE_SAYS, READING_RELEASE_SAYS, publishDraftWords, publishTargetOf, rangeSays } from "../src/renderer/view/publish-draft";
+import { type NoteRead, type PublishDraftState, PRERELEASE_SAYS, READING_RELEASE_SAYS, WRITTEN_ON_GITHUB_SAYS, publishDraftWords, publishTargetOf, rangeSays } from "../src/renderer/view/publish-draft";
 import type { DraftRelease } from "../src/shared/protocol-github";
 import { PROJECT } from "./view-fixtures";
 
 const TARGET = { repositoryId: 1, repository: "project", tag: "v0.7.0", title: "Owlery 0.7.0" };
 const NOTE = "#7\n## Seven\n\nSeven's body.\n\n#8\n## Eight";
-const READ: NoteRead = { note: NOTE, since: "v0.6.0", fragments: 2, unread: null, latest: true, prerelease: false };
+const READ: NoteRead = { note: NOTE, body: "", since: "v0.6.0", fragments: 2, unread: null, latest: true, prerelease: false };
 const state = (more: Partial<PublishDraftState> = {}): PublishDraftState => ({ target: TARGET, read: null, publishing: false, refused: null, ...more });
 
 describe("publishDraftWords", () => {
@@ -25,6 +26,12 @@ describe("publishDraftWords", () => {
     expect(publishDraftWords(state({ read: READ }))).toEqual({ head: "Publish Owlery 0.7.0", repository: "project", tag: "v0.7.0", reading: "", says: "The note holds the changelog fragments of 2 pull requests merged since v0.6.0.", note: NOTE, latest: { ticked: true, enabled: true }, prerelease: "", refusal: "", submit: true });
     expect(publishDraftWords(state({ read: { ...READ, latest: false } })).latest).toEqual({ ticked: false, enabled: true });
     expect(publishDraftWords(state({ read: READ, publishing: true })).submit).toBe(false);
+  });
+
+  it("opens the field with the note the draft holds on GitHub in place of the composed one, under the sentence that says so, and with the composed one where that note is white space alone (round 1, finding 1)", () => {
+    const body = "Written on GitHub.\r\n\r\nA second line.";
+    expect(publishDraftWords(state({ read: { ...READ, body } }))).toMatchObject({ says: WRITTEN_ON_GITHUB_SAYS, note: body, latest: { ticked: true, enabled: true }, submit: true });
+    expect(publishDraftWords(state({ read: { ...READ, body: " \r\n" } }))).toMatchObject({ says: "The note holds the changelog fragments of 2 pull requests merged since v0.6.0.", note: NOTE });
   });
 
   it("leaves a prerelease's box unticked and off, with the sentence that GitHub marks no prerelease latest", () => {
