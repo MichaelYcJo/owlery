@@ -187,7 +187,8 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * phase. Where no phase before it is so closed, the start is the newest commit
  * on that line after the base that changed `frame/plan.md` and no path outside
  * the work item's `frame/` folder, a fold's or a person's commit of the
- * plan, and the base where none did, whatever commit that changes a path
+ * plan, and `fork`, the commit the head the stage started from last shared
+ * with the base (`forkOf`), where none did, whatever commit that changes a path
  * outside the work item's directory stands before it: a merge of the base,
  * or a person's commit of code, before the plan's last commit is no build.
  * A commit that changed the plan beside code or another record, such as the
@@ -207,7 +208,7 @@ function looseRecords(loose: readonly string[], directory: string, phase: number
  * subject or the line holds no such commit, and one that names the path
  * where a commit of the phase changed a record the build does not write.
  */
-async function phaseCommits(worktree: string, standing: Standing, phase: number, head: string): Promise<{ start: string; commits: { commit: string; subject: string; paths: string[] }[] }> {
+async function phaseCommits(worktree: string, standing: Standing, phase: number, head: string, fork: string): Promise<{ start: string; commits: { commit: string; subject: string; paths: string[] }[] }> {
   const inside = (path: string): boolean => inFolder(path, standing.directory);
   const line = await lineCommits(worktree, standing.base, head);
   const before = (standing.phases ?? []).filter((each) => each.phase < phase && each.commit !== null).at(-1);
@@ -230,20 +231,38 @@ async function phaseCommits(worktree: string, standing: Standing, phase: number,
   const commits = line.slice(from + 1).filter(({ subject, paths }) => !(isRecordSubject(subject) && paths.every(inside)));
   const touched = [...new Set(commits.flatMap(({ paths }) => paths))].filter((path) => notTheBuilds(path, standing.directory, phase));
   if (touched.length > 0) throw new ChainStop(`a commit of the phase changed a record the build does not write, at ${touched[0] ?? ""}${touched.length > 1 ? ` and ${String(touched.length - 1)} more` : ""}`);
-  return { start: at === -1 ? standing.base : (line[at]?.commit ?? standing.base), commits };
+  return { start: at === -1 ? fork : (line[at]?.commit ?? fork), commits };
+}
+
+/**
+ * The commit the head a build stage started from (`standing.head`) last
+ * shared with the chain's base (`commit-reads.ts#sharedCommit`), which the
+ * stage's prompt and its record commit read alike: where they read the
+ * closing memo, before the line from it to the worktree's head
+ * (`stage-commit.ts#memoStops`), and the start of a phase with no closed
+ * phase before it and no commit of the plan alone (`phaseCommits`). The base
+ * the standing gives is a branch's name in the daemon's chain, whose tip can
+ * hold a commit the branch never merged, and the shared commit is one the
+ * branch holds, by its whole hash. Where git names none, it is the base as
+ * the standing gives it.
+ */
+async function forkOf(worktree: string, standing: Standing): Promise<string> {
+  return (await sharedCommit(worktree, standing.head, standing.base)) ?? standing.base;
 }
 
 /**
  * A build stage's prompt (`chain/prompts.ts#buildPrompt`): the phase and the
  * plan's phases, the commit the phase starts after, which is the commit the
  * Status cell of the nearest phase before it that a commit closed names, and
- * the base for a phase with none before it, the records that stand, each
+ * the commit the stage's head last shared with the chain's base (`forkOf`)
+ * for a phase with none before it, the records that stand, each
  * commit of the phase an earlier stage of it made (`phaseCommits`), and
  * each path of the worktree no commit holds, which an earlier stage of this
  * phase left (`commit-reads.ts#uncommittedPaths`), why the work item's
  * closing memo would stop the phase's record commit, read at the head the
- * stage starts from, at the chain's base and at each commit on the
- * branch's line since (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
+ * stage starts from, at the commit that head last shared with the chain's
+ * base (`forkOf`) and at each commit on the branch's line since
+ * (`stage-commit.ts#memoStops`), as `recordBuild` reads it, and the heavy runs its
  * change owes, read against the chain's base with `lists` (`heavyRunsOf`).
  * It throws a `ChainStop` before the prompt is built, so no session starts,
  * where such a path or such a commit touches a record the build does not
@@ -255,11 +274,12 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
   const loose = (await uncommittedPaths(worktree)).sort();
   const touched = looseRecords(loose, standing.directory, step.phase);
   if (touched !== null) throw new ChainStop(touched);
-  const { commits } = await phaseCommits(worktree, standing, step.phase, standing.head);
+  const fork = await forkOf(worktree, standing);
+  const { commits } = await phaseCommits(worktree, standing, step.phase, standing.head, fork);
   const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
   const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
   const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
-  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? standing.base, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, [standing.head, standing.base]), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
+  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, [standing.head, fork]), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
 }
 
 /**
@@ -280,8 +300,9 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * the phase's record `trail/phases/phase-<N>.md` stands as a plain file
  * that holds the heading `## What this phase found` where a renderer shows
  * it; and the work item's closing memo reads, or no memo stands in the
- * worktree, at the head the prompt named, at the chain's base or at a
- * commit since (`stage-commit.ts#memoStops`), so a memo an earlier stage of
+ * worktree, at the head the prompt named, at the commit that head last
+ * shared with the chain's base (`forkOf`) or at a commit since
+ * (`stage-commit.ts#memoStops`), so a memo an earlier stage of
  * the phase removed by a commit is read as removed, whatever commit of the
  * plan stands after it.
  * In the worktree's turn, before the commit, it writes the phase's
@@ -307,7 +328,8 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
     throw new ChainStop(`${recordPath} cannot be read: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`);
   }
   const head = await worktreeHead(worktree);
-  const { start, commits } = await phaseCommits(worktree, standing, step.phase, head);
+  const fork = await forkOf(worktree, standing);
+  const { start, commits } = await phaseCommits(worktree, standing, step.phase, head, fork);
   const inside = relative(worktree, directory);
   const loose = (await uncommittedPaths(worktree)).filter((path) => inFolder(path, inside)).sort();
   const touched = looseRecords(loose, standing.directory, step.phase);
@@ -325,7 +347,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   // The cell is written in the worktree's turn, on the plan as the worktree holds it, which no change no commit holds touches.
   const write = (): void => writeRecordFile(worktree, plan, withClosed(repositoryFileText(plan) ?? "", step.phase, head));
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: [standing.head, standing.base] }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: [standing.head, fork] }, inTurn);
   return { asks };
 }
 
