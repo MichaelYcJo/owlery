@@ -3,7 +3,7 @@
 // where it stands, what it holds and hands the command, and its removal. The
 // runs of the daemon's chain and of the chain command that make it stand in
 // `chain-gate.test.ts` and `chain-command-stages.test.ts`.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +26,8 @@ describe("the folder of a check's run", () => {
   it("is made under `/tmp` by its real path, readable by the user alone, as `owlery-gate-` and six characters, and holds an empty folder `tmp` readable by the user alone: the command is handed `notes.md` of the folder, which no file holds yet, and `tmp`, and two runs get two folders (H1, S4, S6)", async () => {
     const run = gateFolder();
     const other = gateFolder();
-    cleanups.push(() => void run.remove(), () => void other.remove());
+    // The cleanup reads none of the unit, so a break of its removal leaves nothing under `/tmp`.
+    cleanups.push(() => rmSync(run.folder, { recursive: true, force: true }), () => rmSync(other.folder, { recursive: true, force: true }));
     expect(GATE_FOLDER_PARENT).toBe("/tmp");
     expect(run.folder).toMatch(new RegExp(`^${realpathSync("/tmp")}/${GATE_FOLDER_PREFIX}[A-Za-z0-9]{6}$`, "u"));
     expect(other.folder).not.toBe(run.folder);
@@ -75,6 +76,10 @@ describe("the folder of a check's run", () => {
 
   it("is not made, and leaves nothing, where its folder `tmp` cannot be made in it (S5)", () => {
     const parent = folder();
+    // A folder of no mode left in the case's folder is given its mode back, so the case's folder can be removed.
+    cleanups.push(() => {
+      for (const name of readdirSync(parent)) chmodSync(join(parent, name), 0o700);
+    });
     // Under a mask that takes every bit the folder is made with no mode, so nothing can be made in it.
     const mask = process.umask(0o777);
     try {
