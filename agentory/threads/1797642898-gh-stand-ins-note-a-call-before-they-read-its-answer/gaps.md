@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | closed Whether #1574's `trail/phases/phase-1.md`, once #1574's squash merge stands on the release branch, names a member of its class in `apps/desktop/test/creation-issues-cases.ts`, `apps/desktop/test/release-gh.ts` or `apps/desktop/test/github-stand-in.ts` beyond the two this phase read from #1574's branch at `5042e2932` (`trail/phases/phase-1.md`, the paragraph on #1574's members) | Closed 2026-12-19 by the orchestrator's merge of `origin/release/v0.11.0` at `581a65dd1`, which holds #1574's squash merge #1599, into this branch (`207889010`): the merge's own diff is empty, #1574's change and this branch's touch no file in common, and the members of its class that #1574's phase record names in the three files are the two this phase read, `calledGh`'s note among them, whose four readers each read it after the call ended (round 2's confirmation). |
+| closed The slow run of the two files round 1's fix pass added cases to, `apps/desktop/test/stand-in-answers.test.ts` and `apps/desktop/test/github-stand-in.test.ts`, under `OWLERY_TEST_SLOW=1`, as `frame/plan.md` phase 1's *Verified by* cell gives it; round 2 named it as unrun. | Closed 2026-12-19 by the orchestrator's run at `ee4a63dfb`: `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/stand-in-answers.test.ts test/github-stand-in.test.ts` in `apps/desktop`, exit 0, 2 files and 7 tests passed. |
 
 ## Not done
 
