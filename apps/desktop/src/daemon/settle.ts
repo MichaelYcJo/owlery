@@ -261,8 +261,6 @@ function entryAt(folder: string, commit: string, path: string): { mode: string; 
 export interface DirectoryAt {
   /** Its path from the repository's top, such as `agentory/threads/<id>`, or `agentory/threads` itself where the commit holds that as a link. */
   directory: string;
-  /** Whether the newest release tag reachable from the commit holds it too. */
-  released: boolean;
   /** Why the reader cannot read it, or null where it reads: a directory that is a link, one whose `decisions.md` is a link, and one whose record git cannot read each give the reader's reason. */
   unread: string | null;
   /** Each row of its record that keeps it, in the record's order; none where it is unread, holds no record or holds no such row. */
@@ -299,7 +297,7 @@ export function readCommit(folder: string, revision: string, released = true): C
   const from = newestTag(folder, commit);
   const reading = (directories: DirectoryAt[]): CommitReading => ({ commit, root: ROOT, since: from, directories });
   const place = entryAt(folder, commit, threads);
-  if (place?.mode === "120000") return reading([{ directory: threads, released: false, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [] }]);
+  if (place?.mode === "120000") return reading([{ directory: threads, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [] }]);
   const before = new Set(from === null ? [] : git(folder, "ls-tree", "-z", "--name-only", from, `${threads}/`).split("\0").filter((path) => path !== ""));
   const head = headOf(folder, threads, commit);
   const directories: DirectoryAt[] = [];
@@ -309,9 +307,8 @@ export function readCommit(folder: string, revision: string, released = true): C
     const [, mode, directory] = match as unknown as [string, string, string];
     const id = directory.slice(threads.length + 1);
     if (mode !== "040000" && mode !== "120000") continue;
-    const tagged = before.has(directory);
-    if (tagged && !released) continue;
-    const read = (unread: string | null, rows: KeptRow[] = []): void => void directories.push({ directory, released: tagged, unread, rows });
+    if (!released && before.has(directory)) continue;
+    const read = (unread: string | null, rows: KeptRow[] = []): void => void directories.push({ directory, unread, rows });
     if (mode === "120000") read(`${directory} is a link, and the settle reads a work item's directory only where one stands`);
     else if (head.links.has(`${id}/${RECORD_FILE}`)) read(`${directory}/${RECORD_FILE} is a link, and the settle reads a record only where one stands`);
     else {

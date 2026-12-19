@@ -110,13 +110,29 @@ describe("a repository's settle", () => {
     c.send({ type: "settleRecords", requestId: 3, id: 1, stamp: plan.stamp });
     await until(() => (started().length === 1 ? true : undefined), "the first commit's hook to start");
     other.send({ type: "settleRecords", requestId: 4, id: 1, stamp: plan.stamp });
-    // A plan writes nothing and does not wait in the queue, so its answer comes while the first commit waits in its hook; the second press has no answer by then.
+    // A plan writes nothing and does not wait in the queue, so its answers come while the first commit waits in its hook. The second press reads the same plan, so had it not waited it would have been answered before the second of them, which is asked once the first is answered.
     expect((await planned(other, 5)).commit).toBe(commit);
+    expect((await planned(other, 6)).commit).toBe(commit);
     expect(other.messages.some((m) => "requestId" in m && m.requestId === 4)).toBe(false);
     writeFileSync(go, "");
     await c.message("done", (m) => m.requestId === 3);
     expect((await other.message("error", (m) => m.requestId === 4)).message).toBe(SETTLE_CHANGED_SAYS);
     expect([started().length, git(repo, "rev-parse", "HEAD~1").trim(), git(repo, "rev-list", "--count", `${commit}..HEAD`).trim()]).toEqual([1, commit, "1"]);
+  });
+
+  it("ends the commit where the daemon closes while it runs, and puts each removed file back as the commit holds it (A8, A9)", async () => {
+    const { base, repo, commit, d, c } = await kept();
+    const noted = join(base, "hook-pids.txt");
+    standIn(join(repo, ".git/hooks/pre-commit"), `echo $$ >> '${noted}'\nwhile [ ! -e '${join(base, "never")}' ] && [ -e "$0" ]; do sleep 0.1; done`);
+    const started = (): number[] => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
+    cleanups.push(() => {
+      for (const pid of started()) if (runs(pid)) process.kill(pid, "SIGKILL");
+    });
+    const plan = await planned(c, 2);
+    c.send({ type: "settleRecords", requestId: 3, id: 1, stamp: plan.stamp });
+    await until(() => (started().length === 1 ? true : undefined), "the commit's hook to start");
+    await d.close();
+    expect([git(repo, "rev-parse", "HEAD").trim(), git(repo, "status", "--porcelain"), readFileSync(join(repo, `${T}/1-x/frame/design.md`), "utf8")]).toEqual([commit, "", "# Design\n"]);
   });
 
   it("answers an error that names the folder where the repository's folder is gone, one with git's words where git cannot read the commit, and one for a repository it does not keep (A13)", async () => {
@@ -125,6 +141,8 @@ describe("a repository's settle", () => {
     expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("no repository 9");
     c.send({ type: "settleRecords", requestId: 3, id: 9, stamp: "s" });
     expect((await c.message("error", (m) => m.requestId === 3)).message).toBe("no repository 9");
+    c.send({ type: "settleRecords", requestId: 6, id: 1 });
+    expect((await c.message("error", (m) => m.requestId === 6)).message).toBe("a settle carries the stamp of the plan the person read");
     // The commit's object is gone from the repository's store.
     rmSync(join(repo, ".git", "objects", commit.slice(0, 2), commit.slice(2)));
     c.send({ type: "planSettle", requestId: 4, id: 1 });

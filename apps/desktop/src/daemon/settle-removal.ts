@@ -122,13 +122,8 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
     blocked,
     stamp: createHash("sha256").update(JSON.stringify([branch, commit, removes, keeps, blocked])).digest("hex"),
   });
-  if (atHead.code !== 0) {
-    // A branch with no commit yet holds nothing; a `HEAD` git cannot read otherwise is git's to say.
-    const full = await git(folder, ["symbolic-ref", "--quiet", "HEAD"]);
-    const unborn = full.code === 0 && (await git(folder, ["show-ref", "--verify", "--quiet", full.stdout.trim()])).code !== 0;
-    if (!unborn) throw new Error((await git(folder, ["rev-parse", "--verify", "HEAD"])).stderr.trim() || "git could not read the commit this checkout stands at");
-    return plan("", [], [], NO_ROOT_SAYS);
-  }
+  // A branch with no commit yet holds nothing.
+  if (atHead.code !== 0) return plan("", [], [], NO_ROOT_SAYS);
   const reading = readCommit(folder, atHead.stdout.trim());
   if (reading.root === null) return plan(reading.commit, [], [], NO_ROOT_SAYS);
   const threads = `${reading.root}/threads`;
