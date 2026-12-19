@@ -86,40 +86,40 @@ The work changes no flow a user follows.
 
 | # | Handover | Read by |
 |---|---|---|
-| H1 | **The base of a pull request, read again as the last read before a merge.** One call of the person's `gh` in the work item's worktree, `gh pr view <the pull request's address> --json baseRefName`, made after every other read and check the merge takes and with nothing of `gh` or git between it and `gh pr merge`. The base stands where the answer's `baseRefName` is a text equal to the base the merge's other reads judged, compared as GitHub names a base, without a remote's name. It does not stand where that text differs, which gives both names for the sentence. A call that fails, and an answer that is no JSON or holds no `baseRefName` that is a text of one character or more, is no reading, with a sentence. Where the base does not stand or was not read, no merge is asked, the pull request's `held` takes the sentence, and the watch does not count that read as a merge it asked, so its next read judges again. | The one phase's cases; #1107, for the release's merge into the default branch and for the merge of a settle's pull request; the person, who reads the sentence in the work item's view |
+| H1 | **The base of a pull request, read again as the last read of GitHub before a merge.** One call of the person's `gh` in the work item's worktree, `gh pr view <the pull request's address> --json baseRefName`, made after every other read of GitHub the merge takes; after it the watch reads the branch's head again with git and the work item's route (`mergeWaits`), and nothing of `gh` stands between those and `gh pr merge`, so a commit that lands while GitHub answers the base's read is seen. The base stands where the answer's `baseRefName` is a text equal to the base the merge's other reads judged, compared as GitHub names a base, without a remote's name. It does not stand where that text differs, which gives both names for the sentence. A call that fails, and an answer that is no JSON or holds no `baseRefName` that is a text of one character or more, is no reading, with a sentence. Where the base does not stand or was not read, no merge is asked, the pull request's `held` takes the sentence, and the watch does not count that read as a merge it asked, so its next read judges again. | The one phase's cases; #1107, for the release's merge into the default branch and for the merge of a settle's pull request; the person, who reads the sentence in the work item's view |
 
 ## Rule changes
 
 - change
   file: docs/aicd.md
   section: What holds for every workflow
-  from: A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves.
-  to: A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves. Owlery reads the pull request's base on GitHub once more as its last read before it asks GitHub to merge, and it merges nothing where that base is no longer the base it judged or that read fails, since GitHub holds a merge to the head Owlery names and to no base, and a pull request can be given another base while its merge waits for its turn.
+  from: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts
+  to: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts
+- change
+  file: docs/aicd.ko.md
+  section: 모든 워크플로에 성립하는 것
+  from: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts
+  to: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts
 - change
   file: docs/aicd.md
   section: What holds for every workflow
-  from: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts
-  to: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts
-- change
-  file: docs/aicd.ko.md
-  section: 모든 워크플로에 성립하는 것
-  from: head가 base의 끝 커밋을 품지 않은 PR은 기다립니다. base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다.
-  to: head가 base의 끝 커밋을 품지 않은 PR은 기다립니다. base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다. Owlery는 GitHub에 머지를 요청하기 바로 전에, 마지막 읽기로 PR의 base를 GitHub에서 한 번 더 읽습니다. 그 base가 Owlery가 판단한 base가 아니거나 그 읽기가 실패하면 아무것도 머지하지 않습니다. GitHub은 머지를 Owlery가 가리킨 head에만 묶고 base에는 묶지 않으며, 머지가 차례를 기다리는 동안 PR의 base가 바뀔 수 있기 때문입니다.
-- change
-  file: docs/aicd.ko.md
-  section: 모든 워크플로에 성립하는 것
-  from: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts
-  to: apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts
+  from: A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves. A work item's pull request waits too while a review requests changes that no later review of the same login approves and that nobody dismissed on GitHub, a bot's among them, a review that only comments changing nothing, and the work item's line says so, naming who requested the changes.
+  to: A pull request whose head lacks the base's tip waits, since GitHub runs no check again when a base moves. Before it asks GitHub to merge a work item's pull request, Owlery reads that pull request's base on GitHub once more, as its last read of GitHub, and it merges nothing where that base is no longer the base it judged or that read fails, since GitHub holds a merge to the head Owlery names and to no base, and a pull request can be given another base while its merge waits for its turn. The close of a release does not read the release's pull request's base again before its merge. A work item's pull request waits too while a review requests changes that no later review of the same login approves and that nobody dismissed on GitHub, a bot's among them, a review that only comments changing nothing, and the work item's line says so, naming who requested the changes.
 - change
   file: docs/aicd.md
   section: What holds for every workflow
   from: It names that head to GitHub, so GitHub refuses a head that moved after the read. GitHub's own rules on the base, its required checks among them, decide the rest: the view says beside the button where GitHub reports a conflict, a blocked merge or a head out of date, and shows GitHub's reason where it refuses.
-  to: It names that head to GitHub, so GitHub refuses a head that moved after the read. In its turn of the base it reads the pull request's base on GitHub once more, last, and merges nothing where that base is no longer the one it read at the press or that read fails, as the merges Owlery makes do. GitHub's own rules on the base, its required checks among them, decide the rest: the view says beside the button where GitHub reports a conflict, a blocked merge or a head out of date, and shows GitHub's reason where it refuses.
+  to: It names that head to GitHub, so GitHub refuses a head that moved after the read. In its turn of the base it reads the pull request's base on GitHub once more, as its last read of GitHub, and merges nothing where that base is no longer the one it read at the press or that read fails, as Owlery's merge of a work item's pull request does. GitHub's own rules on the base, its required checks among them, decide the rest: the view says beside the button where GitHub reports a conflict, a blocked merge or a head out of date, and shows GitHub's reason where it refuses.
+- change
+  file: docs/aicd.ko.md
+  section: 모든 워크플로에 성립하는 것
+  from: base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다. 작업의 PR은 리뷰 하나가 변경을 요청했고, 같은 로그인이 뒤에 남긴 리뷰가 승인하지 않았고, 누구도 GitHub에서 그 요청을 기각하지 않은 동안에도 기다립니다.
+  to: base가 움직여도 GitHub은 검사를 다시 돌리지 않기 때문입니다. Owlery는 작업의 PR을 GitHub에 머지해 달라고 요청하기 전에, GitHub에서 하는 마지막 읽기로 그 PR의 base를 한 번 더 읽습니다. 그 base가 Owlery가 판단한 base가 아니거나 그 읽기가 실패하면 아무것도 머지하지 않습니다. GitHub은 머지를 Owlery가 가리킨 head에만 묶고 base에는 묶지 않으며, 머지가 차례를 기다리는 동안 PR의 base가 바뀔 수 있기 때문입니다. 릴리스를 닫는 일은 릴리스의 PR을 머지하기 전에 그 base를 다시 읽지 않습니다. 작업의 PR은 리뷰 하나가 변경을 요청했고, 같은 로그인이 뒤에 남긴 리뷰가 승인하지 않았고, 누구도 GitHub에서 그 요청을 기각하지 않은 동안에도 기다립니다.
 - change
   file: docs/aicd.ko.md
   section: 모든 워크플로에 성립하는 것
   from: 데몬은 그 head를 GitHub에 밝히므로, 읽은 뒤에 head가 움직였으면 GitHub이 머지를 거절합니다. 나머지는 base에 걸린 GitHub의 규칙이 정하고 필수 검사도 그 안에 듭니다.
-  to: 데몬은 그 head를 GitHub에 밝히므로, 읽은 뒤에 head가 움직였으면 GitHub이 머지를 거절합니다. 데몬은 그 base의 머지 차례에서 마지막으로 PR의 base를 GitHub에서 한 번 더 읽고, 그 base가 누르는 순간 읽은 base가 아니거나 그 읽기가 실패하면 Owlery가 하는 머지처럼 아무것도 머지하지 않습니다. 나머지는 base에 걸린 GitHub의 규칙이 정하고 필수 검사도 그 안에 듭니다.
+  to: 데몬은 그 head를 GitHub에 밝히므로, 읽은 뒤에 head가 움직였으면 GitHub이 머지를 거절합니다. 데몬은 그 base의 머지 차례에서 GitHub에서 하는 마지막 읽기로 PR의 base를 한 번 더 읽고, 그 base가 누르는 순간 읽은 base가 아니거나 그 읽기가 실패하면 Owlery가 작업의 PR을 머지할 때처럼 아무것도 머지하지 않습니다. 나머지는 base에 걸린 GitHub의 규칙이 정하고 필수 검사도 그 안에 듭니다.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
