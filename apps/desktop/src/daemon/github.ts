@@ -402,15 +402,16 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * What `gh pr view` gives of a pull request: what the stage and the watch
  * store, its number, its address, its state, its head, its base, whether it
  * is a draft, its checks, what GitHub says of its merge where `gh` sent
- * it (`mergeStateOf`), the newest run of the check `INSPECTION_CHECK` where
- * GitHub lists one (`inspectionCheckIn`), and the id of its merge commit where it reads
+ * it (`mergeStateOf`), the verdict of the check `INSPECTION_CHECK` where
+ * GitHub lists a commit status or a check run of that name
+ * (`inspectionCheckIn`), and the id of its merge commit where it reads
  * `merged` and `gh` sent one; and `inspected`, which they do not store:
- * whether the newest run of the check `INSPECTION_CHECK` that GitHub lists on
- * the head, read by its name alone (`inspectedIn`), among all it lists and
- * not only the kept ones, concluded `SUCCESS`, which
- * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
- * one, such as the check's "Draft: judged when it is ready", passes the line's
- * mark and judged nothing.
+ * whether that verdict, read by its name alone (`inspectedIn`) among all
+ * GitHub lists on the head and not only the kept ones, passed, which
+ * `chain/pull-request.ts#mergeOwed` reads, since a run that concluded
+ * `NEUTRAL` or `SKIPPED`, and a status titled as a result that judged
+ * nothing, such as the check's "Draft: judged when it is ready", pass the
+ * line's mark and judged nothing.
  */
 export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState" | "inspectionCheck" | "mergeCommit"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 

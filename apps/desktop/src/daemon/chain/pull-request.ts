@@ -87,7 +87,9 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * checks); and every
  * newest run of every check GitHub lists passed, concluded neutral or was skipped, with
  * `INSPECTION_CHECK` concluded `SUCCESS` among them, since a `NEUTRAL` or a
- * `SKIPPED` one judged nothing; and
+ * `SKIPPED` one, and a commit status of that name whose description is the
+ * title of a result of the check that judged nothing, judged nothing
+ * (`pull-request-checks.ts#inspectedIn`); and
  * `unread` counts no heavy decision that stands decided and that the
  * person's look does not hold, and no step that stands left, so a decision
  * costly to undo, or an action that leaves the machine, is read by the

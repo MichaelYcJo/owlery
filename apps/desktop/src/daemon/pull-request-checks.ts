@@ -1,10 +1,11 @@
 // The reading of a pull request's checks: what `gh pr view` gives in its
 // `statusCheckRollup`, the events of the workflow runs of its head that
 // `gh api graphql` gives, the entries that count, the checks they make and the
-// pull request's one state of them, the newest run of the check `inspection`
-// and whether the head is inspected (`github.ts#viewPullRequest` wires them),
-// and how the store reads that run. This module reads no stored state and
-// writes none.
+// pull request's one state of them, the verdict of the check `inspection`,
+// which its commit status gives where one stands and its newest run
+// otherwise, and whether the head is inspected (`github.ts#viewPullRequest`
+// wires them), and how the store reads that verdict. This module reads no
+// stored state and writes none.
 import { INSPECTION_CHECK, type InspectionCheck, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { repositoryOf } from "./check-output";
 import { isRecord, json } from "./json-values";
@@ -22,6 +23,20 @@ const textOr = (value: unknown): string | null => (typeof value === "string" ? v
 /** The state of a completed check run for each conclusion that has one of its own; every other conclusion, and none, fails it. */
 const CONCLUDED: Readonly<Record<string, PullRequestCheck["state"]>> = { SUCCESS: "passed", NEUTRAL: "neutral", SKIPPED: "skipped" };
 
+/**
+ * The titles of the results of Owlery's check that judged nothing, a draft's
+ * and a hotfix branch's, which the check posts as the commit status
+ * `INSPECTION_CHECK` in the state `SUCCESS` with the title as its
+ * description, since a status has no neutral state (`frame/design.md` H1 and
+ * H3 of #1640). They are spelt as `DRAFT_TITLE`, `HOTFIX_TITLE` and
+ * `HOTFIX_CLEARED_TITLE` of `pr-check/skills/code-review/scripts/chain_check.py`
+ * spell them.
+ */
+export const NEUTRAL_TITLES: ReadonlySet<string> = new Set(["Draft: judged when it is ready", "Skipped for a hotfix branch: no cleared inspection at the head commit", "Skipped for a hotfix branch: cleared at the head commit, with other refusals"]);
+
+/** Whether an entry of a `statusCheckRollup` is a commit status of the name `INSPECTION_CHECK`. */
+const isInspectionStatus = (entry: unknown): boolean => isRecord(entry) && entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK;
+
 /** An entry's `startedAt` as `gh` printed it, as the field of a check (`PullRequestCheck`), or no field where the entry gives none as text. */
 const startOf = (entry: Record<string, unknown>): Pick<PullRequestCheck, "startedAt"> => (typeof entry.startedAt === "string" ? { startedAt: entry.startedAt } : {});
 
@@ -33,7 +48,10 @@ const startOf = (entry: Record<string, unknown>): Pick<PullRequestCheck, "starte
  * no verdict, skipped for `SKIPPED`, a job GitHub left out and that ran
  * nothing, and failed for every other. A `StatusContext` is named by its `context` and links to its
  * `targetUrl`; it is pending for the state `PENDING` or `EXPECTED`, passed
- * for `SUCCESS`, and failed for every other. Each of the two takes its
+ * for `SUCCESS`, and failed for every other, except that the status
+ * `INSPECTION_CHECK` in the state `SUCCESS` whose `description` is one of
+ * `NEUTRAL_TITLES` is neutral, a result of Owlery's check that judged
+ * nothing. Each of the two takes its
  * `startedAt` as printed (`startOf`), which for a `StatusContext` is when its
  * newest status was posted. An entry that is neither, or
  * lacks its name or its status or state, is a failed check named by its
@@ -44,7 +62,8 @@ function checkOf(entry: unknown, place: number): PullRequestCheck {
     return { name: entry.name, state: entry.status !== "COMPLETED" ? "pending" : (CONCLUDED[String(entry.conclusion)] ?? "failed"), link: textOr(entry.detailsUrl), ...startOf(entry) };
   }
   if (isRecord(entry) && entry.__typename === "StatusContext" && typeof entry.context === "string" && typeof entry.state === "string") {
-    return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? "passed" : "failed", link: textOr(entry.targetUrl), ...startOf(entry) };
+    const passed = entry.context === INSPECTION_CHECK && NEUTRAL_TITLES.has(String(entry.description)) ? "neutral" : "passed";
+    return { name: entry.context, state: PENDING_CONTEXTS.has(entry.state) ? "pending" : entry.state === "SUCCESS" ? passed : "failed", link: textOr(entry.targetUrl), ...startOf(entry) };
   }
   return { name: `Check ${String(place)}`, state: "failed", link: null };
 }
@@ -72,8 +91,11 @@ function startedAt(entry: Record<string, unknown>): number {
  * run, replaces none. An entry's event is the one `events` gives for the id
  * of the check run its `detailsUrl` ends in, an Actions job's address or the
  * check run's own, as `readCheckEvents` reads them. Where `events` gives no
- * event for one run of a check, no run of that check is dropped. Every other
- * entry stays, in the order GitHub lists them.
+ * event for one run of a check, no run of that check is dropped. A
+ * `CheckRun` entry of the name `INSPECTION_CHECK` is dropped where a
+ * `StatusContext` of that name stands, since that status is the check's
+ * verdict (`inspectionCheckIn`). Every other entry stays, in the order GitHub
+ * lists them.
  */
 export function newestRuns(rollup: readonly unknown[], events: ReadonlyMap<string, string>): { entry: unknown; place: number }[] {
   /** The check a `CheckRun` entry is a run of, by its name and its workflow's, or null for an entry that is none. */
@@ -85,6 +107,9 @@ export function newestRuns(rollup: readonly unknown[], events: ReadonlyMap<strin
     return id === undefined ? undefined : events.get(id);
   };
   const unread = new Set(rollup.flatMap((entry) => (eventOf(entry) === undefined ? [checkOfRun(entry)] : [])));
+  const statused = rollup.some(isInspectionStatus);
+  /** Whether an entry is a `CheckRun` of the check `INSPECTION_CHECK` that its commit status replaces. */
+  const replaced = (entry: unknown): boolean => statused && isRecord(entry) && entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK;
   /** The key of the runs of one check for one event, or null for an entry that stays whatever stands beside it. */
   const keyOf = (entry: unknown): string | null => {
     const check = checkOfRun(entry);
@@ -99,7 +124,7 @@ export function newestRuns(rollup: readonly unknown[], events: ReadonlyMap<strin
   });
   return rollup.flatMap((entry, index) => {
     const key = keyOf(entry);
-    return key === null || newest.get(key) === index ? [{ entry, place: index + 1 }] : [];
+    return !replaced(entry) && (key === null || newest.get(key) === index) ? [{ entry, place: index + 1 }] : [];
   });
 }
 
@@ -134,26 +159,28 @@ export function checksOf(rollup: readonly unknown[], events: ReadonlyMap<string,
 
 
 /**
- * The newest run of the check `INSPECTION_CHECK` in a `statusCheckRollup`,
- * read by its name alone (`frame/design.md` H1 of #1387), or undefined where
- * the rollup lists no check run and no status context of that name. Owlery's
- * check posts `inspection` itself, and GitHub files the posted run under the
- * check suite of one of the head's workflow runs, so two posts at one head can
- * stand under two workflow names and two events, and where `readCheckEvents`
- * reads no event `newestRuns` keeps every run of a check. The newest post is
- * the verdict, whichever of those GitHub files it under: the run that began
- * last, the one listed later where two began together, a run that has not
- * begun being newer than every run that has (`startedAt`), read as a check's
- * row reads it (`checkOf`). A status context of that name that reads
- * `SUCCESS` makes it `passed` at that context's address, whatever the runs
- * read, and where no check run of that name stands, the first status context
- * of that name is read as a check's row reads it.
+ * The verdict of the check `INSPECTION_CHECK` in a `statusCheckRollup`, read
+ * by its name alone (`frame/design.md` H1 of #1387), or undefined where the
+ * rollup lists no commit status and no check run of that name. Owlery's check
+ * posts its verdict as the commit status of that name, so the first status
+ * context of that name is the verdict wherever one stands, whatever the check runs of
+ * that name read (`frame/design.md` H3 of #1640), read as a check's row reads
+ * it (`checkOf`), a `SUCCESS` titled with one of `NEUTRAL_TITLES` among it as
+ * neutral. Where none stands, the check of an earlier release posted
+ * `inspection` as a check run, which GitHub files under the check suite of one
+ * of the head's workflow runs, so two posts at one head can stand under two
+ * workflow names and two events, and where `readCheckEvents` reads no event
+ * `newestRuns` keeps every run of a check. The newest post is the verdict
+ * then, whichever of those GitHub files it under: the run that began last,
+ * the one listed later where two began together, a run that has not begun
+ * being newer than every run that has (`startedAt`), read as a check's row
+ * reads it.
  */
 export function inspectionCheckIn(rollup: readonly unknown[]): InspectionCheck | undefined {
-  const named = rollup.map((entry, index) => ({ entry, place: index + 1 })).filter(({ entry }) => isRecord(entry) && ((entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK) || (entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK)));
-  const passed = named.find(({ entry }) => isRecord(entry) && entry.__typename === "StatusContext" && entry.state === "SUCCESS");
+  const named = rollup.map((entry, index) => ({ entry, place: index + 1 })).filter(({ entry }) => isInspectionStatus(entry) || (isRecord(entry) && entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK));
+  const status = named.find(({ entry }) => isInspectionStatus(entry));
   const newest = named.reduce<{ entry: unknown; place: number } | undefined>((kept, each) => (isRecord(each.entry) && each.entry.__typename === "CheckRun" && (kept === undefined || startedAt(each.entry) >= startedAt(kept.entry as Record<string, unknown>)) ? each : kept), undefined);
-  const read = passed ?? newest ?? named[0];
+  const read = status ?? newest;
   if (read === undefined) return undefined;
   const { state, link } = checkOf(read.entry, read.place);
   return { state, link };
@@ -161,11 +188,12 @@ export function inspectionCheckIn(rollup: readonly unknown[]): InspectionCheck |
 
 /**
  * Whether the head is inspected, as Owlery's delegated merge reads it: where
- * the newest run of the check `INSPECTION_CHECK` reads `passed`
- * (`inspectionCheckIn`), so a run that concluded `NEUTRAL`, `SKIPPED` or
- * `FAILURE` after an earlier one concluded `SUCCESS` leaves the head not
- * inspected (`frame/design.md` H2 of #918), and a status context of that name
- * that is `SUCCESS` reads it inspected.
+ * the verdict of the check `INSPECTION_CHECK` reads `passed`
+ * (`inspectionCheckIn`), so a commit status of that name titled as a result
+ * that judged nothing, a status that failed beside a check run that passed,
+ * and a run that concluded `NEUTRAL`, `SKIPPED` or `FAILURE` after an earlier
+ * one concluded `SUCCESS` leave the head not inspected (`frame/design.md` H2
+ * of #918, H3 of #1640).
  */
 export function inspectedIn(rollup: readonly unknown[]): boolean {
   return inspectionCheckIn(rollup)?.state === "passed";
@@ -173,7 +201,7 @@ export function inspectedIn(rollup: readonly unknown[]): boolean {
 
 const INSPECTION_STATES: readonly unknown[] = ["pending", "passed", "failed", "skipped", "neutral"];
 
-/** Whether a value is the newest run of the check `INSPECTION_CHECK` as the store writes it (`PullRequest.inspectionCheck`). */
+/** Whether a value is the verdict of the check `INSPECTION_CHECK` as the store writes it (`PullRequest.inspectionCheck`). */
 export function isInspectionCheck(value: unknown): value is InspectionCheck {
   return isRecord(value) && INSPECTION_STATES.includes(value.state) && (value.link === null || typeof value.link === "string");
 }
