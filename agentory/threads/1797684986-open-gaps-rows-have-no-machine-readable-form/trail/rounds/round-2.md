@@ -61,6 +61,12 @@ In `docs/architecture.ko.md:416`, the sentence "다만 블록 밖에서 HTML 주
 다만 블록 밖에서 HTML 주석을 여는 줄, 목록 항목이나 인용이나 들여쓰기 안에 선 펜스, 그리고 펜스 위에서 줄 첫머리나 목록 항목, 인용 안의 글 첫머리가 `<`로 시작하는 줄은 리더가 읽지 못하는 memo로서 작업 폴더를 남깁니다.
 ```
 
+```aicd
+verdict: fixed 83550dfbc
+answer: The fix pass did not take the round's paste-ready text, which answers the finding with a longer list of shapes, and wrote the rule as the correction row of `frame/plan.md:89` gives it, by what the reader reads: each block is a fence at the memo's top level, every other line is plain prose, and anything the reader cannot read as one or the other leaves the memo unread and keeps the directory. The texts name only the line that opens an HTML comment, which is `record-blocks.ts#COMMENT_LINE`'s own refusal and no fence, and send every fence the reader cannot place to `record-blocks.ts#UNSURE`, the one place those shapes stand. The bundle's skill gives two of them as examples after "such as", a fence in a list item and one below a line that opens with `<`, as the template's guidance line does, and ends "So a memo holds blocks at its top level and plain prose, and nothing else." Both editions of `docs/architecture.md:416` say the same with no example, and the comment of `closing-memo.ts` adds the pointer to `UNSURE` beside its general wording. `role-bundle-frame.test.ts` pins the skill's two new sentences and the absence of "Write neither in a memo."; the pin was seen red against the skill as `9f73a5e4f` holds it, with `agentic red --timeout 0 --from 9f73a5e4f --tests "node scripts/test-in-electron.mjs test/role-bundle-frame.test.ts -t 'A11 of #1609'" role-bundle/skills/implement/SKILL.md` in `apps/desktop`, which printed "agentic red: red (exit 1 with the paths as 9f73a5e4f holds them, exit 0 at HEAD 83550dfbc; ...)". No unit of code changed, so no mutation run was owed. The evidence's search, `git grep -n -F -e "opens an HTML block above a block" -e "a line above a block that opens an HTML block" -e "블록 위에서 HTML 블록을 여는 줄" -- .`, run again at `83550dfbc`, prints only lines of `trail/rounds/round-1.md` and `trail/rounds/round-2.md`, records no later step acts on. Run at `83550dfbc`'s tree: `pnpm run typecheck` in `apps/desktop` exited 0, and `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs` over `role-bundle-frame`, `closing-memo`, `role-bundle-texts`, `role-bundle-review`, `tests-reading`, `usage-forecast` and `usage-hold` printed `Test Files  7 passed (7)`.
+location: `apps/desktop/role-bundle/skills/implement/SKILL.md:436-446`, `docs/architecture.md:416`, `docs/architecture.ko.md:416`, `apps/desktop/src/daemon/closing-memo.ts:7-9`, `apps/desktop/test/role-bundle-frame.test.ts:328-331`
+```
+
 ### 2. The plan's correction rows state two kinds of line that leave a memo unread, where the reader refuses a third
 
 ```aicd
@@ -76,6 +82,12 @@ The fix pass does not write the frame. The orchestrator answers with a correctio
 
 ```markdown
 | <date> | Which frame statement this corrects: the two kinds of line outside every block that the rows of 2026-12-19 on the `to` text of `## Rule changes` and on H1's last sentence state. In their place: a line outside every block is prose, except a line that opens an HTML comment anywhere, a fence in a list item, a block quote or an indent, and a line above a fence whose text opens with `<`, at the line's start or in a list item or a block quote; each leaves the memo unread, as `frame/design.md` G3 and `record-blocks.ts#UNSURE` state; and the `to` text of each edition is the wording round 2's finding 1 gives. | Round 2's finding 1 and its probes. | The plugin's `skills/implement/orchestration.md` *Orchestrator: the order inside a ticket* |
+```
+
+```aicd
+verdict: fixed 9f73a5e4f
+answer: The orchestrator's correction row of 2026-12-20 in `frame/plan.md` *Judgments of the run*, committed in `9f73a5e4f`, corrects the two rows of 2026-12-19 that named two kinds of line: a line outside every block is prose except a line that opens an HTML comment, a fence in a list item, a block quote or an indent, and a line above a fence whose text opens with `<`, each of which leaves the memo unread as `frame/design.md` G3 and `record-blocks.ts#UNSURE` state, and the `to` text of each edition states the rule by what the reader reads and sends the reader of the exceptions to `record-blocks.ts#UNSURE`. The fix pass writes no frame line; both editions of `docs/architecture.md:416` now hold that wording, in `83550dfbc`.
+location: `agentory/threads/1797684986-open-gaps-rows-have-no-machine-readable-form/frame/plan.md:89`
 ```
 
 ## Confirmations
