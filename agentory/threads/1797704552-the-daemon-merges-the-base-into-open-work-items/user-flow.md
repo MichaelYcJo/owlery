@@ -24,9 +24,9 @@ flowchart TD
     run["The work item's chain starts and merges the base into the branch in one commit of its own"]
     gate{"Did the merge bring a path of the broad gate's input?"}
     broad["The broad gate runs at the merged head"]
-    handsOver{"Does the chain hand the failure to a crafter's fix pass: the route takes review rounds, the last round is under the ceiling of rounds, and no earlier failure of the check repeats, was rejected or no longer holds?"}
+    handsOver{"Does the chain hand the failure to a crafter's fix pass? Only where the route takes review rounds, the gate's command started and exited by itself with a failing code, with no request, time limit, daemon close or signal ending it, and then either the check's open failure record still holds at the head, at the ceiling of rounds too, or the last round is under the ceiling and no earlier failure of the check repeats its cases, was rejected or no longer holds"}
     fixPass["A crafter's fix pass answers the failure and a review round reads the fix; the chain keeps running, and the watch reads no pull request of a running chain, so the work item keeps its turn of the base while the chain runs the steps its order owes at the fixed head, the gate among them"]
-    gateFails["The pull request carries the gate's sentence, the chain stops, and the next work item of the base takes its turn"]
+    gateFails["The chain stops with the gate's sentence on the work item's line, and the next work item of the base takes its turn; the merged head stays unpushed, so the pull request says its head is not the branch's head and Owlery does not merge it"]
     push["The pull request stage pushes the merged head, and GitHub runs the checks"]
     checks{"Do the head's checks pass?"}
     checkFails["The pull request shows the failed check, and the next work item of the base takes its turn"]
