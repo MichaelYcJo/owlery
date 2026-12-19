@@ -55,8 +55,9 @@ export function runUnderProjects(files: Record<string, string>, cleanups: (() =>
   }
   mkdirSync(join(root, "node_modules"));
   symlinkSync(join(APP_DIR, "node_modules", "vitest"), join(root, "node_modules", "vitest"));
-  // The `app` project's global setup builds the app's own `dist/`, which no fixture case starts, and a build beside a
-  // running built-app file rewrites the files its app loads (`app-build.ts`), so the fixture's projects run without it.
+  // The `app` project's global setup builds the run's app folder this run's environment names, which a fixture case that
+  // starts the app starts from, and a build beside a running built-app file rewrites the files its app loads
+  // (`app-build.ts`), so the fixture's projects run without it.
   writeFileSync(join(root, "vitest.config.mts"), `import { defineConfig } from "vitest/config";\nimport { projectsOf } from ${JSON.stringify(ownPath("apps/desktop/vitest.config.mts", __filename))};\nexport default defineConfig({ test: { projects: projectsOf(${JSON.stringify(root)}).map((project) => ({ ...project, test: { ...project.test, globalSetup: [] } })) } });\n`);
   const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !["OWLERY_TEST_LAYER", "NODE_ENV", "TEST", "OWLERY_TEST_SLOW"].includes(name)));
   const run = spawnSync(process.execPath, [VITEST, "run"], { cwd: root, env: { ...own, ...env, ELECTRON_RUN_AS_NODE: "1", FIXTURE_OUT: out }, encoding: "utf8", timeout });

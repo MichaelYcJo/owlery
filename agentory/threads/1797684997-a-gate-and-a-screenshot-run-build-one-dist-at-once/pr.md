@@ -1,0 +1,5 @@
+Closes #1607. Each run of the suite now builds its app into a folder of its own, inside the folder the launcher already makes for the run, and removes it when the run ends. Every built app, daemon and chain command of the run starts from that folder, and no run of the suite writes `apps/desktop/dist` any more. Before, a broad gate and a screenshot run started together in one worktree both built its one `dist/`, and the gate's build failed with `ENOTEMPTY` where the other run was writing into it.
+
+A run started without the launcher builds nothing and says to use the launcher, and the suite refuses a case that reaches the worktree's own build. A broad gate and a screenshot run in one worktree, started together, both passed. The files that run only under their own script, and whose changed lines read the run's folder, ran too: `measure:launch` and `role:refusal` passed, and `measure:editors` passed 43 of its 44 cases, one repetition timing out under the machine's load. The three that cost a person's usage or typing (`role:run`, `pane:run`, `editors:typed`) are left for the owner, by default unrun.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -24,6 +24,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { alive, untilGone } from "./built-app";
 import { parkedOnAQuestion } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
+import { runAppDist } from "./run-app";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
@@ -106,7 +107,7 @@ describe("a daemon started from a copy of its build's files, once the app's fold
 
     // The stand-in app folder, in a package's layout: the built files a copy takes, and the modules the build leaves out, as folders of its own.
     app = join(made.base, "Owlery.app", "Contents", "Resources", "app");
-    for (const name of ["daemon.js", "chain.js", "bundle"]) cpSync(join(APP_DIR, "dist", name), join(app, "dist", name), { recursive: true });
+    for (const name of ["daemon.js", "chain.js", "bundle"]) cpSync(join(runAppDist(), name), join(app, "dist", name), { recursive: true });
     for (const name of ["node-pty", "ws"]) cpSync(join(APP_DIR, "node_modules", name), join(app, "node_modules", name), { recursive: true, dereference: true });
     runDir = realpathSync(mkdtempSync(join(tmpdir(), "owlery-copy-run-")));
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
@@ -178,7 +179,7 @@ describe("a daemon started from a copy of its build's files, once the app's fold
   it("writes a daemon.json that names the copy's script, and the build of the app's own dist/daemon.js", () => {
     const written = discovery(runDir);
     expect(written.script).toBe(join(copy, "daemon.js"));
-    expect(written.build).toBe(createHash("sha256").update(readFileSync(join(APP_DIR, "dist", "daemon.js"))).digest("hex"));
+    expect(written.build).toBe(createHash("sha256").update(readFileSync(join(runAppDist(), "daemon.js"))).digest("hex"));
     expect(dirname(copy)).toBe(join(runDir, "builds"));
   });
 
@@ -210,8 +211,8 @@ describe("a daemon started from a copy of its build's files, once the app's fold
 
 describe("the built daemon's script", () => {
   it("holds, as 64 hexadecimal characters, the hash of the other files a copy of it holds, as copyHash gives it for the app's dist/ and node_modules/ it was built in", () => {
-    const hash = copyHash(join(APP_DIR, "dist"), join(APP_DIR, "node_modules"));
+    const hash = copyHash(runAppDist(), join(APP_DIR, "node_modules"));
     expect(hash).toMatch(/^[0-9a-f]{64}$/u);
-    expect(readFileSync(join(APP_DIR, "dist", "daemon.js"), "utf8")).toContain(hash);
+    expect(readFileSync(join(runAppDist(), "daemon.js"), "utf8")).toContain(hash);
   });
 });

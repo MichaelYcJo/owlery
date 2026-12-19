@@ -189,7 +189,7 @@ function laps(): () => number {
 }
 
 /**
- * One launch with its build: it builds `dist/`, starts the app, waits for
+ * One launch with its build: it builds the run's app (`run-app.ts`), starts it, waits for
  * ready and stops it, timing each. A built-app file's launch is the same
  * without the build, which the run makes once before its first built-app
  * file. Where `sample` is true it measures the app itself between ready and

@@ -60,9 +60,13 @@ describe("the judgment of a path", () => {
     expect(judged(join(top, "gone.txt"))).toBeNull();
   });
 
-  it("names no path under a `node_modules` folder, wherever it stands, nor under `.git`, `apps/desktop/dist` or `apps/desktop/test`", () => {
-    for (const path of ["node_modules/p/x.js", "apps/desktop/node_modules/p/x.js", "apps/desktop/dist/x.js", "apps/desktop/dist", "apps/desktop/test/x.ts", ".git/HEAD", ".git"]) expect(judged(join(top, path)), path).toBeNull();
+  it("names no path under a `node_modules` folder, wherever it stands, nor under `.git` or `apps/desktop/test`", () => {
+    for (const path of ["node_modules/p/x.js", "apps/desktop/node_modules/p/x.js", "apps/desktop/test/x.ts", ".git/HEAD", ".git"]) expect(judged(join(top, path)), path).toBeNull();
     expect(judged(join(top, "apps/desktop"))).toBe("apps/desktop");
+  });
+
+  it("names a path of the worktree's `apps/desktop/dist` that exists, since a run's apps run from a folder of the run's own", () => {
+    for (const path of ["apps/desktop/dist/x.js", "apps/desktop/dist"]) expect(judged(join(top, path)), path).toBe(path);
   });
 
   it("names no path that is a declared place or stands under one, and names a path beside a declared folder whose name opens with the folder's", () => {

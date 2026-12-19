@@ -2,7 +2,8 @@
 // suite loads node-pty as the daemon does. Its git is the real binary where
 // the `git` on PATH is Apple's shim, and it reads no person's configuration.
 // It writes and runs once the wrapper each stand-in of the cases links to
-// (`test/stand-ins.ts`). A run takes the machine's slots for the files of the
+// (`test/stand-ins.ts`), and names the app folder of the run's own, which the
+// run builds its app into and starts it from (`test/run-app.ts`). A run takes the machine's slots for the files of the
 // layers `process`, `daemon`, `pty` and `app` it runs at once after that and
 // before vitest starts (`suite-turn.mjs`), and gives vitest the time it waited
 // for them, which the reporter records (`test-times.mjs`). It names the run
@@ -62,7 +63,10 @@ function xcrunGit() {
  * The environment vitest starts with: `env`, run as Node, with the git
  * configuration `writeGitHome` writes in `home`, no system configuration, the
  * template folder it makes there, the wrapper `writeStandIn` writes there
- * as `OWLERY_TEST_STAND_IN`, and the mark of a held turn, `TURN_HELD` of
+ * as `OWLERY_TEST_STAND_IN`, the run's app folder `app` there, by the path
+ * of `home` with no link in it, as `OWLERY_TEST_APP` (`test/run-app.ts`),
+ * which the project `app`'s global setup makes and builds and every app of
+ * the run starts from, and the mark of a held turn, `TURN_HELD` of
  * `suite-turn.mjs`, so a launcher a case of the run starts takes no slot.
  * On macOS, where the first git on PATH is /usr/bin/git, since every start of the shim costs about 10 ms more, it
  * makes the folder `git/bin` in `home`, holding one symbolic link, `git`, to
@@ -93,6 +97,7 @@ export function suiteEnvironment(/** @type {NodeJS.ProcessEnv} */ env, /** @type
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TEMPLATE_DIR: join(home, "template"),
     OWLERY_TEST_STAND_IN: join(home, "stand-in"),
+    OWLERY_TEST_APP: join(realpathSync(home), "app"),
     ...TURN_HELD,
   };
 }
@@ -201,7 +206,7 @@ async function main() {
   const electron = require("electron");
   // vitest does not export its CLI entry, so it is reached by path.
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
-  // The run's own folder, made and written before the slots are taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits.
+  // The run's own folder, made and written before the slots are taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits, and with it the run's app folder, which the run builds its app into (`test/run-app.ts`).
   const home = mkdtempSync(join(tmpdir(), "owlery-suite-git-"));
   // Until vitest starts, an interrupt or an end removes the folder and ends this process by the same signal.
   const leaving = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]).map((signal) => {

@@ -30,7 +30,7 @@ describe.runIf(measuring(process.env))("the editors' measurement", () => {
   // A fetch of every package and a bundle of each setup, before the first launch, so a package the registry does not serve fails the run before any launch.
   beforeAll(async () => {
     tree = treeNow();
-    // The packager takes every file of `dist/`, so the bundles leave it with the run, a run a person stops with Ctrl-C among them, whose launch exits the process.
+    // The bundles leave the run's app folder with the run's process, a run a person stops with Ctrl-C among them, whose launch exits the process, so no other file of the run starts an app beside them.
     process.once("exit", removeBundles);
     files = await prepareCandidates(fetchingOf(process.env));
   }, 300_000);

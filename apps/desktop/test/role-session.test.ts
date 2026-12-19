@@ -168,6 +168,7 @@ import type { RoleStage } from "../src/shared/protocol-roles";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
+import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
 import { buildRunRepository, BUILT_BRANCH, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 
@@ -266,7 +267,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
     }
     const { shell, stream } = copyingShell(kept, found, pointed, config);
 
-    const bundleDir = join(__dirname, "..", "dist", "bundle");
+    const bundleDir = join(runAppDist(), "bundle");
     daemon = new Daemon({
       token: TOKEN,
       runDir: run,
@@ -323,7 +324,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       git(repo, "branch", "--quiet", "framer-run");
       const run = join(base, "run");
       mkdirSync(run, { mode: 0o700 });
-      const bundleDir = join(__dirname, "..", "dist", "bundle");
+      const bundleDir = join(runAppDist(), "bundle");
       daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(base, "worktrees"), bundleDir });
       const port = await daemon.listen(0);
       writeDiscovery(run, { port, token: TOKEN, pid: process.pid });
@@ -392,7 +393,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       const { repo } = repository;
       const run = join(repository.base, "run");
       mkdirSync(run, { mode: 0o700 });
-      const bundleDir = join(__dirname, "..", "dist", "bundle");
+      const bundleDir = join(runAppDist(), "bundle");
       daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(process.env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root, bundleDir });
       const port = await daemon.listen(0);
       writeDiscovery(run, { port, token: TOKEN, pid: process.pid });
@@ -474,7 +475,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       made = repository;
       const run = join(repository.base, "run");
       mkdirSync(run, { mode: 0o700 });
-      const bundleDir = join(__dirname, "..", "dist", "bundle");
+      const bundleDir = join(runAppDist(), "bundle");
       // The daemon's process: `cut-daemon.ts`, bundled as build.mjs bundles the daemon, run with the Node this case runs on, which is Electron's, and finding the modules the bundle leaves out in the app's own node_modules.
       const script = join(repository.base, "cut-daemon.js");
       await build({ entryPoints: [join(__dirname, "cut-daemon.ts")], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "warning", external: ["node-pty", "ws", "bufferutil", "utf-8-validate"] });
@@ -617,7 +618,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       mkdirSync(kept);
       const run = join(base, "run");
       mkdirSync(run, { mode: 0o700 });
-      const bundleDir = join(__dirname, "..", "dist", "bundle");
+      const bundleDir = join(runAppDist(), "bundle");
       // The person's own CLI and config folder, as the daemon's lookup finds them, with a copy of the session's stream kept.
       const { shell, stream } = copyingShell(kept, found, "", found.configDir);
       const real = claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles") });

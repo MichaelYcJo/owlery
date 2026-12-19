@@ -7,7 +7,7 @@
 // the hooks between them. The fixture loads the mark's reader, `case-mark.ts`,
 // only within a case's body, so what it reads is the mark the setup file
 // made. The fixture's files open no pane and no pty, and the run builds no
-// `dist/`.
+// app.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
