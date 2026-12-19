@@ -1,7 +1,8 @@
 // layer: process
 // The reporter `scripts/test-failures.mjs`, which writes after a run which
-// test files failed, and which of their cases, to the file
-// `OWLERY_TEST_FAILURES` names, for the broad gate to run them once more, and
+// test files failed, and which of their cases, and which test files the run
+// skipped whole, to the file `OWLERY_TEST_FAILURES` names, for the broad gate
+// to run the failed ones once more and name the skipped ones (#1140), and
 // keeps the failures of a run the launcher names with their messages in the
 // clone's shared git folder (`scripts/kept-failures.mjs`, issue #1517). The
 // cases of how it reads a run, which hand the reporter the modules vitest
@@ -52,12 +53,17 @@ function treeOf(files: Record<string, string>, top = ""): { tree: string; head: 
 const FAILING = 'import { describe, expect, it } from "vitest";\ndescribe("a group", () => {\n  it("fails", () => expect(1).toBe(2));\n  it("passes", () => expect(1).toBe(1));\n});\n';
 /** A test file that fails at its collection. */
 const BROKEN = 'throw new Error("broken at its collection");\n';
+/** A test file whose every case a guard skips, as a file run only under its script is skipped in a whole run (#1140). */
+const SKIPPED = 'import { describe, it } from "vitest";\ndescribe.skipIf(true)("a guarded group", () => {\n  it("one", () => {});\n  it("two", () => {});\n});\n';
+/** A test file with one group that runs and one a guard skips. */
+const PARTLY = 'import { describe, it } from "vitest";\ndescribe("a group", () => it("runs", () => {}));\ndescribe.runIf(false)("a guarded group", () => it("skipped", () => {}));\n';
 /** A test file whose one case writes to `file` what it saw of the variable `name`. */
 const seenFile = (file: string, name: string) => `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("writes what it saw", () => writeFileSync(${JSON.stringify(file)}, process.env.${name} ?? "no variable"));\n`;
 
 describe("a run the launcher starts", () => {
   // The launcher's run of a tree of the case's own, whose configuration names the reporter alone and a link to the tree as the top: one file
-  // fails a case inside a group, one fails at its collection, and one passes and writes what it saw of the variable.
+  // fails a case inside a group, one fails at its collection, one is skipped whole, one skips one of its two groups, and one passes and
+  // writes what it saw of the variable.
   let tree = "";
   let seenAt = "";
   let record = "";
@@ -67,7 +73,7 @@ describe("a run the launcher starts", () => {
     // The top is given through a symbolic link to the tree, as a repository reached through one is, and vitest names each module by its real path.
     const top = join(folder(), "top");
     const seen = join(folder(), "seen");
-    ({ tree } = treeOf({ "failing.test.mjs": FAILING, "broken.test.mjs": BROKEN, "seen.test.mjs": seenFile(seen, "OWLERY_TEST_FAILURES") }, top));
+    ({ tree } = treeOf({ "failing.test.mjs": FAILING, "broken.test.mjs": BROKEN, "skipped.test.mjs": SKIPPED, "partly.test.mjs": PARTLY, "seen.test.mjs": seenFile(seen, "OWLERY_TEST_FAILURES") }, top));
     symlinkSync(tree, top);
     seenAt = seen;
     record = join(folder(), "record.json");
@@ -83,7 +89,7 @@ describe("a run the launcher starts", () => {
     // The run took about 2 s on the owner's Mac on 2026-12-01; the bound leaves the rest to a busy runner.
   }, 60_000);
 
-  it("writes each test file that failed, with its failed cases, and no file that passed", () => {
+  it("writes each test file that failed, with its failed cases, and no file that passed, and each test file whose every case was skipped, and no file that skipped some of its cases (#1140)", () => {
     expect([ran.code, ran.output]).toEqual([1, expect.any(String)]);
     expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({
       reason: "failed",
@@ -92,6 +98,7 @@ describe("a run the launcher starts", () => {
         { file: "broken.test.mjs", cases: [] },
         { file: "failing.test.mjs", cases: ["a group > fails"] },
       ],
+      skipped: ["skipped.test.mjs"],
     });
   });
 

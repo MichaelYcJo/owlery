@@ -3,11 +3,12 @@
 // temporary repository whose base holds the records place, and the creation
 // from the issue. The cases stand in `daemon-creation-issues.test.ts`, and the
 // one that reads the start of each pane in `daemon-creation-panes.test.ts`.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
+import { publishAnswer, takeAnswer } from "./stand-in-answers";
 import { standIn } from "./stand-ins";
 import { cleanups, daemon, client } from "./daemon-run";
 
@@ -26,9 +27,12 @@ export const VIEWED = {
 /**
  * A stand-in for the person's `gh` in a folder under `base`, which notes
  * each call's arguments and answers `issue list`, the search among it, and
- * `issue view` from the files `answer` writes, a read of one number from
- * the file `view-<number>` names where one stands, `[]` and nothing where
- * none stands, and exits 97 for every other call. A call whose answer is
+ * `issue view` with the answer `answer` set for its kind, a read of one
+ * number with the answer of `view-<number>` where one stands, `[]` and
+ * nothing where none stands, and exits 97 for every other call. A call takes
+ * its whole answer, which `answer` makes stand by one rename
+ * (`stand-in-answers.ts`), before it notes itself, so an answer set once
+ * `calls` lists a call is for the calls after it. A call whose answer is
  * `hold` notes its process id in `held` and then stands for a minute, a
  * `sleep` in its place, until a signal ends it.
  */
@@ -39,28 +43,22 @@ export function issueGh(base: string): { gh: [string]; calls: () => string[]; he
     join(folder, "gh"),
     [
       `d='${folder}'`,
-      'printf \'%s\\n\' "$*" >> "$d/calls"',
-      'case "$1 $2" in "issue list"|"issue view") ;; *) exit 97 ;; esac',
+      'case "$1 $2" in "issue list"|"issue view") ;; *) printf \'%s\\n\' "$*" >> "$d/calls"; exit 97 ;; esac',
       'k=$2; case "$*" in *" --search "*) k=search ;; esac',
-      // A read of one number is answered from its own file where one stands, so two issues can be read apart.
-      'if [ "$2" = view ] && [ -e "$d/view-$3.out" ]; then k="view-$3"; fi',
-      'if [ -e "$d/$k.hold" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
-      'if [ -e "$d/$k.err" ]; then cat "$d/$k.err" >&2; fi',
-      'if [ -e "$d/$k.out" ]; then cat "$d/$k.out"; elif [ "$2" = list ]; then echo "[]"; fi',
-      'exit "$(cat "$d/$k.exit" 2>/dev/null || echo 0)"',
+      // A read of one number is answered from its own answer where one stands, so two issues can be read apart.
+      `if [ "$2" = view ]; then ${takeAnswer("view-$3", "$k")}; else ${takeAnswer("$k")}; fi`,
+      'printf \'%s\\n\' "$*" >> "$d/calls"',
+      'if [ -e "$r/hold" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
+      'if [ -e "$r/err" ]; then cat "$r/err" >&2; fi',
+      'if [ -e "$r/out" ]; then cat "$r/out"; elif [ "$2" = list ]; then echo "[]"; fi',
+      'exit "$(cat "$r/exit" 2>/dev/null || echo 0)"',
     ].join("\n"),
   );
   return {
     gh: [join(folder, "gh")],
     calls: () => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []),
     held: () => (existsSync(join(folder, "held")) ? readFileSync(join(folder, "held"), "utf8").split("\n").filter((line) => line !== "").map(Number) : []),
-    answer: (call, answer) => {
-      for (const end of ["out", "err", "exit", "hold"] as const) {
-        const value = answer[end];
-        if (value === undefined) rmSync(join(folder, `${call}.${end}`), { force: true });
-        else writeFileSync(join(folder, `${call}.${end}`), String(value));
-      }
-    },
+    answer: (call, answer) => publishAnswer(folder, call, { out: answer.out, err: answer.err, exit: answer.exit === undefined ? undefined : String(answer.exit), hold: answer.hold === undefined ? undefined : "" }),
   };
 }
 

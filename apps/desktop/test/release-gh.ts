@@ -4,6 +4,7 @@
 // files of its folder, and reaches no GitHub.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { publishFile } from "./stand-in-answers";
 import { standIn } from "./stand-ins";
 
 export const TITLE = "release: 0.8.0";
@@ -23,18 +24,21 @@ export const viewed = (number: number, title: string) => ({ number, title, url: 
  * with its code and words, and one `hold` names notes its process id and
  * stands until a signal ends it. Once `gate` is called, the next list of the
  * milestones reads the list as it stands, then waits until `open` before it
- * answers with what it read. Any other call exits 97.
+ * answers with what it read. Any other call exits 97. Each file a case or a
+ * call writes stands whole by one rename (`stand-in-answers.ts`), and a call
+ * takes its fail, its hold, its gate and the file it answers from before it
+ * notes itself, so what a case sets once `calls` lists a call is for the
+ * calls after it.
  */
 export function releaseGh(base: string) {
   const folder = join(base, "gh-releases");
   mkdirSync(folder);
-  writeFileSync(join(folder, "milestones.json"), "[]");
-  writeFileSync(join(folder, "made.json"), JSON.stringify(milestone(33, TITLE)));
+  publishFile(join(folder, "milestones.json"), "[]");
+  publishFile(join(folder, "made.json"), JSON.stringify(milestone(33, TITLE)));
   standIn(
     join(folder, "gh"),
     [
       `d='${folder}'`,
-      'printf \'%s\\n\' "$*" >> "$d/calls"',
       "key=other",
       'case "$1 $2" in',
       '  "api repos/{owner}/{repo}/milestones?"*) key=list ;;',
@@ -44,18 +48,26 @@ export function releaseGh(base: string) {
       '  "issue edit") key=edit ;;',
       '  "issue view") case "$*" in *"--json milestone") key=milestone ;; *) key=view ;; esac ;;',
       "esac",
-      'if [ -e "$d/fail-$key" ]; then cat "$d/fail-$key.err" >&2; code=$(cat "$d/fail-$key"); rm -f "$d/fail-$key"; exit "$code"; fi',
-      'if [ -e "$d/hold-$key" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
-      'if [ "$key" = list ] && mv "$d/gate-list" "$d/gated-$$" 2>/dev/null; then out=$(cat "$d/milestones.json"); while [ -e "$d/gated-$$" ]; do sleep 0.05; done; printf \'%s\\n\' "$out"; exit 0; fi',
-      'for a in "$@"; do case "$a" in description=*) printf \'%s\' "${a#description=}" > "$d/description" ;; esac; done',
+      // A fail is spent by its rename away from its name, which one call alone wins, and it holds its code on its first line and its words after it.
+      'f=""; h=""; g=""; if mv "$d/fail-$key" "$d/spent-$$" 2>/dev/null; then f="$d/spent-$$"; elif [ -e "$d/hold-$key" ]; then h=1; elif [ "$key" = list ] && mv "$d/gate-list" "$d/gated-$$" 2>/dev/null; then g=1; fi',
+      // The call opens the file it answers from before its note: each file is replaced whole by a rename and never written in place, so what it opened stays the answer it took.
+      'file=""; case $key in list) file=milestones.json ;; make|describe) file=made.json ;; issues) file=issues.json ;; view) file="view-$3.json" ;; esac',
+      'o=""; if [ -n "$file" ] && [ -e "$d/$file" ]; then exec 3< "$d/$file"; o=1; fi',
+      // Whether an issue stands in the milestone is the answer of the read of its milestone, so it is taken before the note too.
+      'inside=""; if [ "$key" = milestone ] && [ -e "$d/in-$3" ]; then inside=1; fi',
+      'printf \'%s\\n\' "$*" >> "$d/calls"',
+      'if [ -n "$f" ]; then tail -n +2 "$f" >&2; exit "$(head -n 1 "$f")"; fi',
+      'if [ -n "$h" ]; then echo $$ >> "$d/held"; exec sleep 60; fi',
+      'if [ -n "$g" ]; then out=$(cat <&3); while [ -e "$d/gated-$$" ]; do sleep 0.05; done; printf \'%s\\n\' "$out"; exit 0; fi',
+      'for a in "$@"; do case "$a" in description=*) printf \'%s\' "${a#description=}" > "$d/description.$$" && mv -f "$d/description.$$" "$d/description" ;; esac; done',
       'case $key in',
-      '  list) cat "$d/milestones.json" ;;',
-      '  make) printf \'[%s]\' "$(cat "$d/made.json")" > "$d/milestones.json"; cat "$d/made.json" ;;',
-      '  describe) cat "$d/made.json" ;;',
-      '  issues) cat "$d/issues.json" 2>/dev/null || echo "[]" ;;',
-      '  milestone) if [ -e "$d/in-$3" ]; then printf \'{"milestone":{"number":33,"title":"release: 0.8.0"}}\'; else printf \'{"milestone":null}\'; fi ;;',
+      '  list|describe) cat <&3 ;;',
+      '  make) m=$(cat <&3); printf \'[%s]\' "$m" > "$d/milestones.json.$$" && mv -f "$d/milestones.json.$$" "$d/milestones.json"; printf \'%s\\n\' "$m" ;;',
+      '  issues) if [ -n "$o" ]; then cat <&3; else echo "[]"; fi ;;',
+      '  milestone) if [ -n "$inside" ]; then printf \'{"milestone":{"number":33,"title":"release: 0.8.0"}}\'; else printf \'{"milestone":null}\'; fi ;;',
       '  edit) touch "$d/in-$3"; echo "https://github.com/owner/project/issues/$3" ;;',
-      '  view) cat "$d/view-$3.json" ;;',
+      // A read of an issue with no file fails as the `cat` of a missing file fails.
+      '  view) if [ -n "$o" ]; then cat <&3; else echo "cat: $d/$file: No such file or directory" >&2; exit 1; fi ;;',
       "  *) exit 97 ;;",
       "esac",
     ].join("\n"),
@@ -65,12 +77,9 @@ export function releaseGh(base: string) {
     calls: () => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []),
     held: () => (existsSync(join(folder, "held")) ? readFileSync(join(folder, "held"), "utf8").split("\n").filter((line) => line !== "").map(Number) : []),
     description: () => readFileSync(join(folder, "description"), "utf8"),
-    write: (file: string, value: unknown) => writeFileSync(join(folder, file), typeof value === "string" ? value : JSON.stringify(value)),
-    fail: (key: string, code: number, words: string) => {
-      writeFileSync(join(folder, `fail-${key}`), String(code));
-      writeFileSync(join(folder, `fail-${key}.err`), `${words}\n`);
-    },
-    hold: (key: string, on: boolean) => (on ? writeFileSync(join(folder, `hold-${key}`), "") : rmSync(join(folder, `hold-${key}`), { force: true })),
+    write: (file: string, value: unknown) => publishFile(join(folder, file), typeof value === "string" ? value : JSON.stringify(value)),
+    fail: (key: string, code: number, words: string) => publishFile(join(folder, `fail-${key}`), `${String(code)}\n${words}\n`),
+    hold: (key: string, on: boolean) => (on ? publishFile(join(folder, `hold-${key}`), "") : rmSync(join(folder, `hold-${key}`), { force: true })),
     moved: (number: number) => existsSync(join(folder, `in-${String(number)}`)),
     gate: () => writeFileSync(join(folder, "gate-list"), ""),
     gated: () => readdirSync(folder).filter((name) => name.startsWith("gated-")),
