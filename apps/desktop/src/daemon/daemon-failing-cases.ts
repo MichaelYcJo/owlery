@@ -135,9 +135,9 @@ export class FailingCasesSubject {
     await Promise.all(this.reading.values());
   }
 
-  /** Arranges the next timed listing, where none is arranged and a client is connected. The timer holds neither the daemon nor the Mac. */
+  /** Arranges the next timed listing, where none is arranged. Each caller runs while a client is connected: a hello, a `readLists`, an adding with a client connected, and a timed listing that found one. The timer holds neither the daemon nor the Mac. */
   private arm(): void {
-    if (!this.on || this.timer !== undefined || this.uses.clients.size === 0) return;
+    if (!this.on || this.timer !== undefined) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.tick();
