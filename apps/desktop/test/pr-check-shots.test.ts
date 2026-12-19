@@ -143,7 +143,7 @@ describe("the pull request check's count of the screenshots' links", () => {
     expect(worktree.output).not.toContain(BOARD);
   });
 
-  it("posts the title of its own where the count alone refuses a ready pull request, neutral for a draft, and the title of another refusal where one stands beside it, with the count's refusals in the summary each time", async () => {
+  it("posts the title of its own where the count alone refuses a ready pull request, a success titled as a draft for a draft, and the title of another refusal where one stands beside it, with the count's refusals in the run's summary each time", async () => {
     const { url, sent } = await server();
     const env = posting(url);
     const last = (): Sent["body"] | undefined => sent.at(-1)?.body;
@@ -152,29 +152,29 @@ describe("the pull request check's count of the screenshots' links", () => {
     const made = await shotBranch();
     const alone = await run(made, { body: link(made.shots, VIEW), args: ["--post"], env });
     expect(alone.exit, alone.output).toBe(1);
-    expect(last()).toMatchObject({ conclusion: "failure", output: { title: "The body lacks a screenshot's link" } });
-    expect(last()?.output.summary).toContain(inSummary);
+    expect(last()).toMatchObject({ state: "failure", description: "The body lacks a screenshot's link" });
+    expect(alone.summary).toContain(inSummary);
 
     const draft = await run(made, { draft: true, body: link(made.shots, VIEW), args: ["--post"], env });
     expect(draft.exit, draft.output).toBe(0);
-    expect(last()).toMatchObject({ conclusion: "neutral", output: { title: "Draft: judged when it is ready" } });
-    expect(last()?.output.summary).toContain(inSummary);
+    expect(last()).toMatchObject({ state: "success", description: "Draft: judged when it is ready" });
+    expect(draft.summary).toContain(inSummary);
 
     // The body arm refuses its section beside the count.
     const base = git(made.repo, "rev-parse", "main").trim();
     const both = await run(made, { body: [link(made.shots, VIEW), ...bodySection(`target: ${base} against main`, ...made.block.slice(1))].join("\n"), args: ["--post"], env });
     expect(both.exit).toBe(1);
-    expect(last()).toMatchObject({ conclusion: "failure", output: { title: "The records are refused" } });
-    expect(last()?.output.summary).toContain(inSummary);
-    expect(last()?.output.summary).toContain("the pull request's body, line 8: the section's verdict block holds");
+    expect(last()).toMatchObject({ state: "failure", description: "The records are refused" });
+    expect(both.summary).toContain(inSummary);
+    expect(both.summary).toContain("the pull request's body, line 8: the section's verdict block holds");
 
     // The head holds no inspection.
     const uninspected = await reviewedShotWork.copy(cleanups);
     gated(uninspected);
     const none = await run(uninspected, { body: link(git(uninspected.repo, "rev-parse", "HEAD").trim(), VIEW), args: ["--post"], env });
     expect(none.exit).toBe(1);
-    expect(last()).toMatchObject({ conclusion: "failure", output: { title: "Not cleared: no inspection at the head commit" } });
-    expect(last()?.output.summary).toContain(inSummary);
+    expect(last()).toMatchObject({ state: "failure", description: "Not cleared: no inspection at the head commit" });
+    expect(none.summary).toContain(inSummary);
     expect(sent).toHaveLength(4);
   });
 

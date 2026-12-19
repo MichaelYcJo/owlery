@@ -11,7 +11,7 @@
 import { INSPECTION_CHECK } from "../../shared/protocol-github";
 import type { WorkItem } from "../../shared/protocol-work-item";
 
-/** The sentence of the check `inspection` that failed at the pull request's head, with the title GitHub gives that run's output where Owlery holds one, and saying it holds none otherwise. */
+/** The sentence of the check `inspection` that failed at the pull request's head, with the title GitHub gives that run's output, or the description of its commit status, where Owlery holds one, and saying it holds none otherwise. */
 export function checkFailedSays(title: string | null): string {
   const said = `The check "${INSPECTION_CHECK}" failed on GitHub at the pull request's head`;
   return title === null ? `${said}, and Owlery holds no title of that run.` : `${said}: ${title}`;

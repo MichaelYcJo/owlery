@@ -87,7 +87,13 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * checks); and every
  * newest run of every check GitHub lists passed, concluded neutral or was skipped, with
  * `INSPECTION_CHECK` concluded `SUCCESS` among them, since a `NEUTRAL` or a
- * `SKIPPED` one judged nothing; and
+ * `SKIPPED` one, and a commit status of that name whose description is the
+ * title of a result of the check that judged nothing, judged nothing
+ * (`pull-request-checks.ts#inspectedIn`), and the hold on that check says
+ * so where its verdict reads `neutral`, and says that Owlery could not read
+ * the result where the verdict reads `passed` and the head is still not
+ * inspected, which `github.ts#viewPullRequestUpdated` gives where it could
+ * not read a status's description; and
  * `unread` counts no heavy decision that stands decided and that the
  * person's look does not hold, and no step that stands left, so a decision
  * costly to undo, or an action that leaves the machine, is read by the
@@ -117,7 +123,7 @@ export function mergeOwed(given: {
   destination: string | null;
   chosen: boolean;
   chosenBase: string | null;
-  pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list"> & { base: string; draft: boolean; inspected: boolean };
+  pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list" | "inspectionCheck"> & { base: string; draft: boolean; inspected: boolean };
   head: string;
   /** The stored pull request's `pushed`, after the read's rewrite of the body. */
   pushed: string;
@@ -146,7 +152,11 @@ export function mergeOwed(given: {
   if (pullRequest.checks === "pending") return held("A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
   const failed = pullRequest.list.find((check) => check.state === "failed");
   if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`);
-  if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it.`);
+  if (pullRequest.checks !== "passed" || !pullRequest.inspected) {
+    if (pullRequest.inspectionCheck?.state === "neutral") return held(`The check ${INSPECTION_CHECK} on the pull request's head judged nothing, as a draft's or a hotfix branch's result does, so Owlery does not merge it.`);
+    if (pullRequest.inspectionCheck?.state === "passed") return held(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the pull request's head judged the work, so it does not merge it until a later read does.`);
+    return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it.`);
+  }
   if (given.unread.heavy > 0 || given.unread.steps > 0) return held(heavyUnreadSays);
   const { reads } = given;
   if (reads === null) return { owed: "read" };

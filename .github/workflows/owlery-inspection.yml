@@ -1,8 +1,8 @@
 # The pull request check of Owlery: a pull request that declares a work item
 # carries the records it owes, and a ready one carries a cleared inspection
 # at its head. A pull request that declares no work item is not judged.
-# The check posts its verdict as the check `inspection` on the pull request's
-# head commit, which an administrator can make required.
+# The check posts its verdict as the commit status `inspection` on the pull
+# request's head commit, which an administrator can make required.
 # This file fetches the check from Owlery's repository at one release, the
 # one named below. That line moves when the file is written again.
 
@@ -20,6 +20,7 @@ concurrency:
 permissions:
   contents: read
   checks: write
+  statuses: write
 
 jobs:
   records:

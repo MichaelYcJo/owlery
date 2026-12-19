@@ -585,7 +585,7 @@ describe("the watch of an open pull request", () => {
       gh.answer("status", posted("attempt 1"));
     });
     await until(() => (w.inStore()?.failedChecks?.[0]?.output === "kept" ? true : undefined), "the first post's event whose output is kept");
-    expect(w.inStore()?.failedChecks).toEqual([{ name: "probe", link: PROBE_PAGE, startedAt: EARLIER, head: w.at, since: 7, output: "kept", title: null }]);
+    expect(w.inStore()?.failedChecks).toEqual([{ name: "probe", link: PROBE_PAGE, startedAt: EARLIER, head: w.at, since: 7, output: "kept", title: "attempt 1" }]);
     expect(textsOf(w)).toHaveLength(1);
     // The service posts the status failed again at the same head with the same page; the read of its text fails first.
     clock.at = 9;

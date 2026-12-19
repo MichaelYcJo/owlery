@@ -2,8 +2,9 @@
 // The checks of a pull request as Owlery reads them from what `gh pr view`'s
 // `statusCheckRollup` gives (`src/daemon/pull-request-checks.ts`): each check run and
 // status context, the pull request's one state, an entry it cannot read, and
-// how many it keeps; the newest run of the check `inspection`, whether the
-// head is inspected, and how the store reads that run.
+// how many it keeps; the verdict of the check `inspection`, its commit status
+// before its newest run, whether the head is inspected, and how the store
+// reads that verdict.
 import { describe, expect, it } from "vitest";
 import { failuresAfter } from "../src/daemon/check-failures";
 import { isPullRequest, pullRequestOf } from "../src/daemon/github";
@@ -12,7 +13,10 @@ import type { InspectionCheck, PullRequest } from "../src/shared/protocol-github
 
 describe("the checks of a pull request, as gh pr view's statusCheckRollup gives them", () => {
   const run = (name: string, status: string, conclusion: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: `https://github.com/owner/project/runs/${name}`, workflowName: "inspection" });
+  /** A status context as `gh pr view` prints it, with no `description` (`frame/design.md` G13 of #1640). */
   const context = (name: string, state: string) => ({ __typename: "StatusContext", context: name, state, targetUrl: `https://ci.example/${name}` });
+  /** The status context `name` as `github.ts#viewPullRequestUpdated` hands it on once it has read the description from the head's statuses, which it does for the status `inspection` that reads `SUCCESS` alone (cases in `pull-request.test.ts`). */
+  const described = (name: string, state: string, description: string | null) => ({ ...context(name, state), description });
   /** No event of a workflow run read, as where no two check runs share a name and `viewPullRequest` reads none. */
   const NONE: ReadonlyMap<string, string> = new Map();
 
@@ -211,16 +215,52 @@ describe("the checks of a pull request, as gh pr view's statusCheckRollup gives 
     expect(inspectionCheckIn([inspection("FAILURE", "2026-12-15T14:00:00Z", 1, "COMPLETED", "check"), inspection("SUCCESS", "2026-12-15T15:00:00Z", 2)])).toEqual({ state: "passed", link: "https://github.com/owner/project/runs/2" });
     expect(inspectionCheckIn([failedLater, inspection("SUCCESS", "2026-12-15T14:00:00Z", 1, "COMPLETED", "check")])).toEqual({ state: "failed", link: "https://github.com/owner/project/runs/2" });
     for (const [later, state] of [[inspection(null, "2026-12-15T15:00:00Z", 2, "IN_PROGRESS"), "pending"], [inspection("NEUTRAL", "2026-12-15T15:00:00Z", 2), "neutral"], [inspection("SKIPPED", "2026-12-15T15:00:00Z", 2), "skipped"], [inspection("CANCELLED", "2026-12-15T15:00:00Z", 2), "failed"]] as const) expect(inspectionCheckIn([earlier, later]), state).toEqual({ state, link: "https://github.com/owner/project/runs/2" });
-    // A status context of the name that reads success reads passed at its own address, beside any run; one that reads otherwise is read where no run of the name stands.
+    // A status context of the name is read at its own address, as a check's row reads it, beside any run of the name (H3 of #1640).
     expect(inspectionCheckIn([failedLater, context("inspection", "SUCCESS")])).toEqual({ state: "passed", link: "https://ci.example/inspection" });
     expect(inspectionCheckIn([context("inspection", "FAILURE"), run("build", "COMPLETED", "SUCCESS")])).toEqual({ state: "failed", link: "https://ci.example/inspection" });
-    expect(inspectionCheckIn([context("inspection", "PENDING"), failedLater])).toEqual({ state: "failed", link: "https://github.com/owner/project/runs/2" });
+    expect(inspectionCheckIn([context("inspection", "PENDING"), failedLater])).toEqual({ state: "pending", link: "https://ci.example/inspection" });
     // A run with no address has none, and a rollup with no run or context of the name gives nothing.
     expect(inspectionCheckIn([{ ...failedLater, detailsUrl: null }])).toEqual({ state: "failed", link: null });
     expect(inspectionCheckIn([run("build", "COMPLETED", "FAILURE"), context("ci/inspection", "FAILURE"), "a line"])).toBeUndefined();
     // Whatever the rollup, the newest run reads passed exactly where the head reads inspected.
-    const rollups = [[earlier], [earlier, failedLater], [failedLater, earlier], [context("inspection", "SUCCESS")], [context("inspection", "FAILURE")], [failedLater, context("inspection", "SUCCESS")], [run("build", "COMPLETED", "SUCCESS")], [inspection(null, undefined, 2, "QUEUED"), earlier]];
+    const rollups = [[earlier], [earlier, failedLater], [failedLater, earlier], [context("inspection", "SUCCESS")], [context("inspection", "FAILURE")], [failedLater, context("inspection", "SUCCESS")], [earlier, context("inspection", "FAILURE")], [earlier, described("inspection", "SUCCESS", "Draft: judged when it is ready")], [run("build", "COMPLETED", "SUCCESS")], [inspection(null, undefined, 2, "QUEUED"), earlier]];
     for (const rollup of rollups) expect(inspectionCheckIn(rollup)?.state === "passed", JSON.stringify(rollup)).toBe(inspectedIn(rollup));
+  });
+
+  it("reads the status inspection that reads success with the title of a result that judged nothing as neutral: its row says so, the line counts it with the neutral checks, and the head is not inspected (A4 of #1640)", () => {
+    // Each title the check posts a result that judged nothing under is read so through `viewPullRequest` by `pull-request-checks-titles.test.ts`; a draft's stands for them here, on the entry as the view completes it.
+    const draft = "Draft: judged when it is ready";
+    const read = checksOf([described("inspection", "SUCCESS", draft), run("build", "COMPLETED", "SUCCESS")], NONE);
+    expect(read.list.map(({ name, state }) => `${name} ${state}`)).toEqual(["inspection neutral", "build passed"]);
+    expect(read.checks).toBe("passed");
+    expect(inspectionCheckIn([described("inspection", "SUCCESS", draft)])).toEqual({ state: "neutral", link: "https://ci.example/inspection" });
+    expect(inspectedIn([described("inspection", "SUCCESS", draft)])).toBe(false);
+    // Another context's status keeps the state it reads, whatever its description says, and so does a status of the name that failed.
+    expect(checksOf([described("ci/lint", "SUCCESS", draft)], NONE).list[0]?.state).toBe("passed");
+    expect(checksOf([described("inspection", "FAILURE", draft)], NONE).list[0]?.state).toBe("failed");
+    // A title that judged something, a result that declares no work item among them, passes.
+    for (const title of ["Cleared at 4293fbd", "Not judged: no work item is declared", "Draft", null]) {
+      expect(inspectionCheckIn([described("inspection", "SUCCESS", title)])?.state, String(title)).toBe("passed");
+      expect(inspectedIn([described("inspection", "SUCCESS", title)]), String(title)).toBe(true);
+    }
+  });
+
+  it("reads the status inspection as the verdict where a check run of that name stands at the same head too, whatever the run reads, and drops that run from the checks (A7 of #1640)", () => {
+    const status = (state: string) => (state === "SUCCESS" ? described("inspection", state, "Cleared at 4293fbd") : context("inspection", state));
+    for (const rollup of [[earlier, status("FAILURE")], [status("FAILURE"), earlier]]) {
+      expect(inspectionCheckIn(rollup)).toEqual({ state: "failed", link: "https://ci.example/inspection" });
+      expect(inspectedIn(rollup)).toBe(false);
+    }
+    const failedRun = inspection("FAILURE", "2026-12-15T15:00:00Z", 2);
+    for (const rollup of [[failedRun, status("SUCCESS")], [status("SUCCESS"), failedRun]]) {
+      expect(inspectedIn(rollup)).toBe(true);
+      const read = checksOf([...rollup, run("build", "COMPLETED", "SUCCESS")], NONE);
+      expect([read.checks, read.listCount, read.list.map(({ name, link }) => `${name} ${String(link)}`)]).toEqual(["passed", 2, ["inspection https://ci.example/inspection", "build https://github.com/owner/project/runs/build"]]);
+      expect(failuresAfter({ head: "a".repeat(40), list: read.list }, undefined, { at: 1, clock: 1, restMs: 1, tried: () => undefined }).events).toEqual([]);
+    }
+    expect(inspectedIn([earlier, status("SUCCESS"), inspection("FAILURE", "2026-12-15T15:00:00Z", 2)])).toBe(true);
+    // Where no status of the name stands, the runs of the check are kept as before.
+    expect(checksOf([failedRun, context("ci/inspection", "SUCCESS")], NONE).list.map(({ name }) => name)).toEqual(["inspection", "ci/inspection"]);
   });
 
   it("reads and copies the newest run of inspection a store holds, and refuses one whose state or address is of another kind (#1387 H1, S8)", () => {

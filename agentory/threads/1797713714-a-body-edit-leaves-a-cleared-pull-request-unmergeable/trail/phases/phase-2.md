@@ -1,0 +1,51 @@
+# Phase 2: 1797713714-a-body-edit-leaves-a-cleared-pull-request-unmergeable
+
+## What this phase found
+
+**The frame holds at HEAD, and the phase built H3 and the operations of `## Rule changes` on `docs/aicd.md` *What holds for every workflow*, `docs/architecture.md` *Code runs the order, the orchestrator judges* and their Korean editions as stated.** Each `from` stood once in its file at `d8142104c` before the phase wrote its `to`.
+
+**The list of checks drops a check run `inspection` where a status of that name stands.** H3 says the status is read before any check run of that name. The `to` of `docs/aicd.md` *What holds for every workflow* item 7 says Owlery reads the check `inspection` by its commit status where one stands, and the same item's merge condition reads the newest run of every check GitHub lists. A check run of the earlier check that failed would otherwise leave the line failed, give a failed-check event and hold the merge beside a status that passed. So `pull-request-checks.ts#newestRuns` keeps no such check run, and `PullRequest.listCount` counts none. The round reads it against H3 and that `to`.
+
+**A gap of the frame, filled: where the failed-check event's text is read when both a status and a check run `inspection` stand at one head.** H3 says a failed status's description is the title the event holds, and *Scope* item 3 places "a status before any check run of that name" in `check-output.ts` too. The read took the check run of the event's name wherever no check run had the event's address, and a status's address is never a check run's, so it read the earlier check's run. The phase reads the commit's statuses before a check run of the name for the check `inspection` alone, and keeps the order of every other check as it was: a check of another name whose event's address matches no check run still takes the check run of its name, with no read of the statuses. Who reads the result: the view's sentence of #1387, through `FailedCheck.title`, and the round.
+
+**The `left to the build` row on where the daemon keeps its spelling of the three neutral titles.** They stand in `pull-request-checks.ts#NEUTRAL_TITLES`, beside the reading that uses them. No other module reads them, and the overlap row of #1259 in `frame/plan.md` names `protocol-github.ts` as the one file the two would share had the titles stood there. H3's case that ties the daemon's spelling to the check's is `apps/desktop/test/pull-request-checks-titles.test.ts`. It runs Python's own parser over `chain_check.py` and lists the title of every `Outcome` built with `NEUTRAL`. It also counts each read of `NEUTRAL` outside such a call and outside `STATES`, so a neutral result the list does not reach fails it. It is of the layer `process`, since a `logic` file starts no process (`docs/testing.md` *The layers*), and `scripts/suite-reads.mjs` names it as the reader of `chain_check.py`.
+
+**The `left to the build` row on places outside the policy root that state the verdict is a check run.** The search was `git grep -n -i` for `status context of that name`, `matched a commit status`, ``as Owlery's check `inspection` is``, ``NEUTRAL` or a `SKIPPED``, ``concluded `SUCCESS` ``, ``newest run of the check `INSPECTION_CHECK` ``, ``newest run of the check `inspection` ``, `gives no title for`, `status has no title` and `check run's output, or`, outside `agentory/threads/`. It is a sample: it finds only the spellings it names. Beyond the two daemon files, the phase rewrote these places:
+
+- `apps/desktop/src/daemon/github.ts`, the docstring of `Viewed`, which said `inspected` reads whether the newest run concluded `SUCCESS`.
+- `apps/desktop/src/daemon/chain/pull-request.ts`, the docstring of `mergeOwed`, whose reason for `SUCCESS` named only a `NEUTRAL` and a `SKIPPED` run.
+- `apps/desktop/src/shared/protocol-github.ts`, the docstrings of `InspectionCheck`, `PullRequest.listCount` and `FailedCheck.title`. The last said a status gives no title.
+- `apps/desktop/src/renderer/view/inspection-apart.ts`, the docstring of `checkFailedSays`.
+
+The places the search found and the phase left stand in `gaps.md` `## Not done`, with why each still reads true.
+
+**The changed and new cases were seen red** against the code of `d8142104c`, the commit before the phase, with the cases at HEAD. Each failed on its own assertion of H3: the status's description given as no title (`check-output.test.ts`, the case of #1387 S6 and the case of A6), the pending status read as the failed run (`pull-request-checks.test.ts`, the case of #1387 S5), the draft's status read `passed` (the case of A4 and `pull-request-checks-titles.test.ts`), the failed status read `passed` beside a run that passed (the case of A7), and the stored title `null` (`daemon-pull-request.test.ts`, the case of #1475 S1). The output stands in the builder's scratch folder for this phase.
+
+```
+agentic red --from d8142104c --timeout 560 --tests "sh -c 'cd <root>/apps/desktop && OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pull-request-checks.test.ts test/pull-request-checks-titles.test.ts test/check-output.test.ts test/daemon-pull-request.test.ts >> <scratch>/red.txt 2>&1'" apps/desktop/src/daemon/pull-request-checks.ts apps/desktop/src/daemon/check-output.ts
+agentic red: red (exit 1 with the paths as d8142104c holds them, exit 0 at HEAD 8065b5f23; 0 of 2 paths did not stand at d8142104c, and 0 files of HEAD's were taken out; 107.7s)
+```
+
+**Each unit the phase added to the reading of the checks was broken alone.** The mutants were: a neutral title read `passed`; the draft's title left out of `NEUTRAL_TITLES`; the title read neutral on a status of any context; no status seen, so no check run dropped; the drop taken out of `newestRuns`; the newest run read before the status, which is the seam of the earlier order that a case held; a status of any context taken as the status `inspection`; every check run dropped beside the status. Each failed on an assertion of `pull-request-checks.test.ts` or `pull-request-checks-titles.test.ts`, as its file under `<scratch>/mutants-pull-request-checks` shows.
+
+```
+agentic mutate apps/desktop/src/daemon/pull-request-checks.ts --replace '? "neutral" : "passed";' '? "passed" : "passed";' --replace '"Draft: judged when it is ready", "Skipped' '"Skipped' --replace 'entry.context === INSPECTION_CHECK && NEUTRAL_TITLES' 'NEUTRAL_TITLES' --replace 'const statused = rollup.some(isInspectionStatus);' 'const statused = false;' --replace 'return !replaced(entry) && (key' 'return (key' --replace 'const read = status ?? newest;' 'const read = newest ?? status;' --replace 'entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK;' 'entry.__typename === "StatusContext";' --replace 'entry.__typename === "CheckRun" && entry.name === INSPECTION_CHECK;' 'entry.__typename === "CheckRun";' --cwd <root>/apps/desktop --timeout 500 --out <scratch>/mutants-pull-request-checks --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pull-request-checks.test.ts test/pull-request-checks-titles.test.ts --bail=1"
+agentic mutate: 8 mutants, 8 red, 0 SURVIVED, 0 with no verdict (17.9s)
+```
+
+**Each unit the phase added to the read of a failure was broken alone.** The mutants were: the check run of the name taken before the statuses for `inspection`, which is the seam of the earlier order that a case held; the status's description given as no title; no check run of the name taken where no status matches; the statuses read first for every check. Each failed on an assertion of `check-output.test.ts`, as its file under `<scratch>/mutants-check-output` shows.
+
+```
+agentic mutate apps/desktop/src/daemon/check-output.ts --replace 'let run = linked ?? (event.name === INSPECTION_CHECK ? undefined : named);' 'let run = linked ?? named;' --replace 'title: status?.description ?? null' 'title: null' --replace '    run = named;' '    run = undefined;' --replace 'event.name === INSPECTION_CHECK ? undefined : named' 'undefined' --cwd <root>/apps/desktop --timeout 500 --out <scratch>/mutants-check-output --tests "env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/check-output.test.ts --bail=1"
+agentic mutate: 4 mutants, 4 red, 0 SURVIVED, 0 with no verdict (6.1s)
+```
+
+**The phase's runs**, at `8065b5f23`, the commit that holds the phase's code. `<scratch>` is the builder's scratch folder for this phase, and `<root>` the repository's top.
+
+- `pnpm run typecheck` in `apps/desktop`: exit 0.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pull-request-checks.test.ts test/pull-request-checks-titles.test.ts test/check-output.test.ts test/daemon-pull-request.test.ts` in `apps/desktop`, the run at HEAD of the `agentic red` above: exit 0.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/inspection-apart.test.ts test/view-check-output.test.ts test/pull-request.test.ts test/unplaced-checks.test.ts test/tests-reading.test.ts`, with the four files above, in `apps/desktop`, over the same code as `8065b5f23`, before its commit: `Test Files  1 failed | 8 passed (9)`, the failed file `daemon-pull-request.test.ts`, whose case of #1475 S1 expected no title for a status. The phase changed that expectation to H3's, and the run at HEAD above passed it.
+- `OWLERY_TEST_SLOW=1 OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/pull-request-checks-titles.test.ts test/daemon-pull-request.test.ts` in `apps/desktop`, the files of the layers `process` and `daemon` whose cases the phase added or changed, slowed as `docs/testing.md` *The runs of a work item* asks: exit 0, `Test Files  2 passed (2)`.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/citations.test.ts test/file-sizes.test.ts test/layers.test.ts test/reach-guard.test.ts` in `apps/desktop`: exit 0, `Test Files  4 passed (4)`.
+- This is the plan's last phase. `node apps/desktop/scripts/tests-reading.mjs` names 606 test files for the paths the phase changed, the built-app files among them, since `protocol-github.ts` and `scripts/suite-reads.mjs` reach nearly every file. The other files of that listing are the broad run's, which runs every test file at a work item's first gate (`docs/testing.md` *The runs of a work item*).
+- No `Fast checks` key stands in `agentory/config.json`, so the phase ran no tree-wide fast check.
