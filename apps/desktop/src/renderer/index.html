@@ -436,8 +436,8 @@
       .failed-tag .title { color: var(--state-failed); }
       .draft .tag, .failed-tag .tag { flex: none; font-family: var(--font-mono); font-size: var(--size-caption); color: var(--ink-faint); }
       .draft .repo, .failed-tag .repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--size-second); color: var(--ink-muted); }
-      /* A draft's item holds its row and, after it, "Publish…", a button and not the main one, which opens the dialog that publishes the draft; the row takes the room the button leaves. */
-      .draft-item { display: flex; align-items: center; gap: var(--space-3); }
+      /* A draft's item holds its row and, after it, "Publish…", a button and not the main one, which opens the dialog that publishes the draft; the row takes the room the button leaves, and the button's right edge stands where the rows' text ends, as "Copy issue" of a failing case does, clear of the list's scroll bar. */
+      .draft-item { display: flex; align-items: center; gap: var(--space-3); padding-right: 10px; }
       .draft-item > .draft { flex: 1; min-width: 0; }
       /* Where a repository's latest read of its drafts or of the runs at its tags failed, a sentence under the rows says when that read was last made and why it failed, wrapped. */
       .draft-note { margin: 0; padding: var(--space-3) 18px 0; font-size: var(--size-second); color: var(--ink-muted); }
