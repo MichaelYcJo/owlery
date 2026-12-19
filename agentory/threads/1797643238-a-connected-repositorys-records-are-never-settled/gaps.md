@@ -2,8 +2,9 @@
 
 ## Not verified
 
-- nothing
-  why: Phase 1 took each run its *Verified by* cell gives the build, the run on the real path among them, at `fcad0b883`, and phase 2 took each run its cell gives the build, the built-app run on the real path and the screenshot run among them, at `38f75d97a`, as `trail/phases/phase-2.md` names them. The fix pass of round 1 took the built-app run on the real path (`apps/desktop/test/settle-dialog.test.ts`) and the screenshot run again at `137d6ebd6`, and the fix pass of round 2 took the built-app run on the real path at `706769801`, each over the paths its fixes changed. Neither cell gives a run to the orchestrator.
+| Item | Who must answer |
+|---|---|
+| closed The screenshot run at the commit the broad gate reads, since round 1's fix pass changed `apps/desktop/src/renderer/index.html` and `renderer.ts` and the merges of the base brought other work's changes of `apps/desktop/src/renderer/`, which the `screenshots` entry of `Check inputs` selects. Phase 1 took each run its *Verified by* cell gives the build, the run on the real path among them, at `fcad0b883`, and phase 2 took each run its cell gives the build, the built-app run on the real path and the screenshot run among them, at `38f75d97a`, as `trail/phases/phase-2.md` names them. The fix pass of round 1 took the built-app run on the real path (`apps/desktop/test/settle-dialog.test.ts`) and the screenshot run again at `137d6ebd6`, and the fix pass of round 2 took the built-app run on the real path at `706769801`, each over the paths its fixes changed. Neither cell gives a run to the orchestrator. | Closed 2026-12-19 by the orchestrator's run at `a68e9289f`, beside the broad gate: `OWLERY_BACKGROUND=1 pnpm run screenshots` in `apps/desktop`, exit 0, `test/screenshots.test.ts` passed in 197 s; no shot in the tree changed (`git status` clean after it), and the work item commits none. |
 
 ## Not done
 
