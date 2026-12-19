@@ -359,8 +359,10 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     // The finished work item's merge is delegated to Owlery, so the daemon reads the repository's methods, the base's rules, the head's runs, its comparison with the base and the pull request's reviews for it, and the review that requests changes holds the merge, so no call of `gh pr merge` stands among them.
     expect(calls.filter(readsForTheMerge).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("pr merge "))).toEqual([]);
-    // The view `publish-draft` reads the draft's release again with the drafts' read, and nothing presses "Publish", so no call of `gh release` stands.
+    // The view `publish-draft` reads the draft's release again with the press's own read, the drafts' read given the draft's tag, and nothing presses "Publish", so no call of `gh release` stands.
+    const PRESS_READ = `${DRAFTS_ARGS.slice(0, 6).join(" ")} -f tag=v0.3.0 `;
+    expect(calls.filter((call) => call.startsWith(PRESS_READ)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ)).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });

@@ -161,14 +161,26 @@ describe("the dialog that publishes a draft release in the built app", () => {
     await cancel();
   });
 
-  it("opens the field with the note the draft holds on GitHub in place of the composed note, under the sentence that says so (round 1, finding 1)", async () => {
+  it("opens the field with the note the draft holds on GitHub in place of the composed note, under the sentence that says so, sends that note back with the publish, and publishes nothing where the note on GitHub changed since the dialog opened (round 1, finding 1; round 2, finding 1)", async () => {
     const body = "Written on GitHub.\n\nA second line.";
-    gh.answer("api graphql", { out: draftsText("ADMIN", [{ ...DRAFT, description: body }, OLDER], NAME) });
+    gh.answer("api graphql", { out: draftsText("ADMIN", [DRAFT, OLDER], NAME, body) });
     try {
       await openFromRow();
       await app.until(`${DIALOG}.open && !document.getElementById("publish-draft-note-field").hidden`, "the dialog with its field");
       expect(await app.evaluate(`document.getElementById("publish-draft-note").value`)).toBe(body);
       expect(await said()).toBe("Publish Owlery 0.7.0|project|v0.7.0||The draft holds a note written on GitHub, so the field opens with it in place of the note Owlery composed from the changelog fragments.|");
+      // The note the dialog opened with goes back with the publish, so the daemon reaches GitHub's call, which refuses here, and publishes nothing.
+      const before = releaseCalls().length;
+      gh.answer("release edit", { exit: 1, err: "HTTP 422: Validation Failed\n" });
+      await app.click("#publish-draft-submit");
+      await app.until(`document.getElementById("publish-draft-error").textContent === "HTTP 422: Validation Failed"`, "GitHub's refusal in the dialog");
+      expect(releaseCalls().length).toBe(before + 1);
+      // A line written on GitHub after the dialog opened: the press publishes nothing and the dialog says so.
+      gh.answer("api graphql", { out: draftsText("ADMIN", [DRAFT, OLDER], NAME, `${body}\n\nA line written later.`) });
+      await app.click("#publish-draft-submit");
+      await app.until(`document.getElementById("publish-draft-error").textContent.startsWith("The note of the release")`, "the refusal of a note changed on GitHub");
+      expect(await app.evaluate(`document.getElementById("publish-draft-error").textContent`)).toBe("The note of the release v0.7.0 on GitHub changed since the dialog opened, so Owlery publishes nothing: open the dialog again to read it.");
+      expect(releaseCalls().length).toBe(before + 1);
       await cancel();
     } finally {
       gh.answer("api graphql", { out: draftsText("ADMIN", [DRAFT, OLDER], NAME) });

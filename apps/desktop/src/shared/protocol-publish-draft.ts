@@ -20,7 +20,7 @@ export interface ComposeReleaseNote {
  * sentence of what could not be read, null where all read; `latest` the
  * default of the box "Mark as the latest release"; `prerelease` whether
  * GitHub holds the draft as a prerelease; `body` the note the draft holds on
- * GitHub now, as GitHub gives it, empty where it holds none.
+ * GitHub now, as the press's own read gives it, empty where it holds none.
  */
 export interface ReleaseNoteComposed {
   type: "releaseNoteComposed";
@@ -36,13 +36,14 @@ export interface ReleaseNoteComposed {
   prerelease: boolean;
 }
 
-/** The window publishes the draft of `tag` with the note and the box the dialog holds (H2). */
+/** The window publishes the draft of `tag` with the note and the box the dialog holds (H2), and the `body` H1 answered the dialog with, which the daemon refuses the publish on where GitHub holds another note now. */
 export interface PublishDraftRelease {
   type: "publishDraftRelease";
   requestId: number;
   repositoryId: number;
   tag: string;
   note: string;
+  body: string;
   latest: boolean;
 }
 

@@ -93,8 +93,14 @@ const repositoryWhere = (c: Connected, test: (repository: Repository) => boolean
 /** The answer to the request of that number: the press's answer of the type given, or its `error`. */
 const answerTo = (c: Connected, requestId: number): Promise<ServerMessage> => c.until(() => c.messages.find((m) => "requestId" in m && m.requestId === requestId && m.type !== "done"));
 
+/** The opening of the press's own read of the releases, which names the press's tag after the owner and the name. */
+const PRESS_READ = `${DRAFTS_ARGS.slice(0, 6).join(" ")} -f tag=`;
+
+/** The calls of the press's own read the stand-in noted. */
+const pressReads = (kept: Kept): number => kept.gh.calls().filter((call) => call.startsWith(PRESS_READ)).length;
+
 /** The calls of the drafts' read the stand-in noted, the press's own reads among them. */
-const reads = (kept: Kept): number => kept.gh.calls().filter((call) => call === DRAFTS_ARGS.join(" ")).length;
+const reads = (kept: Kept): number => kept.gh.calls().filter((call) => call === DRAFTS_ARGS.join(" ")).length + pressReads(kept);
 
 /** The calls of `gh release` the stand-in noted. */
 const releaseCalls = (kept: Kept): string[] => kept.gh.calls().filter((call) => call.startsWith("release "));
@@ -106,8 +112,8 @@ async function compose(kept: Kept, requestId: number, tag = "v0.7.0", repository
 }
 
 /** Publishes the draft of the tag, and gives the answer. */
-async function publish(kept: Kept, requestId: number, given: { tag?: string; note?: string; latest?: boolean; repositoryId?: number } = {}): Promise<ServerMessage> {
-  kept.c.send({ type: "publishDraftRelease", requestId, repositoryId: given.repositoryId ?? kept.id, tag: given.tag ?? "v0.7.0", note: given.note ?? NOTE, latest: given.latest ?? true });
+async function publish(kept: Kept, requestId: number, given: { tag?: string; note?: string; body?: string; latest?: boolean; repositoryId?: number } = {}): Promise<ServerMessage> {
+  kept.c.send({ type: "publishDraftRelease", requestId, repositoryId: given.repositoryId ?? kept.id, tag: given.tag ?? "v0.7.0", note: given.note ?? NOTE, body: given.body ?? "", latest: given.latest ?? true });
   return answerTo(kept.c, requestId);
 }
 
@@ -115,16 +121,17 @@ describe("the note of the dialog that publishes a draft", () => {
   it("reads the releases again and answers the note of a draft whose tag the clone holds, the tag its range starts after, its count, the box ticked and no prerelease, and publishes nothing (H1, H3)", async () => {
     const kept = await pressing();
     await repositoryWhere(kept.c, (r) => r.drafts !== undefined);
-    const before = reads(kept);
+    const before = pressReads(kept);
     expect(await compose(kept, 10)).toEqual({ type: "releaseNoteComposed", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", since: "v0.6.0", fragments: 1, unread: null, latest: true, prerelease: false });
-    expect(reads(kept)).toBe(before + 1);
+    expect(pressReads(kept)).toBe(before + 1);
     expect(releaseCalls(kept)).toEqual([]);
   });
 
-  it("answers, beside the composed note, the note the draft holds on GitHub as the press's own read gives it, and no other release's (round 1, finding 1)", async () => {
+  it("answers, beside the composed note, the note the draft holds on GitHub as the press's own read of the release of its tag gives it (round 1, finding 1; round 2, finding 2)", async () => {
     const kept = await pressing();
-    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [{ ...DRAFT, description: "Written on GitHub." }, { ...OLDER, description: "The note of v0.6.0." }], NAME) });
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [DRAFT, OLDER], NAME, "Written on GitHub.") });
     expect(await compose(kept, 10)).toMatchObject({ type: "releaseNoteComposed", note: NOTE, body: "Written on GitHub." });
+    expect(kept.gh.calls().filter((call) => call.startsWith(PRESS_READ)).every((call) => call.startsWith(`${PRESS_READ}v0.7.0 `))).toBe(true);
     expect(releaseCalls(kept)).toEqual([]);
   });
 
@@ -194,7 +201,7 @@ describe("the publish", () => {
     const kept = await pressing();
     await repositoryWhere(kept.c, (r) => r.drafts?.length === 1);
     kept.gh.answer("release edit", { wait: true });
-    kept.c.send({ type: "publishDraftRelease", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, latest: true });
+    kept.c.send({ type: "publishDraftRelease", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", latest: true });
     await until(() => (releaseCalls(kept).length === 1 ? true : undefined), "the publish's call of gh");
     expect(releaseCalls(kept)).toEqual([PUBLISH]);
     expect(kept.gh.notes()).toBe(NOTE);
@@ -215,6 +222,18 @@ describe("the publish", () => {
     expect(kept.gh.notes()).toBe(edited);
   });
 
+  it("publishes nothing, and says the note on GitHub changed since the dialog opened, where the note the press's read gives is not the one the dialog opened with, and publishes where it is (round 2, finding 1)", async () => {
+    const kept = await pressing();
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [DRAFT, OLDER], NAME, "Written on GitHub.") });
+    expect(await compose(kept, 10)).toMatchObject({ type: "releaseNoteComposed", body: "Written on GitHub." });
+    // A line written on GitHub after the dialog opened.
+    kept.gh.answer("api graphql", { out: draftsText("ADMIN", [DRAFT, OLDER], NAME, "Written on GitHub.\r\n\r\nA line written later.") });
+    expect(await publish(kept, 11, { body: "Written on GitHub." })).toEqual({ type: "error", requestId: 11, message: "The note of the release v0.7.0 on GitHub changed since the dialog opened, so Owlery publishes nothing: open the dialog again to read it." });
+    expect(releaseCalls(kept)).toEqual([]);
+    expect(await publish(kept, 12, { body: "Written on GitHub.\r\n\r\nA line written later." })).toMatchObject({ type: "draftReleasePublished", tag: "v0.7.0" });
+    expect(releaseCalls(kept)).toEqual([PUBLISH]);
+  });
+
   it("refuses with the first line gh printed where GitHub refuses the publish", async () => {
     const kept = await pressing();
     kept.gh.answer("release edit", { err: "\nHTTP 422: Validation Failed (https://api.github.com/repos/owner/project/releases/1)\nRelease.tag_name already exists\n", exit: 1 });
@@ -225,10 +244,10 @@ describe("the publish", () => {
     const kept = await pressing();
     await repositoryWhere(kept.c, (r) => r.drafts !== undefined);
     kept.gh.answer("release edit", { wait: true });
-    kept.c.send({ type: "publishDraftRelease", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, latest: true });
+    kept.c.send({ type: "publishDraftRelease", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", latest: true });
     await until(() => (releaseCalls(kept).length === 1 ? true : undefined), "the first publish's call of gh");
     const before = reads(kept);
-    kept.c.send({ type: "publishDraftRelease", requestId: 11, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, latest: true });
+    kept.c.send({ type: "publishDraftRelease", requestId: 11, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", latest: true });
     // A wait that measures time on purpose: the second press must not read the releases while the first holds its publish, and a read it made would be noted within this time.
     await pause(500, "the second press would read the releases");
     expect(reads(kept)).toBe(before);
@@ -242,7 +261,7 @@ describe("the publish", () => {
   it("ends the publish's gh at the daemon's close and waits for it", async () => {
     const kept = await pressing();
     kept.gh.answer("release edit", { hold: true });
-    kept.c.send({ type: "publishDraftRelease", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, latest: true });
+    kept.c.send({ type: "publishDraftRelease", requestId: 10, repositoryId: kept.id, tag: "v0.7.0", note: NOTE, body: "", latest: true });
     const [pid] = await until(() => (kept.gh.held().length === 1 ? kept.gh.held() : undefined), "the held publish");
     await kept.d.close();
     expect(runs(pid ?? 0)).toBe(false);

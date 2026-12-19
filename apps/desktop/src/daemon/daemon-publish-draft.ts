@@ -6,17 +6,21 @@
 // and no timer, no stage of the chain and no other subject sends one
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 //
-// At each press it reads the repository's releases again with the one call of
-// the drafts' read (`draft-releases.ts#readDrafts`), since the drafts the
-// daemon holds can be fifteen minutes old, and refuses where the person's
-// permission does not push, where GitHub holds no release of the tag, and
-// where the release of the tag is no draft. At H1 it fetches the tag where the
-// clone does not hold it, from the remote whose URL names the repository
-// `nameWithOwner` gives, writing `refs/tags/<tag>` alone and moving no tag the
-// clone holds, composes the note (`release-note.ts`) and the default of the
-// box "Mark as the latest release" (`release-latest.ts`), and answers them
-// with the note the draft holds on GitHub, which the dialog opens its field
-// with where it is not empty, so a press never replaces it unseen. At H2 it publishes
+// At each press it reads the repository's releases again with the press's
+// own call of the drafts' read (`draft-releases.ts#readDrafts` given the
+// tag), since the drafts the daemon holds can be fifteen minutes old, which
+// also reads the note GitHub holds of the release of the tag. It refuses
+// where the person's permission does not push, where GitHub holds no release
+// of the tag, and where the release of the tag is no draft. At H1 it fetches
+// the tag where the clone does not hold it, from the remote whose URL names
+// the repository `nameWithOwner` gives, writing `refs/tags/<tag>` alone and
+// moving no tag the clone holds, composes the note (`release-note.ts`) and
+// the default of the box "Mark as the latest release" (`release-latest.ts`),
+// and answers them with the note the draft holds on GitHub, which the dialog
+// opens its field with where it is not empty. At H2 it refuses where the note
+// GitHub holds now is not the one H1 answered and the dialog sends back, so
+// a press never replaces a note written on GitHub unseen, even one written
+// after the dialog opened; otherwise it publishes
 // with `gh release edit <tag> --draft=false --latest` or `--latest=false`,
 // the note on its standard input (H4), and after a publish GitHub answered it
 // asks the drafts' subject for a read of that repository at once
@@ -106,15 +110,17 @@ export class PublishDraftSubject {
       const { repository, read, release } = await this.readRelease(repositoryId, tag, "compose");
       const missing = await this.tagHeld(repository.folder, read.nameWithOwner, tag);
       const composed = missing === null ? await composeNote(releaseGit(repository.folder, await this.cli(repository.folder, "read the repository's releases")), tag) : { note: "", since: null, fragments: 0, unread: missing };
-      this.uses.send(socket, { type: "releaseNoteComposed", requestId, repositoryId, tag, ...composed, body: release.body, latest: latestDefault(tag, release.prerelease, read.releases), prerelease: release.prerelease });
+      this.uses.send(socket, { type: "releaseNoteComposed", requestId, repositoryId, tag, ...composed, body: read.body, latest: latestDefault(tag, release.prerelease, read.releases), prerelease: release.prerelease });
     });
   }
 
   /** Answers a client's `publishDraftRelease`, after every earlier press of the same repository has ended: a `draftReleasePublished`, then a read of the repository's drafts at once, or an `error` with the press's sentence. */
   publishDraftRelease(socket: WebSocket, message: PublishDraftRelease): void {
-    const { requestId, repositoryId, tag, note, latest } = message;
+    const { requestId, repositoryId, tag, note, body, latest } = message;
     this.inTurn(socket, requestId, repositoryId, async () => {
-      const { repository } = await this.readRelease(repositoryId, tag, "publish");
+      const { repository, read } = await this.readRelease(repositoryId, tag, "publish");
+      // A note written on GitHub after the dialog opened is one the person has not read, so the press replaces none.
+      if (read.body !== body) throw new Refused(`The note of the release ${tag} on GitHub changed since the dialog opened, so Owlery publishes nothing: open the dialog again to read it.`);
       const cli = await this.cli(repository.folder, "publish the release");
       const [command, ...first] = cli.gh;
       const ended = await runProcess(command, [...first, "release", "edit", tag, "--draft=false", latest ? "--latest" : "--latest=false", "--notes-file", "-"], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, input: note });
@@ -159,8 +165,10 @@ export class PublishDraftSubject {
   }
 
   /**
-   * The repository, its releases as GitHub gives them now, and the release
-   * of the tag. It refuses, with a sentence, where the daemon keeps no
+   * The repository, its releases as GitHub gives them now with the note
+   * GitHub holds of the release of the tag (the press's own read,
+   * `draft-releases.ts#readDrafts` given the tag), and the release of the
+   * tag. It refuses, with a sentence, where the daemon keeps no
    * repository of that id, `gh` stands nowhere, the read fails, the person's
    * permission does not push, GitHub holds no release of the tag, and the
    * release of the tag is no draft.
@@ -170,7 +178,7 @@ export class PublishDraftSubject {
     if (repository === undefined) throw new Refused(`Owlery keeps no repository ${String(repositoryId)}, so it ${DOES_NOT[press]}.`);
     let read: ReadDrafts;
     try {
-      read = await readDrafts(await this.cli(repository.folder, "read the repository's releases"));
+      read = await readDrafts(await this.cli(repository.folder, "read the repository's releases"), tag);
     } catch (error) {
       throw new Refused(sentence(textOf(error)));
     }

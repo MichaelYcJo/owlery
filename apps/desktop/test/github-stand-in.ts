@@ -93,9 +93,9 @@ export function releaseNode(tag: string, createdAt: string, more: Record<string,
   return { name: `Owlery ${tag}`, tagName: tag, isDraft: true, url: `https://github.com/owner/project/releases/tag/untagged-${tag}`, createdAt, ...more };
 }
 
-/** What `gh api graphql` prints for that query: the person's permission on the repository and its releases' nodes in the order given, with the repository's `nameWithOwner` where one is given. */
-export function draftsText(permission: string | null, nodes: readonly Record<string, unknown>[], nameWithOwner?: string): string {
-  return JSON.stringify({ data: { repository: { ...(nameWithOwner === undefined ? {} : { nameWithOwner }), viewerPermission: permission, releases: { nodes } } } });
+/** What `gh api graphql` prints for that query: the person's permission on the repository and its releases' nodes in the order given, with the repository's `nameWithOwner` where one is given, and, where `note` is given, the release the press's own read names by its tag with that note as its `description`, as the press's query asks for it. */
+export function draftsText(permission: string | null, nodes: readonly Record<string, unknown>[], nameWithOwner?: string, note?: string | null): string {
+  return JSON.stringify({ data: { repository: { ...(nameWithOwner === undefined ? {} : { nameWithOwner }), viewerPermission: permission, ...(note === undefined ? {} : { release: { description: note } }), releases: { nodes } } } });
 }
 
 /** A check suite as a node of the answer of `gh api graphql` to the query of the runs at the tags (`src/daemon/tag-runs.ts#TAGS_QUERY`), as the probe of #1260's frame printed one: by default the suite of the push of the tag `tag` by the workflow `package`, completed and failed, made at `createdAt` and updated a minute later. `more` overrides a field. */

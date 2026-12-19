@@ -110,10 +110,12 @@ export function takePublishDraftRefusal(requestId: number, refusal: Refusal): bo
 /** Sends the publish with the field's text and the box, once the note is read and no publish's answer is awaited. */
 function publish(): void {
   if (state === null || !publishDraftWords(state).submit) return;
-  const { repositoryId, tag } = state.target;
+  const { target, read } = state;
+  if (read === null || "refusal" in read) return;
   publishRequest = request();
   state = { ...state, publishing: true, refused: null };
-  send({ type: "publishDraftRelease", requestId: publishRequest, repositoryId, tag, note: noteField.value, latest: latestBox.checked && !latestBox.disabled });
+  // The note the draft held on GitHub when the dialog opened goes back with the publish, which the daemon refuses where GitHub holds another now.
+  send({ type: "publishDraftRelease", requestId: publishRequest, repositoryId: target.repositoryId, tag: target.tag, note: noteField.value, body: read.body, latest: latestBox.checked && !latestBox.disabled });
   showPublishDraft();
 }
 

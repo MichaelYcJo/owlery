@@ -65,20 +65,21 @@ describe("the reader of the answer to the query of the drafts", () => {
     const latest = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { isDraft: false, isLatest: true, releaseAssets: { totalCount: 1 } });
     const bare = releaseNode("v0.5.0", "2026-11-20T10:00:00Z", { isDraft: false, isLatest: false, releaseAssets: { totalCount: 0 }, name: null });
     expect(draftsOf(draftsText("ADMIN", [latest, bare, NEWER])).releases).toEqual([
-      { tag: "v0.6.0", name: "Owlery v0.6.0", body: "", draft: false, prerelease: false, latest: true, updateFile: true },
-      { tag: "v0.5.0", name: "", body: "", draft: false, prerelease: false, latest: false, updateFile: false },
-      { tag: "v0.7.0", name: "", body: "", draft: true, prerelease: false, latest: false, updateFile: false },
+      { tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: true, updateFile: true },
+      { tag: "v0.5.0", name: "", draft: false, prerelease: false, latest: false, updateFile: false },
+      { tag: "v0.7.0", name: "", draft: true, prerelease: false, latest: false, updateFile: false },
     ]);
     // An answer of an earlier form, with neither field, reads as not latest and holding no update's file.
-    expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).releases).toEqual([{ tag: "v0.6.0", name: "Owlery v0.6.0", body: "", draft: false, prerelease: false, latest: false, updateFile: false }]);
+    expect(draftsOf(draftsText("ADMIN", [PUBLISHED])).releases).toEqual([{ tag: "v0.6.0", name: "Owlery v0.6.0", draft: false, prerelease: false, latest: false, updateFile: false }]);
     expect(UPDATE_FILE).toBe("latest-mac.yml");
-    expect(DRAFTS_QUERY).toContain('nodes { name tagName isDraft isPrerelease isLatest url createdAt description releaseAssets(first: 1, name: "latest-mac.yml") { totalCount } }');
+    expect(DRAFTS_QUERY).toContain('nodes { name tagName isDraft isPrerelease isLatest url createdAt releaseAssets(first: 1, name: "latest-mac.yml") { totalCount } }');
   });
 
-  it("gives the note each release holds on GitHub as GitHub gives it, and the empty note where GitHub gives null, as it does for a draft whose note is empty, for the dialog that publishes a draft (#1259, round 1, finding 1)", () => {
-    const written = releaseNode("v0.7.0", "2026-12-10T10:00:00Z", { description: "Written on GitHub.\r\n\r\nA second line." });
-    const empty = releaseNode("v0.6.0", "2026-12-01T10:00:00Z", { description: null });
-    expect(draftsOf(draftsText("ADMIN", [written, empty])).releases.map((mark) => mark.body)).toEqual(["Written on GitHub.\r\n\r\nA second line.", ""]);
+  it("gives the note GitHub holds of the release the press's read names by its tag, the empty note where GitHub gives null, as it does for a draft whose note is empty, and where the answer names no release, as the timed read's does, and none where the permission does not push (#1259, round 2, findings 1 and 2)", () => {
+    expect(draftsOf(draftsText("ADMIN", [NEWER], "owner/project", "Written on GitHub.\r\n\r\nA second line.")).body).toBe("Written on GitHub.\r\n\r\nA second line.");
+    expect(draftsOf(draftsText("ADMIN", [NEWER], "owner/project", null)).body).toBe("");
+    expect(draftsOf(draftsText("ADMIN", [NEWER], "owner/project")).body).toBe("");
+    expect(draftsOf(draftsText("READ", [NEWER], "owner/project", "Written on GitHub.")).body).toBe("");
   });
 
   it("leaves out a draft node that holds no tag, no address or no time, and reads a missing title as the empty one", () => {
@@ -107,6 +108,20 @@ describe("the call of gh api graphql", () => {
     // The one call of the drafts' read reads: Owlery publishes a draft only at the person's press of "Publish" in the dialog the draft's row opens (`daemon-publish-draft.test.ts`), and edits and deletes none otherwise. The stand-ins' guards compare the call by its arguments joined by a space, so the query holds no newline.
     expect(DRAFTS_QUERY.startsWith("query(")).toBe(true);
     expect(DRAFTS_QUERY).not.toContain("\n");
+  });
+
+  it("reads no release's note in the timed read, and, given the press's tag, runs one call of the same query that also reads the note of the release of that tag, the tag a variable of its own, and gives that note (#1259, round 2, findings 1 and 2)", async () => {
+    expect(DRAFTS_QUERY).not.toContain("description");
+    const { cli, noted, repo } = calling({ out: draftsText("ADMIN", [NEWER], "owner/project", "Written on GitHub.") });
+    const read = await readDrafts(cli, "v0.7.0");
+    expect(read).toMatchObject({ body: "Written on GitHub.", drafts: [{ tag: "v0.7.0" }] });
+    const args = noted();
+    expect(args.slice(0, 9)).toEqual([repo, ...DRAFTS_ARGS.slice(0, 6), "-f", "tag=v0.7.0"]);
+    expect(args.length).toBe(11);
+    expect(args[9]).toBe("-f");
+    // The releases it reads are the timed read's, field for field.
+    expect(args[10]).toContain(DRAFTS_QUERY.slice(DRAFTS_QUERY.indexOf(" releases(")));
+    expect(args[10]).toContain("query($owner: String!, $name: String!, $tag: String!) { repository(owner: $owner, name: $name) { nameWithOwner viewerPermission release(tagName: $tag) { description } releases(");
   });
 
   it("says that gh is not logged in where it exits with 4, whatever it printed, and names what to run (D7)", async () => {
