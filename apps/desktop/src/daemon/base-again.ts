@@ -1,4 +1,4 @@
-// The base of a pull request read again as the last read before a merge
+// The base of a pull request read again as the last read of GitHub before a merge
 // (`frame/design.md` H1 of #918): `gh pr merge` pins a merge to the head it
 // names and to no base, so a pull request given another base while its merge
 // waited for its turn would merge into that base. The read is one `gh pr view

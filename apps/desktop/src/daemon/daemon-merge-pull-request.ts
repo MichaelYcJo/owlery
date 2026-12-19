@@ -191,7 +191,7 @@ export class MergePullRequestSubject {
     const turn = this.uses.mergeTurns.take(repository.folder, base);
     try {
       await turn.ready;
-      // The base is read again last in the turn, since `--match-head-commit` pins the head and nothing pins the base, and another base can be given to the pull request while an earlier merge into this one takes its turn.
+      // The base is the last read of GitHub in the turn, since `--match-head-commit` pins the head and nothing pins the base, and another base can be given to the pull request while an earlier merge into this one takes its turn.
       const again = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), read.url, base);
       // A press the person sent before an archive, a delete or a chain's start that came while GitHub was asked, or while an earlier merge into the base took its turn, merges nothing.
       this.runnable(workItemId);

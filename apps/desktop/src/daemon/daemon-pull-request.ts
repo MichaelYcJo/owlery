@@ -573,8 +573,9 @@ export class PullRequestSubject {
    * took one of that base as the watch's turn started, and one it takes
    * otherwise, which it ends once the merge has ended. In its turn it reads of
    * GitHub what the merge takes (`mergeReads`), and gives it to `mergeOwed`.
-   * Where the merge is owed, it reads the branch's head again, then the pull
-   * request's base on GitHub again as its last read (`base-again.ts#readBaseAgain`).
+   * Where the merge is owed, it reads the pull request's base on GitHub again
+   * (`base-again.ts#readBaseAgain`), its last read of GitHub, and then the
+   * branch's head again.
    * Where that head is still the head it read, the merge does not wait
    * (`mergeWaits`) and the base is still the one it judged, it calls `gh pr
    * merge` with the method and `--match-head-commit` at that head
@@ -622,12 +623,11 @@ export class PullRequestSubject {
       // `mergeOwed` answers `read` only where `repositoryFacts` gave the facts.
       const owing = mergeOwed({ ...given, reads: await this.mergeReads(cli, viewed, head, (given.facts as RepositoryFacts).methods) });
       if (owing.owed !== true) return owing.owed === false && owing.why !== null ? { ...read, held: owing.why, ...(owing.changes === undefined ? {} : { changesHold: owing.changes }) } : read;
-      // The reads above take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again.
-      const now = await branchHead(repository.folder, item.branch).catch(() => null);
-      if (now !== head) return read;
-      // `--match-head-commit` pins the head and nothing pins the base, so the base is read last, with no call between it and the merge. A base that moved or was not read is no merge asked, so the next read judges again.
+      // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge. A base that moved or was not read is no merge asked, so the next read judges again.
       const base = await readBaseAgain((args) => ghCall(cli, "pr", "view", args), viewed.url, viewed.base);
-      if (this.mergeWaits(item.id)) return read;
+      // The reads above, that of the base among them, take turns of the daemon's thread, in which a person's change of the route can be stored, or a commit can land and start the chain again: either owes an inspection at a newer head, so nothing is asked of GitHub, and the next read asks again. A commit that landed moved the head this read took, and a chain whose start is queued has not yet set `chains`, so the head is read again after the base, with no call of `gh` between it and the merge.
+      const now = await branchHead(repository.folder, item.branch).catch(() => null);
+      if (now !== head || this.mergeWaits(item.id)) return read;
       if (!base.stands) return { ...read, held: base.why };
       try {
         await mergePullRequest(cli, viewed.url, owing.method, head);

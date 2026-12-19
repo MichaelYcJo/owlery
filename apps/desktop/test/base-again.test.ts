@@ -1,5 +1,5 @@
 // layer: logic
-// The base of a pull request read again as the last read before a merge
+// The base of a pull request read again as the last read of GitHub before a merge
 // (`src/daemon/base-again.ts`, #918's H1): the decision from `gh pr view`'s
 // answer, and the one call of the person's `gh` that reads it, given here as a
 // function that answers the call and notes it, so no case starts a command.

@@ -4,7 +4,8 @@
 // #918's H1, H3, H4 and H5, and #1359's *Scope* items 2 and 3): no review's
 // request for changes standing, the method the base's rules allow, every run of
 // the head ended and passed, the head at the base's tip, the pull request's
-// base read again last and still the base judged (`src/daemon/base-again.ts`), and one
+// base read again as the last read of GitHub and still the base judged, with
+// the branch's head read after it (`src/daemon/base-again.ts`), and one
 // merge into a base at a time, the watch's and a person's press of "Merge"
 // (`src/daemon/daemon-merge-pull-request.ts`) alike, the work item made first
 // going first. Every daemon runs on the fake adapter, on a world of two work
@@ -106,7 +107,10 @@ const delegatedWork = world(delegatedCleared);
  * holds while `view-held-<number>` stands until
  * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. The read of
  * the base alone (`pr view <address> --json baseRefName`) holds while
- * `base-again-held` stands until `base-again-released` does, then fails once
+ * `base-again-held` stands until `base-again-released` does, commits once in
+ * the worktree it runs in and notes `landed <number>` where
+ * `base-again-commit-<number>` stands, as a commit that lands while GitHub
+ * answers, then fails once
  * with exit 1 where `base-again-fails-<number>` stands, or gives once the base
  * `base-again-<number>` holds where it stands, taking the file away either
  * way. `pr merge` holds while `merge-held` stands,
@@ -142,6 +146,7 @@ function mergeGh(base: string) {
       '  "pr view") n=${3##*/}',
       '    if [ "$5" = baseRefName ]; then',
       '      if [ -e "$d/base-again-held" ]; then while [ ! -e "$d/base-again-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
+      '      if [ -e "$d/base-again-commit-$n" ]; then rm -f "$d/base-again-commit-$n"; git commit -q --no-verify --allow-empty -m landed && printf \'landed %s\\n\' "$n" >> "$d/calls"; fi',
       '      if [ -e "$d/base-again-fails-$n" ]; then rm -f "$d/base-again-fails-$n"; echo "HTTP 502" >&2; exit 1; fi',
       '      if [ -e "$d/base-again-$n" ]; then printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n")"; rm -f "$d/base-again-$n"; exit 0; fi',
       '    fi',
@@ -207,7 +212,7 @@ const comparePath = (at: string): string => `api repos/{owner}/{repo}/compare/${
 const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArgs(urlOf(number), number, null)].join(" ");
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
 const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
-/** The read of the pull request's base again, last before its merge, as the stand-in notes it. */
+/** The read of the pull request's base again, the last read of GitHub before its merge, as the stand-in notes it. */
 const baseAgain = (number: number): string => `pr view ${urlOf(number)} --json baseRefName`;
 const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.`;
 
@@ -225,7 +230,7 @@ describe("the watch's merge of a delegated pull request", () => {
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
   });
 
-  it("reads each pull request's base again as the last call before its merge, the second's after the first's merge ended, in its own turn of the base (A1, A6)", async () => {
+  it("reads each pull request's base again as the last call of gh before its merge, the second's after the first's merge ended, in its own turn of the base (A1, A6)", async () => {
     const w = await watching((gh) => gh.set("behind", "0"));
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.state === "merged" ? true : undefined));
     const calls = w.gh.calls();
@@ -234,6 +239,16 @@ describe("the watch's merge of a delegated pull request", () => {
     // The stand-in notes every call of gh in one list, so no call of gh stands between each read of the base and its merge.
     expect([at(w.first, merges[0]!) - at(w.first, baseAgain(1)), at(w.second, merges[1]!) - at(w.second, baseAgain(2))]).toEqual([1, 1]);
     expect(at(w.second, baseAgain(2))).toBeGreaterThan(calls.indexOf("merged 1"));
+  });
+
+  it("asks no merge where a commit lands on the branch while GitHub answers the read of the base again, since the branch's head is read after that read (A1)", async () => {
+    const w = await watching((gh) => {
+      gh.set("behind", "0");
+      gh.set("base-again-commit-1");
+    });
+    // The second's merge waits for its turn of the base until the first's merge read has ended, so it comes after any merge of the first that read asked.
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(w.gh.calls().filter((call) => call === "landed 1" || call.includes(` pr merge ${urlOf(1)} `))).toEqual(["landed 1"]);
   });
 
   it("asks no merge where GitHub gives the default branch as the base at the read again, holds it with a sentence that names both bases, and merges at the next read, where the base is the one judged again (A2, A4)", async () => {
