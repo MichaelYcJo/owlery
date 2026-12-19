@@ -16,10 +16,12 @@ import WebSocket from "ws";
 import { ACCEPTED_KEY, refusalSays } from "../src/daemon/accepted-inspectors";
 import { claudeArgs, versionNotice } from "../src/daemon/adapters/claude";
 import { rulesText, sessionRulesFileName, stageAgentName } from "../src/daemon/adapters/claude-roles";
+import { STATUS_LINE_MARK } from "../src/daemon/adapters/claude-status-line";
 import { stageAgentText } from "../src/daemon/adapters/claude-stage-agents";
 import { paneHead } from "../src/daemon/pane-chain";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import type { ServerMessage } from "../src/shared/protocol";
+import { SYSTEM_DEFAULT_ID } from "../src/shared/protocol-accounts";
 import { MARKER } from "../src/shared/protocol-repository";
 import { ROLE_STAGES } from "../src/shared/protocol-roles";
 import { alive, buildInto, BuiltApp, untilGone } from "./built-app";
@@ -207,7 +209,7 @@ describe("the built app's role bundle", () => {
     expect(existsSync(join(made.base, "sessions"))).toBe(false);
   });
 
-  it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment", async () => {
+  it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment; and the built daemon keeps the limit values the pane hands its hook socket as Owlery's status line command does (#1096)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     // A repository on the Owl Chain, with a place for work records.
@@ -223,13 +225,15 @@ describe("the built app's role bundle", () => {
     git(made.repo, "commit", "--quiet", "-m", "chore: the check and the records place");
     // The branch the work item checks out, so the chain command finds one at the pane's start: a work item with no branch yet has none until its first commit.
     git(made.repo, "branch", "--quiet", "carried");
-    // Stands for the login shell and for the pane's shell. Asked for a Claude Code pane's command, and for no other the daemon runs through a shell, it runs no `claude`: it asks the chain command its environment names for the step owed, as a pane's session would, and writes the answer after the command it was given.
+    // Stands for the login shell and for the pane's shell. Asked for a Claude Code pane's command, and for no other the daemon runs through a shell, it runs no `claude`: it asks the chain command its environment names for the step owed, as a pane's session would, and writes the answer after the command it was given. Before it ends, it hands the hook socket its environment names a status line's JSON under its pane's id, in the form Owlery's status line command sends (`claude-status-line.ts#statusLineCommand`), and waits for the socket to take it, so the pane still runs when the daemon reads it.
     const out = join(made.base, "pane.txt");
+    /** A status line's JSON whose five-hour window stands at 23 percent, as Claude Code passes one. */
+    const STATUS_JSON = JSON.stringify({ rate_limits: { five_hour: { used_percentage: 23, resets_at: 1_797_647_101 } } });
     const shell = script(
       made,
       "shell",
       [
-        `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then { printf '%s\\n' "$4"; printf 'chain=%s base=%s node=%s\\n' "$OWLERY_CHAIN" "$OWLERY_BASE" "\${ELECTRON_RUN_AS_NODE-unset}"; "$OWLERY_CHAIN" owed; printf 'exit=%s\\n' "$?"; } > '${out}.partial' 2>&1; mv '${out}.partial' '${out}'; exit 0; fi`,
+        `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then { printf '%s\\n' "$4"; printf 'chain=%s base=%s node=%s\\n' "$OWLERY_CHAIN" "$OWLERY_BASE" "\${ELECTRON_RUN_AS_NODE-unset}"; "$OWLERY_CHAIN" owed; printf 'exit=%s\\n' "$?"; } > '${out}.partial' 2>&1; { printf '${STATUS_LINE_MARK} %s\\n' "$OWLERY_PANE_ID"; printf '%s' '${STATUS_JSON}'; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w 2 "\${OWLERY_HOOK_SOCKET##*/}"; }; mv '${out}.partial' '${out}'; exit 0; fi`,
         `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '/usr/bin/false' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`,
       ].join("\n"),
     );
@@ -254,6 +258,9 @@ describe("the built app's role bundle", () => {
     ]);
     expect(readFileSync(join(runDir, "pane-head.md"), "utf8")).toBe(paneHead());
     expect(readFileSync(launcher, "utf8")).toContain(` '${join(built, "chain.js")}' "$@"`);
+    // The daemon's main wires the hook socket's status lines to the daemon: the pane runs under System default, which keeps the value.
+    const accounts = await message("accounts", (m) => m.accounts.some((account) => account.id === SYSTEM_DEFAULT_ID && account.limits.some((limit) => limit.window === "five_hour")));
+    expect(accounts.accounts.find((account) => account.id === SYSTEM_DEFAULT_ID)?.limits.filter((limit) => limit.window === "five_hour").map(({ used, resetsAt, status }) => ({ used, resetsAt, status }))).toEqual([{ used: 0.23, resetsAt: 1_797_647_101_000, status: null }]);
   });
 });
 
