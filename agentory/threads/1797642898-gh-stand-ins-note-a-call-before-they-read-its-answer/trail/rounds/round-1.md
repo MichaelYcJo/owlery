@@ -50,6 +50,12 @@ function heldAfterNote(base: string, calls: string): { bin: string; arrived: () 
 }
 ```
 
+```aicd
+verdict: fixed 0a3fb3cbe
+answer: The finding holds against *Scope* items 1, 2 and 4 of `frame/design.md` and the issue. The hold stands in the new test helper `apps/desktop/test/held-after-note.ts#heldAfterNote`, which both `stand-in-answers.test.ts` and `github-stand-in.test.ts` import; it holds the first `cat`, `readlink` or `mv` a call runs once the stand-in's `calls` file holds a note, which opens the window between the note and the take where the note comes first. The cases of `issueGh` and `releaseGh` take it in place of `heldCat`, and the order case of `githubStandIn` takes it in place of its `sleep: 1` part; the opening comments of both files say so. Each case was seen red with `agentic mutate` on its stand-in's note moved above its take: `issueGh` (`agentic mutate apps/desktop/test/creation-issues-cases.ts --replace "<the take and the note>" "<the note and the take>"`, "red: the cases failed against the mutation (exit 1)", the case of an issue's read at its first answer with `out: 'second'`), `releaseGh` (mutant 1 of the call below in finding 2, the case of the release's list at its first answer, which took the fail set during the hold), and `githubStandIn` (`agentic mutate apps/desktop/test/github-stand-in.ts --replace "<the take and the note>" "<the note and the take>"`, "red: the cases failed against the mutation (exit 1)", the case of the order at its first answer with `out: 'second'`). No mutant survived. The changelog's bullet "New cases hold the order" was reworded to say what the cases now hold, beside the two cases of finding 2. `trail/phases/phase-1.md` states that the cases of `issueGh` and `releaseGh` hold the call "at its first `cat`"; it stands as it reads of `d0bab35e0`, and HEAD holds them at the first outside command after the note.
+location: `apps/desktop/test/held-after-note.ts`, `agentory/threads/1797642898-gh-stand-ins-note-a-call-before-they-read-its-answer/changelog.md`
+```
+
 ### 2. The two surviving mutants of the release stand-in's own rewrites can be held, and no case holds them
 
 ```aicd
@@ -94,6 +100,12 @@ it("answer a list read while a make renames its new list into place with the lis
 
 The case needs `TITLE` from `./release-gh` beside `milestone` and `releaseGh`.
 
+```aicd
+verdict: fixed 0a3fb3cbe
+answer: The finding holds: the rename of each rewrite runs the outside `mv`, so a `mv` first on `PATH` opens the window, and row 7 of `frame/design.md` owes no case but forbids none. Two cases were added to `apps/desktop/test/stand-in-answers.test.ts` through a local helper `heldMv`: "answer a list read while a make renames its new list into place" holds the make at the `mv` that names `milestones.json`, reads the list before it whole and the made list after; "keep the description a change wrote whole while the next change renames its new text into place" holds a second change of the description at the `mv` that names `description`, reads the first text whole and the second after. The make case takes the proofer's form without its `-f description=D` argument, so that it holds the list alone. Seen red: `agentic mutate apps/desktop/test/release-gh.ts --replace "<the note-first break>" ... --replace '> "$d/milestones.json.$$" && mv -f "$d/milestones.json.$$" "$d/milestones.json"' '> "$d/milestones.json"' --replace '> "$d/description.$$" && mv -f "$d/description.$$" "$d/description"' '> "$d/description"' --tests "sh -c 'cd apps/desktop && OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/stand-in-answers.test.ts'"` printed "agentic mutate: 3 mutants, 3 red, 0 SURVIVED, 0 with no verdict"; mutant 2, the list written in place, failed the make case and mutant 3, the description written in place, failed the description case, each at `expect(held.arrived()).toBe(true)`. No mutant survived. The first paragraph of `gaps.md` *Not done*, which said no case holds the rewrites, was removed. `trail/phases/phase-1.md` says "Mutants 3 and 4 survived, and no case was written for them" and that no stand-in first on `PATH` can hold the call; the second half was false of its own commit, and HEAD holds a case for each.
+location: `agentory/threads/1797642898-gh-stand-ins-note-a-call-before-they-read-its-answer/gaps.md`
+```
+
 ### 3. A read of an issue's milestone in the release stand-in reads its answer after it notes the call
 
 ```aicd
@@ -114,6 +126,11 @@ Claimed, at `apps/desktop/test/release-gh.ts:29-31`: "a call takes its fail, its
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       // ...
       '  milestone) if [ -n "$m" ]; then printf \'{"milestone":{"number":33,"title":"release: 0.8.0"}}\'; else printf \'{"milestone":null}\'; fi ;;',
+```
+
+```aicd
+verdict: fixed 0a3fb3cbe
+answer: The finding holds against *Scope* item 2 of `frame/design.md` and the doc comment of `releaseGh`. A call of the kind `milestone` now tests `in-<n>` into `inside` before its note and answers from `inside` after it. The class was read from the stand-in's text at HEAD, each arm after the note: `list`, `describe`, `make`, `issues` and `view` print from the descriptor opened before the note, a fail, a hold and the gate are taken before it, `edit` only writes `in-<n>`, and `milestone` was the one arm that read after it; `issueGh` and `githubStandIn` read only the folder `takeAnswer` resolved before the note. No case opens the window: after the note the `milestone` arm runs only shell builtins, before the fix as after it, so no stand-in first on `PATH` can hold the call between the take and the print, and no case was written in the race's name. The unit the fix adds was broken with `agentic mutate apps/desktop/test/release-gh.ts --replace '[ -e "$d/in-$3" ]; then inside=1; fi' '[ -e "$d/in-$3" ]; then inside=""; fi' --tests "sh -c 'cd apps/desktop && OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/daemon-releases.test.ts'"`, which printed "red: the cases failed against the mutation (exit 1)", the case "takes a release branch and an open milestone that already stand" failing with an `issue edit 8` it should not make. No mutant survived; the move of the read back after the note is the race no case opens, which the next round reads as the finding says.
 ```
 
 ## Confirmations
