@@ -247,7 +247,7 @@ describe("the plan of a settle", () => {
     // A second heading of level 1 or 2 whose words are `Not verified` in any case or spacing counts as a second section, so it cannot end the first and drop the open row under it.
     write(repo, `${T}/15-i/gaps.md`, memo("## Not verified", "", ...TABLE, "| closed The screenshot run | seen |", "", " ## Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/16-t/gaps.md`, memo("## Not verified", "", "- nothing", "", "##\tNot verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
-    write(repo, `${T}/17-l/gaps.md`, memo("## Not verified", "", "- nothing", "", "##  Not verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
+    write(repo, `${T}/17-l/gaps.md`, memo("## Not verified", "", "- nothing", "", "##  Not \t verified", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/18-m/gaps.md`, memo("## Not verified", "", "- nothing", "", "## Not verified ##", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     write(repo, `${T}/19-h/gaps.md`, memo("## Not verified", "", "- nothing", "", "#   NOT VERIFIED  #", "", ...TABLE, "| The run on GitHub's runner | the orchestrator |"));
     commitAll(repo, "docs: the release's records");
