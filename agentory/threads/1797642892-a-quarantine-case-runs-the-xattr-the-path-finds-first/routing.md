@@ -1,0 +1,26 @@
+# Routing: 1797642892-a-quarantine-case-runs-the-xattr-the-path-finds-first
+
+| Axis | Answer |
+|---|---|
+| Review | through the review chain |
+| Destination | open the pull request |
+| Planning | framer |
+| Implementation | crafter |
+| Automation | yes |
+| Merge | the orchestrator |
+| Branch | test/1566-a-quarantine-case-runs-the-xattr-the-path-finds-first |
+
+Answered 2026-12-19 by the orchestrator, before the first edit.
+
+## Why this way
+
+The owner's words that start the release, in this session on 2026-12-19, as typed: "다음민일스톤만들어서진행힌자" (make the next milestone and run it). The orchestrator then put the opening batch's three questions, which the owner declined, writing "진행해" (go ahead). The orchestrator takes that as the mode `agentic` and the merge of each work item into the release branch by the orchestrator. The release's merge into `main` and its tag got no answer, so they stay the owner's, as `docs/roadmap.md` *Releases and the tracker* reads no earlier release's answer for this one.
+
+- **The issue:** #1566: test: a quarantine case runs the xattr the PATH finds first, and fails where that one takes no -r
+- **Planning: a framer**, on Opus, since the issue reports a symptom and the frame names what produces it before it frames a change.
+- **Implementation: a crafter**, and **Review: the review chain** with one review, since the work changes what the daemon, the window, the pull request check or the suite read or write.
+- **Destination: a pull request into the release branch**, **Automation: yes**, and **Merge: the orchestrator**, on the words above.
+- **Order:** First of the suite's track; it merges first and carries the version move to 0.10.5.
+- **Branch:** cut from `origin/release/v0.10.5` at `3bf67c6cd` on 2026-12-19.
+
+The rows are judged against the plugin's `skills/implement/orchestration.md` *Under agentic* and `skills/implement/merge-order.md`, AgenticSeal 0.63.2.
