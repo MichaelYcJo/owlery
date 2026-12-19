@@ -293,6 +293,11 @@ export class Daemon {
     return this.parts.panes.agentEvent(paneId, hookName, payload);
   }
 
+  /** Takes the JSON a Claude Code pane's status line handed over on the hook socket (`daemon-status-lines.ts#StatusLinesSubject.take`). */
+  statusLine(paneId: number, json: Record<string, unknown>): void {
+    this.parts.statusLines.take(paneId, json);
+  }
+
   /**
    * Writes a decision made for a work item in place of asking the person into
    * the work item's record, as a block that stands `decided`, and sends every

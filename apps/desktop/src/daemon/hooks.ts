@@ -5,6 +5,7 @@ import type { PaneKind } from "../shared/protocol-sessions";
 import type { WorkItemPorts } from "../shared/protocol-work-item";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
 import { MEMORY_DIR_VARIABLE, memoryFolderOf } from "./adapters/claude-memory";
+import { personsStatusLine, STATUS_LINE_VARIABLE, statusLineOf } from "./adapters/claude-status-line";
 import type { PaneCommand, PaneStart } from "./daemon-panes";
 import { issueRecordSays } from "./issue-record";
 import { loginShell } from "./pty";
@@ -64,7 +65,7 @@ export interface HookSettings {
 // (`HookServer`).
 const RELAY = `{ printf '%s\\n' "$OWLERY_PANE_ID"; cat; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w ${String(HOOK_WAIT_MS / 1000)} "\${OWLERY_HOOK_SOCKET##*/}"; } >/dev/null 2>&1 || true`;
 
-/** The settings Owlery passes to the `claude` it launches. They add to the user's own settings and change none. */
+/** The hook settings Owlery passes to the `claude` it launches. They add hooks to the user's own settings and change none of theirs; the settings of a pane whose person's status line the daemon read add Owlery's status line command beside them, which replaces the command of the person's `statusLine` and runs it (`claude-status-line.ts`). */
 export function hookSettings(): HookSettings {
   const hooks: HookSettings["hooks"] = {};
   for (const event of HOOK_EVENTS) hooks[event] = [{ matcher: "*", hooks: [{ type: "command", command: RELAY }] }];
@@ -171,8 +172,9 @@ export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, 
  * `paneCommands` and `setupPaneCommand` read here and nowhere else: its id,
  * the hook socket it reports to, the runner of heavy commands where the
  * daemon wrote one, on the owl chain the chain command, the work item's base
- * and its route, and the memory folder a Claude Code pane's command line
- * sets for `claude` (`claudePaneCommand`). A process started in an Owlery
+ * and its route, the memory folder a Claude Code pane's command line
+ * sets for `claude` (`claudePaneCommand`), and the person's status line
+ * command a Claude Code pane carries (`claude-status-line.ts`). A process started in an Owlery
  * pane holds the pane's, so a daemon, and the broad gate's command, started
  * there takes none of them from its own environment
  * (`withoutPaneVariables`): a pane holds them only where its own command
@@ -185,7 +187,7 @@ export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, 
  * pane's work item are dropped beside them (`worktree-ports.ts#withoutPorts`),
  * so a daemon started in a pane gives its own panes none of that pane's.
  */
-export const PANE_VARIABLES = { id: "OWLERY_PANE_ID", hookSocket: "OWLERY_HOOK_SOCKET", runner: "OWLERY_RUN", chain: "OWLERY_CHAIN", base: "OWLERY_BASE", route: "OWLERY_ROUTE", memory: MEMORY_DIR_VARIABLE } as const;
+export const PANE_VARIABLES = { id: "OWLERY_PANE_ID", hookSocket: "OWLERY_HOOK_SOCKET", runner: "OWLERY_RUN", chain: "OWLERY_CHAIN", base: "OWLERY_BASE", route: "OWLERY_ROUTE", memory: MEMORY_DIR_VARIABLE, statusLine: STATUS_LINE_VARIABLE } as const;
 
 /** `env` without the variables of the pane a process was started from (`PANE_VARIABLES`) and without the ports of that pane's work item (`worktree-ports.ts#withoutPorts`). */
 export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string, string>>(env: T): T {
@@ -200,8 +202,9 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * A Claude Code pane continues where the start asks it, and resumes the
  * conversation the start names, and a shell does neither.
  * `carries` says what a Claude Code pane of a start carries of the owl
- * chain, so this module reads no repository and no settings of the person's
- * itself. A pane that carries the chain also holds the launcher of the chain
+ * chain, so this module reads no repository itself, and the person's
+ * settings only through `claude-status-line.ts#personsStatusLine`, below. A
+ * pane that carries the chain also holds the launcher of the chain
  * command in `OWLERY_CHAIN`, the work item's base in `OWLERY_BASE` where
  * the start names one, and the person's answer on the work item's route in
  * `OWLERY_ROUTE` where the start names one, as one line of JSON that
@@ -210,7 +213,12 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * none of the three. Where the start names the record of the issue its work
  * item was made from, a Claude Code pane is told the record's paragraph
  * (`issue-record.ts#issueRecordSays`), whatever it carries of the chain.
- * Every pane takes `settingsFile`. A shell is asked nothing, carries nothing
+ * A Claude Code pane takes `statusLineFile`, where the daemon wrote one,
+ * where the person's own status line command is read for the start's
+ * config folder and folder (`claude-status-line.ts#personsStatusLine`), and
+ * then holds that command in `STATUS_LINE_VARIABLE`, or no such variable
+ * where the person keeps none; every other Claude Code pane takes
+ * `settingsFile`. A shell is asked nothing, carries nothing
  * and is told nothing, in whatever folder it opens. Where the start
  * names the folder of the pane's account, a Claude Code pane is given it in
  * its command (`claudePaneCommand`) and a shell in its environment, so a
@@ -229,19 +237,22 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * `worktree-ports.ts#portsEnv` names them, as a worktree setup pane does; a
  * sign-in pane, which belongs to no work item, holds none.
  */
-export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
+export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null, statusLineFile: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
   return (kind, id, start) => {
     const carried = kind === "claude" ? carries(start) : null;
+    const person = kind === "claude" && statusLineFile !== null ? personsStatusLine(start.configDir ?? null, start.folder) : null;
+    const settings = person === null || statusLineFile === null ? settingsFile : statusLineFile;
     const chain = carried?.launcher === undefined ? null : carried;
     const account: Record<string, string> = kind === "claude" || start.accountDir === null ? {} : { [CONFIG_DIR_VARIABLE]: start.accountDir };
     const route = start.route ?? null;
     const told = start.issueRecord === undefined ? null : issueRecordSays(start.issueRecord.number, start.issueRecord.path);
     const memory = kind === "claude" ? memoryFolderOf(start.configDir ?? null, start.folder).folder : null;
     return {
-      ...(kind === "claude" ? claudePaneCommand(env, settingsFile, start.continueLatest, carried, start.accountDir, start.resume ?? null, told, memory) : loginShell(env)),
+      ...(kind === "claude" ? claudePaneCommand(env, settings, start.continueLatest, carried, start.accountDir, start.resume ?? null, told, memory) : loginShell(env)),
       env: {
         [PANE_VARIABLES.id]: String(id),
         [PANE_VARIABLES.hookSocket]: socketPath,
+        ...(person === null || person.command === null ? {} : { [PANE_VARIABLES.statusLine]: person.command }),
         ...runnerEnv(runner),
         ...portsEnv(start.ports ?? null),
         ...account,
@@ -302,9 +313,12 @@ export function eventsTo(daemon: { agentEvent(paneId: number, name: string, payl
   };
 }
 
+/** What hears each status line's JSON the hook socket receives from a Claude Code pane's status line command (`claude-status-line.ts#statusLineCommand`), with the pane's id. Nothing it gives holds the connection. */
+export type StatusLineListener = (paneId: number, json: Record<string, unknown>) => void;
+
 /**
  * A Unix socket, readable by the user alone, that receives the hook events of
- * the panes. The connection of an event whose listener gives a promise stays
+ * the panes and the JSON their status lines hand over. The connection of an event whose listener gives a promise stays
  * open until the promise settles, so the hook's command, and the session's
  * step it runs at, waits for it; `nc` stops waiting after `HOOK_WAIT_MS`, and
  * the connection stays open on this side until the promise settles or the
@@ -312,6 +326,7 @@ export function eventsTo(daemon: { agentEvent(paneId: number, name: string, payl
  */
 export class HookServer {
   private readonly listeners: HookListener[] = [];
+  private readonly statusLineListeners: StatusLineListener[] = [];
   // The connections still open, which the close ends rather than waits for.
   private readonly open = new Set<Socket>();
 
@@ -347,6 +362,10 @@ export class HookServer {
     this.listeners.push(listener);
   }
 
+  onStatusLine(listener: StatusLineListener): void {
+    this.statusLineListeners.push(listener);
+  }
+
   /**
    * Stops listening, ends each connection still held, and removes the socket file. Node
    * removes it during the call of `close`, by the name the server was bound with, so the
@@ -370,6 +389,9 @@ export class HookServer {
     socket.on("end", () => {
       const event = parseEvent(buffer);
       const given = event === undefined ? [] : this.listeners.map((listener) => listener(event));
+      // What is no hook's event may be a status line's JSON, which holds nothing.
+      const line = event === undefined ? statusLineOf(buffer) : undefined;
+      if (line !== undefined) for (const listener of this.statusLineListeners) listener(line.paneId, line.json);
       // The connection closes once what each listener gave has settled; `nc` stops waiting for the close after the hook's wait.
       void Promise.allSettled(given).then(() => socket.end());
     });

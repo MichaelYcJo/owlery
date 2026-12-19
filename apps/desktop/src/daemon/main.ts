@@ -9,7 +9,8 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeAdapter } from "./adapters/claude";
-import { eventsTo, HookServer, paneCommands, setupPaneCommand, writeHookSettings } from "./hooks";
+import { writeStatusLineSettings } from "./adapters/claude-status-line";
+import { eventsTo, HookServer, hookSettings, paneCommands, setupPaneCommand, writeHookSettings } from "./hooks";
 import { carriedIn, writePaneChain, writeRunner } from "./pane-chain";
 import { Daemon } from "./daemon";
 import { buildOf, readDiscovery, readyOf, writeDiscovery } from "./discovery";
@@ -44,13 +45,15 @@ async function main(): Promise<void> {
   // work item's workflow again, as it reads the bundle's documents (./workflow).
   if (process.argv[1] !== undefined) loadWorkflow(join(dirname(process.argv[1]), "bundle"));
   // Owlery's own directory, readable by the user alone, holds the hook socket, the
-  // settings file passed to `claude`, the discovery file, the repositories with their work items, the last look, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger, the rules files of role sessions, the head and the chain command's launcher of a pane that carries the owl chain, the runner of heavy commands that a shell, a Claude Code pane and a worktree setup pane name and the turn socket it asks on, and under `chain/` what the chain command hands a pane's session.
+  // settings files passed to `claude`, the discovery file, the repositories with their work items, the last look, the choice of when to keep the Mac awake, the caps a person set on the machine, the times each block of a work item's record was first read at, the cost ledger, the rules files of role sessions, the head and the chain command's launcher of a pane that carries the owl chain, the runner of heavy commands that a shell, a Claude Code pane and a worktree setup pane name and the turn socket it asks on, and under `chain/` what the chain command hands a pane's session.
   // ~/.claude is never written.
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   const token = randomBytes(32).toString("hex");
   // The build of the script this process runs, taken once, before the daemon listens. The app compares it with the script it would start.
   const build = process.argv[1] === undefined ? undefined : buildOf(process.argv[1]);
   const hookSettingsFile = writeHookSettings(runDir);
+  // Beside it, the settings a Claude Code pane takes where the daemon read the person's own status line: the hooks and Owlery's status line command (./adapters/claude-status-line).
+  const statusLineFile = writeStatusLineSettings(runDir, hookSettings());
   // The build put the role bundle and the chain command beside this script. The launcher runs the command with the Node this process runs on, which is Electron's.
   const beside = process.argv[1] === undefined ? undefined : dirname(process.argv[1]);
   const carried = beside === undefined ? undefined : writePaneChain(runDir, { node: process.execPath, script: join(beside, "chain.js"), bundleDir: join(beside, "bundle") });
@@ -93,7 +96,7 @@ async function main(): Promise<void> {
     // The kinds a client may open; `commandFor` gives each its command.
     paneKinds: PANE_KINDS,
     // A Claude Code pane carries the owl chain where the folder it opens in holds Owlery's workflow, read at each launch.
-    commandFor: paneCommands(process.env, hookSettingsFile, hooks.socketPath, carriedIn(carried), runner),
+    commandFor: paneCommands(process.env, hookSettingsFile, hooks.socketPath, carriedIn(carried), runner, statusLineFile),
     // A setup pane's environment names the runner too, so a repository's setup can wait its turn, and the work item's ports.
     setupCommandFor: (text, id, ports) => setupPaneCommand(process.env, text, id, runner, ports),
     // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
@@ -114,6 +117,8 @@ async function main(): Promise<void> {
   turns = await TurnServer.listen(join(runDir, TURN_SOCKET), daemon.turnGiver(), (line) => daemon.stageTold(line), { asked: (folder) => daemon.routeAsked(folder), kept: (line) => daemon.routeKept(line) });
   // The prompt's event is held until the daemon has written the start snapshot of its turn; with OWLERY_DEBUG_HOOKS, each event's names are logged, and none of its values.
   hooks.onEvent(eventsTo(daemon, process.env.OWLERY_DEBUG_HOOKS === "1" ? (line) => console.log(line) : undefined));
+  // What a pane's status line hands over is kept under the pane's account.
+  hooks.onStatusLine((paneId, json) => daemon.statusLine(paneId, json));
 
   const port = await daemon.listen(0);
   // A `daemon.json` that still stands names a daemon that did not remove it: one that was killed, crashed or lost its Mac's power, where no daemon answers at its address with its token.

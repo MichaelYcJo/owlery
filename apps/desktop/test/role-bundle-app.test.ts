@@ -233,6 +233,9 @@ describe("the built app's role bundle", () => {
         `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '/usr/bin/false' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`,
       ].join("\n"),
     );
+    // The user settings of the config folder the login shell names, under the daemon's home, hold no JSON, so the pane takes the hook settings alone whether or not the adapter's lookup has answered when the pane launches (`claude-status-line.ts#personsStatusLine`).
+    mkdirSync(join(made.base, ".claude"));
+    writeFileSync(join(made.base, ".claude", "settings.json"), "the person's settings, which are no JSON\n");
     const { runDir, message, send } = await builtDaemon(made, shell);
     send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Carried", branch: "carried", kind: "claude", cols: 80, rows: 24 });
     await message("workItemCreated");

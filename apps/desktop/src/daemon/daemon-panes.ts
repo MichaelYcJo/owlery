@@ -23,6 +23,7 @@ import { OutputBuffer } from "./buffer";
 import { dayOf } from "./chain/routing";
 import { roundBase } from "./chain/standing";
 import type { AccountsSubject } from "./daemon-accounts";
+import type { StatusLinesSubject } from "./daemon-status-lines";
 import type { MachineSubject } from "./daemon-machine";
 import { tabAsked } from "./pane-tab";
 import type { ResumedFrom, ResumeSubject } from "./daemon-resume";
@@ -135,6 +136,8 @@ export interface PanesUses {
   turns: Pick<TurnBounds, "started" | "ended">;
   /** The acts of the resume the panes call, at each change of a pane its record follows. */
   resume: Pick<ResumeSubject, "note" | "forget" | "firstEvent">;
+  /** The status lines, which forget a pane's last values at its process's end. */
+  statusLines: Pick<StatusLinesSubject, "ended">;
 }
 
 export interface Session {
@@ -192,6 +195,7 @@ export class PanesSubject {
   private readonly dropStageOf: (paneId: number) => boolean;
   private readonly turns: PanesUses["turns"];
   private readonly resume: PanesUses["resume"];
+  private readonly statusLines: PanesUses["statusLines"];
 
   constructor(private readonly options: PanesOptions, uses: PanesUses) {
     this.store = uses.store;
@@ -212,6 +216,7 @@ export class PanesSubject {
     this.dropStageOf = uses.dropStageOf;
     this.turns = uses.turns;
     this.resume = uses.resume;
+    this.statusLines = uses.statusLines;
   }
 
   /** Whether the daemon closed (`PanesUses.isClosed`). */
@@ -662,6 +667,8 @@ export class PanesSubject {
       this.turns.ended(id, "pane-ended");
       // The session that told a stage is gone with its process; the lists that follow the exit carry the drop.
       this.dropStageOf(id);
+      // So is its status line, whose last values the next process does not compare with.
+      this.statusLines.ended(id);
       // A change of the account waits on this exit, unless the pane's close, an archive or a removal ended the pane meanwhile: then the exit is the pane's end.
       if (session.replacing && !session.ended) {
         clearTimeout(session.silentStart);
