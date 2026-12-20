@@ -37,6 +37,12 @@ const made = listing.madeOrderLeaves > listing.leaves ? ` Merged in the order th
 return `The order of merges into ${base} that leaves the fewest merges of the base git cannot make alone is ${listing.order.map(({ title }) => title).join(", ")}, which leaves ${count(listing.leaves)} git cannot make alone: ${byHand}.${made}`;
 ```
 
+```aicd
+verdict: fixed a9a8738a0
+answer: The listing's sentence (`daemon-merge-leaves.ts#listingSays`) now reads "The order of merges into <base> that leaves the fewest merges of the base git cannot make alone is …, which leaves 1 merge git cannot make alone: …", with "Merged in the order they were made, they would leave 2 merges git cannot make alone." after it, and its docstring says that it names no owner of such a merge, since the bring-up hands it to the crafter on a route with review rounds and leaves it to the person otherwise. The same commit rewrote every place the finding's list names: the comments `daemon-bring-up.ts:20` and `merge-leaves.ts:5`, `:28`, `:35`, `:80`, the cases and titles `daemon-merge-leaves.test.ts:7`, `:42`, `:51`, `:209`, `:216`, `:255` and `merge-leaves.test.ts:4`, `:72`, `:78`, `:123`, the two phrases of `docs/architecture.md:546`, which now say "such a merge" after the rule's head that names a merge git cannot make alone, and the two "손으로 하는 머지" of `docs/architecture.ko.md:546`, which now say "그런 머지"; `b3ea7ae4d`, `327b851af` and `f9aa2528e` reflow those comments only. The frame names no operation on that rule, which the orchestrator's correction row adds. The finding's two searches, run again at `f9aa2528e`, print no statement of the listing: the first prints `inspection-state.test.ts:172` (records written by hand) and `docs/architecture.md:160` and `:531` (a person's own act), none of which is the listing's fact, and the second prints nothing. The type `ByHand` and the field `byHand` of `merge-leaves.ts` keep their names, since a new name is a unit no frame holds and no person reads them; their docstrings say what they hold. The records of #684's own work item (`changelog.md` and its frame) say "by hand" of #684 as it merged and are not this work item's to edit; this work item's `changelog.md` gains the bullet of the change. Red: `agentic red src/daemon/daemon-merge-leaves.ts --from f9d2058ef` over `test/daemon-merge-leaves.test.ts` failed the four cases that pin the sentence, each on it, and passed at HEAD.
+location: `apps/desktop/src/daemon/merge-leaves.ts`, `apps/desktop/test/daemon-merge-leaves.test.ts`, `apps/desktop/test/merge-leaves.test.ts`, `docs/architecture.md:546`, `docs/architecture.ko.md:546`, `agentory/threads/1797778103-a-merge-git-cannot-finish-goes-to-the-crafter/changelog.md`
+```
+
 ### 2. The chain run's own read of whether it hands the merge over is held by no case
 
 ```aicd
@@ -50,6 +56,11 @@ Why it matters: H2 says the chain hands a merge over only where "the route at th
 
 The case needs a setup no helper of the tree gives yet, so it is described in sentences. In `apps/desktop/test/daemon-merge-pass.test.ts`, start from `conflicting(...)` as the case of A7 does. Before `w.start()`, commit in the worktree a change of `routing.md` whose `Review` row no longer takes rounds, under the subject of the person's change of the route (`chain/record-names.ts#ROUTE_CHANGE_SUBJECT`). Leave the stand-in for `gh` answering for the old head `w.at`. The bring-up then reads at `w.at`, hands the merge over and starts the chain, and the chain reads at the new head. Assert that the chain stops with `conflictSays(STORED_BASE, ["feature.txt"])`, that no merge stands under way, that the crafter was handed no prompt `merge-pass-world.ts#mergesPrompt` matches, and that nothing was pushed. The case rests on one precondition: the step the chain reads at the new head is still `cleared`. Where it is not, the fix pass says so in its answer, and the orchestrator judges whether the second read can be reached at all and should then go.
 
+```aicd
+verdict: rejected
+answer: The finding's precondition fails, as the round said it might, and no case can reach the second read with a decision other than the first's. The fix pass wrote the case the finding describes and ran it once: the route's change committed after the head the stand-in for `gh` answers left the watch holding the pull request with "The pull request's head a2ccc82 is not the branch's head 5739aed, so Owlery does not merge it.", and lapsed the inspection ("routing.md changed after the cleared commit"), so no chain started and the wait for a stop timed out; with the stand-in answering the new head instead, the lapsed inspection owes no merge, so nothing reaches the bring-up either. What holds instead: `chain-turn.ts#stepAct` gives `hands: true` only at the step `cleared`, which `chain/step.ts#keeps` gives only where every path after the cleared commit is a closing record; the bring-up reads `routing.md` and the workflow at the pull request's head, which the watch merges only where it is the branch's head (`daemon-merge-pass.ts#handsMergeAt`); so both reads read the `routing.md` and the workflow files of the cleared commit, and the mutant `const hands = act.hands;` is equivalent for every input a commit gives. The one input no commit holds is the Owl Chain's workflow, which `workflow-choice.ts#workItemWorkflow` loads from the bundle's folder, and only an update of the app's bundle between the two reads could make them differ; no case of the suite swaps a bundle there. The line stays at `daemon-chain-run.ts:392` as phase 2 built it, and whether it should go is the orchestrator's to judge, as the finding gives it. The probe's case was removed before the fix commits, and no case was added.
+```
+
 ### 3. The orchestrator's ruling on the questions a merge pass asks is held by no case
 
 ```aicd
@@ -62,6 +73,11 @@ evidence: read `apps/desktop/src/daemon/daemon-merge-pass.ts:96-121`, `apps/desk
 Why it matters: a merge pass's answer can ask the orchestrator a question beside its account, for example which side's behaviour a path keeps where the two records disagree. `recordMerge` reads the questions (`chain/answers.ts#asksOf`), and `runMergePass` hands them to `uses.ruling` under the pass's round. This is new behaviour of the diff. The call's round, its kind `fix-pass` and what the ruling records all reach the chain for the first time here. `trail/phases/phase-2.md` names the ruling among the units no case holds. Without the call, or with a wrong round, a crafter's question about a merge is dropped and the chain goes on to the round as if none was asked. The answer that asks is one form the merge pass's prompt invites, so the gap is the *Regression test* row's `should`.
 
 The case belongs in `apps/desktop/test/daemon-merge-pass.test.ts`. Its crafter resolves the merge as `resolves(cwd)` does and hands back `ACCOUNT` followed by one block `asks:` with its `grounds:`. Assert that a stage `ruling` of round 1 runs after the stage `fix-pass` of round 1 and before the round of round 2, and that the record of decisions committed after it holds the ruling on that question. Where the suite's fake orchestrator needs an answer of its own for the ruling, the case gives one as the existing cases of a ruling after a fix pass do.
+
+```aicd
+verdict: fixed 1db449727
+answer: The case "has the orchestrator rule on a question the merge pass's answer asks beside its account, under round 1 after the pass and before the verifying round, and commits the ruling (H2)" of `daemon-merge-pass.test.ts` has the crafter resolve the merge as `resolves(cwd)` does and hand back `ACCOUNT` with one `asks:` block, and the suite's own orchestrator (`chain-roles.ts#judges`) answers it, so the case gives no ruling of its own. It asserts the stages `fix-pass 1`, `ruling 1`, `round 2`, `gate 2`, `inspection 2`, `pull-request 2`, all finished, and that the record of decisions at the head holds the ruling `answered`, "The frame answers question 1.", by the orchestrator. Red: `agentic mutate src/daemon/daemon-merge-pass.ts` with two mutants, the call removed and the call under `round + 1`, each red on the case's line of stages (`ruling 1 finished` missing, then `ruling 2 finished` in its place); none survived.
+```
 
 ### 4. The take-back of a handed merge at the next start stands in `take-base.ts`, where the frame placed it in the hand-over's own module
 
@@ -98,6 +114,11 @@ import { takeBackHanded } from "./daemon-merge-pass";
 ```
 
 The case of `apps/desktop/test/take-base.test.ts` that opens "leaves a merge that stops in conflict under way where it is asked to" imports the two functions from `../src/daemon/daemon-merge-pass` after the move. The docstrings of `daemon-chain-start.ts:256-263` and of `isClosed` at `daemon-merge-pass.ts:62-63` cite `take-base.ts#takeBackHanded`, and they cite the new place. No module cycle is made: `daemon-merge-pass.ts` already imports `take-base.ts` for its type, and `take-base.ts` imports no module of the hand-over.
+
+```aicd
+verdict: rejected
+answer: The orchestrator decided the finding in the correction row of `frame/plan.md` *Judgments of the run* committed at `f9d2058ef`, which corrects `frame/design.md` *Scope* item 4 and row 15 of *Alternatives considered*: `take-base.ts` holds `handedUnderWay` and `takeBackHanded` beside the merge that leaves a conflict under way, since both read the merge message that file writes, and `daemon-merge-pass.ts` calls them. The diff places them as the corrected frame does, so nothing moves and no code changed.
+```
 
 ## Confirmations
 
