@@ -34,7 +34,10 @@
 // inspection's agent is the bundle's definition of the inspector in every
 // inspector module (`moduleForm`). `owl-chain` is the name of the workflow
 // and of the module the bundle holds, and the Owl Chain's workflow names the
-// Owl Chain's module.
+// Owl Chain's module. The bundle also holds the stage a release's settle runs
+// as the settler, in a file of the stage's form (`SETTLE_STAGE_FILE`), which
+// the reading of the bundle's workflow holds beside its skeleton's stages
+// (`Workflow.settle`), since no work item's chain runs it.
 //
 // The daemon loads the Owl Chain's workflow at its start, so a file the
 // loader refuses stops the start with the file and the key named, and again
@@ -46,7 +49,7 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, normalize, sep } from "node:path";
 import { BROAD_GATE } from "../shared/protocol-chain";
-import { type RoleStage, type PairKey, pairKey } from "../shared/protocol-roles";
+import { type RoleStage, type PairKey, SETTLER, pairKey } from "../shared/protocol-roles";
 import { INSPECTION_PAIR, SKELETONS, SKELETON_NAMES, type SkeletonName, isSkeletonName } from "../shared/protocol-skeletons";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { CHECK_NAME } from "./record-blocks";
@@ -93,7 +96,12 @@ export interface Workflow {
   stages: Readonly<Partial<Record<PairKey, Stage>>>;
   checks: readonly Check[];
   record: string;
+  /** The stage a release's settle runs as the settler (`shared/protocol-roles.ts#SETTLER`), which the reading of the role bundle's workflow holds alone (`loadWorkflow`), from the bundle's file `SETTLE_STAGE_FILE`: a settle runs for a repository and in no work item's chain, so no skeleton runs it and no workflow file names it, and it runs the bundle's stage whatever workflow the repository names. */
+  settle?: Stage;
 }
+
+/** The file of the role bundle that holds the settle's stage, in the form of a workflow file's stage, by its path from the bundle's root. */
+export const SETTLE_STAGE_FILE = "stages/settle.json";
 
 /** The check of the repository's broad gate (`gate.ts`), which every inspector module names once and the Owl Chain's names alone. A run of it is a block of `trail/gate.md` with no `check:` line, which the pull request check reads. */
 export const BROAD_GATE_CHECK: Check = { name: BROAD_GATE, command: { config: BROAD_GATE_NAME } };
@@ -103,7 +111,7 @@ export class WorkflowRefusal extends Error {}
 
 /** A file being read: what it is, for the refusal's sentence, the path the sentence names it by, and the bundle its bundle's paths are read from. */
 export interface Reading {
-  what: "workflow file" | "inspector module";
+  what: "workflow file" | "inspector module" | "stage file";
   file: string;
   bundleDir: string;
 }
@@ -226,16 +234,17 @@ const BUNDLE_READS: StageReads = {
   },
 };
 
-/** A stage of the file at a key, which the skeleton `skeleton` runs as `pair`, its agent, its documents and its model read by `reads`. */
-function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, reads: StageReads, skeleton: SkeletonName): Stage {
+/** A stage of the file at a key, which `runner`, as a refusal names what runs the stage, such as "the skeleton rounds-then-inspection", runs as `pair`, its agent, its documents and its model read by `reads`. */
+function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, reads: StageReads, runner: string): Stage {
   const stage = objectAt(at, value, key, STAGE_KEYS, formOf("a stage"));
-  if (stage.role !== pair.role) refuse(at, `${key}.role`, `it names ${JSON.stringify(stage.role)}, and the skeleton ${skeleton} runs the stage ${pair.stage} as the ${pair.role}`);
-  const { path: agent, name: agentName, definition } = reads.agent(at, stage.agent, `${key}.agent`, pair);
-  if (!Array.isArray(stage.documents)) refuse(at, `${key}.documents`, "it holds no list of the bundle's documents");
-  const read = (stage.documents as unknown[]).map((document, index) => reads.document(at, document, `${key}.documents.${String(index)}`));
+  const sub = (name: string): string => (key === "" ? name : `${key}.${name}`);
+  if (stage.role !== pair.role) refuse(at, sub("role"), `it names ${JSON.stringify(stage.role)}, and ${runner} runs the stage ${pair.stage} as the ${pair.role}`);
+  const { path: agent, name: agentName, definition } = reads.agent(at, stage.agent, sub("agent"), pair);
+  if (!Array.isArray(stage.documents)) refuse(at, sub("documents"), "it holds no list of the bundle's documents");
+  const read = (stage.documents as unknown[]).map((document, index) => reads.document(at, document, sub(`documents.${String(index)}`)));
   const provider = PROVIDERS.find((name) => name === stage.provider);
-  if (provider === undefined) refuse(at, `${key}.provider`, `it names ${JSON.stringify(stage.provider)}, and the one provider of this version is ${PROVIDERS.join(", ")}`);
-  const model = reads.model(at, stage.model, `${key}.model`);
+  if (provider === undefined) refuse(at, sub("provider"), `it names ${JSON.stringify(stage.provider)}, and the one provider of this version is ${PROVIDERS.join(", ")}`);
+  const model = reads.model(at, stage.model, sub("model"));
   const own = new Map(read.flatMap(({ path, text }) => (text === undefined ? [] : [[path, text] as const])));
   return { pair, agent, agentName, ...(definition === undefined ? {} : { definition }), documents: read.map(({ path }) => path), ...(own.size === 0 ? {} : { own }), provider, model };
 }
@@ -298,7 +307,7 @@ export function moduleForm(at: Reading, json: unknown, name: string, reads: Stag
   if (top.inspector !== name) refuse(at, "inspector", `it names ${JSON.stringify(top.inspector)}, where the file is the module ${name}`);
   const checks = checksForm(at, top.checks);
   // The inspection's agent is the bundle's definition of the inspector under every module, so no definition of a module's folder runs the inspection.
-  const stage = stageAt(at, top.stage, "stage", INSPECTION_PAIR, { ...reads, agent: bundleAgent }, skeleton);
+  const stage = stageAt(at, top.stage, "stage", INSPECTION_PAIR, { ...reads, agent: bundleAgent }, `the skeleton ${skeleton}`);
   const record = reads.document(at, top.record, "record");
   if (!carries) return { inspector: name, checks, stage, record: record.path };
   const own = new Map(stage.own ?? []);
@@ -343,7 +352,7 @@ export function workflowForm(at: Reading, json: unknown, name: string, reads: St
   const pairs = SKELETONS[skeleton].stages;
   const kinds = pairs.map(({ stage }) => stage);
   const stages = objectAt(at, top.stages, "stages", kinds, { missing: (kind) => `it is missing, and the skeleton ${skeleton} holds the stage ${kind}`, unknown: (kind) => `the skeleton ${skeleton} holds no stage ${kind}` });
-  const read = pairs.map((pair) => stageAt(at, stages[pair.stage], `stages.${pair.stage}`, pair, reads, skeleton));
+  const read = pairs.map((pair) => stageAt(at, stages[pair.stage], `stages.${pair.stage}`, pair, reads, `the skeleton ${skeleton}`));
   const { inspector, checks, stage, record } = modules(at, top.inspector, skeleton);
   const byPair = Object.fromEntries([...read, stage].map((each) => [pairKey(each.pair), each])) as Partial<Record<PairKey, Stage>>;
   return { workflow: name, skeleton, inspector, stages: byPair, checks, record };
@@ -357,7 +366,19 @@ export function workflowForm(at: Reading, json: unknown, name: string, reads: St
  */
 export function loadWorkflow(bundleDir: string): Workflow {
   const at: Reading = { what: "workflow file", file: join(bundleDir, "workflows", `${OWL_CHAIN}.json`), bundleDir };
-  return workflowForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS, BUNDLE_MODULES);
+  return { ...workflowForm(at, jsonOf(at), OWL_CHAIN, BUNDLE_READS, BUNDLE_MODULES), settle: settleStage(bundleDir) };
+}
+
+/**
+ * The settle's stage of the bundle at `bundleDir`, read from its file
+ * `SETTLE_STAGE_FILE` as a stage of a workflow file is read, its agent the
+ * bundle's definition of the settler. It throws a `WorkflowRefusal`, naming
+ * the file and the key, where the file cannot be read, holds no JSON or
+ * does not hold to a stage's form.
+ */
+function settleStage(bundleDir: string): Stage {
+  const at: Reading = { what: "stage file", file: join(bundleDir, SETTLE_STAGE_FILE), bundleDir };
+  return stageAt(at, jsonOf(at), "", SETTLER, BUNDLE_READS, "the role bundle");
 }
 
 /** Whether a workflow's skeleton runs a pair of the protocol, so the workflow holds a stage for it. */
@@ -365,8 +386,12 @@ export function holdsStage(workflow: Pick<Workflow, "stages">, pair: RoleStage):
   return workflow.stages[pairKey(pair)] !== undefined;
 }
 
-/** The stage of a workflow that runs as a pair of the protocol. It throws where the workflow's skeleton runs no such stage (`holdsStage`), which no step a skeleton owes asks for. */
+/** The stage of a workflow that runs as a pair of the protocol: the settle's of the role bundle for the settler (`Workflow.settle`), and the stage the skeleton runs for each other pair. It throws where the workflow's skeleton runs no such stage (`holdsStage`), which no step a skeleton owes asks for, and for the settler where the workflow is no reading of the role bundle's. */
 export function stageFor(workflow: Workflow, pair: RoleStage): Stage {
+  if (pair.stage === SETTLER.stage) {
+    if (workflow.settle === undefined) throw new Error(`The workflow ${workflow.workflow} holds no stage ${pair.stage}: a release's settle runs the role bundle's own.`);
+    return workflow.settle;
+  }
   const stage = workflow.stages[pairKey(pair)];
   if (stage === undefined) throw new Error(`The workflow ${workflow.workflow} runs the skeleton ${workflow.skeleton}, which holds no stage ${pair.stage}.`);
   return stage;
@@ -388,8 +413,8 @@ export function withModel(text: string, model: string, agent: string): string {
 
 /**
  * The build's step for a pane's subagent: in the bundle at `bundleDir`, the
- * built copy, it writes into the definition of each stage that names a model
- * that model (`withModel`), so a pane's session that starts the stage's
+ * built copy, it writes into the definition of each stage that names a model,
+ * the settle's among them (`Workflow.settle`), that model (`withModel`), so a pane's session that starts the stage's
  * subagent with no model still runs it on the stage's. A role session of the
  * daemon is given the model on its command line as well. A definition that
  * two stages share, as the crafter's build and fix pass share theirs, is
@@ -403,7 +428,7 @@ export function withModel(text: string, model: string, agent: string): string {
 export function writeDefinitionModels(bundleDir: string): string[] {
   const workflow = loadWorkflow(bundleDir);
   const byAgent = new Map<string, Stage>();
-  for (const stage of Object.values(workflow.stages).filter((each) => each !== undefined)) {
+  for (const stage of [...Object.values(workflow.stages), workflow.settle].filter((each) => each !== undefined)) {
     const first = byAgent.get(stage.agent);
     if (first === undefined) byAgent.set(stage.agent, stage);
     else if (first.model !== stage.model) throw new Error(`The stages ${first.pair.stage} and ${stage.pair.stage} share the agent definition ${stage.agent} and name ${modelsSaid(first.model, stage.model)}: a pane's subagent runs on the one model its definition names, so stages that share a definition name one model.`);

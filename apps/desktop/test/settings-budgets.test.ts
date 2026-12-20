@@ -73,11 +73,12 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
       { row: "Fix passes", tokens: "", usd: "", placeholders: none },
       { row: "Inspection", tokens: "", usd: "", placeholders: none },
       { row: "Judgments between rounds", tokens: "", usd: "", placeholders: none },
+      { row: "Release settles", tokens: "", usd: "", placeholders: none },
       { row: "Each work item", tokens: "", usd: "20.00", placeholders: none },
     ]);
     // Each field is named for a screen reader by its row and its unit, and asks the keyboard for digits, with a point for dollars.
     expect(await app.evaluate<string[][]>(`[...document.querySelectorAll("#app-settings-budget-rows input")].map((field) => [field.getAttribute("aria-label"), field.inputMode])`)).toEqual(
-      ["Frames", "Builds", "Review rounds", "Fix passes", "Inspection", "Judgments between rounds", "Each work item"].flatMap((row) => [
+      ["Frames", "Builds", "Review rounds", "Fix passes", "Inspection", "Judgments between rounds", "Release settles", "Each work item"].flatMap((row) => [
         [`${row}, Tokens`, "numeric"],
         [`${row}, Dollars`, "decimal"],
       ]),
@@ -116,6 +117,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
       { row: "Fix passes", tokens: "", usd: "7.50", placeholders: ["No budget", "No budget"] },
       { row: "Inspection", tokens: "", usd: "", placeholders: ["No budget", "No budget"] },
       { row: "Judgments between rounds", tokens: "", usd: "", placeholders: ["No budget", "No budget"] },
+      { row: "Release settles", tokens: "", usd: "", placeholders: ["No budget", "No budget"] },
       { row: "Each work item", tokens: "30,000", usd: "", placeholders: ["No budget", "No budget"] },
     ]);
     await cancel();

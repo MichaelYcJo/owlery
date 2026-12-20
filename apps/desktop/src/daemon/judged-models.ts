@@ -5,8 +5,8 @@
 // a stage with no range (docs/aicd.md, Where a workflow is stored, and how
 // one is shared). The prompt that lists them is `chain/judgments.ts`'s, and
 // the commit that writes them is `stages-before-build.ts#recordRouteJudgment`.
-import { ROLE_STAGES } from "../shared/protocol-roles";
-import { AFTER_BATCH, type AppliedModel, type JudgedModel, type ModelChoice, type ModelRecommendation, type StageName, isStageName } from "../shared/stage-models";
+import { CHAIN_STAGES } from "../shared/protocol-roles";
+import { AFTER_BATCH, type AppliedModel, type JudgedModel, type ModelChoice, type ModelRecommendation, type StageName, isChainStageName } from "../shared/stage-models";
 import { type StageRange, modelsIn, nearestEnd, rangeOf } from "../shared/stage-ranges";
 import { type Workflow, holdsStage } from "./workflow";
 
@@ -18,7 +18,7 @@ export interface OpenStage {
 
 /**
  * The stages the judgment of a route lists as open to a choice of a model,
- * in the order of `ROLE_STAGES`, from the person's range of each: each stage
+ * in the order of `CHAIN_STAGES`, from the person's range of each: each stage
  * after the batch (`AFTER_BATCH`) with no range or a range of more than one
  * model, and the frame where its range holds more than one model. A stage
  * whose range holds one model runs on it, so no choice is open, and the
@@ -28,7 +28,7 @@ export interface OpenStage {
  * lists them.
  */
 export function stagesOpen(ranges: (stage: StageName) => StageRange | null, workflow: Pick<Workflow, "stages"> | null): OpenStage[] {
-  return ROLE_STAGES.flatMap((pair) => {
+  return CHAIN_STAGES.flatMap((pair) => {
     const { stage } = pair;
     if (workflow !== null && !holdsStage(workflow, pair)) return [];
     const range = ranges(stage);
@@ -40,7 +40,7 @@ export function stagesOpen(ranges: (stage: StageName) => StageRange | null, work
 /**
  * The stages a prompt listed as open (`stagesOpen`), read back from what was
  * written of them as JSON, or null where the value is no such list: a list
- * whose each entry names a stage of `ROLE_STAGES` and a range that reads
+ * whose each entry names a stage of `CHAIN_STAGES` and a range that reads
  * (`shared/stage-ranges.ts#rangeOf`), an open end written as null, or null.
  */
 export function openStagesOf(value: unknown): OpenStage[] | null {
@@ -50,7 +50,7 @@ export function openStagesOf(value: unknown): OpenStage[] | null {
     const { stage, range } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
     // The range's file leaves an open end out, and the listing writes it as null.
     const read = range === null ? null : rangeOf(typeof range === "object" ? Object.fromEntries(Object.entries(range).filter(([, end]) => end !== null)) : range);
-    if (!isStageName(stage) || range === undefined || (range !== null && read === null)) return null;
+    if (!isChainStageName(stage) || range === undefined || (range !== null && read === null)) return null;
     open.push({ stage, range: read });
   }
   return open;

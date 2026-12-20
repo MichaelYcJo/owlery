@@ -336,7 +336,7 @@ export function routeQuestion(routing: string, skeleton: SkeletonName = OWL_CHAI
 /** What a question of a model implies on the option the orchestrator recommended. */
 export const MODEL_RECOMMENDED = "The orchestrator's recommendation for this work item.";
 
-/** The names of the stages after the batch, in the order of `ROLE_STAGES`. */
+/** The names of the stages after the batch, in the order of `CHAIN_STAGES`. */
 export const afterBatch = (): StageName[] => AFTER_BATCH.map(({ stage }) => stage);
 
 /**

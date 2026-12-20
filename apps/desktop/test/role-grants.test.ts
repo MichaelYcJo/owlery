@@ -404,8 +404,8 @@ describe("what stops a role session's start, and the folders its tools and comma
     for (const stage of ["build", "fix-pass"] as const) expect(placed({ role: "crafter", stage })).toEqual({ places: { commands: { write: ["/w/four", "/r/.git", "/run/scratch/1-a"], refuse: [join("/r/.git", "hooks"), join("/r/.git", "config")], unread: ["/run"] }, scratch: "/run/scratch/1-a" }, made: 1 });
   });
 
-  it("gives a framer's, a proofer's and an inspector's commands a scratch folder alone, and refuses them the worktree and the git folder", () => {
-    for (const role of [{ role: "framer", stage: "frame" }, PROOFER, { role: "inspector", stage: "inspection" }] as const) expect(placed(role), role.role).toEqual({ places: { commands: { write: ["/run/scratch/1-a"], refuse: ["/w/four", "/r/.git"], unread: ["/run"] }, scratch: "/run/scratch/1-a" }, made: 1 });
+  it("gives a framer's, a proofer's, an inspector's and a settler's commands a scratch folder alone, and refuses them the worktree and the git folder", () => {
+    for (const role of [{ role: "framer", stage: "frame" }, PROOFER, { role: "inspector", stage: "inspection" }, { role: "settler", stage: "settle" }] as const) expect(placed(role), role.role).toEqual({ places: { commands: { write: ["/run/scratch/1-a"], refuse: ["/w/four", "/r/.git"], unread: ["/run"] }, scratch: "/run/scratch/1-a" }, made: 1 });
   });
 
   it("gives the orchestrator's commands no folder, makes it no scratch folder, and refuses it the worktree and the git folder", () => {
