@@ -117,6 +117,13 @@ export const FAILURES_LINE = "The failures of a check that a crafter's pass clos
 export const FAILURES_READ =
   "Each record names the check, the commit it failed alone on and the code its command exited with, and its close block is the crafter's answer, with each failing case it named on a `case:` line. What the run printed stands in no commit. Read each fix against its failure: whether it answers the cases its close names, and whether it took a case out, skipped it, or weakened the check or its input. No `confirms:` line names a failure, so raise a finding of your own where a close does not hold.";
 
+/** What opens a round prompt's line of the records of the merges of the base the work item's crafter resolved, which no round has read, which the line then names, each between backticks. */
+export const MERGES_LINE = "The merges of the base the work item's crafter resolved, which no round has read:";
+
+/** What a round prompt's line of the merge records says after it names them: what each record holds, and what the round reads each account against. */
+export const MERGES_READ =
+  "Each record names the base, the commit merged, the branch's head it was merged into, the merge commit and each path git left in conflict, and its account block is the crafter's: for each path, what of each side its resolution keeps, then each case it added where the two works meet, or the reason none holds there. Read each account against the merge's resolution in the diff: whether each side's behaviour holds at each path, whether each case it names can fail, and whether a `no-case:` reason holds. No `confirms:` line names a merge, so raise a finding of your own where an account does not hold.";
+
 /**
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
@@ -154,11 +161,19 @@ export const FAILURES_READ =
  * to a failed check, which the round reads for whether the fix answers the
  * cases the close names and whether it took a case out or weakened the
  * check (`FAILURES_LINE`). Absent or empty gives no line.
+ *
+ * `merged` is the records of the merges of the base the work item's crafter
+ * resolved that the round reads, those the last round record's target does
+ * not hold (`standing.ts#mergeRecordsSince`). The prompt names them after the
+ * failures, and says what each record holds and that the round reads each
+ * account against the merge's resolution, which the diff holds
+ * (`MERGES_LINE`). Absent or empty gives no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
   const failures = given.failures ?? [];
+  const merged = given.merged ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -172,6 +187,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     ...(lapsed === null ? [] : [`- The inspection this round follows: run ${String(lapsed.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${lapsed.commit}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`, ...lapsed.commits.map(({ commit, subject }) => `  - \`${commit}\` ${subject}`)]),
     ...(batches.length === 0 ? [] : [batchesLine("no round has", batches, " as you read the closes of a round record, and raise a finding of your own where one does not hold")]),
     ...(failures.length === 0 ? [] : [`- ${FAILURES_LINE} ${failures.map((path) => `\`${path}\``).join(", ")}. ${FAILURES_READ}`]),
+    ...(merged.length === 0 ? [] : [`- ${MERGES_LINE} ${merged.map((path) => `\`${path}\``).join(", ")}. ${MERGES_READ}`]),
     "",
     `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${rounds}/${roundFile(given.round)}\` and commits it. Write no file of that worktree: read its files.`,
     "",
