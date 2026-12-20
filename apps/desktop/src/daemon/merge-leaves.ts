@@ -85,9 +85,9 @@ function firstSet<T>(made: readonly T[], conflicts: (one: T, other: T) => boolea
  * candidates git can merge the commit into, or whose heads hold it, and every
  * answer counts toward the order they were made in and names the paths of the
  * later candidate in the order. Fewer than two candidates ask nothing and
- * leave nothing. A test that gives no answer, or a read of whether a head holds the commit
- * that throws, ends the listing there with its reason, and nothing is asked
- * after it.
+ * leave nothing. A test that gives no answer, or a read of whether a head
+ * holds the commit that throws, ends the listing there with its reason, and
+ * nothing is asked after it.
  */
 export async function listingOf<T extends ListingCandidate>(candidates: readonly T[], commit: string, asks: ListingAsks): Promise<Listing<T>> {
   const made = mergeOrder(candidates, (candidate) => candidate.id);
