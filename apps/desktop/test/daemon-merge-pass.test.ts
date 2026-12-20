@@ -25,7 +25,6 @@ import { BUILT_BY_TRAILER, ROUTING_TRAILER, mergePassSubject } from "../src/daem
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
-import { mergePassSays } from "../src/daemon/merge-pass-stages";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { mergeBase } from "../src/daemon/take-base";
@@ -210,7 +209,7 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     expect(chain.stages[0]).toMatchObject({ kind: "fix-pass", round: 1 });
     expect(chain.stages[1]).toMatchObject({ kind: "round", round: 2 });
     // A1: the merge stood under way, with the path git marked, at the head before it, and nothing was pushed.
-    expect(during).toEqual({ underWay: true, unmerged: ["feature.txt"], head: w.at, pushed: "", says: mergePassSays({ name: STORED_BASE }) });
+    expect(during).toEqual({ underWay: true, unmerged: ["feature.txt"], head: w.at, pushed: "", says: `The crafter's pass on the merge of ${STORED_BASE}, which stopped in conflict, is running.` });
     expect(w.crafted.filter(mergesPrompt)).toHaveLength(1);
 
     // A3: the merge commit's parents are the head before it and the base's commit, its message holds the routing trailer, and the record's commit names the session.
