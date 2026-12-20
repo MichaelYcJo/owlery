@@ -250,7 +250,7 @@ describe("what a merge dropped", () => {
     const path = process.env.PATH;
     process.env.PATH = `${bin}:${path ?? ""}`;
     try {
-      // Each word stands in one command alone: the top, the shared commit, git's own merge, the paths in conflict, the paths that differ from it, the trees' paths, the count of lines, the diff from the shared commit, the diff to the commit, and the blame.
+      // Each word stands in one command alone: the top, the shared commit, git's own merge, the paths in conflict, the paths that differ from it, the trees' paths, the count of lines, the diff from the shared commit, the commit's parents, the diff to the commit, and the blame.
       for (const [word, read] of [
         ["--show-toplevel", undefined],
         ["merge-base", undefined],
@@ -260,6 +260,7 @@ describe("what a merge dropped", () => {
         ["ls-tree", undefined],
         ["--numstat", undefined],
         ["-U0", undefined],
+        ["the-merge^2", "the-merge"],
         [merge, "the-merge"],
         ["blame", undefined],
       ] as const) {
