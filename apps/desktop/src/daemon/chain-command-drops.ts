@@ -33,7 +33,7 @@ const BEFORE_PATH: Readonly<Record<string, number>> = { "1": 8, "2": 9 };
  */
 function unstagedOf(top: string): Promise<string[] | { why: string }> {
   return new Promise((done) => {
-    execFile("git", ["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=none"], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
+    execFile("git", ["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=no"], { cwd: top, encoding: "utf8", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout, stderr) => {
       if (error !== null) {
         const first = (stderr.trim().split("\n")[0] ?? "").trim();
         return done({ why: first !== "" ? first : "`git status` exited with an error" });

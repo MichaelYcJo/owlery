@@ -55,7 +55,7 @@ const WORK_CASES = text("first", "second", "work case", "third", "fourth");
 function dropsWorld() {
   const made = temporaryRepository();
   const { repo } = made;
-  const shared = commitFiles(repo, { "cases.txt": text("first", "second", "third", "fourth"), "other.txt": text("other") }, "shared");
+  const shared = commitFiles(repo, { "cases.txt": text("first", "second", "third", "fourth"), "1 other.txt": text("other") }, "shared");
   git(repo, "checkout", "--quiet", "-b", "base");
   const added = commitFiles(repo, { "cases.txt": text("first", "second", "base case one", "base case two", "third", "fourth") }, "base adds two cases");
   for (const [branch, file] of [
@@ -135,7 +135,7 @@ describe("the chain command's drops", () => {
     writeFileSync(join(w.repo, "new.txt"), text("written in the merge"));
     git(w.repo, "add", "--all");
     // A tracked file renamed in the merge and edited after the staging, which a commit of what is staged does not hold, and a staged file whose time alone moved, which a refresh of the index would write.
-    git(w.repo, "mv", "other.txt", "other moved.txt");
+    git(w.repo, "mv", "1 other.txt", "other moved.txt");
     writeFileSync(join(w.repo, "other moved.txt"), text("other, edited"));
     const later = new Date(Date.now() + 60_000);
     utimesSync(join(w.repo, "a folder/kept.txt"), later, later);
