@@ -6,7 +6,7 @@ Scope confirmed: the fixed login end of `apps/desktop/test/fixtures/claude-auth-
 
 | Item | Who must answer |
 |---|---|
-| The whole desktop suite, the repository-wide lint and the typecheck over the tree, beyond the files the session ran: those `node apps/desktop/scripts/tests-reading.mjs` printed for the changed paths, the files that build the stand-in from `test/accounts-cases.ts`, `test/claude-adapter.test.ts`, and the built-app files `test/theme-controls.test.ts` and `test/usage-panel.test.ts`, which join the fixture's path by hand | the broad run: the orchestrator's `node scripts/gate.mjs`, the `Broad gate` of `agentory/config.json` |
+| closed The whole desktop suite, the repository-wide lint and the typecheck over the tree, beyond the files the session ran: those `node apps/desktop/scripts/tests-reading.mjs` printed for the changed paths, the files that build the stand-in from `test/accounts-cases.ts`, `test/claude-adapter.test.ts`, and the built-app files `test/theme-controls.test.ts` and `test/usage-panel.test.ts`, which join the fixture's path by hand | recorded in `trail/gate.md`: answered by the broad gate's run at `90ffd3180` against `5db719b3c`, which ran the typecheck and every test file for the change and passed. The skipped files each name their script on the run's line. |
 
 ## Not done
 
