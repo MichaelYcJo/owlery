@@ -214,7 +214,7 @@ in the order of their blocks:
 
 ```aicd
 number: 0.15.0
-grounds: The minor number moves: #41 gives a person a capability they lacked, a review of a release's milestone, and #42 and #43 fix and polish what stands; the repository's documents state no other way to number a release.
+grounds: The minor number moves, since #41 gives a person a capability they lacked, a review of a release's milestone, and #42 and #43 fix and polish what stands; the repository's documents state no other way to number a release.
 moves: #41
 ```
 
