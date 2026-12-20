@@ -103,6 +103,6 @@ The work has no handover. Its one phase writes the paragraph and the rule of the
 ## Removes
 
 - nothing
-  why: the work adds a paragraph to a prompt and a sentence to a rule, and takes no code, case, rule or copy out of the tree. It adds no gate, check, hook, CI step, line grammar, label or mark, so it owes no removal in return.
+  why: the work adds a paragraph to a prompt, a sentence to a rule and a field to a taken milestone's record, and takes no code, case, rule or copy out of the tree. It adds no gate, check, hook, CI step, line grammar, label or mark, so it owes no removal in return.
 
 Framed 2026-12-20 by framer, before the build.
