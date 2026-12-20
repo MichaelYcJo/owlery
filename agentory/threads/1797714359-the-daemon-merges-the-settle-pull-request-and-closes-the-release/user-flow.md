@@ -7,8 +7,8 @@ flowchart TD
     %% apps/desktop/src/renderer/view/settings.ts#SETTLES_SAYS, daemon/daemon-release-close.ts#read (settles)
     setting{"Is the repository's setting &quot;Settle a release once its work has merged&quot; on?"}
     noSettle["Owlery reads no settle: the close goes on as before, and a settle's pull request that stands is the person's to merge"]
-    %% daemon/daemon-release-close.ts#openClose, daemon/release-settle.ts#settleRead
-    read{"At a timed read of the close, has every work item of the release that is not archived merged, and does the release branch's tip hold work records the settle removes?"}
+    %% daemon/daemon-release-close.ts#start, #storeChanged, #arm, #openClose, daemon/release-settle.ts#settleRead
+    read{"At a read of the close, at the daemon's start, after a work item of the release reads merged, or at a timed read, has every work item of the release that is not archived merged, and does the release branch's tip hold work records the settle removes?"}
     closeSays["The release's row says what the close waits for, and the next read looks again"]
     %% daemon/release-settle.ts#settleStep
     others{"Is another pull request open into the release branch, besides the settle's of the tip?"}
@@ -32,8 +32,8 @@ flowchart TD
     fetch{"Does the fetch of the settle's branch succeed?"}
     readFails["The row says Owlery could not read the close of the release, with the call's words, and the next read tries again"]
     %% daemon/release-settle.ts#settleMergeOwed, first judgment (reads null)
-    viewHolds{"Is its base the release branch, is it no draft, has no check at its head failed or still running, and did the check inspection conclude SUCCESS there?"}
-    viewSays["The row names the first that holds: another base, a draft, a check that runs, the failed check, or no inspection that passed"]
+    viewHolds{"Is its base the release branch, is it no draft, has no check at its head failed or still running, and did the check inspection conclude SUCCESS there, in a result Owlery read as one that judged the work?"}
+    viewSays["The row names the first that holds: another base, a draft, a check that runs, the failed check, an inspection that passed but whose judgment Owlery could not read from GitHub, or no inspection that passed"]
     head{"Is its head exactly the settle's commit of the tip: one parent, the tip, and the tip's tree without the records the settle removes?"}
     notSettle["The row says the head is not the settle Owlery made, so Owlery does not merge it and it waits for the person's merge"]
     %% daemon/release-merge.ts#delegatedMerge, daemon/merge-turns.ts
