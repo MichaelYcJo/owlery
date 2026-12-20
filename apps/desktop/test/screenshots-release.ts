@@ -52,6 +52,8 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         const press = await app.evaluate<string>(`(() => { const button = document.querySelector("#release-releases > li:nth-child(4) button"); return [button.textContent, button.className, button.title].join("|"); })()`);
         if (press !== "Open the draft|quiet|Opens the draft on GitHub, where it is edited and published") throw new Error(`The closed release's press reads ${press}`);
         await app.evaluate(`document.getElementById("release-head").scrollIntoView({ block: "start" })`);
+        // The releases' list scrolls to the open release's row, so the shot shows its milestone's issues with "Hand over", the closed ones and the setup a hand-over runs, and the closed release's draft under it (#1238).
+        await app.evaluate(`(() => { const list = document.getElementById("release-releases"); list.scrollTop = list.children[2].offsetTop - list.offsetTop; })()`);
       },
     },
     leave: {
