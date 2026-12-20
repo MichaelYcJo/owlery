@@ -1,8 +1,7 @@
-// The stand-in for the person's `gh` that the cases of a release's opening
-// run (#919): the daemon's cases in ./daemon-releases.test.ts and
-// ./daemon-release-take-on.test.ts, and the built app's in
-// ./release-dialog.test.ts. It answers the calls of an opening and of a
-// take-on (#1238) from files of its folder, and reaches no GitHub.
+// The stand-in for the person's `gh` that the daemon's cases and the built
+// app's cases of a release's opening (#919) and of a take-on (#1238) run,
+// each file that imports it. It answers the calls of an opening and of a
+// take-on from files of its folder, and reaches no GitHub.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishFile } from "./stand-in-answers";
