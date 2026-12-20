@@ -107,6 +107,8 @@ describe("whether Owlery merges the settle's pull request", () => {
     const uninspected = "GitHub lists no check inspection that concluded SUCCESS on the head of the settle's pull request #91, so Owlery does not merge it.";
     expect(held({ inspected: false }, false)).toEqual({ owed: false, says: uninspected });
     expect(held({ checks: "none" }, false)).toEqual({ owed: false, says: uninspected });
+    expect(held({ inspected: false, inspectionCheck: { state: "passed", link: null } }, false)).toEqual({ owed: false, says: "Owlery could not read from GitHub whether the check inspection on the head of the settle's pull request #91 judged the work, so it does not merge it until a later read does." });
+    expect(held({ inspected: false, inspectionCheck: { state: "failed", link: null } }, false)).toEqual({ owed: false, says: uninspected });
     expect(held({}, false)).toEqual({ owed: false, says: "The head fedcba9 of the settle's pull request #91 is not the settle Owlery made of the tip 0123456, so Owlery does not merge it, and it waits for your merge into `release/v0.12.0`." });
     expect(settleMergeOwed({ ...given, settle: false, reads: null })).toEqual({ owed: false, says: settleSays.notSettle(91, HEAD, TIP, BRANCH) });
   });
