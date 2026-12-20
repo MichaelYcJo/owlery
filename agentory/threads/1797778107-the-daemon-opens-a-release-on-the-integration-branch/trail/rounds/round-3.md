@@ -38,6 +38,11 @@ async function proposalShown(): Promise<void> {
 
 The docstring of `proposalShown` says "the plan of its version", which still reads true of the integration branch's plan. The fix pass then runs the screenshot run, which is the run that shows the case red before the fix and green after it.
 
+```aicd
+verdict: fixed dc38ed32d
+answer: `proposalShown` now waits for "Cuts release/next on origin from main.", the plan this branch gives a new release. The screenshot run then met two more effects of this branch on its scene: the gh-call check of `screenshots.test.ts` met the close's read of the pull requests into release/v0.2.1, which round 2's fix reads before the fetch, so the check allows it (`CLOSE_PULLS_READ`); and the stand-in answered that read with exit 97, which the release view drew as its failure, so `fixtures/sample-gh/gh` answers it with none and the view draws the fetch's failure as before. The run at the stand-in's commit passed with 188 shots (exit 0); the `release` shots and the three `release-proposal` views of each theme are committed.
+```
+
 ## Confirmations
 
 ```aicd
