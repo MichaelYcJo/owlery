@@ -15,6 +15,7 @@ import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
 import type { MergeAfter } from "../round-commits";
+import { type MergeDropped, droppedLines } from "./merge-drops-lines";
 import type { WorkflowChanged } from "../workflow-choice";
 import type { CheckChange } from "../gate-checks";
 import type { FindingChain } from "./finding-chains";
@@ -122,7 +123,9 @@ export const FAILURES_READ =
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
  * decisions where one stands, the inspection the round follows where
- * `lapsed` names one, the paths the reviewed commits changed, the
+ * `lapsed` names one, the paths the reviewed commits changed, the merges
+ * among them (`mergesLines`) and the runs of lines a merge dropped where
+ * `dropped` names any, the
  * files of the work item's workflow the branch changed where `changed` names
  * any (`workflowChangedLines`), and the diff, cut at `PROMPT_DIFF_CHARS`
  * characters with a line that says so. Every path but the worktree's is from
@@ -154,8 +157,15 @@ export const FAILURES_READ =
  * to a failed check, which the round reads for whether the fix answers the
  * cases the close names and whether it took a case out or weakened the
  * check (`FAILURES_LINE`). Absent or empty gives no line.
+ *
+ * `dropped` is each merge the round reads for the runs of lines it dropped,
+ * with what it dropped and its message (`build-stages.ts#roundStage`). The
+ * prompt names, after the merges, each run of each merge that dropped one,
+ * under that merge's message, and asks the proofer to judge where each went
+ * (`merge-drops-lines.ts#droppedLines`). Absent, empty, or merges that
+ * dropped nothing give no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
   const failures = given.failures ?? [];
@@ -179,6 +189,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     ...given.paths.map((path) => `- \`${path}\``),
     "",
     ...mergesLines(given.merges ?? []),
+    ...droppedLines(given.dropped ?? []),
     ...workflowChangedLines(given.changed ?? null),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };

@@ -3,7 +3,9 @@
 // changed, and the changes of the commits of the branch's own and of each
 // resolution, with none of the content the base alone brought. The order
 // reads the merges to owe the round (`chain/standing.ts#standingOf`), and the
-// round's prompt reads the changes (`build-stages.ts#roundStage`). The pull
+// round's prompt reads the changes (`build-stages.ts#roundStage`), which
+// also reads the merges, round 1's since the branch left its base among
+// them, for the runs of lines each dropped. The pull
 // request check's rounds arm reads a merge by the same resolution
 // (`pr-check/skills/code-review/scripts/chain_check.py#follows`).
 import { mergeResolution, resolutionDiff } from "./merge-resolution";
