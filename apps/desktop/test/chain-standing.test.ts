@@ -297,6 +297,27 @@ describe("the broad gate's record as the standing reads it", () => {
     commitAll(repo, "chore: record the broad gate's run");
     expect(stepOwed(await read(repo)).is).toBe("cleared");
   });
+
+  it("stops where the newest run of the broad gate, or of another check, holds an `on-base:` or `on-base-by-hand:` line, which the plugin's gate writes for a run that failed in the files it names, and reads on once a run that passed stands below it (#1687)", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    const at = head(repo);
+    const file = join(repo, GATE);
+    const block = (...lines: string[]): string => ["", "```aicd", `run: ${at} against ${main}`, ...lines, "```", ""].join("\n");
+    const failed = block("on-base: `a/x.test.ts`", "on-base-by-hand: `a/y.test.ts`", "plugin: 0.64.0");
+    writeFileSync(file, `${gateRecord(NAME, [[at, main]])}${failed}`);
+    commitAll(repo, "chore: record the plugin's gate run");
+    const says = (what: string, line: number, files: string): string => `${what} in ${GATE}, at line ${String(line)}, failed on ${at} in ${files}, which its block records as failing at the base too; Owlery takes no such run as a pass, so the person decides whether the check runs again`;
+    await expect(read(repo)).rejects.toThrow(new ChainStop(says("the broad gate's newest run", 7, "`a/x.test.ts`, `a/y.test.ts`")));
+
+    writeFileSync(file, `${gateRecord(NAME, [[at, main]])}${failed}${block()}`);
+    commitAll(repo, "chore: record the broad gate's run");
+    expect(stepOwed(await read(repo)).is).toBe("cleared");
+
+    appendFileSync(file, block("on-base: `a/x.test.ts`", "check: lint"));
+    commitAll(repo, "chore: record the plugin's run of lint");
+    await expect(read(repo)).rejects.toThrow(new ChainStop(says("the newest run of the check lint", 18, "`a/x.test.ts`")));
+  });
 });
 
 describe("the failure records as the standing reads them (#147)", () => {

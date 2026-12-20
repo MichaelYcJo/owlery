@@ -36,12 +36,13 @@ export interface ReleaseAnswers {
   releaseMerge: Answer;
 }
 
-/** The milestone a release took or made on GitHub: its number, its title, its address, and whether the daemon made it. */
+/** The milestone a release took or made on GitHub: its number, its title, its address, whether the daemon made it, and, for a milestone the opening took as it stood, the description a person wrote on it, as the opening read it before adding its paragraph (`daemon/release-opening.ts#takenDescription`, #1250), or null for a milestone the daemon made and for a release an earlier build kept without it. */
 export interface ReleaseMilestone {
   number: number;
   title: string;
   url: string;
   made: boolean;
+  description: string | null;
 }
 
 /** Why an opening stopped: the step that did not hold, and one sentence of why. */

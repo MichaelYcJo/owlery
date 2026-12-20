@@ -5,13 +5,15 @@
 // version, the answers as the release keeps them, the paragraph the
 // milestone's description gains, which picked issues the opening moves
 // into the milestone, and the sentences a release's work item reads in its
-// routing and in its frame stage's prompt (H5, H6). The paragraph holds the
-// sentences of the proposal the release keeps, and the input's proposal is
-// read, by `release-opening-proposal.ts` (issue #1677). The daemon's subject
-// that runs an opening reads the facts these take, and does what they decide.
+// routing and in its frame stage's prompt (H5, H6), the order the person gave
+// the release among them (#1250). The paragraph holds the sentences of the
+// proposal the release keeps, and the input's proposal is read, by
+// `release-opening-proposal.ts` (issue #1677). The daemon's subject that runs
+// an opening reads the facts these take, and does what they decide.
 import { type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseBranch, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "../shared/protocol-route";
 import { dayOf } from "./chain/routing";
+import { fenced } from "./issue-record";
 import { proposalRefusal, proposalSentences } from "./release-opening-proposal";
 
 /** What an opening's press names, as a client's `openRelease` carries it. */
@@ -137,6 +139,12 @@ export function describedWith(text: string, release: Release): string {
   return kept === "" ? openingParagraph(release) : `${kept}\n\n${openingParagraph(release)}`;
 }
 
+/** The description a person wrote on a milestone the opening of `version` took as it stood (#1250): the text the opening read, as it stands where it holds no paragraph of that version, and otherwise the text before the paragraph's lead, without the white space that ends it, since an opening that stopped after its paragraph was written reads it back at the next press. */
+export function takenDescription(text: string, version: string): string {
+  const at = text.indexOf(paragraphLead(version));
+  return at === -1 ? text : text.slice(0, at).trimEnd();
+}
+
 /**
  * The sentences that end *Why this way* of the routing a release's hand-over
  * commits for the work item of `issue` (`frame/design.md` H5): the release's
@@ -160,6 +168,47 @@ export function routingSays(release: Release, issue: number): string {
 /** What the work item of the issue a release names for the version's move is told, in its routing and in its frame stage's prompt (`frame/design.md` H5, H6): its pull request is the release's first, and moves the version as the repository's documents give the move. */
 export function versionMoveSays(version: string): string {
   return `This work item's pull request is the first of release ${version}, and moves the repository's version to ${version}, as the repository's documents give the move.`;
+}
+
+/**
+ * The paragraph of the frame stage's prompt of each work item of a release,
+ * whatever its issue and whatever the release's state (#1250, `frame/design.md`
+ * A1, A2, A4 to A6): that the work item is one of the release's, the order the
+ * person gave the release, quoted whole in a fence no line of it closes
+ * (`issue-record.ts#fenced`), or that the person gave none where the order is
+ * blank, the release's issues in the release's order, and that the order is
+ * one more source of the `build-after:` block while a place in it alone holds
+ * no build back. Where the release took a milestone that stood on GitHub and
+ * keeps a description a person wrote on it that is not blank
+ * (`takenDescription`), the paragraph names that milestone by its title and
+ * address and quotes the description whole in a fence of its own, beside the
+ * order, a blank order then reading as none given in the dialog, and the
+ * order's sentence closes the paragraph; a milestone the daemon made, whose
+ * description is the order the release keeps, a taken one with no such
+ * description, and a taken one whose description holds the release's order
+ * and nothing else, its line ends and the white space that opens or ends it
+ * aside, are named nowhere. That last is the text the opening wrote on a
+ * milestone it made before a step that then failed, which the next press took
+ * as standing, or a repeat of the dialog's order. The caller builds it from the release as the
+ * daemon keeps it at each frame stage, which makes no call to GitHub, and
+ * nothing stores it.
+ */
+export function releaseOrderSays(release: Pick<Release, "version" | "order" | "issues" | "milestone">): string {
+  const issues = `The release's issues, in the release's order: ${release.issues.map(issueOf).join(", ")}.`;
+  const { milestone } = release;
+  const same = (text: string): string => text.replace(/\r\n?/gu, "\n").trim();
+  // A taken description that holds the release's own order and nothing else is the text this opening wrote on a milestone it made before a step that then failed, which the next press took as standing (`daemon-releases.ts`, the `milestone` case), or a repeat of the dialog's order: it is named nowhere, as a made milestone's is.
+  const written = milestone !== null && !milestone.made && milestone.description !== null && milestone.description.trim() !== "" && same(milestone.description) !== same(release.order) ? milestone.description : null;
+  const described = milestone === null || written === null ? [] : [`The release took the milestone "${milestone.title}" (${milestone.url}), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:`, fenced(written, "text").slice(0, -1)];
+  const ordered = release.order.trim() !== "";
+  const said = ordered
+    ? [`This work item is one of release ${release.version}'s, and the person who opened the release gave it this order, quoted whole as the release keeps it:`, fenced(release.order, "text").slice(0, -1)]
+    : [`This work item is one of release ${release.version}'s, and the person who opened the release gave it no order${described.length === 0 ? "" : ` in the dialog "Open a release"`}.`];
+  const last =
+    ordered || described.length > 0
+      ? "The order is one more source you judge the `build-after:` block from, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where this work item's build cannot start without its work."
+      : "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work.";
+  return [...said, ...described, issues, last].join("\n");
 }
 
 /** The picked issues the opening moves into the milestone: each that is not among the milestone's issues, in the person's order. */
