@@ -43,6 +43,11 @@ apps/desktop/test/fixtures/sample-pane.sh:11
 + # agents, and the stand-in fails it at once. The daemon calls
 ```
 
+```aicd
+verdict: fixed 54aa621a3
+answer: The two comments now say the resumed chain's stage is the one that starts, at the proposal's views, as the round's paste-ready fix gave them. `git grep -n -i -e "no stage of" -e "stage of one starts" -e "never let it start" -- apps/desktop/test docs README.md README.ko.md` prints nothing at 54aa621a3. Both are comments, so no case changes; the screenshot run at `990e1f914` stands, since a comment of `sample-pane.sh` changes nothing it draws.
+```
+
 ## Confirmations
 
 The places round 1's finding named hold at the target. These places are `docs/design.md:587` and `:685`, `docs/design.ko.md:587` and `:685`, and the docstring of `QUEUED` (`apps/desktop/test/screenshots-scene.ts:198`). So do the extra places the close names, `apps/desktop/test/screenshots.test.ts:88` and `:205`. Each states what `roomForAProposal` and `LAST_VIEWS` do. The close does not hold for the whole class, so finding 1 reopens round 1's finding rather than confirming it. Read and executed.
