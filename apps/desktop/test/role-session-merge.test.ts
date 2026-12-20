@@ -145,6 +145,12 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
       expect(roundText, "the verifying round's record is committed").not.toBeNull();
       expect(git(worktree, "rev-parse", target?.commit ?? "").trim()).toBe(recorded);
       expect(entries.find((entry) => entry.chain?.kind === "round" && entry.chain.round === 2)?.state, "the round's session ended by itself").toBe("finished");
+      // The daemon took the clock, so the ledger gives each session's time.
+      const sessions = entries.filter((entry) => entry.chain?.kind === "fix-pass" || entry.chain?.kind === "round");
+      expect(sessions.map((entry) => [entry.chain?.kind, entry.endedAt > entry.startedAt])).toEqual([
+        ["fix-pass", true],
+        ["round", true],
+      ]);
     },
     MERGE_RUN_MS + 60_000,
   );
