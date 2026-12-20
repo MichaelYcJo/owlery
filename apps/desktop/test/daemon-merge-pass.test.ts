@@ -22,6 +22,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { conflictSays } from "../src/daemon/base-bring-up";
 import { MERGES_LINE } from "../src/daemon/chain/prompts";
 import { BUILT_BY_TRAILER, ROUTING_TRAILER, mergePassSubject } from "../src/daemon/chain/record-names";
+import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { Daemon } from "../src/daemon/daemon";
 import { mergePassSays } from "../src/daemon/merge-pass-stages";
 import { mergeRecordText } from "../src/daemon/merge-record";
@@ -149,7 +151,7 @@ function resolves(cwd: string): string {
  * answer for the head the branch stands at. `crafted` holds each prompt the
  * crafter was given, and `proofed` each a proofer was.
  */
-async function conflicting(crafter: CrafterWork, stored: (item: Record<string, unknown>) => Record<string, unknown> = (item) => item) {
+async function conflicting(crafter: CrafterWork, stored: (item: Record<string, unknown>) => Record<string, unknown> = (item) => item, wrap: (adapter: RoleAdapter) => RoleAdapter = (adapter) => adapter) {
   const crafted: string[] = [];
   const proofed: string[] = [];
   const roleAdapter = roles({
@@ -162,7 +164,7 @@ async function conflicting(crafter: CrafterWork, stored: (item: Record<string, u
       return crafter(cwd, prompt);
     },
   });
-  const stood = await standing(cleanups, TITLES, { world: handedWork, roleAdapter });
+  const stood = await standing(cleanups, TITLES, { world: handedWork, roleAdapter: wrap(roleAdapter) });
   await stood.d.close();
   const [a] = stood.workItems as [(typeof stood.workItems)[number] & { branch: string }];
   const at = head(a.worktree);
@@ -246,6 +248,20 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     c.send({ type: "readLists", requestId: 7 });
     expect(await c.until(() => (c.workItem(w.a.id)?.pullRequest?.held === conflictSays(BASE, ["feature.txt"]) ? true : undefined))).toBe(true);
     expect([w.crafted.filter(mergesPrompt).length, c.workItem(w.a.id)?.chain?.says, head(w.a.worktree)]).toEqual([1, stopped.says, w.at]);
+  });
+
+  it("takes back the merge where the pass's session failed with no answer, and stops the chain with the stage's failure and the judgment after it, pushing nothing (H2 case 2, A7)", async () => {
+    const failing = fakeAdapter({ fail: "result" });
+    const w = await conflicting(
+      () => undefined,
+      (item) => item,
+      (inner) => ({ ...inner, start: (options, listener) => (mergesPrompt(options.prompt) ? failing.start(options, listener) : inner.start(options, listener)) }),
+    );
+    const c = await w.start();
+    const stopped = await c.chain(w.a.id, "stopped");
+    expect(stopped.stages.map(({ kind, state }) => `${kind} ${state}`)).toEqual(["fix-pass failed"]);
+    expect(stopped.says).toMatch(/^The fix pass of round 1 failed: .*the fake adapter was told to fail; the crafter's pass on the merge of `origin\/release\/x` at [0-9a-f]{7}, which stopped in conflict at `feature.txt`, ended so: the merge was still under way, and Owlery took it back\.$/u);
+    expect([head(w.a.worktree), status(w.a.worktree), mergeUnderWay(w.a.worktree), w.pushed()]).toEqual([w.at, [], false, null]);
   });
 
   it("takes back, at the next daemon's start, the merge a daemon that ended during the pass left under way, and hands the merge over again (A8)", async () => {
