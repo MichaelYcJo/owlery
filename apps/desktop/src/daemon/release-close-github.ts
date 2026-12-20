@@ -7,7 +7,8 @@
 // request into the default branch is told from an earlier release's by its
 // head commit, which is the release branch's tip whatever method merged it,
 // and git tells the release's own pull requests into its branch by the merge
-// commits the default branch's tip does not hold (#1672's H4). Each call ends
+// commits the release branch's tip holds and the default branch's tip does
+// not (#1672's H4). Each call ends
 // where the close's signal fires (`github.ts#runProcess`), and each throws a
 // sentence with the call's own words where it did not end well or printed
 // what does not read. Nothing here decides what the close does: that is
@@ -83,20 +84,26 @@ export function pullRequestsIntoOf(text: string): PullRequestsInto {
 
 /**
  * The release's own of the pull requests merged into its branch, in their
- * order (#1672's H4): each whose merge commit the commit `base`, the default
- * branch's tip as the read's fetch gave it, does not hold, and each whose
- * merge commit GitHub does not name. On a branch earlier releases closed
- * from by a merge commit, the default branch holds their merge commits, so
- * their pull requests are not listed again; where they were squashed or
- * rebased into it, it holds none of them, and they are listed again, as on a
- * branch cut for one release, where it holds none. One
- * call of git reads them all, and it throws git's sentence where the clone
- * holds a named merge commit not.
+ * order (#1672's H4): each whose merge commit the commit `tip`, the release
+ * branch's tip, holds and the commit `base`, the default branch's tip, does
+ * not, both as the read's fetches gave them, and each whose merge commit
+ * GitHub does not name. On a branch earlier releases closed from by a merge
+ * commit, the default branch holds their merge commits, so their pull
+ * requests are not listed again; where they were squashed or rebased into it
+ * and the branch still stands, it holds none of them, and they are listed
+ * again, as on a branch cut for one release, where it holds none; and where
+ * the branch was removed and cut again from the default branch, the tip holds
+ * none of them, and they are not listed, whether or not the clone holds their
+ * merge commits. The caller reads the list before it fetches `tip`, so the tip
+ * holds the merge of each pull request the list names merged into the branch.
+ * One call of git reads them all, and none where GitHub names no merge
+ * commit, and it throws git's sentence where git fails, as at a tip or a base
+ * the clone does not hold.
  */
-export async function unreleasedOf(git: ReleaseGit, base: string, merged: readonly MergedPullRequest[]): Promise<MergedPullRequest[]> {
-  const named = [...new Set(merged.flatMap(({ mergeCommit }) => (mergeCommit === null ? [] : [mergeCommit])))];
-  // Of the commits the named merge commits reach, those `base` does not reach; a named merge commit is among them exactly where `base` does not hold it.
-  const outside = named.length === 0 ? new Set<string>() : new Set((await git(["rev-list", `^${base}`, ...named, "--"])).split("\n"));
+export async function unreleasedOf(git: ReleaseGit, given: { base: string; tip: string }, merged: readonly MergedPullRequest[]): Promise<MergedPullRequest[]> {
+  if (merged.every(({ mergeCommit }) => mergeCommit === null)) return [...merged];
+  // The commits the release branch's tip reaches and the default branch's tip does not: a named merge commit not among them is held by the default branch's tip, or is not on the release branch as the fetch read it.
+  const outside = new Set((await git(["rev-list", given.tip, `^${given.base}`, "--"])).split("\n"));
   return merged.filter(({ mergeCommit }) => mergeCommit === null || outside.has(mergeCommit));
 }
 

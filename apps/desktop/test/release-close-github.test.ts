@@ -118,7 +118,7 @@ describe("the pull requests into a release's branch", () => {
     }
   });
 
-  it("lists, of the pull requests merged into a branch an earlier release closed from, those whose merge commit the default branch's tip does not hold, and those GitHub names no merge commit for, in their order, and every one where that tip holds none (#1672's C5, C6)", async () => {
+  it("lists, of the pull requests merged into a branch an earlier release closed from, those whose merge commit the branch's tip holds and the default branch's tip does not, and those GitHub names no merge commit for, in their order, every one where the default branch's tip holds none, and none whose merge commit the clone does not hold (#1672's C5, C6)", async () => {
     const w = world();
     const earlier = git(w.remote, "rev-parse", "refs/heads/release/v0.8.0").trim();
     const before = git(w.remote, "rev-parse", "refs/heads/main").trim();
@@ -133,17 +133,43 @@ describe("the pull requests into a release's branch", () => {
       { number: 3, title: "a merge GitHub names no commit for", body: "", mergeCommit: null },
       { number: 2, title: "the next release's work", body: "", mergeCommit: later },
     ];
-    expect((await unreleasedOf(w.git, merge, merged)).map(({ number }) => number)).toEqual([3, 2]);
-    expect((await unreleasedOf(w.git, before, merged)).map(({ number }) => number)).toEqual([1, 3, 2]);
-    expect(await unreleasedOf(w.git, merge, [])).toEqual([]);
-    await expect(unreleasedOf(w.git, merge, [{ number: 4, title: "a merge the clone does not hold", body: "", mergeCommit: "c".repeat(40) }])).rejects.toThrow(/^git rev-list exited with code 128/u);
+    expect((await unreleasedOf(w.git, { base: merge, tip: later }, merged)).map(({ number }) => number)).toEqual([3, 2]);
+    expect((await unreleasedOf(w.git, { base: before, tip: later }, merged)).map(({ number }) => number)).toEqual([1, 3, 2]);
+    expect(await unreleasedOf(w.git, { base: merge, tip: later }, [])).toEqual([]);
+    expect(await unreleasedOf(w.git, { base: merge, tip: later }, [{ number: 4, title: "a merge the clone does not hold", body: "", mergeCommit: "c".repeat(40) }])).toEqual([]);
+    await expect(unreleasedOf(w.git, { base: merge, tip: "c".repeat(40) }, merged)).rejects.toThrow(/^git rev-list exited with code 128/u);
   });
 
   it("asks git nothing where GitHub names no merge commit of a pull request merged into the branch, and lists each of them", async () => {
     const asked = (): Promise<string> => Promise.reject(new Error("git was asked"));
     const merged = [{ number: 5, title: "a merge GitHub names no commit for", body: "", mergeCommit: null }];
-    expect(await unreleasedOf(asked, "0".repeat(40), merged)).toEqual(merged);
-    expect(await unreleasedOf(asked, "0".repeat(40), [])).toEqual([]);
+    expect(await unreleasedOf(asked, { base: "0".repeat(40), tip: "0".repeat(40) }, merged)).toEqual(merged);
+    expect(await unreleasedOf(asked, { base: "0".repeat(40), tip: "0".repeat(40) }, [])).toEqual([]);
+  });
+
+  it("lists none of the pull requests merged into a branch before it was removed and cut again from the default branch an earlier release was squashed into, in a clone made after the removal and in one that fetched the old branch, and lists those merged into it since (round 2's finding 1)", async () => {
+    const w = world();
+    // The clone `w.repo` fetches the branch as release 0.8.0 left it, whose work merged into it as #1.
+    const earlier = await fetchTip(w.git, "origin", "release/v0.8.0");
+    // 0.8.0's pull request is squashed into main, and the branch is removed, as GitHub's setting that deletes a merged head branch removes it.
+    const squash = git(w.remote, "commit-tree", `${earlier}^{tree}`, "-p", git(w.remote, "rev-parse", "refs/heads/main").trim(), "-m", "Release 0.8.0 (#90)").trim();
+    git(w.remote, "update-ref", "refs/heads/main", squash);
+    git(w.remote, "update-ref", "-d", "refs/heads/release/v0.8.0");
+    // The branch is cut again from main, and the next release's work merges into it as #2.
+    const next = git(w.remote, "commit-tree", `${squash}^{tree}`, "-p", squash, "-m", "feat: the next release's work").trim();
+    git(w.remote, "update-ref", "refs/heads/release/v0.8.0", next);
+    const fresh = join(w.base, "fresh");
+    git(w.base, "clone", "--quiet", "--no-local", w.remote, fresh);
+    await expect(releaseGit(fresh, w.cli)(["cat-file", "-e", earlier])).rejects.toThrow(/^git cat-file exited/u);
+    const merged = [
+      { number: 1, title: "the earlier release's work", body: "", mergeCommit: earlier },
+      { number: 2, title: "the next release's work", body: "", mergeCommit: next },
+    ];
+    for (const clone of [releaseGit(fresh, w.cli), w.git]) {
+      const tip = await fetchTip(clone, "origin", "release/v0.8.0");
+      const base = await fetchTip(clone, "origin", "main");
+      expect((await unreleasedOf(clone, { base, tip }, merged)).map(({ number }) => number)).toEqual([2]);
+    }
   });
 
   it("throws the words of a call that fails (A13)", async () => {

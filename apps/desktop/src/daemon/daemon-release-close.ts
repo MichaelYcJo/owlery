@@ -221,9 +221,11 @@ export class ReleaseCloseSubject {
    * branch's name (`release-close-github.ts#findReleasePullRequest`, #1672's
    * H4), or fetches the default branch and opens it with the title and the
    * body of `release-close.ts`, the body listing the pull requests merged
-   * into the branch whose merge commit the default branch's tip does not
-   * hold (`release-close-github.ts#unreleasedOf`), and moves the release to
-   * `closing` with it. A release that reads `closing` is read again before
+   * into the branch whose merge commit the branch's tip holds and the default
+   * branch's tip does not (`release-close-github.ts#unreleasedOf`), and moves
+   * the release to `closing` with it. It reads the pull requests into the
+   * branch before it fetches the branch's tip, so that tip holds the merge of
+   * each the list names merged. A release that reads `closing` is read again before
    * its merge (`merge`), since work may have come to its branch after its
    * pull request opened. With `personMerges`, the sentence that the
    * release's pull request waits for the person's merge, as `followClose`
@@ -234,8 +236,9 @@ export class ReleaseCloseSubject {
    * close waits.
    */
   private async openClose(release: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
-    const tip = await fetchTip(git, release.remote, release.branch);
+    // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close.
     const pulls = await readPullRequestsInto(cli, release.branch);
+    const tip = await fetchTip(git, release.remote, release.branch);
     const workItems: CloseWorkItem[] = this.workItemsOf(release).map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
@@ -259,9 +262,9 @@ export class ReleaseCloseSubject {
     if (release.state !== "open") return release;
     let found = await findReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, tip });
     if (found === null) {
-      // The default branch's tip, fetched so the clone holds each merge into it: the body lists the pull requests whose merge commit that tip does not hold (#1672's H4).
+      // The default branch's tip: the body lists the pull requests whose merge commit the release branch's tip holds and that tip does not (#1672's H4).
       const base = await fetchTip(git, release.remote, release.defaultBranch);
-      const own = await unreleasedOf(git, base, pulls.merged);
+      const own = await unreleasedOf(git, { base, tip }, pulls.merged);
       found = await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, pulls.repository ?? "", own) });
     }
     this.keep(release.id, { pullRequest: { number: found.number, url: found.url }, says: null }, "closing");
