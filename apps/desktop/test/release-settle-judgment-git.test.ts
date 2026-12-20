@@ -42,14 +42,16 @@ function commitAll(repo: string, subject: string): string {
 
 /**
  * A repository whose first commit holds no records root, and whose tag
- * `v0.14.0` holds a records root, `docs/` and `0-old`, a released directory.
- * On `release/next` after the tag: `3-c`, with a design and a memo of the
- * form before this one, squashed in; `1-a`, with a memo of `none`, committed
- * on `feat/a` before `3-c` and merged after it by a merge commit; `2-b`, with
- * an open row and a `design.md` deeper than `frame/`; `4-d`, whose
- * `routing.md` declares the release's branch; and `5-e`, with no
- * `routing.md`. Then `config.json` names `rules`, which no directory holds,
- * and then `rules/` stands.
+ * `v0.14.0` holds a records root, `docs/` and `0-old`, a released directory,
+ * and no longer holds `6-f`, which a commit before it added. On
+ * `release/next` after the tag: `3-c`, with a design and a memo of the form
+ * before this one, squashed in; `1-a`, with a memo of `none`, committed on
+ * `feat/a` before `3-c` and merged after it by a merge commit; `6-f` added
+ * again, while `3-c`'s `routing.md` leaves; then `2-b`, with an open row and
+ * a `frame/design.md` that is a folder, with `3-c`'s `routing.md` added
+ * again, `4-d`, whose `routing.md` declares the release's branch, and `5-e`,
+ * with no `routing.md`. Then `config.json` names `rules`, which nothing
+ * holds, then `rules` is a file, and then `rules/` stands.
  */
 const repository = world(() => {
   const { base, repo } = temporaryRepository();
@@ -58,6 +60,9 @@ const repository = world(() => {
   write(repo, "docs/architecture.md", "# Architecture\n");
   write(repo, `${T}/0-old/routing.md`, routing("feat/old"));
   write(repo, `${T}/0-old/frame/design.md`, "# Design\n");
+  write(repo, `${T}/6-f/routing.md`, routing("feat/f"));
+  commitAll(repo, "chore: the work of 0.14.0");
+  git(repo, "rm", "--quiet", "-r", `${T}/6-f`);
   commitAll(repo, "chore: release 0.14.0");
   git(repo, "tag", "v0.14.0");
   git(repo, "switch", "--quiet", "-c", "feat/a");
@@ -70,8 +75,13 @@ const repository = world(() => {
   write(repo, `${T}/3-c/gaps.md`, OLD);
   commitAll(repo, "feat: c (#3)");
   git(repo, "merge", "--quiet", "--no-ff", "-m", "Merge feat/a", "feat/a");
+  write(repo, `${T}/6-f/routing.md`, routing("feat/f"));
+  write(repo, `${T}/6-f/gaps.md`, NONE);
+  git(repo, "rm", "--quiet", `${T}/3-c/routing.md`);
+  commitAll(repo, "feat: f (#6)");
+  write(repo, `${T}/3-c/routing.md`, routing("feat/c"));
   write(repo, `${T}/2-b/routing.md`, routing("feat/b"));
-  write(repo, `${T}/2-b/trail/frame/design.md`, "# Not the design\n");
+  write(repo, `${T}/2-b/frame/design.md/notes.md`, "# Not the design\n");
   write(repo, `${T}/2-b/gaps.md`, OPEN);
   write(repo, `${T}/4-d/routing.md`, routing(BRANCH));
   write(repo, `${T}/4-d/frame/design.md`, "# Design\n");
@@ -79,31 +89,36 @@ const repository = world(() => {
   const tip = commitAll(repo, "feat: b (#2)");
   write(repo, "agentory/config.json", JSON.stringify({ "Policy root": "./rules/" }));
   const named = commitAll(repo, "chore: name the policy root");
+  write(repo, "rules", "a file\n");
+  const file = commitAll(repo, "chore: a file at the policy root");
+  git(repo, "rm", "--quiet", "rules");
   write(repo, "rules/a.md", "# Rules\n");
   const standing = commitAll(repo, "docs: the rules");
-  return { base, repo, empty, tip, named, standing };
+  return { base, repo, empty, tip, named, file, standing };
 });
 
 describe("what a commit of the release's branch holds for the judgment", () => {
-  it("lists the release's directories in the order their work merged, by squash or by merge, those of no adding commit last, and leaves out the released ones and the branch's own work (H2)", async () => {
+  it("lists the release's directories in the order their work merged since the tag, by squash or by merge and by the first add of a routing.md added twice, those of no adding commit last, and leaves out the released ones and the branch's own work (H2)", async () => {
     const w = await repository.copy(cleanups);
     const read = await readJudgmentTip(w.repo, BRANCH, BRANCH);
     expect(read.commit).toBe(git(w.repo, "rev-parse", BRANCH).trim());
     expect(read.directories.map(({ directory, design, memo, unread }) => [directory, design, memo?.is ?? null, unread])).toEqual([
       [`${T}/3-c`, true, "old form", null],
       [`${T}/1-a`, false, "none", null],
+      [`${T}/6-f`, false, "none", null],
       [`${T}/2-b`, false, "rows", null],
       [`${T}/5-e`, false, "no block", null],
     ]);
-    expect(read.directories[2]?.memo).toEqual({ is: "rows", rows: [{ id: 1, item: "The run.", answerer: "the orchestrator", state: "open", closure: null, line: 3 }] });
+    expect(read.directories[3]?.memo).toEqual({ is: "rows", rows: [{ id: 1, item: "The run.", answerer: "the orchestrator", state: "open", closure: null, line: 3 }] });
     // Read for another branch, the release's branch's own work is the release's too.
-    expect((await readJudgmentTip(w.repo, w.tip, "feat/z")).directories.map(({ directory }) => directory)).toEqual([`${T}/3-c`, `${T}/1-a`, `${T}/2-b`, `${T}/4-d`, `${T}/5-e`]);
+    expect((await readJudgmentTip(w.repo, w.tip, "feat/z")).directories.map(({ directory }) => directory)).toEqual([`${T}/3-c`, `${T}/1-a`, `${T}/6-f`, `${T}/2-b`, `${T}/4-d`, `${T}/5-e`]);
   });
 
-  it("reads the policy root `config.json` names where the commit holds it as a directory, `docs` where it names none, and none where no directory stands there (A16)", async () => {
+  it("reads the policy root `config.json` names where the commit holds it as a directory, `docs` where it names none, and none where nothing or a file stands there (A16)", async () => {
     const w = await repository.copy(cleanups);
     expect((await readJudgmentTip(w.repo, w.tip, BRANCH)).policyRoot).toBe("docs");
     expect((await readJudgmentTip(w.repo, w.named, BRANCH)).policyRoot).toBeNull();
+    expect((await readJudgmentTip(w.repo, w.file, BRANCH)).policyRoot).toBeNull();
     expect((await readJudgmentTip(w.repo, w.standing, BRANCH)).policyRoot).toBe("rules");
   });
 

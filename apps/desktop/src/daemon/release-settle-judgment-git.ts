@@ -78,10 +78,13 @@ async function designsAt(folder: string, commit: string, threads: string): Promi
  * `routing.md` stand on the commit's first-parent line, oldest first: a
  * work item squashed into the release's branch is placed by its squash, and
  * one merged by a merge commit by that merge, since a merge's change is read
- * against its first parent. `since`, the newest release tag, bounds the read.
+ * against its first parent. A commit that removes one `routing.md` and adds
+ * a like one adds it, read with no detection of renames. `since`, the newest
+ * release tag, bounds the read, so a directory added again since the tag is
+ * placed by that add.
  */
 async function mergeOrder(folder: string, commit: string, threads: string, since: string | null): Promise<Map<string, number>> {
-  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--diff-filter=A", "--name-only", "--format=", "-z", since === null ? commit : `${since}..${commit}`, "--", `${threads}/`]);
+  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--diff-filter=A", "--name-only", "--format=", "-z", since === null ? commit : `${since}..${commit}`, "--", `${threads}/`]);
   const order = new Map<string, number>();
   for (const path of printed.split(/[\0\n]/u)) {
     const parts = path.startsWith(`${threads}/`) ? path.slice(threads.length + 1).split("/") : [];
