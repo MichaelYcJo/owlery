@@ -95,7 +95,7 @@ describe("a headless session of a repository and no work item", () => {
     expect(info).toMatchObject({ state: "failed", stopped: "limit", error: "the session reached its stage's budget of 25 tokens, having spent 30 tokens" });
   });
 
-  it("waits in the queue where the agents that run are at the cap, behind nothing that joined later, and enters nothing in the ledger where it is stopped there (A6, A7)", async () => {
+  it("waits in the queue where the agents that run are at the cap, at the last rank, behind a session a person asked earlier and before one asked later, and enters nothing in the ledger where it is stopped there (A6, A7)", async () => {
     const { roleAdapter, starts } = noting(1_000);
     const { daemon: d, c, runDir, ready } = await machined({ roleAdapter, bundleDir: BUNDLE });
     const repoId = ready.repositories[0]?.id ?? -1;
@@ -103,17 +103,23 @@ describe("a headless session of a repository and no work item", () => {
     await c.message("done", (m) => m.requestId === 1);
     const first = await d.startRoleSession(1, "First?", PROOFER);
     await c.message("machine", (m) => m.machine.agents.running === 1);
+    const earlier = await d.startRoleSession(1, "Earlier?", PROOFER);
     const queued = roleSessionsOf(d).beginForRepository(repoId, "Propose?");
     const later = await d.startRoleSession(1, "Later?", PROOFER);
     expect(queued.info.state).toBe("queued");
-    expect((await c.message("machine", (m) => m.machine.agents.queue.length === 2)).machine.agents.queue).toEqual([queued.info.id, later.id]);
+    expect((await c.message("machine", (m) => m.machine.agents.queue.length === 3)).machine.agents.queue).toEqual([earlier.id, queued.info.id, later.id]);
     c.send({ type: "stopHeadless", requestId: 2, id: queued.info.id });
     await c.message("done", (m) => m.requestId === 2);
     expect(await endOf(queued)).toMatchObject({ state: "failed", stopped: "request" });
     c.send({ type: "stopHeadless", requestId: 3, id: first.id });
     await c.message("headless", (m) => m.headless.id === first.id && m.headless.state === "failed");
-    c.send({ type: "stopHeadless", requestId: 4, id: later.id });
-    await c.message("headless", (m) => m.headless.id === later.id && m.headless.state === "failed");
+    for (const [requestId, id] of [
+      [4, earlier.id],
+      [5, later.id],
+    ] as const) {
+      c.send({ type: "stopHeadless", requestId, id });
+      await c.message("headless", (m) => m.headless.id === id && m.headless.state === "failed");
+    }
     expect(starts.every((prompt) => !prompt.startsWith("Propose?"))).toBe(true);
     expect(ledgerLines(runDir).map(({ workItemId }) => workItemId)).not.toContain(NO_WORK_ITEM);
   });
