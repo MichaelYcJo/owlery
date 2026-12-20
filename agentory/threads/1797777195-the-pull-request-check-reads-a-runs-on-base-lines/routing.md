@@ -2,7 +2,7 @@
 
 | Axis | Answer |
 |---|---|
-| Review | one review |
+| Review | through the review chain |
 | Destination | open the pull request |
 | Implementation | the session |
 | Automation | yes |
@@ -17,7 +17,7 @@ The owner's words that lay out and run this release, in the sessions of 2026-12-
 
 - **The issue:** #1687: fix: the pull request check refuses a broad gate's run block that holds an on-base, on-base-by-hand or grew line, which the plugin's gate writes
 - **No frame, and Implementation: the session**, since the issue names the place, the run block of `pr-check/lib/fields.py` and its mirror `apps/desktop/src/daemon/record-blocks.ts#RUN_BLOCK`, and the form to take, AgenticSeal 0.64.0's `lib/fields.py#RUN_BLOCK`, which the check reads for shape alone.
-- **Review: one review**, since the change touches two files outside the tests, so *A small change* does not hold.
+- **Review: through the review chain**, one finding round and the verifying round its fixes owe, since the change touches two files outside the tests, so *A small change* does not hold.
 - **Destination: a pull request into `release/next`**, **Automation: yes**, and **Merge: the orchestrator**, on the words above.
 - **Order:** before #1685, whose `inspection` check runs the check this change fixes from `release/next`.
 - **Branch:** cut from `origin/release/next` at `c1e9fbace` on 2026-12-20.
