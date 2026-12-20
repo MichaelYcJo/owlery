@@ -251,7 +251,7 @@ async function settling({ settles = true, open = false, release = RELEASE }: { s
     drop: (name: string) => rmSync(at(name), { force: true }),
     calls,
     /** The reads of the close the stand-in has answered, by its list of the pull requests into the release's branch, which each read asks for once. */
-    reads: (): number => calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/pulls?base=release%2Fv0.8.0")).length,
+    reads: (): number => calls().filter((call) => call.startsWith(`api repos/{owner}/{repo}/pulls?base=${encodeURIComponent(BRANCH)}`)).length,
     /** The calls that opened a pull request from the head given. */
     opened: (head: string): string[] => calls().filter((call) => call.startsWith(`pr create --head ${head} `)),
     /** The pull request `number` into the release's branch as GitHub lists it once closed, merged where said. */
