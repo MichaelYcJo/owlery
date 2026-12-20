@@ -40,7 +40,8 @@ export function settleTitle(version: string): string {
  * paragraph that says the settle writes no rule change into the policy
  * documents and that each removed file stays in the repository's history;
  * the heading `## Directories it removes` and a line for each directory of
- * `removes`; and, where the settle keeps one, the heading
+ * `removes`, where it removes one, which a settle that starts always does;
+ * and, where the settle keeps one, the heading
  * `## Directories it keeps` and a line for each directory of `keeps`, with a
  * line under it for each row that keeps it: `Line <n> of decisions.md:` first
  * where the row names a line of the directory's record, then the row's words.
@@ -49,22 +50,24 @@ export function settleTitle(version: string): string {
  * record holds.
  */
 export function settleBody(release: { version: string; branch: string }, removes: readonly string[], keeps: readonly SettleKept[]): string {
-  const lines = [
-    `Owlery opened this pull request to settle release ${release.version}: the repository's setting "Settle a release once its work has merged" is on, and each work item of the release has merged into ${codeSpan(release.branch)}.`,
-    "",
-    "Its one commit removes the work records Owlery's settle reader does not keep. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.",
-    "",
-    "## Directories it removes",
-    "",
-    ...removes.map((directory) => `- ${codeSpan(directory)}`),
-  ];
+  return [settleOpening(release), "", "Its one commit removes the work records Owlery's settle reader does not keep. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.", "", ...settleDirectories(removes, keeps)].join("\n");
+}
+
+/** The paragraph that opens the body of the settle's pull request, the settle that judges's among them (#1633's `frame/design.md` H5): Owlery opened it to settle release `version` because the repository's setting is on and each work item of the release has merged into `branch`. */
+export function settleOpening(release: { version: string; branch: string }): string {
+  return `Owlery opened this pull request to settle release ${release.version}: the repository's setting "Settle a release once its work has merged" is on, and each work item of the release has merged into ${codeSpan(release.branch)}.`;
+}
+
+/** The lines of the body that name the directories the removal takes out and keeps, as `settleBody` states them: the heading `## Directories it removes` where it removes one, and `## Directories it keeps` where it keeps one. */
+export function settleDirectories(removes: readonly string[], keeps: readonly SettleKept[]): string[] {
+  const lines = removes.length === 0 ? [] : ["## Directories it removes", "", ...removes.map((directory) => `- ${codeSpan(directory)}`)];
   if (keeps.length > 0) {
-    lines.push("", "## Directories it keeps", "");
+    lines.push(...(lines.length === 0 ? [] : [""]), "## Directories it keeps", "");
     for (const { directory, rows } of keeps) {
       lines.push(`- ${codeSpan(directory)}`, ...rows.map(({ line, why }) => `  - ${line === null ? "" : `Line ${String(line)} of ${codeSpan(RECORD_FILE)}: `}${codeSpan(why)}`));
     }
   }
-  return lines.join("\n");
+  return lines;
 }
 
 /**
@@ -78,8 +81,13 @@ export function settleBody(release: { version: string; branch: string }, removes
  * (A5, A6).
  */
 export function settleRead({ workItems, unsettled }: { workItems: readonly CloseWorkItem[]; unsettled: readonly UnsettledDirectory[] }): boolean {
+  return workMerged(workItems) && unsettled.length > 0;
+}
+
+/** Whether the release's work has merged, as `settleRead` reads it: at least one work item is not archived, and each that is not archived holds a pull request that reads `merged`. */
+export function workMerged(workItems: readonly CloseWorkItem[]): boolean {
   const live = workItems.filter((item) => !item.archived);
-  return live.length > 0 && live.every((item) => item.pullRequest?.state === "merged") && unsettled.length > 0;
+  return live.length > 0 && live.every((item) => item.pullRequest?.state === "merged");
 }
 
 /** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped; start, pushing its branch and opening its pull request; or judge Owlery's merge of its pull request of the tip, `found`, which is open (#1107's `frame/design.md` H3). */
