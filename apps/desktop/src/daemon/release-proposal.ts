@@ -1,14 +1,18 @@
 // The decisions of a release's proposal (issue #1237, `frame/design.md`
 // *Scope* item 1): whether a window's ask is taken (A1), the set of changes
 // the orchestrator's judgment is given (H1, A2), the judgment's prompt (A3),
-// and the reading of its answer (H2, A4, A5), each refusal one sentence. The
-// judgment's input is a set of changes and reads no dialog, so a caller with
+// and the reading of its answer (H2, A4, A5), each refusal one sentence; and,
+// for the daemon's subject that answers an ask
+// (`daemon-release-proposal.ts`), the last release's tag among a remote's
+// refs (A11) and the sentence of each proposal it makes none of (A10, A12,
+// A13). The judgment's input is a set of changes and reads no dialog, so a caller with
 // another set, as a judgment at a release's cut, calls `changesShown` and
 // `numberOf` as they stand.
 //
 // This module reads no git, no `gh`, no store and no session.
 import { isReleaseVersion } from "../shared/protocol-release";
 import type { Proposal, ProposedTrack } from "../shared/protocol-release-proposal";
+import type { HeadlessInfo } from "../shared/protocol-sessions";
 import { blocksOf } from "./chain/answers";
 import type { StagePrompt } from "./chain/prompts";
 import { ChainStop, listedWords } from "./chain/says";
@@ -238,6 +242,74 @@ export function tracksOf(answer: string, references: readonly string[]): Reading
 /** The one sentence of an answer that gives no proposal, from why. */
 export function unreadSays(why: string): string {
   return `The orchestrator's answer gives no proposal: ${why}.`;
+}
+
+/**
+ * The last release's tag among the refs `git ls-remote --tags` printed (H1,
+ * A11): the tag that reads as the highest version of three whole numbers
+ * with an optional leading `v` (`release-latest.ts#versionOf`), named as the
+ * remote names it, an annotated tag's peeled line read as its tag; of two
+ * tags of one version, the first listed. Null where no tag reads as such a
+ * version.
+ */
+export function lastTagOf(printed: string): string | null {
+  let last: { tag: string; version: [bigint, bigint, bigint] } | null = null;
+  for (const line of printed.split("\n")) {
+    const ref = /^[^\t]*\trefs\/tags\/(.+?)(?:\^\{\})?$/u.exec(line)?.[1];
+    const version = ref === undefined ? null : versionOf(ref);
+    if (ref !== undefined && version !== null && (last === null || above(version, last.version))) last = { tag: ref, version };
+  }
+  return last?.tag ?? null;
+}
+
+/** A clause as the end of a sentence takes it: without the full stops at its end. */
+const clause = (text: string): string => text.replace(/\.+$/u, "");
+
+/** The sentences of a proposal the daemon makes none of (A10, A12, A13), each one sentence the window shows as it is. */
+export const PROPOSAL_SAYS = {
+  /** A read or a call that failed before the issues were read, from its clause. */
+  failed: (why: string): string => `Owlery proposes nothing: ${clause(why)}.`,
+  /** The folder of the ask is in no repository the daemon keeps. */
+  noRepository: (folder: string): string => `Owlery keeps no repository at ${folder}, so it proposes nothing: add the repository first.`,
+  /** The clone has no remote to read the last release's tag from. */
+  noRemote: "The repository has no remote, so Owlery reads no release's tag and proposes nothing: add the remote on GitHub to the clone first.",
+  /** The clone has several remotes and none is `origin`. */
+  noOrigin: (names: readonly string[]): string => `The repository has the remotes ${names.join(", ")}, and none of them is named origin, so Owlery cannot tell which one's tags name the last release, and proposes nothing.`,
+  /** The person's `gh` read no issue of the number, from its clause. */
+  issueUnread: (number: number, why: string): string => `Owlery could not read issue ${issueReference(number)}, so it proposes nothing: ${clause(why)}.`,
+  /** git read no tag of the remote, from its clause. */
+  tagsUnread: (remote: string, why: string): string => `Owlery could not read the tags of the remote ${remote}, so it proposes nothing: ${clause(why)}.`,
+  /** A newer ask for the same repository took the ask's place. */
+  replaced: "A newer ask for a proposal of this repository took this ask's place, so Owlery proposes nothing for it.",
+  /** The window withdrew the ask. */
+  withdrawn: "The ask was withdrawn, so Owlery proposes nothing for it.",
+  /** The repository was removed while the ask ran. */
+  removed: "The repository was removed from Owlery, so it proposes nothing.",
+  /** A withdrawal names no ask of that window that runs. */
+  noSuchAsk: (asked: number): string => `No ask ${String(asked)} of this window for a proposal runs, so nothing was withdrawn.`,
+} as const;
+
+/** What the daemon says it stopped a proposal's session for, as the session's error, a clause with no capital and no full stop. */
+export const PROPOSAL_STOPS = {
+  replaced: "a newer ask for the repository's proposal took its place",
+  withdrawn: "its ask was withdrawn before the orchestrator answered",
+  left: "the window that asked for the proposal closed its connection",
+  removed: "its repository was removed",
+} as const;
+
+/**
+ * The one sentence of a proposal's session that ended with no answer to
+ * read (A10): one that never started, as an adapter that started no session;
+ * one stopped at its limit, its time or its stage's budget, which its error
+ * names; one stopped at a request; and one that failed otherwise, each with
+ * the session's error.
+ */
+export function sessionEndSays(info: Pick<HeadlessInfo, "error" | "stopped">, started: boolean): string {
+  const error = clause(info.error ?? "it gave no reason");
+  if (info.stopped === "limit") return `The orchestrator's session stopped at its limit, so Owlery proposes nothing: ${error}.`;
+  if (info.stopped === "request") return "The orchestrator's session was stopped before it answered, so Owlery proposes nothing.";
+  if (!started) return `The orchestrator's session did not start, so Owlery proposes nothing: ${error}.`;
+  return `The orchestrator's session failed, so Owlery proposes nothing: ${error}.`;
 }
 
 /**

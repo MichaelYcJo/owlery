@@ -16,6 +16,7 @@ import { PERSON_MERGES_DEFAULT } from "../shared/protocol-route";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { FailingCasesSubject } from "./daemon-failing-cases";
+import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import { cutText } from "./daemon-text";
 import { type WorkItemsSubject, isIds, isRunning } from "./daemon-work-items";
 import { refusedAt } from "./inspection-state";
@@ -56,6 +57,8 @@ export interface RepositoriesUses {
   drafts: Pick<DraftsSubject, "shown" | "added" | "dropped">;
   /** The cases that fail on this machine the repositories carry, and the reads they ask of the subject. */
   failingCases: Pick<FailingCasesSubject, "shown" | "added" | "dropped">;
+  /** The proposal of a release, whose ask for a repository its removal ends. */
+  releaseProposal: Pick<ReleaseProposalSubject, "dropped">;
   /** The acts of the accounts the repositories call. */
   accountsSubject: Pick<AccountsSubject, "accountSetting">;
   /** Sends one client a message. */
@@ -89,6 +92,7 @@ export class RepositoriesSubject {
   private readonly accountsSubject: RepositoriesUses["accountsSubject"];
   private readonly drafts: RepositoriesUses["drafts"];
   private readonly failingCases: RepositoriesUses["failingCases"];
+  private readonly releaseProposal: RepositoriesUses["releaseProposal"];
   private readonly send: RepositoriesUses["send"];
   private readonly broadcastInbox: RepositoriesUses["broadcastInbox"];
   private readonly checkIdle: RepositoriesUses["checkIdle"];
@@ -108,6 +112,7 @@ export class RepositoriesSubject {
     this.accountsSubject = uses.accountsSubject;
     this.drafts = uses.drafts;
     this.failingCases = uses.failingCases;
+    this.releaseProposal = uses.releaseProposal;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -213,6 +218,8 @@ export class RepositoriesSubject {
         this.repositoryChains.delete(repository.id);
         this.drafts.dropped(repository.id);
         this.failingCases.dropped(repository.id);
+        // A proposal asked for the repository stops its session, and its ask is answered.
+        this.releaseProposal.dropped(repository.id);
         // A repository the daemon no longer keeps keeps no worktree ready.
         this.ready.turnOff(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the removal.

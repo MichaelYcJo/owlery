@@ -1,0 +1,239 @@
+// layer: daemon
+// A window's ask for a release's proposal (`src/daemon/daemon-release-proposal.ts`,
+// issue #1237, `frame/design.md` A9 to A13): the answer with the proposal
+// after the session that judged, writing nothing; the sentence of each ask
+// the daemon makes none of, before a session and after one; a newer ask for
+// the same repository, and an ask for another beside it; and the ask's
+// withdrawal, its client's closed connection, the repository's removal and
+// the daemon's close. Every daemon runs on the fake adapter, on a temporary
+// repository whose remote is a bare repository beside it, with the stand-in
+// for `gh` of a release's cases, and no case reaches GitHub or starts an
+// agent. The decisions the daemon acts on, and each sentence, are calls in
+// `release-proposal.test.ts`; the session of no work item is the role
+// sessions' (`daemon-role-sessions-repository.test.ts`).
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import { type FakeCall, fakeAdapter } from "../src/daemon/adapters/fake";
+import { ORCHESTRATOR } from "../src/daemon/chain/judgments";
+import type { DaemonOptions } from "../src/daemon/daemon";
+import { PROPOSAL_SAYS, PROPOSAL_STOPS } from "../src/daemon/release-proposal";
+import { noBudgets } from "../src/shared/budgets";
+import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
+import type { HeadlessInfo } from "../src/shared/protocol-sessions";
+import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
+import { cleanups, client, daemon } from "./daemon-run";
+import { BUNDLE, told } from "./daemon-role-sessions-cases";
+import { releaseGh, viewed } from "./release-gh";
+import { git, temporaryRepository } from "./repositories";
+
+const F = "```";
+const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F].join("\n");
+/** An answer that reads for the picks 7 and 8: release 0.8.0, moved by 8's pull request, and one track that runs 8 before 7. */
+const ANSWER = ["The release adds the dialog's proposal.", block("number: 0.8.0", "grounds: A person gains a new step in a dialog.", "moves: #8"), block("track: 1", "issue: #8", "grounds: It moves the version."), block("track: 1", "issue: #7", "grounds: It reads what 8 adds.")].join("\n\n");
+/** The proposal `ANSWER` reads as. */
+const PROPOSED = { version: "0.8.0", versionGrounds: "A person gains a new step in a dialog.", tracks: [{ issues: [{ number: 8, grounds: "It moves the version." }, { number: 7, grounds: "It reads what 8 adds." }] }], versionMove: 8 };
+
+/** The environment of the person's git and `gh` in a case: the run's `PATH` and the run's own configuration of git, so no person's configuration is read. */
+function environment(): Record<string, string> {
+  return Object.fromEntries(Object.entries({ PATH: process.env.PATH, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: "1" }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+}
+
+/** A temporary repository whose `main` is pushed to a bare remote `origin` beside it, which holds the tag `v0.7.0`. */
+function remoted(name = "project") {
+  const made = temporaryRepository(name);
+  cleanups.push(made.remove);
+  const remote = join(made.base, "remote.git");
+  git(made.base, "init", "--quiet", "--bare", remote);
+  git(made.repo, "remote", "add", "origin", remote);
+  git(made.repo, "tag", "v0.7.0");
+  git(made.repo, "push", "--quiet", "origin", "main", "v0.7.0");
+  return { ...made, remote };
+}
+
+/**
+ * A daemon on a run folder of the case's own that keeps a repository of
+ * `remoted`, with the stand-in for `gh` holding issues 7 and 8, the role
+ * bundle, and a role adapter that starts each session through the fake
+ * `adapter` gives for the session's prompt and its place among the starts;
+ * and a client that was told what the daemon holds. `prompts` holds each
+ * start's prompt, a refused start's among them.
+ */
+async function proposing(adapter: (prompt: string, at: number) => RoleAdapter, more: Partial<DaemonOptions> = {}) {
+  const made = remoted();
+  const gh = releaseGh(made.base);
+  gh.write("view-7.json", { ...viewed(7, "Open a release"), body: "The dialog takes the version." });
+  gh.write("view-8.json", { ...viewed(8, "Propose the number"), body: "" });
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir);
+  const prompts: string[] = [];
+  const base = fakeAdapter();
+  const roleAdapter: RoleAdapter = { ...base, start: (given, listener) => adapter(given.prompt, prompts.push(given.prompt) - 1).start(given, listener) };
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), bundleDir: BUNDLE, roleAdapter, ...more });
+  const c = await client(url);
+  await c.message("ready");
+  c.send({ type: "addRepository", requestId: 900, folder: made.repo });
+  await c.message("done", (m) => m.requestId === 900);
+  return { ...made, gh, runDir, d, url, c, prompts };
+}
+
+/** The entries of the ledger's file of the run folder that name no work item, in the order they were appended. */
+const outsideEntries = (runDir: string): LedgerEntry[] =>
+  existsSync(join(runDir, "ledger.jsonl"))
+    ? readFileSync(join(runDir, "ledger.jsonl"), "utf8")
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as LedgerEntry)
+        .filter(({ workItemId }) => workItemId === NO_WORK_ITEM)
+    : [];
+
+/** An ask for the proposal of issues 7 and 8 of the repository at `repo`. */
+const ask = (requestId: number, repo: string, issues: unknown = [7, 8]) => ({ type: "proposeRelease", requestId, repo, issues });
+
+/** A session of no work item the client was told of, past the id `after`, once the client was told of it in the state `state`. */
+const sessionPast = (c: Awaited<ReturnType<typeof client>>, after: number, state: HeadlessInfo["state"]): Promise<HeadlessInfo> => c.until(() => told(c).find((info) => info.workItemId === NO_WORK_ITEM && info.id > after && info.state === state));
+
+/** A fake whose sessions answer `ANSWER`, and one whose sessions hold until they are stopped. */
+const answering = (): RoleAdapter => fakeAdapter({ pieces: () => [ANSWER] });
+const holding = (): RoleAdapter => fakeAdapter({ delayMs: 60_000 });
+
+describe("a window's ask for a release's proposal", () => {
+  it("answers with the proposal after the headless message of the finished session, holding the version to the remote's last tag and to none where the remote holds none, and writes nothing (A9, A11)", async () => {
+    const adapter = answering();
+    const { c, repo, remote, gh, runDir, prompts } = await proposing(() => adapter);
+    const refs = git(remote, "for-each-ref");
+    c.send(ask(1, repo));
+    const proposed = await c.message("releaseProposal", (m) => m.requestId === 1);
+    const session = told(c).find((info) => info.id === proposed.session && info.state === "finished");
+    expect(proposed).toEqual({ type: "releaseProposal", requestId: 1, ...PROPOSED, lastTag: "v0.7.0", session: session?.id });
+    expect(session).toMatchObject({ workItemId: NO_WORK_ITEM, role: ORCHESTRATOR });
+    const at = (find: (m: (typeof c.messages)[number]) => boolean): number => c.messages.findIndex(find);
+    expect(at((m) => m.type === "headless" && m.headless.id === proposed.session && m.headless.state === "finished")).toBeLessThan(at((m) => m.type === "releaseProposal"));
+    expect(prompts[0]?.split("\n")[0]).toContain(`\`${repo}\``);
+    expect(prompts[0]).toContain("- The last release's tag on the remote: `v0.7.0`.");
+    expect(prompts[0]).toContain("### #7, change 1 of 2");
+    expect(prompts[0]).toContain("The dialog takes the version.");
+
+    git(remote, "tag", "-d", "v0.7.0");
+    c.send(ask(2, repo));
+    expect(await c.message("releaseProposal", (m) => m.requestId === 2)).toMatchObject({ ...PROPOSED, lastTag: null });
+    expect(prompts[1]).toContain("- The last release's tag: none.");
+    // Nothing is written: the picked issues were only read, the remote holds what it held but the tag the case took away, and neither the repository nor the run folder holds a release.
+    expect(gh.calls().every((call) => call.startsWith("issue view "))).toBe(true);
+    expect(git(remote, "for-each-ref")).toBe(refs.split("\n").filter((line) => !line.endsWith("refs/tags/v0.7.0")).join("\n"));
+    expect(git(repo, "status", "--porcelain")).toBe("");
+    expect(existsSync(join(runDir, "releases.json"))).toBe(false);
+  });
+
+  it("answers an ask it reads nothing for, and each read that fails, with one sentence that names what it stopped at, and starts no session (A1, A10)", async () => {
+    const { c, repo, base, gh, prompts } = await proposing(() => answering());
+    const refusalOf = async (requestId: number, message: object): Promise<string> => {
+      c.send(message);
+      return (await c.message("error", (m) => m.requestId === requestId)).message;
+    };
+    expect(await refusalOf(1, ask(1, repo, []))).toBe("The ask names no issue: pick one or more for the proposal.");
+    expect(gh.calls()).toEqual([]);
+    const outside = join(base, "outside");
+    mkdirSync(outside);
+    git(outside, "init", "--quiet");
+    expect(await refusalOf(2, ask(2, outside))).toBe(PROPOSAL_SAYS.noRepository(outside));
+    expect(await refusalOf(3, ask(3, repo, [7, 9]))).toMatch(/^Owlery could not read issue #9, so it proposes nothing: gh issue view exited with code 1: cat: .*view-9\.json: No such file or directory\.$/u);
+    gh.fail("view", 4, "To get started with GitHub CLI, please run:  gh auth login");
+    expect(await refusalOf(4, ask(4, repo))).toBe("Owlery could not read issue #7, so it proposes nothing: gh is not logged in to GitHub, so Owlery cannot read the picked issues: run `gh auth login` in a terminal, then ask for the proposal again.");
+    git(repo, "remote", "set-url", "origin", join(base, "gone.git"));
+    expect(await refusalOf(5, ask(5, repo))).toMatch(/^Owlery could not read the tags of the remote origin, so it proposes nothing: git ls-remote exited with code 128: .+\.$/u);
+    git(repo, "remote", "rename", "origin", "fork");
+    git(repo, "remote", "add", "upstream", join(base, "gone.git"));
+    expect(await refusalOf(6, ask(6, repo))).toBe(PROPOSAL_SAYS.noOrigin(["fork", "upstream"]));
+    git(repo, "remote", "remove", "fork");
+    git(repo, "remote", "remove", "upstream");
+    expect(await refusalOf(7, ask(7, repo))).toBe(PROPOSAL_SAYS.noRemote);
+    expect(prompts).toEqual([]);
+    expect(told(c)).toEqual([]);
+  });
+
+  it("answers with one sentence a session that does not start, fails, stops at its stage's budget or its time limit, is stopped, or answers what does not read, and enters each that ran in the ledger (A7, A10)", async () => {
+    const used: Usage = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 2, outputTokens: 3, cacheReadTokens: 4, cacheWriteTokens: 1, costUsd: null }] };
+    const call: FakeCall = { usage: used, costUsd: 0.03 };
+    const fakes = [fakeAdapter({ fail: "start" }), fakeAdapter({ fail: "result" }), fakeAdapter({ pieces: () => ["No blocks."] }), fakeAdapter({ calls: () => [call, call, call, call, call], pieces: () => [ANSWER] }), holding(), holding()];
+    const { c, repo, runDir } = await proposing((_, at) => fakes[at] ?? answering(), { headlessLimitMs: 2_000 });
+    const none = noBudgets();
+    c.send({ type: "setBudgets", requestId: 800, budgets: { stages: { ...none.stages, judgment: { tokens: 25, usd: null } }, workItem: none.workItem } });
+    await c.message("done", (m) => m.requestId === 800);
+    const refusalOf = async (requestId: number): Promise<string> => {
+      c.send(ask(requestId, repo));
+      return (await c.message("error", (m) => m.requestId === requestId)).message;
+    };
+    expect(await refusalOf(1)).toBe("The orchestrator's session did not start, so Owlery proposes nothing: the fake adapter was told not to start.");
+    expect(await refusalOf(2)).toBe("The orchestrator's session failed, so Owlery proposes nothing: the fake adapter was told to fail.");
+    expect(await refusalOf(3)).toBe("The orchestrator's answer gives no proposal: it holds no release's number: no `aicd` block of it opens with `number:`.");
+    expect(await refusalOf(4)).toBe("The orchestrator's session stopped at its limit, so Owlery proposes nothing: the session reached its stage's budget of 25 tokens, having spent 30 tokens.");
+    expect(await refusalOf(5)).toBe("The orchestrator's session stopped at its limit, so Owlery proposes nothing: the session reached its time limit and was stopped.");
+    const before = Math.max(0, ...told(c).map(({ id }) => id));
+    c.send(ask(6, repo));
+    const held = await sessionPast(c, before, "working");
+    c.send({ type: "stopHeadless", requestId: 7, id: held.id });
+    expect((await c.message("error", (m) => m.requestId === 6)).message).toBe("The orchestrator's session was stopped before it answered, so Owlery proposes nothing.");
+    // The session that did not start ran nothing, and has no entry.
+    expect(outsideEntries(runDir).map(({ state, stopped }) => [state, stopped])).toEqual([
+      ["failed", null],
+      ["finished", null],
+      ["failed", "limit"],
+      ["failed", "limit"],
+      ["failed", "request"],
+    ]);
+  });
+
+  it("stops the session of an ask that a newer ask for the same repository takes the place of, answers that ask with one sentence, and runs an ask for another repository beside them (A12)", async () => {
+    const { c, repo, prompts } = await proposing((_, at) => (at === 0 ? holding() : answering()));
+    const other = remoted("other");
+    c.send({ type: "addRepository", requestId: 901, folder: other.repo });
+    await c.message("done", (m) => m.requestId === 901);
+    c.send(ask(1, repo));
+    const first = await sessionPast(c, 0, "working");
+    c.send(ask(2, other.repo));
+    expect(await c.message("releaseProposal", (m) => m.requestId === 2)).toMatchObject({ ...PROPOSED, lastTag: "v0.7.0" });
+    expect(told(c).filter(({ id }) => id === first.id).at(-1)?.state).toBe("working");
+    c.send(ask(3, repo));
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(PROPOSAL_SAYS.replaced);
+    expect(await c.until(() => told(c).find(({ id, state }) => id === first.id && state === "failed"))).toMatchObject({ stopped: "request", error: PROPOSAL_STOPS.replaced });
+    expect(await c.message("releaseProposal", (m) => m.requestId === 3)).toMatchObject(PROPOSED);
+    expect(prompts.map((prompt) => prompt.split("\n")[0]?.includes(`\`${other.repo}\``))).toEqual([false, true, false]);
+  });
+
+  it("stops the session of an ask withdrawn, whose client's connection closed or whose repository was removed, answers each whose client is connected with one sentence, refuses a withdrawal of no ask that runs, and leaves one that runs at the daemon's close to the close (A13)", async () => {
+    const { d, url, c, repo, runDir } = await proposing(() => holding());
+    const stoppedAs = (id: number): Promise<HeadlessInfo> => c.until(() => told(c).find((info) => info.id === id && info.state === "failed"));
+    c.send(ask(1, repo));
+    const first = await sessionPast(c, 0, "working");
+    c.send({ type: "withdrawProposal", requestId: 2, asked: 1 });
+    await c.message("done", (m) => m.requestId === 2);
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(PROPOSAL_SAYS.withdrawn);
+    expect(await stoppedAs(first.id)).toMatchObject({ stopped: "request", error: PROPOSAL_STOPS.withdrawn });
+    c.send({ type: "withdrawProposal", requestId: 3, asked: 1 });
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe(PROPOSAL_SAYS.noSuchAsk(1));
+
+    const leaving = await client(url);
+    await leaving.message("ready");
+    leaving.send(ask(4, repo));
+    const second = await sessionPast(c, first.id, "working");
+    leaving.socket.close();
+    expect(await stoppedAs(second.id)).toMatchObject({ stopped: "request", error: PROPOSAL_STOPS.left });
+
+    const id = (await c.message("inbox", (m) => m.repositories.length > 0)).repositories[0]?.id;
+    c.send(ask(5, repo));
+    const third = await sessionPast(c, second.id, "working");
+    c.send({ type: "removeRepository", requestId: 6, id, workItems: [], running: { panes: [], headless: [] } });
+    await c.message("done", (m) => m.requestId === 6);
+    expect((await c.message("error", (m) => m.requestId === 5)).message).toBe(PROPOSAL_SAYS.removed);
+    expect(await stoppedAs(third.id)).toMatchObject({ stopped: "request", error: PROPOSAL_STOPS.removed });
+
+    c.send({ type: "addRepository", requestId: 7, folder: repo });
+    await c.message("done", (m) => m.requestId === 7);
+    c.send(ask(8, repo));
+    await sessionPast(c, third.id, "working");
+    await d.close();
+    expect(outsideEntries(runDir).map(({ stopped }) => stopped)).toEqual(["request", "request", "request", "daemon"]);
+  });
+});

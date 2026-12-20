@@ -2,11 +2,13 @@
 // The decisions of a release's proposal (`src/daemon/release-proposal.ts`,
 // issue #1237): whether an ask is taken (A1), the set of changes the
 // judgment is given (A2), its prompt (A3), and the reading of its answer
-// (A4, A5, A11), each on values the case gives. The kinds of block the answer
+// (A4, A5, A11), the last release's tag among a remote's refs (A11), and the
+// sentence of each proposal the daemon makes none of (A10, A12, A13), each on
+// values the case gives. The kinds of block the answer
 // holds are read in `record-blocks-text.test.ts`, and the orchestrator's form
 // of them in `role-bundle-texts.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BODY_BYTES, PROPOSAL_ISSUES, askRefused, bodyGiven, changesOf, changesShown, numberOf, proposalOf, proposalPrompt, tracksOf } from "../src/daemon/release-proposal";
+import { BODY_BYTES, PROPOSAL_ISSUES, PROPOSAL_SAYS, askRefused, bodyGiven, changesOf, changesShown, lastTagOf, numberOf, proposalOf, proposalPrompt, sessionEndSays, tracksOf } from "../src/daemon/release-proposal";
 
 const F = "```";
 const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F].join("\n");
@@ -153,5 +155,45 @@ describe("the reading of a proposal's answer", () => {
     expect(says([release("0.15.0"), tracks, track(3, "#99")].join("\n"))).toEqual(no("a `track:` block names `#99`, which is no change it was given"));
     expect(says([release("0.15.0"), tracks, track(3, "#41")].join("\n"))).toEqual(no("two `track:` blocks name `#41`, and each change runs in one track"));
     expect(says([release("0.15.0"), track(1, "#41"), track(2, "#43")].join("\n"))).toEqual(no("no `track:` block names `#42`, and each change it was given runs in one track"));
+  });
+});
+
+describe("the last release's tag of a remote", () => {
+  it("is the tag that reads as the highest version of three whole numbers, named as the remote names it, an annotated tag's peeled line read as its tag (H1)", () => {
+    const refs = ["a1\trefs/tags/v0.9.0", "b2\trefs/tags/0.10.0", "c3\trefs/tags/v0.10.0", "d4\trefs/tags/v0.10.0^{}", "e5\trefs/tags/v0.11.0-rc.1", "f6\trefs/tags/v0.9.10^{}", "g7\trefs/heads/v0.12.0", ""].join("\n");
+    expect(lastTagOf(refs)).toBe("0.10.0");
+    expect(lastTagOf(["f6\trefs/tags/v0.9.10^{}", "a1\trefs/tags/v0.9.2"].join("\n"))).toBe("v0.9.10");
+  });
+
+  it("is none where no tag reads as such a version, or the remote holds no tag (A11)", () => {
+    expect(lastTagOf(["a1\trefs/tags/nightly", "b2\trefs/tags/v1.0", "c3\trefs/heads/v1.0.0"].join("\n"))).toBeNull();
+    expect(lastTagOf("")).toBeNull();
+  });
+});
+
+describe("the sentences of a proposal the daemon makes none of", () => {
+  it("names the folder, the remotes, the issue and the remote it stopped at, each as one sentence with the clause it was given (A10)", () => {
+    expect(PROPOSAL_SAYS.failed("no gh stands on the PATH of the login shell, so Owlery cannot propose the release.")).toBe("Owlery proposes nothing: no gh stands on the PATH of the login shell, so Owlery cannot propose the release.");
+    expect(PROPOSAL_SAYS.noRepository("/work/project")).toBe("Owlery keeps no repository at /work/project, so it proposes nothing: add the repository first.");
+    expect(PROPOSAL_SAYS.noRemote).toBe("The repository has no remote, so Owlery reads no release's tag and proposes nothing: add the remote on GitHub to the clone first.");
+    expect(PROPOSAL_SAYS.noOrigin(["fork", "upstream"])).toBe("The repository has the remotes fork, upstream, and none of them is named origin, so Owlery cannot tell which one's tags name the last release, and proposes nothing.");
+    expect(PROPOSAL_SAYS.issueUnread(9, "gh issue view exited with code 1: no such issue")).toBe("Owlery could not read issue #9, so it proposes nothing: gh issue view exited with code 1: no such issue.");
+    expect(PROPOSAL_SAYS.tagsUnread("origin", "git ls-remote exited with code 128.")).toBe("Owlery could not read the tags of the remote origin, so it proposes nothing: git ls-remote exited with code 128.");
+  });
+
+  it("says an ask that a newer ask, its withdrawal or the repository's removal ended, and a withdrawal of no ask that runs (A12, A13)", () => {
+    expect(PROPOSAL_SAYS.replaced).toBe("A newer ask for a proposal of this repository took this ask's place, so Owlery proposes nothing for it.");
+    expect(PROPOSAL_SAYS.withdrawn).toBe("The ask was withdrawn, so Owlery proposes nothing for it.");
+    expect(PROPOSAL_SAYS.removed).toBe("The repository was removed from Owlery, so it proposes nothing.");
+    expect(PROPOSAL_SAYS.noSuchAsk(4)).toBe("No ask 4 of this window for a proposal runs, so nothing was withdrawn.");
+  });
+
+  it("says a session that stopped at its limit with what its error names, one stopped at a request, one that never started and one that failed (A10)", () => {
+    expect(sessionEndSays({ error: "the session reached its stage's budget of 25 tokens, having spent 30 tokens", stopped: "limit" }, true)).toBe("The orchestrator's session stopped at its limit, so Owlery proposes nothing: the session reached its stage's budget of 25 tokens, having spent 30 tokens.");
+    expect(sessionEndSays({ error: "the session reached its time limit and was stopped", stopped: "limit" }, true)).toBe("The orchestrator's session stopped at its limit, so Owlery proposes nothing: the session reached its time limit and was stopped.");
+    expect(sessionEndSays({ error: "the session was stopped at a request before it finished", stopped: "request" }, true)).toBe("The orchestrator's session was stopped before it answered, so Owlery proposes nothing.");
+    expect(sessionEndSays({ error: "the fake adapter was told not to start", stopped: null }, false)).toBe("The orchestrator's session did not start, so Owlery proposes nothing: the fake adapter was told not to start.");
+    expect(sessionEndSays({ error: "the session exited with code 1 and gave no result.", stopped: null }, true)).toBe("The orchestrator's session failed, so Owlery proposes nothing: the session exited with code 1 and gave no result.");
+    expect(sessionEndSays({ error: null, stopped: null }, true)).toBe("The orchestrator's session failed, so Owlery proposes nothing: it gave no reason.");
   });
 });
