@@ -153,12 +153,12 @@ The work changes a flow a person follows in the window. The user is a person who
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The screenshot run's stand-in for the `claude` CLI holds, answers or fails the session of a release's proposal, and the run captures the dialog that opens a release in each of the three.** The built app's daemon starts a proposal's session through the CLI the login shell names, which in the run is the stand-in, and the stand-in asks no model. It fails every prompt that is no proposal's, as before. The view `release-proposal-asked` opens the dialog as the view of the dialog with a milestone's issues picked does, presses "Propose the number and the order" while the stand-in holds the session, and waits until the press reads "Withdraw the ask". The view `release-proposal` has the stand-in answer with a number and two tracks, and waits until the fields hold them and each picked issue's row shows its track and its grounds. The view `release-proposal-failed` has the stand-in fail the session, and waits for the daemon's sentence in the dialog. The stand-in for `gh` answers the reads of the picked issues that a proposal makes, and no view presses "Open the release", so nothing is pushed or written. Each view's leave closes the dialog.
+  to: **The screenshot run's stand-in for the `claude` CLI holds, answers or fails the session of a release's proposal, and the run captures the dialog that opens a release in each of the three.** The built app's daemon starts a proposal's session through the CLI the login shell names, which in the run is the stand-in, and the stand-in asks no model. It fails every prompt that is no proposal's, as before. The view `release-proposal-asked` opens the dialog as the view of the dialog with a milestone's issues picked does, presses "Propose the number and the order" while the stand-in holds the session, and waits until the press reads "Withdraw the ask". The view `release-proposal` has the stand-in answer with a number and two tracks, and waits until the fields hold them and each picked issue's row shows its track and its grounds. The view `release-proposal-failed` has the stand-in fail the session, and waits for the daemon's sentence in the dialog. The run draws the three views after every other shot of every theme and appearance (`apps/desktop/test/screenshots.ts#LAST_VIEWS`): a proposal's session would wait behind the stage of the chain that waits for the machine, so before the first of them the run raises the cap on agents, which starts that stage and has the stand-in fail it, and every view drawn before them shows that stage waiting. The stand-in for `gh` answers the reads of the picked issues that a proposal makes, and no view presses "Open the release", so nothing is pushed or written. Each view's leave closes the dialog.
       check: apps/desktop/test/screenshots.test.ts
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **스크린샷 실행에서 `claude` CLI를 대신하는 것은 릴리스 제안의 세션을 붙들거나, 답하거나, 실패시키고, 실행은 그 셋마다 릴리스를 여는 대화 상자를 찍습니다.** 빌드한 앱의 데몬은 로그인 셸이 대는 CLI로 제안의 세션을 띄우는데, 이 실행에서는 그것이 대역이고, 대역은 어떤 모델에도 묻지 않습니다. 제안의 것이 아닌 프롬프트는 전처럼 모두 실패시킵니다. `release-proposal-asked` 화면은 마일스톤의 이슈를 고른 대화 상자의 화면처럼 대화 상자를 열고, 대역이 세션을 붙든 동안 "Propose the number and the order"를 누른 뒤, 단추가 "Withdraw the ask"로 읽힐 때까지 기다립니다. `release-proposal` 화면은 대역이 번호 하나와 트랙 둘로 답하게 하고, 칸에 그것이 차고 고른 이슈의 행마다 트랙과 근거가 보일 때까지 기다립니다. `release-proposal-failed` 화면은 대역이 세션을 실패시키게 하고, 대화 상자에 데몬의 문장이 설 때까지 기다립니다. `gh`를 대신하는 것은 제안이 하는 고른 이슈의 읽기에 답하고, 어느 화면도 "Open the release"를 누르지 않으므로 아무것도 푸시되거나 쓰이지 않습니다. 화면을 떠날 때마다 대화 상자를 닫습니다.
+  to: **스크린샷 실행에서 `claude` CLI를 대신하는 것은 릴리스 제안의 세션을 붙들거나, 답하거나, 실패시키고, 실행은 그 셋마다 릴리스를 여는 대화 상자를 찍습니다.** 빌드한 앱의 데몬은 로그인 셸이 대는 CLI로 제안의 세션을 띄우는데, 이 실행에서는 그것이 대역이고, 대역은 어떤 모델에도 묻지 않습니다. 제안의 것이 아닌 프롬프트는 전처럼 모두 실패시킵니다. `release-proposal-asked` 화면은 마일스톤의 이슈를 고른 대화 상자의 화면처럼 대화 상자를 열고, 대역이 세션을 붙든 동안 "Propose the number and the order"를 누른 뒤, 단추가 "Withdraw the ask"로 읽힐 때까지 기다립니다. `release-proposal` 화면은 대역이 번호 하나와 트랙 둘로 답하게 하고, 칸에 그것이 차고 고른 이슈의 행마다 트랙과 근거가 보일 때까지 기다립니다. `release-proposal-failed` 화면은 대역이 세션을 실패시키게 하고, 대화 상자에 데몬의 문장이 설 때까지 기다립니다. 실행은 이 세 화면을 모든 테마와 모양의 다른 모든 샷 뒤에 찍습니다(`apps/desktop/test/screenshots.ts#LAST_VIEWS`). 제안의 세션은 기계를 기다리는 체인의 단계 뒤에서 기다리게 되므로, 실행은 그 첫 화면 앞에서 에이전트 상한을 올리고, 그러면 그 단계가 시작해 대역이 실패시키며, 그 앞에 찍는 화면은 모두 그 단계가 기다리는 모습을 보입니다. `gh`를 대신하는 것은 제안이 하는 고른 이슈의 읽기에 답하고, 어느 화면도 "Open the release"를 누르지 않으므로 아무것도 푸시되거나 쓰이지 않습니다. 화면을 떠날 때마다 대화 상자를 닫습니다.
       check: apps/desktop/test/screenshots.test.ts
 - add
   file: docs/design.md
@@ -168,6 +168,27 @@ The work changes a flow a person follows in the window. The user is a person who
   file: docs/design.ko.md
   section: 부분과 그 상태
   to: | 릴리스를 여는 대화 상자의 제안 | "Open a release" 대화 상자에서 고른 이슈와 그 힌트 다음에 조용한 단추 "Propose the number and the order"가 섭니다. 그 아래, 입력 칸 힌트의 자리와 형태로, 한 문장이 Owlery의 orchestrator가 저장소의 세션이 도는 계정으로 세션 하나에서 고른 이슈를 읽고 릴리스의 번호와 이슈의 순서를 제안한다고 말합니다. 대화 상자가 묻는 동안 단추는 "Withdraw the ask"로 읽히고, 문장은 Owlery가 orchestrator에 묻고 있다고 말합니다. 제안이 오면 문장은 제안한 번호와 그 근거, 마지막 릴리스의 태그를 대거나 태그가 달린 릴리스가 없다고 말하고, 칸에 제안이 차 있으며 사람이 고칠 수 있다고 말합니다. 고른 이슈의 행마다 제목 아래에 입력 칸 힌트의 형태로 트랙과 근거가 보입니다. 고른 이슈가 제안을 받을 때의 것과 달라졌으면 문장이 그렇다고 말합니다. 실패한 제안은 그 문장의 자리에 대화 상자가 보여 주는 거절로 서고, 대화 상자의 다른 것은 바꾸지 않습니다. 고른 이슈가 없는 동안 단추는 꺼져 있습니다. | — | — | — | — | — |
+
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: No agent runs: a pane's process is a fixture, and a state is what the run tells the daemon. The run starts no chain itself, and no stage of a chain starts: its chains stand recorded, but for the one the daemon resumes once the run answers its question, which runs while its first stage waits for the machine and never starts.
+  to: No agent asks a model: a pane's process is a fixture, a session the daemon starts runs the stand-in for the `claude` CLI, and a state is what the run tells the daemon. The run starts no chain itself: its chains stand recorded, but for the one the daemon resumes once the run answers its question, which runs while its first stage waits for the machine. That stage starts only once the views of a release's proposal, drawn after every other shot, raise the cap on agents, and the stand-in for the CLI fails it at once.
+- change
+  file: docs/design.md
+  section: A pull request that changes the window carries its screenshots
+  from: No shot shows a stage at work: the daemon reads a chain stored as running as stopped when it starts, and the stage of the chain it resumes waits for the machine.
+  to: No shot shows a stage at work: the daemon reads a chain stored as running as stopped when it starts, and the stage of the chain it resumes waits for the machine until the views of a release's proposal start it, which the stand-in for the CLI fails at once.
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: 에이전트는 실행하지 않습니다. 칸의 프로세스는 픽스처이고, 상태는 실행이 데몬에 알려 준 값입니다. 실행은 스스로 체인을 시작하지 않고, 시작하는 체인의 단계도 없습니다. 체인은 기록으로만 있습니다. 다만 실행이 질문에 답해 데몬이 다시 잇는 체인 하나는 도는 중이고, 그 첫 단계는 기계를 기다리기만 하고 시작하지 않습니다.
+  to: 모델에 묻는 에이전트는 없습니다. 칸의 프로세스는 픽스처이고, 데몬이 띄우는 세션은 `claude` CLI를 대신하는 것을 실행하며, 상태는 실행이 데몬에 알려 준 값입니다. 실행은 스스로 체인을 시작하지 않습니다. 체인은 기록으로만 있습니다. 다만 실행이 질문에 답해 데몬이 다시 잇는 체인 하나는 도는 중이고, 그 첫 단계는 기계를 기다립니다. 그 단계는 다른 모든 샷 뒤에 찍는 릴리스 제안의 화면들이 에이전트 상한을 올린 뒤에야 시작하고, CLI를 대신하는 것이 곧바로 실패시킵니다.
+- change
+  file: docs/design.ko.md
+  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
+  from: 데몬은 시작할 때 실행 중이라고 저장된 체인을 멈춘 체인으로 읽고, 다시 잇는 체인의 단계는 기계를 기다리기 때문입니다.
+  to: 데몬은 시작할 때 실행 중이라고 저장된 체인을 멈춘 체인으로 읽고, 다시 잇는 체인의 단계는 릴리스 제안의 화면들이 시작시키기 전까지 기계를 기다리며, 시작한 뒤에는 CLI를 대신하는 것이 곧바로 실패시키기 때문입니다.
 
 ## Removes
 
