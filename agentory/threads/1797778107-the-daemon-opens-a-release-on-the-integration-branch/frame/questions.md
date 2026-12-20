@@ -6,7 +6,7 @@ The issue left these judgments open, and the tree or a probe answered each. Nobo
 - What the integration branch is called, and whether a repository names its own: `frame/plan.md` *Alternatives considered*, the rows on the one branch and on a setting, with G2.
 - What "one open release at a time" refuses and what it lets through: the rows on one release and on a release of a numbered branch, with scenarios O4 to O9 of `frame/design.md`.
 - How a release's work items are told once releases share a branch: the rows on the base branch with the time a work item was made, with G4.
-- How the close tells its own release's pull request and lists its own pull requests: the rows on the merge commit and on the body's list, with G5, G6 and G8.
+- How the close tells its own release's pull request and lists the pull requests it lists: the rows on the merge commit and on the body's list, with G5, G6 and G8.
 - Whether the pick of the issue whose pull request moves the version stays: the rows on the pick, with G3 and G10.
 - Whether `releases.json` changes its form: the row on the form, with G3.
 - Whether the settle changes: `frame/design.md` *Grounding*, G9.
