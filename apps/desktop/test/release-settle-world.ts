@@ -189,6 +189,7 @@ export const RELEASE: Release = {
   stopped: null,
   openedAt: NOW,
   close: null,
+  proposal: null,
 };
 
 /**

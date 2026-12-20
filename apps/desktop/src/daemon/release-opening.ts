@@ -6,15 +6,18 @@
 // milestone's description gains, which picked issues the opening moves
 // into the milestone, and the sentences a release's work item reads in its
 // routing and in its frame stage's prompt (H5, H6), the order the person gave
-// the release among them (#1250). The daemon's subject that
-// runs an opening reads the facts these take, and does what they decide.
+// the release among them (#1250). The paragraph holds the sentences of the
+// proposal the release keeps, and the input's proposal is read, by
+// `release-opening-proposal.ts` (issue #1677). The daemon's subject that runs
+// an opening reads the facts these take, and does what they decide.
 import { type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseBranch, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "../shared/protocol-route";
 import { dayOf } from "./chain/routing";
 import { fenced } from "./issue-record";
+import { proposalRefusal, proposalSentences } from "./release-opening-proposal";
 
 /** What an opening's press names, as a client's `openRelease` carries it. */
-export type OpeningInput = Pick<OpenRelease, "version" | "issues" | "versionMove" | "order" | "route" | "releaseMerge" | "words">;
+export type OpeningInput = Pick<OpenRelease, "version" | "issues" | "versionMove" | "order" | "route" | "releaseMerge" | "words" | "proposal">;
 
 /**
  * Whether the dialog offers, and the daemon takes, a merge of each cleared
@@ -38,11 +41,12 @@ const isIssueNumber = (value: unknown): value is number => typeof value === "num
  * direct route, which makes no records and which a hand-over of issues does
  * not take; a merge of each work item where `mergeOffered` offers none, as
  * the plan's `personMerges` and `defaultBranch` give them; no answer on who
- * merges the release; and words of the two answers that are no text. The
- * input comes from a client, so each field is read as any value.
+ * merges the release; words of the two answers that are no text; and a
+ * proposal that does not read (`release-opening-proposal.ts#proposalRefusal`).
+ * The input comes from a client, so each field is read as any value.
  */
 export function inputRefusal(input: OpeningInput, personMerges: readonly string[], defaultBranch: string | null): string | null {
-  const { version, issues, versionMove, order, route, releaseMerge, words } = input as Partial<Record<keyof OpeningInput, unknown>>;
+  const { version, issues, versionMove, order, route, releaseMerge, words, proposal } = input as Partial<Record<keyof OpeningInput, unknown>>;
   if (typeof version !== "string" || version === "") return "Type the version of the release";
   if (!isReleaseVersion(version)) return `"${String(version)}" is no version a release opens for: a version starts with a digit, holds only letters, digits, dots and hyphens with no two dots together, and ends with a letter or a digit, and not with ".lock"`;
   if (!Array.isArray(issues) || issues.length === 0) return "Pick one issue at least for the release";
@@ -62,7 +66,7 @@ export function inputRefusal(input: OpeningInput, personMerges: readonly string[
   if (releaseMerge !== "person" && releaseMerge !== "owlery") return "Say who merges the release into the default branch and tags it";
   const said = words as Partial<Record<"workItemMerges" | "releaseMerge", unknown>> | null | undefined;
   if (typeof said !== "object" || said === null || typeof said.workItemMerges !== "string" || typeof said.releaseMerge !== "string") return "The words of the two answers did not reach the daemon: open the dialog again";
-  return null;
+  return proposalRefusal(proposal);
 }
 
 /** What stands for a version before the press, as the daemon reads it: whether the remote holds the release's tag, whether the repository holds a closed milestone of the release's title, and whether the daemon holds an `open` release of that version for the repository. */
@@ -110,8 +114,9 @@ function routeWords(release: Release): string {
  * (`frame/design.md` H4): `paragraphLead`, then the day of the press, the
  * branch and the default branch with the commit the branch was cut from, or
  * that the branch already stood, the picked issues in their order, the issue
- * whose pull request moves the version, and the three answers with their
- * words.
+ * whose pull request moves the version, the sentences of the proposal the
+ * release keeps (`release-opening-proposal.ts#proposalSentences`), none where
+ * it keeps none, and the three answers with their words.
  */
 export function openingParagraph(release: Release): string {
   const cut = release.cutFrom === null ? `the branch ${release.branch} already stood on ${release.remote}, and was taken as it stood` : `the branch ${release.branch} was cut from ${release.defaultBranch} at ${release.cutFrom}`;
@@ -120,6 +125,7 @@ export function openingParagraph(release: Release): string {
     `On ${dayOf(release.openedAt)} ${cut}.`,
     `The issues run in this order: ${release.issues.map(issueOf).join(", ")}.`,
     `The pull request of ${issueOf(release.versionMove)} moves the version to ${release.version}.`,
+    ...proposalSentences(release),
     `Route: ${routeWords(release)}.`,
     `The merge of each cleared work item into ${release.branch}: "${release.answers.workItemMerges.words}".`,
     `Who merges the release into ${release.defaultBranch} and tags it: "${release.answers.releaseMerge.words}".`,
