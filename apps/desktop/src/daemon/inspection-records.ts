@@ -1,9 +1,9 @@
 // The text of the two records a chain ends with: the runs of the checks of
 // the work item's inspector module, the broad gate's among them, in
 // `trail/gate.md`, where each run Owlery writes is one that passed, and the
-// inspector's verdicts in `inspection.md` of a work item's directory. This module gives each file's text with one run more,
-// reads an inspector's answer for its run's section, and reads the blocks both
-// files hold. The pull request check reads the same files in Python
+// inspector's verdicts in `inspection.md` of a work item's directory. This
+// module gives each file's text with one run more, reads an inspector's answer
+// for its run's section, and reads the blocks both files hold. The pull request check reads the same files in Python
 // (`pr-check/skills/code-review/scripts/chain_check.py#broad_gate` and
 // `#inspection`), and `record-blocks.ts` holds the grammar the two share.
 //
