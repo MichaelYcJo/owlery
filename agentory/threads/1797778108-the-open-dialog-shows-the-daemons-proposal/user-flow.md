@@ -16,10 +16,12 @@ flowchart TD
     %% apps/desktop/src/renderer/view/release-proposal.ts#proposePress, #proposalSays, #PROPOSAL_ASKING; screenshots/night-watch-light-release-proposal-asked.png
     asking["The press reads &quot;Withdraw the ask&quot; and the sentence says that Owlery is asking the orchestrator; every other control works, the press that opens the release among them"]
     meanwhile{"What happens while the ask runs?"}
-    %% apps/desktop/src/renderer/release-dialog.ts#withdrawAsk, #sendWithdrawal, the issue box's listener, the dialog's close listener; apps/desktop/src/renderer/view/release-proposal.ts#withdrawn, #picksChanged
+    %% apps/desktop/src/renderer/release-dialog.ts#initRelease (the press's listener), #withdrawAsk, #sendWithdrawal, #showRelease (the issue box's listener); apps/desktop/src/renderer/view/release-proposal.ts#withdrawn, #picksChanged
     withdrawn["The window withdraws the ask and lets its answer go; the part stands as before the ask, a proposal shown before kept, with no sentence of a failure"]
-    %% apps/desktop/src/renderer/renderer.ts (the socket's close listener), apps/desktop/src/renderer/release-dialog.ts#releaseConnectionClosed, apps/desktop/src/renderer/view/release-proposal.ts#connectionClosed, #PROPOSAL_CUT_SAYS
-    cut["The ask stands as one that failed, and the sentence says that the proposal did not arrive"]
+    %% apps/desktop/src/renderer/release-dialog.ts#initRelease (&quot;Cancel&quot; and the dialog's close listener), #withdrawAsk, #showRelease (a repository no longer listed), #openRelease (dialog = OPENED), apps/desktop/src/renderer/dialog.ts#answered
+    closed["The dialog closes, and the window withdraws the ask and lets its answer go; nothing of the ask or of a proposal stays, and the next opening of the dialog starts with every field empty"]
+    %% apps/desktop/src/renderer/renderer.ts (the socket's close listener, which reloads the window), apps/desktop/src/renderer/release-dialog.ts#releaseConnectionClosed, apps/desktop/src/renderer/view/release-proposal.ts#connectionClosed, #PROPOSAL_CUT_SAYS
+    cut["The dialog says that the proposal did not arrive, and a second later the window reloads to reach Owlery's background process again, which opens no dialog"]
     %% apps/desktop/src/renderer/release-dialog.ts#takeRelease, #takeProposal, #takeReleaseRefusal
     answer{"How does the daemon answer the ask?"}
     %% apps/desktop/src/renderer/release-dialog.ts#takeProposal, apps/desktop/src/renderer/view/release-proposal.ts#proposalTaken, #proposalSays, #pickLine, apps/desktop/src/shared/protocol-release-proposal.ts#orderText; screenshots/night-watch-light-release-proposal.png
@@ -63,7 +65,8 @@ flowchart TD
     way -- "yes" --> press
     press --> asking
     asking --> meanwhile
-    meanwhile -- "the person presses &quot;Withdraw the ask&quot;, picks an issue or lets one go, or the dialog closes, by &quot;Cancel&quot;, the Escape key, a release that opened or a repository the window no longer lists" --> withdrawn
+    meanwhile -- "the person presses &quot;Withdraw the ask&quot;, or picks an issue or lets one go" --> withdrawn
+    meanwhile -- "the dialog closes, by &quot;Cancel&quot;, the Escape key, a release that opened or a repository the window no longer lists" --> closed
     meanwhile -- "the person changes the version, the picks' order, the issue that moves the version or the order's text, which withdraws nothing" --> asking
     meanwhile -- "the window's connection to the daemon closes" --> cut
     meanwhile -- "the daemon answers" --> answer
@@ -71,7 +74,6 @@ flowchart TD
     answer -- "a refusal: an ask it refused, a read that failed, a session that failed, reached its limit or was stopped, an answer that did not read, or a newer ask in its place" --> failed
     answer -- "the request is unknown to a daemon of an earlier build" --> older
     withdrawn --> way
-    cut --> way
     failed --> way
     older --> way
     shown --> change
