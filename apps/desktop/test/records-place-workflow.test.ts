@@ -19,7 +19,7 @@ import { FIRST_AICD_VERSION } from "../src/daemon/chain/record-names";
 import { PREFIX_INPUTS } from "./hotfix-prefix-cases";
 import { commitFile, git, temporaryClone } from "./repositories";
 import { standIn } from "./stand-ins";
-import { cleanups, commitAll, differs, head, PLUGIN_CHECK, repository, status, tree, VERSION, WORKFLOW, write } from "./records-place-cases";
+import { cleanups, commitAll, differs, earlierWorkflow, head, PLUGIN_CHECK, repository, status, tree, VERSION, WORKFLOW, write } from "./records-place-cases";
 
 describe("the records place", () => {
   afterEach(() => {
@@ -52,11 +52,11 @@ describe("the records place", () => {
     expect(onOwlChain(join(repo, "absent"))).toBe(false);
   });
 
-  /** Commits in the repository a whole records place whose workflow is the one a setup of `version` writes. */
-  const placed = (repo: string, version: string): void => {
+  /** Commits in the repository a whole records place whose workflow is the one a setup of `version` writes, or the text given. */
+  const placed = (repo: string, version: string, workflow: string = workflowText(version)): void => {
     write(repo, "agentory/README.md", `${MARKER}\n`);
     write(repo, "agentory/config.json", '{ "Broad gate": "make check" }\n');
-    write(repo, WORKFLOW, workflowText(version));
+    write(repo, WORKFLOW, workflow);
     commitAll(repo, `chore: the records place of ${version}`);
   };
 
@@ -83,6 +83,17 @@ describe("the records place", () => {
       const kept = await planRecords(repo, "", version);
       expect([kept.files.map((file) => file.text), kept.move, kept.subject, kept.blocked]).toEqual([[null, null, null], null, SUBJECT, null]);
     }
+  });
+
+  it("offers the move of the check from a workflow a build before #1122 wrote, whose clone step falls back to the branch named for its pinned version: the window reads that version as the older check, and the plan writes the workflow for the version given, which falls back to release/next (A3 of #1122)", async () => {
+    const repo = repository();
+    placed(repo, "1.2.2", earlierWorkflow("1.2.2"));
+    expect(git(repo, "show", `HEAD:${WORKFLOW}`)).toContain("--branch release/v1.2.2 \\\n");
+    expect(readRecordsPlace(repo, VERSION).olderCheck).toBe("1.2.2");
+    const plan = await planRecords(repo, "", VERSION);
+    expect([plan.blocked, plan.move, plan.subject]).toEqual([null, { from: "1.2.2", to: VERSION, readsList: true, readsPrefix: true, readsAicd: true, readsRoot: true }, moveSubject(VERSION)]);
+    expect(plan.files.map((file) => file.text)).toEqual([null, null, workflowText(VERSION)]);
+    expect(plan.files[2]?.text).toContain("|| git clone --quiet --depth 1 --branch release/next \\\n");
   });
 
   it("reads the list of accepted inspectors of the root's `config.json` in the working tree as the window is sent it, for each input the pull request check's reader reads, none where no root stands; and says of a move whether the check of the version it moves from reads the list (acceptance rows 12 and 15 of #352, H6)", async () => {
