@@ -6,7 +6,8 @@
 // them over as one request, the refusals before anything is made, a step
 // that fails and the press that continues it, two presses at once, and the
 // daemon's end during a step, and what each work item a release hands over
-// reads of it in its routing and its frame stage's prompt. Every daemon runs on the fake adapter, on a
+// reads of it in its routing and its frame stage's prompt, and the read of
+// its milestone at once when its opening ends (#1238, S5). Every daemon runs on the fake adapter, on a
 // temporary repository whose remote is a bare repository beside it, and no
 // case reaches GitHub. The decisions these cases see the daemon act on are
 // calls in `release-opening.test.ts`, the store's in `releases.test.ts`, and
@@ -171,6 +172,17 @@ describe("a release opened from a milestone's issues", () => {
     expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8"))).toMatchObject({ nextReleaseId: 2, releases: [{ id: 1, state: "open" }] });
     const later = await client(url);
     expect((await later.message("ready")).releases?.map(({ id, state }) => [id, state])).toEqual([[1, "open"]]);
+  });
+
+  it("reads the milestone of a release at once when its opening ends with it open, in a daemon that follows the open releases' milestones, and the lists carry what it read (S5 of #1238)", async () => {
+    const { repo, gh, c } = await releasing({ releaseMilestones: true });
+    gh.write("milestone-issues.json", [{ number: 7, title: "Open a release", html_url: "https://github.com/owner/project/issues/7", state: "open" }]);
+    c.send(press(repo, 1));
+    await c.message("releaseOpened", (m) => m.requestId === 1);
+    const lists = await c.message("inbox", (m) => m.releases?.[0]?.milestoneIssues !== undefined);
+    expect(lists.releases?.[0]?.milestoneIssues).toEqual({ open: [{ number: 7, title: "Open a release", url: "https://github.com/owner/project/issues/7" }], closed: [], cut: false, readAt: NOW });
+    // The hello came before the release stood, so the opening's end made the one read.
+    expect(gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/issues?"))).toEqual(["api repos/{owner}/{repo}/issues?milestone=33&state=all&per_page=100"]);
   });
 
   it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5)", async () => {

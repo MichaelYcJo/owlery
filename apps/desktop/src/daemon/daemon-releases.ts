@@ -96,6 +96,10 @@ export interface ReleasesUses {
   personMergesOf: (folder: string | null) => string[];
   /** The creation's hand-over with no client's message (`daemon-creation.ts#CreationSubject.handOverFrom`). */
   handOverFrom: (socket: WebSocket, given: HandOverGiven) => Promise<number>;
+  /** What the daemon holds of a release's milestone, as the lists carry it (`daemon-release-milestones.ts#ReleaseMilestonesSubject.shown`). */
+  milestoneShown: (release: Release) => Pick<ListedRelease, "milestoneIssues" | "milestoneFailure">;
+  /** Has the follow read a release's milestone at once (`daemon-release-milestones.ts#ReleaseMilestonesSubject.readNow`). */
+  readMilestoneNow: (id: number) => void;
 }
 
 /** What one opening's steps carry from one step to the next: the clone's folder, the person's `gh` and git, and the commit the fetch read, where it read one. */
@@ -124,10 +128,10 @@ export class ReleasesSubject {
     this.releases = new ReleaseStore(options.runDir, options.now ?? Date.now);
   }
 
-  /** Every release the daemon keeps, each with its repository's folder, or null where the daemon keeps no such repository. */
+  /** Every release the daemon keeps, each with its repository's folder, or null where the daemon keeps no such repository, and what the daemon holds of its milestone. */
   listed(): ListedRelease[] {
     const folders = new Map(this.uses.store.repositories().map((repository) => [repository.id, repository.folder]));
-    return this.releases.releases().map((release) => ({ ...release, repo: folders.get(release.repositoryId) ?? null }));
+    return this.releases.releases().map((release) => ({ ...release, repo: folders.get(release.repositoryId) ?? null, ...this.uses.milestoneShown(release) }));
   }
 
   /** The release a work item of the repository `repositoryId` whose base branch is `baseBranch` belongs to (`frame/design.md` H2), or null where it belongs to none, as the frame stage's prompt reads it (H6). */
@@ -277,7 +281,8 @@ export class ReleasesSubject {
    * (`releases.ts#ReleaseStore.stepping`). A step that fails stops the
    * opening there, with the step and its sentence, sends every client the
    * lists, and throws its sentence. Once every step holds, the release is
-   * `open`, and the client is answered with `releaseOpened` after the lists.
+   * `open`, its milestone is read at once, and the client is answered with
+   * `releaseOpened` after the lists.
    */
   private async run(socket: WebSocket, id: number, message: { requestId: number; setupCommand?: unknown }): Promise<void> {
     const first = this.releases.release(id) as Release;
@@ -302,6 +307,8 @@ export class ReleasesSubject {
     }
     this.releases.set(id, { state: "open", stopped: null });
     this.uses.broadcastInbox();
+    // An open release's milestone is read at once, so its row names the issues without waiting for the timer.
+    this.uses.readMilestoneNow(id);
     this.uses.send(socket, { type: "releaseOpened", requestId: message.requestId, release: id });
   }
 

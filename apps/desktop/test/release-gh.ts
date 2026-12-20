@@ -19,10 +19,12 @@ export const viewed = (number: number, title: string) => ({ number, title, url: 
  * `milestones.json`, the make of one with `made.json`, which it then lists,
  * the change of a description with the milestone it holds, whose new text it
  * keeps in `description`, the read of an issue's milestone from whether
- * `in-<number>` stands, the move of an issue by making it, and the read of an
- * issue from `view-<number>.json`. A call of a kind `fail` names fails once
- * with its code and words, and one `hold` names notes its process id and
- * stands until a signal ends it. Once `gate` is called, the next list of the
+ * `in-<number>` stands, the move of an issue by making it, the read of an
+ * issue from `view-<number>.json`, and the read of a milestone's issues,
+ * open and closed, that the daemon follows an open release by (#1238), from
+ * `milestone-issues.json`, or none where it does not stand. A call of a kind
+ * `fail` names fails once with its code and words, and one `hold` names notes
+ * its process id and stands until a signal ends it. Once `gate` is called, the next list of the
  * milestones reads the list as it stands, then waits until `open` before it
  * answers with what it read. Any other call exits 97. Each file a case or a
  * call writes stands whole by one rename (`stand-in-answers.ts`), and a call
@@ -45,13 +47,14 @@ export function releaseGh(base: string) {
       '  "api repos/{owner}/{repo}/milestones") key=make ;;',
       '  "api repos/{owner}/{repo}/milestones/"*) key=describe ;;',
       '  "issue list") key=issues ;;',
+      '  "api repos/{owner}/{repo}/issues?"*) key=milestone-issues ;;',
       '  "issue edit") key=edit ;;',
       '  "issue view") case "$*" in *"--json milestone") key=milestone ;; *) key=view ;; esac ;;',
       "esac",
       // A fail is spent by its rename away from its name, which one call alone wins, and it holds its code on its first line and its words after it.
       'f=""; h=""; g=""; if mv "$d/fail-$key" "$d/spent-$$" 2>/dev/null; then f="$d/spent-$$"; elif [ -e "$d/hold-$key" ]; then h=1; elif [ "$key" = list ] && mv "$d/gate-list" "$d/gated-$$" 2>/dev/null; then g=1; fi',
       // The call opens the file it answers from before its note: each file is replaced whole by a rename and never written in place, so what it opened stays the answer it took.
-      'file=""; case $key in list) file=milestones.json ;; make|describe) file=made.json ;; issues) file=issues.json ;; view) file="view-$3.json" ;; esac',
+      'file=""; case $key in list) file=milestones.json ;; make|describe) file=made.json ;; issues) file=issues.json ;; view) file="view-$3.json" ;; milestone-issues) file=milestone-issues.json ;; esac',
       'o=""; if [ -n "$file" ] && [ -e "$d/$file" ]; then exec 3< "$d/$file"; o=1; fi',
       // Whether an issue stands in the milestone is the answer of the read of its milestone, so it is taken before the note too.
       'inside=""; if [ "$key" = milestone ] && [ -e "$d/in-$3" ]; then inside=1; fi',
@@ -63,7 +66,7 @@ export function releaseGh(base: string) {
       'case $key in',
       '  list|describe) cat <&3 ;;',
       '  make) m=$(cat <&3); printf \'[%s]\' "$m" > "$d/milestones.json.$$" && mv -f "$d/milestones.json.$$" "$d/milestones.json"; printf \'%s\\n\' "$m" ;;',
-      '  issues) if [ -n "$o" ]; then cat <&3; else echo "[]"; fi ;;',
+      '  issues|milestone-issues) if [ -n "$o" ]; then cat <&3; else echo "[]"; fi ;;',
       '  milestone) if [ -n "$inside" ]; then printf \'{"milestone":{"number":33,"title":"release: 0.8.0"}}\'; else printf \'{"milestone":null}\'; fi ;;',
       '  edit) touch "$d/in-$3"; echo "https://github.com/owner/project/issues/$3" ;;',
       // A read of an issue with no file fails as the `cat` of a missing file fails.
