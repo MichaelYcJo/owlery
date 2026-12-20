@@ -25,7 +25,7 @@ export interface ListingAsks {
   merges: (into: string, commit: string) => Promise<MergeTest>;
 }
 
-/** A candidate the order leaves a merge by hand, with each path git named in conflict, once: with the base's commit, or else with each candidate before it in the order. */
+/** A candidate the order leaves a merge by hand, with each path git named in conflict, once: with the base's commit, where git cannot merge it into the candidate's head, and with each candidate before it in the order. */
 export interface ByHand<T extends ListingCandidate> {
   candidate: T;
   paths: string[];
@@ -78,9 +78,12 @@ function firstSet<T>(made: readonly T[], conflicts: (one: T, other: T) => boolea
  * H1 states it. For each candidate, in the order they were made, whose head
  * does not hold the commit, it asks whether git can merge the commit into the
  * head; a candidate git cannot merge it into needs a merge by hand in every
- * order and is tested against no other. Then, for each two of the others, the
- * one made earlier first, it asks whether git can merge the later's head into
- * the earlier's. Fewer than two candidates ask nothing and leave nothing. A
+ * order and stands in no first set. Then, for each two candidates, the one
+ * made earlier first, it asks whether git can merge the later's head into the
+ * earlier's. The first set is chosen among the candidates git can merge the
+ * commit into, or whose heads hold it, and every answer counts toward the
+ * order they were made in and names the paths of the later candidate in the
+ * order. Fewer than two candidates ask nothing and leave nothing. A
  * test that gives no answer, or a read of whether a head holds the commit
  * that throws, ends the listing there with its reason, and nothing is asked
  * after it.
@@ -90,9 +93,9 @@ export async function listingOf<T extends ListingCandidate>(candidates: readonly
   if (made.length < 2) return { order: made, leaves: 0, byHand: [], madeOrderLeaves: 0 };
   // The paths git named in conflict with the base's commit, for each candidate git cannot merge it into.
   const withBase = new Map<T, string[]>();
-  // The candidates tested against each other, in the order they were made.
+  // The candidates git can merge the base's commit into, or whose heads hold it, in the order they were made: those the first set is chosen among.
   const paired: T[] = [];
-  // The paths each two candidates of `paired` conflict at, the earlier first, empty where git can merge them.
+  // The paths each two candidates conflict at, the earlier first, empty where git can merge them.
   const clash = new Map<T, Map<T, string[]>>();
   try {
     for (const candidate of made) {
@@ -105,10 +108,10 @@ export async function listingOf<T extends ListingCandidate>(candidates: readonly
       if (test.merges) paired.push(candidate);
       else withBase.set(candidate, test.paths);
     }
-    for (const [at, earlier] of paired.entries()) {
+    for (const [at, earlier] of made.entries()) {
       const tested = new Map<T, string[]>();
       clash.set(earlier, tested);
-      for (const later of paired.slice(at + 1)) {
+      for (const later of made.slice(at + 1)) {
         const test = await asks.merges(earlier.head, later.head);
         if (test.merges === null) return { order: null, why: test.why };
         tested.set(later, conflictPaths(test));
@@ -121,10 +124,9 @@ export async function listingOf<T extends ListingCandidate>(candidates: readonly
   const first = firstSet(paired, (one, other) => between(one, other).length > 0);
   const order = [...first, ...made.filter((candidate) => !first.has(candidate))];
   const byHand = order.flatMap((candidate, at): ByHand<T>[] => {
-    const base = withBase.get(candidate);
-    if (base !== undefined) return [{ candidate, paths: base }];
     if (first.has(candidate)) return [];
-    return [{ candidate, paths: [...new Set(order.slice(0, at).flatMap((before) => between(before, candidate)))] }];
+    const before = order.slice(0, at).flatMap((one) => between(one, candidate));
+    return [{ candidate, paths: [...new Set([...(withBase.get(candidate) ?? []), ...before])] }];
   });
   const madeOrderLeaves = made.filter((candidate, at) => withBase.has(candidate) || made.slice(0, at).some((before) => between(before, candidate).length > 0)).length;
   return { order, leaves: byHand.length, byHand, madeOrderLeaves };

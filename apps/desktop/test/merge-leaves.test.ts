@@ -75,7 +75,7 @@ describe("the listing of a base on real git", () => {
     expect(await listingOf([c, a, b], w.tip, realAsks(w.repo).asks)).toEqual({ order: [b, c, a], leaves: 1, byHand: [{ candidate: a, paths: ["x.txt", "y.txt"] }], madeOrderLeaves: 2 });
   });
 
-  it("leaves a candidate git cannot merge the base's tip into a merge by hand in every order, at the paths in conflict with the tip, and tests it against no other candidate (A4)", async () => {
+  it("leaves a candidate git cannot merge the base's tip into a merge by hand in every order, at the paths in conflict with the tip, outside the first set, and tests it against each other candidate (A4)", async () => {
     const w = await leaving.copy(cleanups);
     const [a, b, c, d] = [{ id: 1, head: w.a }, { id: 2, head: w.b }, { id: 3, head: w.c }, { id: 0, head: w.d }];
     const { asks, asked } = realAsks(w.repo);
@@ -91,6 +91,9 @@ describe("the listing of a base on real git", () => {
     expect(asked.filter((pair) => pair.includes(w.d))).toEqual([
       [w.d, w.tip],
       [w.d, w.tip],
+      [w.d, w.a],
+      [w.d, w.b],
+      [w.d, w.c],
     ]);
   });
 });
@@ -156,6 +159,38 @@ describe("the listing from the answers it is given", () => {
         { candidate: c, paths: ["q", "r"] },
       ],
       madeOrderLeaves: 2,
+    });
+  });
+
+  it("counts and names the conflicts of a candidate git cannot merge the base's commit into with the others: with the candidates before it in the order, at its own paths, toward the order they were made in, and at the paths of a candidate after it (A4)", async () => {
+    const [w, c] = [candidate(1), candidate(2)];
+    const pair = givenAsks(
+      [],
+      [
+        ["head-1", "tip", { merges: false, paths: ["z"] }],
+        ["head-1", "head-2", { merges: false, paths: ["x"] }],
+      ],
+    );
+    expect(await listingOf([c, w], "tip", pair.asks)).toEqual({ order: [c, w], leaves: 1, byHand: [{ candidate: w, paths: ["z", "x"] }], madeOrderLeaves: 2 });
+    expect(pair.asked).toEqual(["holds head-1", "head-1 tip", "holds head-2", "head-2 tip", "head-1 head-2"]);
+    const [a, b] = [candidate(2), candidate(3)];
+    const after = givenAsks(
+      [],
+      [
+        ["head-1", "tip", { merges: false, paths: ["z"] }],
+        ["head-1", "head-2", { merges: false, paths: ["x"] }],
+        ["head-1", "head-3", { merges: false, paths: ["q"] }],
+        ["head-2", "head-3", { merges: false, paths: ["p"] }],
+      ],
+    );
+    expect(await listingOf([w, a, b], "tip", after.asks)).toEqual({
+      order: [a, w, b],
+      leaves: 2,
+      byHand: [
+        { candidate: w, paths: ["z", "x"] },
+        { candidate: b, paths: ["p", "q"] },
+      ],
+      madeOrderLeaves: 3,
     });
   });
 
