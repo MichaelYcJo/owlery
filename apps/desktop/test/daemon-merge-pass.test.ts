@@ -9,7 +9,8 @@
 // (A3), has the orchestrator rule on a question its answer asks before the
 // round, a verifying round reads the resolution against the record (A4), and the
 // inspection names that session among the builders (A5); a pass that made no
-// merge is taken back and stops the chain (A7), and a merge left under way by a
+// merge is taken back and stops the chain, or rests it where the usage limit
+// holds the pass (A7), and a merge left under way by a
 // daemon that ended is taken back at the next start, where a person's is not
 // (A8). Every daemon runs on the fake adapter with the suite's stand-in for
 // `gh` (`chain-run.ts#ghStandIn`), on a copy of a world whose work item cleared
@@ -46,6 +47,9 @@ const MEETING = "meeting.txt";
 const MEETING_CASE = `${MEETING} greets both ways`;
 
 const handedWork = world(handedCleared);
+
+/** Two hours after the daemon's clock, when the 5-hour window of the case on the usage limit resets. */
+const RESETS = NOW + 2 * 3_600_000;
 
 /** The account block the crafter hands back for merge 1, of `feature.txt` and the case where the two works meet. */
 const ACCOUNT = ["```aicd", "account: 1", "resolved: feature.txt", "how: keeps the branch's greeting and the base's after it", `case: ${MEETING_CASE}`, "```", ""].join("\n");
@@ -163,6 +167,20 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     expect(stopped.stages.map(({ kind, state }) => `${kind} ${state}`)).toEqual(["fix-pass failed"]);
     expect(stopped.says).toMatch(/^The fix pass of round 1 failed: .*the fake adapter was told to fail; the crafter's pass on the merge of `origin\/release\/x` at [0-9a-f]{7}, which stopped in conflict at `feature.txt`, ended so: the merge was still under way, and Owlery took it back\.$/u);
     expect([head(w.a.worktree), status(w.a.worktree), mergeUnderWay(w.a.worktree), w.pushed()]).toEqual([w.at, [], false, null]);
+  });
+
+  it("takes back the merge it left under way and rests the chain on the usage limit, with nothing pushed and no session started, where the hold holds the merge pass's stage (A7)", async () => {
+    const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? resolves(cwd) : undefined));
+    // System default's 5-hour window at 95%, which holds under the default threshold of 90%, as a session hands it over (`daemon-usage-hold.test.ts#nearAccounts`).
+    writeFileSync(join(w.runDir, "accounts.json"), JSON.stringify({ nextId: 1, defaultId: 0, accounts: [], adding: [], systemLimits: [{ status: "ok", used: 0.95, resetsAt: RESETS, window: "five_hour", at: NOW - 60_000 }] }));
+    const c = await w.start();
+    // The chain is read once it stops or rests, so a hold the pass turned into a stop fails on the state and not on a wait's bound.
+    const chain = await c.until(() => {
+      const found = c.workItem(w.a.id)?.chain;
+      return found?.state === "stopped" || found?.state === "rested" ? found : undefined;
+    });
+    expect([chain.state, chain.waits, chain.resumesAt, chain.stages]).toEqual(["rested", "usage", RESETS, []]);
+    expect([w.crafted, mergeUnderWay(w.a.worktree), head(w.a.worktree), w.pushed()]).toEqual([[], false, w.at, null]);
   });
 
   it("takes back, at the next daemon's start, the merge a daemon that ended during the pass left under way, and hands the merge over again (A8)", async () => {
