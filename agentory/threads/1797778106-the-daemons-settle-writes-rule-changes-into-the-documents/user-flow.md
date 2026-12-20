@@ -18,8 +18,16 @@ flowchart TD
     read{"At a read of the release's close: has every work item that is not archived merged, while the tip holds a directory the close waits for, or a memo of the form before this one or with no block?"}
     %% apps/desktop/src/renderer/view/release.ts#closeSays, apps/desktop/src/renderer/release-dialog.ts (the rows of "release-releases")
     waiting["Nothing of the settle happens, and the release's row in &quot;Open a release…&quot; says what the close says"]
-    %% apps/desktop/src/daemon/release-settle-judgment.ts#judgmentOwed, apps/desktop/src/daemon/daemon-release-settle.ts#startSettle (`judge`)
-    owed{"Does a released work item hold a design while the policy root stands, or a closing memo that keeps its directory, and has no session of this tip ended having changed nothing?"}
+    %% apps/desktop/src/daemon/release-settle.ts#settleStep (`openPullRequests`, the first return), apps/desktop/src/daemon/daemon-release-settle.ts#startSettle (`facts.openPullRequests`)
+    held{"Is a pull request other than the settle's of the tip open into the release branch?"}
+    %% apps/desktop/src/daemon/release-settle.ts#settleStep (`does: "nothing"`), apps/desktop/src/daemon/daemon-release-settle.ts#startSettle (`return null`)
+    heldnothing["Owlery judges nothing, starts no session and pushes nothing at that read, and the release's row says what the close says"]
+    %% apps/desktop/src/daemon/release-settle.ts#settleStep (`found`), apps/desktop/src/daemon/daemon-release-settle.ts#findSettlePullRequest
+    open_pr{"Is the settle's pull request of the tip listed open?"}
+    %% apps/desktop/src/daemon/daemon-release-settle.ts#startSettle (`holdsJudgment`, `readSettleBranch`), apps/desktop/src/daemon/release-settle.ts#settleStep (`judged`)
+    holds{"Where the person gave Owlery the release's merge: does the open pull request's branch hold what a settler's session wrote?"}
+    %% apps/desktop/src/daemon/release-settle-judgment.ts#judgmentOwed, apps/desktop/src/daemon/daemon-release-settle.ts#startSettle (`judge`), apps/desktop/src/daemon/release-settle.ts#settleStep (`judge`, `found === null`)
+    owed{"Does a released work item hold a design while the policy root stands, or a closing memo that keeps its directory, with no session of this tip ended having changed nothing, and is no pull request of the tip's settle listed?"}
     %% apps/desktop/src/daemon/daemon-release-settle.ts#judgeSettle, apps/desktop/src/daemon/daemon-release-settle-judgment.ts#SettleJudgments.begin, apps/desktop/src/daemon/release-settle-worktree.ts#makeSettleWorktree, apps/desktop/src/daemon/release-settle-judgment.ts#judgmentPrompt, #judgmentSays.working; apps/desktop/src/renderer/view/release.ts#closeSays
     working["Owlery starts one settler's session on the person's login in a worktree of its own at the tip, and the release's row says that a settler's session writes the rule changes and decides the open rows, and that the settle's pull request opens once it ends"]
     %% apps/desktop/src/daemon/daemon-release-settle-judgment.ts#SettleJudgments.run
@@ -34,6 +42,12 @@ flowchart TD
     judgedSays["The release's row says that the pull request waits for the person's merge into the release branch; where the person gave Owlery the release's merge, it says that a settler's session wrote into it, which no one has read, so Owlery does not merge it"]
     %% apps/desktop/src/daemon/release-settle.ts#settleStep (`removes`, `kept`), #settleSays.keeps
     removes{"Does the removal take out a directory at the tip?"}
+    %% apps/desktop/src/daemon/release-settle.ts#settleStep (`found.state`), #settleSays.closed
+    listed{"Is the settle's pull request of the tip listed, closed or merged?"}
+    %% apps/desktop/src/daemon/release-settle.ts#settleSays.closed
+    closed["No other pull request opens for that tip, and the release's row says that the settle's pull request was closed without a merge and that the person reopens it or settles the records by hand"]
+    %% apps/desktop/src/daemon/release-settle.ts#settleStep (`found.state === "merged"`)
+    mergedpr["Owlery does nothing at that read, and the close goes on at its next read"]
     %% apps/desktop/src/daemon/release-settle.ts#settleSays.keeps
     keeps["No pull request opens, and the release's row names each directory the close waits for that the settle keeps, with its reasons, to mend or remove by hand"]
     %% apps/desktop/src/daemon/daemon-release-settle.ts#openSettle, apps/desktop/src/daemon/release-settle-github.ts#pushSettle, apps/desktop/src/daemon/release-settle.ts#settleBody
@@ -55,7 +69,14 @@ flowchart TD
     release --> read
     read -- "no" --> waiting
     waiting -- "a later read" --> read
-    read -- "yes" --> owed
+    read -- "yes" --> held
+    held -- "yes" --> heldnothing
+    heldnothing -- "a later read" --> read
+    held -- "no" --> open_pr
+    open_pr -- "yes" --> holds
+    holds -- "yes" --> judgedSays
+    holds -- "no, or the person keeps the release's merge" --> delegated
+    open_pr -- "no" --> owed
     owed -- "yes" --> working
     owed -- "no" --> removes
     working --> ends
@@ -67,8 +88,11 @@ flowchart TD
     unread -- "the branch moves, Owlery restarts, or the setting is turned off and on" --> read
     judged --> judgedSays
     judgedSays --> merge
-    removes -- "no" --> keeps
-    removes -- "yes" --> removal
+    removes -- "no, and a directory the close waits for is kept" --> keeps
+    removes -- "yes" --> listed
+    listed -- "closed" --> closed
+    listed -- "merged" --> mergedpr
+    listed -- "none" --> removal
     removal --> delegated
     delegated -- "yes" --> owlery
     delegated -- "no" --> waits
