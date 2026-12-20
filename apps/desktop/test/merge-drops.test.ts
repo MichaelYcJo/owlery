@@ -245,19 +245,29 @@ describe("what a merge dropped", () => {
     const bin = join(w.base, "failing-git");
     mkdirSync(bin);
     const real = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    // Fails each command that holds the word `OWLERY_FAIL_ON` names.
-    standIn(join(bin, "git"), [`for a in "$@"; do [ "$a" = "$OWLERY_FAIL_ON" ] && { echo "fatal: $OWLERY_FAIL_ON failed" >&2; echo "a second line" >&2; exit 128; }; done`, `exec '${real}' "$@"`].join("\n"));
+    // Fails each command whose arguments hold every word `OWLERY_FAIL_ON` names.
+    standIn(
+      join(bin, "git"),
+      [
+        "every=1",
+        `for w in $OWLERY_FAIL_ON; do found=0; for a in "$@"; do [ "$a" = "$w" ] && found=1; done; [ "$found" = 1 ] || every=0; done`,
+        `[ "$every" = 1 ] && { echo "fatal: $OWLERY_FAIL_ON failed" >&2; echo "a second line" >&2; exit 128; }`,
+        `exec '${real}' "$@"`,
+      ].join("\n"),
+    );
+    const main = git(w.repo, "rev-parse", "main").trim();
     const path = process.env.PATH;
     process.env.PATH = `${bin}:${path ?? ""}`;
     try {
-      // Each word stands in one command alone: the top, the shared commit, git's own merge, the paths in conflict, the paths that differ from it, the trees' paths, the count of lines, the diff from the shared commit, the commit's parents, the diff to the commit, and the blame.
+      // The words of each entry stand together in one command of the reading alone: the top, the shared commit, git's own merge, the paths in conflict, the paths that differ from it, each side's paths, the count of lines, the diff from the shared commit, the commit's parents, the diff to the commit, and the blame.
       for (const [word, read] of [
         ["--show-toplevel", undefined],
         ["merge-base", undefined],
         ["merge-tree", undefined],
         ["ls-files", undefined],
         ["--cached", undefined],
-        ["ls-tree", undefined],
+        [`ls-tree ${w.shared}`, undefined],
+        [`ls-tree ${main}`, undefined],
         ["--numstat", undefined],
         ["-U0", undefined],
         ["the-merge^2", "the-merge"],
