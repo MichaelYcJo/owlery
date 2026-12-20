@@ -167,6 +167,11 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
     leave: {
       release: closed,
       "release-proposal-asked": async () => {
+        // The shot showed the ask only where the dialog still asks once it was taken, with the session held: an answer that came between the show's waits and the shot would leave the dialog showing a proposal.
+        const still = await app.evaluate<string>(`[document.getElementById("release-propose").textContent, document.getElementById("release-proposal-says").textContent].join("|")`);
+        if (still !== `${WITHDRAW_LABEL}|${PROPOSAL_ASKING}`) throw new Error(`the dialog no longer asked once its shot was taken, and read ${still}`);
+        const agents = await agentsNow();
+        if (agents.running <= beside) throw new Error(`the proposal's session was no longer held once the shot was taken: ${JSON.stringify(agents)}`);
         // The close withdraws the ask, which stops the session the stand-in holds, and the next view's ask waits for no place.
         await closed();
         rmSync(configFile(HOLD_PROPOSAL));
