@@ -14,7 +14,9 @@
 // conflict, and hands the merge to a real crafter as a fix pass of round 1;
 // once Owlery has committed the merge record, a real proofer reads the merge
 // in the verifying round. Every other session the chain owes after the round
-// is refused, which stops the chain. The case holds that the crafter
+// is refused, which stops the chain, and the adapter hands the daemon no
+// limit values, so no usage hold rests it between the two sessions; a chain
+// that rests fails the case with its sentence. The case holds that the crafter
 // concluded the merge in a commit whose first parent is the head before it
 // and whose second is the base's commit, that Owlery committed the merge
 // record naming the crafter's session, that the round's prompt holds the text
@@ -70,8 +72,10 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
       const crafted: string[] = [];
       const proofed: string[] = [];
       const refusedAfter: (RoleStage | null)[] = [];
+      // The run spends the person's usage on purpose, so its adapter hands the daemon no limit values: a window near its limit then rests no stage on the hold, which would end the run between the two sessions (`usage-hold.ts#usageHold`).
       const adapter: RoleAdapter = {
         ...real,
+        features: real.features.filter((feature) => feature !== "limits"),
         start: (given, listener) => {
           if (given.role?.role === "crafter" && given.role.stage === "fix-pass" && mergesPrompt(given.prompt)) {
             crafted.push(given.prompt);
@@ -128,6 +132,8 @@ describe.skipIf(!MERGE_RUN)("a merge of the base that git cannot finish, resolve
       };
       console.log(JSON.stringify(said, null, 2));
 
+      // Every session the chain owes past the two is refused, which stops it, so a chain that rests ended the run on something else, which its sentence names.
+      expect(chain.state, `the chain rested: ${chain.says}`).not.toBe("rested");
       // The crafter was handed the merge once, and concluded it: the merge commit's parents are the head before it and the base's commit, and no merge stands under way.
       expect(crafted).toHaveLength(1);
       expect(merged, "the merge record names the merge commit").not.toBeNull();
