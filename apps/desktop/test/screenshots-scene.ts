@@ -178,6 +178,11 @@ export const HOME_USED = 0.3;
 export const ADDED = "dana@example.com";
 /** The file in the daemon's run folder that holds the stand-in's login while it stands, so the sign-in pane of that add stays open with its process running. */
 export const HOLD_LOGIN = "sample-cli.hold-login";
+/** The Claude Code config folder the app's daemon and its panes are given, under the scene repository's base folder, which a session of System default runs with. Nothing of it is run. */
+export const CLAUDE_CONFIG = "claude-config";
+/** The files in that folder that have the stand-in for the CLI hold a release's proposal while the first stands, and fail it where the second stands (fixtures/sample-cli.sh). */
+export const HOLD_PROPOSAL = "sample-cli.hold-proposal";
+export const FAIL_PROPOSAL = "sample-cli.fail-proposal";
 export const PARKED_RECORDS = "1795396351-choose-the-base-of-the-hotfix";
 /** The repository's broad gate command, as its `config.json` names it, the script it runs, which the repository holds, and what a run of it prints, which the run stores as the output of the parked chain's gate. No chain runs a gate, so nothing runs the command. */
 export const GATE = "sh scripts/check.sh";
@@ -190,7 +195,7 @@ export const GATE_FAILED_PRINTED = " FAIL  redirect.test.ts > keeps the query st
 export const FINISHED = "Add an export of the history";
 /** What the finished work item's line says in its second row: its merge is delegated to Owlery, and lee's review that requests changes stands on its pull request (fixtures/sample-gh/gh), so the merge waits for it. */
 export const FINISHED_SAYS = "The merge waits for the changes lee requested";
-/** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine and never starts. */
+/** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine until the first view of a release's proposal, drawn after every other shot, raises the cap (./screenshots-release.ts, `roomForAProposal`), which starts that stage and has the stand-in for the CLI fail it. */
 export const QUEUED = "Rename the settings file";
 export const QUEUED_RECORDS = "1795396353-rename-the-settings-file";
 /**

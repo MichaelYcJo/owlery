@@ -12,7 +12,10 @@
 // once to its end. The repository's `.worktreesetup` notes each
 // worktree whose setup runs. The repository names no broad gate, so the
 // chain of each work item the release hands over stops before any stage, and
-// no agent starts. A second app starts on a run folder that holds a release
+// no agent starts. A later case of the same app presses the dialog's ask for
+// the daemon's proposal (#1677) while the stand-in holds, or fails, each read
+// of a picked issue, so no session of the orchestrator starts, and the ask is
+// withdrawn or refused before one could. A second app starts on a run folder that holds a release
 // whose kept answer gave Owlery its merge under an earlier build's words, and
 // the dialog asks that answer again, and a closed release, whose row draws its
 // tag and its merge commit in the fixed-width face (#1107). Nothing reaches a
@@ -22,9 +25,10 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { RELEASE_MERGE_ASKED } from "../src/renderer/view/release";
+import { PROPOSAL_ASKING, PROPOSAL_INTRO, PROPOSE_LABEL, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
-import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { alive, atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { milestone, releaseGh, viewed } from "./release-gh";
 import { git, temporaryRepository } from "./repositories";
 import { until, within } from "./waits";
@@ -158,6 +162,60 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: open.")`, "the release listed open");
     await app.click("#release-cancel");
   });
+
+  it("asks for the proposal at its press while the press that opens the release stays on, withdraws the ask at its press, at an issue let go and at the dialog's close and says no withdrawal, and says the daemon's sentence of an ask that failed with the fields as they stood (#1677, A2, A3, A6)", async () => {
+    const issuesListed = `document.querySelectorAll("#release-issues input").length === 2`;
+    /** The process of the next read of an issue the stand-in holds, after the `count` it held before. */
+    const heldRead = (count: number): Promise<number> => until(() => gh.held()[count], "the ask's read of an issue held", { read: () => gh.held() });
+    await openDialog();
+    await app.until(issuesListed, "the milestone's two issues");
+    expect(await value<boolean>(`document.getElementById("release-propose").disabled`)).toBe(true);
+    expect(await text("release-proposal-says")).toBe(PROPOSAL_INTRO);
+    await app.click(`#release-issues li:nth-child(1) input`);
+    await app.click(`#release-issues li:nth-child(2) input`);
+    // Each read of a picked issue is held, so an ask runs until something ends it.
+    gh.hold("view", true);
+    let count = gh.held().length;
+    await app.click("#release-propose");
+    await app.until(`document.getElementById("release-propose").textContent === ${JSON.stringify(WITHDRAW_LABEL)}`, "the press that withdraws the ask");
+    expect(await text("release-proposal-says")).toBe(PROPOSAL_ASKING);
+    expect(await value<boolean>(`document.getElementById("release-submit").disabled`)).toBe(false);
+    const first = await heldRead(count);
+    await app.click("#release-propose");
+    await until(() => (alive(first) ? undefined : true), "the held read ended by the withdrawal");
+    await app.until(`document.getElementById("release-propose").textContent === ${JSON.stringify(PROPOSE_LABEL)}`, "the press that asks again");
+    expect(await text("release-proposal-says")).toBe(PROPOSAL_INTRO);
+    // The daemon answers the withdrawn ask with the sentence of its withdrawal, which the window says nowhere. A bound whose running out is the result.
+    const said = await within(async () => ((await text("release-proposal-refusal")) !== "" || (await text("status")).includes("withdrawn") ? true : undefined), { ms: 1_000 });
+    expect(said).toBeUndefined();
+    // Letting a picked issue go withdraws the ask that runs.
+    count = gh.held().length;
+    await app.click("#release-propose");
+    const third = await heldRead(count);
+    await app.click(`#release-issues li:nth-child(2) input`);
+    await until(() => (alive(third) ? undefined : true), "the held read ended by the issue let go");
+    expect(await value<string>(`document.getElementById("release-propose").textContent`)).toBe(PROPOSE_LABEL);
+    // The dialog's close withdraws the ask that runs.
+    count = gh.held().length;
+    await app.click("#release-propose");
+    const second = await heldRead(count);
+    await app.click("#release-cancel");
+    await until(() => (alive(second) ? undefined : true), "the held read ended by the dialog's close");
+    gh.hold("view", false);
+    // An ask whose read of an issue fails says the daemon's sentence under the press as a refusal, and the version typed stays.
+    await openDialog();
+    await app.until(issuesListed, "the milestone's two issues again");
+    await app.click(`#release-issues li:nth-child(1) input`);
+    await put("release-version", "0.9.0", "input");
+    gh.fail("view", 1, "gh: Could not resolve to an issue");
+    await app.click("#release-propose");
+    await app.until(`document.getElementById("release-proposal-refusal").textContent !== ""`, "the ask's refusal under the press");
+    expect(await text("release-proposal-refusal")).toMatch(/^Owlery could not read issue .+, so it proposes nothing: /u);
+    expect(await value<boolean>(`document.getElementById("release-proposal-says").hidden`)).toBe(true);
+    expect(await value<string>(`document.getElementById("release-version").value`)).toBe("0.9.0");
+    expect(await value<string>(`document.getElementById("release-propose").textContent`)).toBe(PROPOSE_LABEL);
+    await app.click("#release-cancel");
+  });
 });
 
 describe("a release that asks again who merges it, in the built app (#1107, round 1's finding 5)", () => {
@@ -174,7 +232,7 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     git(made.repo, "add", "agentory");
     git(made.repo, "commit", "--quiet", "-m", "chore: the records place");
     const earlier = { by: "owlery" as const, words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 };
-    const release: Release = { id: 1, repositoryId: 1, version: "0.8.0", branch: "release/v0.8.0", remote: "upstream", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
+    const release: Release = { id: 1, repositoryId: 1, version: "0.8.0", branch: "release/v0.8.0", remote: "upstream", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null, proposal: null };
     // An open release beside it that holds the words of releases 0.9.0 and 0.10.0, which still read as Owlery's merge (#1395).
     const granted: Release = { ...release, id: 3, version: "0.6.0", branch: "release/v0.6.0", answers: { ...release.answers, releaseMerge: { by: "owlery", words: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them", at: 0 } } };
     // A closed release beside it, whose close no read moves, so its row keeps its tag and its merge commit.

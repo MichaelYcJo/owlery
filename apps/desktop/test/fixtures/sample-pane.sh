@@ -8,7 +8,9 @@
 # the PATH a broad gate and `gh` run with, and is told of the stand-in beside
 # this file and of a PATH whose first folder holds the stand-in for `gh`
 # (sample-gh/gh), so no CLI of the person's is run and nothing reaches
-# GitHub. No stage of a chain starts in the screenshot run: the daemon calls
+# GitHub. The one stage of a chain that starts in the screenshot run is the
+# resumed chain's, once the views of a release's proposal raise the cap on
+# agents, and the stand-in fails it at once. The daemon calls
 # `gh` to read the pull request the run stored for one work item, and to list
 # and read the repository's issues for the "New work item" form.
 if [ ! -t 0 ]; then

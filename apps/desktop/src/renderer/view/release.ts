@@ -6,10 +6,12 @@
 // milestones and the issues of the one shown, the picks in their order, what
 // the daemon's plan says an opening of the version takes, the choices of the
 // three answers with their words, and the press's message, or why the press
-// sends none. Like every module of this folder, it draws nothing.
+// sends none, with the proposal it carries (#1677, ./release-proposal). Like
+// every module of this folder, it draws nothing.
 import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
 import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
+import { NO_PROPOSAL, type ProposalPart, carried } from "./release-proposal";
 
 /** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */
 export const RELEASE_DRAFT_SAYS = "Its build waits as a draft on GitHub, to be published.";
@@ -40,8 +42,8 @@ export type ReleaseMerger = "person" | "owlery";
  * issues of each milestone it was shown, the picks in their order, the
  * version typed with the plan the daemon gave for it, the releases the
  * daemon keeps as the dialog last drew them, the issue whose pull request
- * moves the version, the order for the milestone's description, and the
- * three answers.
+ * moves the version, the order for the milestone's description, the
+ * three answers, and the part of the daemon's proposal (./release-proposal).
  */
 export interface ReleaseDialog {
   milestones: Asked<Milestone>;
@@ -56,10 +58,11 @@ export interface ReleaseDialog {
   route: ReleaseRoute;
   destination: DestinationChoice;
   releaseMerge: ReleaseMerger;
+  proposal: ProposalPart;
 }
 
 /** What the dialog holds when it opens, before the daemon answers anything. */
-export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, releases: "[]", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person" };
+export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, releases: "[]", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person", proposal: NO_PROPOSAL };
 
 /** The words of each step of an opening, as the sentence of where one stopped names it. */
 const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of the default branch", push: "the push of the release branch", milestone: "the milestone", issues: "the move of the issues into the milestone", "hand-over": "the hand-over of the issues" };
@@ -246,7 +249,8 @@ export function mergerOptions(dialog: ReleaseDialog): { value: ReleaseMerger; la
  * picks in their order, the issue that moves the version, the order, the
  * route with the destination the dialog offers, who merges the release, the
  * words of the two answers as the dialog shows them, and the setup command
- * the plan showed. Or the sentence of why the press sends nothing: no
+ * the plan showed, and the proposal shown as it arrived, where the dialog
+ * holds one (./release-proposal, `carried`). Or the sentence of why the press sends nothing: no
  * version, no pick, or no plan of the version yet, so no setup runs that the
  * dialog did not show. The daemon refuses the rest of what does not open a
  * release.
@@ -262,5 +266,5 @@ export function openingOf(dialog: ReleaseDialog, repo: string): Omit<OpenRelease
   const versionMove = versionMoveOf(dialog.picks, dialog.versionMove) ?? 0;
   const workItemMerges = destinationOptions(dialog).find((option) => option.value === destination)?.label ?? "";
   const releaseMerge = mergerOptions(dialog).find((option) => option.value === dialog.releaseMerge)?.label ?? "";
-  return { repo, version, issues: dialog.picks.map((pick) => pick.number), versionMove, order: dialog.order, route: { route: dialog.route, destination }, releaseMerge: dialog.releaseMerge, words: { workItemMerges, releaseMerge }, setupCommand: plan.setupCommand };
+  return { repo, version, issues: dialog.picks.map((pick) => pick.number), versionMove, order: dialog.order, route: { route: dialog.route, destination }, releaseMerge: dialog.releaseMerge, words: { workItemMerges, releaseMerge }, setupCommand: plan.setupCommand, ...carried(dialog.proposal) };
 }
