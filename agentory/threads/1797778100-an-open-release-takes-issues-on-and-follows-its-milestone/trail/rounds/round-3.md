@@ -40,6 +40,11 @@ The count catches a drop otherwise, as *Confirmations* says. The fix below takes
 
 The snippet keeps the rest of the case as it stands. The round ran no load and no snippet, so the fix pass shows the case red again as contract rule 15 asks, for instance with the same `agentic mutate` run over the comparison of `showRelease`.
 
+```aicd
+verdict: deferred #1707
+answer: The finding is the third of the chain round-1#1, round-2#1 and round-3#1, so under `CLAUDE.md` *Review* the fix passes from this round take the open `must` findings alone; this `should` is filed as #1707 (`milestone 10: tests, measurements and cost`), with the round's proposed wait before the count. The case's count still fails at a dropped plan; the defect is a red without a defect under load.
+```
+
 ## Confirmations
 
 ```aicd
