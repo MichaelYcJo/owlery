@@ -37,6 +37,12 @@ it("compares the releases without what the daemon read of a milestone, so a read
 });
 ```
 
+```aicd
+verdict: fixed 1ceb6df02
+answer: The comparison in `apps/desktop/src/renderer/release-dialog.ts#showRelease` that tells a release that appeared or moved now reads each listed release without `milestoneIssues` and `milestoneFailure`, so a read of a milestone, one that succeeded or one that failed, drops no plan; the comment above it says so, and the comment of `ReleaseDialog` in `apps/desktop/src/renderer/view/release.ts` says its `releases` field is that text. The paste-ready fix's `releasesDrawn` was not built: it is a function that neither `frame/design.md` *Scope* nor its *Data & interfaces* nor phase 3's row of `frame/plan.md` names, which `skills/implement/fix-pass.md` *A fix that needs a unit the frame does not name waits for the fold* stops, so the fix is written into the body of `showRelease`, which adds no unit, and its case is a built-app case in place of a `logic` one. The case "keeps the plan of the version typed when a read of the open release's milestone fails, and when one reads another issue, since a read moves no release (round 1's finding 1)" of `apps/desktop/test/release-dialog.test.ts` types 0.9.0, presses the refresh once with the stand-in's read of the milestone failing and once with #11 added to the milestone, and reads the plan's line in the evaluation that sees each change of the row; commit d2b952150 adds it to the file's header. Seen red with `agentic mutate` over the fix's line, 3 mutants, 3 red, 0 survived: the old `JSON.stringify(held.releases)` and the comparison that keeps `milestoneFailure` each failed at the case's line 221, the failed read, and the comparison that keeps `milestoneIssues` at its line 224, the read of #11, each reading "Asking what the release takes…" where the plan stood. What the replaced comparison handled: a release that appeared and a release whose kept fields moved, both kept and held by the case "lists the milestone and its issues, plans the version, and opens the release at the press…" of the same file, which passed against the old comparison in that run; a release removed and a change of a release's `repo` alone, kept by the same text of the rest of each release, which no case holds apart and for which none was written, since no act of the daemon removes a release from `releases.json` and `repo` changes only with the repository's removal, which closes the dialog; a change of what the daemon read of the milestone or of its read's failure, dropped, which is the defect.
+location: `apps/desktop/test/release-dialog.test.ts`
+```
+
 ### 2. A work item of the release whose folder the archive removed does not count, so its issue is offered and handed over again
 
 ```aicd
@@ -56,6 +62,11 @@ Either count an archived work item whose folder is gone by the issue its archive
 Or, where the frame keeps T3 and S2 to archives that keep their folder: a correction row of frame/plan.md *Judgments of the run* that says so, and changelog.md and gaps.md corrected to say that an archive which removed its folder is not counted.
 ```
 
+```aicd
+verdict: fixed 07c19bd8d
+answer: The archive's store keeps no issue number, so the code stands as it was. The manifest of `apps/desktop/src/daemon/worktree-archive.ts#Manifest` names the work item's id, the repository's folder and the worktree's branch and commit, and the store keeps `issue.md` among its files only where the file was not committed, while `apps/desktop/src/daemon/stages-before-build.ts#recordIssue` commits it when the work item is made. The press (`daemon-releases.ts#workItemsOf`), the opening's continue that reads the same map, and the window's lists (`daemon-record.ts#readRecord`) each read the issue from `issue.md` in the work item's folder, so a work item whose folder the archive removed is counted by none of them. `gaps.md` `## Not done` and `changelog.md` now say what the code does: an archived work item counts where the archive kept its folder, and one whose folder the archive removed does not, so the row offers its issue again and a press hands it over a second time. T3 and S2 of `frame/design.md` still say an archived work item counts; their narrowing to one whose folder stands is the orchestrator's correction row of `frame/plan.md` *Judgments of the run*, the second route of the paste-ready fix. Where the orchestrator would rather count it, the issue stands at the work item's branch, which `apps/desktop/src/daemon/daemon-prerequisites.ts#issueOf` reads through the clone's git for a work item whose folder is gone; that read is asynchronous, `workItemsOf` and `readRecord` are not, and sharing it is a unit the frame does not name.
+```
+
 ### 3. The architecture document sends the pick of issues from other milestones to issue #1238, which this pull request finishes, where issue #1690 holds it
 
 ```aicd
@@ -72,6 +83,11 @@ docs/architecture.md:546 and frame/design.md:116 (the English `to`):
   ...; the window's pick of issues from other milestones, with their move into the release's, is issue #1690. No timer writes to GitHub.
 docs/architecture.ko.md:546 and frame/design.md:121 (the Korean `to`):
   ... 다른 마일스톤의 이슈를 창에서 골라 릴리스의 마일스톤으로 옮기는 일은 이슈 #1690입니다. 어떤 타이머도 GitHub에 쓰지 않습니다.
+```
+
+```aicd
+verdict: fixed bec97c6eb
+answer: In `docs/architecture.md` *Code runs the order, the orchestrator judges* and `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가*, the paragraph opening **While a window is connected the daemon reads the issues of each open release's milestone** and its Korean twin: the clause of the pick of issues from other milestones now ends "is issue #1690." and "이슈 #1690입니다.", and nothing else of either document changed. The frame's two `to` lines of `frame/design.md` *Rule changes* still carry the old words, and the orchestrator rewrites them. The evidence's two searches, run again at d2b952150 as `git grep -n -F 'later part of issue #1238' -- .` and `git grep -n -F '#1238의 나중 부분' -- .`, print `frame/design.md:116` and `:121`, the two `to` lines, and this round record's own lines that quote them, and neither document. `node scripts/documents-check.mjs` passed: 8 documents, each with its Korean twin.
 ```
 
 ## Confirmations
