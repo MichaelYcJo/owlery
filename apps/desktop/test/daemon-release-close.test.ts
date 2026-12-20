@@ -162,6 +162,7 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
   stopped: null,
   openedAt: NOW,
   close: null,
+  proposal: null,
   ...more,
 });
 

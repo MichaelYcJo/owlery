@@ -32,6 +32,7 @@ const release = (id: number, openedAt: number, more: Partial<Release> = {}): Rel
   stopped: null,
   openedAt,
   close: null,
+  proposal: null,
   ...more,
 });
 

@@ -10,6 +10,7 @@ import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { isRouteChoice } from "../shared/protocol-route";
 import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, INTEGRATION_BRANCH } from "../shared/protocol-release";
+import { proposalRead } from "./release-opening-proposal";
 import { type SetAside, keptPath, readJson } from "./repositories";
 import { writeWholeFile } from "./whole-file";
 
@@ -19,7 +20,7 @@ export const RELEASES_FILE = "releases.json";
 export const DAEMON_ENDED = "The daemon ended while this step ran, so the opening stopped here: continue it to run the step again.";
 
 /** What an opening knows at the press, which the store adds a release from. */
-export type NewRelease = Pick<Release, "repositoryId" | "version" | "remote" | "defaultBranch" | "issues" | "versionMove" | "order" | "answers">;
+export type NewRelease = Pick<Release, "repositoryId" | "version" | "remote" | "defaultBranch" | "issues" | "versionMove" | "order" | "answers" | "proposal">;
 
 /** What the steps of an opening change of a release: the state only to `opening` or `open`. */
 export type ReleaseChange = Partial<Pick<Release, "cutFrom" | "milestone" | "request" | "stopped">> & { state?: "opening" | "open" };
@@ -40,10 +41,10 @@ function isStop(value: unknown): value is OpeningStop {
   return isRecord(value) && OPENING_STEPS.some((step) => step === value.step) && typeof value.says === "string";
 }
 
-/** The release an entry of the file holds, every field of H1 read, the state whatever text it is, or null where an entry is not of that form. */
+/** The release an entry of the file holds, every field of H1 read, the state whatever text it is, or null where an entry is not of that form. Its proposal is read by `release-opening-proposal.ts#proposalRead`, so an entry with none, or with one that does not read, is a release that keeps none, and not an entry of another form (issue #1677, `frame/design.md` A13). */
 export function releaseOf(entry: unknown): Release | null {
   if (!isRecord(entry)) return null;
-  const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt, close } = entry;
+  const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt, close, proposal } = entry;
   if (!isWhole(id) || !isWhole(repositoryId) || typeof version !== "string" || typeof branch !== "string" || typeof remote !== "string" || typeof defaultBranch !== "string") return null;
   if (!isTextOrNull(cutFrom) || !(milestone === null || isMilestone(milestone))) return null;
   if (!Array.isArray(issues) || !issues.every(isWhole) || !isWhole(versionMove) || !issues.includes(versionMove)) return null;
@@ -68,6 +69,7 @@ export function releaseOf(entry: unknown): Release | null {
     stopped: stopped === null ? null : { step: stopped.step, says: stopped.says },
     openedAt,
     close: closeOf(close),
+    proposal: proposalRead(proposal),
   };
 }
 
@@ -187,9 +189,9 @@ export class ReleaseStore {
     return found === undefined ? undefined : copyOf(found.release);
   }
 
-  /** Adds a release under the next id, `opening` with no stop, its branch the integration branch (`INTEGRATION_BRANCH`, #1672's H1), nothing yet cut, taken or handed over, and the daemon's clock as its press, writes the file, and answers the release. */
+  /** Adds a release under the next id, `opening` with no stop, its branch the integration branch (`INTEGRATION_BRANCH`, #1672's H1), nothing yet cut, taken or handed over, the proposal its press carried or null, and the daemon's clock as its press, writes the file, and answers the release. */
   add(fields: NewRelease): Release {
-    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: INTEGRATION_BRANCH, remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now(), close: null } satisfies Release);
+    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: INTEGRATION_BRANCH, remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now(), close: null, proposal: fields.proposal } satisfies Release);
     if (held === null) throw new Error("a release is added with its issues, the one of them that moves the version, and the answers of the file's form");
     this.nextId += 1;
     this.entries.push({ raw: { ...held }, release: held, under: null });

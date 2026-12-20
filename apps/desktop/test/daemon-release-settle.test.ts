@@ -188,6 +188,7 @@ const RELEASE: Release = {
   stopped: null,
   openedAt: NOW,
   close: null,
+  proposal: null,
 };
 
 /** The stand-in's name of a file of a branch: the branch with `_` for each `/`. */

@@ -31,7 +31,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(() => themesAsked("desk,letter")).toThrow("OWLERY_SCREENSHOT_THEMES names letter, and the themes are night-watch, register, desk, or all");
   });
 
-  it("names one file for each view in each appearance of each theme", () => {
+  it("names one file for each view in each appearance of each theme, the shots of a release's proposal after every other", () => {
     expect(shots(["night-watch"]).map((shot) => shot.file)).toEqual([
       "night-watch-dark-summary.png",
       "night-watch-dark-inbox.png",
@@ -215,11 +215,19 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-update-failed.png",
       "night-watch-light-update-restart.png",
       "night-watch-light-update-waits.png",
+      "night-watch-dark-release-proposal-asked.png",
+      "night-watch-dark-release-proposal.png",
+      "night-watch-dark-release-proposal-failed.png",
+      "night-watch-light-release-proposal-asked.png",
+      "night-watch-light-release-proposal.png",
+      "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(546);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(546);
+    expect(all).toHaveLength(564);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(564);
+    // The shots of a release's proposal stand after every other shot of every theme and appearance.
     expect(all[545]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all.slice(546).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

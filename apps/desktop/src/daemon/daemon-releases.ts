@@ -225,10 +225,13 @@ export class ReleasesSubject {
    * the branch it keeps, where it names the issues, the issue that moves the
    * version, the order, the route and who merges the release as that opening
    * holds them, and is refused with a sentence otherwise
-   * (`release-opening.ts#stoppedRefusal`). Any other press is refused while
-   * a release of the repository holds the integration branch
-   * (`release-opening.ts#heldRefusal`, #1672's O4). Otherwise it keeps the
-   * release `opening` on the integration branch and runs its steps (`run`).
+   * (`release-opening.ts#stoppedRefusal`); its proposal is not compared, and
+   * the opening keeps the proposal of its first press (issue #1677, A11).
+   * Any other press is refused while a release of the repository holds the
+   * integration branch (`release-opening.ts#heldRefusal`, #1672's O4).
+   * Otherwise it keeps the release `opening` on the integration branch, with
+   * the proposal its press carried (issue #1677, H2), and runs its steps
+   * (`run`).
    */
   openRelease(socket: WebSocket, message: Extract<ClientMessage, { type: "openRelease" }>): void {
     this.inTurn(socket, message.requestId, async () => {
@@ -258,7 +261,7 @@ export class ReleasesSubject {
       const standing = standingRefusal(version, { tagStands: read.tagStands, milestoneClosed: milestone?.state === "closed", heldOpen: false });
       if (standing !== null) throw new Error(standing);
       const now = (this.options.now ?? Date.now)();
-      const release = this.releases.add({ repositoryId: repository.id, version, remote, defaultBranch: read.defaultBranch, issues: message.issues, versionMove: message.versionMove, order: message.order, answers: answersOf(message, now) });
+      const release = this.releases.add({ repositoryId: repository.id, version, remote, defaultBranch: read.defaultBranch, issues: message.issues, versionMove: message.versionMove, order: message.order, answers: answersOf(message, now), proposal: message.proposal ?? null });
       this.uses.broadcastInbox();
       return this.run(socket, release.id, message);
     });
