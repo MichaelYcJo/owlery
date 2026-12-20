@@ -165,11 +165,14 @@ describe("the pull requests into a release's branch", () => {
       { number: 1, title: "the earlier release's work", body: "", mergeCommit: earlier },
       { number: 2, title: "the next release's work", body: "", mergeCommit: next },
     ];
+    // What each clone lists, or the sentence it threw, so one line shows both.
+    const listed: (number[] | string)[] = [];
     for (const clone of [releaseGit(fresh, w.cli), w.git]) {
       const tip = await fetchTip(clone, "origin", "release/v0.8.0");
       const base = await fetchTip(clone, "origin", "main");
-      expect((await unreleasedOf(clone, { base, tip }, merged)).map(({ number }) => number)).toEqual([2]);
+      listed.push(await unreleasedOf(clone, { base, tip }, merged).then((own) => own.map(({ number }) => number), (error: unknown) => String(error)));
     }
+    expect(listed).toEqual([[2], [2]]);
   });
 
   it("throws the words of a call that fails (A13)", async () => {
