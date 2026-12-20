@@ -87,10 +87,10 @@ export class MergeLeavesSubject<I extends LeavesItem> {
    * The listing's sentence (`listingSays`) for the base `base`, as GitHub
    * names it, of the repository whose folder is `folder`, at the base's
    * commit `commit` the bring-up read: none where the base has fewer than two
-   * candidates, of which the listing asks git no test. Before the listing, the answers kept
-   * for the base are cut to those whose two commits are both heads of its
-   * candidates or `commit`, and the listing asks git only what they do not
-   * hold; an answer it gives is kept, and no answer is not.
+   * candidates, of which the listing asks git no test. Before the listing,
+   * the answers kept for the base are cut to those whose two commits are both
+   * heads of its candidates or `commit`, and the listing asks git only what
+   * they do not hold; an answer it gives is kept, and no answer is not.
    */
   async says(folder: string, base: string, commit: string): Promise<string | null> {
     const candidates = await this.candidatesOf(folder, base);
