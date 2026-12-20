@@ -4,14 +4,17 @@
 // conflicts with the work item's branch. The cases of the daemon's chain on
 // the fake adapter (`daemon-merge-pass.test.ts`) and the run with real
 // sessions (`role-session-merge.test.ts`) start from it, each with the role
-// adapter it gives. What the cases assert stands in their own files.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+// adapter it gives. The base's names and the move of the remote's branch are
+// the bring-up's world's (`bring-up-world.ts`). What the cases assert stands
+// in their own files.
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
+import { BASE, STORED_BASE, baseMoved } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
 import { clean, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
@@ -21,9 +24,6 @@ import { git, writeStore } from "./repositories";
 
 /** The titles of the world's work items: one. */
 export const TITLES = ["Merged work"];
-/** The work item's base as the clone names it, a branch of its remote `origin`, and as GitHub names it. */
-export const STORED_BASE = "origin/release/x";
-export const BASE = "release/x";
 /** What the base's commit writes into `feature.txt`, which the branch's own commit wrote otherwise, so git stops their merge in conflict there. */
 export const BASE_GREETING = "Another greeting\n";
 
@@ -75,20 +75,6 @@ export async function handedCleared(): Promise<StandingWorld> {
     removeFolder(built.base);
     throw error;
   }
-}
-
-/** Moves the remote's `release/x` by a commit that writes the files given, made in a clone of the remote of its own, and gives the commit. The work item's clone does not fetch it. */
-export function baseMoved(made: { base: string }, remote: string, files: Record<string, string>): string {
-  const mover = join(made.base, `mover-${String(readdirSync(made.base).filter((name) => name.startsWith("mover-")).length + 1)}`);
-  git(made.base, "clone", "--quiet", "--branch", BASE, remote, mover);
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(mover, path)), { recursive: true });
-    writeFileSync(join(mover, path), text);
-  }
-  git(mover, "add", "--", ...Object.keys(files));
-  git(mover, "commit", "--quiet", "-m", "feat: land another work (#2)");
-  git(mover, "push", "--quiet", "origin", BASE);
-  return head(mover);
 }
 
 /** Whether git notes a merge as under way in the worktree. */

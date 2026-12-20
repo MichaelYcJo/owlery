@@ -26,10 +26,11 @@ import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import { mergeBase } from "../src/daemon/take-base";
+import { BASE, STORED_BASE } from "./bring-up-world";
 import { type CrafterWork, clean, roles } from "./chain-roles";
 import { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
-import { BASE, BASE_GREETING, STORED_BASE, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, movedIntoConflict, unmerged } from "./merge-pass-world";
+import { BASE_GREETING, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, movedIntoConflict, unmerged } from "./merge-pass-world";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
