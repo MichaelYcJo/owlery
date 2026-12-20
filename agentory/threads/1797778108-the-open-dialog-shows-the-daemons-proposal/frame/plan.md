@@ -82,4 +82,5 @@ Read on 2026-12-21: of the release's other work items, #1238, #1250 and #684 had
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-21 | What did the reading of the frame against #1677's decisions and its *Done when* propose? 0 proposals; 0 agree, 0 agree with a change, 0 reject. | The frame as the framer committed it at `cccad9563`; *Done when* items 1 to 3 stand in phases 1 to 3, the dialog's half of #1237's items 1 and 4 among them. `## Removes` holds the no-change block. | the plugin's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-21 | Q1 of `frame/questions.md` stands at its default, **The owner's run of #1239**: the orchestrator added the steps to #1239 as a comment. | The owner is asleep and delegated the release's run ("나 잘건데 다음 마일스톤 이어서 계속 할수있지?"); a run on GitHub that opens a release leaves the machine and needs the owner. | the plugin's `skills/implement/agentic-route.md` *Under agentic*, on a question's default |
