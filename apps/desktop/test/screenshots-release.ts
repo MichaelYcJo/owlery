@@ -109,7 +109,7 @@ async function closed(): Promise<void> {
 async function proposalShown(): Promise<void> {
   const says = `The orchestrator proposes ${PROPOSED_VERSION}, and the last release was tagged ${LAST_TAG}: `;
   await app.until(
-    `document.getElementById("release-version").value === ${JSON.stringify(PROPOSED_VERSION)} && document.getElementById("release-order").value === ${JSON.stringify(PROPOSED_ORDER)} && document.getElementById("release-version-move").value === "43" && document.getElementById("release-proposal-says").textContent.startsWith(${JSON.stringify(says)}) && document.getElementById("release-plan").textContent.startsWith("Cuts release/v${PROPOSED_VERSION} on origin from main.") && [...document.querySelectorAll("#release-picks li p.grounds")].map((line) => line.textContent).join("|") === ${JSON.stringify(PROPOSED_LINES.join("|"))}`,
+    `document.getElementById("release-version").value === ${JSON.stringify(PROPOSED_VERSION)} && document.getElementById("release-order").value === ${JSON.stringify(PROPOSED_ORDER)} && document.getElementById("release-version-move").value === "43" && document.getElementById("release-proposal-says").textContent.startsWith(${JSON.stringify(says)}) && document.getElementById("release-plan").textContent.startsWith("Cuts release/next on origin from main.") && [...document.querySelectorAll("#release-picks li p.grounds")].map((line) => line.textContent).join("|") === ${JSON.stringify(PROPOSED_LINES.join("|"))}`,
     "the dialog with the proposal in its fields, its sentence and each picked issue's track and grounds",
   );
 }
