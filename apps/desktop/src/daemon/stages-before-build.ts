@@ -34,7 +34,7 @@ import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRec
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Release } from "../shared/protocol-release";
-import { versionMoveSays } from "./release-opening";
+import { releaseOrderSays, versionMoveSays } from "./release-opening";
 import type { RouteModels } from "./stage-models";
 import type { PickedIssue } from "./issues";
 import { framerQuestions } from "./frame-questions";
@@ -479,11 +479,15 @@ export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" |
  * item belongs to (`frame/design.md` H2 of #919) and the head's issue record
  * names the issue the release names for the version's move, the prompt
  * holds the line that says its pull request moves the version
- * (`release-opening.ts#versionMoveSays`, H6). It throws a `ChainStop` before the prompt is
+ * (`release-opening.ts#versionMoveSays`, H6). Where `release` gives a release,
+ * whatever the work item's issue, the prompt holds the paragraph of the order
+ * the person gave it and its issues, with the description a person wrote on a milestone it took as it stood,
+ * built from `release` as the caller reads it at this stage
+ * (`release-opening.ts#releaseOrderSays`, #1250). It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the
  * worktree as it stands (`outsideFrame`).
  */
-export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove"> | null = null): Promise<StagePrompt> {
+export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove" | "order" | "issues" | "milestone"> | null = null): Promise<StagePrompt> {
   const frame = frameFolder(standing);
   const loose = await uncommittedPaths(place.worktree);
   const outside = outsideFrame(loose, place, frame);
@@ -492,7 +496,7 @@ export async function frameStage(place: Place, standing: Standing, others: reado
   const text = await fileAt(place.worktree, standing.head, issue);
   const drafts = loose.filter((path) => inFolder(path, frame)).sort();
   const moves = release !== null && text !== null && readIssueRecord(text)?.number === release.versionMove;
-  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: text !== null ? issue : null, name, drafts, others, versionMove: moves ? versionMoveSays(release.version) : null });
+  return framePrompt({ worktree: place.worktree, directory: standing.directory, head: standing.head, base: standing.base, frame, issue: text !== null ? issue : null, name, drafts, others, versionMove: moves ? versionMoveSays(release.version) : null, release: release === null ? null : releaseOrderSays(release) });
 }
 
 /**

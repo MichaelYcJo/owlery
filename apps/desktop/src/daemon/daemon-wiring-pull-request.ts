@@ -1,11 +1,13 @@
 // The builder of the pull request: the watch and the merge Owlery makes, with
 // the bring-up of a branch to its base that a merge held on the tip asks,
-// each release's close, which merges through the watch's turns, the
+// with the listing of the order of the merges into the base it adds to the
+// pull request's hold, each release's close, which merges through the watch's turns, the
 // person's press of "Merge", and the press that opens a pull request.
 // The root (`daemon.ts#Daemon`) calls it at the place its parts take in the
 // order of construction.
 import type { Wiring } from "./daemon-parts";
 import { BringUpSubject } from "./daemon-bring-up";
+import { MergeLeavesSubject } from "./daemon-merge-leaves";
 import { PullRequestSubject } from "./daemon-pull-request";
 import { ReleaseCloseSubject } from "./daemon-release-close";
 import { MergePullRequestSubject } from "./daemon-merge-pull-request";
@@ -14,7 +16,8 @@ import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 /** Builds the pull request's parts, in the order the root built them. */
 export function wirePullRequest(root: Wiring): void {
   const { options, parts } = root;
-  parts.bringUp = new BringUpSubject({ fetches: parts.fetches, start: (workItemId, base) => parts.chainStart.startBringUp(workItemId, base), workItem: (workItemId) => parts.store.workItem(workItemId)?.item });
+  const mergeLeaves = new MergeLeavesSubject({ workItems: () => parts.store.workItems(), reading: (id) => root.branches.get(id), inspectionOf: (item, head) => parts.reads.inspectionOf(item, head) });
+  parts.bringUp = new BringUpSubject({ fetches: parts.fetches, start: (workItemId, base) => parts.chainStart.startBringUp(workItemId, base), workItem: (workItemId) => parts.store.workItem(workItemId)?.item, listing: (folder, base, commit) => mergeLeaves.says(folder, base, commit) });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
     ledger: parts.ledger,
