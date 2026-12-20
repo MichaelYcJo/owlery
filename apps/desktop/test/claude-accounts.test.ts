@@ -35,10 +35,10 @@ describe("Claude Code's part of the accounts", () => {
     await new Promise<void>((resolve, reject) => {
       execFile(signIn.command, signIn.args, { env: signIn.env }, (error) => (error ? reject(error) : resolve()));
     });
-    expect(await logins.status(account)).toEqual({ signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), name: "stand-in@example.com" });
+    expect(await logins.status(account)).toEqual({ signedIn: true, loginEndsAt: Date.parse("2099-12-31T09:30:00.000Z"), name: "stand-in@example.com" });
     // A login the CLI names no email for, as a case makes the stand-in print.
     writeFileSync(join(here, "no-email"), "");
-    expect(await logins.status(account)).toEqual({ signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), name: null });
+    expect(await logins.status(account)).toEqual({ signedIn: true, loginEndsAt: Date.parse("2099-12-31T09:30:00.000Z"), name: null });
     rmSync(join(here, "no-email"));
     writeFileSync(join(here, "refuse-logout"), "");
     await expect(logins.signOut(account)).rejects.toThrow("claude auth logout exited with 2: Logout failed.");
