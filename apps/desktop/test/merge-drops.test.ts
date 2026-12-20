@@ -206,6 +206,34 @@ describe("what a merge dropped", () => {
     expect(read.notRead).toContainEqual({ path: "moved.txt", why: "in neither side" });
   });
 
+  it("reads the path a resolution moved a file away from, with no rename paired, before and after the commit", async () => {
+    const w = await dropping.copy(cleanups);
+    startMerge(w.repo, "main");
+    stage(w.repo, BRANCH_SIDE);
+    git(w.repo, "mv", "cases.txt", "moved cases.txt");
+    const read = await mergeDrops(w.repo);
+    expect(read.runs.map(({ path, first, last }) => [path, first, last])).toEqual([
+      ["added.txt", 1, 2],
+      ["cases.txt", 3, 5],
+      ["f.txt", 2, 2],
+    ]);
+    expect(read.notRead).toContainEqual({ path: "moved cases.txt", why: "in neither side" });
+    git(w.repo, "commit", "--quiet", "--no-edit");
+    expect(await mergeDrops(w.repo, "HEAD")).toEqual(read);
+  });
+
+  it("lists a submodule's pointer the resolution added, under a repository's configuration that hides one, before and after the commit", async () => {
+    const w = await dropping.copy(cleanups);
+    startMerge(w.repo, "main");
+    stage(w.repo, BRANCH_SIDE);
+    git(w.repo, "update-index", "--add", "--cacheinfo", `160000,${w.shared},pointer`);
+    git(w.repo, "config", "diff.ignoreSubmodules", "all");
+    const read = await mergeDrops(w.repo);
+    expect(read.notRead).toContainEqual({ path: "pointer", why: "in neither side" });
+    git(w.repo, "commit", "--quiet", "--no-edit");
+    expect(await mergeDrops(w.repo, "HEAD")).toEqual(read);
+  });
+
   it("reads nothing, and says why, for a folder in no repository, no merge under way, a path still in conflict, a merge of two commits, sides that share no commit or two, a commit of one parent, and a name git cannot read (A6)", async () => {
     const w = await dropping.copy(cleanups);
     const none = (why: string) => ({ merged: null, runs: [], notRead: [], why });
@@ -259,7 +287,7 @@ describe("what a merge dropped", () => {
     const path = process.env.PATH;
     process.env.PATH = `${bin}:${path ?? ""}`;
     try {
-      // The words of each entry stand together in one command of the reading alone: the top, the shared commit, git's own merge, the paths in conflict, the paths that differ from it, each side's paths, the count of lines, the diff from the shared commit, the commit's parents, the diff to the commit, and the blame.
+      // The words of each entry stand together in one command of the reading alone: the top, the shared commit, git's own merge, the paths in conflict, the paths that differ from it, each side's paths, the count of lines, the diff from the shared commit, the commit's paths, the commit's parents, the diff to the commit, and the blame.
       for (const [word, read] of [
         ["--show-toplevel", undefined],
         ["merge-base", undefined],
@@ -270,6 +298,7 @@ describe("what a merge dropped", () => {
         [`ls-tree ${main}`, undefined],
         ["--numstat", undefined],
         ["-U0", undefined],
+        ["--remerge-diff --no-renames", "the-merge"],
         ["the-merge^2", "the-merge"],
         [merge, "the-merge"],
         ["blame", undefined],

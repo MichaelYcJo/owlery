@@ -5,11 +5,14 @@
 // is the resolver's to say and a round's to judge, so the reading guesses no
 // move and decides nothing.
 //
-// It reads the paths of the merge's resolution, as `merge-resolution.ts`
-// gives them for a commit, and for a merge under way the paths where the
-// staged content differs from git's own merge of the two sides, the same
-// listing before and after the commit. Each git command runs under the
-// environment a resolution is read under (`merge-resolution.ts#RESOLUTION_ENV`),
+// It reads the paths of the merge's resolution with no rename paired and
+// with a submodule's pointer listed: for a commit, the paths
+// `git show --remerge-diff --no-renames --ignore-submodules=none` lists, and
+// for a merge under way the paths where the staged content differs from git's
+// own merge of the two sides, the same listing before and after the commit.
+// A path the resolution moved a file away from is then read as one the result
+// no longer holds. Each git command runs under the environment a resolution
+// is read under (`merge-resolution.ts#RESOLUTION_ENV`),
 // and every diff it reads is pinned to git's defaults where a repository's
 // own configuration could change the hunks: the diff algorithm, the context
 // between hunks, a text conversion and an external diff. It writes no ref, no
@@ -210,14 +213,18 @@ async function sharedOf(top: string, branch: string, merged: string): Promise<st
 
 /** What the commit `merge` dropped: its first parent is the branch's side, its second the merged commit, and its tree the result. */
 async function commitDrops(top: string, merge: string): Promise<Drops> {
+  // Why the order cannot read the commit's resolution, which this reading cannot read either.
   const resolution = await mergeResolution(top, merge);
   if (resolution.why !== null) return refused(resolution.why);
+  // The resolution's paths with no rename paired, and a submodule's pointer listed whatever the repository's configuration says, as the listing of a merge under way gives them: rename detection names only the path a moved file went to, and the path it left holds the merged side's lines.
+  const listed = await run(top, ["show", "--remerge-diff", "--no-renames", "--ignore-submodules=none", "--format=", "--name-only", "-z", merge]);
+  if ("why" in listed) return refused(listed.why);
   const parents = await run(top, ["rev-parse", `${merge}^1`, `${merge}^2`, `${merge}^{commit}`]);
   if ("why" in parents) return refused(parents.why);
   const [branch = "", merged = "", commit = ""] = parents.printed.split("\n");
   const shared = await sharedOf(top, branch, merged);
   if (typeof shared !== "string") return refused(shared.why);
-  return readPaths(top, shared, merged, resolution.paths, [merged, commit]);
+  return readPaths(top, shared, merged, fields(listed.printed), [merged, commit]);
 }
 
 /** What the merge under way in the worktree whose top is `top` drops: `HEAD` is the branch's side, the commit `MERGE_HEAD` names the merged commit, and the staged content the result. `gitPath` is where git keeps `MERGE_HEAD`, relative to `from`. */
@@ -237,7 +244,8 @@ async function underWayDrops(top: string, from: string, gitPath: string, head: s
   const own = await run(top, ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", head, merged], [0, 1]);
   if ("why" in own) return refused(own.why);
   const tree = fields(own.printed)[0] ?? "";
-  const differs = await run(top, ["diff", "--cached", "--name-only", "-z", "--no-relative", tree]);
+  // With no rename paired and a submodule's pointer listed, as the listing of the commit made from it gives them.
+  const differs = await run(top, ["diff", "--cached", "--name-only", "-z", "--no-relative", "--no-renames", "--ignore-submodules=none", tree]);
   if ("why" in differs) return refused(differs.why);
   return readPaths(top, shared, merged, fields(differs.printed), ["--cached", merged]);
 }

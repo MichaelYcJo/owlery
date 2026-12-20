@@ -24,8 +24,9 @@
 // `start` asks it the stored route where the pane's environment names none.
 // `drops` names, before the session commits a merge it resolved, each run of
 // lines the merged side inserted that what is staged does not hold
-// (`merge-drops.ts`), and is the one subcommand that runs while a merge is
-// under way.
+// (`merge-drops.ts`). It reads a worktree in which a merge is under way,
+// which the read of `chain-command-here.ts#here` that most subcommands take
+// refuses.
 //
 // Each subcommand but `ask` and `run` prints one JSON object on its first
 // line and exits with 0, or writes a sentence to its error output and exits
