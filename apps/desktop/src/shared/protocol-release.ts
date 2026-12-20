@@ -239,6 +239,24 @@ export interface ContinueRelease {
   setupCommand?: string | null;
 }
 
+/**
+ * A person's press that hands over issues of the milestone of the open
+ * release of that id (#1238, `frame/design.md` H4): the issues' numbers in
+ * the order they are handed over, and the setup command as the window showed
+ * it, as a creation names it. The daemon adds each issue's line to the
+ * milestone's description, hands the issues over from the release branch as
+ * one request and keeps them with the release, and answers with the lists and
+ * then `done`, or with an `error` that holds one sentence. A daemon of an
+ * earlier build answers with an `error` that carries `unknown`.
+ */
+export interface TakeOnIssues {
+  type: "takeOnIssues";
+  requestId: number;
+  release: number;
+  issues: number[];
+  setupCommand?: string | null;
+}
+
 /** The daemon's answer to an `openRelease` or a `continueRelease` once the release of that id reads `open`, after the lists that carry it. */
 export interface ReleaseOpened {
   type: "releaseOpened";

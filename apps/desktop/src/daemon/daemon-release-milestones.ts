@@ -5,7 +5,7 @@
 // person's `gh` (`milestones.ts#readMilestoneIssues`), and what it holds of
 // what it read. It reads each such release at each client's hello and each
 // `readLists`, a release at the word of an opening that ended with it `open`
-// (`readNow`), and, while at least one client is connected, every
+// and of a press that took issues on (`readNow`), and, while at least one client is connected, every
 // `RELEASE_MILESTONES_EVERY_MS`. It reads one release at a time, and never
 // runs two reads of one release at once: a look that comes while a release's
 // read waits for its turn takes that read, and a look that comes after its
@@ -131,7 +131,7 @@ export class ReleaseMilestonesSubject {
     return Promise.all(this.followed().map((release) => this.queue(release.id))).then(() => undefined);
   }
 
-  /** Reads the milestone of the release of that id at once, in the queue of every other read, on the word of an opening that ended with the release `open` (S5). It resolves once the read has ended, and at once where the daemon reads no milestone; a release it does not follow is read by no call. It never rejects. */
+  /** Reads the milestone of the release of that id at once, in the queue of every other read, on the word of an opening that ended with the release `open` and of a press that took issues on, whatever its end (S5). It resolves once the read has ended, and at once where the daemon reads no milestone; a release it does not follow is read by no call. It never rejects. */
   readNow(id: number): Promise<void> {
     if (!this.on) return Promise.resolve();
     return this.queue(id);

@@ -15,13 +15,20 @@
 // (`daemon-creation.ts#CreationSubject.handOverFrom`). The release is kept
 // in `releases.json` (`releases.ts#ReleaseStore`) from the press, so a step
 // that fails stops the opening there, keeps what was made, and a press that
-// continues it runs the steps left. No timer and no start of the daemon
-// runs a step: each is the person's own act at a press, through their git
-// and their `gh`. Two presses run one after the other, whichever
-// repository they name.
+// continues it runs the steps left. The press that takes issues on (#1238,
+// `frame/design.md` T1 to T9) hands over issues an open release's milestone
+// holds and that no work item of the release was made from: it adds each
+// issue's line to the milestone's description first
+// (`release-take-on.ts#describedWithTakeOn`), then hands the issues over from
+// the release branch through the same hand-over, and keeps them with the
+// release. No timer and no start of the daemon runs a step: each is the
+// person's own act at a press, through their git and their `gh`. Two presses
+// run one after the other, whichever repository they name, a take-on's among
+// them.
 //
-// The daemon's close ends each git and `gh` of an opening under way and
-// waits for it, and a step whose turn comes after the close starts nothing.
+// The daemon's close ends each git and `gh` of a press under way and waits
+// for it, and a press or a step whose turn comes after the close starts
+// nothing.
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
@@ -31,8 +38,9 @@ import type { HandOverGiven } from "./daemon-creation";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
-import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, setIssueMilestone } from "./milestones";
+import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, readMilestone, setIssueMilestone } from "./milestones";
 import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal } from "./release-opening";
+import { describedWithTakeOn, outsideRefusal, takeOnRefusal } from "./release-take-on";
 import { ReleaseStore, releasesSetAsideNotice } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -40,7 +48,10 @@ import { repositoryOf } from "./worktree-repository";
 import { readSetup } from "./worktree-setup";
 
 /** What Owlery cannot do without `gh`, as the end of the sentence that says no `gh` stands on the login shell's `PATH`. */
-export type ReleasesDoes = "list the milestones" | "open the release";
+export type ReleasesDoes = "list the milestones" | "open the release" | "hand the issues over";
+
+/** What the person does after `gh auth login` where a take-on's call of `gh` found it not logged in. */
+const TAKE_ON_AGAIN = "hand the issue over again";
 
 /** The size of a setup pane an opening's hand-over starts: the size a pane the daemon restores with no client takes. */
 export const SETUP_SIZE = { cols: 80, rows: 24 } as const;
@@ -98,7 +109,7 @@ export interface ReleasesUses {
   handOverFrom: (socket: WebSocket, given: HandOverGiven) => Promise<number>;
   /** What the daemon holds of a release's milestone, as the lists carry it (`daemon-release-milestones.ts#ReleaseMilestonesSubject.shown`). */
   milestoneShown: (release: Release) => Pick<ListedRelease, "milestoneIssues" | "milestoneFailure">;
-  /** Has the follow read a release's milestone at once (`daemon-release-milestones.ts#ReleaseMilestonesSubject.readNow`). */
+  /** Has the follow read a release's milestone at once, at the end of an opening and of a take-on (`daemon-release-milestones.ts#ReleaseMilestonesSubject.readNow`). */
   readMilestoneNow: (id: number) => void;
 }
 
@@ -118,7 +129,7 @@ export class ReleasesSubject {
   private readonly closing = new AbortController();
   // Every request under way, which the close waits for.
   private readonly underWay = new Set<Promise<void>>();
-  // The tail of the presses that open or continue a release, which run one after the other.
+  // The tail of the presses that open or continue a release or take issues on, which run one after the other.
   private openings: Promise<void> = Promise.resolve();
 
   constructor(
@@ -269,7 +280,61 @@ export class ReleasesSubject {
     this.uses.broadcastInbox();
   }
 
-  /** Ends each git and `gh` of an opening under way, starts none afterwards, and resolves once every request asked before has ended. */
+  /**
+   * Hands over, at a client's `takeOnIssues`, issues of the milestone of the
+   * open release it names (#1238, `frame/design.md` T1 to T9), after the
+   * presses before it. Before anything is written it refuses what
+   * `release-take-on.ts#takeOnRefusal` refuses, the release's work items read
+   * from the worktrees as the opening's hand-over reads them (`workItemsOf`),
+   * and then, with each issue's milestone read from GitHub in the press's
+   * order, what `release-take-on.ts#outsideRefusal` refuses. It reads the
+   * milestone's description and changes it where it lacks an issue's line
+   * (`release-take-on.ts#describedWithTakeOn`), before the hand-over, so a
+   * hand-over that fails leaves the lines and the same press again adds none
+   * (A10). It hands the issues over from the release branch on the release's
+   * route as one request, as an opening hands its issues over, keeps them
+   * with the release (`releases.ts#ReleaseStore.takeOn`), sends every client
+   * the lists and answers `done`. Whether it handed over, failed or was
+   * refused, the milestone of a release that reads `open` is read at once
+   * (S5).
+   */
+  takeOnIssues(socket: WebSocket, message: Extract<ClientMessage, { type: "takeOnIssues" }>): void {
+    this.inTurn(
+      socket,
+      message.requestId,
+      async () => {
+        const { release: id, issues } = message as { release?: unknown; issues?: unknown };
+        const release = typeof id === "number" ? this.releases.release(id) : undefined;
+        try {
+          const repository = release === undefined ? undefined : this.uses.store.repositories().find((kept) => kept.id === release.repositoryId);
+          const refused = takeOnRefusal({ release: id, issues }, { release, repositoryKept: repository !== undefined, made: new Set(release === undefined ? [] : this.workItemsOf(release).keys()) });
+          if (refused !== null) throw new Error(refused);
+          // The refusal holds each of these: the release, its repository and a list of whole numbers.
+          const [taking, folder, numbers] = [release as Release, (repository as StoredRepository).folder, issues as number[]];
+          const cli = await this.cli(folder, "hand the issues over");
+          for (const number of numbers) {
+            const outside = outsideRefusal(number, await issueMilestone(cli, number, TAKE_ON_AGAIN), taking);
+            if (outside !== null) throw new Error(outside);
+          }
+          // The milestone holds each issue, so the release holds a milestone.
+          const milestone = taking.milestone as NonNullable<Release["milestone"]>;
+          const read = await readMilestone(cli, milestone.number, TAKE_ON_AGAIN);
+          const description = describedWithTakeOn(read.description, numbers, taking.branch, (this.options.now ?? Date.now)());
+          if (description !== read.description) await describeMilestone(cli, milestone.number, description, TAKE_ON_AGAIN);
+          await this.uses.handOverFrom(socket, { repo: folder, base: `${taking.remote}/${taking.branch}`, numbers, route: taking.answers.route, setupCommand: typeof message.setupCommand === "string" ? message.setupCommand : null, ...SETUP_SIZE, release: taking });
+          this.releases.takeOn(taking.id, numbers);
+          this.uses.broadcastInbox();
+          this.uses.send(socket, { type: "done", requestId: message.requestId });
+        } finally {
+          // The milestone is read again whatever the press's end, since a refusal can come from lists that were behind GitHub.
+          if (release?.state === "open") this.uses.readMilestoneNow(release.id);
+        }
+      },
+      "the issues were not handed over",
+    );
+  }
+
+  /** Ends each git and `gh` of a press under way, starts none afterwards, and resolves once every request asked before has ended. */
   async close(): Promise<void> {
     this.closing.abort();
     await Promise.all(this.underWay);
@@ -385,9 +450,9 @@ export class ReleasesSubject {
     return made;
   }
 
-  /** Runs a press in the turn of the presses, and answers the request with an `error` where it throws. The close waits for it. */
-  private inTurn(socket: WebSocket, requestId: number, work: () => Promise<void>): void {
-    const turn = this.openings.then(() => (this.closing.signal.aborted ? Promise.reject(new Error("The daemon is closing, so the release was not opened")) : work()));
+  /** Runs a press in the turn of the presses, and answers the request with an `error` where it throws. The close waits for it, and a press whose turn comes after the close is answered with the sentence that the daemon is closing, so `stopped`. */
+  private inTurn(socket: WebSocket, requestId: number, work: () => Promise<void>, stopped = "the release was not opened"): void {
+    const turn = this.openings.then(() => (this.closing.signal.aborted ? Promise.reject(new Error(`The daemon is closing, so ${stopped}`)) : work()));
     this.openings = turn.catch(() => undefined);
     this.watch(socket, requestId, turn);
   }

@@ -4,14 +4,14 @@
 // text, and the calls, run on a stand-in for `gh` in a temporary repository,
 // which list the open milestones and a milestone's issues, read a
 // milestone's issues open and closed by its number, find one by its
-// title over every page, make one, change its description and set one on an
-// issue, and say each failure in one sentence. No case reaches GitHub (#919,
+// title over every page, make one, read one by its number, change its
+// description and set one on an issue, and say each failure in one sentence. No case reaches GitHub (#919,
 // `frame/design.md` A2, A7 and H4, and #1238's S7 to S9 and H2).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ISSUES_LISTED, LIST_FIELDS, issuesOf } from "../src/daemon/issues";
-import { ISSUES_ENDPOINT, MILESTONES_ENDPOINT, MILESTONES_PAGE, describeMilestone, issueMilestone, issueMilestoneOf, listMilestoneIssues, listMilestones, makeMilestone, milestoneIssuesOf, milestoneOf, milestoneTitled, milestonesOf, readMilestoneIssues, setIssueMilestone } from "../src/daemon/milestones";
+import { ISSUES_ENDPOINT, MILESTONES_ENDPOINT, MILESTONES_PAGE, describeMilestone, issueMilestone, issueMilestoneOf, listMilestoneIssues, listMilestones, makeMilestone, milestoneIssuesOf, milestoneOf, milestoneTitled, milestonesOf, readMilestone, readMilestoneIssues, setIssueMilestone } from "../src/daemon/milestones";
 import { temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -144,6 +144,13 @@ describe("the calls of gh for milestones", () => {
     expect(await refusal(makeMilestone(calling({ out: "[]" }).cli, "release: 0.8.0", ""))).toBe("gh api printed no milestone Owlery reads");
   });
 
+  it("reads one milestone by its number with its description, as a take-on reads it before it adds its lines (#1238, H5)", async () => {
+    const { cli, calls } = calling({ out: JSON.stringify(rest(33, "release: 0.8.0")) });
+    expect(await readMilestone(cli, 33, "hand the issue over again")).toEqual(READ_33);
+    expect(calls()).toEqual([`api ${MILESTONES_ENDPOINT}/33`]);
+    expect(await refusal(readMilestone(calling({ out: "[]" }).cli, 33, "hand the issue over again"))).toBe("gh api printed no milestone Owlery reads");
+  });
+
   it("reads the number of the milestone an issue stands in through gh issue view, and none where it stands in none, and throws a sentence for an answer it cannot read (A7)", async () => {
     const { cli, calls } = calling({ out: JSON.stringify({ milestone: { number: 33, title: "release: 0.8.0", description: "", dueOn: null } }) });
     expect(await issueMilestone(cli, 919)).toBe(33);
@@ -167,6 +174,11 @@ describe("the calls of gh for milestones", () => {
     expect(await refusal(describeMilestone(out.cli, 33, ""))).toBe("gh is not logged in to GitHub, so Owlery cannot add to the milestone's description: run `gh auth login` in a terminal, then continue the release");
     expect(await refusal(setIssueMilestone(out.cli, 919, "release: 0.8.0"))).toBe("gh is not logged in to GitHub, so Owlery cannot move the issue into the release's milestone: run `gh auth login` in a terminal, then continue the release");
     expect(await refusal(readMilestoneIssues(out.cli, 47))).toBe("gh is not logged in to GitHub, so Owlery cannot read the issues of the release's milestone: run `gh auth login` in a terminal, then read again");
+    // A take-on names what the person does after the login (#1238).
+    expect(await refusal(readMilestone(out.cli, 33, "hand the issue over again"))).toBe("gh is not logged in to GitHub, so Owlery cannot read the release's milestone: run `gh auth login` in a terminal, then hand the issue over again");
+    expect(await refusal(describeMilestone(out.cli, 33, "", "hand the issue over again"))).toBe("gh is not logged in to GitHub, so Owlery cannot add to the milestone's description: run `gh auth login` in a terminal, then hand the issue over again");
+    expect(await refusal(issueMilestone(out.cli, 919))).toBe("gh is not logged in to GitHub, so Owlery cannot read the issue's milestone: run `gh auth login` in a terminal, then continue the release");
+    expect(await refusal(issueMilestone(out.cli, 919, "hand the issue over again"))).toBe("gh is not logged in to GitHub, so Owlery cannot read the issue's milestone: run `gh auth login` in a terminal, then hand the issue over again");
     const said = "gh: Validation Failed (HTTP 422)";
     const failed = calling({ err: `${said}\n`, exit: 1 });
     expect(await refusal(makeMilestone(failed.cli, "release: 0.8.0", ""))).toBe(`gh api ${MILESTONES_ENDPOINT} exited with code 1: ${said}`);

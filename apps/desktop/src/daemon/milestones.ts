@@ -5,8 +5,10 @@
 // milestone's issues open and closed that the daemon follows an open
 // release's milestone by (issue #1238, H2), the read of the milestone
 // an issue stands in, the make of the
-// release's milestone, the change of its description, and the setting of a
-// milestone on an issue, which is the one write Owlery makes to an issue.
+// release's milestone, the read of a milestone by its number and the change
+// of its description, which a take-on of an open release's issues makes too
+// (#1238, H5), and the setting of a milestone on an issue, which is the one
+// write Owlery makes to an issue.
 // Each runs through the person's `gh` in the repository's main checkout,
 // where `gh api` fills `{owner}` and `{repo}` from its remotes, as one call
 // of `github-search.ts#callGh`, so a failure is the one sentence that call
@@ -147,9 +149,14 @@ export async function makeMilestone(cli: GitHubCli, title: string, description: 
   return oneOf(await callGh(cli, ["api", MILESTONES_ENDPOINT, "-X", "POST", "-f", `title=${title}`, "-f", `description=${description}`], ask("make the release's milestone", "continue the release")));
 }
 
-/** Sets the description of the milestone of that number, and gives the milestone as GitHub answered. */
-export async function describeMilestone(cli: GitHubCli, milestone: number, description: string): Promise<ReadMilestone> {
-  return oneOf(await callGh(cli, ["api", `${MILESTONES_ENDPOINT}/${String(milestone)}`, "-X", "PATCH", "-f", `description=${description}`], ask("add to the milestone's description", "continue the release")));
+/** The milestone of that number, open or closed, as GitHub holds it, its description among it (#1238, `frame/design.md` H5). `again` is what the person does after `gh auth login`, as the sentence of a `gh` not logged in says it. */
+export async function readMilestone(cli: GitHubCli, milestone: number, again: string): Promise<ReadMilestone> {
+  return oneOf(await callGh(cli, ["api", `${MILESTONES_ENDPOINT}/${String(milestone)}`], ask("read the release's milestone", again)));
+}
+
+/** Sets the description of the milestone of that number, and gives the milestone as GitHub answered. `again` is what the person does after `gh auth login`: continue the opening of the release where none is named. */
+export async function describeMilestone(cli: GitHubCli, milestone: number, description: string, again = "continue the release"): Promise<ReadMilestone> {
+  return oneOf(await callGh(cli, ["api", `${MILESTONES_ENDPOINT}/${String(milestone)}`, "-X", "PATCH", "-f", `description=${description}`], ask("add to the milestone's description", again)));
 }
 
 /** The number of the milestone `gh issue view --json milestone` printed for an issue, or null where the issue stands in none. It throws, with a sentence, where the text is no such answer. */
@@ -162,9 +169,9 @@ export function issueMilestoneOf(text: string): number | null {
   return milestone.number;
 }
 
-/** The number of the milestone the issue of that number stands in, or null where it stands in none. */
-export async function issueMilestone(cli: GitHubCli, issue: number): Promise<number | null> {
-  return issueMilestoneOf(await callGh(cli, ["issue", "view", String(issue), "--json", "milestone"], ask("read the issue's milestone", "continue the release")));
+/** The number of the milestone the issue of that number stands in, or null where it stands in none. `again` is what the person does after `gh auth login`: continue the opening of the release where none is named. */
+export async function issueMilestone(cli: GitHubCli, issue: number, again = "continue the release"): Promise<number | null> {
+  return issueMilestoneOf(await callGh(cli, ["issue", "view", String(issue), "--json", "milestone"], ask("read the issue's milestone", again)));
 }
 
 /** Sets the milestone of the title on the issue of that number, through `gh issue edit --milestone`, which writes nothing else to the issue. */
