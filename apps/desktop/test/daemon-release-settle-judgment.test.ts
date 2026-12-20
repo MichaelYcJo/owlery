@@ -270,6 +270,24 @@ describe("the settler's judgment of a release's settle", () => {
     expect(adapter.starts).toHaveLength(3);
   });
 
+  it("begins no second session beside one that works while the setting is turned off and on, and opens the settle once it ends (A7, A13)", async () => {
+    const w = await settling();
+    const tip = tipWith(w, DESIGNED);
+    // The session spans every read below.
+    const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n" }, 2_000);
+    const run = await w.start({ roleAdapter: adapter });
+    await run.release((release) => release.close?.says === judgmentSays.working("0.8.0", tip));
+    run.c.send({ type: "setRepository", requestId: 1, id: 1, settlesReleases: false });
+    await run.c.message("done", (m) => m.requestId === 1);
+    await readsMore(w, run);
+    run.c.send({ type: "setRepository", requestId: 2, id: 1, settlesReleases: true });
+    await run.c.message("done", (m) => m.requestId === 2);
+    await readsMore(w, run);
+    expect(adapter.starts).toHaveLength(1);
+    await run.release((release) => release.close?.says === WAITS);
+    expect(adapter.starts).toHaveLength(1);
+  });
+
   it("pushes nothing where the session could not begin, as where the adapter cannot launch a role, removes the worktree, and keeps the sentence with the refusal's words (A8)", async () => {
     const w = await settling();
     const tip = tipWith(w, DESIGNED);
