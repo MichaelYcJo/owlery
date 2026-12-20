@@ -2,8 +2,9 @@
 // (`frame/design.md` H1 of #918): `gh pr merge` pins a merge to the head it
 // names and to no base, so a pull request given another base while its merge
 // waited for its turn would merge into that base. The read is one `gh pr view
-// <address> --json baseRefName` through the person's `gh` in a work item's
-// worktree. `baseAgainOf` decides from the answer alone; `readBaseAgain` makes
+// <address> --json baseRefName` through the person's `gh`, in a work item's
+// worktree for a work item's merge, and in the repository's folder for a
+// release's merge (`release-merge.ts`, #1107). `baseAgainOf` decides from the answer alone; `readBaseAgain` makes
 // the call, never throws, and stores nothing.
 
 /** Whether the base the merge judged still stands on GitHub, or the sentence that says it does not or was not read. */

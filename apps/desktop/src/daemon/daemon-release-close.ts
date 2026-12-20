@@ -5,15 +5,18 @@
 // release to `closing`; where the person gave Owlery the release's merge, it
 // merges that pull request once the close, read again, is still owed and
 // `release-close.ts#closeMergeOwed` owes the merge, in
-// its turn of the merges into that base (`merge-turns.ts`), and tags the merge
+// its turn of the merges into that base and after it read the pull request's
+// base again (`release-merge.ts#delegatedMerge`), and tags the merge
 // commit (`release-close-github.ts#tagRelease`); and it moves the release to
 // `closed` once the pull request reads merged and the remote holds the tag on
 // its merge commit, whoever merged and tagged. Each step holds where it is
 // already done, so a read that a failure or the daemon's end cut goes on at
 // the next read. The close's steps run no settle: where the repository's
 // setting asks for it, the same read starts the release's settle
-// (`daemon-release-settle.ts#startSettle`, issue #239), and the close goes on
-// once the release's branch reads settled, whoever settled it. What it found
+// (`daemon-release-settle.ts#startSettle`, issue #239) and merges the
+// settle's pull request where the person gave Owlery the release's merge
+// (#1107's `frame/design.md` H3), and the close goes on once the release's
+// branch reads settled, whoever settled it. What it found
 // is kept in the release's close
 // (`releases.ts#ReleaseStore.setClose`), and every client is sent the lists
 // where that changed.
@@ -28,25 +31,20 @@
 // it, and waits for the read under way (`close`).
 import { join } from "node:path";
 import { type Release, ofRelease, releaseMergeOf } from "../shared/protocol-release";
-import type { GhRead } from "./check-output";
-import { readBaseTip } from "./base-tip";
 import { workItemDirectory } from "./decision-record";
-import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
-import { readHeadRuns } from "./head-runs";
+import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
-import { readMergeMethod } from "./merge-method";
-import { readMergeReviews } from "./merge-reviews";
 import type { MergeTurns } from "./merge-turns";
-import { mergeRefusedSays } from "./pull-request-watch";
 import { startSettle } from "./daemon-release-settle";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
 import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease } from "./release-close-github";
+import { delegatedMerge } from "./release-merge";
 import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readSettledAt } from "./settle";
 
-/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about six times, and one more for each page of 100 of its pull request's reviews where the merge is owed on every other condition (#1436), so a release read every two minutes, its reviews on one page, asks under 250 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). */
+/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about seven times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1). Of those seven, one is the read of the release's pull request's commit statuses, which its view asks where GitHub lists the status `inspection` as `success` at the head, to read that status's description (`github.ts#viewPullRequestUpdated`, #1640). While the settle's pull request of a release is open and Owlery holds the release's merge, a read asks two more, the settle's pull request found and read, one more for the settle's head's commit statuses where GitHub lists `inspection` there as `success`, as it does wherever the settle's merge reaches its turn, and, where the settle's merge is owed on every other condition, the five reads of its merge's turn, its reviews on one page (#1107's H3). So a closing release whose settle's merge waits on a read of the turn asks eleven at a read. A release read every two minutes then asks under 350 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). */
 export const RELEASE_CLOSE_EVERY_MS = 2 * 60_000;
 
 /** The options of the daemon the close reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -241,7 +239,7 @@ export class ReleaseCloseSubject {
     });
     const { unsettled } = await readSettledAt(folder, tip);
     if (settles) {
-      const says = await startSettle(release, { folder, cli }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges });
+      const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges });
       if (says !== null) {
         this.keep(release.id, { says });
         return null;
@@ -316,20 +314,24 @@ export class ReleaseCloseSubject {
    * the merge, and that read fetches the release's branch, so the clone holds
    * the head; it reads the head settled or not
    * (`settle.ts#readSettledAt`), and, where the merge is owed on every other
-   * condition, takes its turn of the merges into the pull request's base and
-   * reads in it every review of the pull request (`merge-reviews.ts#readMergeReviews`,
-   * #1436), the method the base's rules allow, the runs of GitHub's Actions
-   * at the head and whether the head holds the base's tip (#918's H1, H3 and
-   * H4), the reads a work item's merge takes (`chain/pull-request.ts#MergeReads`).
-   * Where all hold, it calls `gh pr merge` with that method and
+   * condition, merges it through `release-merge.ts#delegatedMerge` (#1107's
+   * H1): in its turn of the merges into the pull request's base it reads the
+   * repository's merge methods, every review of the pull request
+   * (`merge-reviews.ts#readMergeReviews`, #1436), the method the base's
+   * rules allow, the runs of GitHub's Actions at the head and whether the
+   * head holds the base's tip (#918's H1, H3 and H4), the reads a work
+   * item's merge takes (`chain/pull-request.ts#MergeReads`), which
+   * `closeMergeOwed` judges; where all hold, it reads the pull request's
+   * base again as its last read of GitHub, and where that base is still the
+   * default branch it calls `gh pr merge` with that method and
    * `--match-head-commit` at the head it read (`github.ts#mergePullRequest`),
    * and reads the pull request again. It gives the pull request merged, or
-   * null where the merge waits or GitHub refused it, whose sentence it keeps
-   * with GitHub's words.
+   * null where the merge waits, the base moved or was not read again, or
+   * GitHub refused the merge, whose sentence it keeps, with GitHub's words
+   * where GitHub refused.
    */
   private async merge(release: Release, viewed: Viewed, reach: Reach): Promise<Viewed | null> {
     const { folder, cli } = reach;
-    const number = viewed.number;
     if ((await this.openClose(release, reach)) === null) return null;
     const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: (await readSettledAt(folder, viewed.head)).unsettled };
     const first = closeMergeOwed({ ...given, reads: null });
@@ -337,33 +339,16 @@ export class ReleaseCloseSubject {
       this.keep(release.id, { says: first.says });
       return null;
     }
-    const { methods } = await repositoryFacts(cli);
-    const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
-    const turn = this.uses.mergeTurns.take(folder, viewed.base);
-    try {
-      await turn.ready;
-      if (this.closing.signal.aborted) return null;
-      const [reviews, method, runs, tip] = await Promise.all([readMergeReviews(ask, viewed.url, number), readMergeMethod(ask, viewed.base, methods), readHeadRuns(ask, viewed.head), readBaseTip(ask, viewed.base, viewed.head)]);
-      const owing = closeMergeOwed({ ...given, reads: { reviews, method, runs, tip } });
-      if (owing.owed !== true) {
-        this.keep(release.id, { says: owing.owed === false ? owing.says : null });
-        return null;
-      }
-      try {
-        await mergePullRequest(cli, viewed.url, owing.method, viewed.head);
-      } catch (error) {
-        this.keep(release.id, { says: mergeRefusedSays(error) });
-        return null;
-      }
-    } finally {
-      turn.end();
-    }
-    const after = await viewPullRequest(cli, viewed.url);
-    if (after.state !== "merged") {
-      this.keep(release.id, { says: closeSays.noMergeCommit(number) });
+    const end = await delegatedMerge({ folder, cli, turns: this.uses.mergeTurns, pullRequest: viewed, judge: (reads) => closeMergeOwed({ ...given, reads }) });
+    if (!end.asked) {
+      this.keep(release.id, { says: end.says });
       return null;
     }
-    return after;
+    if (end.after.state !== "merged") {
+      this.keep(release.id, { says: closeSays.noMergeCommit(viewed.number) });
+      return null;
+    }
+    return end.after;
   }
 
   /** Keeps what a read found over the release's close as the store holds it, with the read's time and the state given, and sends every client the lists where that changed more than the time. A read the daemon's close ended keeps nothing. */
