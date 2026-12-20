@@ -1,0 +1,261 @@
+// The decisions of a release's proposal (issue #1237, `frame/design.md`
+// *Scope* item 1): whether a window's ask is taken (A1), the set of changes
+// the orchestrator's judgment is given (H1, A2), the judgment's prompt (A3),
+// and the reading of its answer (H2, A4, A5), each refusal one sentence. The
+// judgment's input is a set of changes and reads no dialog, so a caller with
+// another set, as a judgment at a release's cut, calls `changesShown` and
+// `numberOf` as they stand.
+//
+// This module reads no git, no `gh`, no store and no session.
+import { isReleaseVersion } from "../shared/protocol-release";
+import type { Proposal, ProposedTrack } from "../shared/protocol-release-proposal";
+import { blocksOf } from "./chain/answers";
+import type { StagePrompt } from "./chain/prompts";
+import { ChainStop, listedWords } from "./chain/says";
+import type { PickedIssue } from "./issues";
+import { type Block, type Kind, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, field } from "./record-blocks";
+import { above, versionOf } from "./release-latest";
+
+/** How many issues one ask picks at most (H1). */
+export const PROPOSAL_ISSUES = 40;
+
+/** How many bytes of an issue's body the judgment is given at most (H1, A2). */
+export const BODY_BYTES = 4000;
+
+/** What a value of an ask's `issues` is called in its refusal. */
+function valueSaid(value: unknown): string {
+  return typeof value === "number" ? String(value) : (JSON.stringify(value) ?? String(value));
+}
+
+/**
+ * The one sentence an ask's `issues` is refused with, or null where the ask
+ * is taken (A1): where it is no list, is empty, holds more than
+ * `PROPOSAL_ISSUES` numbers, holds a value that is no whole number from 1,
+ * or holds a number twice.
+ */
+export function askRefused(issues: unknown): string | null {
+  if (!Array.isArray(issues)) return "The ask names no list of issues, so Owlery proposes nothing.";
+  if (issues.length === 0) return "The ask names no issue: pick one or more for the proposal.";
+  if (issues.length > PROPOSAL_ISSUES) return `The ask names ${String(issues.length)} issues, and one proposal takes ${String(PROPOSAL_ISSUES)} at most.`;
+  const seen = new Set<number>();
+  for (const value of issues as unknown[]) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) return `The ask names ${valueSaid(value)}, which is no issue's number: a number is a whole number from 1.`;
+    if (seen.has(value)) return `The ask names #${String(value)} twice: pick each issue once.`;
+    seen.add(value);
+  }
+  return null;
+}
+
+/** An issue as the person's `gh` read it, in what the judgment is given of it. */
+export type IssueGiven = Pick<PickedIssue, "number" | "title" | "labels" | "state" | "body">;
+
+/** One change of the set the judgment is given (H1): its reference, its title, its labels, its state and its text. */
+export interface Change {
+  reference: string;
+  title: string;
+  labels: readonly string[];
+  state: string;
+  text: string;
+}
+
+/** The reference of the issue of that number, as a change and a block of the answer name it: `#<number>`. */
+export function issueReference(number: number): string {
+  return `#${String(number)}`;
+}
+
+/**
+ * The text the judgment is given of an issue's body (A2): the body whole
+ * where it holds `BODY_BYTES` bytes or fewer, and otherwise its part up to
+ * the last line end inside that bound, or, where no line end stands inside
+ * it, its whole characters inside it, followed by one sentence that says the
+ * body was cut.
+ */
+export function bodyGiven(body: string): string {
+  const bytes = Buffer.byteLength(body, "utf8");
+  if (bytes <= BODY_BYTES) return body;
+  const head = Buffer.from(body, "utf8").subarray(0, BODY_BYTES);
+  const end = head.lastIndexOf("\n");
+  let kept = "";
+  if (end >= 0) kept = head.subarray(0, end).toString("utf8").replace(/\r$/u, "");
+  else {
+    let held = 0;
+    for (const character of body) {
+      held += Buffer.byteLength(character, "utf8");
+      if (held > BODY_BYTES) break;
+      kept += character;
+    }
+  }
+  return `${kept}\n\n(Owlery cut this text at the last ${end >= 0 ? "line end" : "whole character"} inside its first ${String(BODY_BYTES)} bytes: the issue's body holds ${String(bytes)} bytes.)`;
+}
+
+/** The set of changes of an opening (H1, A2): one change for each issue, in the ask's order, its body cut as `bodyGiven` cuts it. No comment of an issue is given. */
+export function changesOf(issues: readonly IssueGiven[]): Change[] {
+  return issues.map(({ number, title, labels, state, body }) => ({ reference: issueReference(number), title, labels: [...labels], state, text: bodyGiven(body) }));
+}
+
+/** The prompt's part on a set of changes, ending with a blank line: each change in the set's order, with its reference, its place, its title, its state, its labels and its text, or that its text is empty. */
+export function changesShown(changes: readonly Change[]): string[] {
+  return changes.flatMap(({ reference, title, labels, state, text }, at) => [
+    `### ${reference}, change ${String(at + 1)} of ${String(changes.length)}`,
+    "",
+    `- Title: ${title}`,
+    `- State: ${state}`,
+    `- Labels: ${labels.length === 0 ? "none" : labels.map((label) => `\`${label}\``).join(", ")}`,
+    "",
+    ...(text === "" ? ["Its text is empty."] : ["Its text:", "", text]),
+    "",
+  ]);
+}
+
+/**
+ * The prompt of a release's proposal (A3): its first line names the main
+ * checkout and says the judgment is a release's proposal that belongs to no
+ * work item; then the last release's tag, the versions of the releases the
+ * daemon holds for the repository that are not closed, the lines of cost of
+ * the repository's earlier work items (`chain/judgments.ts#routeHistory`),
+ * each with a sentence in its place where it is absent, the set of changes,
+ * and the form of the answer (H2).
+ */
+export function proposalPrompt(given: { checkout: string; changes: readonly Change[]; lastTag: string | null; held: readonly string[]; costs: readonly string[] }): StagePrompt {
+  const shown = [
+    `The proposal of a release of the repository whose main checkout is \`${given.checkout}\`: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
+    "",
+    given.lastTag === null ? "- The last release's tag: none. No tag of the remote reads as a release's version, so no release was tagged." : `- The last release's tag on the remote: \`${given.lastTag}\`.`,
+    given.held.length === 0
+      ? "- The releases Owlery holds for the repository that are not closed: none. Owlery holds no other release of it."
+      : `- The releases Owlery holds for the repository that are not closed: ${listedWords(given.held.map((version) => `\`${version}\``))}. A proposal of one of these numbers does not read.`,
+    "",
+    given.costs.length === 0 ? "Owlery's ledger holds no earlier work item of this repository, so no cost of one is given." : "What the repository's earlier work items cost, by Owlery's ledger, the most recent first:",
+    ...given.costs.map((line) => `- ${line}`),
+    "",
+    `Propose the number the release is planned to take and the order its changes run in, by the rule of your definition. The release takes on ${given.changes.length === 1 ? "one change" : `${String(given.changes.length)} changes`}, in the order the person picked them:`,
+    "",
+    ...changesShown(given.changes),
+    "Your answer holds one `aicd` block of the release, written so:",
+    "",
+    "```aicd",
+    "number: <the version the release is planned to take>",
+    "grounds: <why that number, on one line>",
+    "moves: <the reference of the change whose pull request moves the version, as `#12`>",
+    "```",
+    "",
+    "and one `aicd` block for each change above, written so:",
+    "",
+    "```aicd",
+    "track: <the number of the track the change runs in, a whole number from 1>",
+    "issue: <the change's reference, as `#12`>",
+    "grounds: <why it runs in that track and at that place, on one line>",
+    "```",
+    "",
+    "The tracks run beside each other, and the changes of one track run in the order of their blocks in your answer. Name each change in one block. Owlery reads the blocks and gives the proposal to the window that asked, and writes none of it. Write no file and run no command: read the repository's documents in that checkout.",
+    "",
+  ].join("\n");
+  return { shown, diff: "" };
+}
+
+/** The number of a proposal: the version the release is planned to take, its grounds, and the reference of the change whose pull request moves the version. */
+export interface ProposedNumber {
+  version: string;
+  grounds: string;
+  moves: string;
+}
+
+/** A change's place in a proposal's order: its reference and its grounds. */
+export interface Placed {
+  reference: string;
+  grounds: string;
+}
+
+/** What a reading of the answer gives, or why it gives nothing: a sentence's second half, with no capital and no full stop. */
+export type Reading<T> = { read: T } | { why: string };
+
+/** The blocks of one kind the answer holds, or why the reader refused one, as `chain/answers.ts#blocksOf` gives them. */
+function blocksIn(answer: string, kind: Kind, what: string): Block[] | string {
+  try {
+    return blocksOf(answer, kind, what);
+  } catch (error) {
+    if (error instanceof ChainStop) return error.message;
+    throw error;
+  }
+}
+
+/**
+ * The number of the answer's one `number:` block (H2, A4), read against the
+ * references of the changes the judgment was given, the last release's tag
+ * or null, and the versions of the releases the daemon holds that are not
+ * closed. It gives why, for the first it meets of: no such block or more
+ * than one; a block the reader refuses; a version a release does not take
+ * (`protocol-release.ts#isReleaseVersion`); where the last tag reads as a
+ * version, a version that is no three whole numbers or that does not stand
+ * above it; a version of a held release; a `moves:` line that names no
+ * change.
+ */
+export function numberOf(answer: string, given: { references: readonly string[]; lastTag: string | null; held: readonly string[] }): Reading<ProposedNumber> {
+  const blocks = blocksIn(answer, PROPOSED_NUMBER_BLOCK, "its release's block");
+  if (typeof blocks === "string") return { why: blocks };
+  const [block] = blocks;
+  if (block === undefined) return { why: "it holds no release's number: no `aicd` block of it opens with `number:`" };
+  if (blocks.length > 1) return { why: `it holds ${String(blocks.length)} blocks that open with \`number:\`, and a proposal names one number` };
+  const version = field(block, "number:")?.value ?? "";
+  if (!isReleaseVersion(version)) return { why: `it proposes \`${version}\`, which no release takes: a release's version starts with a digit, holds only ASCII letters, digits, \`.\` and \`-\`, holds no \`..\`, and ends with neither \`.\`, \`-\` nor \`.lock\`` };
+  const last = given.lastTag === null ? null : versionOf(given.lastTag);
+  if (last !== null) {
+    const proposed = versionOf(version);
+    if (proposed === null) return { why: `it proposes \`${version}\`, which is no version of three whole numbers to stand above the last release's tag \`${given.lastTag ?? ""}\`` };
+    if (!above(proposed, last)) return { why: `it proposes \`${version}\`, which does not stand above the last release's tag \`${given.lastTag ?? ""}\`` };
+  }
+  if (given.held.includes(version)) return { why: `it proposes \`${version}\`, the version of a release Owlery holds that is not closed` };
+  const moves = field(block, "moves:")?.value ?? "";
+  if (!given.references.includes(moves)) return { why: `its \`moves:\` line names \`${moves}\`, which is no change it was given` };
+  return { read: { version, grounds: field(block, "grounds:")?.value ?? "", moves } };
+}
+
+/**
+ * The order of the answer's `track:` blocks (H2, A4): the tracks in the order
+ * of their numbers, each with its changes in the order of their blocks. It
+ * gives why, for the first it meets of: a block the reader refuses; a block
+ * that names no change of `references`; a change two blocks name; a change
+ * no block names.
+ */
+export function tracksOf(answer: string, references: readonly string[]): Reading<Placed[][]> {
+  const blocks = blocksIn(answer, PROPOSED_TRACK_BLOCK, "its order");
+  if (typeof blocks === "string") return { why: blocks };
+  const tracks = new Map<number, Placed[]>();
+  const named = new Set<string>();
+  for (const block of blocks) {
+    const reference = field(block, "issue:")?.value ?? "";
+    if (!references.includes(reference)) return { why: `a \`track:\` block names \`${reference}\`, which is no change it was given` };
+    if (named.has(reference)) return { why: `two \`track:\` blocks name \`${reference}\`, and each change runs in one track` };
+    named.add(reference);
+    const track = Number(field(block, "track:")?.groups.track);
+    tracks.set(track, [...(tracks.get(track) ?? []), { reference, grounds: field(block, "grounds:")?.value ?? "" }]);
+  }
+  const missing = references.find((reference) => !named.has(reference));
+  if (missing !== undefined) return { why: `no \`track:\` block names \`${missing}\`, and each change it was given runs in one track` };
+  return { read: [...tracks.entries()].sort(([a], [b]) => a - b).map(([, placed]) => placed) };
+}
+
+/** The one sentence of an answer that gives no proposal, from why. */
+export function unreadSays(why: string): string {
+  return `The orchestrator's answer gives no proposal: ${why}.`;
+}
+
+/**
+ * The proposal of an opening's answer (A4), read against the changes it was
+ * given, each an issue's (`changesOf`), the last release's tag or null, and
+ * the versions of the releases the daemon holds that are not closed: the
+ * number and its grounds, the tracks with each issue's number and grounds,
+ * and the number of the issue whose pull request moves the version. Where
+ * `numberOf` or `tracksOf` gives why, it gives the one sentence of it
+ * (`unreadSays`) and no proposal (A5).
+ */
+export function proposalOf(answer: string, given: { changes: readonly Pick<Change, "reference">[]; lastTag: string | null; held: readonly string[] }): { proposal: Proposal } | { says: string } {
+  const references = given.changes.map(({ reference }) => reference);
+  const number = numberOf(answer, { references, lastTag: given.lastTag, held: given.held });
+  if ("why" in number) return { says: unreadSays(number.why) };
+  const order = tracksOf(answer, references);
+  if ("why" in order) return { says: unreadSays(order.why) };
+  const issue = (reference: string): number => Number(reference.slice(1));
+  const tracks: ProposedTrack[] = order.read.map((placed) => ({ issues: placed.map(({ reference, grounds }) => ({ number: issue(reference), grounds })) }));
+  return { proposal: { version: number.read.version, versionGrounds: number.read.grounds, tracks, versionMove: issue(number.read.moves) } };
+}
