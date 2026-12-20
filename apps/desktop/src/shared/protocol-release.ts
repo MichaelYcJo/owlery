@@ -4,6 +4,7 @@
 // and H3), and the names a version gives the release's branch and its
 // milestone (`docs/roadmap.md` *Releases and the tracker*).
 import type { ListedIssue } from "./protocol-github";
+import type { Proposal } from "./protocol-release-proposal";
 import type { RouteChoice } from "./protocol-route";
 
 /** The states a release is given: `opening` from the press until its last step held, `open` after it, `closing` from the moment its close opens or takes the pull request into the default branch, and `closed` once that pull request has merged and the remote holds the release's tag on the merge commit. Nothing moves a release back (issue #1107, `frame/design.md` H1). */
@@ -78,7 +79,10 @@ export interface ReleaseClose {
  * the answers; the hand-over's request, or null until the hand-over; its
  * state, one of `RELEASE_STATES` or a state a later build gave it; why its
  * opening stopped, or null; the daemon's clock at the press; and its close,
- * or null until the daemon first reads it, as a file that holds none reads.
+ * or null until the daemon first reads it, as a file that holds none reads;
+ * and the daemon's proposal its press carried, as the press carried it, or
+ * null where the press carried none, as a file that holds none, or one that
+ * does not read, reads (issue #1677, `frame/design.md` H2).
  * The work
  * items of a release are the repository's work items whose base branch,
  * without a remote's name, is its branch, and no field names them.
@@ -101,6 +105,7 @@ export interface Release {
   stopped: OpeningStop | null;
   openedAt: number;
   close: ReleaseClose | null;
+  proposal: Proposal | null;
 }
 
 /** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder, or null where the daemon keeps no repository of its `repositoryId`, a release that then offers no control. */
@@ -171,7 +176,7 @@ export interface ReleasePlan {
   includes: boolean;
 }
 
-/** A person's press that opens a release: the version, the picked issues in their order, the one whose pull request moves the version, the order for the milestone's description, the route, who merges the release, the words of the two answers as the dialog showed them, and the setup command as the dialog showed it, as a creation names it. */
+/** A person's press that opens a release: the version, the picked issues in their order, the one whose pull request moves the version, the order for the milestone's description, the route, who merges the release, the words of the two answers as the dialog showed them, the setup command as the dialog showed it, as a creation names it, and the daemon's proposal the dialog holds, as it arrived whatever the person changed since, or none (issue #1677, `frame/design.md` H1). A window of an earlier build sends no proposal, and a daemon of an earlier build reads past one. */
 export interface OpenRelease {
   type: "openRelease";
   requestId: number;
@@ -184,6 +189,7 @@ export interface OpenRelease {
   releaseMerge: "person" | "owlery";
   words: { workItemMerges: string; releaseMerge: string };
   setupCommand?: string | null;
+  proposal?: Proposal | null;
 }
 
 /**

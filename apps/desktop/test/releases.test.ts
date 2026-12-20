@@ -4,7 +4,7 @@
 // gives, a file it cannot read kept aside, a release of a state a later build
 // gave and a field it does not know written back as they stood, and the step
 // an opening ran when the daemon ended (#919, `frame/design.md` H1, A11 and
-// A14).
+// A14), and the proposal a release keeps (#1677, H2, A11 and A13).
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,7 +43,7 @@ const ANSWERS: NewRelease["answers"] = {
   workItemMerges: { by: "owlery", words: "Merge each into release/v0.8.0", at: PRESS },
   releaseMerge: { by: "person", words: "I merge it and tag it", at: PRESS },
 };
-const NEW: NewRelease = { repositoryId: 2, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [919, 917, 147], versionMove: 917, order: "Track 1: #919, #917.", answers: ANSWERS };
+const NEW: NewRelease = { repositoryId: 2, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [919, 917, 147], versionMove: 917, order: "Track 1: #919, #917.", answers: ANSWERS, proposal: null };
 /** The release `NEW` adds as the first: H1's fields, nothing cut, taken or handed over yet. */
 const ADDED: Release = { id: 1, ...NEW, branch: "release/v0.8.0", cutFrom: null, milestone: null, request: null, state: "opening", stopped: null, openedAt: PRESS, close: null };
 const fileOf = (runDir: string): { nextReleaseId: number; releases: Record<string, unknown>[] } & Record<string, unknown> => JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8"));
@@ -199,6 +199,34 @@ describe("the releases the daemon keeps", () => {
       { ...ADDED, openedAt: undefined },
     ];
     expect(broken.map(releaseOf)).toEqual(broken.map(() => null));
+  });
+
+  describe("the proposal a release keeps (#1677, H2)", () => {
+    const PROPOSAL = { version: "0.8.0", versionGrounds: "Two features since 0.7.0.", tracks: [{ issues: [{ number: 919, grounds: "The dialog first." }, { number: 917, grounds: "It stands on #919." }] }, { issues: [{ number: 147, grounds: "Alone." }] }], versionMove: 917 };
+
+    it("keeps the proposal its press carried from the release's first write of the file, and a store started on the same run folder reads it back (A11)", () => {
+      const runDir = runFolder();
+      const store = new ReleaseStore(runDir, () => PRESS);
+      expect(store.add({ ...NEW, proposal: PROPOSAL }).proposal).toEqual(PROPOSAL);
+      expect(fileOf(runDir).releases[0]?.proposal).toEqual(PROPOSAL);
+      expect(new ReleaseStore(runDir).release(1)?.proposal).toEqual(PROPOSAL);
+    });
+
+    it("reads an entry with no proposal, as an earlier build wrote it, and one whose proposal is not of H1's form as a release that keeps none, sets no file aside, and writes the field back as it stood (A13)", () => {
+      const { proposal: _proposal, ...earlier } = { ...ADDED, state: "open" };
+      const unread = { ...ADDED, state: "open", id: 2, version: "0.9.0", branch: "release/v0.9.0", proposal: { ...PROPOSAL, tracks: "Track 1: #919." } };
+      expect([releaseOf(earlier)?.proposal, releaseOf(unread)?.proposal]).toEqual([null, null]);
+      const runDir = runFolder();
+      writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [earlier, unread] }));
+      const store = new ReleaseStore(runDir, () => PRESS);
+      expect(store.setAside()).toBeNull();
+      expect(store.releases().map(({ id, proposal }) => [id, proposal])).toEqual([
+        [1, null],
+        [2, null],
+      ]);
+      expect(store.set(2, { request: 9 })).toBe(true);
+      expect(fileOf(runDir).releases).toEqual([earlier, { ...unread, request: 9 }]);
+    });
   });
 
   describe("the close of a release (#1107, H1)", () => {
