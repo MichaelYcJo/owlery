@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { FailedCheck, PullRequest } from "../shared/protocol-github";
+import { type FailedCheck, INSPECTION_CHECK, type PullRequest } from "../shared/protocol-github";
 import { GATE_OUTPUT_CHARS, outputCut } from "./gate";
 import { writeWholeFile } from "./whole-file";
 
@@ -116,7 +116,7 @@ export function composed(parts: readonly (string | null)[]): string {
   return parts.filter((part): part is string => part !== null && part.trim() !== "").join("\n\n");
 }
 
-/** What a read of a failure gives (`readCheckOutput`): its text, empty where GitHub gives none, and the title of the output of the check run it matched, null where it matched a commit status or the run's output has no title (`FailedCheck.title`). */
+/** What a read of a failure gives (`readCheckOutput`): its text, empty where GitHub gives none, and its title (`FailedCheck.title`): the title of the output of the check run it matched, or the description of the commit status it matched, as Owlery's check posts its result's title there (`frame/design.md` H3 of #1640), and null where the run's output or the status has none, or where it matched neither. */
 export interface CheckOutputRead {
   text: string;
   title: string | null;
@@ -125,28 +125,41 @@ export interface CheckOutputRead {
 /**
  * Reads what GitHub gives of the event's failure, at the pull request's
  * address `url`, through `gh`, and gives its text, empty where GitHub gives
- * none, with the title of the check run it matched. It lists the check runs
- * of the event's name at the event's head; the check run of the event's
- * address, or of its name where no address matches (`matched`), gives its
+ * none, with its title. It lists the check runs of the event's name at the
+ * event's head, and takes the check run of the event's address, or of its
+ * name where no address matches. Where it takes none, it reads the commit's
+ * statuses, and the status of the event's address, or of its name where no
+ * address matches (`matched`), gives its description as the text and as the
+ * title. For the check `INSPECTION_CHECK` the statuses come before a check
+ * run of its name that is not of the event's address, since Owlery's check
+ * posts its verdict as a commit status and an earlier release's check posted
+ * a check run of that name (`frame/design.md` H3 of #1640), and that check
+ * run is taken only where no status matches. A check run taken gives its
  * output's title, summary and text, each of its annotations at the level
  * `failure` where it counts any, and, where it is a job of a run of GitHub's
  * Actions, its app GitHub's Actions and an address of it a job's
  * (`JOB_ADDRESS`), the log of its failed steps as `gh run view --job <id>
  * --log-failed` prints it, kept from its end, its control sequences taken out
- * (`plainText`). A check run a workflow posted through GitHub's API, as
- * Owlery's check `inspection` is, is no job and has no log, and none is asked
- * for. Where no check run matches, it reads the commit's statuses, and the one
- * matched gives its description. It throws where a call fails or an answer
- * does not read.
+ * (`plainText`). A check run a workflow posted through GitHub's API, as the
+ * check of an Owlery release that posted `inspection` as a check run did, is
+ * no job and has no log, and none is asked for. Where neither matches, the
+ * text is empty and there is no title. It throws where a call fails or an
+ * answer does not read.
  */
 export async function readCheckOutput(gh: GhRead, url: string, event: Pick<FailedCheck, "name" | "link" | "head">): Promise<CheckOutputRead> {
   const { host, owner, name } = repositoryOf(url);
   const repository = `repos/${owner}/${name}`;
   const runs = parsed(await gh("api", `${repository}/commits/${event.head}/check-runs?check_name=${encodeURIComponent(event.name)}&per_page=${String(PAGE)}`, ["--hostname", host]), "check runs", checkRunsOf);
-  const run = matched(runs, event, (each) => each.links, (each) => each.name);
+  const { link } = event;
+  const linked = link === null ? undefined : runs.find((each) => each.links.includes(link));
+  const named = runs.find((each) => each.name === event.name);
+  // The check `inspection` posts its verdict as a commit status, which comes before a check run of its name that an earlier release's check posted.
+  let run = linked ?? (event.name === INSPECTION_CHECK ? undefined : named);
   if (run === undefined) {
     const statuses = parsed(await gh("api", `${repository}/commits/${event.head}/status?per_page=${String(PAGE)}`, ["--hostname", host]), "statuses", statusesOf);
-    return { text: composed([matched(statuses, event, (each) => (each.link === null ? [] : [each.link]), (each) => each.context)?.description ?? null]), title: null };
+    const status = matched(statuses, event, (each) => (each.link === null ? [] : [each.link]), (each) => each.context);
+    run = named;
+    if (status !== undefined || run === undefined) return { text: composed([status?.description ?? null]), title: status?.description ?? null };
   }
   const annotations = run.annotations > 0 ? parsed(await gh("api", `${repository}/check-runs/${String(run.id)}/annotations?per_page=${String(PAGE)}`, ["--hostname", host]), "annotations", failureAnnotationsOf) : [];
   // The failure stands at the log's end, so the log is kept from its end where it passes what one call keeps.

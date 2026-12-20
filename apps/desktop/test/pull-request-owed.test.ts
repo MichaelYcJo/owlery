@@ -163,8 +163,18 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const list of [[], [passed("build")]]) {
       expect(mergeOwed(given({}, { checks: list.length === 0 ? "none" : "passed", list, inspected: false })), String(list.length)).toEqual({ owed: false, why: none });
     }
-    // A NEUTRAL or SKIPPED inspection, such as the draft's "judged when it is ready", passes the line's mark and judged nothing.
+    // A SKIPPED or failed inspection, and one the read gave no verdict of, holds with this sentence.
     expect(mergeOwed(given({}, { inspected: false }))).toEqual({ owed: false, why: none });
+    for (const state of ["skipped", "failed", "pending"] as const) expect(mergeOwed(given({}, { inspected: false, inspectionCheck: { state, link: null } })), state).toEqual({ owed: false, why: none });
+  });
+
+  it("holds a head whose inspection reads neutral, a hotfix branch's status that GitHub lists success among them, with the sentence that the check judged nothing, and one whose verdict reads passed while the head is not inspected with the sentence that Owlery could not read it (round 1 of #1640, H3)", () => {
+    // A hotfix branch whose head holds a cleared inspection while another arm of the check refuses it: GitHub lists the status inspection success, titled "Skipped for a hotfix branch: cleared at the head commit, with other refusals", which Owlery reads neutral.
+    const neutral = given({}, { list: [passed("build"), { name: "inspection", state: "neutral", link: null }], inspectionCheck: { state: "neutral", link: null }, inspected: false });
+    expect(mergeOwed(neutral)).toEqual({ owed: false, why: "The check inspection on the pull request's head judged nothing, as a draft's or a hotfix branch's result does, so Owlery does not merge it." });
+    // A status success whose description the read of the head's statuses did not give (`github.ts#viewPullRequestUpdated`).
+    expect(mergeOwed(given({}, { inspectionCheck: { state: "passed", link: null }, inspected: false }))).toEqual({ owed: false, why: "Owlery could not read from GitHub whether the check inspection on the pull request's head judged the work, so it does not merge it until a later read does." });
+    expect(mergeOwed(given({}, { inspectionCheck: { state: "passed", link: null } }))).toEqual({ owed: true, method: "squash" });
   });
 
   it("owes none while a heavy decision the person's look does not hold stands decided, or a step stands left, and says so; and owes it once the person has read the one and taken the other (#55, scenarios 9 and 10)", () => {

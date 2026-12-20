@@ -188,12 +188,13 @@ gate's own run, before it writes `trail/gate.md` and the inspector
 `inspection.md`: those two arms, the inspection's `original:` line and the
 records arm's two refusals the inspector answers (`CONFIRMATION_OWED` and a
 `confirms:` line naming no `fixed` finding) print and do not fail. `--post`
-sends the check's outcome to GitHub as the check `inspection` on
+sends the check's outcome to GitHub as the commit status `inspection` on
 the payload's `pull_request.head.sha`, with the token of `GITHUB_TOKEN`
-(`post`). `outcome` is the one reading of that outcome: its conclusion and
-title, and the exit code below. A request GitHub refuses is a notice and
-changes no exit code; nothing is sent under `--worktree` or `--inspecting`, or
-without `GITHUB_TOKEN`.
+(`post`), and writes the outcome's summary to the run's step summary
+(`write_summary`). `outcome` is the one reading of that outcome: its
+conclusion and title, and the exit code below. A request GitHub refuses is a
+notice and changes no exit code; nothing is sent under `--worktree` or
+`--inspecting`, or without `GITHUB_TOKEN`.
 
 Exit: 0 nothing to refuse · 1 a refusal, each named `path:line  why` (a
 GitHub annotation in CI) · 2 the check could not run, a reader that will not
@@ -3266,7 +3267,7 @@ def judge(args):
     )
 
 
-# The check `--post` sends, and its title for each outcome. A cleared and a
+# The commit status `--post` sends, and its title for each outcome. A cleared and a
 # lapsed inspection have a title that names the Owl Chain, for verdict blocks
 # whose `workflow:` line names it, and one that names no workflow. A refusal
 # by the base's list of accepted inspectors has a title that names the list
@@ -3298,19 +3299,27 @@ REFUSED_TITLE = "The records are refused"
 SHOTS_TITLE = "The body lacks a screenshot's link"
 DRAFT_TITLE = "Draft: judged when it is ready"
 # The titles of a ready pull request on a hotfix branch (`hotfix_branch`) that
-# the check would refuse, or pass as declaring no work item: neutral, which a
-# required check lets through and Owlery's own merge does not. The second is
+# the check would refuse, or pass as declaring no work item: neutral, posted as
+# `success` with the title (`STATES`), which a required check lets through and
+# Owlery's own merge does not. The second is
 # the title where the head holds a cleared inspection and another arm refuses
 # the pull request (`head_cleared`).
 HOTFIX_TITLE = "Skipped for a hotfix branch: no cleared inspection at the head commit"
 HOTFIX_CLEARED_TITLE = "Skipped for a hotfix branch: cleared at the head commit, with other refusals"
 HOTFIX_TITLES = (HOTFIX_TITLE, HOTFIX_CLEARED_TITLE)
-# GitHub keeps a check's summary up to 65,535 characters, and the cut stays
-# below it.
+# GitHub shows a step's summary up to 1 MiB, and the cut stays far below it.
 SUMMARY_LIMIT = 60000
+# The state of the commit status for each conclusion. A status has no neutral
+# state, so a neutral result posts `success`, which a required check lets
+# through as it let a neutral check run through, and its title says it judged
+# nothing; Owlery reads such a status as neutral by that title.
+STATES = {SUCCESS: "success", NEUTRAL: "success", FAILURE: "failure"}
+# GitHub keeps a status's description up to 140 characters.
+DESCRIPTION_LIMIT = 140
 POST_TIMEOUT = 30
 NOT_POSTED = f"`{CHECK_NAME}` was not posted: {{why}}"
-POSTED = f"chain-check: posted `{CHECK_NAME}`, {{conclusion}}: {{title}}"
+NOT_SUMMED = "the run's summary of `" + CHECK_NAME + "` was not written: {why}"
+POSTED = f"chain-check: posted `{CHECK_NAME}`, {{state}}: {{title}}"
 Outcome = collections.namedtuple("Outcome", "exit conclusion title")
 
 
@@ -3419,7 +3428,7 @@ def plain(path, line, message):
 
 
 def summary(judged, result):
-    """The posted check's summary for RESULT, `outcome`'s: the newest
+    """The run's summary for RESULT, `outcome`'s: the newest
     verdict block of each judged work item as its record holds it, then each
     line the check refused, cut at `SUMMARY_LIMIT` characters. Where it
     holds neither, the sentence that says why nothing was judged. Where
@@ -3458,12 +3467,34 @@ def head_commit():
     return sha, None
 
 
+def write_summary(result, judged, environ=None):
+    """Appends RESULT's `summary` to the file `GITHUB_STEP_SUMMARY` names,
+    the run's step summary, which the status's link opens. Returns None where
+    it wrote it or the variable is unset, and the sentence of a notice where
+    the file would not take it."""
+    environ = os.environ if environ is None else environ
+    path = environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return None
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(summary(judged, result) + "\n")
+    except OSError as exc:
+        return NOT_SUMMED.format(why=exc.strerror or exc)
+    return None
+
+
 def post(result, judged, environ=None, opener=None):
-    """Sends RESULT as the check `inspection` on the payload's head commit:
-    one `POST` to `<GITHUB_API_URL>/repos/<GITHUB_REPOSITORY>/check-runs`
-    with the token of `GITHUB_TOKEN`. Returns None where GitHub took it, and
-    the sentence of a notice where nothing was sent or GitHub refused it. The
-    exit code is the check's either way."""
+    """Sends RESULT as the commit status `inspection` on the payload's head
+    commit: one `POST` to
+    `<GITHUB_API_URL>/repos/<GITHUB_REPOSITORY>/statuses/<sha>` with the
+    token of `GITHUB_TOKEN`, its state `STATES` gives for the conclusion, its
+    description the title cut at `DESCRIPTION_LIMIT` characters, and its link
+    the workflow run where `GITHUB_SERVER_URL` and `GITHUB_RUN_ID` name it. A
+    status stands under no workflow run, so a run that a later event of the
+    pull request cancels hides no verdict (#1640). Returns None where GitHub took it, and the sentence of a notice where
+    nothing was sent or GitHub refused it. The exit code is the check's
+    either way."""
     environ = os.environ if environ is None else environ
     opener = urllib.request.urlopen if opener is None else opener
     token = environ.get("GITHUB_TOKEN")
@@ -3477,14 +3508,15 @@ def post(result, judged, environ=None, opener=None):
         return NOT_POSTED.format(why=why)
     api = (environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
     sent = {
-        "name": CHECK_NAME,
-        "head_sha": sha,
-        "status": "completed",
-        "conclusion": result.conclusion,
-        "output": {"title": result.title, "summary": summary(judged, result)},
+        "context": CHECK_NAME,
+        "state": STATES[result.conclusion],
+        "description": result.title[:DESCRIPTION_LIMIT],
     }
+    server, run_id = environ.get("GITHUB_SERVER_URL"), environ.get("GITHUB_RUN_ID")
+    if server and run_id:
+        sent["target_url"] = f"{server.rstrip('/')}/{repository}/actions/runs/{run_id}"
     request = urllib.request.Request(
-        f"{api}/repos/{repository}/check-runs",
+        f"{api}/repos/{repository}/statuses/{sha}",
         data=json.dumps(sent).encode("utf-8"),
         method="POST",
         headers={
@@ -3507,7 +3539,8 @@ def post(result, judged, environ=None, opener=None):
 
 def main(argv=None):
     """The check. Returns the exit code `outcome` gives, and with `--post`
-    sends the outcome as the check `inspection`."""
+    writes the outcome's summary to the run's step summary and sends the
+    outcome as the commit status `inspection`."""
     ap = argparse.ArgumentParser(
         prog="chain-check",
         description="At the pull request: the declared parties left the records "
@@ -3533,9 +3566,12 @@ def main(argv=None):
                 why=f"{INSPECTING} runs before the inspector writes `{INSPECTION_FILE}`"
             )
         else:
+            unwritten = write_summary(result, judged)
+            if unwritten is not None:
+                print(CONSOLE.annotate("notice", "", 0, unwritten))
             said = post(result, judged)
         if said is None:
-            print(POSTED.format(conclusion=result.conclusion, title=result.title))
+            print(POSTED.format(state=STATES[result.conclusion], title=result.title))
         else:
             print(CONSOLE.annotate("notice", "", 0, said))
     return result.exit

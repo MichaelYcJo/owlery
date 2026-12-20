@@ -43,7 +43,7 @@ describe("the records place", () => {
     expect(text).toContain("\nname: inspection\n");
     expect(text).toContain("\njobs:\n  records:\n");
     expect(text).not.toContain("\n  inspection:\n");
-    expect(text).toContain("\n# The check posts its verdict as the check `inspection` on the pull request's\n");
+    expect(text).toContain("\n# The check posts its verdict as the commit status `inspection` on the pull\n# request's head commit, which an administrator can make required.\n");
     expect(text).toContain('git clone --quiet --depth 1 --branch v1.2.3 \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \\\n          || git clone --quiet --depth 1 --branch release/v1.2.3 \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"\n');
     expect(text).toContain("- name: the check, at Owlery 1.2.3\n");
     expect(text).not.toContain("<version>");
@@ -54,8 +54,8 @@ describe("the records place", () => {
     expect(text).toContain("fetch-depth: 0");
     // The job checks out the head commit the check posts on, which GitHub's own default, the merge of it into the base, is not.
     expect(text).toContain("      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n          fetch-depth: 0 # the check reads the commits since the base branch\n");
-    // The job may read the code and write a check, and nothing else; its step is handed the run's token.
-    expect(text).toContain("\npermissions:\n  contents: read\n  checks: write\n\n");
+    // The job may read the code, write a commit status, which the check posts its verdict as, and write a check, which the check of an earlier release posts it as, and nothing else (H2 of #1640); its step is handed the run's token.
+    expect(text).toContain("\npermissions:\n  contents: read\n  checks: write\n  statuses: write\n\n");
     expect(text).toContain("        env:\n          GITHUB_TOKEN: ${{ github.token }}\n");
     // The marker the root's README opens with is one of the lines the taken check tells a root by, and the check reads the lines the daemon does.
     expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nMARKERS = (${ROOT_MARKERS.map((line) => JSON.stringify(line)).join(", ")})\n`);
