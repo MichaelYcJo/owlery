@@ -16,7 +16,7 @@
 // `release-proposal.test.ts`; the session of no work item is the role
 // sessions' (`daemon-role-sessions-repository.test.ts`).
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -25,12 +25,13 @@ import { ORCHESTRATOR, routeHistory } from "../src/daemon/chain/judgments";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { ReleaseProposalSubject, type ReleaseProposalUses } from "../src/daemon/daemon-release-proposal";
 import { PROPOSAL_SAYS, PROPOSAL_STOPS } from "../src/daemon/release-proposal";
+import { RELEASES_FILE } from "../src/daemon/releases";
 import type { StoredRepository } from "../src/daemon/repositories";
 import { noBudgets } from "../src/shared/budgets";
 import type { WebSocket } from "ws";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
-import type { Release } from "../src/shared/protocol-release";
+import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import type { ProposeRelease } from "../src/shared/protocol-release-proposal";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
@@ -69,16 +70,18 @@ function remoted(name = "project") {
  * `remoted`, with the stand-in for `gh` holding issues 7 and 8, the role
  * bundle, and a role adapter that starts each session through the fake
  * `adapter` gives for the session's prompt and its place among the starts;
- * and a client that was told what the daemon holds. `prompts` holds each
+ * and a client that was told what the daemon holds. The daemon starts
+ * holding `releases` in its store, each of the repository's id 1. `prompts` holds each
  * start's prompt, a refused start's among them.
  */
-async function proposing(adapter: (prompt: string, at: number) => RoleAdapter, more: Partial<DaemonOptions> = {}) {
+async function proposing(adapter: (prompt: string, at: number) => RoleAdapter, more: Partial<DaemonOptions> = {}, releases: readonly Release[] = []) {
   const made = remoted();
   const gh = releaseGh(made.base);
   gh.write("view-7.json", { ...viewed(7, "Open a release"), body: "The dialog takes the version." });
   gh.write("view-8.json", { ...viewed(8, "Propose the number"), body: "" });
   const runDir = join(made.base, "run");
   mkdirSync(runDir);
+  if (releases.length > 0) writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: releases.length + 1, releases }), { mode: 0o600 });
   const prompts: string[] = [];
   const base = fakeAdapter();
   const roleAdapter: RoleAdapter = { ...base, start: (given, listener) => adapter(given.prompt, prompts.push(given.prompt) - 1).start(given, listener) };
@@ -106,6 +109,27 @@ const ask = (requestId: number, repo: string, issues: unknown = [7, 8]) => ({ ty
 /** A session of no work item the client was told of, past the id `after`, once the client was told of it in the state `state`. */
 const sessionPast = (c: Awaited<ReturnType<typeof client>>, after: number, state: HeadlessInfo["state"]): Promise<HeadlessInfo> => c.until(() => told(c).find((info) => info.workItemId === NO_WORK_ITEM && info.id > after && info.state === state));
 
+/** A release of the repository of id 1 whose opening stopped at its first step, as a daemon that ended during the opening leaves it: the store starts no step of it. */
+const stoppedOpening = (id: number, version: string): Release => ({
+  id,
+  repositoryId: 1,
+  version,
+  branch: `release/v${version}`,
+  remote: "origin",
+  defaultBranch: "main",
+  cutFrom: null,
+  milestone: null,
+  issues: [7],
+  versionMove: 7,
+  order: "",
+  answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "owlery", words: "Merge each", at: 0 }, releaseMerge: { by: "person", words: releaseMergeWords("person", "main"), at: 0 } },
+  request: null,
+  state: "opening",
+  stopped: { step: "fetch", says: "The daemon ended." },
+  openedAt: 0,
+  close: null,
+});
+
 /** The answers the client was given to the ask `requestId`. */
 const answersTo = (c: Awaited<ReturnType<typeof client>>, requestId: number) => c.messages.filter((m) => (m.type === "error" || m.type === "releaseProposal") && m.requestId === requestId);
 
@@ -116,7 +140,8 @@ const holding = (): RoleAdapter => fakeAdapter({ delayMs: 60_000 });
 describe("a window's ask for a release's proposal", () => {
   it("answers with the proposal after the headless message of the finished session, holding the version to the remote's last tag and to none where the remote holds none, and writes nothing (A9, A11)", async () => {
     const adapter = answering();
-    const { c, repo, remote, gh, runDir, prompts } = await proposing(() => adapter);
+    const { c, repo, remote, gh, runDir, prompts } = await proposing(() => adapter, {}, [stoppedOpening(1, "0.9.0"), { ...stoppedOpening(2, "0.6.0"), state: "closed", stopped: null }]);
+    const store = readFileSync(join(runDir, RELEASES_FILE), "utf8");
     const refs = git(remote, "for-each-ref");
     c.send(ask(1, repo));
     const proposed = await c.message("releaseProposal", (m) => m.requestId === 1);
@@ -129,16 +154,17 @@ describe("a window's ask for a release's proposal", () => {
     expect(prompts[0]).toContain("- The last release's tag on the remote: `v0.7.0`.");
     expect(prompts[0]).toContain("### #7, change 1 of 2");
     expect(prompts[0]).toContain("The dialog takes the version.");
+    expect(prompts[0]).toContain("- The releases Owlery holds for the repository that are not closed: `0.9.0`.");
 
     git(remote, "tag", "-d", "v0.7.0");
     c.send(ask(2, repo));
     expect(await c.message("releaseProposal", (m) => m.requestId === 2)).toMatchObject({ ...PROPOSED, lastTag: null });
     expect(prompts[1]).toContain("- The last release's tag: none.");
-    // Nothing is written: the picked issues were only read, the remote holds what it held but the tag the case took away, and neither the repository nor the run folder holds a release.
+    // Nothing is written: the picked issues were only read, the remote holds what it held but the tag the case took away, the repository holds no change, and the store of releases what it held.
     expect(gh.calls().every((call) => call.startsWith("issue view "))).toBe(true);
     expect(git(remote, "for-each-ref")).toBe(refs.split("\n").filter((line) => !line.endsWith("refs/tags/v0.7.0")).join("\n"));
     expect(git(repo, "status", "--porcelain")).toBe("");
-    expect(existsSync(join(runDir, "releases.json"))).toBe(false);
+    expect(readFileSync(join(runDir, RELEASES_FILE), "utf8")).toBe(store);
   });
 
   it("answers an ask it reads nothing for, and each read that fails, with one sentence that names what it stopped at, and starts no session (A1, A10)", async () => {
