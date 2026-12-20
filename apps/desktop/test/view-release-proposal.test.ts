@@ -139,6 +139,9 @@ describe("a proposal the person changed (A5)", () => {
     expect([pickLine(more, 14), pickLine(more, 15)]).toEqual(["Track 1: It carries what 12 asks.", ""]);
     const fewer = picksChanged(SHOWN, toggled(SHOWN.picks, { number: 13, title: "Show" })).dialog;
     expect(proposalSays(fewer).says).toBe(`${proposalSays(SHOWN).says} ${PROPOSAL_OTHER_ISSUES}`);
+    // As many picks as the proposal names, one of them another issue.
+    const swapped = picksChanged(fewer, toggled(fewer.picks, { number: 15, title: "More" })).dialog;
+    expect(proposalSays(swapped).says).toBe(`${proposalSays(SHOWN).says} ${PROPOSAL_OTHER_ISSUES}`);
     expect(PROPOSAL_OTHER_ISSUES).toBe("The proposal was made for other issues than the ones picked now.");
   });
 });
