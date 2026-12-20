@@ -81,6 +81,11 @@ describe("the records place", () => {
     const both = workflowText("0.0.4").replace("--branch release/next \\\n", "--branch release/next \\\n          || git clone --quiet --depth 1 --branch release/v0.0.4 \\\n");
     expect(both).toContain("--branch release/v0.0.4 \\");
     expect([pinnedVersion(both), pinnedVersion(both.replace("--branch release/v0.0.4 \\", "--branch release/v0.0.3 \\"))]).toEqual(["0.0.4", null]);
+    // The fallback line read where it ends the text, and not where a blank follows its backslash.
+    const now = workflowText("0.0.4");
+    const ending = now.slice(0, now.indexOf("--branch release/next \\\n") + "--branch release/next \\".length);
+    expect(ending.endsWith("|| git clone --quiet --depth 1 --branch release/next \\")).toBe(true);
+    expect([pinnedVersion(ending), pinnedVersion(now.replace("--branch release/next \\\n", "--branch release/next \\ \n"))]).toEqual(["0.0.4", null]);
     for (const text of [workflowText("0.0.4"), earlierWorkflow("0.0.4")]) {
       const fallbackless = text.replace(/ {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
       expect(fallbackless).not.toContain("--branch release/");
