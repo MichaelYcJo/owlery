@@ -72,6 +72,11 @@ The settling session reads each operation's `to` as the text the section holds o
 
 Where finding 1's fix changes what the paragraph says of a taken milestone, the sentence this row quotes changes with it. The row then quotes the sentence as the fix leaves it.
 
+```aicd
+verdict: fixed 80acafc01
+answer: The orchestrator rewrote the `to` of the first and third operations of `frame/design.md` *Rule changes* to the passage `docs/architecture.md` and `docs/architecture.ko.md` hold at `80acafc01`, from "A framer reads its work item's issue" (and "framer는 자기 작업의 이슈") to the end the old `to` reached, the milestone sentence included, and placed the correction row of 2026-12-21 in `frame/plan.md` *Judgments of the run*. The same commit took out of `changelog.md` the clause that an order changed since the opening reaches the next frame, since `releases.ts` gives no change of a release's order.
+```
+
 ## Confirmations
 
 ```aicd
