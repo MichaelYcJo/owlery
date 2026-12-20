@@ -83,8 +83,8 @@ export function showRelease(): void {
     if (releaseDialogElement.open) releaseDialogElement.close();
     return;
   }
-  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where a release the daemon keeps appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped and asked again, and an answer still on its way is let go (`askPlan`), so neither a row's "Continue with this setup" nor the press of the dialog runs a plan read before the move.
-  const releases = JSON.stringify(held.releases);
+  // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where a release the daemon keeps appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped and asked again, and an answer still on its way is let go (`askPlan`), so neither a row's "Continue with this setup" nor the press of the dialog runs a plan read before the move. What the daemon read of an open release's milestone, and the failure of its latest read (#1238, H1), change at each read and move no release, so they are left out of the comparison and a read drops no plan.
+  const releases = JSON.stringify(held.releases.map(({ milestoneIssues: _reading, milestoneFailure: _failure, ...release }) => release));
   if (releases !== dialog.releases) {
     dialog = { ...dialog, releases, plan: null };
     askPlan();

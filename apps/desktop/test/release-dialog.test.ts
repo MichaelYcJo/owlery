@@ -202,6 +202,28 @@ describe("the dialog Open a release in the built app (A1)", () => {
     expect(gh.calls().filter((call) => call.startsWith("issue view 10 "))).toEqual([]);
     await app.click("#release-cancel");
   });
+
+  it("keeps the plan of the version typed when a read of the open release's milestone fails, and when one reads another issue, since a read moves no release (round 1's finding 1)", async () => {
+    const plan = `document.getElementById("release-plan").textContent`;
+    const says = `[...document.querySelectorAll("#release-releases > li > p")].map((sentence) => sentence.textContent)`;
+    const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
+    await openDialog();
+    await put("release-version", "0.9.0", "input");
+    await app.until(`${plan} !== "" && !${plan}.startsWith("Asking")`, "the plan of the version typed");
+    const planned = await text("release-plan");
+    // Each read is the refresh's look, and each changes what the row shows, so the lists reach the window. The plan is read in the evaluation that sees the row change, so a plan dropped at that draw reads "Asking what the release takes…".
+    const after = (shown: string, what: string): Promise<string> => until(async () => {
+      const [drawn, now] = await value<[boolean, string]>(`[${shown}, ${plan}]`);
+      return drawn ? now : undefined;
+    }, what);
+    gh.fail("milestone-issues", 1, "HTTP 502: Bad Gateway");
+    await value(`document.getElementById("refresh-lists").click()`);
+    expect(await after(`${says}.some((sentence) => sentence.startsWith("The latest read of the milestone failed") && sentence.includes("HTTP 502"))`, "the row with the failed read")).toBe(planned);
+    gh.write("milestone-issues.json", [...[7, 8, 9, 10, 11].map((number) => ({ number, title: `Issue ${String(number)}`, html_url: `https://github.com/owner/project/issues/${String(number)}`, state: "open" })), { number: 5, title: "Issue 5", html_url: "https://github.com/owner/project/issues/5", state: "closed" }]);
+    await value(`document.getElementById("refresh-lists").click()`);
+    expect(await after(`${lines}.some((line) => line.startsWith("#11 ")) && !${says}.some((sentence) => sentence.startsWith("The latest read"))`, "the row with #11 read")).toBe(planned);
+    await app.click("#release-cancel");
+  });
 });
 
 describe("a release that asks again who merges it, in the built app (#1107, round 1's finding 5)", () => {

@@ -45,7 +45,8 @@ export type ReleaseMerger = "person" | "owlery";
  * What the dialog holds: the repository's milestones, the one shown, the
  * issues of each milestone it was shown, the picks in their order, the
  * version typed with the plan the daemon gave for it, the releases the
- * daemon keeps as the dialog last drew them, the issue whose pull request
+ * daemon keeps as the dialog last drew them, without what the daemon read of
+ * each one's milestone (#1238, H1), the issue whose pull request
  * moves the version, the order for the milestone's description, the three
  * answers, and the plan whose setup a hand-over of an open release's issue
  * runs, or nothing before the daemon answered it (#1238, W1).
