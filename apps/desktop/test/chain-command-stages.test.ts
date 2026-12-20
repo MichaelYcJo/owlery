@@ -228,6 +228,20 @@ describe("the chain command", () => {
     expect(prompt).not.toContain(on.repo);
   });
 
+  it("names in round 1's prompt the run of lines a merge of the base dropped, under the merge with its message, as the daemon's chain does (A8 and A9 of #825)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    git(on.repo, "checkout", "--quiet", "main");
+    write(on.repo, "base.txt", "from the base\n");
+    const merged = commitAll(on.repo, "feat: the base's file");
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    git(on.repo, "merge", "--quiet", "--no-ff", "--no-commit", "main");
+    git(on.repo, "rm", "--quiet", "--force", "base.txt");
+    git(on.repo, "commit", "--quiet", "-m", "Merge main, without base.txt");
+    await on.said(["start"]);
+    const prompt = read((await on.said(["owed"])).prompt);
+    expect(prompt).toContain(`, of \`${merged.slice(0, 7)}\`, whose message reads:\n  > Merge main, without base.txt\n  - \`base.txt\`, line 1, added by \`${merged.slice(0, 7)}\`:\n    | from the base\n`);
+  });
+
   it("writes the pull request body's inspection section and the back's section into the run folder, the back saying that the stages ran outside the daemon, and refuses a branch with no verdict", async () => {
     const on = await commandOn(cleanups, { world: greetWork });
     await on.said(["start"]);
