@@ -77,6 +77,7 @@ describe("the proposal a press carries", () => {
       [{ ...PROPOSAL, version: 8 }, says("its number is no text")],
       [{ ...PROPOSAL, versionGrounds: null }, says("the grounds of its number are no text")],
       [{ ...PROPOSAL, tracks: "Track 1: #919." }, says("its tracks are no list")],
+      [{ ...PROPOSAL, tracks: { issues: [] } }, says("its tracks are no list")],
       [{ ...PROPOSAL, tracks: [...PROPOSAL.tracks, { issues: "#5" }] }, says("track 3 holds no list of issues")],
       [{ ...PROPOSAL, tracks: [...PROPOSAL.tracks, [5]] }, says("track 3 holds no list of issues")],
       [{ ...PROPOSAL, tracks: [{ issues: [{ number: 0, grounds: "" }] }] }, says("0 in track 1 is no issue's number: an issue is named by a whole number from 1")],
