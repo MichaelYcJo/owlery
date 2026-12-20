@@ -153,7 +153,7 @@ export function pinnedVersion(text: string | null): string | null {
   if (text === null) return null;
   const named = (pattern: RegExp): string[] => [...text.matchAll(pattern)].map((match) => match[1] ?? "");
   const [tags, numbered] = [named(/--branch v([^\s\\]+) \\$/gmu), named(/--branch release\/v([^\s\\]+) \\$/gmu)];
-  const integration = text.split("\n").some((line) => line.endsWith(`--branch ${INTEGRATION_BRANCH} \\`));
+  const integration = new RegExp(`--branch ${INTEGRATION_BRANCH} \\\\$`, "mu").test(text);
   const [first] = tags;
   if (first === undefined || (numbered.length === 0 && !integration)) return null;
   return [...tags, ...numbered].every((version) => version === first) ? first : null;

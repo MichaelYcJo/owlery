@@ -86,6 +86,11 @@ describe("the records place", () => {
     const ending = now.slice(0, now.indexOf("--branch release/next \\\n") + "--branch release/next \\".length);
     expect(ending.endsWith("|| git clone --quiet --depth 1 --branch release/next \\")).toBe(true);
     expect([pinnedVersion(ending), pinnedVersion(now.replace("--branch release/next \\\n", "--branch release/next \\ \n"))]).toEqual(["0.0.4", null]);
+    // A workflow whose lines end in CR LF reads as the same workflow with LF line ends, in either spelling, a pin and no pin alike (finding 1 of round 1).
+    for (const text of [now, earlierWorkflow("0.0.4"), apart, both, both.replace("--branch release/v0.0.4 \\", "--branch release/v0.0.3 \\")]) {
+      expect(pinnedVersion(text.replace(/\n/gu, "\r\n"))).toBe(pinnedVersion(text));
+    }
+    expect([now, earlierWorkflow("0.0.4")].map((text) => pinnedVersion(text.replace(/\n/gu, "\r\n")))).toEqual(["0.0.4", "0.0.4"]);
     for (const text of [workflowText("0.0.4"), earlierWorkflow("0.0.4")]) {
       const fallbackless = text.replace(/ {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
       expect(fallbackless).not.toContain("--branch release/");
