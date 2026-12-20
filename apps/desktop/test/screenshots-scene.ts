@@ -178,6 +178,11 @@ export const HOME_USED = 0.3;
 export const ADDED = "dana@example.com";
 /** The file in the daemon's run folder that holds the stand-in's login while it stands, so the sign-in pane of that add stays open with its process running. */
 export const HOLD_LOGIN = "sample-cli.hold-login";
+/** The Claude Code config folder the app's daemon and its panes are given, under the scene repository's base folder, which a session of System default runs with. Nothing of it is run. */
+export const CLAUDE_CONFIG = "claude-config";
+/** The files in that folder that have the stand-in for the CLI hold a release's proposal while the first stands, and fail it where the second stands (fixtures/sample-cli.sh). */
+export const HOLD_PROPOSAL = "sample-cli.hold-proposal";
+export const FAIL_PROPOSAL = "sample-cli.fail-proposal";
 export const PARKED_RECORDS = "1795396351-choose-the-base-of-the-hotfix";
 /** The repository's broad gate command, as its `config.json` names it, the script it runs, which the repository holds, and what a run of it prints, which the run stores as the output of the parked chain's gate. No chain runs a gate, so nothing runs the command. */
 export const GATE = "sh scripts/check.sh";
