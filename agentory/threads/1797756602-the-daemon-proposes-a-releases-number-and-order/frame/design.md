@@ -125,12 +125,12 @@ This work item changes no flow a person follows in the window: the dialog "Open 
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: The daemon proposes neither the number nor the order.
-  to: The dialog shows no proposal of the number or the order yet. The daemon proposes both where a window asks, as the paragraph that opens **A window's ask has the orchestrator propose a release's planned number and the order of its issues** states, and the dialog that asks is the remaining part of issue #1237.
+  to: The dialog shows no proposal of the number or the order yet. The daemon proposes both where a window asks, as the paragraph that opens **A window's ask has the orchestrator propose a release's planned number and the order of its issues** states, and the dialog that asks is issue #1677.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: 데몬은 버전 번호도 순서도 제안하지 않습니다.
-  to: 대화상자는 아직 번호와 순서의 제안을 보여 주지 않습니다. 창이 물으면 데몬이 둘을 제안하며, **창이 물으면 orchestrator가 릴리스의 계획 번호와 이슈 순서를 제안하고**로 시작하는 문단이 그것을 말합니다. 대화상자가 묻게 하는 일은 이슈 #1237의 남은 부분입니다.
+  to: 대화상자는 아직 번호와 순서의 제안을 보여 주지 않습니다. 창이 물으면 데몬이 둘을 제안하며, **창이 물으면 orchestrator가 릴리스의 계획 번호와 이슈 순서를 제안하고**로 시작하는 문단이 그것을 말합니다. 대화상자가 묻게 하는 일은 이슈 #1677입니다.
 - add
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
