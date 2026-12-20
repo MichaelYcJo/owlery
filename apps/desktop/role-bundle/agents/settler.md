@@ -103,9 +103,12 @@ directory of `skills/agent-contract/SKILL.md` rule 17.
    block, numbered from 1, open or closed as step 2 decides it; a memo
    that names nothing as not verified holds the one block that says so,
    with its grounds. Keep its other sections as prose, outside every block.
-   A memo you were to rewrite and left unread stops the settle: Owlery reads
-   each memo again after your session, and pushes nothing where one still
-   does not read.
+   A memo your prompt names as `old form` or `no block` that you leave in no
+   form Owlery's reader reads as rows or as `none` stops the settle: Owlery
+   reads each such memo again after your session, and pushes nothing where
+   one still does not read. A memo your prompt names as `unread` that still
+   does not read stops nothing: its directory stays, and the settle's pull
+   request, where one opens, names it with the reader's reasons.
 4. **Change nothing else.** Owlery's commit takes only the paths under the
    policy root and the `gaps.md` at the top of the release's directories.
    Where the settle needs a change elsewhere, such as a case that pins a

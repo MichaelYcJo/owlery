@@ -35,7 +35,7 @@ describe("the settler's definition", () => {
       expect(settler, kind).toContain(kind);
   });
 
-  it("writes the released rule changes in the order the work merged, leaving a section that states the latest decision the code bears out, writing one that does not, and writing what the code does where the code moved past the decision; rewrites a memo that does not read in the closing memo's form; and writes nothing but the policy root and the memos, commits nothing, asks nobody and runs nothing that leaves the machine (Scope item 1)", () => {
+  it("writes the released rule changes in the order the work merged, leaving a section that states the latest decision the code bears out, writing one that does not, and writing what the code does where the code moved past the decision; rewrites a memo that does not read in the closing memo's form, that such a memo read `old form` or `no block` it leaves unread stops the settle and one read `unread` stops nothing (A6); and writes nothing but the policy root and the memos, commits nothing, asks nobody and runs nothing that leaves the machine (Scope item 1)", () => {
     for (const rule of [
       "You write two kinds of file and no other: the documents of the policy root your prompt names, and the closing memo, `gaps.md`, at the top of each of the release's directories your prompt lists.",
       "You commit nothing, push nothing, open no pull request and no issue, ask nobody, and run no command that leaves the machine.",
@@ -43,6 +43,8 @@ describe("the settler's definition", () => {
       "Write a section that does not, placing each operation's `to` as that form places it, in the order the work merged",
       "Where the code moved past the decision an operation states, as where a later work item changed what the rule names without an operation of its own, write what the code does and say so in your answer.",
       "A memo your prompt names as `old form`, `no block` or `unread` you rewrite in the form",
+      "A memo your prompt names as `old form` or `no block` that you leave in no form Owlery's reader reads as rows or as `none` stops the settle: Owlery reads each such memo again after your session, and pushes nothing where one still does not read.",
+      "A memo your prompt names as `unread` that still does not read stops nothing: its directory stays, and the settle's pull request, where one opens, names it with the reader's reasons.",
       "Where the policy root does not stand, write no rule change, and say in your answer that the repository holds no policy root.",
       "Where the settle needs a change elsewhere, such as a case that pins a sentence of an old rule, do not make it: name the path and the change in your answer",
       "Your answer is prose, which Owlery puts in the pull request's body as you wrote it, and no code reads a field of it.",
