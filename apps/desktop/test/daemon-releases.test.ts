@@ -26,7 +26,7 @@ import type { WebSocket } from "ws";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
-import { answersOf, routingSays, versionMoveSays } from "../src/daemon/release-opening";
+import { answersOf, releaseOrderSays, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
 import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
@@ -154,7 +154,7 @@ describe("a release opened from a milestone's issues", () => {
     expect([gh.moved(7), gh.moved(8)]).toEqual([true, true]);
     const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open" && m.workItems.length === 2);
     const [release] = lists.releases ?? [];
-    expect(release).toMatchObject({ id: 1, repo, version: "0.8.0", branch: "release/v0.8.0", remote: "origin", defaultBranch: "main", cutFrom: main, milestone: { number: 33, title: TITLE, made: true }, issues: [7, 8], versionMove: 8, state: "open", stopped: null, openedAt: NOW });
+    expect(release).toMatchObject({ id: 1, repo, version: "0.8.0", branch: "release/v0.8.0", remote: "origin", defaultBranch: "main", cutFrom: main, milestone: { number: 33, title: TITLE, made: true, description: null }, issues: [7, 8], versionMove: 8, state: "open", stopped: null, openedAt: NOW });
     expect(release?.answers).toEqual({ route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: NOW }, releaseMerge: { by: "person", words: "I merge it and tag it", at: NOW } });
     // The chain a hand-over starts can give its work item a request of its own where it stops before its batch, so the request is read from the release: the hand-over's, the first the store gave.
     expect(lists.workItems.map((item) => [item.issue?.number, item.baseBranch])).toEqual([
@@ -193,7 +193,7 @@ describe("a release opened from a milestone's issues", () => {
     expect(gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/issues?"))).toEqual(["api repos/{owner}/{repo}/issues?milestone=33&state=all&per_page=100"]);
   });
 
-  it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5)", async () => {
+  it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5), and the paragraph of the release's order and issues, as the daemon keeps them, in each one's before the ask for the build-after: block (#1250 A1, A6)", async () => {
     const { adapter, started } = noted(fakeAdapter());
     const { repo, c } = await releasing({ roleAdapter: adapter });
     c.send(press(repo, 1, { issues: [7, 8], versionMove: 8 }));
@@ -220,10 +220,14 @@ describe("a release opened from a milestone's issues", () => {
     expect(ofIssue(8)?.prompt).toContain(`/issue.md\`\n${line}\n`);
     expect(ofIssue(7)?.prompt).toBeDefined();
     expect(ofIssue(7)?.prompt).not.toContain("- The version:");
+    // The kept release's order, as the press gave it, and its issues reach each framer, just before the ask for the block.
+    expect(release.order).toBe("Track 1: #7, #8.");
+    for (const number of [7, 8]) expect(ofIssue(number)?.prompt, `#${String(number)}`).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
   });
 
-  it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, and only the picked issue not in the milestone moves (A7)", async () => {
-    const { repo, remote, gh, c } = await releasing();
+  it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, only the picked issue not in the milestone moves (A7), and the release keeps the description the milestone held, which each work item's frame stage's prompt quotes (#1250, round 1's finding 1)", async () => {
+    const { adapter, started } = noted(fakeAdapter());
+    const { repo, remote, gh, c } = await releasing({ roleAdapter: adapter });
     git(repo, "push", "--quiet", "origin", "main:refs/heads/release/v0.8.0");
     const stood = remoteAt(remote, "release/v0.8.0");
     git(repo, "commit", "--quiet", "--allow-empty", "-m", "a later commit");
@@ -240,6 +244,25 @@ describe("a release opened from a milestone's issues", () => {
     expect(gh.calls().filter((call) => call.includes("-X POST"))).toEqual([]);
     const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open");
     expect(lists.releases?.[0]).toMatchObject({ cutFrom: null, milestone: { number: 33, made: false } });
+    // The release keeps the description the milestone held before the opening's paragraph, and each framer is handed it quoted in the paragraph of the release's order.
+    const release = lists.releases?.[0] as Release;
+    expect(release.milestone?.description).toBe("Goals of the release.");
+    const framers = await until(() => {
+      const prompts = started.filter((options) => options.role?.role === "framer");
+      return prompts.length === 2 ? prompts : undefined;
+    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    for (const options of framers) expect(options.prompt).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
+    expect(releaseOrderSays(release)).toContain(`"${TITLE}" (https://github.com/owner/project/milestone/33), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:\n\`\`\`text\nGoals of the release.\n\`\`\`\n`);
+  });
+
+  it("takes a milestone whose description holds the paragraph an opening that stopped wrote, writes the description no second time, and keeps of it the text before the paragraph (#1250)", async () => {
+    const { repo, gh, c } = await releasing();
+    gh.write("milestones.json", [milestone(33, TITLE, "open", "Goals of the release.\n\nOwlery opened release 0.8.0 from these issues. On 2026-12-14 the branch release/v0.8.0 was cut from main at 7914d1658.")]);
+    c.send(press(repo, 1));
+    await c.message("releaseOpened", (m) => m.requestId === 1);
+    expect(gh.calls().filter((call) => call.includes("-X PATCH"))).toEqual([]);
+    const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open");
+    expect(lists.releases?.[0]?.milestone).toMatchObject({ number: 33, made: false, description: "Goals of the release." });
   });
 
   it("refuses, before anything is pushed, written or kept, a remote's tag of the version, a closed milestone of its title, a version the daemon holds open, a repository with no remote, a gh that is not logged in, input the opening refuses and a merge into a branch the person merges (A4, A8)", async () => {

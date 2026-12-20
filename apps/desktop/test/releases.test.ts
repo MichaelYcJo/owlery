@@ -57,12 +57,24 @@ describe("the releases the daemon keeps", () => {
     expect(store.add(NEW)).toEqual(ADDED);
     expect(fileOf(runDir)).toEqual({ nextReleaseId: 2, releases: [ADDED] });
     expect(statSync(join(runDir, RELEASES_FILE)).mode & 0o777).toBe(0o600);
-    const milestone = { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: true };
+    const milestone = { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: true, description: null };
     expect(store.set(1, { cutFrom: "7914d1658", milestone, request: 4 })).toBe(true);
     expect(store.set(1, { state: "open" })).toBe(true);
     const open = { ...ADDED, cutFrom: "7914d1658", milestone, request: 4, state: "open" };
     expect(store.release(1)).toEqual(open);
     expect(new ReleaseStore(runDir).releases()).toEqual([open]);
+  });
+
+  it("keeps a taken milestone's description and reads it back, and reads a milestone an earlier build kept with no description as one with none (#1250)", () => {
+    const runDir = runFolder();
+    const store = new ReleaseStore(runDir, () => PRESS);
+    store.add(NEW);
+    const taken = { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: false, description: "Track 1: #919, then #917." };
+    store.set(1, { milestone: taken });
+    expect(new ReleaseStore(runDir).release(1)?.milestone).toEqual(taken);
+    const { description: _, ...earlier } = taken;
+    writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [{ ...ADDED, milestone: earlier }] }));
+    expect(new ReleaseStore(runDir).release(1)?.milestone).toEqual({ ...earlier, description: null });
   });
 
   it("gives no id twice: not to a store started later, not one a file's count gave to a release no longer in it, and past the highest id of a file whose count stands below it", () => {

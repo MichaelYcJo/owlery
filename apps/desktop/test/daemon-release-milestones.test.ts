@@ -40,7 +40,7 @@ const releaseOf = (id: number, version: string, milestone: number | null, more: 
   remote: "origin",
   defaultBranch: "main",
   cutFrom: null,
-  milestone: milestone === null ? null : { number: milestone, title: `release: ${version}`, url: `https://github.com/owner/project/milestone/${String(milestone)}`, made: true },
+  milestone: milestone === null ? null : { number: milestone, title: `release: ${version}`, url: `https://github.com/owner/project/milestone/${String(milestone)}`, made: true, description: null },
   issues: [7],
   versionMove: 7,
   order: "",

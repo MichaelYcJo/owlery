@@ -20,7 +20,7 @@ const RELEASE: Release = {
   remote: "origin",
   defaultBranch: "main",
   cutFrom: "7914d1658",
-  milestone: { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: true },
+  milestone: { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: true, description: null },
   issues: [919, 917],
   versionMove: 917,
   order: "",
