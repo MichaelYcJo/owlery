@@ -94,15 +94,14 @@ function hunksOf(diff: string): { inserted: Map<number, string>; removed: Set<nu
   let old = 0;
   let next = 0;
   let insertion = false;
-  let inHunk = false;
+  // The lines before the first hunk name the file: its `---` line counts as a removed line 0, which no file holds, and its `+++` line falls in no hunk that inserts.
   for (const line of diff.split("\n")) {
     const header = HUNK.exec(line);
     if (header !== null) {
-      [old, next, inHunk] = [Number(header[1]), Number(header[3]), true];
+      [old, next] = [Number(header[1]), Number(header[3])];
       insertion = header[2] === "0";
       continue;
     }
-    if (!inHunk) continue;
     if (line.startsWith("-")) removed.add(old++);
     else if (line.startsWith("+")) {
       if (insertion) inserted.set(next, line.slice(1));

@@ -9,7 +9,7 @@
 // real git.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -49,7 +49,7 @@ const SIX = ["first", "second", "third", "fourth", "fifth", "sixth"];
  * `o` before `shared`, keeping the line `z` of `f.txt` that `o` added and
  * `shared` removed, so `git blame` gives `z` to `o`, a commit `shared` holds.
  * `main` also changes the line `y` of `other.txt` in place and the bytes of
- * `picture.bin`. `work` inserts its own line where `main` inserted in
+ * `picture.bin`, and `b` adds `added.txt`. `work` inserts its own line where `main` inserted in
  * `cases.txt` and in `f.txt`, and changes `y` and `picture.bin` too, so a
  * merge of `main` stops in conflict at all four.
  *
@@ -66,7 +66,7 @@ function dropWorld() {
   commitFiles(repo, { "g.txt": text("g") }, "x adds g");
   git(repo, "checkout", "--quiet", "main");
   const a = commitFiles(repo, { "cases.txt": text("first", "second", "base case A1", "base case A2", "third", "fourth", "fifth", "sixth") }, "a");
-  const b = commitFiles(repo, { "cases.txt": text("first", "second", "base case A1", "base case A2", "base case B", "third", "fourth", "fifth", "sixth"), "other.txt": text("x", "y on base"), "picture.bin": Buffer.from([0, 9, 9, 0]) }, "b");
+  const b = commitFiles(repo, { "cases.txt": text("first", "second", "base case A1", "base case A2", "base case B", "third", "fourth", "fifth", "sixth"), "other.txt": text("x", "y on base"), "picture.bin": Buffer.from([0, 9, 9, 0]), "added.txt": text("new one", "new two") }, "b");
   try {
     execFileSync("git", ["merge", "--quiet", "--no-ff", "--no-commit", "x"], { cwd: repo, stdio: "pipe" });
   } catch {
@@ -106,17 +106,22 @@ function startMerge(repo: string, ...branches: string[]): void {
   }
 }
 
-/** Writes each file of a resolution, in a folder it makes where the path names one, and stages everything. */
-function stage(repo: string, files: Record<string, string | Buffer>): void {
+/** Writes each file of a resolution, in a folder it makes where the path names one, removes each path given null, and stages everything. */
+function stage(repo: string, files: Record<string, string | Buffer | null>): void {
   for (const [path, content] of Object.entries(files)) {
+    if (content === null) {
+      rmSync(join(repo, path), { force: true });
+      continue;
+    }
     mkdirSync(join(repo, path, ".."), { recursive: true });
     writeFileSync(join(repo, path), content);
   }
   git(repo, "add", "--all");
 }
 
-/** The resolution that takes the branch's side of `cases.txt`, `f.txt` and `other.txt`, and the merged side of `picture.bin`, where git's own merge keeps the branch's bytes, and adds a file in the merge. */
+/** The resolution that takes the branch's side of `cases.txt`, `f.txt` and `other.txt`, and the merged side of `picture.bin`, where git's own merge keeps the branch's bytes, removes `added.txt`, and adds a file in the merge. */
 const BRANCH_SIDE = {
+  "added.txt": null,
   "cases.txt": text("first", "second", "work case", "third", "fourth", "fifth", "sixth"),
   "f.txt": text("a", "w", "b"),
   "other.txt": text("x", "y on work"),
@@ -145,15 +150,18 @@ function standing(repo: string): unknown {
 }
 
 describe("what a merge dropped", () => {
-  it("names each run of lines the merged commit inserted that the staged result does not hold, with its path, its lines' numbers in the merged commit's file, its lines and the merged side's commits that added them, none where blame names only a commit the shared commit holds; not a line it changed in place; the paths it cannot read; and the same for the merge commit made from it (A3, A5)", async () => {
+  it("names each run of lines the merged commit inserted that the staged result does not hold, a file it removed among them and a file's unstaged edit read as staged, with its path, its lines' numbers in the merged commit's file, its lines and the merged side's commits that added them, none where blame names only a commit the shared commit holds; not a line it changed in place; the paths it cannot read; and the same for the merge commit made from it (A3, A5)", async () => {
     const w = await dropping.copy(cleanups);
     const main = git(w.repo, "rev-parse", "main").trim();
     startMerge(w.repo, "main");
     stage(w.repo, BRANCH_SIDE);
+    // The file holds the inserted lines again, unstaged, and the reading reads the staged content, which a commit takes.
+    writeFileSync(join(w.repo, "cases.txt"), text("first", "second", "work case", "base case A1", "base case A2", "base case B", "third", "fourth", "fifth", "sixth"));
     const before = standing(w.repo);
     const expected = {
       merged: main,
       runs: [
+        { path: "added.txt", first: 1, last: 2, lines: ["new one", "new two"], commits: [w.b] },
         { path: "cases.txt", first: 3, last: 5, lines: ["base case A1", "base case A2", "base case B"], commits: [w.a, w.b] },
         { path: "f.txt", first: 2, last: 2, lines: ["z"], commits: [] },
       ],
@@ -175,7 +183,7 @@ describe("what a merge dropped", () => {
     const w = await dropping.copy(cleanups);
     const main = git(w.repo, "rev-parse", "main").trim();
     startMerge(w.repo, "main");
-    stage(w.repo, { ...BRANCH_SIDE, "cases.txt": text("first", "second", "work case", "base case A1", "base case A2", "base case B", "third", "fourth", "fifth", "sixth"), "f.txt": text("a", "w", "z", "b") });
+    stage(w.repo, { ...BRANCH_SIDE, "added.txt": text("new one", "new two"), "cases.txt": text("first", "second", "work case", "base case A1", "base case A2", "base case B", "third", "fourth", "fifth", "sixth"), "f.txt": text("a", "w", "z", "b") });
     expect(await mergeDrops(w.repo)).toEqual({ merged: main, runs: [], notRead: [{ path: "a folder/new file.txt", why: "in neither side" }, { path: "picture.bin", why: "no lines" }], why: null });
     git(w.repo, "merge", "--abort");
     const side = git(w.repo, "rev-parse", "side").trim();
@@ -191,6 +199,7 @@ describe("what a merge dropped", () => {
     stage(w.repo, { ...BRANCH_SIDE, "cases.txt": text("first", "second", "work case", "third", "fourth", "fifth", "sixth", "base case A1", "base case A2", "base case B"), "moved.txt": text("z") });
     const read = await mergeDrops(w.repo);
     expect(read.runs.map(({ path, first, last }) => [path, first, last])).toEqual([
+      ["added.txt", 1, 2],
       ["cases.txt", 3, 5],
       ["f.txt", 2, 2],
     ]);
