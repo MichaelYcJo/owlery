@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite's other test files and the repository-wide checks over the change of phases 1 and 2, beyond the test files `node apps/desktop/scripts/tests-reading.mjs` printed for each phase's paths, the app's typecheck, the documents' check and the built-app suite, which the phases ran, and the eight built-app files that `trail/phases/phase-2.md` names as skipped whole there | the broad run: the orchestrator's `node scripts/gate.mjs`, after the rounds |
+| The desktop suite's other test files and the repository-wide checks over the change of phases 1 to 3: for phases 1 and 2, beyond the test files `node apps/desktop/scripts/tests-reading.mjs` printed for each phase's paths, the app's typecheck, the documents' check and the built-app suite, which those phases ran, and the eight built-app files that `trail/phases/phase-2.md` names as skipped whole there; for phase 3, the plan's last, each file that listing printed for its paths beyond the four test files it changed, the built-app files among them, which `trail/phases/phase-3.md` *The suites* leaves to this run | the broad run: the orchestrator's `node scripts/gate.mjs`, after the rounds |
 
 ## Not done
 
