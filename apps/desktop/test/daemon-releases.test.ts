@@ -6,21 +6,30 @@
 // them over as one request, the refusals before anything is made, a step
 // that fails and the press that continues it, two presses at once, and the
 // daemon's end during a step, and what each work item a release hands over
-// reads of it in its routing and its frame stage's prompt, and the proposal a
-// press carries (#1677, A10 to A12). Every daemon runs on the fake adapter, on a
+// reads of it in its routing and its frame stage's prompt, the proposal a
+// press carries (#1677, A10 to A12), and the read of its milestone at once
+// when its opening ends (#1238, S5); and the press that takes issues of an
+// open release's milestone on (#1238, T1 to T8): the line it adds to the
+// milestone's description, its hand-over from the release branch, the
+// refusals before anything is written, a step that fails and the same press
+// again, two presses at once and the daemon's close. Every daemon runs on the
+// fake adapter, on a
 // temporary repository whose remote is a bare repository beside it, and no
 // case reaches GitHub. The decisions these cases see the daemon act on are
-// calls in `release-opening.test.ts`, the store's in `releases.test.ts`, and
-// the reach to milestones in `milestones.test.ts`.
+// calls in `release-opening.test.ts` and `release-take-on.test.ts`, the
+// store's in `releases.test.ts`, and the reach to milestones in
+// `milestones.test.ts`.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { WebSocket } from "ws";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
 import { answersOf, releaseOrderSays, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
+import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
@@ -172,6 +181,17 @@ describe("a release opened from a milestone's issues", () => {
     expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8"))).toMatchObject({ nextReleaseId: 2, releases: [{ id: 1, state: "open" }] });
     const later = await client(url);
     expect((await later.message("ready")).releases?.map(({ id, state }) => [id, state])).toEqual([[1, "open"]]);
+  });
+
+  it("reads the milestone of a release at once when its opening ends with it open, in a daemon that follows the open releases' milestones, and the lists carry what it read (S5 of #1238)", async () => {
+    const { repo, gh, c } = await releasing({ releaseMilestones: true });
+    gh.write("milestone-issues.json", [{ number: 7, title: "Open a release", html_url: "https://github.com/owner/project/issues/7", state: "open" }]);
+    c.send(press(repo, 1));
+    await c.message("releaseOpened", (m) => m.requestId === 1);
+    const lists = await c.message("inbox", (m) => m.releases?.[0]?.milestoneIssues !== undefined);
+    expect(lists.releases?.[0]?.milestoneIssues).toEqual({ open: [{ number: 7, title: "Open a release", url: "https://github.com/owner/project/issues/7" }], closed: [], cut: false, readAt: NOW });
+    // The hello came before the release stood, so the opening's end made the one read.
+    expect(gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/issues?"))).toEqual(["api repos/{owner}/{repo}/issues?milestone=33&state=all&per_page=100"]);
   });
 
   it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5), and the paragraph of the release's order and issues, as the daemon keeps them, in each one's before the ask for the build-after: block (#1250 A1, A6)", async () => {
@@ -443,5 +463,175 @@ describe("a release opened from a milestone's issues", () => {
     const ready = await (await client(url)).message("ready");
     expect(ready.releases).toEqual([]);
     expect(ready.releasesNotice).toMatch(/^Owlery could not read its list of releases, so it kept the file as .*releases-unread-[0-9TZ]+\.json and started with none\./u);
+  });
+});
+
+describe("issues an open release takes on (#1238)", () => {
+  /** A daemon that opened release 0.8.0 from issues 7 and 8, as `releasing` makes it, once each work item's chain started, with issues 9, 10 and 11 in the release's milestone on the stand-in for `gh`, each with a text to read, and how many calls of `gh` the opening made. */
+  async function opened(more: Partial<DaemonOptions> = {}) {
+    const made = await releasing(more);
+    made.c.send(press(made.repo, 1));
+    await made.c.message("releaseOpened", (m) => m.requestId === 1);
+    await made.c.message("inbox", (m) => m.workItems.length === 2 && m.workItems.every((item) => item.chain !== null));
+    for (const [number, title] of [[9, "Hand an issue over"], [10, "Follow the milestone"], [11, "Name an issue"]] as const) {
+      made.gh.write(`view-${String(number)}.json`, viewed(number, title));
+      made.gh.write(`in-${String(number)}`, "");
+    }
+    return { ...made, from: made.gh.calls().length };
+  }
+
+  /** A press that hands over the issues of release 1. */
+  const takeOn = (requestId: number, issues: unknown, more: Record<string, unknown> = {}) => ({ type: "takeOnIssues", requestId, release: 1, issues, ...more });
+
+  /** The calls of `gh` a take-on of the issues makes, from the call `from` on: the read of each issue's milestone and of the issue, and the read and the change of the release's milestone. The chain of each work item calls `gh` too, and those calls are not among them. */
+  const takeOnCalls = (calls: string[], from: number, issues: readonly number[]): string[] => calls.slice(from).filter((call) => call.startsWith("api repos/{owner}/{repo}/milestones/33") || issues.some((number) => call.startsWith(`issue view ${String(number)} `)));
+
+  /** The line H5 gives an issue on the cases' day. */
+  const line = (number: number) => `Owlery took #${String(number)} on: handed over from release/v0.8.0 on 2026-12-15.`;
+
+  it("adds each issue's line to the milestone's description, hands the issues over from the release branch as one request, keeps them with the release, sends the lists and answers done, and each work item's setup takes the command the press carries, and none where it carries no text (T1, T8, H5, H6)", async () => {
+    const { repo, gh, c, runDir, from } = await opened();
+    // The main checkout names paths to copy and no command, so a setup that was shown a command runs none and says so.
+    writeFileSync(join(repo, ".worktreeinclude"), "");
+    const before = gh.description();
+    c.send(takeOn(2, [10, 9], { setupCommand: "pnpm install" }));
+    const done = await c.message("done", (m) => m.requestId === 2);
+    const lists = c.messages.slice(0, c.messages.indexOf(done)).filter((m) => m.type === "inbox").at(-1) as Extract<(typeof c.messages)[number], { type: "inbox" }> | undefined;
+    expect(lists?.releases?.[0]?.issues).toEqual([7, 8, 10, 9]);
+    const taken = lists?.workItems.filter((item) => item.issue?.number === 9 || item.issue?.number === 10) ?? [];
+    expect(taken.map((item) => [item.issue?.number, item.baseBranch, item.route?.route, item.route?.destination, item.setup?.failure])).toEqual([
+      [10, "origin/release/v0.8.0", "whole", "pull-request", COMMAND_CHANGED],
+      [9, "origin/release/v0.8.0", "whole", "pull-request", COMMAND_CHANGED],
+    ]);
+    // Each routing ends with the release's sentences, as an opening's hand-over writes them.
+    const [nine] = taken.filter((item) => item.issue?.number === 9);
+    if (nine === undefined || nine.branch === null) throw new Error("no work item of issue #9 with a branch");
+    const [directory = ""] = git(nine.worktree, "ls-tree", "--name-only", `${nine.branch}:agentory/threads`).split("\n");
+    expect(git(nine.worktree, "show", `${nine.branch}:agentory/threads/${directory}/routing.md`)).toContain(` ${routingSays(lists?.releases?.[0] as Release, 9)}\n`);
+    expect(new Set(taken.map((item) => item.request)).size).toBe(1);
+    expect(taken[0]?.request).not.toBe(lists?.releases?.[0]?.request);
+    expect(gh.description()).toBe(`${before}\n\n${line(10)}\n\n${line(9)}`);
+    // The calls of gh in their order: each issue's milestone, the milestone's description and its one change, before the reads of the hand-over.
+    expect(takeOnCalls(gh.calls(), from, [9, 10])).toEqual([
+      "issue view 10 --json milestone",
+      "issue view 9 --json milestone",
+      "api repos/{owner}/{repo}/milestones/33",
+      "api repos/{owner}/{repo}/milestones/33 -X PATCH -f description=Track 1: #7, #8.",
+      "issue view 10 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments",
+      "issue view 9 --json number,title,url,state,labels,assignees,updatedAt,body,author,createdAt,comments",
+    ]);
+    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases[0].issues).toEqual([7, 8, 10, 9]);
+    c.send(takeOn(3, [11]));
+    const second = await c.message("done", (m) => m.requestId === 3);
+    const after = c.messages.slice(0, c.messages.indexOf(second)).filter((m) => m.type === "inbox").at(-1) as Extract<(typeof c.messages)[number], { type: "inbox" }> | undefined;
+    expect(after?.workItems.find((item) => item.issue?.number === 11)?.setup).toMatchObject({ command: null, failure: null });
+  });
+
+  it("refuses, before anything is written, a press for a release it keeps none of, with no issue, for an issue that has a work item of the release, and for an issue the milestone does not hold, read from GitHub, and says to add it there first (T2, T3)", async () => {
+    const { gh, c, runDir, from } = await opened();
+    const refused = async (requestId: number, message: Record<string, unknown>): Promise<string> => {
+      c.send(message);
+      return (await c.message("error", (m) => m.requestId === requestId)).message;
+    };
+    expect(await refused(2, takeOn(2, [9], { release: 9 }))).toBe("Owlery keeps no release 9");
+    expect(await refused(3, takeOn(3, []))).toBe("Name one issue at least to hand over");
+    expect(await refused(4, takeOn(4, [9, 7]))).toBe("Issue #7 has a work item of release 0.8.0 already, so it is not handed over again");
+    expect(await refused(5, takeOn(5, [9, 12]))).toBe(`Issue #12 is not in the milestone "${TITLE}": add it to the milestone on GitHub first, then hand it over`);
+    // Each refusal before the read of GitHub reads nothing there, and the one read from GitHub stops at the issue the milestone does not hold.
+    expect(takeOnCalls(gh.calls(), from, [9, 12])).toEqual(["issue view 9 --json milestone", "issue view 12 --json milestone"]);
+    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases[0].issues).toEqual([7, 8]);
+    const last = c.messages.filter((m) => m.type === "inbox").at(-1) as Extract<(typeof c.messages)[number], { type: "inbox" }> | undefined;
+    expect(last?.workItems.map((item) => item.issue?.number)).toEqual([7, 8]);
+  });
+
+  it("refuses a press for a release that does not read open and for one whose repository the daemon no longer keeps, and asks for a read of the milestone of a release that reads open alone (T2, S5)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-releases-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const [sent, read]: [unknown[], number[]] = [[], []];
+    const uses = { store: { repositories: () => [], workItems: () => [] }, send: (_socket: WebSocket, message: unknown) => sent.push(message), readMilestoneNow: (id: number) => read.push(id) };
+    const subject = new ReleasesSubject({ runDir, now: () => NOW }, uses as unknown as ReleasesUses);
+    const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW);
+    subject.releases.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers, proposal: null });
+    const answered = async (requestId: number): Promise<unknown> => {
+      subject.takeOnIssues({} as WebSocket, takeOn(requestId, [9]) as Parameters<ReleasesSubject["takeOnIssues"]>[1]);
+      return until(() => sent.find((message) => (message as { requestId?: number }).requestId === requestId), "the press's answer");
+    };
+    expect(await answered(2)).toEqual({ type: "error", requestId: 2, message: "Release 0.8.0 reads opening, and only an open release takes an issue on" });
+    subject.releases.set(1, { state: "open" });
+    expect(await answered(3)).toEqual({ type: "error", requestId: 3, message: "Owlery keeps no repository of release 0.8.0 any more, so it hands none of its issues over" });
+    expect(read).toEqual([1]);
+  });
+
+  it("hands nothing over where the read of the milestone or the change of its description fails, and where the hand-over fails keeps no work item, leaves the line and the release's issues, and the same press again hands over with no second line and no change of the description (T4, T5)", async () => {
+    const { gh, c, runDir, from } = await opened();
+    gh.fail("milestone", 4, "To get started with GitHub CLI, please run:  gh auth login");
+    c.send(takeOn(6, [9]));
+    expect((await c.message("error", (m) => m.requestId === 6)).message).toBe("gh is not logged in to GitHub, so Owlery cannot read the issue's milestone: run `gh auth login` in a terminal, then hand the issue over again");
+    gh.fail("read", 1, "gh: Not Found (HTTP 404)");
+    c.send(takeOn(2, [9]));
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("gh api repos/{owner}/{repo}/milestones/33 exited with code 1: gh: Not Found (HTTP 404)");
+    gh.fail("describe", 1, "gh: Validation Failed (HTTP 422)");
+    c.send(takeOn(3, [9]));
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe("gh api repos/{owner}/{repo}/milestones/33 exited with code 1: gh: Validation Failed (HTTP 422)");
+    expect(gh.description()).not.toContain("Owlery took #9 on:");
+    expect(gh.calls().slice(from).some((call) => call.startsWith("issue view 9 --json number,"))).toBe(false);
+    // The read of the issue fails at the hand-over, after the line was written.
+    gh.write("view-9.json", "{ not json");
+    c.send(takeOn(4, [9]));
+    expect((await c.message("error", (m) => m.requestId === 4)).message).toMatch(/^Issue #9 could not be handed over, so no work item was created: /u);
+    expect(gh.description().endsWith(`\n\n${line(9)}`)).toBe(true);
+    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases[0].issues).toEqual([7, 8]);
+    gh.write("view-9.json", viewed(9, "Hand an issue over"));
+    c.send(takeOn(5, [9]));
+    await c.message("done", (m) => m.requestId === 5);
+    expect(gh.description().split("Owlery took #9 on:")).toHaveLength(2);
+    // The change that failed and the one before the failed hand-over, and none for the press again.
+    expect(takeOnCalls(gh.calls(), from, [9]).filter((call) => call.includes("-X PATCH"))).toHaveLength(2);
+    expect((await c.message("inbox", (m) => m.releases?.[0]?.issues.includes(9) === true)).workItems.map((item) => item.issue?.number)).toEqual([7, 8, 9]);
+  });
+
+  it("runs a take-on and the press after it one after the other, so a second press for the issue the first handed over is refused, and nothing is written twice (T6)", async () => {
+    const { gh, c, url, from } = await opened();
+    const other = await client(url);
+    await other.message("ready");
+    c.send(takeOn(2, [9]));
+    // The second press is sent once the first one has called gh, so the daemon has taken the first press before the second arrives.
+    await until(() => (gh.calls().slice(from).includes("issue view 9 --json milestone") ? true : undefined), "the first press's read of the issue's milestone", { read: () => gh.calls() });
+    other.send(takeOn(3, [9]));
+    await c.message("done", (m) => m.requestId === 2);
+    expect((await other.message("error", (m) => m.requestId === 3)).message).toBe("Issue #9 has a work item of release 0.8.0 already, so it is not handed over again");
+    expect(takeOnCalls(gh.calls(), from, [9]).filter((call) => call.includes("-X PATCH"))).toHaveLength(1);
+    expect(gh.description().split("Owlery took #9 on:")).toHaveLength(2);
+    const last = other.messages.filter((m) => m.type === "inbox").at(-1) as Extract<(typeof other.messages)[number], { type: "inbox" }> | undefined;
+    expect(last?.workItems.map((item) => item.issue?.number)).toEqual([7, 8, 9]);
+  });
+
+  it("ends at its close the gh of a take-on under way and waits for it, and a press whose turn comes after the close starts nothing and says that the daemon is closing (T7)", async () => {
+    const { gh, c, d, from } = await opened();
+    gh.hold("read", true);
+    c.send(takeOn(2, [9]));
+    await until(() => (gh.held().length === 1 ? true : undefined), "the held read of the milestone", { read: () => gh.held() });
+    await d.close();
+    expect(gh.held().map(runs)).toEqual([false]);
+    gh.hold("read", false);
+    expect(takeOnCalls(gh.calls(), from, [9])).toEqual(["issue view 9 --json milestone", "api repos/{owner}/{repo}/milestones/33"]);
+    const sent: unknown[] = [];
+    const subject = new ReleasesSubject({ now: () => NOW }, { send: (_socket: WebSocket, message: unknown) => sent.push(message) } as unknown as ReleasesUses);
+    await subject.close();
+    subject.takeOnIssues({} as WebSocket, takeOn(3, [9]) as Parameters<ReleasesSubject["takeOnIssues"]>[1]);
+    expect(await until(() => (sent.length === 1 ? sent : undefined), "the answer of a press after the close")).toEqual([{ type: "error", requestId: 3, message: "The daemon is closing, so the issues were not handed over" }]);
+  });
+
+  it("reads the release's milestone at once when a take-on ends, whether it handed over or was refused, in a daemon that follows the open releases' milestones (S5)", async () => {
+    const { gh, c } = await opened({ releaseMilestones: true });
+    const reads = () => gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/issues?")).length;
+    // The opening's end made the first read.
+    await until(() => (reads() === 1 ? true : undefined), "the read at the opening's end", { read: () => gh.calls() });
+    c.send(takeOn(2, [9]));
+    await c.message("done", (m) => m.requestId === 2);
+    await until(() => (reads() === 2 ? true : undefined), "the read at the take-on's end", { read: () => gh.calls() });
+    c.send(takeOn(3, [12]));
+    await c.message("error", (m) => m.requestId === 3);
+    await until(() => (reads() === 3 ? true : undefined), "the read at the refusal's end", { read: () => gh.calls() });
   });
 });

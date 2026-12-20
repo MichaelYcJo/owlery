@@ -85,7 +85,7 @@ import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryD
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
-import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
+import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeHandOverDone, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled } from "./settle";
 import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
@@ -616,6 +616,8 @@ const HANDLERS: Handlers = {
     if (refreshing.answered(message.requestId)) return;
     // A hand-over, of one issue or several, is answered with `done`, after the lists that hold its work items, and opens no pane, so the form closes on the inbox.
     if (takeHandedOver(message)) return;
+    // So is a press of "Hand over" in the dialog "Open a release", which stays open on the lists that came before (#1238).
+    if (takeHandOverDone(message.requestId)) return;
     takeTrashed(message);
     if (takeRegistered(message)) return;
     // The commit of a settle leaves its dialog open, which reads the plan again.
