@@ -32,7 +32,7 @@ import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
 import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, setIssueMilestone } from "./milestones";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal } from "./release-opening";
+import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal, takenDescription } from "./release-opening";
 import { ReleaseStore, releasesSetAsideNotice } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -333,12 +333,13 @@ export class ReleasesSubject {
         if (found?.state === "closed") throw new Error(standingRefusal(release.version, { tagStands: false, milestoneClosed: true, heldOpen: false }) ?? "");
         if (found === null) {
           const made = await makeMilestone(cli, title, describedWith(release.order, release));
-          this.releases.set(release.id, { milestone: { number: made.number, title: made.title, url: made.url, made: true } });
+          this.releases.set(release.id, { milestone: { number: made.number, title: made.title, url: made.url, made: true, description: null } });
           return;
         }
         const description = describedWith(found.description, release);
         if (description !== found.description) await describeMilestone(cli, found.number, description);
-        this.releases.set(release.id, { milestone: { number: found.number, title: found.title, url: found.url, made: false } });
+        // The description a person wrote on the taken milestone is kept for each work item's frame stage, which reads no GitHub (`release-opening.ts#releaseOrderSays`).
+        this.releases.set(release.id, { milestone: { number: found.number, title: found.title, url: found.url, made: false, description: takenDescription(found.description, release.version) } });
         return;
       }
       case "issues": {
