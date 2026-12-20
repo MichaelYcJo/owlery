@@ -140,6 +140,23 @@ describe("the listing from the answers it is given", () => {
     );
     expect(await listingOf([a, b, c], "tip", asks)).toEqual({ order: [a, b, c], leaves: 1, byHand: [{ candidate: c, paths: ["p", "q", "r"] }], madeOrderLeaves: 1 });
     expect(asked).toEqual(["holds head-1", "head-1 tip", "holds head-2", "holds head-3", "head-3 tip", "head-1 head-2", "head-1 head-3", "head-2 head-3"]);
+    const all = givenAsks(
+      [],
+      [
+        ["head-1", "head-2", { merges: false, paths: ["p"] }],
+        ["head-1", "head-3", { merges: false, paths: ["q"] }],
+        ["head-2", "head-3", { merges: false, paths: ["r"] }],
+      ],
+    );
+    expect(await listingOf([a, b, c], "tip", all.asks)).toEqual({
+      order: [a, b, c],
+      leaves: 2,
+      byHand: [
+        { candidate: b, paths: ["p"] },
+        { candidate: c, paths: ["q", "r"] },
+      ],
+      madeOrderLeaves: 2,
+    });
   });
 
   it("lists no order where a test gives no answer, with git's reason, and asks nothing after that test; nor where a read of whether a head holds the commit throws (A6)", async () => {
