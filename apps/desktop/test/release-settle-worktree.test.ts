@@ -5,14 +5,15 @@
 // repository: the worktree made detached and locked at the tip, under the
 // folder of worktrees, with no hook of the repository; the commit of the
 // paths the judgment takes of what was changed in it, on the tip, with its
-// subject and its trailer and no ref; and the worktree's removal. Which
+// subject and its trailer and no ref; the worktree's removal; and the
+// settle's worktrees a daemon left, listed for removal (A13). Which
 // paths the commit takes is `release-settle-judgment.test.ts`'s, and the
 // daemon's steps that run a judgment are `daemon-release-settle-judgment.test.ts`'s.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReleaseDirectory } from "../src/daemon/release-settle-judgment";
-import { SETTLE_WORKTREE_PREFIX, SETTLE_WORKTREE_REASON, judgmentCommit, makeSettleWorktree, removeSettleWorktree } from "../src/daemon/release-settle-worktree";
+import { SETTLE_WORKTREE_PREFIX, SETTLE_WORKTREE_REASON, judgmentCommit, leftSettleWorktrees, makeSettleWorktree, removeSettleWorktree } from "../src/daemon/release-settle-worktree";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -91,6 +92,24 @@ describe("the settle's worktree", () => {
     expect(git(w.repo, "worktree", "list", "--porcelain")).not.toContain(SETTLE_WORKTREE_PREFIX);
     expect(readdirSync(join(w.root, basename(w.repo)))).toEqual([]);
     await expect(removeSettleWorktree(w.reach, join(w.root, "no-such-worktree"))).resolves.toBeUndefined();
+  });
+
+  it("lists the settle's worktrees a daemon left in the clone under the folder of worktrees, whether or not their folder stands, and no other worktree, which a removal takes out with their entries (A13)", async () => {
+    const w = await copied();
+    const kept = await makeSettleWorktree(w.reach, w.root, w.tip);
+    const gone = await makeSettleWorktree(w.reach, w.root, w.tip);
+    rmSync(gone, { recursive: true, force: true });
+    // A worktree of the settle's name with another lock's reason, one with the lock's reason and another name, one of the name under another folder of worktrees, and one unlocked.
+    const other = (folder: string, ...lock: string[]) => git(w.repo, "worktree", "add", "--quiet", "--detach", ...lock, folder, w.tip);
+    other(join(w.root, basename(w.repo), `${SETTLE_WORKTREE_PREFIX}reason`), "--lock", "--reason", "a person's");
+    other(join(w.root, basename(w.repo), "named"), "--lock", "--reason", SETTLE_WORKTREE_REASON);
+    other(join(w.base, "elsewhere", basename(w.repo), `${SETTLE_WORKTREE_PREFIX}place`), "--lock", "--reason", SETTLE_WORKTREE_REASON);
+    other(join(w.root, basename(w.repo), `${SETTLE_WORKTREE_PREFIX}open`));
+    const left = await leftSettleWorktrees(w.reach, w.root);
+    expect(left.sort()).toEqual([kept, gone].sort());
+    for (const folder of left) await removeSettleWorktree(w.reach, folder);
+    expect(await leftSettleWorktrees(w.reach, w.root)).toEqual([]);
+    expect(git(w.repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length).toBe(5);
   });
 });
 

@@ -1,12 +1,12 @@
 // The decisions of a release's settle judgment that read no git, no `gh` and
 // no store (issue #1633, `frame/design.md` *Scope* item 2, H2, H3, H5, A1, A2,
-// A6, A9 and A16): whether a read of the release's close reads the settle,
+// A6, A8, A9 and A16): whether a read of the release's close reads the settle,
 // counting a memo the settler is to rewrite, whether the settle owes a
 // settler's session before its removal, the prompt that session is handed,
 // which of the paths the session changed the judgment's commit takes, which
 // memos the session left in no form the reader reads, the body of a settle's
-// pull request a settler wrote into, and the sentence of a judgment that
-// stopped for that. What the tip holds of the release is read from git's
+// pull request a settler wrote into, and the sentences of a judgment that
+// works, stopped for that, or did not finish (A8). What the tip holds of the release is read from git's
 // objects by `release-settle-judgment-git.ts`, and the settle's own decisions
 // stand in `release-settle.ts`.
 import type { SettleKept } from "../shared/protocol-settle";
@@ -161,6 +161,9 @@ export const judgmentSays = {
   /** The session left the memos `memos` it was to rewrite in no form the reader reads as rows or as `none`, so nothing is pushed for the tip `tip` (A6). */
   unread: (memos: readonly string[], tip: string): string =>
     `The settler's session left ${joinedWithAnd(memos.map(codeSpan))} in no form Owlery's reader of a closing memo reads as rows or as \`none\`, so Owlery pushed nothing and the settle stopped for the tip ${tip.slice(0, 7)}.`,
+  /** The settle's judgment of the tip `tip` of release `version` did not finish, with the words of what ended it: the session failed or was stopped, at its limit or at a request, or could not begin, or git made no worktree or no commit (A8). Nothing is pushed, and the daemon judges that tip again only once the tip moves, the daemon restarts, or the setting is turned off and on (A7). */
+  unfinished: (version: string, tip: string, words: string): string =>
+    `The settle's judgment of release ${version} at the tip ${tip.slice(0, 7)} did not finish, so Owlery pushed nothing, and judges again once the branch moves, Owlery restarts, or the setting is turned off and on: ${words.trim().replace(/\.+$/u, "")}.`,
 };
 
 /** The line under the settler's account where it was cut. */

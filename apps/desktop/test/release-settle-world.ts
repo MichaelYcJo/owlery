@@ -4,7 +4,9 @@
 // release's branch is pushed to a bare remote beside it, a run folder whose
 // store holds the release's work item with its pull request merged, and a
 // stand-in for the person's `gh` that answers a close's and a settle's calls
-// as GitHub would, so no case reaches GitHub.
+// as GitHub would, so no case reaches GitHub. The run on the real path of a
+// settler's judgment (`role-session-settle.test.ts`) writes its store and its
+// stand-in with the same helpers.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DaemonOptions } from "../src/daemon/daemon";
@@ -100,6 +102,16 @@ export const released = world(() => {
   git(repo, "worktree", "add", "--quiet", "-b", "feat/work", worktree, "main");
   const folder = join(base, "gh");
   mkdirSync(folder);
+  settleGh(folder, remote);
+  return { base, repo, root, remote, worktree, folder, tip: git(remote, "rev-parse", `refs/heads/${BRANCH}`).trim() };
+});
+
+/**
+ * Writes the stand-in for the person's `gh` as `gh` in `folder`, over the
+ * bare remote `remote`, as the world above states it; the run on the real
+ * path of a settler's judgment (`role-session-settle.test.ts`) writes it too.
+ */
+export function settleGh(folder: string, remote: string): void {
   standIn(
     join(folder, "gh"),
     [
@@ -156,8 +168,7 @@ export const released = world(() => {
       "esac",
     ].join("\n"),
   );
-  return { base, repo, root, remote, worktree, folder, tip: git(remote, "rev-parse", `refs/heads/${BRANCH}`).trim() };
-});
+}
 
 /** The release of the store's form: open, opened from issue 7, with the person to merge it into `main` and tag it. */
 export const RELEASE: Release = {
@@ -180,6 +191,22 @@ export const RELEASE: Release = {
   close: null,
 };
 
+/**
+ * Writes the run folder's store: the repository `repo`, with the setting on
+ * where `settles` says, and its one work item, `feat/work` in `worktree` from
+ * `baseCommit`, based on the release's branch `branch`, whose pull request
+ * #1001 reads merged, or open where `open` says.
+ */
+export function workStore(runDir: string, at: { repo: string; worktree: string; baseCommit: string; branch: string }, { settles, open }: { settles: boolean; open: boolean }): void {
+  writeStore(runDir, at.repo, [{ id: 1, title: "The work of the release", createdAt: NOW, worktree: at.worktree, baseCommit: at.baseCommit, baseBranch: `origin/${at.branch}`, branch: "feat/work", ownsBranch: true }]);
+  const file = join(runDir, "repositories.json");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: (Record<string, unknown> & { workItems: Record<string, unknown>[] })[] };
+  const repository = store.repositories[0] as Record<string, unknown> & { workItems: Record<string, unknown>[] };
+  repository.workItems = repository.workItems.map((item) => ({ ...item, pullRequest: { number: 1001, url: urlOf(1001), state: open ? "open" : "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
+  if (settles) repository.settlesReleases = true;
+  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+}
+
 /** The stand-in's name of a file of a branch: the branch with `_` for each `/`. */
 export const named = (branch: string): string => branch.replace(/\//gu, "_");
 
@@ -200,13 +227,7 @@ export async function settling({ settles = true, open = false, release = RELEASE
   const w = await released.copy(cleanups);
   const runDir = join(w.base, "run");
   mkdirSync(runDir);
-  writeStore(runDir, w.repo, [{ id: 1, title: "The work of 0.8.0", createdAt: NOW, worktree: w.worktree, baseCommit: git(w.repo, "rev-parse", "main").trim(), baseBranch: `origin/${BRANCH}`, branch: "feat/work", ownsBranch: true }]);
-  const file = join(runDir, "repositories.json");
-  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: (Record<string, unknown> & { workItems: Record<string, unknown>[] })[] };
-  const repository = store.repositories[0] as Record<string, unknown> & { workItems: Record<string, unknown>[] };
-  repository.workItems = repository.workItems.map((item) => ({ ...item, pullRequest: { number: 1001, url: urlOf(1001), state: open ? "open" : "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
-  if (settles) repository.settlesReleases = true;
-  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  workStore(runDir, { repo: w.repo, worktree: w.worktree, baseCommit: git(w.repo, "rev-parse", "main").trim(), branch: BRANCH }, { settles, open });
   const forget = () => writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [release] }), { mode: 0o600 });
   forget();
   const at = (name: string): string => join(w.folder, name);

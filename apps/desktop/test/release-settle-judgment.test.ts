@@ -1,11 +1,11 @@
 // layer: logic
 // The decisions of a release's settle judgment that read no git, no `gh` and
 // no store (`src/daemon/release-settle-judgment.ts`, #1633's `frame/design.md`
-// *Scope* item 2, H2, H3, H5, A1, A2, A6, A9 and A16): whether a read of the
+// *Scope* item 2, H2, H3, H5, A1, A2, A6 to A9 and A16): whether a read of the
 // close reads the settle, whether a settler's session is owed, its prompt,
 // the paths its commit takes and its subject, the memos it left unread, the
 // body of a settle a settler wrote into, and the sentences of a judgment that
-// works and of one that stopped. Its
+// works, of one that stopped and of one that did not finish. Its
 // reads of git stand in `release-settle-judgment-git.test.ts`.
 import { describe, expect, it } from "vitest";
 import { type MemoReading, readClosingMemo } from "../src/daemon/closing-memo";
@@ -141,6 +141,11 @@ describe("the memos the session left unread", () => {
     expect(judgmentSays.unread([`${T}/3-c/gaps.md`, `${T}/4-d/gaps.md`], TIP)).toBe(
       "The settler's session left `agentory/threads/3-c/gaps.md` and `agentory/threads/4-d/gaps.md` in no form Owlery's reader of a closing memo reads as rows or as `none`, so Owlery pushed nothing and the settle stopped for the tip 0123456.",
     );
+  });
+
+  it("says that the judgment of the tip did not finish, what lets it judge again, and the words of what ended it, with one full stop (A7, A8)", () => {
+    const says = "The settle's judgment of release 0.15.0 at the tip 0123456 did not finish, so Owlery pushed nothing, and judges again once the branch moves, Owlery restarts, or the setting is turned off and on: the session reached its time limit and was stopped.";
+    for (const words of ["the session reached its time limit and was stopped", "the session reached its time limit and was stopped.\n"]) expect(judgmentSays.unfinished("0.15.0", TIP, words), JSON.stringify(words)).toBe(says);
   });
 });
 

@@ -5,12 +5,13 @@
 // in; the commit of what that session changed, made from the worktree with
 // indexes of its own, which takes only the paths the judgment's commit takes
 // (`release-settle-judgment.ts#judgmentPaths`) and writes no ref; and the
-// worktree's removal. It touches no checkout of the person's, no index of the
+// worktree's removal, and the reading of the settle's worktrees a daemon that
+// ended left in the clone's list. It touches no checkout of the person's, no index of the
 // repository's own and no branch. Whether a judgment is owed, its prompt and
 // the paths it takes are `release-settle-judgment.ts`'s, and the steps that
 // run a judgment are `daemon-release-settle-judgment.ts`'s.
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { releaseGit } from "./release-close-github";
@@ -44,6 +45,41 @@ export async function removeSettleWorktree(reach: SettleReach, worktree: string)
   }
 }
 
+/** The folder under Owlery's folder of worktrees `root` in which the settle's worktrees of the repository whose folder is `folder` are made. */
+const placeOf = (root: string, folder: string): string => join(root, basename(folder));
+
+/** The path itself, and the path with every link resolved where it stands, so a path git prints through either reads as the same place. */
+function spellings(path: string): Set<string> {
+  const each = new Set([path]);
+  try {
+    each.add(realpathSync(path));
+  } catch {
+    // A folder that does not stand has no other spelling.
+  }
+  return each;
+}
+
+/**
+ * The settle's worktrees of the repository whose folder is `reach.folder`
+ * that git's list of the clone's worktrees holds, as a daemon that ended
+ * while a settler's session ran leaves them (#1633's `frame/design.md` A13):
+ * each worktree whose folder stands in `<root>/<the repository's folder
+ * name>`, whose name opens with `SETTLE_WORKTREE_PREFIX`, and whose lock
+ * gives the reason `SETTLE_WORKTREE_REASON`, whether its folder still stands
+ * or not, in the order git lists them. It reads the list with no signal and
+ * throws git's words where git fails.
+ */
+export async function leftSettleWorktrees(reach: SettleReach, root: string): Promise<string[]> {
+  const place = spellings(placeOf(root, reach.folder));
+  const listed = await unbounded(reach.folder, reach)(["worktree", "list", "--porcelain"]);
+  return listed
+    .split("\n\n")
+    .map((block) => block.split("\n"))
+    .filter((lines) => lines.includes(`locked ${SETTLE_WORKTREE_REASON}`))
+    .map((lines) => (lines[0] ?? "").replace(/^worktree /u, ""))
+    .filter((path) => basename(path).startsWith(SETTLE_WORKTREE_PREFIX) && place.has(dirname(path)));
+}
+
 /**
  * Makes a settle's worktree of the repository whose folder is `reach.folder`,
  * at the commit `tip`, and gives its folder: `<root>/<the repository's folder
@@ -55,7 +91,7 @@ export async function removeSettleWorktree(reach: SettleReach, worktree: string)
  * git's words, and git has removed what it made of the worktree.
  */
 export async function makeSettleWorktree(reach: SettleReach, root: string, tip: string): Promise<string> {
-  const folder = join(root, basename(reach.folder), `${SETTLE_WORKTREE_PREFIX}${randomBytes(4).toString("hex")}`);
+  const folder = join(placeOf(root, reach.folder), `${SETTLE_WORKTREE_PREFIX}${randomBytes(4).toString("hex")}`);
   mkdirSync(dirname(folder), { recursive: true });
   // The hooks are turned off through git's environment, so git's words of a failure name the command `git worktree`.
   const hookless = { ...reach.cli, env: { ...reach.cli.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" } };

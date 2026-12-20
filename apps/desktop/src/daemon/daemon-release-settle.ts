@@ -20,7 +20,7 @@
 // restarted, lost its releases or runs on another machine finds the same
 // settle (`frame/plan.md` *Alternatives considered* row 19).
 import { type Release, releaseMergeOf } from "../shared/protocol-release";
-import type { SettleJudgment, SettleJudgments } from "./daemon-release-settle-judgment";
+import { type SettleJudgment, type SettleJudgments, madeOf } from "./daemon-release-settle-judgment";
 import { viewPullRequest } from "./github";
 import type { MergeTurns } from "./merge-turns";
 import type { CloseWorkItem, OpenPullRequest } from "./release-close";
@@ -63,10 +63,14 @@ export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "
  * `release-settle.ts#settleStep` each directory the removal keeps that the
  * close waits for, which the settle's sentence names where the removal
  * removes none (A7), going on to `personMerges` where it holds one, whether
- * the release's answer gives Owlery the release's merge, and whether a
+ * the release's answer gives Owlery the release's merge, whether a
  * settler's judgment is owed (`release-settle-judgment.ts#judgmentOwed`) and
  * has not ended at the tip with no commit, as one that changed no path the
- * commit takes ends (#1633's A11). Where the step judges, the settle goes on
+ * commit takes ends (#1633's A11), and, where that answer gives Owlery the
+ * merge and the settle's pull request of the tip is open, whether the
+ * settle's branch on the remote holds a judgment's commit
+ * (`release-settle-github.ts#readSettleBranch`), which Owlery does not merge
+ * (#1633's A10). Where the step judges, the settle goes on
  * as `judgeSettle` states. Where it starts the settle, it pushes the settle's
  * branch, or takes one that already holds a settle of the tip (A10, A15,
  * #1633's H4), and opens the settle's pull request with its title and the
@@ -87,18 +91,23 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
   let atTip: JudgmentTip;
   let found: SettlePullRequest | null;
   let removal: SettleRemoval;
+  let judged: JudgedFacts;
+  let holdsJudgment = false;
   try {
     atTip = await readJudgmentTip(reach.folder, facts.tip, release.branch);
     if (!judgmentRead({ ...facts, directories: atTip.directories })) return null;
     [found, removal] = await Promise.all([findSettlePullRequest(reach.cli, branch, release.branch), readRemoval(reach.folder, facts.tip, { name: release.branch, of: "release" })]);
+    judged = { release, reach, branch, atTip, removal, judgment: judgments.of(release.id) };
+    // Only Owlery's merge reads whether the open pull request's branch holds what a settler wrote (#1633's A10), so the person's merge reads no git for it.
+    if (owlery && found?.state === "open") holdsJudgment = ((await readSettleBranch(reach, { remote: release.remote, branch, tip: facts.tip, shape: shapeOf(judged) }))?.judged ?? null) !== null;
   } catch (error) {
     return failed(error);
   }
-  const judged = { release, reach, branch, atTip, removal, judgment: judgments.of(release.id) };
   // The directories the close waits for that the removal keeps, which the settle's sentence names where it removes none (A7).
   const kept = removal.keeps.filter(({ directory }) => facts.unsettled.some((each) => each.directory === directory));
-  const judge = judgmentOwed(atTip) && !(judged.judgment?.tip === facts.tip && judged.judgment.end?.commit === null);
-  const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept, personMerges: facts.personMerges, owlery, judge });
+  const made = madeOf(judged.judgment);
+  const judge = judgmentOwed(atTip) && !(judged.judgment?.tip === facts.tip && made !== null && made.commit === null);
+  const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept, personMerges: facts.personMerges, owlery, judge, judged: holdsJudgment });
   if (step.does === "nothing") return null;
   if (step.does === "say") return step.says;
   if (step.does === "merge") return mergeSettle(release, reach, { found: step.found, branch, tip: facts.tip, removes: removal.removes });
@@ -146,7 +155,8 @@ function shapeOf(facts: JudgedFacts): JudgmentShape {
 async function bodyOf(facts: JudgedFacts, judged: string | null): Promise<string> {
   const { release, removal, atTip } = facts;
   if (judged === null) return settleBody(release, removal.removes, removal.keeps);
-  const own = facts.judgment?.end?.commit === judged ? facts.judgment.end : null;
+  const made = madeOf(facts.judgment);
+  const own = made?.commit === judged ? made : null;
   const at = await removalAt(facts, judged);
   return judgedBody({ release, account: own?.account ?? null, left: own?.leaves ?? [], policyRoot: atTip.policyRoot, removes: at.removes, keeps: at.keeps });
 }
@@ -154,23 +164,27 @@ async function bodyOf(facts: JudgedFacts, judged: string | null): Promise<string
 /**
  * Opens the settle's pull request of a branch `pushed` stands as, with the
  * settle's title and the body of what the branch holds (`bodyOf`), and gives
- * its sentence: that it waits for the person's merge where it holds a
- * judgment's commit or the person kept the release's merge, and that Owlery
- * merges it otherwise; or the sentence of a branch of the name that holds
+ * its sentence: that it waits for the person's merge where the person kept
+ * the release's merge; that a settler wrote into it and it waits for the
+ * person's merge where it holds a judgment's commit (#1633's A10); and that
+ * Owlery merges it otherwise; or the sentence of a branch of the name that holds
  * another commit, which opens nothing.
  */
 async function openSettle(facts: JudgedFacts, pushed: SettleBranchEnd): Promise<string> {
   const { release, branch } = facts;
   if (pushed.stands === "other") return settleSays.other(branch, release.remote, pushed.commit, facts.atTip.commit);
   const opened = await openSettlePullRequest(facts.reach.cli, { branch, base: release.branch, title: settleTitle(release.version), body: await bodyOf(facts, pushed.judged) });
-  return releaseMergeOf(release) === "owlery" && pushed.judged === null ? settleSays.opened(opened.number, release.branch) : settleSays.waits(opened.number, release.branch);
+  if (releaseMergeOf(release) !== "owlery") return settleSays.waits(opened.number, release.branch);
+  return pushed.judged === null ? settleSays.opened(opened.number, release.branch) : settleSays.judged(opened.number, release.branch);
 }
 
 /**
  * The settle where a settler's judgment of the tip is owed and no pull
  * request of the tip's settle is listed (#1633's `frame/design.md` *Scope*
- * item 5, A1, A3, A9, A12): where a judgment of the release runs, at the tip
- * or at an earlier one, the sentence that a settler's session works; where
+ * item 5, A1, A3, A6 to A9, A12, A13): where a judgment of the release runs,
+ * at the tip or at an earlier one, the sentence that a settler's session
+ * works; where one of the tip stopped, its sentence, and nothing more, so
+ * the tip is judged once (A7); where
  * one ended well at the tip with its commit, the removal read at that commit
  * stands on it, and the branch is pushed, or taken where it holds a settle of
  * the tip, and its pull request opened (`openSettle`); and where none of the
@@ -183,7 +197,9 @@ async function openSettle(facts: JudgedFacts, pushed: SettleBranchEnd): Promise<
 async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Promise<string> {
   const { release, reach, branch, atTip, judgment } = facts;
   if (judgment !== undefined && judgment.end === null) return judgmentSays.working(release.version, judgment.tip);
-  const commit = judgment?.tip === atTip.commit ? (judgment.end?.commit ?? null) : null;
+  const end = judgment?.tip === atTip.commit ? (judgment.end ?? null) : null;
+  if (end !== null && "stopped" in end) return end.stopped;
+  const commit = end?.commit ?? null;
   if (commit === null) {
     const standing = await readSettleBranch(reach, { remote: release.remote, branch, tip: atTip.commit, shape: shapeOf(facts) });
     if (standing !== null) return openSettle(facts, standing);

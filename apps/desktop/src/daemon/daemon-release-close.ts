@@ -99,7 +99,7 @@ export class ReleaseCloseSubject {
   // The work items of each release whose stored pull request read merged at the last look, by the release's id, as a key.
   private readonly merges = new Map<number, string>();
   private started = false;
-  // The settlers' judgments of the releases' settles, which read each release's close again once one has ended well.
+  // The settlers' judgments of the releases' settles, which read each release's close again once one has ended.
   private readonly judgments: SettleJudgments;
 
   constructor(
@@ -197,7 +197,9 @@ export class ReleaseCloseSubject {
    * for its pull request (`followClose`), in the same read where the first
    * moved it to `closing`. A call that fails keeps its sentence with the
    * call's words (A13), and the next read tries again. A read the daemon's
-   * close ended keeps nothing.
+   * close ended keeps nothing. Where the repository's setting does not have
+   * the daemon settle its releases, the release's ended settle judgment is
+   * forgotten (`daemon-release-settle-judgment.ts#SettleJudgments.forget`).
    */
   private async read(id: number): Promise<void> {
     const release = this.uses.releases.release(id);
@@ -207,6 +209,8 @@ export class ReleaseCloseSubject {
     try {
       const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), repository.folder, "close the release"), ended: this.closing.signal };
       const reach: Reach = { folder: repository.folder, cli, git: releaseGit(repository.folder, cli), settles: repository.settlesReleases === true };
+      // A judgment of the release's tip is made once while the daemon lives, and the setting turned off and on again lets the tip be judged again (#1633's A7).
+      if (!reach.settles) this.judgments.forget(release.id);
       const opened = release.state === "open" ? await this.openClose(release, reach) : release;
       if (opened !== null) await this.followClose(opened, reach);
     } catch (error) {
