@@ -149,11 +149,12 @@ describe("the settler's judgment of a release's settle", () => {
     expect(w.opened(branch)).toHaveLength(1);
   });
 
-  it("judges a tip whose every directory the close keeps where a memo of the form before this one stands, and the removal at the judgment's commit takes the directory whose memo the settler rewrote (A1, A5)", async () => {
+  it("judges a tip whose every directory the close keeps where a memo of the form before this one stands, reads the close again once the judgment ended, and the removal at the judgment's commit takes the directory whose memo the settler rewrote (A1, A5)", async () => {
     const w = await settling();
     const tip = tipWith(w, { [`${T}/1-a/gaps.md`]: OLD_MEMO });
     const adapter = settler(w.remote, { [`${T}/1-a/gaps.md`]: NONE_MEMO });
-    const run = await w.start({ roleAdapter: adapter });
+    // No timed read comes within the case, so the read that pushes the settle is the one the judgment's end asks for.
+    const run = await w.start({ roleAdapter: adapter, releaseCloseMs: 600_000 });
     await run.release((release) => release.close?.says === WAITS);
     expect(adapter.starts).toHaveLength(1);
     // The tip holds no policy root, so the prompt names no design.
