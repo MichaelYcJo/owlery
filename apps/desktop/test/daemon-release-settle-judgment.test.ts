@@ -322,6 +322,8 @@ describe("the settler's judgment of a release's settle", () => {
     const run = await w.start({ roleAdapter: adapter });
     const judged = settleSays.judged(91, BRANCH);
     await run.release((release) => release.close?.says === judged);
+    // The read that opened the pull request says so too, and no read said Owlery merges it.
+    expect(run.said()).toEqual([judgmentSays.working("0.8.0", tip), judged]);
     // Later reads find the pull request open, with its branch holding the judgment's commit, and neither merge it nor say other than that it waits.
     await readsMore(w, run, 3);
     expect(run.latest()?.close?.says).toBe(judged);

@@ -9,7 +9,7 @@
 // settle's worktrees a daemon left, listed for removal (A13). Which
 // paths the commit takes is `release-settle-judgment.test.ts`'s, and the
 // daemon's steps that run a judgment are `daemon-release-settle-judgment.test.ts`'s.
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReleaseDirectory } from "../src/daemon/release-settle-judgment";
@@ -107,6 +107,10 @@ describe("the settle's worktree", () => {
     other(join(w.root, basename(w.repo), `${SETTLE_WORKTREE_PREFIX}open`));
     const left = await leftSettleWorktrees(w.reach, w.root);
     expect(left.sort()).toEqual([kept, gone].sort());
+    // A folder of worktrees reached through a link names the same worktrees, which git lists by their real path.
+    const linked = join(w.base, "linked");
+    symlinkSync(w.root, linked);
+    expect((await leftSettleWorktrees(w.reach, linked)).sort()).toEqual([kept, gone].sort());
     for (const folder of left) await removeSettleWorktree(w.reach, folder);
     expect(await leftSettleWorktrees(w.reach, w.root)).toEqual([]);
     expect(git(w.repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length).toBe(5);
