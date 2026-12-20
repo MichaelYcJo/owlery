@@ -35,7 +35,7 @@ const F = "```";
  * A repository whose branch `work`, checked out, changed the greeting and the
  * notes after the commit it shares with `main`, and whose `main` then changed
  * the greeting in a commit that added another work item's directory, the
- * readme in a commit of its own, and the notes: a merge of `main` into `work`
+ * readme in a commit of its own, the greeting again, and the notes: a merge of `main` into `work`
  * stops in conflict at the notes and the greeting.
  */
 const conflictWorld = world(() => {
@@ -55,10 +55,12 @@ const conflictWorld = world(() => {
   const korean = commitAll(repo, "feat: greet in Korean");
   write(repo, "README.md", "a repository, read first\n");
   commitAll(repo, "docs: say what to read first");
+  write(repo, "src/greet.ts", 'export const greeting = "안녕하세요!";\n');
+  const louder = commitAll(repo, "feat: greet louder");
   write(repo, "docs/notes.md", "# Notes\n\nThe greeting is Korean.\n");
   const noted = commitAll(repo, "docs: note the greeting");
   git(repo, "checkout", "--quiet", "work");
-  return { base: made.base, repo, onto, korean, noted };
+  return { base: made.base, repo, onto, korean, louder, noted };
 });
 
 /** Starts the merge of `commit` into the checked-out branch as the chain starts it, which stops in conflict. */
@@ -97,7 +99,7 @@ const opened = (noted: string): string => `the crafter's pass on the merge of \`
 
 describe("the stage of the pass on a merge of the base (#920)", () => {
   it("hands the crafter the merge under way, each path in conflict with the base's commits that changed it and the records they changed, or that the base's side names none, and numbers the record after those the head holds (A2)", async () => {
-    const { repo, place, base, onto, korean, noted } = await conflicted();
+    const { repo, place, base, onto, korean, louder, noted } = await conflicted();
     const { prompt, merge } = await mergeStage(place, base, onto);
     expect(merge).toEqual({ base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] });
     expect(prompt.diff).toBe("");
@@ -105,7 +107,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
       `- The base: \`main\`, at the commit \`${noted}\`, which Owlery started to merge into the branch's head \`${onto}\`.`,
       `- The work item's own directory: \`${DIRECTORY}\`, whose records say what this branch's work means.`,
       `- \`docs/notes.md\`\n  - \`${noted}\` docs: note the greeting\n  - The base's side names no record for it.\n`,
-      `- \`src/greet.ts\`\n  - \`${korean}\` feat: greet in Korean\n  - The records of the base's side: \`${OTHER}\`, read at \`${noted}\`.\n`,
+      `- \`src/greet.ts\`\n  - \`${korean}\` feat: greet in Korean\n  - \`${louder}\` feat: greet louder\n  - The records of the base's side: \`${OTHER}\`, read at \`${noted}\`.\n`,
       "resolve each conflict so that the behaviour of both sides holds. Add a case where the two works meet",
       `Conclude the merge with \`git -C '${repo}' commit --no-edit\``,
       `so that the merge commit's first parent is \`${onto}\` and its second \`${noted}\`. Rewrite no commit`,
