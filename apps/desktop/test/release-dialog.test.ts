@@ -163,7 +163,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click("#release-cancel");
   });
 
-  it("asks for the proposal at its press while the press that opens the release stays on, withdraws the ask at its press and at the dialog's close and says neither withdrawal, and says the daemon's sentence of an ask that failed with the fields as they stood (#1677, A2, A3, A6)", async () => {
+  it("asks for the proposal at its press while the press that opens the release stays on, withdraws the ask at its press, at an issue let go and at the dialog's close and says no withdrawal, and says the daemon's sentence of an ask that failed with the fields as they stood (#1677, A2, A3, A6)", async () => {
     const issuesListed = `document.querySelectorAll("#release-issues input").length === 2`;
     /** The process of the next read of an issue the stand-in holds, after the `count` it held before. */
     const heldRead = (count: number): Promise<number> => until(() => gh.held()[count], "the ask's read of an issue held", { read: () => gh.held() });
@@ -188,6 +188,13 @@ describe("the dialog Open a release in the built app (A1)", () => {
     // The daemon answers the withdrawn ask with the sentence of its withdrawal, which the window says nowhere. A bound whose running out is the result.
     const said = await within(async () => ((await text("release-proposal-refusal")) !== "" || (await text("status")).includes("withdrawn") ? true : undefined), { ms: 1_000 });
     expect(said).toBeUndefined();
+    // Letting a picked issue go withdraws the ask that runs.
+    count = gh.held().length;
+    await app.click("#release-propose");
+    const third = await heldRead(count);
+    await app.click(`#release-issues li:nth-child(2) input`);
+    await until(() => (alive(third) ? undefined : true), "the held read ended by the issue let go");
+    expect(await value<string>(`document.getElementById("release-propose").textContent`)).toBe(PROPOSE_LABEL);
     // The dialog's close withdraws the ask that runs.
     count = gh.held().length;
     await app.click("#release-propose");
