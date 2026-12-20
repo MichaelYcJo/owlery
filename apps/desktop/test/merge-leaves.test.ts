@@ -1,10 +1,11 @@
 // layer: process
 // The listing of a base (`src/daemon/merge-leaves.ts`, #684's H1, A1 and A3
 // to A6): the order of the merges of a base's candidates that leaves the
-// fewest merges git cannot make alone, with how many it leaves, which candidates and at
-// which paths, and how many the order they were made in leaves, on a
-// repository of real git through the tree's own test of a merge, and from
-// answers a case gives where the fact is what the listing decides from them.
+// fewest merges git cannot make alone, with how many it leaves, which
+// candidates and at which paths, and how many the order they were made in
+// leaves, on a repository of real git through the tree's own test of a merge,
+// and from answers a case gives where the fact is what the listing decides
+// from them.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";

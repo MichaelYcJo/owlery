@@ -18,8 +18,8 @@
 // freed it (`base-bring-up.ts#turnFreed`). Where it read the base's commit,
 // the pull request also carries, after its sentence, the sentence of the
 // order of the merges into the base that leaves the fewest merges git cannot
-// make alone,
-// which the act it is given lists (`daemon-merge-leaves.ts#MergeLeavesSubject.says`)
+// make alone, which the act it is given lists
+// (`daemon-merge-leaves.ts#MergeLeavesSubject.says`)
 // and which changes no turn. It keeps in memory the turns, and
 // the head and the commit of each start, so a merge that did not go through
 // is not tried again at them. It writes nothing to the branch, the worktree or

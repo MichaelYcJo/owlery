@@ -5,8 +5,7 @@
 // daemon runs on a repository with a bare remote, real git and a stand-in
 // for `gh`, and the `held` of each pull request that waits behind the first
 // ends with the order that leaves the fewest merges git cannot make alone
-// (A1), which a
-// daemon started again lists again (A13). The subject, called on a
+// (A1), which a daemon started again lists again (A13). The subject, called on a
 // repository of real git with no daemon, reads which work items are
 // candidates (A9), keeps the answers of git while their commits are heads
 // (A8), says nothing where nothing is left to resolve (A2, A7), and lists

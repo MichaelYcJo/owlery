@@ -3,11 +3,12 @@
 // that leaves the fewest merges of the base that git cannot make alone, how
 // many it leaves, which candidates those are and at which paths, and how many
 // the order they were made in leaves. A candidate needs a merge git cannot
-// make alone exactly where git cannot merge the base's commit into its head, or where it
-// conflicts with a candidate merged before it, so the order puts first the
-// largest set of candidates of which no two conflict. It asks git through the
-// acts it is given (`ListingAsks`), one after the other, and stops at the
-// first that gives no answer. It reads no store and keeps nothing.
+// make alone exactly where git cannot merge the base's commit into its head,
+// or where it conflicts with a candidate merged before it, so the order puts
+// first the largest set of candidates of which no two conflict. It asks git
+// through the acts it is given (`ListingAsks`), one after the other, and
+// stops at the first that gives no answer. It reads no store and keeps
+// nothing.
 import type { MergeTest } from "./merge-tree";
 import { mergeOrder } from "./merge-turns";
 
@@ -78,9 +79,9 @@ function firstSet<T>(made: readonly T[], conflicts: (one: T, other: T) => boolea
  * H1 states it. For each candidate, in the order they were made, whose head
  * does not hold the commit, it asks whether git can merge the commit into the
  * head; a candidate git cannot merge it into needs a merge git cannot make
- * alone in every order and stands in no first set. Then, for each two candidates, the one
- * made earlier first, it asks whether git can merge the later's head into the
- * earlier's. The first set is chosen among the candidates git can merge the
+ * alone in every order and stands in no first set. Then, for each two
+ * candidates, the one made earlier first, it asks whether git can merge the
+ * later's head into the earlier's. The first set is chosen among the candidates git can merge the
  * commit into, or whose heads hold it, and every answer counts toward the
  * order they were made in and names the paths of the later candidate in the
  * order. Fewer than two candidates ask nothing and leave nothing. A
