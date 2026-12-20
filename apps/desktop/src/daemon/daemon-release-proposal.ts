@@ -36,7 +36,7 @@ import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readProposedIssue } from "./issues";
 import type { Ledger } from "./ledger";
 import { PROPOSAL_SAYS, PROPOSAL_STOPS, askRefused, changesOf, lastTagOf, proposalOf, proposalPrompt, sessionEndSays, type IssueGiven } from "./release-proposal";
-import type { RepositoryStore, StoredRepository } from "./repositories";
+import type { RepositoryStore } from "./repositories";
 import { repositoryOf } from "./worktree-repository";
 
 /** What Owlery cannot do without `gh`, as the end of the sentence that says no `gh` stands on the login shell's `PATH`. */
@@ -45,7 +45,7 @@ export type ProposalDoes = "propose the release";
 /** The state of the daemon the proposals read, and the acts of other subjects they call, each by name. */
 export interface ReleaseProposalUses {
   /** The repositories, each with its main checkout's folder. */
-  store: Pick<RepositoryStore, "repositories" | "repository">;
+  store: Pick<RepositoryStore, "repositories">;
   /** The cost ledger, whose entries of the repository give the judgment its lines of cost. */
   ledger: Pick<Ledger, "ofRepository">;
   /** The releases the daemon keeps (`releases.ts#ReleaseStore.releases`). */
@@ -97,6 +97,8 @@ export class ReleaseProposalSubject {
    * client's closed connection and the repository's removal end it.
    */
   proposeRelease(socket: WebSocket, message: ProposeRelease): void {
+    // A daemon that closed starts no ask, and answers none.
+    if (this.closing.signal.aborted) return;
     const { requestId } = message;
     const refused = askRefused((message as { issues?: unknown }).issues);
     if (refused !== null) {
@@ -111,7 +113,7 @@ export class ReleaseProposalSubject {
     }
     const running = this.run(ask, message)
       .catch((error: unknown) => {
-        if (!ask.cut.signal.aborted && !this.closing.signal.aborted) this.uses.send(socket, { type: "error", requestId, message: error instanceof Refused ? error.message : PROPOSAL_SAYS.failed(textOf(error)) });
+        if (!ask.cut.signal.aborted) this.uses.send(socket, { type: "error", requestId, message: error instanceof Refused ? error.message : PROPOSAL_SAYS.failed(textOf(error)) });
       })
       .finally(() => this.asks.delete(ask));
     this.underWay.add(running);
@@ -143,7 +145,6 @@ export class ReleaseProposalSubject {
 
   /** Ends each ask of a client whose connection closed, with no answer to send. */
   private left(socket: WebSocket): void {
-    if (this.closing.signal.aborted) return;
     for (const ask of this.asks) if (ask.socket === socket) this.cut(ask, null, PROPOSAL_STOPS.left);
   }
 
@@ -156,18 +157,15 @@ export class ReleaseProposalSubject {
     if (session !== null && (session.info.state === "working" || session.info.state === "queued")) void this.uses.roleSessions.stopHeadless(session, why, "request");
   }
 
-  /** Throws, so the ask ends with no answer of its own, where it was cut or the daemon closed. */
-  private still(ask: Ask): void {
-    if (ask.cut.signal.aborted || this.closing.signal.aborted) throw new Refused("");
-  }
-
   /**
    * Runs an ask that A1 took: the repository the folder is inside, which
    * takes the place of an ask that runs for it; the clone's remotes, each
    * picked issue in the ask's order, and the remote's tags; the session,
    * given the prompt of those with the held releases and the costs; and the
    * answer, sent after the `headless` message that carries the finished
-   * session. Each refusal throws its sentence.
+   * session. Each refusal throws its sentence. Once the ask is cut, each
+   * read of git and `gh` it starts or runs fails at once, so no session
+   * begins for it, and what it throws is answered by nobody.
    */
   private async run(ask: Ask, message: ProposeRelease): Promise<void> {
     let checkout: string;
@@ -176,14 +174,14 @@ export class ReleaseProposalSubject {
     } catch (error) {
       throw new Refused(PROPOSAL_SAYS.failed(textOf(error)));
     }
-    this.still(ask);
+    // An ask cut while git named its repository takes no other ask's place.
+    if (ask.cut.signal.aborted) return;
     const repository = this.uses.store.repositories().find(({ folder }) => folder === checkout);
     if (repository === undefined) throw new Refused(PROPOSAL_SAYS.noRepository(checkout));
     // A newer ask for the repository takes the place of the one that runs, before anything of it is read.
     for (const other of this.asks) if (other !== ask && other.repositoryId === repository.id) this.cut(other, PROPOSAL_SAYS.replaced, PROPOSAL_STOPS.replaced);
     ask.repositoryId = repository.id;
     const env = await this.uses.commandEnvironment();
-    this.still(ask);
     const remote = await this.remoteOf(ask, repository.folder, env);
     let cli: GitHubCli;
     try {
@@ -196,10 +194,8 @@ export class ReleaseProposalSubject {
       try {
         issues.push(await readProposedIssue(cli, number));
       } catch (error) {
-        this.still(ask);
         throw new Refused(PROPOSAL_SAYS.issueUnread(number, textOf(error)));
       }
-      this.still(ask);
     }
     const lastTag = await this.lastTag(ask, repository.folder, remote, env, cli.limitMs);
     const changes = changesOf(issues);
@@ -209,35 +205,30 @@ export class ReleaseProposalSubject {
       .map(({ version }) => version);
     const costs = routeHistory(this.uses.ledger.ofRepository(repository.folder), repository.folder, NO_WORK_ITEM);
     const prompt = proposalPrompt({ checkout: repository.folder, changes, lastTag, held, costs });
-    const session = this.begin(repository, prompt.shown);
+    let session: HeadlessSession;
+    try {
+      session = this.uses.roleSessions.beginForRepository(repository.id, prompt.shown);
+    } catch (error) {
+      throw new Refused(sessionEndSays({ error: textOf(error), stopped: null }, false));
+    }
     ask.session = session;
+    // The daemon's close leaves the session working, so the wait ends at the ask's cut too.
     await Promise.race([session.ended, firedOf(ask.cut.signal)]);
-    this.still(ask);
     if (session.info.state !== "finished") throw new Refused(sessionEndSays(session.info, (await session.started) !== undefined));
     const read = proposalOf(session.info.answer, { changes, lastTag, held });
     if ("says" in read) throw new Refused(read.says);
     this.uses.send(ask.socket, { type: "releaseProposal", requestId: ask.requestId, ...read.proposal, lastTag, session: session.info.id });
   }
 
-  /** Begins the proposal's session for the repository, or throws the sentence of a session that did not start: one the role sessions refused, and the repository's removal meanwhile. */
-  private begin(repository: StoredRepository, prompt: string): HeadlessSession {
-    if (this.uses.store.repository(repository.id) === undefined) throw new Refused(PROPOSAL_SAYS.removed);
-    try {
-      return this.uses.roleSessions.beginForRepository(repository.id, prompt);
-    } catch (error) {
-      throw new Refused(sessionEndSays({ error: textOf(error), stopped: null }, false));
-    }
-  }
-
   /** The remote a release is pushed to (`daemon-releases.ts#releaseRemoteOf`), or the sentence of a clone with none, or with several and none named origin. */
   private async remoteOf(ask: Ask, folder: string, env: Record<string, string>): Promise<string> {
-    const names = (await this.git(ask, folder, env, ["remote"], 60_000).catch((error: unknown) => {
-      this.still(ask);
+    let printed: string;
+    try {
+      printed = await this.git(ask, folder, env, ["remote"], 60_000);
+    } catch (error) {
       throw new Refused(PROPOSAL_SAYS.failed(textOf(error)));
-    }))
-      .split("\n")
-      .filter((name) => name !== "");
-    this.still(ask);
+    }
+    const names = printed.split("\n").filter((name) => name !== "");
     if (names.length === 0) throw new Refused(PROPOSAL_SAYS.noRemote);
     try {
       return releaseRemoteOf(names);
@@ -252,10 +243,8 @@ export class ReleaseProposalSubject {
     try {
       printed = await this.git(ask, folder, env, ["ls-remote", "--tags", remote], limitMs);
     } catch (error) {
-      this.still(ask);
       throw new Refused(PROPOSAL_SAYS.tagsUnread(remote, textOf(error)));
     }
-    this.still(ask);
     return lastTagOf(printed);
   }
 
