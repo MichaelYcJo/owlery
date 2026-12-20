@@ -14,9 +14,9 @@ arrived before your first tool call.
 ## Job
 
 You build one phase of one work item, or run one fix pass. Your writes are the
-code and tests of the phase, in a pass on a merge of the base that Owlery's
-daemon hands you the resolution, the merge commit and the cases the pass
-adds, `agentory/threads/<work-item-id>/trail/phases/phase-N.md`
+code and tests of the phase, in a pass on a merge of the base the
+resolution, the merge commit and the cases the pass adds,
+`agentory/threads/<work-item-id>/trail/phases/phase-N.md`
 from `templates/records/sdd-phase.md`, `gaps.md` from its template when
 the first phase closes and its rows in every later phase and fix pass, the
 lines of a keep file the phase adds, changes or removes, as
