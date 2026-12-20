@@ -10,7 +10,7 @@
 // whose message is the sentence the client is sent, and nothing here reads a
 // file, the store or the adapter.
 import { SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
-import type { PaneKindInfo } from "../shared/protocol-sessions";
+import { NO_WORK_ITEM, type PaneKindInfo } from "../shared/protocol-sessions";
 import type { AccountsHeadless, AccountsPane } from "./daemon-accounts";
 
 /** What runs under an account that `runningUnder` reads: the panes, the headless sessions, and whether a refresh of its usage runs. */
@@ -29,13 +29,15 @@ export interface RunningReads {
  * each live pane under it, its sign-in pane as "its sign-in pane" and any
  * other by its kind's label and its work item's title; each headless session
  * under it that works or waits for the machine, by its role and its work
- * item's title; and a refresh of its usage that runs.
+ * item's title, or for a session of no work item, by its role and the words
+ * that say it belongs to none, with no title read; and a refresh of its
+ * usage that runs.
  */
 export function runningUnder(id: number, reads: RunningReads): string[] {
   const panes = [...reads.panes]
     .filter(({ info }) => info.alive && info.accountId === id)
     .map(({ info }) => (info.signsIn === id ? "its sign-in pane" : `the ${reads.kinds.find((offered) => offered.kind === info.kind)?.label ?? info.kind} pane in "${reads.titleOf(info.workItemId)}"`));
-  const headless = [...reads.headless].filter(({ info }) => (info.state === "working" || info.state === "queued") && info.accountId === id).map(({ info, role }) => `the ${role.role}'s session in "${reads.titleOf(info.workItemId)}"`);
+  const headless = [...reads.headless].filter(({ info }) => (info.state === "working" || info.state === "queued") && info.accountId === id).map(({ info, role }) => (info.workItemId === NO_WORK_ITEM ? `the ${role.role}'s session outside any work item` : `the ${role.role}'s session in "${reads.titleOf(info.workItemId)}"`));
   return [...panes, ...headless, ...(reads.refreshing ? ["a refresh of its usage"] : [])];
 }
 

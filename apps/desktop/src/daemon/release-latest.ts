@@ -17,7 +17,7 @@ export function versionOf(tag: string): [bigint, bigint, bigint] | null {
 }
 
 /** Whether version `a` stands above version `b`, compared part by part. */
-function above(a: readonly bigint[], b: readonly bigint[]): boolean {
+export function above(a: readonly bigint[], b: readonly bigint[]): boolean {
   for (let index = 0; index < a.length; index += 1) {
     const [left, right] = [a[index] ?? 0n, b[index] ?? 0n];
     if (left !== right) return left > right;

@@ -273,6 +273,11 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
   const unread = firstRefusal(gate, gateFile);
   if (unread !== null) throw new ChainStop(unread);
+  // A block with an `on-base:` or `on-base-by-hand:` line, which the plugin's gate writes, records a run that failed in the files it names, and no step of Owlery's takes a failed run as a check's newest pass: where a check's newest run is one, the person decides.
+  for (const check of new Set(gate.runs.map((run) => run.check))) {
+    const failed = newestRunOf(gate.runs, check);
+    if (failed?.failedAtBase != null) throw new ChainStop(`${check === null ? "the broad gate's newest run" : `the newest run of the check ${check}`} in ${gateFile}, at line ${String(failed.line)}, failed on ${failed.commit} in ${failed.failedAtBase}, which its block records as failing at the base too; Owlery takes no such run as a pass, so the person decides whether the check runs again`);
+  }
   // A block that names a check on its `check:` line is a run of another check of the module, so the broad gate's newest run is the newest block with none.
   const newest = newestRunOf(gate.runs, null);
   // A run that names a commit the repository does not hold is no run of this branch, and the gate is owed.

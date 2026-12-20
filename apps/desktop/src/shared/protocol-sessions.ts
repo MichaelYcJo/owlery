@@ -98,11 +98,22 @@ export interface AskedQuestion {
 export type HeadlessState = "queued" | "working" | "finished" | "failed";
 
 /**
- * One headless session: an agent asked one prompt in a work item's worktree,
- * with no terminal. Its ids are a count of their own, apart from the panes'.
+ * The work item of a headless session the daemon begins for a repository and
+ * no work item, as the proposal of a release is, and of its entry of the
+ * ledger. No work item carries it, since the daemon counts the ids of work
+ * items from 1 (`daemon/repositories.ts`), so a reader that looks the id up
+ * finds no work item, as it finds none for a work item that was deleted.
+ */
+export const NO_WORK_ITEM = 0;
+
+/**
+ * One headless session: an agent asked one prompt with no terminal, in a
+ * work item's worktree, or in a repository's main checkout for a session of
+ * no work item. Its ids are a count of their own, apart from the panes'.
  */
 export interface HeadlessInfo {
   id: number;
+  /** The work item the session was begun for, or `NO_WORK_ITEM` for a session begun for a repository and no work item. */
   workItemId: number;
   /** The prompt as it was asked. For a stage of a chain it is the stage's prompt without the diff the agent was given after it. */
   prompt: string;

@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { backSection } from "../src/daemon/github";
 import { NOT_READ, type SectionRecords, ledgerDocument, ledgerSections } from "../src/daemon/ledger-export";
+import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
 import { BACK, DIRECTORY, ENTRIES, GATE, RECORDS, entry } from "./pull-request-cases";
 
 /** What was read of the records of `pull-request-cases.ts`, at its gate's commit. */
@@ -113,6 +114,19 @@ describe("the document of a repository's ledger", () => {
     expect(workItems).toBe(4);
   });
 
+  it("heads the section of the sessions of no work item Outside any work item, under it the sentence that says Owlery asked them for the repository and no sentence that a work item is no longer listed, sets their cost in the sentence of the sessions outside the chain, and counts no work item for it (#1237 A8)", () => {
+    const judged = { ...of(NO_WORK_ITEM, null), stage: { role: "orchestrator", stage: "judgment" }, chain: null } as const;
+    const { markdown, workItems } = ledgerDocument([{ entries: ENTRIES, records: READ }, { entries: [judged, judged], records: { read: false, why: NOT_READ.outside } }], 0);
+    const [, outside] = sectionsOf(markdown) as [string, string];
+    expect(outside.split("\n\n").slice(0, 2)).toEqual(["## Outside any work item", NOT_READ.outside]);
+    expect(NOT_READ.outside).toBe("Owlery asked these judgments for the repository outside any work item, so no work item's records stand beside them.");
+    expect(outside).toContain("2 sessions asked outside the chain cost $0.56 converted.");
+    expect(markdown).not.toContain("no longer lists");
+    expect(markdown).not.toContain("Work item with no branch");
+    expect(markdown.split("\n\n")[1]).toContain("or the judgments Owlery asked for the repository outside any work item, headed Outside any work item, in the order its first stage ended.");
+    expect(workItems).toBe(1);
+  });
+
   it("says once, above the first section, how many lines of the ledger were not read, and no section says it (A9)", () => {
     for (const [unread, says] of [
       [3, "3 lines of the ledger were not read."],
@@ -137,6 +151,15 @@ describe("the sections of a repository's entries", () => {
       { workItemId: 3, listed: false, entries: [early] },
       { workItemId: 3, listed: true, entries: [late] },
       { workItemId: 5, listed: false, entries: [five] },
+    ]);
+  });
+
+  it("stands every entry of no work item in one section of its own, in the order of its first entry, apart from every work item's (#1237 A8)", () => {
+    const at = (workItemId: number, startedAt: number): LedgerEntry => of(workItemId, workItemId === NO_WORK_ITEM ? null : `feat/${String(workItemId)}`, { startedAt });
+    const [one, judged, oneAgain, judgedAgain] = [at(1, 10), at(NO_WORK_ITEM, 20), at(1, 30), at(NO_WORK_ITEM, 40)];
+    expect(ledgerSections([one, judged, oneAgain, judgedAgain], new Map([[1, 0]]))).toEqual([
+      { workItemId: 1, listed: true, entries: [one, oneAgain] },
+      { workItemId: NO_WORK_ITEM, listed: false, entries: [judged, judgedAgain] },
     ]);
   });
 });

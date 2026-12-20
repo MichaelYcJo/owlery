@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { FIRST_AICD_ROOT_VERSION, checkTakesRoot, olderVersion, pinnedVersion, workflowText } from "../src/daemon/records-place";
 import { MARKER, ROOT, ROOT_MARKERS } from "../src/shared/protocol-repository";
 import { ownFile, ownPath } from "./own-repository";
-import { VERSION, WORKFLOW } from "./records-place-cases";
+import { VERSION, WORKFLOW, earlierWorkflow } from "./records-place-cases";
 
 const PR_CHECK = ownPath("pr-check", __filename);
 /**
@@ -38,13 +38,14 @@ const OWN_ROOT_MARKER = "# What IADD keeps in agentory/";
 const PIN_HELD_FOR_THE_PLUGIN = "0.1.0";
 
 describe("the records place", () => {
-  it("writes a workflow that fetches the check from Owlery's repository at the version's tag, falls back to the release's branch, runs a script that stands under pr-check/, and lets it post `inspection` with the run's token from a job of another name, `records`", () => {
+  it("writes a workflow that fetches the check from Owlery's repository at the version's tag, falls back to Owlery's integration branch, release/next, and to no branch named for the version, runs a script that stands under pr-check/, and lets it post `inspection` with the run's token from a job of another name, `records` (A1 of #1122)", () => {
     const text = workflowText(VERSION);
     expect(text).toContain("\nname: inspection\n");
     expect(text).toContain("\njobs:\n  records:\n");
     expect(text).not.toContain("\n  inspection:\n");
     expect(text).toContain("\n# The check posts its verdict as the commit status `inspection` on the pull\n# request's head commit, which an administrator can make required.\n");
-    expect(text).toContain('git clone --quiet --depth 1 --branch v1.2.3 \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \\\n          || git clone --quiet --depth 1 --branch release/v1.2.3 \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"\n');
+    expect(text).toContain('git clone --quiet --depth 1 --branch v1.2.3 \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \\\n          || git clone --quiet --depth 1 --branch release/next \\\n            https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"\n');
+    expect(text).not.toContain("release/v");
     expect(text).toContain("- name: the check, at Owlery 1.2.3\n");
     expect(text).not.toContain("<version>");
     const script = /python3 "\$RUNNER_TEMP\/owlery\/(pr-check\/[^"]+)"/.exec(text)?.[1];
@@ -66,18 +67,43 @@ describe("the records place", () => {
     expect(readFileSync(join(PR_CHECK, "lib", "optin.py"), "utf8")).toContain(`\nHOME = ${JSON.stringify(ROOT)}\n`);
   });
 
-  it("reads the version the clone step of Owlery's workflow names, in the one spelling workflowText writes, and none where a line of the step is missing, the two lines name different versions, or the text is no such workflow", () => {
-    expect(pinnedVersion(workflowText("0.0.4"))).toBe("0.0.4");
-    expect(pinnedVersion(workflowText("0.1.0-rc.1"))).toBe("0.1.0-rc.1");
-    const apart = workflowText("0.0.4").replace("--branch release/v0.0.4 \\", "--branch release/v0.0.3 \\");
+  it("reads the version the clone step of Owlery's workflow names, in the spelling workflowText writes, for a release's number and for a marker, and in the spelling a build before #1122 wrote, and none where the tag's line or the fallback line is missing, the lines name different versions, or the text is no such workflow (A2 to A4 of #1122)", () => {
+    for (const version of ["0.0.4", "0.1.0-rc.1", "0.14.1-next"]) {
+      expect([pinnedVersion(workflowText(version)), pinnedVersion(earlierWorkflow(version))]).toEqual([version, version]);
+    }
+    // A numbered fallback that names another version than the tag's line.
+    const apart = earlierWorkflow("0.0.4").replace("--branch release/v0.0.4 \\", "--branch release/v0.0.3 \\");
     expect(apart).toContain("--branch release/v0.0.3 \\");
     expect(pinnedVersion(apart)).toBeNull();
-    const fallbackless = workflowText("0.0.4").replace(/ {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
-    expect(fallbackless).not.toContain("release/v0.0.4");
-    expect(pinnedVersion(fallbackless)).toBeNull();
-    const stepless = workflowText("0.0.4").replace(/ {10}git clone [^\n]*\n[^\n]*\n {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
-    expect(stepless).not.toContain("--branch");
-    expect(pinnedVersion(stepless)).toBeNull();
+    // Two tags' lines that name different versions.
+    expect(pinnedVersion(`${workflowText("0.0.4")}          || git clone --quiet --depth 1 --branch v0.0.3 \\\n`)).toBeNull();
+    // A fallback line of each spelling: the numbered one has to name the tag's version.
+    const both = workflowText("0.0.4").replace("--branch release/next \\\n", "--branch release/next \\\n          || git clone --quiet --depth 1 --branch release/v0.0.4 \\\n");
+    expect(both).toContain("--branch release/v0.0.4 \\");
+    expect([pinnedVersion(both), pinnedVersion(both.replace("--branch release/v0.0.4 \\", "--branch release/v0.0.3 \\"))]).toEqual(["0.0.4", null]);
+    // The fallback line read where it ends the text, and not where a blank follows its backslash.
+    const now = workflowText("0.0.4");
+    const ending = now.slice(0, now.indexOf("--branch release/next \\\n") + "--branch release/next \\".length);
+    expect(ending.endsWith("|| git clone --quiet --depth 1 --branch release/next \\")).toBe(true);
+    expect([pinnedVersion(ending), pinnedVersion(now.replace("--branch release/next \\\n", "--branch release/next \\ \n"))]).toEqual(["0.0.4", null]);
+    // A workflow whose lines end in CR LF reads as the same workflow with LF line ends, in either spelling, a pin and no pin alike (finding 1 of round 1).
+    for (const text of [now, earlierWorkflow("0.0.4"), apart, both, both.replace("--branch release/v0.0.4 \\", "--branch release/v0.0.3 \\")]) {
+      expect(pinnedVersion(text.replace(/\n/gu, "\r\n"))).toBe(pinnedVersion(text));
+    }
+    expect([now, earlierWorkflow("0.0.4")].map((text) => pinnedVersion(text.replace(/\n/gu, "\r\n")))).toEqual(["0.0.4", "0.0.4"]);
+    for (const text of [workflowText("0.0.4"), earlierWorkflow("0.0.4")]) {
+      const fallbackless = text.replace(/ {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
+      expect(fallbackless).not.toContain("--branch release/");
+      expect(pinnedVersion(fallbackless)).toBeNull();
+      const tagless = text.replace(/ {10}git clone [^\n]*\n[^\n]*\n/u, "");
+      expect(tagless).not.toContain("--branch v");
+      expect(pinnedVersion(tagless)).toBeNull();
+      // A step a person rewrote to fetch the check from another branch.
+      expect(pinnedVersion(text.replace("--branch v0.0.4 \\", "--branch main \\"))).toBeNull();
+      const stepless = text.replace(/ {10}git clone [^\n]*\n[^\n]*\n {10}\|\| git clone [^\n]*\n[^\n]*\n/u, "");
+      expect(stepless).not.toContain("--branch");
+      expect(pinnedVersion(stepless)).toBeNull();
+    }
     expect(pinnedVersion("name: inspection\n")).toBeNull();
     expect(pinnedVersion(null)).toBeNull();
   });

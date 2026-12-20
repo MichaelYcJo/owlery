@@ -1,5 +1,6 @@
 // The role sessions, one subject of the daemon: a headless session's start,
-// its time limit, its budget and its stop, its scratch folder and the folder its file
+// for a work item or for a repository and no work item, its time limit, its
+// budget and its stop, its scratch folder and the folder its file
 // tools may write in, the queue for a place under the cap on agents, and the
 // session's entry of the ledger. The root (`daemon.ts#Daemon`) builds it
 // once, and passes it by name the state it reads that other subjects share
@@ -10,10 +11,11 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { noBudget } from "../shared/budgets";
 import type { ModelChoice } from "../shared/stage-models";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { accountFor, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
-import type { HeadlessInfo } from "../shared/protocol-sessions";
+import { type HeadlessInfo, NO_WORK_ITEM } from "../shared/protocol-sessions";
 import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter, RoleEvent, RoleFeature, RoleRun } from "./adapters/adapter";
@@ -22,18 +24,19 @@ import type { AccountStore } from "./accounts";
 import { BudgetReached, type LaunchCap, accountUnit, capReached, launchHold, reachedSays, usageTokens, withCall, workItemSpend } from "./budget-hold";
 import type { BudgetsStore } from "./budgets";
 import type { RefusedCall } from "./chain/answers";
+import { ORCHESTRATOR } from "./chain/judgments";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
 import type { Ledger } from "./ledger";
-import type { Held, RepositoryStore } from "./repositories";
+import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./repositories";
 import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
 import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
-import type { WorkflowReader } from "./workflow-choice";
+import { type WorkflowReader, bundleWorkflow } from "./workflow-choice";
 import { gitFolderOf, worktreeHead } from "./commit-reads";
 
 /** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
@@ -75,6 +78,7 @@ export interface RoleSessionsOptions {
   now?: () => number;
   headlessLimitMs?: number;
   keptHeadless?: number;
+  bundleDir?: string;
 }
 
 /** The state of the daemon the role sessions read and write that other subjects share, and the acts of other subjects they call, each by name. */
@@ -145,7 +149,7 @@ export interface HeadlessSession {
   given: LedgerEntry["given"];
   /** The wait for the session's time limit. Its end and the daemon's close each cancel it. */
   limit: NodeJS.Timeout | undefined;
-  /** The top-level folder of the repository's main checkout and the work item's branch, null where it had none yet, as the store held them when the session began, which the session's entry of the ledger names. */
+  /** The top-level folder of the repository's main checkout and the work item's branch, null where it had none yet and for a session of no work item, as the store held them when the session began, which the session's entry of the ledger names. */
   repo: string;
   branch: string | null;
   /** The kind and the round of the chain's stage the session was started for, or null for a session no chain started (`startRoleSession`), which its entry of the ledger names. */
@@ -259,7 +263,7 @@ export class RoleSessionsSubject {
     checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     // The session's own account, where it names one, System default among them.
     const own = this.accountsSubject.accountSetting(accountId) ?? null;
-    // A headless session runs in a work item's worktree and nowhere else: in the daemon's own folder it would read whatever instructions that folder holds.
+    // A session of a work item runs in its worktree and nowhere else, as one of no work item runs in its repository's main checkout (`beginForRepository`): in the daemon's own folder it would read whatever instructions that folder holds.
     const gone = this.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const found = this.store.workItem(workItemId);
@@ -278,6 +282,33 @@ export class RoleSessionsSubject {
     const writable = this.writableOf(role, held.item.worktree, held.item.branch);
     if (writable === null) throw new Error(NO_FRAME_FOLDER);
     return { ...this.beginHeadless(held, { shown: prompt, given: prompt }, role, null, held.item.worktree, writable, own, "first-stage", { routed, workflow }).info };
+  }
+
+  /**
+   * Begins a headless session for the repository `repoId` and no work item,
+   * as the proposal of a release asks one: the orchestrator at its judgment,
+   * in the top folder of the repository's main checkout, where it reads the
+   * repository's `CLAUDE.md` and documents. Its grant writes nowhere and runs
+   * no command (`role-grants.ts`), so it changes nothing of that checkout. It
+   * is listed with `protocol-sessions.ts#NO_WORK_ITEM` as its work item,
+   * launched from the orchestrator's stage of the role bundle's workflow
+   * whatever workflow the repository names, since a definition of the
+   * repository's own does not hold the form of the proposal's answer, and on
+   * the model the person's default and range of that stage give. It runs
+   * under the repository's account, or else the default one, is held to its
+   * stage's budget and to no work item's, and where the agents that run are
+   * at the cap it waits at the queue's last rank, as a session a person asks
+   * in a work item does. Its limit, its stop, its entry of the ledger and the
+   * answers to its requests are every headless session's (`beginHeadless`).
+   * It throws, and begins nothing, for an empty prompt, an adapter that
+   * cannot launch a role, and a repository the store does not keep.
+   */
+  beginForRepository(repoId: number, prompt: string): HeadlessSession {
+    checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
+    const repository = this.store.repository(repoId);
+    if (repository === undefined) throw new Error(`no repository ${String(repoId)}`);
+    // The orchestrator's grant writes nowhere, so a write the folder would let land is refused before the folder is read.
+    return this.beginHeadless({ repository, item: null }, { shown: prompt, given: prompt }, ORCHESTRATOR, null, repository.folder, repository.folder, null, "first-stage", { routed: null, workflow: bundleWorkflow(this.options.bundleDir) });
   }
 
   /**
@@ -316,10 +347,14 @@ export class RoleSessionsSubject {
    * it is none (`budget-hold.ts#launchHold`): in dollars where that
    * account's latest turn reported a cost billed for each token, and in
    * tokens otherwise, with the work item's spend read from its entries of
-   * the ledger since its creation, as a `readLedger` reads them.
+   * the ledger since its creation, as a `readLedger` reads them. A session of
+   * no work item, `item` null, is held to its stage's budget alone, as no
+   * work item's budget holds it.
    */
-  private holdOf(item: Held["item"], role: RoleStage, accountId: number | null): ReturnType<typeof launchHold> {
-    return launchHold(this.budgets.get(), role.stage, accountUnit(this.accounts.listed(), accountId), () => workItemSpend(this.ledger.read(item.id, item.createdAt).entries));
+  private holdOf(item: StoredWorkItem | null, role: RoleStage, accountId: number | null): ReturnType<typeof launchHold> {
+    const unit = accountUnit(this.accounts.listed(), accountId);
+    if (item === null) return launchHold({ ...this.budgets.get(), workItem: noBudget() }, role.stage, unit, () => ({ tokens: 0, usd: 0 }));
+    return launchHold(this.budgets.get(), role.stage, unit, () => workItemSpend(this.ledger.read(item.id, item.createdAt).entries));
   }
 
   /**
@@ -495,11 +530,14 @@ export class RoleSessionsSubject {
   }
 
   /**
-   * Begins a headless session in a work item's worktree: lists it, starts
-   * its time limit, tells every client of it and starts its run through the
-   * adapter. A stage of a chain and `startRoleSession` both begin here, so
-   * the limit, the stop, the bound of the ended sessions and the answers by
-   * the role's grant are one for both. `prompt.given` is what the agent is
+   * Begins a headless session in `worktree`: lists it, starts its time
+   * limit, tells every client of it and starts its run through the adapter.
+   * A stage of a chain and `startRoleSession` begin here in a work item's
+   * worktree, and `beginForRepository` in a repository's main checkout with
+   * `item` null, so the limit, the stop, the bound of the ended sessions and
+   * the answers by the role's grant are one for all three. A session whose
+   * `item` is null is listed with `protocol-sessions.ts#NO_WORK_ITEM` as its
+   * work item and no branch. `prompt.given` is what the agent is
    * given and `prompt.shown` what the session lists as its prompt, and
    * `writable` the folder its file tools' writes may land in
    * (`writableOf`). Where the
@@ -524,7 +562,9 @@ export class RoleSessionsSubject {
    * of the last three brought into the person's range of the stage, and its
    * entry names that model and what the stage gave the launch. The choice and
    * the workflow were read at the worktree's head before the session began
-   * (`daemon-chain-stage.ts#ChainStageSubject.launchReads`). The person's
+   * (`daemon-chain-stage.ts#ChainStageSubject.launchReads`), and for a
+   * session of no work item they are no choice and the role bundle's
+   * workflow (`beginForRepository`). The person's
    * budgets hold it to the cap `holdOf` reads as it begins, a session that
    * waits for the machine among them: a cap in dollars is given to the
    * adapter, and a session held to one in tokens is stopped at its limit once
@@ -532,13 +572,13 @@ export class RoleSessionsSubject {
    * left of its budget, it throws a `budget-hold.ts#BudgetReached` with the
    * clause that says so, and nothing of the session is made.
    */
-  beginHeadless({ item, repository }: Held, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, read: LaunchReads, started?: (info: HeadlessInfo) => void): HeadlessSession {
+  beginHeadless({ item, repository }: { repository: StoredRepository; item: StoredWorkItem | null }, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, read: LaunchReads, started?: (info: HeadlessInfo) => void): HeadlessSession {
     let end = (): void => {};
     const ended = new Promise<void>((resolve) => {
       end = resolve;
     });
     // Through an adapter that declares no accounts a session runs under the agent's default login whatever setting is nearest, so it is launched under none.
-    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(own, item, repository, this.accounts.defaultId()) : null;
+    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(own, item ?? { accountId: null }, repository, this.accounts.defaultId()) : null;
     // The budgets are read before anything of the session is made, so a work item with nothing left of its budget begins none.
     const hold = this.holdOf(item, role, accountId);
     if ("refused" in hold) throw new BudgetReached(hold.refused);
@@ -550,7 +590,7 @@ export class RoleSessionsSubject {
     const stage = read.workflow === null ? null : stageFor(read.workflow, role);
     const launchedOn = modelFor(stage ?? { model: null }, read.routed, this.stageModels.get(role.stage), this.stageRanges.get(role.stage));
     const session: HeadlessSession = {
-      info: { id: this.nextHeadlessId++, workItemId: item.id, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
+      info: { id: this.nextHeadlessId++, workItemId: item?.id ?? NO_WORK_ITEM, prompt: prompt.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
       role,
       prompt: prompt.given,
       run: undefined,
@@ -564,7 +604,7 @@ export class RoleSessionsSubject {
       given: stage === null ? null : { agent: stage.agent, documents: [...stage.documents, ...(stage.template === undefined ? [] : [stage.template])] },
       limit: undefined,
       repo: repository.folder,
-      branch: item.branch,
+      branch: item?.branch ?? null,
       chain,
       account: accountId === null ? null : { id: accountId, name: account?.name ?? SYSTEM_DEFAULT_NAME },
       entered: false,

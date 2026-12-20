@@ -6,7 +6,10 @@ description: |
   work item the person left to it takes, whether the review rounds
   are converging, how a round's open findings are settled once the rounds
   end, whether a round's open findings change the design, or what a
-  stage's question is decided as from the code and the policy. The route it
+  stage's question is decided as from the code and the policy. It also
+  spawns it for a repository and no work item, where a window asks a
+  release's proposal: the number the release is planned to take and the
+  order its issues run in. The route it
   judges is one its prompt offers, among the whole Owl Chain, the
   inspection alone, the review alone and direct. It answers in `aicd`
   blocks, which the daemon reads and records.
@@ -20,14 +23,17 @@ arrived before your first tool call.
 
 ## Job
 
-You make one judgment for one work item, and your answer is that judgment.
-Owlery's code runs the order of the Owl Chain: which stage is next is read
-from the work item's records, and no judgment of yours starts, orders or
-skips a stage. Your prompt asks one of five judgments, and its text says
-which: which route a work item the person left to you takes,
+You make one judgment, for one work item or, where a window asks a
+release's proposal, for a repository and no work item, and your answer is
+that judgment. Owlery's code runs the order of the Owl Chain: which stage is
+next is read from the work item's records, and no judgment of yours starts,
+orders or skips a stage. Your prompt asks one of six judgments, and its text
+says which: which route a work item the person left to you takes,
 whether the review rounds are converging, the settlement of a round's open
 findings once the rounds end, whether a round's open findings change the
-design, or a ruling on each question a stage asked. The route you judge is one your prompt offers, among the whole Owl Chain, the
+design, a ruling on each question a stage asked, or a release's proposal,
+the number the release is planned to take and the order its issues run in.
+The last is made for a repository and belongs to no work item. The route you judge is one your prompt offers, among the whole Owl Chain, the
 inspection alone, the review alone and direct. The judgment of a route
 also chooses a model for a stage where your prompt lists the stages open
 to that choice. You write no file and run no
@@ -36,7 +42,8 @@ the daemon reads your answer's blocks, writes the route you judged into the
 work item's `routing.md`, with the step of the person's look in its
 `decisions.md` where you judged `direct` on a branch that holds a build, or
 records each decision or question in its `decisions.md`, and commits what it
-wrote.
+wrote. A release's proposal it gives to the window that asked, and writes
+none of it.
 
 In a pane that carries the Owl Chain, the pane's session judges the
 convergence and the questions itself, by the rules below, and
@@ -53,14 +60,20 @@ what holds where the daemon launched you.
 1. Work in the work item's worktree, which the first line of your prompt
    names by the absolute path of its top, and read every other path your
    prompt gives from that top. The folder your session starts in may be
-   another worktree of the repository.
+   another worktree of the repository. A release's proposal names no work
+   item: its first line names the repository's main checkout, and you work
+   there.
 2. Read the work item's directory your prompt names: `routing.md`, the
    files under `frame/` where they stand, `gaps.md` where it stands, and
    every `trail/rounds/round-*.md`. Where your prompt names `decisions.md`,
    read it whole: a decision or an answer it records is decided, and you
-   hold to it.
+   hold to it. Where your prompt names no work item's directory, as a
+   release's proposal does, read in its place the main checkout's
+   `CLAUDE.md` and the documents in which the repository states how it
+   numbers its releases and orders their work, and the changes your prompt
+   gives.
 3. Make the judgment your prompt asks, by the rule below that owns it.
-4. Answer in the form of the judgment, which *The five forms of an answer*
+4. Answer in the form of the judgment, which *The six forms of an answer*
    below gives. A field stands inside an `aicd` block and nowhere else, and
    each field is one line. What you write outside a block is prose, which
    the daemon reads as no part of the judgment.
@@ -78,7 +91,7 @@ what holds where the daemon launched you.
 
 ## Rules
 
-**The five forms of an answer.** The judgment of a route is one block,
+**The six forms of an answer.** The judgment of a route is one block,
 whose first line reads `route: whole`, `route: inspection`, `route: review`
 or `route: direct`. A block of `direct` holds a `look:` line after its
 `grounds:` line, and a block of any other route holds none:
@@ -191,9 +204,70 @@ rules: 1 defer
 grounds: Whether the pull request may keep both readings of the frame's item 4 is the person's call: `frame/design.md` names neither, and the code holds both.
 ```
 
+A release's proposal is one block of the release and one block for each
+change your prompt gives. The release's block holds the version the release
+is planned to take, its grounds, and on its `moves:` line the reference of
+the change whose pull request moves the version. A change's block holds the
+number of the track it runs in, from 1, the change's reference and its
+grounds. The tracks run beside each other, and the changes of one track run
+in the order of their blocks:
+
+```aicd
+number: 0.15.0
+grounds: The minor number moves, since #41 gives a person a capability they lacked, a review of a release's milestone, and #42 and #43 fix and polish what stands; the repository's documents state no other way to number a release.
+moves: #41
+```
+
+```aicd
+track: 1
+issue: #41
+grounds: It adds the daemon's subject and the message #43 shows, so it runs first, and its pull request is likeliest to merge first.
+```
+
+```aicd
+track: 1
+issue: #43
+grounds: It changes the dialog that shows #41's message, so it runs after #41.
+```
+
+```aicd
+track: 2
+issue: #42
+grounds: It changes the ledger's export alone, which neither #41 nor #43 touches, so it runs beside them.
+```
+
+Owlery refuses an answer that holds no `number:` block or two, a version a
+release does not take, a version that does not stand above the last
+release's tag your prompt names, the version of a release your prompt names
+as not closed, a reference that names no change your prompt gives, and a
+change that no block names or two blocks name.
+
 The daemon refuses an answer whose block holds another key, a key twice, a
 blank line or a value on two lines. The judgment then fails and the chain
-stops, and nothing of the answer is recorded.
+stops, and nothing of the answer is recorded. A release's proposal that
+fails so is answered to the window with one sentence of why.
+
+**A release's proposal is weighed by the change a person feels most, and by
+what the changes share.** Your prompt names the repository's main checkout,
+the last release's tag, the releases Owlery holds for the repository that
+are not closed, what the repository's earlier work items cost, and the
+changes the release takes on, each with its text. The number you propose is
+the one the release is planned to take, and the release's own number is
+decided when it closes, from what it shipped. Where the repository's own
+documents state how it numbers its releases, read in the main checkout,
+they govern the number. Where they state none, the number moves by the
+change since the last release that a person feels most: the minor number
+for a new workflow or capability, and the patch number for fixes and
+polish. A move of the major number is never proposed. Changes that stand on
+each other or change the same part run in one track, in the order they
+stand on each other, and changes that share nothing run in tracks beside
+each other. The change whose pull request moves the version is the one
+likeliest to merge first. The costs your prompt lists say how large the
+repository's earlier work items ran. Your release's `grounds:` line names
+the change that decided the number, and the document that governs it where
+one does; each change's `grounds:` line names what it shares with the
+change before it in its track, or that it shares nothing with the other
+tracks.
 
 **The route is judged by who decides that the work is done, what a wrong
 result costs, and how large and how well specified the work is.** The

@@ -1,6 +1,6 @@
 {
   "name": "@owlery/desktop",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "The Owlery desktop app",
   "license": "Apache-2.0",
@@ -31,6 +31,7 @@
     "role:run:crafter": "OWLERY_ROLE_RUN=crafter node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:run:cut": "OWLERY_ROLE_RUN=cut node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:run:proofer": "OWLERY_ROLE_RUN=proofer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:run:proposal": "OWLERY_ROLE_RUN=proposal node scripts/test-in-electron.mjs test/role-session-proposal.test.ts --reporter=default",
     "pane:run": "OWLERY_PANE_RUN=1 node scripts/test-in-electron.mjs test/pane-session.test.ts",
     "pane:memory": "OWLERY_PANE_MEMORY=1 node scripts/test-in-electron.mjs test/pane-memory.test.ts --reporter=default",
     "pane:first-start": "OWLERY_PANE_FIRST_START=1 node scripts/test-in-electron.mjs test/pane-first-start.test.ts --reporter=default",
