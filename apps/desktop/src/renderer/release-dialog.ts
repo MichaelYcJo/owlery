@@ -9,9 +9,13 @@
 // shows; the answer again on who merges a release whose kept answer asks
 // it (#1107); and, on a closed release whose build waits as a draft, the
 // presses that open the draft on GitHub (#1261) and that open the dialog
-// publishing it (./publish-draft, #1259). What it says and sends is
-// ./view/release's; this module draws it and sends the requests.
+// publishing it (./publish-draft, #1259); and the press that asks the daemon
+// for its proposal of the release's number and the order of its issues, or
+// withdraws that ask, whose answer fills the fields for the person to change
+// (#1677). What it says and sends is ./view/release's and
+// ./view/release-proposal's; this module draws it and sends the requests.
 import type { ServerMessage } from "../shared/protocol";
+import type { ReleaseProposal } from "../shared/protocol-release-proposal";
 import type { DestinationChoice } from "../shared/protocol-route";
 import { DRAFT_OPENS } from "./view/drafts";
 import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
@@ -19,6 +23,7 @@ import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
 import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, RELEASE_DRAFT_OPENS, toggled, versionMoveOf } from "./view/release";
+import { askedIssues, asked, connectionClosed, picksChanged, pickLine, proposalFailed, proposalSays, proposalTaken, proposePress, withdrawn } from "./view/release-proposal";
 
 export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
 const versionField = byId<HTMLInputElement>("release-version");
@@ -28,6 +33,7 @@ const orderField = byId<HTMLTextAreaElement>("release-order");
 const routeMenu = byId<HTMLSelectElement>("release-route");
 const destinationMenu = byId<HTMLSelectElement>("release-destination");
 const mergerMenu = byId<HTMLSelectElement>("release-merger");
+const proposeButton = byId<HTMLButtonElement>("release-propose");
 const RELEASE: Asking = { dialog: releaseDialogElement, error: byId("release-error"), button: byId<HTMLButtonElement>("release-submit") };
 
 // The repository the dialog is open on, what it holds, and the request each answer it waits on carries. An answer to an earlier request, or to one of a dialog that closed since, is let go.
@@ -39,6 +45,8 @@ let planRequest: number | undefined;
 let planTimer: ReturnType<typeof setTimeout> | undefined;
 // The presses of "Open the release" and "Continue" the daemon has not answered.
 const presses = new Set<number>();
+// The requests whose answers the dialog lets go without a word: each ask it withdrew, which the daemon answers with the sentence of its withdrawal, or with the proposal where the answer crossed the withdrawal, and each withdrawal, which it answers with `done`, or with an `error` where the ask had ended.
+const letGo = new Set<number>();
 
 /** The folder of the repository the dialog is open on, or nothing where the window's lists no longer hold it. */
 const folder = (): string | undefined => repositoryOf(repositoryId)?.folder;
@@ -147,7 +155,10 @@ export function showRelease(): void {
     ...issueRows(dialog).map(({ number, title, picked }) => {
       const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: picked });
       box.addEventListener("change", () => {
-        dialog = { ...dialog, picks: toggled(dialog.picks, { number, title }) };
+        // Picking an issue or letting one go withdraws an ask that runs, whose answer would name other issues than the dialog holds.
+        const change = picksChanged(dialog, toggled(dialog.picks, { number, title }));
+        dialog = change.dialog;
+        if (change.withdraws !== null) sendWithdrawal(change.withdraws);
         showRelease();
       });
       const label = document.createElement("label");
@@ -161,7 +172,12 @@ export function showRelease(): void {
   byId("release-picks").replaceChildren(
     ...dialog.picks.map((pick, index) => {
       const item = document.createElement("li");
-      item.append(Object.assign(document.createElement("span"), { textContent: `#${String(pick.number)} ${pick.title}` }));
+      const named = Object.assign(document.createElement("div"), { className: "pick" });
+      named.append(Object.assign(document.createElement("span"), { textContent: `#${String(pick.number)} ${pick.title}` }));
+      // Under the title, the issue's track and its line of grounds where the proposal shown names it.
+      const line = pickLine(dialog, pick.number);
+      if (line !== "") named.append(Object.assign(document.createElement("p"), { className: "grounds", textContent: line }));
+      item.append(named);
       if (index > 0) {
         const up = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: "Earlier" });
         up.addEventListener("click", () => {
@@ -174,6 +190,13 @@ export function showRelease(): void {
     }),
   );
   say("release-picks-says", dialog.picks.length === 0 ? "Pick the release's issues in the order they run." : "");
+  const press = proposePress(dialog);
+  proposeButton.textContent = press.label;
+  proposeButton.disabled = press.off;
+  // The sentence under the press stands in the form of a field's hint, and an ask that failed in the form of a refusal, in the same place.
+  const { says, refusal } = proposalSays(dialog);
+  say("release-proposal-says", refusal ? "" : says);
+  say("release-proposal-refusal", refusal ? says : "");
   const move = versionMoveOf(dialog.picks, dialog.versionMove);
   fill(moveMenu, dialog.picks.map(({ number, title }) => ({ value: String(number), label: `#${String(number)} ${title}` })), String(move ?? ""));
   moveMenu.disabled = dialog.picks.length === 0;
@@ -199,6 +222,41 @@ export function openRelease(id: number): void {
   send({ type: "listMilestones", requestId: milestonesRequest, repo: repository.folder });
   showRelease();
   versionField.focus();
+}
+
+/** Sends the withdrawal of the ask of `asked`, and lets go of the answers of both. */
+function sendWithdrawal(asked: number): void {
+  const requestId = request();
+  letGo.add(asked);
+  letGo.add(requestId);
+  send({ type: "withdrawProposal", requestId, asked });
+}
+
+/** Withdraws the dialog's ask that runs, where one runs: at the press that withdraws it and at the dialog's close (A3). */
+function withdrawAsk(): void {
+  const running = dialog.proposal.asking;
+  if (running === null) return;
+  dialog = withdrawn(dialog);
+  sendWithdrawal(running);
+}
+
+/** Takes the daemon's proposal, which fills the version, the picks' order, the issue that moves the version and the order's text, and asks the plan of the proposed version as of a typed one (A4). An answer to no ask that runs is taken and changes nothing (A8). */
+function takeProposal(message: ReleaseProposal): boolean {
+  if (letGo.delete(message.requestId)) return true;
+  const taken = proposalTaken(dialog, message);
+  if (taken === null) return false;
+  dialog = taken;
+  versionField.value = dialog.version;
+  orderField.value = dialog.order;
+  askPlan();
+  showRelease();
+  return true;
+}
+
+/** Ends the dialog's ask that runs where the window's connection to the daemon closed: the dialog says that the proposal did not arrive (A7). */
+export function releaseConnectionClosed(): void {
+  dialog = connectionClosed(dialog);
+  if (releaseDialogElement.open) showRelease();
 }
 
 /** Shows the milestone of that number, and asks for its open issues where the dialog has not asked at this opening. */
@@ -227,7 +285,7 @@ function askPlan(): void {
   }, PLAN_WAIT_MS);
 }
 
-/** Takes the daemon's answer to one of the dialog's lists or its plan, or to a press of it, and answers whether the message was one. */
+/** Takes the daemon's answer to one of the dialog's lists or its plan, to its ask for a proposal, or to a press of it, and answers whether the message was one. */
 export function takeRelease(message: ServerMessage): boolean {
   if (message.type === "milestones" && message.requestId === milestonesRequest) {
     dialog = { ...dialog, milestones: { state: "listed", entries: message.milestones, cut: message.cut } };
@@ -248,6 +306,7 @@ export function takeRelease(message: ServerMessage): boolean {
     showRelease();
     return true;
   }
+  if (message.type === "releaseProposal") return takeProposal(message);
   if (message.type === "releaseOpened" && presses.delete(message.requestId)) {
     // The release reads open, and the inbox lists its work items: the dialog closes.
     answered(message.requestId, null);
@@ -256,7 +315,7 @@ export function takeRelease(message: ServerMessage): boolean {
   return false;
 }
 
-/** Takes the refusal of one of the dialog's lists or its plan, said in its place, and answers whether it was one. A refused press is the dialog's error's to show (./dialog, `answered`). */
+/** Takes the refusal of one of the dialog's lists, its plan or its ask for a proposal, said in its place, or of an ask it withdrew or a withdrawal, said nowhere, and answers whether it was one. A refused press is the dialog's error's to show (./dialog, `answered`). */
 export function takeReleaseRefusal(refusal: { requestId?: number; message: string; unknown?: true }): boolean {
   const { requestId } = refusal;
   if (requestId === undefined) return false;
@@ -277,6 +336,14 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
     showRelease();
     return true;
   }
+  // The refusal of an ask the dialog withdrew, or of a withdrawal, is said nowhere; the refusal of the ask that runs is said under the press (A6).
+  if (letGo.delete(requestId)) return true;
+  const failed = proposalFailed(dialog, refusal);
+  if (failed !== null) {
+    dialog = failed;
+    showRelease();
+    return true;
+  }
   presses.delete(requestId);
   return false;
 }
@@ -284,6 +351,20 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
 /** Wires the dialog's fields and buttons. */
 export function initRelease(): void {
   byId("release-cancel").addEventListener("click", () => releaseDialogElement.close());
+  // Whatever closes the dialog, "Cancel", the Escape key, a release that opened or a repository the window no longer lists, withdraws its ask that runs (A3).
+  releaseDialogElement.addEventListener("close", withdrawAsk);
+  // The press asks the daemon for a proposal of the picked issues, and while the ask runs withdraws it. It sends nothing through ./dialog's `ask`, so every other control, the press that opens the release among them, works while the session runs (A2).
+  proposeButton.addEventListener("click", () => {
+    const repo = folder();
+    const issues = askedIssues(dialog);
+    if (dialog.proposal.asking !== null) withdrawAsk();
+    else if (repo !== undefined && issues !== null) {
+      const requestId = request();
+      dialog = asked(dialog, requestId);
+      send({ type: "proposeRelease", requestId, repo, issues });
+    }
+    showRelease();
+  });
   milestoneMenu.addEventListener("change", () => showMilestone(Number(milestoneMenu.value)));
   versionField.addEventListener("input", () => {
     dialog = { ...dialog, version: versionField.value };
