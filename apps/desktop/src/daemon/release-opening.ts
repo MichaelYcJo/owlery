@@ -178,15 +178,21 @@ export function versionMoveSays(version: string): string {
  * address and quotes the description whole in a fence of its own, beside the
  * order, a blank order then reading as none given in the dialog, and the
  * order's sentence closes the paragraph; a milestone the daemon made, whose
- * description is the order the release keeps, and a taken one with no such
- * description are named nowhere. The caller builds it from the release as the
+ * description is the order the release keeps, a taken one with no such
+ * description, and a taken one whose description holds the release's order
+ * and nothing else, its line ends and the white space that opens or ends it
+ * aside, are named nowhere. That last is the text the opening wrote on a
+ * milestone it made before a step that then failed, which the next press took
+ * as standing, or a repeat of the dialog's order. The caller builds it from the release as the
  * daemon keeps it at each frame stage, which makes no call to GitHub, and
  * nothing stores it.
  */
 export function releaseOrderSays(release: Pick<Release, "version" | "order" | "issues" | "milestone">): string {
   const issues = `The release's issues, in the release's order: ${release.issues.map(issueOf).join(", ")}.`;
   const { milestone } = release;
-  const written = milestone !== null && !milestone.made && milestone.description !== null && milestone.description.trim() !== "" ? milestone.description : null;
+  const same = (text: string): string => text.replace(/\r\n?/gu, "\n").trim();
+  // A taken description that holds the release's own order and nothing else is the text this opening wrote on a milestone it made before a step that then failed, which the next press took as standing (`daemon-releases.ts`, the `milestone` case), or a repeat of the dialog's order: it is named nowhere, as a made milestone's is.
+  const written = milestone !== null && !milestone.made && milestone.description !== null && milestone.description.trim() !== "" && same(milestone.description) !== same(release.order) ? milestone.description : null;
   const described = milestone === null || written === null ? [] : [`The release took the milestone "${milestone.title}" (${milestone.url}), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:`, fenced(written, "text").slice(0, -1)];
   const ordered = release.order.trim() !== "";
   const said = ordered
