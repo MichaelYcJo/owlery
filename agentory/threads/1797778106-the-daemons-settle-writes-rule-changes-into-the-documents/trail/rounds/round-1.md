@@ -38,6 +38,11 @@ export const SETTLES_SAYS = 'Once every work item of a release opened in "Open a
 
 The case at `view-settings.test.ts:88` takes the same literal. Its title, at `:87`, becomes "…and that a session first writes the rule changes and decides the rows where a released work item holds a design or a memo that keeps its directory, spends the person's usage, and leaves to the person a pull request it changed (A14 of #1633)". The case is shown red against the sentence at `7447630c6`.
 
+```aicd
+verdict: fixed 4e5c0301d
+answer: `settings.ts#SETTLES_SAYS` and its comment now say that the session runs where a released work item holds a design and the repository has policy documents, or holds a closing memo that keeps its directory (`release-settle-judgment.ts#judgmentOwed`), and that the person merges the pull request where that session changed a policy document or a memo, so a session that changed neither leaves the settle to the removal alone and to Owlery's merge where the person gave Owlery the release's merge (A11). The round's snippet was taken with one change: the trigger names the policy documents beside the design, since `judgmentOwed` counts a design only while the policy root stands (A16). The case at `view-settings.test.ts:87-88` pins the new literal under a new title, seen red with `agentic red --from 53e323d70 --tests "node apps/desktop/scripts/test-in-electron.mjs apps/desktop/test/view-settings.test.ts" apps/desktop/src/renderer/view/settings.ts`, which printed `agentic red: red (exit 1 with the paths as 53e323d70 holds them, exit 0 at HEAD 4e5c0301d; ...)`. `docs/design.md:523` and `docs/design.ko.md:523` take the same trigger, and `changelog.md` its bullet "The settings say it." in the same commit; `91486217c` adds to the changelog's bullet on the pull request that a settle whose session changed nothing is the removal alone. The screenshot run (`pnpm --filter @owlery/desktop run screenshots`, exit 0, 188 shots) retook both settings shots, committed into `screenshots/` at `77f70cb94`. The run of `role-bundle-settle.test.ts`, `view-settings.test.ts`, `citations.test.ts` and `role-bundle-texts.test.ts` passed, 57 cases, and `node scripts/documents-check.mjs` exited 0. The three searches of `evidence:`, run again at `91486217c`, print `trail/phases/phase-5.md:13`, which states what phase 5 wrote at `c00a3b298` and stays as it reads, while HEAD's sentence is the one above; `frame/design.md:195` and `:200`, the `to`s whose new text the hand-back gives for the orchestrator's correction row with A14; and this record's own lines. No other place prints.
+```
+
 ### 2. The settler's definition says that a memo left `unread` stops the settle, and the code stops only for `old form` and `no block`
 
 ```aicd
@@ -66,6 +71,12 @@ The fix narrows the sentence to what the code does. It does not widen `REWRITTEN
       "A memo your prompt names as `unread` that still does not read stops nothing: its directory stays, and the pull request names it with the reader's reasons.",
 ```
 
+```aicd
+verdict: fixed 0a9ea6fc4
+answer: Step 3 of `settler.md` now says that a memo the prompt names `old form` or `no block` and left in no form the reader reads as rows or as `none` stops the settle, and that one named `unread` that still does not read stops nothing: its directory stays, and the settle's pull request, where one opens, names it with the reader's reasons. The round's text was taken with "where one opens" added, since a settle whose session changed nothing and whose removal takes out no directory opens no pull request. `REWRITTEN` is unchanged. `role-bundle-settle.test.ts` pins both sentences in the case of *Scope* item 1, whose title says so. Seen red: before the definition changed, the case failed on the `unread` sentence (`Tests 1 failed | 2 passed (3)`); `agentic red --from 53e323d70 --tests "node apps/desktop/scripts/test-in-electron.mjs apps/desktop/test/role-bundle-settle.test.ts" apps/desktop/role-bundle/agents/settler.md` printed `agentic red: red (exit 1 with the paths as 53e323d70 holds them, exit 0 at HEAD 4e5c0301d; ...)`, failing on the `old form` or `no block` sentence; and `agentic mutate apps/desktop/role-bundle/agents/settler.md --replace "does not read stops nothing: its directory stays" "does not read stops the settle: its directory stays" --tests "node apps/desktop/scripts/test-in-electron.mjs apps/desktop/test/role-bundle-settle.test.ts"` printed `red: the cases failed against the mutation (exit 1)`, failing on the `unread` sentence. The same fact stood in `changelog.md`'s bullet "A judgment that does not finish pushes nothing.", "a memo the session was to rewrite that still does not read", which `91486217c` narrows to a memo of the form before or with no block. The definition is read by phase 4's run on the real path, so `2f6810403` writes an open row of `gaps.md` for that run again, `before the preflight`, the orchestrator's. The search of `evidence:`, run again at `91486217c`, prints `gaps.md:9`, that row, which states the narrowed fact, and this record's lines. Left standing: `docs/architecture.md:534`'s "a memo it was to rewrite still does not read", where the rule's earlier sentence names the memo of the form before this one, which the code's `rewrites` holds, and which is a frame `to`; and the docstrings at `daemon-release-settle-judgment.ts:155` and `release-settle-judgment.ts:4`, which cite `memosLeftUnread` and `rewrites`, whose own docstrings name the two readings.
+location: `agentory/threads/1797778106-the-daemons-settle-writes-rule-changes-into-the-documents/changelog.md`, `agentory/threads/1797778106-the-daemons-settle-writes-rule-changes-into-the-documents/gaps.md`
+```
+
 ### 3. Row 11 of `docs/aicd.md` restates the opening of the new rule in `docs/architecture.md` with no link to it
 
 ```aicd
@@ -85,6 +96,11 @@ Before that removal, a settler writes the released rule changes and decides the 
 
 ```markdown
 그 삭제에 앞서 settler가 릴리스된 규칙 변경을 쓰고 메모의 열린 행을 정합니다([순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)).
+```
+
+```aicd
+verdict: fixed 423abce95
+answer: Row 11 of `docs/aicd.md` and `docs/aicd.ko.md` now holds the round's pointer in place of the restated sentence: a settler writes the released rule changes and decides the memos' open rows, with the link to *Code runs the order, the orchestrator judges* and its Korean edition. `node scripts/documents-check.mjs` exited 0 and `citations.test.ts` passed. `git grep -n -F "Before that removal" -- apps docs scripts`, run again at `91486217c`, prints `docs/aicd.md:33`, the pointer, which shares no run of 15 words with the rule. `chain_check.py --worktree` still prints its two notices at `frame/design.md:144` and `:175`, since the `to` at `:175` still holds the old sentence; the hand-back gives the new text of the `to`s at `:175` and `:180` for the orchestrator's correction row.
 ```
 
 ## Confirmations
