@@ -1,48 +1,132 @@
-// The view of the screenshot run that shows the dialog "Open a release" with
+// The views of the screenshot run that show the dialog "Open a release" with
 // a milestone's issues picked (#919, `frame/design.md` *Scope* item 7), and
 // the scene repository's closed, closing and open releases the run stores,
-// each with what its close says (#1107, A14), and the open one with the issues
-// of its milestone and "Hand over" on each open one (#1238), apart
+// each with what its close says (#1107, A14), the open one with the issues
+// of its milestone and "Hand over" on each open one (#1238), and that dialog
+// while it asks for the proposal of the release's number and order, with a
+// proposal shown and with a proposal that failed (#1677, A15), apart
 // from ./screenshots-views.ts, which stands near its limit of lines. The
 // stand-in for `gh` (fixtures/sample-gh/gh) lists the repository's open
-// milestones and a milestone's open issues, and reads that no milestone of
-// the release's title stands. The view gives the scene repository a remote
-// `origin` of its own for the plan to read, a bare repository under the
-// scene's folder, and its leave takes it back, so no other view draws one.
-// Nothing is pressed that opens the release, so nothing is pushed or written.
+// milestones and a milestone's open issues, reads each picked issue for a
+// proposal, and reads that no milestone of the release's title stands. Each
+// view gives the scene repository a remote `origin` of its own for the plan
+// and a proposal to read, a bare repository under the scene's folder, and
+// its leave takes it back, so no other view draws one. The views of a
+// proposal give it a remote of their own, which holds the tag v0.3.0, so the
+// proposal names the last release's tag and the view `release` reads no tag.
+// The stand-in for the CLI (fixtures/sample-cli.sh) holds, answers or fails
+// the proposal's session, as the files the views write into the scene's
+// config folder say. Nothing is pressed that opens the release, so nothing is
+// pushed or written.
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { app, made } from "./screenshots-app";
+import { PROPOSAL_ASKING, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
+import { app, listed, made } from "./screenshots-app";
+import { CLAUDE_CONFIG, FAIL_PROPOSAL, HOLD_PROPOSAL } from "./screenshots-scene";
 import { git } from "./repositories";
+import { until } from "./waits";
 
-/** The view this file draws. */
-type ReleaseView = "release";
+/** The views this file draws. */
+type ReleaseView = "release" | "release-proposal-asked" | "release-proposal" | "release-proposal-failed";
 
-/** The version the view types, and the folder of the remote it gives the scene repository, under the scene's folder. */
+/** The version the view `release` types, and the folders of the remotes the views give the scene repository, under the scene's folder. */
 const RELEASE_VERSION = "0.4.0";
 const REMOTE_FOLDER = "release-remote.git";
+const PROPOSAL_REMOTE_FOLDER = "release-proposal-remote.git";
+
+/** The last release's tag the proposal's remote holds, and what the stand-in for the CLI proposes after it: the number, its order's text, and the line under each picked issue's title, in the proposal's order. */
+const LAST_TAG = "v0.3.0";
+const PROPOSED_VERSION = "0.4.0";
+const PROPOSED_ORDER = "Track 1: #43. Track 2: #41.";
+const PROPOSED_LINES = ["Track 1: The export adds the feature that moves the version, so it runs first.", "Track 2: The fix of the login redirect touches no file the export does, so it runs on a track of its own."];
+/** The daemon's sentence of the proposal's session the stand-in fails. */
+const PROPOSAL_FAILED = "The orchestrator's session failed, so Owlery proposes nothing: the model was overloaded and gave no answer.";
 
 /** How the text of the rows of the stored releases starts once each read of a close kept its sentence, which shows no backtick, since the dialog draws each run between backticks as code: the closed one's tag and merge commit, the closing one's pull request and the wait for the person's merge, and the open one's failed fetch. */
 const RELEASE_ROWS = ["Release 0.1.0, on release/v0.1.0: closed, tagged v0.1.0 on the merge commit 4b825dc.", "Release 0.2.0, on release/v0.2.0: closing through its pull request #12. The release's pull request #12 waits for your merge into main", "Release 0.2.1, on release/v0.2.1: open. Owlery could not read the close of release 0.2.1", "Release 0.3.0, on release/v0.3.0: closed, tagged v0.3.0 on the merge commit e3b0c44. Its build waits as a draft on GitHub, to be published."];
 
-/** The ways to the front and back of the view. `inbox` is the view that puts the inbox in front, which ./screenshots-views.ts passes in. */
+/** A file of the scene's config folder that the stand-in for the CLI reads. */
+const configFile = (name: string): string => join(made.base, CLAUDE_CONFIG, name);
+
+/** The agents the daemon counts and queues, as a second client of it reads them. */
+async function agentsNow(): Promise<{ running: number; cap: number; queue: number[] }> {
+  const agents = (await listed()).machine?.agents;
+  if (agents === undefined) throw new Error("the daemon sends no machine");
+  return { running: agents.running, cap: agents.set ?? agents.proposed, queue: agents.queue };
+}
+
+/**
+ * Makes room under the cap on agents for one session of a proposal, and
+ * gives the count of the agents that run without it. The scene sets the cap
+ * to the agents that run and has a stage of a chain wait for the machine, so
+ * a proposal's session would wait behind that stage. Where the queue holds a
+ * session or no place is free, the cap rises by the queue's length and one:
+ * the stage then starts, the stand-in for the CLI fails it, and the wait
+ * ends once no session waits and the agents that run are as many as before.
+ */
+async function roomForAProposal(): Promise<number> {
+  const before = await agentsNow();
+  if (before.queue.length > 0 || before.running >= before.cap) await listed({ type: "setCaps", requestId: 1, agents: before.running + before.queue.length + 1 });
+  await until(async () => {
+    const now = await agentsNow();
+    return now.queue.length === 0 && now.running <= before.running && now.running < now.cap ? true : undefined;
+  }, "a place under the cap on agents for a proposal's session, with no session waiting for the machine", { poll: 100, fails: async () => `the daemon never left a place for a proposal's session: ${JSON.stringify(await agentsNow())}` });
+  return before.running;
+}
+
+/** Puts the inbox in front for a view of a proposal. The inbox's view waits for the stage that waits for the machine, which the first view of a proposal has started (`roomForAProposal`), so this waits for the inbox's screen alone. */
+async function inboxAfterTheQueue(): Promise<void> {
+  await app.click("#nav-inbox");
+  await app.until(`!document.getElementById("inbox-screen").hidden`, "the inbox in front");
+}
+
+/** Gives the scene repository a remote in that folder under the scene's, with `main` pushed and, where it is given, the tag on `main`'s commit, puts the inbox in front with `inbox`, and opens the dialog from the repository's menu with the first milestone's two issues picked. */
+async function opened(inbox: () => Promise<void>, folder: string, tag?: string): Promise<void> {
+  const remote = join(made.base, folder);
+  git(made.base, "init", "--quiet", "--bare", remote);
+  git(made.repo, "remote", "add", "origin", remote);
+  git(made.repo, "push", "--quiet", "origin", "main");
+  if (tag !== undefined) git(made.repo, "push", "--quiet", "origin", `main:refs/tags/${tag}`);
+  await inbox();
+  // The list of work items is scrolled to its top, since a row that stands under the repository's menu takes its press.
+  await app.evaluate(`document.getElementById("repositories").scrollTop = 0`);
+  await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+  await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+  await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+  await app.until(`document.getElementById("release-dialog").open && document.querySelectorAll("#release-issues input").length === 2`, "the dialog with the first milestone's issues");
+  await app.click(`#release-issues li:nth-child(1) input`);
+  await app.click(`#release-issues li:nth-child(2) input`);
+  await app.until(`document.querySelectorAll("#release-picks li").length === 2`, "both issues picked");
+}
+
+/** Closes the dialog, which withdraws an ask that runs, and takes the scene repository's remote back, which no other view draws. */
+async function closed(): Promise<void> {
+  await app.click("#release-cancel");
+  await app.until(`!document.getElementById("release-dialog").open`, "the dialog Open a release closed");
+  git(made.repo, "remote", "remove", "origin");
+}
+
+/** Waits until the dialog shows the proposal the stand-in for the CLI answers with: the fields filled with it, the plan of its version, the sentence of the number and its grounds, and each picked issue's track and grounds. */
+async function proposalShown(): Promise<void> {
+  const says = `The orchestrator proposes ${PROPOSED_VERSION}, and the last release was tagged ${LAST_TAG}: `;
+  await app.until(
+    `document.getElementById("release-version").value === ${JSON.stringify(PROPOSED_VERSION)} && document.getElementById("release-order").value === ${JSON.stringify(PROPOSED_ORDER)} && document.getElementById("release-version-move").value === "43" && document.getElementById("release-proposal-says").textContent.startsWith(${JSON.stringify(says)}) && document.getElementById("release-plan").textContent.startsWith("Cuts release/v${PROPOSED_VERSION} on origin from main.") && [...document.querySelectorAll("#release-picks li p.grounds")].map((line) => line.textContent).join("|") === ${JSON.stringify(PROPOSED_LINES.join("|"))}`,
+    "the dialog with the proposal in its fields, its sentence and each picked issue's track and grounds",
+  );
+}
+
+/** Scrolls the dialog to the picks, so the part of the proposal and the fields it fills stand in sight under them. */
+const toPicks = (): Promise<unknown> => app.evaluate(`document.getElementById("release-picks").previousElementSibling.scrollIntoView({ block: "start" })`);
+
+/** The ways to the front and back of the views. `inbox` is the view that puts the inbox in front, which ./screenshots-views.ts passes in. */
 export function releaseViews(inbox: () => Promise<void>): { show: Record<ReleaseView, () => Promise<void>>; leave: Partial<Record<ReleaseView, () => Promise<void>>> } {
+  // The agents that run beside the session the view `release-proposal-asked` holds, which its leave waits for again once the session is stopped.
+  let beside = 0;
   return {
     show: {
       release: async () => {
         // The dialog opened from the scene repository's menu, with the first milestone's two issues picked and the version typed, once the plan says what the release takes.
-        const remote = join(made.base, REMOTE_FOLDER);
-        git(made.base, "init", "--quiet", "--bare", remote);
-        git(made.repo, "remote", "add", "origin", remote);
-        git(made.repo, "push", "--quiet", "origin", "main");
-        await inbox();
-        // The list of work items is scrolled to its top, since a row that stands under the repository's menu takes its press.
-        await app.evaluate(`document.getElementById("repositories").scrollTop = 0`);
-        await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-        await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
-        await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
-        await app.until(`document.getElementById("release-dialog").open && document.querySelectorAll("#release-issues input").length === 2`, "the dialog with the first milestone's issues");
-        await app.click(`#release-issues li:nth-child(1) input`);
-        await app.click(`#release-issues li:nth-child(2) input`);
+        await opened(inbox, REMOTE_FOLDER);
         await app.evaluate(`(() => { const field = document.getElementById("release-version"); field.value = ${JSON.stringify(RELEASE_VERSION)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
         await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v${RELEASE_VERSION} on origin from main.") && document.querySelectorAll("#release-picks li").length === 2`, "the plan of the version, with both issues picked");
         // The releases' rows, once each read of the closing and the open release's close has kept its sentence.
@@ -55,13 +139,51 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         // The releases' list scrolls to the open release's row, so the shot shows its milestone's issues with "Hand over", the closed ones and the setup a hand-over runs, and the closed release's draft under it (#1238).
         await app.evaluate(`(() => { const list = document.getElementById("release-releases"); list.scrollTop = list.children[2].offsetTop - list.offsetTop; })()`);
       },
+      "release-proposal-asked": async () => {
+        // The dialog with both issues picked, once its press asked and the stand-in for the CLI holds the proposal's session.
+        beside = await roomForAProposal();
+        writeFileSync(configFile(HOLD_PROPOSAL), "");
+        await opened(inboxAfterTheQueue, PROPOSAL_REMOTE_FOLDER, LAST_TAG);
+        await app.click("#release-propose");
+        await app.until(`document.getElementById("release-propose").textContent === ${JSON.stringify(WITHDRAW_LABEL)} && document.getElementById("release-proposal-says").textContent === ${JSON.stringify(PROPOSAL_ASKING)}`, "the press that withdraws the ask, and the sentence that Owlery asks");
+        await until(async () => ((await agentsNow()).running > beside ? true : undefined), "the proposal's session started", { poll: 100, fails: async () => `the proposal's session never started: ${JSON.stringify(await agentsNow())}` });
+        await toPicks();
+      },
+      "release-proposal": async () => {
+        // The dialog once the stand-in for the CLI answered the ask: the fields hold the proposal, and each picked issue's row its track and grounds.
+        await roomForAProposal();
+        await opened(inboxAfterTheQueue, PROPOSAL_REMOTE_FOLDER, LAST_TAG);
+        await app.click("#release-propose");
+        await proposalShown();
+        await toPicks();
+      },
+      "release-proposal-failed": async () => {
+        // The dialog once the stand-in for the CLI failed the session: the daemon's sentence in the place of the proposal's, and the fields as they stood.
+        await roomForAProposal();
+        writeFileSync(configFile(FAIL_PROPOSAL), "");
+        await opened(inboxAfterTheQueue, PROPOSAL_REMOTE_FOLDER, LAST_TAG);
+        await app.click("#release-propose");
+        await app.until(`document.getElementById("release-proposal-refusal").textContent === ${JSON.stringify(PROPOSAL_FAILED)} && document.getElementById("release-propose").textContent !== ${JSON.stringify(WITHDRAW_LABEL)} && document.getElementById("release-version").value === ""`, "the daemon's sentence of the failed session, with the fields as they stood");
+        await toPicks();
+      },
     },
     leave: {
-      release: async () => {
-        // The dialog closes, and the scene repository's remote is taken back, which no other view draws.
-        await app.click("#release-cancel");
-        await app.until(`!document.getElementById("release-dialog").open`, "the dialog Open a release closed");
-        git(made.repo, "remote", "remove", "origin");
+      release: closed,
+      "release-proposal-asked": async () => {
+        // The shot showed the ask only where the dialog still asks once it was taken, with the session held: an answer that came between the show's waits and the shot would leave the dialog showing a proposal.
+        const still = await app.evaluate<string>(`[document.getElementById("release-propose").textContent, document.getElementById("release-proposal-says").textContent].join("|")`);
+        if (still !== `${WITHDRAW_LABEL}|${PROPOSAL_ASKING}`) throw new Error(`the dialog no longer asked once its shot was taken, and read ${still}`);
+        const agents = await agentsNow();
+        if (agents.running <= beside) throw new Error(`the proposal's session was no longer held once the shot was taken: ${JSON.stringify(agents)}`);
+        // The close withdraws the ask, which stops the session the stand-in holds, and the next view's ask waits for no place.
+        await closed();
+        rmSync(configFile(HOLD_PROPOSAL));
+        await until(async () => ((await agentsNow()).running <= beside ? true : undefined), "the held proposal's session stopped", { poll: 100, fails: async () => `the held proposal's session never stopped: ${JSON.stringify(await agentsNow())}` });
+      },
+      "release-proposal": closed,
+      "release-proposal-failed": async () => {
+        await closed();
+        rmSync(configFile(FAIL_PROPOSAL));
       },
     },
   };

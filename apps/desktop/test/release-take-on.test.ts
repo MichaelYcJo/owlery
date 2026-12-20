@@ -30,6 +30,7 @@ const RELEASE: Release = {
   stopped: null,
   openedAt: PRESS,
   close: null,
+  proposal: null,
 };
 const FACTS = { release: RELEASE, repositoryKept: true, made: new Set([919]) };
 

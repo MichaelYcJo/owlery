@@ -1017,6 +1017,11 @@
       #release-releases li.issues { flex-wrap: wrap; }
       #release-releases li.issues > span, #release-releases li.issues > ul, #release-releases li.issues > p { flex: 1 1 100%; margin: 0; }
       #release-dialog #release-releases li.issues > ul { max-height: none; overflow: visible; padding-inline-start: var(--space-4); }
+      /* The proposal's part (#1677): the press after the picks, its sentence under it in the form of a field's hint, and under each picked issue's title its track and grounds in the same form. */
+      #release-dialog .row.propose { margin: 0 0 var(--space-4); }
+      #release-proposal-says { margin-top: 0; }
+      #release-picks .pick { min-width: 0; }
+      #release-picks .grounds { margin: var(--space-1) 0 0; font-size: var(--size-second); color: var(--ink-muted); }
       #adoptions-mark-offer { margin-bottom: var(--space-4); }
       #adoptions-mark-confirm .row { margin: 0 0 var(--space-4); }
       #adoptions-plan h3 { margin-bottom: var(--space-3); }
@@ -1967,6 +1972,10 @@
         <h3 class="caption">The release's issues, in the order they run</h3>
         <ol id="release-picks"></ol>
         <p id="release-picks-says" class="field-hint" aria-live="polite" hidden></p>
+        <!-- The daemon's proposal of the number and the order (#1677): the press that asks or withdraws, and under it the sentence of what a proposal is, of the ask, of the proposal shown, or, as a refusal, of the ask that failed. -->
+        <div class="row propose"><button type="button" id="release-propose" class="quiet" disabled>Propose the number and the order</button></div>
+        <p id="release-proposal-says" class="field-hint" aria-live="polite" hidden></p>
+        <p id="release-proposal-refusal" class="refusal" role="alert" hidden></p>
         <label>
           The pull request that moves the version
           <span class="row"><select id="release-version-move" disabled></select></span>

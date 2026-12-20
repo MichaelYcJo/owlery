@@ -19,7 +19,9 @@
 # of the repository's open issues with two issues, the list of the ones
 # assigned to the person with the first of them, the search of the open issues
 # for any words with one more open issue that neither list holds, and the read
-# of each of the two by its number, which the "New work item" form asks for.
+# of each of the two by its number, which the "New work item" form asks for
+# and a release's proposal asks for with the body too, which it answers with
+# none, so the proposal reads each body as empty.
 # For the dialog of a repository's shared workflows it answers the search of
 # the repositories that carry the mark with three, the source at
 # https://github.com/team-flows/review-kit first, the search of code for that
