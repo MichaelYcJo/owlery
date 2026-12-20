@@ -41,6 +41,7 @@ import type { ArchiveSubject } from "./daemon-archive";
 import type { CreationSubject } from "./daemon-creation";
 import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
 import type { ReadsSubject } from "./daemon-reads";
 import type { LedgerExportSubject } from "./daemon-ledger-export";
@@ -139,6 +140,8 @@ export interface DaemonParts {
   creation: CreationSubject;
   /** The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder. */
   releases: ReleasesSubject;
+  /** The proposal of a release: a window's ask, the reads it takes, the orchestrator's session of no work item and the answer, which the close ends and waits for. */
+  releaseProposal: ReleaseProposalSubject;
   /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
   reads: ReadsSubject;
   /** The ledger's export: a repository's ledger as one Markdown document, with the findings of each work item's committed records, at a client's request. */

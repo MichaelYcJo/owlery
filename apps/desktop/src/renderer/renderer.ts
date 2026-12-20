@@ -810,6 +810,9 @@ const HANDLERS: Handlers = {
   // The answers of the dialog that publishes a draft release (#1259), each its own to take: an answer to a request of a dialog that closed since is let go.
   releaseNoteComposed: takeNoteComposed,
   draftReleasePublished: (message) => takePublished(message.requestId),
+  releaseProposal() {
+    // This build's window asks for no proposal of a release, so it draws nothing for one: the dialog "Open a release" gains its ask in issue #1677.
+  },
 };
 
 function onMessage(message: ServerMessage): void {

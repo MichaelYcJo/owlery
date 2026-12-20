@@ -31,6 +31,7 @@ import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
@@ -71,6 +72,8 @@ export interface Subjects {
   archive: ArchiveSubject;
   creation: CreationSubject;
   releases: ReleasesSubject;
+  /** The proposal of a release: a window's ask and its withdrawal. */
+  releaseProposal: Pick<ReleaseProposalSubject, "proposeRelease" | "withdrawProposal">;
   gate: GateSubject;
   openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
   /** The chain's start's handlers: the press of the way back to a cleared inspection, and the press of "Retry pull request". */
@@ -93,7 +96,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, releaseProposal, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -157,6 +160,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     openRelease: (socket, message) => releases.openRelease(socket, message),
     continueRelease: (socket, message) => releases.continueRelease(socket, message),
     answerReleaseMerge: (socket, message) => releases.answerReleaseMerge(socket, message),
+    proposeRelease: (socket, message) => releaseProposal.proposeRelease(socket, message),
+    withdrawProposal: (socket, message) => releaseProposal.withdrawProposal(socket, message),
     setWorkItem: (socket, message) => workItems.setWorkItem(socket, message),
     planRename: (socket, message) => workItems.planRename(socket, message),
     renameWorkItem: (socket, message) => workItems.renameWorkItem(socket, message),

@@ -246,9 +246,17 @@ const RELEASE = `${RELEASE_NUMBER}\\.${RELEASE_NUMBER}\\.${RELEASE_NUMBER}`;
 /** The grammar of the name of a check an inspector module names, matched whole: lower-case letters and digits in parts joined by single spaces or single hyphens (`workflow.ts#checksForm`). */
 export const CHECK_NAME = "[a-z0-9]+(?:[ -][a-z0-9]+)*";
 
-/** A passed run of a check of the work item's inspector module, as `pr-check/lib/fields.py#RUN_BLOCK` spells it: its tree against its base, at most one `plugin:` line that AgenticSeal 0.50.0's gate writes, and at most one `check:` line, which names the check where it is not the broad gate. A block with no `check:` line is a run of the broad gate. */
+/** A path in backticks with its line count, and a path in backticks alone, as a run block's `grew:` and `on-base:` lines join them. */
+const GREW_ENTRY = "`[^`\\r\\n]+` [1-9][0-9]*";
+const FILE_ENTRY = "`[^`\\r\\n]+`";
+const FILES_SAY = "it is one or more paths joined by `, `, each in backticks and spelt from the repository's top with `/`";
+
+/** A recorded run of a check of the work item's inspector module, as `pr-check/lib/fields.py#RUN_BLOCK` spells it: its tree against its base; at most one each of the `grew:`, `on-base:` and `on-base-by-hand:` lines that AgenticSeal 0.64.0's gate writes, read here for their shape alone (#1687), where a block holding an `on-base:` or `on-base-by-hand:` line records a run that failed only in the test files they name, which fail at the base too, and one with neither a run that passed (`inspection-records.ts#Run`); at most one `plugin:` line that AgenticSeal 0.50.0's gate writes; and at most one `check:` line, which names the check where it is not the broad gate. A block with no `check:` line is a run of the broad gate. */
 export const RUN_BLOCK = kind("run", [
   ["run:", spec(`(?<commit>${COMMIT}) against (?<base>${COMMIT})`, "one", "a run is `<tree> against <base commit>`, each a commit's SHA")],
+  ["grew:", spec(`past (?<guide>[1-9][0-9]*): ${GREW_ENTRY}(?:, ${GREW_ENTRY})*`, "at most one", "it is `past <guide>: ` then one or more entries joined by `, `, each a path in backticks, a space and its line count, the guide and each count a whole number in digits")],
+  ["on-base:", spec(`${FILE_ENTRY}(?:, ${FILE_ENTRY})*`, "at most one", FILES_SAY)],
+  ["on-base-by-hand:", spec(`${FILE_ENTRY}(?:, ${FILE_ENTRY})*`, "at most one", FILES_SAY)],
   ["plugin:", spec(`(?<version>${RELEASE})`, "at most one", "it is a release's version, three whole numbers in digits joined by `.`, each `0` or a run of digits that does not open with `0`, such as `1.2.3`: no `v`, no suffix")],
   ["check:", spec(`(?<name>${CHECK_NAME})`, "at most one", "it names the check of the inspector module that ran, lower-case letters and digits in parts joined by single spaces or single hyphens")],
 ]);
@@ -544,6 +552,23 @@ export const RULING_BLOCK = kind(
 export const LEAVES_BLOCK = kind("leaves", [
   ["leaves:", spec(TEXT, "one", TEXT_SAYS)],
   ["how:", spec(TEXT, "one", TEXT_SAYS)],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
+/** A change's reference in a proposal's block: one word, as `#12`. */
+const REFERENCE = `${NOT_SPACE}+`;
+
+/** The orchestrator's proposal of the number a release is planned to take: the version, its grounds, and the reference of the change whose pull request moves the version. The version and the reference are any word here, so the reader of the answer (`release-proposal.ts#numberOf`) names a version a release does not take and a reference that names no change the judgment was given. */
+export const PROPOSED_NUMBER_BLOCK = kind("release", [
+  ["number:", spec(`${NOT_SPACE}+`, "one", "it is the version the release is planned to take, one word")],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["moves:", spec(REFERENCE, "one", "it is the reference of the change whose pull request moves the version, one word, as `#12`")],
+]);
+
+/** One change's place in the order a proposal gives: the track it runs in, the change's reference, and its grounds. The changes of one track run in the order of their blocks. That the reference names a change the judgment was given, once, is the reader's of the answer (`release-proposal.ts#tracksOf`). */
+export const PROPOSED_TRACK_BLOCK = kind("track", [
+  ["track:", spec(`(?<track>${ID})`, "one", `it is the track's number, ${ID_SAYS}`)],
+  ["issue:", spec(REFERENCE, "one", "it is the reference of the change, one word, as `#12`")],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
