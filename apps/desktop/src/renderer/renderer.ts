@@ -85,7 +85,7 @@ import { hiddenDialog, showHidden, takeSettingsPlan, openHidden, initRepositoryD
 import { openRecords, recordsPlaceDialog, askRecordsPlan, showRecords, takeRecordsPlan, initRecords } from "./records";
 import { conversationsDialog, initConversations, showConversations, takeConversations, takeConversationsRefusal } from "./conversations-dialog";
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
-import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
+import { initRelease, releaseConnectionClosed, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled } from "./settle";
 import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
@@ -752,7 +752,7 @@ const HANDLERS: Handlers = {
     if (takeAdoptionsRefusal(message.requestId, said)) return;
     // A refused copy of a repository's ledger is said in the status line, with its own sentence for a daemon that does not know it.
     if (takeLedgerExportRefusal(message)) return;
-    // The refusal of a list or of the plan of the dialog "Open a release" is said in its place.
+    // The refusal of a list, of the plan or of the ask for a proposal of the dialog "Open a release" is said in its place.
     if (takeReleaseRefusal(message)) return;
     // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
     if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
@@ -802,17 +802,15 @@ const HANDLERS: Handlers = {
   publishMark(message) {
     takePublishMark(message.requestId, { mark: message.mark });
   },
-  // The answers of the dialog "Open a release" (#919), each its own to take: an answer to a request of a dialog that closed since is let go.
+  // The answers of the dialog "Open a release" (#919), its proposal's among them (#1677), each its own to take: an answer to a request of a dialog that closed since is let go.
   milestones: takeRelease,
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
   releaseOpened: takeRelease,
+  releaseProposal: takeRelease,
   // The answers of the dialog that publishes a draft release (#1259), each its own to take: an answer to a request of a dialog that closed since is let go.
   releaseNoteComposed: takeNoteComposed,
   draftReleasePublished: (message) => takePublished(message.requestId),
-  releaseProposal() {
-    // This build's window asks for no proposal of a release, so it draws nothing for one: the dialog "Open a release" gains its ask in issue #1677.
-  },
 };
 
 function onMessage(message: ServerMessage): void {
@@ -848,6 +846,8 @@ async function connect(): Promise<void> {
   ws.addEventListener("close", () => {
     // The daemon went away: reload, which finds or starts it again and opens as any load does.
     tell("Reconnecting to the daemon…");
+    // The daemon stops the session of an ask whose connection closed and answers it nowhere, so the dialog "Open a release" says the proposal did not arrive.
+    releaseConnectionClosed();
     setTimeout(() => window.location.reload(), 1000);
   });
 }
