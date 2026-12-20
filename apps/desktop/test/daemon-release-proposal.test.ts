@@ -7,8 +7,10 @@
 // withdrawal, its client's closed connection, the repository's removal and
 // the daemon's close. The subject called on its own, with stand-ins for the
 // daemon's state and its role sessions, holds what a daemon's case cannot
-// wait for: an ask withdrawn while git names its repository, and an ask
-// after its close.
+// wait for: an ask withdrawn while git names its repository, an ask after
+// its close, and two asks for one repository whose reads of it end in the
+// order the case chooses, which a mock of `repositoryOf` holds; every other
+// case reads the repository through git.
 // Every daemon runs on the fake adapter, on a temporary
 // repository whose remote is a bare repository beside it, with the stand-in
 // for `gh` of a release's cases, and no case reaches GitHub or starts an
@@ -18,7 +20,7 @@
 import { EventEmitter } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeCall, fakeAdapter } from "../src/daemon/adapters/fake";
 import { ORCHESTRATOR } from "../src/daemon/chain/judgments";
@@ -40,6 +42,14 @@ import { cleanups, client, daemon } from "./daemon-run";
 import { BUNDLE, told } from "./daemon-role-sessions-cases";
 import { releaseGh, viewed } from "./release-gh";
 import { git, runs, temporaryRepository } from "./repositories";
+import { until } from "./waits";
+
+/** Where a case sets it, what each read of the repository a folder is inside answers in place of git's; every other case reads it through git. */
+const reads = vi.hoisted(() => ({ held: null as ((folder: string) => Promise<string>) | null }));
+vi.mock("../src/daemon/worktree-repository", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/daemon/worktree-repository")>();
+  return { ...actual, repositoryOf: (folder: string) => (reads.held ?? actual.repositoryOf)(folder) };
+});
 
 const F = "```";
 const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F].join("\n");
@@ -343,5 +353,30 @@ describe("the subject of a proposal, called on its own", () => {
       { type: "error", requestId: 1, message: PROPOSAL_SAYS.withdrawn },
     ]);
     expect(asked.environments).toBe(0);
+  });
+
+  it("lets the ask that arrived last take the place of the other for one repository where the older ask's read of the repository ends last, and answers the older ask alone with its sentence (round 1, finding 1)", async () => {
+    const { folder, proposals, sent, asked, socket } = alone();
+    // Each read of the repository waits until the case ends it, in the order the case chooses.
+    const ends: (() => void)[] = [];
+    reads.held = (read) => new Promise((resolve) => ends.push(() => resolve(read)));
+    try {
+      proposals.proposeRelease(socket, ask(1, folder) as ProposeRelease);
+      proposals.proposeRelease(socket, ask(2, folder) as ProposeRelease);
+      expect(ends).toHaveLength(2);
+      // The newer ask's read ends first, and it goes on to its reads while the older ask still waits for its own.
+      ends[1]?.();
+      await until(() => (asked.environments === 1 ? true : undefined), "the newer ask's read of the environment");
+      ends[0]?.();
+      const answered = (requestId: number) => sent.find((m) => m.type === "error" && m.requestId === requestId);
+      await until(() => (answered(1) !== undefined && answered(2) !== undefined ? true : undefined), "an answer to each ask", { read: () => sent });
+      expect(answered(1)).toMatchObject({ message: PROPOSAL_SAYS.replaced });
+      // The newer ask ran on to the call of gh, which the case gives none.
+      expect(answered(2)).toMatchObject({ message: PROPOSAL_SAYS.failed("the case gives no gh and no session") });
+      expect(asked.environments).toBe(1);
+    } finally {
+      reads.held = null;
+      await proposals.close();
+    }
   });
 });

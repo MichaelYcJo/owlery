@@ -63,10 +63,12 @@ export interface ReleaseProposalUses {
 /** A refusal of an ask, whose message is the sentence the window shows. */
 class Refused extends Error {}
 
-/** One ask under way: its client and its request, the repository once it is known, its session once it began, and what ends it before its answer, which also ends its git and its `gh`. */
+/** One ask under way: its client and its request, its place among the asks, the repository once it is known, its session once it began, and what ends it before its answer, which also ends its git and its `gh`. */
 interface Ask {
   socket: WebSocket;
   requestId: number;
+  /** The ask's place in the order the asks arrived. */
+  arrived: number;
   repositoryId: number | null;
   session: HeadlessSession | null;
   cut: AbortController;
@@ -83,6 +85,10 @@ export class ReleaseProposalSubject {
   private readonly closing = new AbortController();
   // Every ask under way, in the order it arrived.
   private readonly asks = new Set<Ask>();
+  // How many asks have arrived, which numbers each ask's place in that order.
+  private arrivals = 0;
+  // For each repository an ask has named, the place of the newest such ask, which an older ask whose read of git ended later yields to.
+  private readonly newest = new Map<number, number>();
   // What every ask under way settles as, which the close waits for.
   private readonly underWay = new Set<Promise<void>>();
   // The clients whose closed connection the subject watches, so each is watched once.
@@ -105,7 +111,7 @@ export class ReleaseProposalSubject {
       this.uses.send(socket, { type: "error", requestId, message: refused });
       return;
     }
-    const ask: Ask = { socket, requestId, repositoryId: null, session: null, cut: new AbortController() };
+    const ask: Ask = { socket, requestId, arrived: this.arrivals++, repositoryId: null, session: null, cut: new AbortController() };
     this.asks.add(ask);
     if (!this.watched.has(socket)) {
       this.watched.add(socket);
@@ -178,7 +184,14 @@ export class ReleaseProposalSubject {
     if (ask.cut.signal.aborted) return;
     const repository = this.uses.store.repositories().find(({ folder }) => folder === checkout);
     if (repository === undefined) throw new Refused(PROPOSAL_SAYS.noRepository(checkout));
-    // A newer ask for the repository takes the place of the one that runs, before anything of it is read.
+    // The ask that arrived last takes the place of every other ask for the repository, whichever read of git ended first. An ask
+    // that a newer one already named the repository for is cut itself, though that newer ask has ended; otherwise every ask that
+    // runs for the repository arrived before it, and is cut before anything more of it is read.
+    if ((this.newest.get(repository.id) ?? -1) > ask.arrived) {
+      this.cut(ask, PROPOSAL_SAYS.replaced, PROPOSAL_STOPS.replaced);
+      return;
+    }
+    this.newest.set(repository.id, ask.arrived);
     for (const other of this.asks) if (other !== ask && other.repositoryId === repository.id) this.cut(other, PROPOSAL_SAYS.replaced, PROPOSAL_STOPS.replaced);
     ask.repositoryId = repository.id;
     const env = await this.uses.commandEnvironment();
