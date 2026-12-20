@@ -11,7 +11,8 @@
 // dialog's list of releases, once to a stop at an issue it cannot read and
 // once to its end. Once the release is open, the dialog names the issues of
 // its milestone as the daemon follows it through the stand-in, and hands over
-// one a person added to the milestone (#1238). The repository's `.worktreesetup` notes each
+// one a person added to the milestone (#1238), and the plan of a version typed
+// stays while a refresh reads the milestone again. The repository's `.worktreesetup` notes each
 // worktree whose setup runs. The repository names no broad gate, so the
 // chain of each work item the release hands over stops before any stage, and
 // no agent starts. A second app starts on a run folder that holds a release
