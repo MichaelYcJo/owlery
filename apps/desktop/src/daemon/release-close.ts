@@ -27,7 +27,7 @@ export interface OpenPullRequest {
   title: string;
 }
 
-/** What a close is owed from: the release's branch, the work items of the release (`protocol-release.ts#ofRelease`), the pull requests open into that branch, and the directories its tip holds that its settle removes (`settle.ts#readSettledAt`). */
+/** What a close is owed from: the release's branch, the work items of the release (`release-members.ts#membersOf`), the pull requests open into that branch, and the directories its tip holds that its settle removes (`settle.ts#readSettledAt`). */
 export interface CloseFacts {
   branch: string;
   workItems: readonly CloseWorkItem[];
@@ -72,11 +72,12 @@ export function closeOwed({ branch, workItems, openPullRequests, unsettled }: Cl
   return { owed: true };
 }
 
-/** A pull request merged into the release's branch, with the description its work item wrote. */
+/** A pull request merged into the release's branch, with the description its work item wrote and the full id of the commit its merge made on that branch, or null where GitHub names none. */
 export interface MergedPullRequest {
   number: number;
   title: string;
   body: string;
+  mergeCommit: string | null;
 }
 
 /** The title of the release's pull request: `Release <version>`. */
@@ -160,14 +161,15 @@ export function codeSpan(text: string): string {
  * The body of the release's pull request (`frame/design.md` H3): the
  * paragraph that says who opened it and what it merges, the heading
  * `## Pull requests of the release` and a line `- #<number> <title>` for each
- * pull request merged into the release's branch in the order they merged, the
- * title as a code span (`codeSpan`), so a title that holds a closing keyword
- * before a reference closes no issue, and, where there is one, the heading
- * `## Issues it closes` and a line `Closes #<number>` for each issue the pull
- * requests' descriptions close (`closingIssues`). The heading of the list
- * stands only where a pull request merged.
+ * pull request given, the release's own of those merged into its branch
+ * (`release-close-github.ts#unreleasedOf`, #1672's H4), in the order they
+ * merged, the title as a code span (`codeSpan`), so a title that holds a
+ * closing keyword before a reference closes no issue, and, where there is
+ * one, the heading `## Issues it closes` and a line `Closes #<number>` for
+ * each issue those pull requests' descriptions close (`closingIssues`). The
+ * heading of the list stands only where a pull request is given.
  */
-export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly MergedPullRequest[]): string {
+export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly Pick<MergedPullRequest, "number" | "title" | "body">[]): string {
   const lines = [`Owlery opened this pull request to close release ${release.version}, merging \`${release.branch}\` into \`${release.defaultBranch}\`.`];
   if (merged.length > 0) lines.push("", "## Pull requests of the release", "", ...merged.map(({ number, title }) => `- #${String(number)} ${codeSpan(title)}`));
   const closes = [...new Set(merged.flatMap(({ body }) => closingIssues(body, repository)))].sort((a, b) => a - b);

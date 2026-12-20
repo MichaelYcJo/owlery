@@ -518,7 +518,7 @@ export class ChainRunSubject {
    */
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
-    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item.baseBranch));
+    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item));
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
     await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
   }

@@ -8,7 +8,9 @@
 // among its reviews and those reviews read, and its base read again is still
 // `main`, and tags the
 // merge commit, or waits for the person's merge and tag, and reads the
-// release `closed`. Every daemon runs on
+// release `closed`; and, on a branch an earlier release closed from, the
+// close of the release's own work and pull request alone (#1672's C1, C4,
+// C5 and M4). Every daemon runs on
 // the fake adapter, on a temporary repository whose remote is a bare
 // repository beside it, with a stand-in for the person's `gh` of this file
 // that merges on that remote as GitHub would, so no case reaches GitHub. What
@@ -469,6 +471,111 @@ describe("the daemon's close of a release whose pull request a review requests c
   });
 });
 
+/** A day of the machine's clock. */
+const DAY = 86_400_000;
+
+/**
+ * A repository whose releases follow each other on `release/next` (#1672's
+ * H3 and H4): release 0.8.0, opened two days before `NOW` and closed, whose
+ * work, merged into the branch as pull request #1001 with a description that
+ * closes issue 7, merged into the remote's `main` through its pull request
+ * #80 at the merge commit `first`; then the work of release 0.9.0, opened a
+ * day before `NOW` and open, its merge kept by the person, merged into the
+ * branch as #1002, closing issue 8. The store holds the work item of 0.8.0,
+ * made after its opening, whose pull request merged and which is not
+ * archived, and, where `second` says, the work item of 0.9.0, made after
+ * that opening, whose pull request merged. The stand-in `gh` lists #80 as
+ * merged from the branch into `main` with the merge commit `listed` names,
+ * `first` where it names none, and opens the release's pull request under the
+ * number 90. A daemon on the run folder runs the close, every `everyMs`,
+ * with a client.
+ */
+async function sharing({ second = true, listed, everyMs = 60_000 }: { second?: boolean; listed?: string; everyMs?: number } = {}) {
+  const made = temporaryRepository();
+  cleanups.push(made.remove);
+  const remote = join(made.base, "remote.git");
+  git(made.base, "init", "--quiet", "--bare", remote);
+  git(made.repo, "remote", "add", "origin", remote);
+  git(made.repo, "push", "--quiet", "origin", "main");
+  const gh = closeGh(made.base, remote);
+  const work = (version: string): string => {
+    writeFileSync(join(made.repo, `work-${version}.txt`), "the release's work\n");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", `feat: the work of ${version}`);
+    git(made.repo, "push", "--quiet", "origin", "release/next");
+    return git(made.repo, "rev-parse", "HEAD").trim();
+  };
+  git(made.repo, "switch", "--quiet", "-c", "release/next", "main");
+  const earlier = work("0.8.0");
+  const first = git(remote, "commit-tree", `${earlier}^{tree}`, "-p", git(remote, "rev-parse", "refs/heads/main").trim(), "-p", earlier, "-m", "Merge pull request #80").trim();
+  git(remote, "update-ref", "refs/heads/main", first);
+  const later = work("0.9.0");
+  git(made.repo, "switch", "--quiet", "main");
+  const pull = (number: number, version: string, sha: string, closes: number) => JSON.stringify({ number, title: `feat: the work of ${version}`, body: `Closes #${String(closes)}`, state: "closed", merged_at: `2026-12-1${version === "0.8.0" ? "5" : "6"}T08:00:00Z`, merge_commit_sha: sha, repository: "owner/project" });
+  gh.set("pulls-release_next", [pull(1001, "0.8.0", earlier, 7), pull(1002, "0.9.0", later, 8)].join("\n"));
+  gh.set("listed-release_next", JSON.stringify([{ number: 80, url: urlOf(80), state: "MERGED", mergeCommit: { oid: listed ?? first } }]));
+  gh.set("number-release_next", "90");
+  gh.set("branch-90", "release/next");
+  gh.set("merged-80", first);
+  gh.set("branch-80", "release/next");
+  const places = ["0.8.0", ...(second ? ["0.9.0"] : [])].map((version, index) => {
+    const worktree = join(made.root, `work-${version}`);
+    git(made.repo, "worktree", "add", "--quiet", "-b", `feat/work-${version}`, worktree, "main");
+    return { id: index + 1, title: `The work of ${version}`, createdAt: NOW - (version === "0.8.0" ? 2 : 1) * DAY + 60_000, worktree, baseCommit: git(made.repo, "rev-parse", "main").trim(), baseBranch: "origin/release/next", branch: `feat/work-${version}`, ownsBranch: true };
+  });
+  const runDir = join(made.base, "run");
+  mkdirSync(runDir);
+  writeStore(runDir, made.repo, places);
+  const file = join(runDir, "repositories.json");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+  store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => ({ ...item, pullRequest: { number: 1001 + index, url: urlOf(1001 + index), state: "merged", head: "0".repeat(40), pushed: "0".repeat(40), checks: "passed", list: [], listCount: 0, readAt: NOW, failure: null } }));
+  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  const closed = releaseOf(1, "0.8.0", "person", { branch: "release/next", openedAt: NOW - 2 * DAY, state: "closed", close: { pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: first, tagged: true, says: null, readAt: NOW - DAY } });
+  const open = releaseOf(2, "0.9.0", "person", { branch: "release/next", issues: [8], versionMove: 8, openedAt: NOW - DAY });
+  writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [closed, open] }), { mode: 0o600 });
+  const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, releaseClose: true, releaseCloseMs: everyMs, prPollMs: 60_000, prRestPollMs: 60_000 });
+  const c = await client(url);
+  await c.message("ready");
+  const release = (where: (release: ListedRelease) => boolean): Promise<ListedRelease> =>
+    c.until(() => {
+      for (const m of c.messages) {
+        const found = m.type === "ready" || m.type === "inbox" ? m.releases?.find((each) => each.version === "0.9.0" && where(each)) : undefined;
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    });
+  return { ...made, remote, gh, d, c, release, first };
+}
+
+describe("the daemon's close of a release on a branch an earlier release closed from (#1672)", () => {
+  it("takes no merged pull request of the earlier release, opens its own, lists only its own pull requests and the issues they close, and tags nothing (C1, C5)", async () => {
+    const w = await sharing();
+    const closing = await w.release((release) => release.state === "closing" && release.close?.says !== null);
+    expect(closing.close).toEqual({ pullRequest: { number: 90, url: urlOf(90) }, mergeCommit: null, tagged: false, says: "The release's pull request #90 waits for your merge into `main`, then for the tag `v0.9.0` on its merge commit.", readAt: NOW });
+    expect(w.gh.calls().filter((call) => call.startsWith("pr create"))).toEqual([expect.stringMatching(/^pr create --head release\/next --title Release 0\.9\.0 --body-file \S+ --base main$/u)]);
+    expect(w.gh.body()).toBe("Owlery opened this pull request to close release 0.9.0, merging `release/next` into `main`.\n\n## Pull requests of the release\n\n- #1002 `feat: the work of 0.9.0`\n\n## Issues it closes\n\nCloses #8");
+    expect(git(w.remote, "tag", "--list")).toBe("");
+  });
+
+  it("counts no work item of the earlier release among its own, so with none of its own it has nothing to close and opens nothing (M4)", async () => {
+    const w = await sharing({ second: false });
+    const waits = await w.release((release) => release.close !== null);
+    expect(waits).toMatchObject({ state: "open", close: { pullRequest: null, says: "No work item of this release is left that is not archived, so there is nothing to close." } });
+    expect(w.gh.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
+  });
+
+  it("opens nothing, takes nothing and tags nothing where the clone does not hold the merge commit GitHub names, keeps git's sentence, and reads again (C4)", async () => {
+    const w = await sharing({ listed: "f".repeat(40), everyMs: 200 });
+    const failed = await w.release((release) => release.close?.says?.startsWith("Owlery could not read") === true);
+    expect(failed.state).toBe("open");
+    expect(failed.close?.says).toMatch(/^Owlery could not read the close of release 0\.9\.0, and reads it again: git rev-list exited with code 128/u);
+    const calls = w.gh.calls().length;
+    await w.c.until(() => (w.gh.calls().length > calls ? true : undefined));
+    expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr view"))).toEqual([]);
+    expect(git(w.remote, "tag", "--list")).toBe("");
+  });
+});
+
 describe("when the daemon reads a release's close again", () => {
   it("reads a release once the store holds a merge of one of its work items it did not hold at the last look, and not at a change of anything else (A1)", async () => {
     let reads = 0;
@@ -477,7 +584,7 @@ describe("when the daemon reads a release's close again", () => {
     const uses = {
       store: {
         repositories: () => [{ id: 1, folder: "/nowhere" }],
-        workItems: () => [{ repository: { id: 1 }, item: { id: 3, baseBranch: "origin/release/v0.8.0", pullRequest: { state: merged ? "merged" : "open" } } }],
+        workItems: () => [{ repository: { id: 1 }, item: { id: 3, baseBranch: "origin/release/v0.8.0", createdAt: NOW, pullRequest: { state: merged ? "merged" : "open" } } }],
       },
       releases: { releases: () => [release], release: () => release, setClose: () => true },
       commandEnvironment: () => {

@@ -55,7 +55,7 @@ describe("the names a version gives", () => {
     expect(["", "v0.8.0", ".8", "0..8", "0.8.", "0.8-", "0.8.lock", "0.8 0", "0.8/1", "0.8_1", "0.8.é"].filter(isReleaseVersion)).toEqual([]);
   });
 
-  it("reads a work item as the release's where its base branch, without a remote's name, is the release's branch, and as none with no base branch or another (H2)", () => {
+  it("reads a work item's base branch as naming the release's branch where, without a remote's name, it is that branch, and none with no base branch or another (H2; the release a work item belongs to is release-members.test.ts's)", () => {
     expect(["origin/release/v0.8.0", "upstream/release/v0.8.0", "release/v0.8.0"].map((base) => ofRelease(base, "release/v0.8.0"))).toEqual([true, true, true]);
     expect([null, "main", "origin/main", "origin/release/v0.8.1", "release/v0.8.0-rc", "origin/hotfix/release/v0.8.0"].map((base) => ofRelease(base, "release/v0.8.0"))).toEqual([false, false, false, false, false, false]);
   });

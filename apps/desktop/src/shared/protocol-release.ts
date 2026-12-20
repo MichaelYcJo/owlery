@@ -79,9 +79,9 @@ export interface ReleaseClose {
  * state, one of `RELEASE_STATES` or a state a later build gave it; why its
  * opening stopped, or null; the daemon's clock at the press; and its close,
  * or null until the daemon first reads it, as a file that holds none reads.
- * The work
- * items of a release are the repository's work items whose base branch,
- * without a remote's name, is its branch, and no field names them.
+ * No field names the work items of a release: which release a work item
+ * belongs to is read from its base branch and the time it was made
+ * (`daemon/release-members.ts#releaseOfWorkItem`, #1672's H3).
  */
 export interface Release {
   id: number;
@@ -287,11 +287,12 @@ export function releaseMilestoneTitle(version: string): string {
 }
 
 /**
- * Whether a work item whose base branch is `baseBranch` is a work item of the
- * release built on `branch` (`frame/design.md` H2): its base branch, read
- * without a remote's name, is the release's branch. A base that names the
- * branch itself, as a local branch, is one too, and a work item with no base
- * branch is none.
+ * Whether the base branch `baseBranch` names the branch `branch`: read
+ * without a remote's name, it is that branch, and a base that names the
+ * branch itself, as a local branch, does too. A null base names none. It is
+ * one condition of a work item's release, whose rule reads the time the work
+ * item was made as well (`daemon/release-members.ts#releaseOfWorkItem`, #1672's
+ * H3), since releases follow each other on one branch.
  */
 export function ofRelease(baseBranch: string | null, branch: string): boolean {
   return baseBranch !== null && (baseBranch === branch || baseBranch.slice(baseBranch.indexOf("/") + 1) === branch);

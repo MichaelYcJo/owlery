@@ -25,13 +25,14 @@
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMergeOf, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
+import { type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, releaseBranch, releaseMergeOf, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { wholeFolder } from "./creation-checks";
 import type { HandOverGiven } from "./daemon-creation";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
 import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, setIssueMilestone } from "./milestones";
+import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "./release-members";
 import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal } from "./release-opening";
 import { ReleaseStore, releasesSetAsideNotice } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
@@ -130,9 +131,9 @@ export class ReleasesSubject {
     return this.releases.releases().map((release) => ({ ...release, repo: folders.get(release.repositoryId) ?? null }));
   }
 
-  /** The release a work item of the repository `repositoryId` whose base branch is `baseBranch` belongs to (`frame/design.md` H2), or null where it belongs to none, as the frame stage's prompt reads it (H6). */
-  releaseOf(repositoryId: number, baseBranch: string | null): Release | null {
-    return this.releases.releases().find((release) => release.repositoryId === repositoryId && ofRelease(baseBranch, release.branch)) ?? null;
+  /** The release a work item of the repository `repositoryId` belongs to (`release-members.ts#releaseOfWorkItem`, #1672's H3), or null where it belongs to none, as the frame stage's prompt reads it (#919's H6). */
+  releaseOf(repositoryId: number, item: MemberWorkItem): Release | null {
+    return releaseOfWorkItem(this.releases.releases(), repositoryId, item);
   }
 
   /** What `ready` says of a `releases.json` the store could not read at the daemon's start (`releases.ts#releasesSetAsideNotice`), and nothing where it read its file or found none. */
@@ -361,15 +362,15 @@ export class ReleasesSubject {
   }
 
   /**
-   * The issues that have a work item of the release (`frame/design.md` H2):
-   * each work item of the release's repository whose base branch, without a
-   * remote's name, is the release's branch, by the issue its `issue.md`
-   * names, with the request it was handed over in.
+   * The issues that have a work item of the release
+   * (`release-members.ts#membersOf`, #1672's H3), by the issue its `issue.md`
+   * names, with the request it was handed over in. A work item an earlier
+   * release on the same branch holds is not this release's, so its issue is
+   * handed over again.
    */
   private workItemsOf(release: Release): Map<number, number | null> {
     const made = new Map<number, number | null>();
-    for (const { repository, item } of this.uses.store.workItems()) {
-      if (repository.id !== release.repositoryId || !ofRelease(item.baseBranch, release.branch)) continue;
+    for (const { item } of membersOf(release, this.releases.releases(), this.uses.store.workItems())) {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
       const issue = text === null ? null : readIssueRecord(text);

@@ -11,13 +11,12 @@
 // case reaches GitHub. The decisions these cases see the daemon act on are
 // calls in `release-opening.test.ts`, the store's in `releases.test.ts`, and
 // the reach to milestones in `milestones.test.ts`.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
+import { remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
 import { answersOf, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
@@ -41,9 +40,10 @@ function environment(): Record<string, string> {
  * A temporary repository whose `main` holds the records place with a broad gate, pushed to a
  * bare remote `origin` beside it, the stand-in for `gh` with issues 7 and 8
  * to read, and a daemon on a run folder of the case's own that keeps the
- * repository, with a client that was told what it holds.
+ * repository, with a client that was told what it holds. The run folder's
+ * `releases.json` holds the releases `kept` gives, where it gives any.
  */
-async function releasing(more: Partial<DaemonOptions> = {}) {
+async function releasing(more: Partial<DaemonOptions> = {}, kept: readonly Release[] = []) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   mkdirSync(join(made.repo, "agentory"));
@@ -62,6 +62,7 @@ async function releasing(more: Partial<DaemonOptions> = {}) {
   gh.write("view-8.json", viewed(8, "Start a work item when a place frees"));
   const runDir = join(made.base, "run");
   mkdirSync(runDir);
+  if (kept.length > 0) writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: Math.max(...kept.map(({ id }) => id)) + 1, releases: kept }), { mode: 0o600 });
   const options = { runDir, worktreesRoot: made.root, gh: gh.gh, gateEnv: environment(), now: () => NOW, commitPollMs: 60_000, ...more };
   const { daemon: d, url } = await daemon(options);
   const c = await client(url);
@@ -102,19 +103,6 @@ describe("what git says of a release's remote", () => {
     expect(releaseRemoteOf(["fork", "origin"])).toBe("origin");
     expect(() => releaseRemoteOf([])).toThrow("The repository has no remote, so Owlery has nowhere to push the release branch: add the remote on GitHub to the clone first");
     expect(() => releaseRemoteOf(["fork", "upstream"])).toThrow("The repository has the remotes fork, upstream, and none of them is named origin, so Owlery cannot tell which one to push the release branch to");
-  });
-});
-
-describe("the release a work item belongs to", () => {
-  it("is the release of the work item's repository whose branch its base branch, without a remote's name, is, and none for another base or another repository (H2, H6)", () => {
-    const runDir = mkdtempSync(join(tmpdir(), "owlery-releases-"));
-    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
-    const subject = new ReleasesSubject({ runDir, now: () => NOW }, {} as ReleasesUses);
-    const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW);
-    const of = (repositoryId: number, version: string) => subject.releases.add({ repositoryId, version, remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers });
-    const [first, other, later] = [of(1, "0.8.0"), of(2, "0.8.0"), of(1, "0.9.0")];
-    expect([subject.releaseOf(1, "origin/release/v0.8.0"), subject.releaseOf(2, "upstream/release/v0.8.0"), subject.releaseOf(1, "release/v0.9.0")]).toEqual([first, other, later]);
-    expect([subject.releaseOf(1, "main"), subject.releaseOf(1, null), subject.releaseOf(3, "origin/release/v0.8.0")]).toEqual([null, null, null]);
   });
 });
 
@@ -200,6 +188,38 @@ describe("a release opened from a milestone's issues", () => {
     expect(ofIssue(8)?.prompt).toContain(`/issue.md\`\n${line}\n`);
     expect(ofIssue(7)?.prompt).toBeDefined();
     expect(ofIssue(7)?.prompt).not.toContain("- The version:");
+  });
+
+  it("hands over an issue a work item of an earlier release on the same branch was made for, and gives each work item's frame stage the release it was made in (#1672's M4)", async () => {
+    const DAY = 86_400_000;
+    const { adapter, started } = noted(fakeAdapter());
+    let clock = NOW - DAY;
+    const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW - 2 * DAY);
+    // Release 0.7.0 was opened on the branch release 0.8.0 opens on, named 8 for the version's move, and has closed.
+    const earlier: Release = { id: 1, repositoryId: 1, version: "0.7.0", branch: "release/v0.8.0", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7, 8], versionMove: 8, order: "", answers, request: null, state: "closed", stopped: null, openedAt: NOW - 2 * DAY, close: null };
+    const { repo, c } = await releasing({ roleAdapter: adapter, now: () => clock }, [earlier]);
+    git(repo, "push", "--quiet", "origin", "main:refs/heads/release/v0.8.0");
+    git(repo, "fetch", "--quiet", "origin");
+    // A day before release 0.8.0 opens, a person made a work item of issue 8 from the branch, which is release 0.7.0's.
+    c.send({ type: "createWorkItem", requestId: 1, repo, title: "Start a work item when a place frees", cols: 80, rows: 24, issues: [8], handOver: true, base: "origin/release/v0.8.0" });
+    await c.message("done", (m) => m.requestId === 1);
+    clock = NOW;
+    c.send(press(repo, 2, { issues: [7, 8], versionMove: 8 }));
+    await c.message("releaseOpened", (m) => m.requestId === 2);
+    const lists = await c.message("inbox", (m) => m.releases?.find((release) => release.id === 2)?.state === "open" && m.workItems.length === 3);
+    expect(lists.workItems.map((item) => [item.issue?.number, item.createdAt]).sort()).toEqual([
+      [7, NOW],
+      [8, NOW - DAY],
+      [8, NOW],
+    ]);
+    const framers = await until(() => {
+      const prompts = started.filter((options) => options.role?.role === "framer");
+      return prompts.length === 3 ? prompts : undefined;
+    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    const promptOf = (number: number, createdAt: number) => framers.find((options) => lists.workItems.find((item) => item.issue?.number === number && item.createdAt === createdAt)?.worktree === options.cwd)?.prompt;
+    expect(promptOf(8, NOW)).toContain(`- The version: ${versionMoveSays("0.8.0")}`);
+    expect(promptOf(8, NOW - DAY)).toContain(`- The version: ${versionMoveSays("0.7.0")}`);
+    expect(promptOf(7, NOW)).not.toContain("- The version:");
   });
 
   it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, and only the picked issue not in the milestone moves (A7)", async () => {
