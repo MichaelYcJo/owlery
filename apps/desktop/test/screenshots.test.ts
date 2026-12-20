@@ -55,7 +55,10 @@
 // (./screenshots-way-back.ts), each taken back after its shot, and the summary with the status line's notice of a
 // newer release, the update's dialog at "Check for Updates…", that dialog
 // offering the download, the status line saying how far the download is,
-// and that dialog saying the update's failure) in each
+// and that dialog saying the update's failure, and after every other shot
+// the dialog that opens a release while the stand-in for the CLI holds the
+// session of its proposal, once the stand-in answered it and once the
+// stand-in failed it (./screenshots-release.ts)) in each
 // appearance of the theme a first run opens in. The daemon keeps one account
 // beside System default, handed over by an empty folder of the run's own, and the parked
 // work item is set to it, so its line names it and the settings show the
@@ -82,7 +85,9 @@
 // by the stand-in's invented email, signed in. The run removes that account
 // from its row before the next view, so every appearance draws the same
 // rows. The repository is on the owl chain, so a Claude Code pane of the
-// scene carries the bundle. No agent runs: a pane's process is a fixture, a state is what
+// scene carries the bundle. No agent asks a model: a pane's process is a
+// fixture, a session the daemon starts runs the stand-in for the `claude`
+// CLI (fixtures/sample-cli.sh), a state is what
 // the daemon's hook socket is fed, and the agent of the work item that needs
 // the person waits on a question with two choices, fed as its question
 // tool's call. The view's work item is stored with a chain that stopped
@@ -96,8 +101,10 @@
 // width to the chain's sentence. The run then sets the cap on agents to the
 // agents that run, as a person sets it in the Machine dialog, and answers
 // the question one more work item is stored parked on, so the daemon
-// resumes that chain and its first stage waits for the machine and never
-// starts: that work item's line says "Waiting for the machine", the status
+// resumes that chain and its first stage waits for the machine and starts
+// before no view but those of a release's proposal, whose raise of the cap
+// starts it and has the stand-in for the CLI fail it, and which are drawn
+// after every other shot (`screenshots.ts#LAST_VIEWS`): that work item's line says "Waiting for the machine", the status
 // line counts the agents against the cap and the stage that waits, and the
 // Machine dialog lists the stage under its cap on agents.
 // Before the look is taken, that work item's branch takes 39 commits no
@@ -130,8 +137,8 @@
 // commands, and no line says a wait of theirs. The run writes the daemon's
 // runs' file before the start, so the dialog says what ran.
 // The daemon reads the machine `BuiltApp` gives every start, so the dialog
-// says the same numbers on any Mac. The run starts no chain itself, and no
-// stage of one starts: it commits with git, in a work item's worktree, the records a
+// says the same numbers on any Mac. The run starts no chain itself: it
+// commits with git, in a work item's worktree, the records a
 // chain's stages write there, and it stores the chains of the parked work
 // item, of the finished one, of the view's work item and of the work item
 // whose stage waits for the machine in the daemon's run folder before the
@@ -197,7 +204,8 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the twenty-six
+// daemon resumes waits for the machine until the views of a release's
+// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-six
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -328,7 +336,7 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage until the views of a release's proposal start it and the stand-in for the CLI fails it, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, the reads of the picked issues each proposal makes, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
     const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
     const TAGS_CALL = TAGS_ARGS.join(" ");
     /** The start of a read of the repository's milestones, open or all, a page at a time (`src/daemon/milestones.ts`). */
