@@ -6,16 +6,24 @@
 // branch once the pass ended, one case for each of H2's cases, and the commit
 // `recordMerge` makes of the merge record, or refuses with nothing left. Each
 // case takes a copy of the file's world, starts the merge there as the chain
-// starts it, and starts no daemon. The reading of a pass's answer from values
-// stands in `merge-record.test.ts`, and what the daemon's chain does with the
-// stage in `daemon-merge-pass.test.ts`.
+// starts it, and starts no daemon. The ends of the pass
+// (`daemon-merge-pass.ts#runMergePass`) that no daemon's case reaches stand
+// here too, called with the chain's stage given as a function that throws:
+// a stop before the stage's answer that is no failure of the stage, the
+// daemon's close during the pass, and a prompt that could not be written. The
+// reading of a pass's answer from values stands in `merge-record.test.ts`, and
+// what the daemon's chain does with the stage in `daemon-merge-pass.test.ts`.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
-import { ChainStop } from "../src/daemon/chain/says";
+import { ChainStop, StageStopped } from "../src/daemon/chain/says";
+import type { Standing } from "../src/daemon/chain/step";
+import { type MergePassUses, runMergePass } from "../src/daemon/daemon-merge-pass";
 import { type HandedMerge, afterMergePass, mergeStage, recordMerge } from "../src/daemon/merge-pass-stages";
 import { readMergeRecord } from "../src/daemon/merge-record";
+import type { Held } from "../src/daemon/repositories";
+import type { Place } from "../src/daemon/stage-commit";
 import type { TakenBase } from "../src/daemon/take-base";
 import { underWay } from "../src/daemon/worktree-stands";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
@@ -223,5 +231,59 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     const recorded = head(repo);
     await expect(recordMerge(place, merge, given)).rejects.toThrow(new ChainStop(`the branch already holds the merge record ${path}, and Owlery writes a merge record once and never edits it`));
     expect([head(repo), status(repo)]).toEqual([recorded, []]);
+  });
+});
+
+/**
+ * Runs the pass on the merge under way in the copy `given`, under round 1, with
+ * the chain's stage given as `runStage`, and gives what it threw, or null
+ * where it threw nothing. `stages` counts each call of the stage.
+ */
+async function passed(given: Awaited<ReturnType<typeof conflicted>>, runStage: () => Promise<never>, closed = false) {
+  const stages: number[] = [];
+  const item = { id: 1, worktree: given.repo, chain: null } as unknown as Held["item"];
+  const uses: MergePassUses = {
+    runStage: async () => {
+      stages.push(1);
+      return runStage();
+    },
+    placeOf: () => given.place as Place,
+    turnOf: () => {
+      throw new Error("the pass records no merge in these cases");
+    },
+    isClosed: () => closed,
+    ruling: () => Promise.reject(new Error("the pass rules on no question in these cases")),
+  };
+  const thrown = await runMergePass({ item } as unknown as Held, given.place.directory, { rounds: [{ round: 1 }] } as unknown as Standing, given.base, given.onto, uses).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  return { thrown, stages };
+}
+
+describe("the ends of the pass on a merge of the base that no daemon's case reaches (#920)", () => {
+  it("takes back the merge under way and stops the chain with the stop's sentence and the judgment after it, as no stage's failure, where the stage ends before its answer with a stop that is not the stage's failure (A7)", async () => {
+    const copy = await conflicted();
+    const { thrown } = await passed(copy, () => Promise.reject(new ChainStop("the daemon no longer keeps the work item")));
+    expect([thrown instanceof ChainStop, thrown instanceof StageStopped, (thrown as Error).message]).toEqual([true, false, `the daemon no longer keeps the work item; ${opened(copy.noted)}the merge was still under way, and Owlery took it back.`]);
+    expect([await underWay(copy.repo), head(copy.repo), status(copy.repo)]).toEqual([null, copy.onto, []]);
+  });
+
+  it("takes nothing back and throws the stop as it came where the daemon closed during the pass, so the next daemon takes the merge back (A8)", async () => {
+    const copy = await conflicted();
+    const closing = new ChainStop("the daemon closed");
+    const { thrown } = await passed(copy, () => Promise.reject(closing), true);
+    expect(thrown).toBe(closing);
+    expect([await underWay(copy.repo), head(copy.repo)]).toEqual(["a merge", copy.onto]);
+  });
+
+  it("takes back a merge under way and starts no stage where the pass's prompt cannot be written (A7)", async () => {
+    const copy = await conflicted();
+    // Each path git marked is staged with the branch's side, so the merge stands under way with no path in conflict.
+    git(copy.repo, "checkout", "--ours", "--", "docs/notes.md", "src/greet.ts");
+    git(copy.repo, "add", "--", "docs/notes.md", "src/greet.ts");
+    const { thrown, stages } = await passed(copy, () => Promise.reject(new Error("the stage runs in no case of a prompt not written")));
+    expect([thrown instanceof ChainStop, (thrown as Error).message, stages]).toEqual([true, "the merge of `main` under way in the worktree leaves no path in conflict to hand to the crafter", []]);
+    expect([await underWay(copy.repo), head(copy.repo), status(copy.repo)]).toEqual([null, copy.onto, []]);
   });
 });
