@@ -494,6 +494,24 @@ describe("issues an open release takes on (#1238)", () => {
     expect(last?.workItems.map((item) => item.issue?.number)).toEqual([7, 8]);
   });
 
+  it("refuses a press for a release that does not read open and for one whose repository the daemon no longer keeps, and asks for a read of the milestone of a release that reads open alone (T2, S5)", async () => {
+    const runDir = mkdtempSync(join(tmpdir(), "owlery-releases-"));
+    cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
+    const [sent, read]: [unknown[], number[]] = [[], []];
+    const uses = { store: { repositories: () => [], workItems: () => [] }, send: (_socket: WebSocket, message: unknown) => sent.push(message), readMilestoneNow: (id: number) => read.push(id) };
+    const subject = new ReleasesSubject({ runDir, now: () => NOW }, uses as unknown as ReleasesUses);
+    const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW);
+    subject.releases.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers });
+    const answered = async (requestId: number): Promise<unknown> => {
+      subject.takeOnIssues({} as WebSocket, takeOn(requestId, [9]) as Parameters<ReleasesSubject["takeOnIssues"]>[1]);
+      return until(() => sent.find((message) => (message as { requestId?: number }).requestId === requestId), "the press's answer");
+    };
+    expect(await answered(2)).toEqual({ type: "error", requestId: 2, message: "Release 0.8.0 reads opening, and only an open release takes an issue on" });
+    subject.releases.set(1, { state: "open" });
+    expect(await answered(3)).toEqual({ type: "error", requestId: 3, message: "Owlery keeps no repository of release 0.8.0 any more, so it hands none of its issues over" });
+    expect(read).toEqual([1]);
+  });
+
   it("hands nothing over where the read of the milestone or the change of its description fails, and where the hand-over fails keeps no work item, leaves the line and the release's issues, and the same press again hands over with no second line and no change of the description (T4, T5)", async () => {
     const { gh, c, runDir, from } = await opened();
     gh.fail("milestone", 4, "To get started with GitHub CLI, please run:  gh auth login");
