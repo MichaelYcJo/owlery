@@ -51,7 +51,8 @@ function commitAll(repo: string, subject: string): string {
  * a `frame/design.md` that is a folder, with `3-c`'s `routing.md` added
  * again, `4-d`, whose `routing.md` declares the release's branch, and `5-e`,
  * with no `routing.md`. Then `config.json` names `rules`, which nothing
- * holds, then `rules` is a file, and then `rules/` stands.
+ * holds, then `rules` is a file, then `rules/` stands, and then
+ * `config.json` is a folder.
  */
 const repository = world(() => {
   const { base, repo } = temporaryRepository();
@@ -94,7 +95,10 @@ const repository = world(() => {
   git(repo, "rm", "--quiet", "rules");
   write(repo, "rules/a.md", "# Rules\n");
   const standing = commitAll(repo, "docs: the rules");
-  return { base, repo, empty, tip, named, file, standing };
+  git(repo, "rm", "--quiet", "agentory/config.json");
+  write(repo, "agentory/config.json/x", "no file\n");
+  const folder = commitAll(repo, "chore: a folder at config.json");
+  return { base, repo, empty, tip, named, file, standing, folder };
 });
 
 describe("what a commit of the release's branch holds for the judgment", () => {
@@ -114,12 +118,13 @@ describe("what a commit of the release's branch holds for the judgment", () => {
     expect((await readJudgmentTip(w.repo, w.tip, "feat/z")).directories.map(({ directory }) => directory)).toEqual([`${T}/3-c`, `${T}/1-a`, `${T}/6-f`, `${T}/2-b`, `${T}/4-d`, `${T}/5-e`]);
   });
 
-  it("reads the policy root `config.json` names where the commit holds it as a directory, `docs` where it names none, and none where nothing or a file stands there (A16)", async () => {
+  it("reads the policy root `config.json` names where the commit holds it as a directory, `docs` where it names none or is no file, and none where nothing or a file stands there (A16)", async () => {
     const w = await repository.copy(cleanups);
     expect((await readJudgmentTip(w.repo, w.tip, BRANCH)).policyRoot).toBe("docs");
     expect((await readJudgmentTip(w.repo, w.named, BRANCH)).policyRoot).toBeNull();
     expect((await readJudgmentTip(w.repo, w.file, BRANCH)).policyRoot).toBeNull();
     expect((await readJudgmentTip(w.repo, w.standing, BRANCH)).policyRoot).toBe("rules");
+    expect((await readJudgmentTip(w.repo, w.folder, BRANCH)).policyRoot).toBe("docs");
   });
 
   it("holds no policy root and no directory at a commit with no records root, and throws with git's words for a commit git cannot read", async () => {
