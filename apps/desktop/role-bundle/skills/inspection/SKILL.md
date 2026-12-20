@@ -118,6 +118,25 @@ correction is a new commit* states: tell the person what `owed` said,
 rewrite nothing on your own, and rebuild the branch only on the person's
 word.
 
+**A merge you resolved names what it dropped before you commit it.** Once
+every conflict of a merge is staged, and before you commit the merge, run
+`drops` in the worktree. It takes no option, reads what is staged and
+changes nothing. It prints `merged`, the commit the merge brings in;
+`runs`, each run of lines that commit inserted since the two sides last
+shared a commit that the staged result does not hold, with its `path`, its
+`first` and `last` line in that commit's file, its `lines` and the
+`commits` that added them; `notRead`, each path of the resolution it could
+not read, with `why`; and `unstaged`, each tracked path whose file differs
+from what is staged, which a commit of what is staged does not hold.
+Restore each run you did not mean to drop, stage each edit the merge is to
+hold, those of the paths `unstaged` names among them, and run `drops`
+again. Then write in the merge commit's message, for each run left, where
+its lines went, or that you dropped them on purpose and why. A run is no
+defect by itself: a run you moved elsewhere is named too, and your message
+says where it went. `drops` refuses, with the reason, a worktree with no
+merge under way, a path still in conflict, a merge of more than one commit,
+and two sides that share no commit or more than one.
+
 ## The models of the stages
 
 **At routing you recommend which model each stage still to run is worth,

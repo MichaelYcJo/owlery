@@ -1,6 +1,6 @@
 // What the chain command reads of where it runs: the worktree, its branch,
 // its head and the work item's directory (`here`), which every subcommand
-// but `choose-route`, `migrate`, `ask` and `run` reads, the base the branch
+// but `choose-route`, `migrate`, `drops`, `ask` and `run` reads, the base the branch
 // is read against (`baseHere`), Owlery's run folder and the daemon's turn
 // socket in it, the work item's workflow with its inspector module, which
 // the steps of the broad gate and the inspection read unchanged by the
@@ -12,7 +12,8 @@
 // parse of a subcommand's arguments and the refusal a subcommand throws
 // (`Refusal`).
 // The subcommands stand in `chain-command-setup.ts`,
-// `chain-command-stages.ts` and `chain-command-own-ends.ts`, and the table
+// `chain-command-stages.ts`, `chain-command-comments.ts`,
+// `chain-command-drops.ts` and `chain-command-own-ends.ts`, and the table
 // that runs them in `chain-command.ts`.
 import { execFile } from "node:child_process";
 import { basename, dirname, join, relative } from "node:path";
@@ -77,6 +78,7 @@ export const USAGE = [
   "  inspect <answer-file> --inspected-by <id> --model <name>  record an inspector's answer",
   "  body                                                  write the pull request body's sections",
   "  migrate                                               move the worktree's records from the earlier form to AICD's",
+  "  drops                                                 each run of lines the merge under way drops, read from what is staged",
   "  ask                                                   answer the bundle's hook on an AskUserQuestion call",
   "  run <name> [-- <words>]                               run a heavy command the repository names, in its turn on the machine",
   "",

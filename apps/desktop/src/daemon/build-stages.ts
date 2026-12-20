@@ -33,10 +33,12 @@ import { CHECK_INPUTS_KEY, defaultGateInput, heavyCommandsFrom, heavyInputsOf, t
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
-import { mergesAfter, roundChanges } from "./round-commits";
+import { type MergeAfter, mergesAfter, roundChanges } from "./round-commits";
+import { mergeDrops } from "./merge-drops";
+import type { MergeDropped } from "./chain/merge-drops-lines";
 import { workflowChanged } from "./workflow-choice";
 import { commitNamed, diffBetween, fileAt, filesAt, holdsCommit, lineCommits, lineCommitsOutside, lineSubjects, pathsBetween, sharedCommit, uncommittedPaths, worktreeHead } from "./commit-reads";
-import { gitIn } from "./worktree-git";
+import { git, gitIn } from "./worktree-git";
 
 /**
  * What a caller gives a crafter's stage to run the command of `Tests
@@ -362,7 +364,11 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * the diff are the changes of the commits of the branch's own and each
  * merge's resolution, with none of the content the base alone brought
  * (`round-commits.ts#roundChanges`), and the prompt names each merge whose
- * resolution changed a path, or cannot be read. The prompt also names each
+ * resolution changed a path, or cannot be read. Under each merge that
+ * dropped a run of lines its merged side inserted, among the merges after
+ * the last target or, for round 1, among those the branch holds since it
+ * left its base, the prompt names each run and quotes the merge's message
+ * (`droppedBy`, `chain/merge-drops-lines.ts#droppedLines`). The prompt also names each
  * file of the work item's workflow that the head changed since the commit it
  * last shared with the base (`workflow-choice.ts#workflowChanged`), the
  * cleared inspection a later commit lapsed, where the head holds one
@@ -379,7 +385,26 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   const shared = step.from === null ? null : await sharedCommit(worktree, standing.head, standing.base);
   const merges = step.from === null ? [] : await mergesAfter(worktree, step.from, standing.head, shared);
   const { paths, text } = step.from === null || merges.length === 0 ? await diffBetween(worktree, step.from ?? base.reads, standing.head, step.from === null) : await roundChanges(worktree, step.from, standing.head, shared, merges);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
+  // Round 1 reads each merge the branch holds since it left its base for what it dropped, as its diff reads the branch from there, and a verifying round the merges after the last target (#825, row 14 of its plan's alternatives).
+  const fork = step.from === null ? await sharedCommit(worktree, standing.head, base.reads) : null;
+  const read = step.from !== null ? merges : fork === null ? [] : await mergesAfter(worktree, fork, standing.head, null);
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
+}
+
+/**
+ * What each merge of `merges` dropped (`merge-drops.ts#mergeDrops`), with
+ * its commit's message, in their order, for a round's prompt
+ * (`chain/merge-drops-lines.ts#droppedLines`). A merge whose resolution
+ * changed no path, one git made alone, dropped nothing and is not read. It
+ * throws git's words where the message of a merge cannot be read.
+ */
+async function droppedBy(worktree: string, merges: readonly MergeAfter[]): Promise<MergeDropped[]> {
+  const dropped: MergeDropped[] = [];
+  for (const { merge, paths, why } of merges) {
+    if (paths.length === 0 && why === null) continue;
+    const drops = await mergeDrops(worktree, merge);    dropped.push({ merge, message: await git(worktree, ["log", "-1", "--no-show-signature", "--format=%B", merge]), drops });
+  }
+  return dropped;
 }
 
 /**
