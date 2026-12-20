@@ -93,7 +93,7 @@ describe("the Claude adapter's launch", () => {
 
   it("turns no permission check off, for a refresh and for each role: the mode is default, and no other mode and no option that skips a check is named", () => {
     const launches = [claudeArgs("/work/tree", "refresh"), ...ROLE_STAGES.map((pair) => claudeArgs("/work/tree", { bundleDir: "/bundle", agent: agentOf(stageOf(pair)), model: stageOf(pair).model, rulesFile: "/rules.md", tools: toolsOf(pair), sandbox: { allowWrite: [], denyWrite: ["/bundle"], denyRead: [], allowRead: [] }, scratch: null }))];
-    expect(launches).toHaveLength(7);
+    expect(launches).toHaveLength(8);
     for (const args of launches) {
       expect(args.filter((arg) => arg === "--permission-mode")).toHaveLength(1);
       expect(args[args.indexOf("--permission-mode") + 1]).toBe("default");

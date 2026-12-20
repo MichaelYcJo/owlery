@@ -17,11 +17,11 @@ describe("a role's rules file", () => {
   const PROOFER: RoleStage = { role: "proofer", stage: "round" };
 
   it("names each role's agent as the bundle's plugin names it, and its file by the role and the stage", () => {
-    expect(ROLE_STAGES.map((pair) => agentOf(stageOf(pair)))).toEqual(["owlery:framer", "owlery:crafter", "owlery:proofer", "owlery:crafter", "owlery:inspector", "owlery:orchestrator"]);
+    expect(ROLE_STAGES.map((pair) => agentOf(stageOf(pair)))).toEqual(["owlery:framer", "owlery:crafter", "owlery:proofer", "owlery:crafter", "owlery:inspector", "owlery:orchestrator", "owlery:settler"]);
     // The agent is the one the stage's definition names, and the head names that definition, whatever the role.
     expect(agentOf({ ...stageOf(PROOFER), agentName: "reviewer" })).toBe("owlery:reviewer");
     expect(rulesHead("/b", { ...stageOf(PROOFER), agent: "agents/reviewer.md" })).toContain("You are the proofer of the Owlery role bundle, at the stage `round`. Your definition is `agents/reviewer.md` of the bundle.\n");
-    expect(ROLE_STAGES.map(rulesFileName)).toEqual(["framer-frame.md", "crafter-build.md", "proofer-round.md", "crafter-fix-pass.md", "inspector-inspection.md", "orchestrator-judgment.md"]);
+    expect(ROLE_STAGES.map(rulesFileName)).toEqual(["framer-frame.md", "crafter-build.md", "proofer-round.md", "crafter-fix-pass.md", "inspector-inspection.md", "orchestrator-judgment.md", "settler-settle.md"]);
   });
 
   it("holds the core and the agent contract for every pair, then the documents the role opens first at its stage", () => {
@@ -35,6 +35,8 @@ describe("a role's rules file", () => {
       ["inspector", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md"]],
       // The orchestrator reads every round record for its judgment, so the record's form follows the two.
       ["orchestrator", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "docs/forms/the-round-record.md"]],
+      // The settler writes the released rule changes, so their form comes first, then the implement skill, which holds the closing memo's form (#1633).
+      ["settler", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "docs/forms/the-rule-changes.md", "skills/implement/SKILL.md"]],
     ]);
   });
 
@@ -71,6 +73,7 @@ describe("a role's rules file", () => {
       inspector: "",
       crafter: "",
       orchestrator: "",
+      settler: "",
     };
     const writes: Record<RoleStage["role"], string> = {
       framer: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
@@ -78,6 +81,7 @@ describe("a role's rules file", () => {
       inspector: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
       crafter: "Write with them only in the worktree your prompt names, in its repository's git folder and in the scratch folder your prompt names: the system refuses their writes to that git folder's hooks and config and to the bundle's root, and refuses them a terminal device.",
       orchestrator: "Write nothing with them: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
+      settler: "Write with them only in the scratch folder your prompt names: the system refuses their writes to the worktree, to its repository's git folder and to the bundle's root, and refuses them a terminal device.",
     };
     for (const pair of ROLE_STAGES) {
       expect(rulesHead("/elsewhere", stageOf(pair)), pair.role).toContain(
@@ -160,7 +164,7 @@ describe("a role's rules file", () => {
   const ownRound = (pair: RoleStage = PROOFER): ReturnType<typeof stageOf> => ({ ...stageOf(pair), agent: DEFINITION, definition: "# The reviewer\n\nOpen the record with a word.\n" });
 
   it("names the bundle's stage agent of the pair for a stage that runs a definition of its own, whose name is no role's and stands once for each pair, and the stage's own agent for any other stage (H4 and H5 of #756, acceptance rows 1 and 7)", () => {
-    expect(ROLE_STAGES.map(stageAgentName)).toEqual(["stage-frame", "stage-build", "stage-round", "stage-fix-pass", "stage-inspection", "stage-judgment"]);
+    expect(ROLE_STAGES.map(stageAgentName)).toEqual(["stage-frame", "stage-build", "stage-round", "stage-fix-pass", "stage-inspection", "stage-judgment", "stage-settle"]);
     expect(ROLE_STAGES.map((pair) => agentOf({ ...ownRound(pair), agentName: pair.role }))).toEqual(ROLE_STAGES.map((pair) => `owlery:${stageAgentName(pair)}`));
     for (const pair of ROLE_STAGES) expect(ROLE_STAGES.map((other) => other.role), pair.stage).not.toContain(stageAgentName(pair));
     expect(agentOf(stageOf(PROOFER))).toBe("owlery:proofer");

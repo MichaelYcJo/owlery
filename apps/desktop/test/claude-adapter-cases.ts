@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { roleDocuments } from "../src/daemon/adapters/claude-roles";
-import { loadWorkflow, stageFor, type Stage } from "../src/daemon/workflow";
+import { SETTLE_STAGE_FILE, loadWorkflow, stageFor, type Stage } from "../src/daemon/workflow";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
@@ -29,10 +29,10 @@ export function script(folder: string, name: string, body: string): string {
   return standIn(join(folder, name), body);
 }
 
-/** A folder that stands for the role bundle: the tree's workflow file and inspector module, each file they name, and each document a rules file can hold, with a frontmatter and a body that names it. */
+/** A folder that stands for the role bundle: the tree's workflow file, inspector module and settle's stage, each file they name, and each document a rules file can hold, with a frontmatter and a body that names it. */
 export function scratchBundle(folder: string): string {
   const bundle = join(folder, "bundle");
-  for (const file of ["workflows/owl-chain.json", "inspectors/owl-chain.json", "templates/records/sdd-inspection.md", ...ROLE_STAGES.map((pair) => stageOf(pair).agent)]) {
+  for (const file of ["workflows/owl-chain.json", "inspectors/owl-chain.json", SETTLE_STAGE_FILE, "templates/records/sdd-inspection.md", ...ROLE_STAGES.map((pair) => stageOf(pair).agent)]) {
     mkdirSync(dirname(join(bundle, file)), { recursive: true });
     writeFileSync(join(bundle, file), readFileSync(join(BUNDLE, file)));
   }

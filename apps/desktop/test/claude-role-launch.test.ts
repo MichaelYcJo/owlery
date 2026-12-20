@@ -109,7 +109,7 @@ describe("the Claude adapter's role launch", () => {
     expect(readFileSync(join(refreshed.folder, "args"), "utf8")).not.toContain("--include-partial-messages");
   });
 
-  it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a framer and a crafter with Edit and Write", async () => {
+  it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a framer, a crafter and a settler with Edit and Write", async () => {
     const launched: [string, string | undefined][] = [];
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
@@ -132,6 +132,7 @@ describe("the Claude adapter's role launch", () => {
       ["crafter", "Read,Glob,Grep,Bash,Edit,Write"],
       ["inspector", "Read,Glob,Grep,Bash"],
       ["orchestrator", "Read,Glob,Grep,Bash"],
+      ["settler", "Read,Glob,Grep,Bash,Edit,Write"],
     ]);
   });
 
@@ -142,6 +143,7 @@ describe("the Claude adapter's role launch", () => {
       proofer: { commands: { write: ["/run/scratch/1"], refuse: ["/w/tree"], unread: ["/run"] }, scratch: "/run/scratch/1", account: true },
       inspector: { commands: { write: ["/run/scratch/2"], refuse: ["/w/tree"], unread: ["/run"] }, scratch: "/run/scratch/2" },
       orchestrator: { commands: { write: [], refuse: ["/w/tree"], unread: ["/run"] } },
+      settler: { commands: { write: ["/run/scratch/5"], refuse: ["/w/tree", "/repo/.git"], unread: ["/run"] }, scratch: "/run/scratch/5" },
     };
     for (const pair of ROLE_STAGES) {
       const init = JSON.stringify({ type: "system", subtype: "init", claude_code_version: "2.1.330", agents: [agentOf(stageOf(pair))] });
@@ -209,6 +211,7 @@ describe("the Claude adapter's role launch", () => {
       ["crafter", "opus"],
       ["inspector", "opus"],
       ["orchestrator", "opus"],
+      ["settler", "opus"],
     ]);
     // A model and a document the workflow file names after the adapter was made reach the next launch, as a changed document does.
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);

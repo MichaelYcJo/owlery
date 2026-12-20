@@ -40,7 +40,8 @@ export function settleTitle(version: string): string {
  * paragraph that says the settle writes no rule change into the policy
  * documents and that each removed file stays in the repository's history;
  * the heading `## Directories it removes` and a line for each directory of
- * `removes`; and, where the settle keeps one, the heading
+ * `removes`, where it removes one, which a settle that starts always does;
+ * and, where the settle keeps one, the heading
  * `## Directories it keeps` and a line for each directory of `keeps`, with a
  * line under it for each row that keeps it: `Line <n> of decisions.md:` first
  * where the row names a line of the directory's record, then the row's words.
@@ -49,22 +50,24 @@ export function settleTitle(version: string): string {
  * record holds.
  */
 export function settleBody(release: { version: string; branch: string }, removes: readonly string[], keeps: readonly SettleKept[]): string {
-  const lines = [
-    `Owlery opened this pull request to settle release ${release.version}: the repository's setting "Settle a release once its work has merged" is on, and each work item of the release has merged into ${codeSpan(release.branch)}.`,
-    "",
-    "Its one commit removes the work records Owlery's settle reader does not keep. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.",
-    "",
-    "## Directories it removes",
-    "",
-    ...removes.map((directory) => `- ${codeSpan(directory)}`),
-  ];
+  return [settleOpening(release), "", "Its one commit removes the work records Owlery's settle reader does not keep. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.", "", ...settleDirectories(removes, keeps)].join("\n");
+}
+
+/** The paragraph that opens the body of the settle's pull request, the settle that judges's among them (#1633's `frame/design.md` H5): Owlery opened it to settle release `version` because the repository's setting is on and each work item of the release has merged into `branch`. */
+export function settleOpening(release: { version: string; branch: string }): string {
+  return `Owlery opened this pull request to settle release ${release.version}: the repository's setting "Settle a release once its work has merged" is on, and each work item of the release has merged into ${codeSpan(release.branch)}.`;
+}
+
+/** The lines of the body that name the directories the removal takes out and keeps, as `settleBody` states them: the heading `## Directories it removes` where it removes one, and `## Directories it keeps` where it keeps one. */
+export function settleDirectories(removes: readonly string[], keeps: readonly SettleKept[]): string[] {
+  const lines = removes.length === 0 ? [] : ["## Directories it removes", "", ...removes.map((directory) => `- ${codeSpan(directory)}`)];
   if (keeps.length > 0) {
-    lines.push("", "## Directories it keeps", "");
+    lines.push(...(lines.length === 0 ? [] : [""]), "## Directories it keeps", "");
     for (const { directory, rows } of keeps) {
       lines.push(`- ${codeSpan(directory)}`, ...rows.map(({ line, why }) => `  - ${line === null ? "" : `Line ${String(line)} of ${codeSpan(RECORD_FILE)}: `}${codeSpan(why)}`));
     }
   }
-  return lines.join("\n");
+  return lines;
 }
 
 /**
@@ -78,12 +81,17 @@ export function settleBody(release: { version: string; branch: string }, removes
  * (A5, A6).
  */
 export function settleRead({ workItems, unsettled }: { workItems: readonly CloseWorkItem[]; unsettled: readonly UnsettledDirectory[] }): boolean {
-  const live = workItems.filter((item) => !item.archived);
-  return live.length > 0 && live.every((item) => item.pullRequest?.state === "merged") && unsettled.length > 0;
+  return workMerged(workItems) && unsettled.length > 0;
 }
 
-/** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped; start, pushing its branch and opening its pull request; or judge Owlery's merge of its pull request of the tip, `found`, which is open (#1107's `frame/design.md` H3). */
-export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | { does: "start" } | { does: "merge"; found: SettlePullRequest };
+/** Whether the release's work has merged, as `settleRead` reads it: at least one work item is not archived, and each that is not archived holds a pull request that reads `merged`. */
+export function workMerged(workItems: readonly CloseWorkItem[]): boolean {
+  const live = workItems.filter((item) => !item.archived);
+  return live.length > 0 && live.every((item) => item.pullRequest?.state === "merged");
+}
+
+/** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped; start, pushing its branch and opening its pull request; have a settler judge the tip before the removal (#1633's `frame/design.md` *Scope* item 5); or judge Owlery's merge of its pull request of the tip, `found`, which is open (#1107's `frame/design.md` H3). */
+export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | { does: "start" } | { does: "judge" } | { does: "merge"; found: SettlePullRequest };
 
 /**
  * What the settle does at a read of the close where `settleRead` holds, from
@@ -97,16 +105,25 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  * is the one before that merge, or null where it is the close's own read or
  * the one before Owlery's merge, and `owlery`, whether the release's answer
  * gives Owlery its merge and its tag (`protocol-release.ts#releaseMergeOf`),
- * which covers the settle's pull request too (#1107). The first of these that
+ * which covers the settle's pull request too (#1107), `judge`, whether
+ * the settle owes a settler's judgment of the tip that has not ended yet
+ * (#1633's `frame/design.md` A1), and `judged`, whether the settle's branch
+ * holds a settler's judgment's commit (#1633's H4), which is read only where
+ * that pull request is open and `owlery` holds. The first of these that
  * holds decides:
  *
  * - a pull request other than that open one is open into the branch, a
  *   settle's of an earlier tip among them: nothing, and the close's sentence
  *   names each pull request open into the branch (A5, A13);
  * - the settle's pull request of the tip is open: Owlery's merge of it is
- *   judged (`settleMergeOwed`) where `owlery` holds, and otherwise it waits
- *   for the person's merge; nothing is pushed or opened again (A4, A9, and
- *   #1107's A1 and A2);
+ *   judged (`settleMergeOwed`) where `owlery` holds and `judged` does not,
+ *   since no party has read what a settler wrote (#1633's A10), and
+ *   otherwise it waits for the person's merge, with the sentence that a
+ *   settler wrote into it where `judged` holds; nothing is pushed or opened
+ *   again (A4, A9, and #1107's A1 and A2);
+ * - `judge` holds and no pull request of the tip's settle is listed: a
+ *   settler judges the tip before the removal, which may then remove a
+ *   directory the removal keeps at the tip (#1633's A1);
  * - the removal removes no directory: the settle's own sentence, which names
  *   each directory of `kept` with the reasons the removal keeps it, since the
  *   close would say that the settle removes them (A7), and goes on to
@@ -117,10 +134,14 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  *   the next read fetches;
  * - otherwise it starts (A4, A10).
  */
-export function settleStep({ branch, openPullRequests, found, removes, kept, personMerges, owlery }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[]; personMerges: string | null; owlery: boolean }): SettleStep {
+export function settleStep({ branch, openPullRequests, found, removes, kept, personMerges, owlery, judge, judged }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[]; personMerges: string | null; owlery: boolean; judge: boolean; judged: boolean }): SettleStep {
   const settling = found?.state === "open" ? found.number : null;
   if (openPullRequests.some(({ number }) => number !== settling)) return { does: "nothing" };
-  if (found?.state === "open") return owlery ? { does: "merge", found } : { does: "say", says: settleSays.waits(found.number, branch) };
+  if (found?.state === "open") {
+    if (judged) return { does: "say", says: settleSays.judged(found.number, branch) };
+    return owlery ? { does: "merge", found } : { does: "say", says: settleSays.waits(found.number, branch) };
+  }
+  if (judge && found === null) return { does: "judge" };
   if (removes.length === 0) return kept.length === 0 ? { does: "nothing" } : { does: "say", says: settleSays.keeps(kept, personMerges) };
   if (found?.state === "closed") return { does: "say", says: settleSays.closed(found.number) };
   if (found?.state === "merged") return { does: "nothing" };
@@ -182,6 +203,9 @@ export function settleMergeOwed({ branch, tip, pullRequest, settle, reads }: { b
 export const settleSays = {
   /** The settle's pull request of the tip is open into the release's branch `branch`, and its merge is the person's: the release's answer kept the release's merge with the person, or gave it to Owlery under words that no longer grant it (#1107's A2). */
   waits: (number: number, branch: string): string => `Owlery opened the pull request #${String(number)} to settle the release, and it waits for your merge into ${codeSpan(branch)}.`,
+  /** The settle's pull request of the tip is open into the release's branch `branch`, and its branch holds what a settler's session wrote, which no party has read, so Owlery does not merge it whatever the release's answer on its merge, and the close goes on once the person merged it (#1633's `frame/design.md` A10). */
+  judged: (number: number, branch: string): string =>
+    `Owlery opened the pull request #${String(number)} to settle the release, and a settler's session wrote into it, which no one has read, so Owlery does not merge it: it waits for your merge into ${codeSpan(branch)}, and the close goes on once you merged it.`,
   /** Owlery opened the settle's pull request into the release's branch `branch` at this read, and merges it itself, since the release's answer gave Owlery the release's merge (#1107's A1). */
   opened: (number: number, branch: string): string => `Owlery opened the pull request #${String(number)} to settle the release, and merges it into ${codeSpan(branch)} once its checks have passed.`,
   /** The head GitHub names for the settle's pull request is not the settle's commit of the tip, as where a commit was pushed onto the settle's branch, so its merge is the person's (#1107's A3). */

@@ -285,30 +285,40 @@ export class RoleSessionsSubject {
   }
 
   /**
-   * Begins a headless session for the repository `repoId` and no work item,
-   * as the proposal of a release asks one: the orchestrator at its judgment,
-   * in the top folder of the repository's main checkout, where it reads the
-   * repository's `CLAUDE.md` and documents. Its grant writes nowhere and runs
-   * no command (`role-grants.ts`), so it changes nothing of that checkout. It
-   * is listed with `protocol-sessions.ts#NO_WORK_ITEM` as its work item,
-   * launched from the orchestrator's stage of the role bundle's workflow
-   * whatever workflow the repository names, since a definition of the
-   * repository's own does not hold the form of the proposal's answer, and on
-   * the model the person's default and range of that stage give. It runs
-   * under the repository's account, or else the default one, is held to its
-   * stage's budget and to no work item's, and where the agents that run are
-   * at the cap it waits at the queue's last rank, as a session a person asks
-   * in a work item does. Its limit, its stop, its entry of the ledger and the
-   * answers to its requests are every headless session's (`beginHeadless`).
-   * It throws, and begins nothing, for an empty prompt, an adapter that
-   * cannot launch a role, and a repository the store does not keep.
+   * Begins a headless session for the repository `repoId` and no work item:
+   * as the proposal of a release asks one, with `at` null, the orchestrator
+   * at its judgment, in the top folder of the repository's main checkout,
+   * where it reads the repository's `CLAUDE.md` and documents, whose grant
+   * writes nowhere and runs no command (`role-grants.ts`), so it changes
+   * nothing of that checkout; and as a release's settle asks one, the role
+   * `at.role` in the folder `at.folder`, the settler in the worktree the
+   * settle made (#1633's `frame/design.md` *Scope* item 5), whose file tools
+   * write in that folder by its grant. It is listed with
+   * `protocol-sessions.ts#NO_WORK_ITEM` as its work item, launched from the
+   * role's stage of the role bundle's workflow whatever workflow the
+   * repository names, since a definition of the repository's own does not
+   * hold the form of the proposal's answer and the settler's stage stands in
+   * the bundle alone, and on the model the person's default and range of that
+   * stage give. It runs under the repository's account, or else the default
+   * one, is held to its stage's budget and to no work item's, and where the
+   * agents that run are at the cap it waits at the queue's last rank, as a
+   * session a person asks in a work item does. Its limit, its stop, its entry
+   * of the ledger and the answers to its requests are every headless
+   * session's (`beginHeadless`). It throws, and begins nothing, for an empty
+   * prompt, an adapter that cannot launch a role, a repository the store does
+   * not keep, and a role whose grant writes the frame, which no folder of no
+   * work item holds.
    */
-  beginForRepository(repoId: number, prompt: string): HeadlessSession {
+  beginForRepository(repoId: number, prompt: string, at: { role: RoleStage; folder: string } | null = null): HeadlessSession {
     checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     const repository = this.store.repository(repoId);
     if (repository === undefined) throw new Error(`no repository ${String(repoId)}`);
+    const role = at?.role ?? ORCHESTRATOR;
+    const folder = at?.folder ?? repository.folder;
     // The orchestrator's grant writes nowhere, so a write the folder would let land is refused before the folder is read.
-    return this.beginHeadless({ repository, item: null }, { shown: prompt, given: prompt }, ORCHESTRATOR, null, repository.folder, repository.folder, null, "first-stage", { routed: null, workflow: bundleWorkflow(this.options.bundleDir) });
+    const writable = this.writableOf(role, folder, null);
+    if (writable === null) throw new Error(NO_FRAME_FOLDER);
+    return this.beginHeadless({ repository, item: null }, { shown: prompt, given: prompt }, role, null, folder, writable, null, "first-stage", { routed: null, workflow: bundleWorkflow(this.options.bundleDir) });
   }
 
   /**

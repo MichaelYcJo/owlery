@@ -204,8 +204,8 @@ describe("the output stream of a role launch, as one real run of Claude Code 2.1
   });
 
   it("passes the check of the role it was launched as, and of no role the bundle does not hold", () => {
-    // The run was recorded before the bundle held the orchestrator's and the framer's definitions, so its session lists the three agents of that day.
-    const recorded = ROLE_STAGES.filter((pair) => pair.role !== "orchestrator" && pair.role !== "framer");
+    // The run was recorded before the bundle held the orchestrator's, the framer's and the settler's definitions, so its session lists the three agents of that day.
+    const recorded = ROLE_STAGES.filter((pair) => pair.role !== "orchestrator" && pair.role !== "framer" && pair.role !== "settler");
     expect(recorded).toEqual([
       { role: "crafter", stage: "build" },
       { role: "proofer", stage: "round" },

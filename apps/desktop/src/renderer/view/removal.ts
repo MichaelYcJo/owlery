@@ -79,6 +79,7 @@ const ROLE_STAGE_SAYS: Record<PairKey, string> = {
   "crafter at fix-pass": "Crafter, fix pass",
   "inspector at inspection": "Inspector, verdict",
   "orchestrator at judgment": "Orchestrator, judgment",
+  "settler at settle": "Settler, settle",
 };
 
 /**
