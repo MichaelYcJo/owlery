@@ -139,6 +139,13 @@ describe("the pull requests into a release's branch", () => {
     await expect(unreleasedOf(w.git, merge, [{ number: 4, title: "a merge the clone does not hold", body: "", mergeCommit: "c".repeat(40) }])).rejects.toThrow(/^git rev-list exited with code 128/u);
   });
 
+  it("asks git nothing where GitHub names no merge commit of a pull request merged into the branch, and lists each of them", async () => {
+    const asked = (): Promise<string> => Promise.reject(new Error("git was asked"));
+    const merged = [{ number: 5, title: "a merge GitHub names no commit for", body: "", mergeCommit: null }];
+    expect(await unreleasedOf(asked, "0".repeat(40), merged)).toEqual(merged);
+    expect(await unreleasedOf(asked, "0".repeat(40), [])).toEqual([]);
+  });
+
   it("throws the words of a call that fails (A13)", async () => {
     const w = world();
     w.fail("HTTP 502: Bad Gateway");
