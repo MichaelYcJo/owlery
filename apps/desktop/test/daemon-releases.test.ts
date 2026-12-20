@@ -145,7 +145,7 @@ describe("a release opened from a milestone's issues", () => {
     expect([gh.moved(7), gh.moved(8)]).toEqual([true, true]);
     const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open" && m.workItems.length === 2);
     const [release] = lists.releases ?? [];
-    expect(release).toMatchObject({ id: 1, repo, version: "0.8.0", branch: "release/v0.8.0", remote: "origin", defaultBranch: "main", cutFrom: main, milestone: { number: 33, title: TITLE, made: true }, issues: [7, 8], versionMove: 8, state: "open", stopped: null, openedAt: NOW });
+    expect(release).toMatchObject({ id: 1, repo, version: "0.8.0", branch: "release/v0.8.0", remote: "origin", defaultBranch: "main", cutFrom: main, milestone: { number: 33, title: TITLE, made: true, description: null }, issues: [7, 8], versionMove: 8, state: "open", stopped: null, openedAt: NOW });
     expect(release?.answers).toEqual({ route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: NOW }, releaseMerge: { by: "person", words: "I merge it and tag it", at: NOW } });
     // The chain a hand-over starts can give its work item a request of its own where it stops before its batch, so the request is read from the release: the hand-over's, the first the store gave.
     expect(lists.workItems.map((item) => [item.issue?.number, item.baseBranch])).toEqual([
