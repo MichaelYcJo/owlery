@@ -13,6 +13,8 @@
 # CLI names it by the login's email, unless `no-email` stands beside the
 # stand-in. `auth logout` signs it out, unless `refuse-logout` stands
 # there. It reaches no network and reads no login of the person's.
+# The login it names ends at a date far past any run's clock, since the
+# window words a login's end against its clock (#1683).
 here="${0%/*}"
 printf '%s|%s\n' "$*" "${CLAUDE_CONFIG_DIR:-}" >> "$here/calls"
 [ "$1" = auth ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ] || exit 64
@@ -29,7 +31,7 @@ case "$2" in
     if [ -e "$login" ]; then
       email=',"email":"stand-in@example.com"'
       [ -e "$here/no-email" ] && email=
-      printf '{"loggedIn":true,"authMethod":"claude.ai"%s,"configDirectory":"%s","loginExpiresAt":"2026-12-20T09:30:00.000Z"}\n' "$email" "$CLAUDE_CONFIG_DIR"
+      printf '{"loggedIn":true,"authMethod":"claude.ai"%s,"configDirectory":"%s","loginExpiresAt":"2099-12-31T09:30:00.000Z"}\n' "$email" "$CLAUDE_CONFIG_DIR"
     else
       printf '{"loggedIn":false,"authMethod":"none","configDirectory":"%s","loginExpiresAt":null}\n' "$CLAUDE_CONFIG_DIR"
       exit 1
