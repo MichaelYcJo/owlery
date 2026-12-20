@@ -186,6 +186,19 @@ describe("a stage's prompt", () => {
     expect(plain).not.toContain("- The version:");
   });
 
+  it("gives each frame stage of a release's work item the release's paragraph before the ask for the build-after: block, whatever its issue, and a work item of no release the prompt as it stood (#1250 A1, A3, A6)", () => {
+    const given = { worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "origin/release/v0.8.0", frame: `${DIRECTORY}/frame`, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [], others: [] };
+    const paragraph = "This work item is one of release 0.8.0's.\nThe release's issues, in the release's order: #7, #8.";
+    const ask = `Name in the \`build-after:\` block of \`${DIRECTORY}/frame/plan.md\``;
+    const plain = framePrompt(given).shown;
+    expect(framePrompt({ ...given, release: null }).shown).toBe(plain);
+    expect(plain).not.toContain("release 0.8.0");
+    for (const more of [{}, { issue: null }, { versionMove: "This pull request moves the version." }]) {
+      const before = framePrompt({ ...given, ...more }).shown;
+      expect(framePrompt({ ...given, ...more, release: paragraph }).shown, JSON.stringify(more)).toBe(before.replace(`\n\n${ask}`, `\n\n${paragraph}\n\n${ask}`));
+    }
+  });
+
   it("names the frame stage in a chain's sentences without its round, and says where a chain rests once the frame is committed", () => {
     expect(stageName("frame", 0)).toBe("The frame stage");
     expect(stoppedSays("frame", 0, "the frame stage left no frame/plan.md")).toBe("The frame stage failed: the frame stage left no frame/plan.md.");
