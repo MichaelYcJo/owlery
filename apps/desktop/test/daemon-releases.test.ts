@@ -235,6 +235,16 @@ describe("a release opened from a milestone's issues", () => {
     expect(releaseOrderSays(release)).toContain(`"${TITLE}" (https://github.com/owner/project/milestone/33), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:\n\`\`\`text\nGoals of the release.\n\`\`\`\n`);
   });
 
+  it("takes a milestone whose description holds the paragraph an opening that stopped wrote, writes the description no second time, and keeps of it the text before the paragraph (#1250)", async () => {
+    const { repo, gh, c } = await releasing();
+    gh.write("milestones.json", [milestone(33, TITLE, "open", "Goals of the release.\n\nOwlery opened release 0.8.0 from these issues. On 2026-12-14 the branch release/v0.8.0 was cut from main at 7914d1658.")]);
+    c.send(press(repo, 1));
+    await c.message("releaseOpened", (m) => m.requestId === 1);
+    expect(gh.calls().filter((call) => call.includes("-X PATCH"))).toEqual([]);
+    const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open");
+    expect(lists.releases?.[0]?.milestone).toMatchObject({ number: 33, made: false, description: "Goals of the release." });
+  });
+
   it("refuses, before anything is pushed, written or kept, a remote's tag of the version, a closed milestone of its title, a version the daemon holds open, a repository with no remote, a gh that is not logged in, input the opening refuses and a merge into a branch the person merges (A4, A8)", async () => {
     const { repo, remote, gh, c, runDir } = await releasing();
     const refused = async (requestId: number, more: Record<string, unknown> = {}): Promise<string> => {
