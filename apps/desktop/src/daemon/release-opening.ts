@@ -5,11 +5,13 @@
 // version, the answers as the release keeps them, the paragraph the
 // milestone's description gains, which picked issues the opening moves
 // into the milestone, and the sentences a release's work item reads in its
-// routing and in its frame stage's prompt (H5, H6). The daemon's subject that
+// routing and in its frame stage's prompt (H5, H6), the order the person gave
+// the release among them (#1250). The daemon's subject that
 // runs an opening reads the facts these take, and does what they decide.
 import { type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseBranch, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "../shared/protocol-route";
 import { dayOf } from "./chain/routing";
+import { fenced } from "./issue-record";
 
 /** What an opening's press names, as a client's `openRelease` carries it. */
 export type OpeningInput = Pick<OpenRelease, "version" | "issues" | "versionMove" | "order" | "route" | "releaseMerge" | "words">;
@@ -154,6 +156,30 @@ export function routingSays(release: Release, issue: number): string {
 /** What the work item of the issue a release names for the version's move is told, in its routing and in its frame stage's prompt (`frame/design.md` H5, H6): its pull request is the release's first, and moves the version as the repository's documents give the move. */
 export function versionMoveSays(version: string): string {
   return `This work item's pull request is the first of release ${version}, and moves the repository's version to ${version}, as the repository's documents give the move.`;
+}
+
+/**
+ * The paragraph of the frame stage's prompt of each work item of a release,
+ * whatever its issue and whatever the release's state (#1250, `frame/design.md`
+ * A1, A2, A4 to A6): that the work item is one of the release's, the order the
+ * person gave the release, quoted whole in a fence no line of it closes
+ * (`issue-record.ts#fenced`), or that the person gave none where the order is
+ * blank, the release's issues in the release's order, and that the order is
+ * one more source of the `build-after:` block while a place in it alone holds
+ * no build back. The caller builds it from the release as the daemon keeps it
+ * at each frame stage, and nothing stores it.
+ */
+export function releaseOrderSays(release: Pick<Release, "version" | "order" | "issues">): string {
+  const issues = `The release's issues, in the release's order: ${release.issues.map(issueOf).join(", ")}.`;
+  if (release.order.trim() === "") {
+    return [`This work item is one of release ${release.version}'s, and the person who opened the release gave it no order.`, issues, "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work."].join("\n");
+  }
+  return [
+    `This work item is one of release ${release.version}'s, and the person who opened the release gave it this order, quoted whole as the release keeps it:`,
+    fenced(release.order, "text").slice(0, -1),
+    issues,
+    "The order is one more source you judge the `build-after:` block from, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where this work item's build cannot start without its work.",
+  ].join("\n");
 }
 
 /** The picked issues the opening moves into the milestone: each that is not among the milestone's issues, in the person's order. */

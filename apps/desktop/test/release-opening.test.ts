@@ -7,9 +7,9 @@
 // paragraph its milestone gains once, the issues the opening moves, the work
 // items that are a release's, and what a release's work item is told in its
 // routing and its frame stage's prompt (#919, `frame/design.md` A4, A7, A8,
-// H2, H4, H5 and H6).
+// H2, H4, H5 and H6), the order the person gave the release among it (#1250).
 import { describe, expect, it } from "vitest";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, routingSays, standingRefusal, versionMoveSays } from "../src/daemon/release-opening";
+import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, releaseOrderSays, routingSays, standingRefusal, versionMoveSays } from "../src/daemon/release-opening";
 import { type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle, releaseTag } from "../src/shared/protocol-release";
 import { DEFAULT_BRANCH_PATTERN } from "../src/shared/protocol-route";
 
@@ -78,6 +78,38 @@ describe("what a release's work item is told", () => {
   it("tells the work item of the issue named for the version's move alone, last, that its pull request is the release's first and moves the version (H5, H6)", () => {
     expect(routingSays(answered, 917)).toBe(`${routingSays(answered, 919)} ${versionMoveSays("0.8.0")}`);
     expect(versionMoveSays("0.8.0")).toBe("This work item's pull request is the first of release 0.8.0, and moves the repository's version to 0.8.0, as the repository's documents give the move.");
+  });
+
+  /** The paragraph's sentence that the order is one more source of the `build-after:` block and no prerequisite alone (A2). */
+  const SOURCE = "The order is one more source you judge the `build-after:` block from, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where this work item's build cannot start without its work.";
+
+  it("gives a framer the order the person gave the release, quoted whole, the release's issues in the release's order, and that the order is one more source of the build-after: block and no prerequisite alone (#1250 A1, A2)", () => {
+    expect(releaseOrderSays({ ...RELEASE, order: "Track 1: #919, #917.\nTrack 2: #147, beside track 1." }).split("\n")).toEqual([
+      "This work item is one of release 0.8.0's, and the person who opened the release gave it this order, quoted whole as the release keeps it:",
+      "```text",
+      "Track 1: #919, #917.",
+      "Track 2: #147, beside track 1.",
+      "```",
+      "The release's issues, in the release's order: #919, #917, #147.",
+      SOURCE,
+    ]);
+  });
+
+  it("says the person gave no order where the order is empty or white space alone, quotes nothing, and still lists the release's issues in its order (#1250 A4)", () => {
+    const none = ["This work item is one of release 0.8.0's, and the person who opened the release gave it no order.", "The release's issues, in the release's order: #919, #917, #147.", "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work."].join("\n");
+    for (const order of ["", " \n\t\n"]) expect(releaseOrderSays({ ...RELEASE, order }), JSON.stringify(order)).toBe(none);
+  });
+
+  it("quotes an order that holds a fence, a heading and a list in a fence none of its lines closes, so the paragraph's lines after it read as they do (#1250 A5)", () => {
+    const order = "# Tracks\n- #919 first\n```\n````sh\nnot a close\n````";
+    expect(releaseOrderSays({ ...RELEASE, order }).split("\n")).toEqual([
+      "This work item is one of release 0.8.0's, and the person who opened the release gave it this order, quoted whole as the release keeps it:",
+      "`````text",
+      ...order.split("\n"),
+      "`````",
+      "The release's issues, in the release's order: #919, #917, #147.",
+      SOURCE,
+    ]);
   });
 });
 

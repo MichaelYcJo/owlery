@@ -510,8 +510,8 @@ export class ChainRunSubject {
    * item's base branch (`stages-before-build.ts#frameStage`,
    * `stages-before-build.ts#workItemsBeside`, which the run hands the
    * store's work items, the directory's read and git's read of a file), and
-   * the release the work item belongs to, whose version's move the prompt
-   * names where the work item's issue makes it. Once the session has ended, the daemon reads the three files of the
+   * the release the work item belongs to, as the daemon keeps it at this stage, whose order and issues the prompt
+   * carries and whose version's move it names where the work item's issue makes it. Once the session has ended, the daemon reads the three files of the
    * frame and commits them (`stages-before-build.ts#recordFrame`), and where
    * one check does not hold it commits nothing and the stage fails with a
    * sentence that says which, the files left as the next stage's draft.

@@ -287,8 +287,13 @@ none. Name an issue where a build of this work reads, changes or adds to
 what that issue's work adds to the base, so that a build made before that
 merge would be made against a base that lacks it. Judge it from the work
 item's own issue, from the issue's record and the frame of each other work
-item your prompt names, and from the rows of your *Overlap with the
-release*. Name no item only because it merges first in a row of that table,
+item your prompt names, from the order the person gave the release where
+your prompt carries one, and from the rows of your *Overlap with the
+release*. That order is one more source of the block, since a dependency
+between the release's issues that no issue states may be written there. An
+order alone is no prerequisite: the tracks of a release run beside each
+other, so name an issue of the order only where the build cannot start
+without its work. Name no item only because it merges first in a row of that table,
 since an order that spares a merge conflict holds no build back, and no
 issue whose work the base already holds. Owlery starts no build of the work
 item before each issue the block names has merged into the base, and your

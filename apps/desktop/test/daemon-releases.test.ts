@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
-import { answersOf, routingSays, versionMoveSays } from "../src/daemon/release-opening";
+import { answersOf, releaseOrderSays, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -173,7 +173,7 @@ describe("a release opened from a milestone's issues", () => {
     expect((await later.message("ready")).releases?.map(({ id, state }) => [id, state])).toEqual([[1, "open"]]);
   });
 
-  it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5)", async () => {
+  it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5), and the paragraph of the release's order and issues, as the daemon keeps them, in each one's before the ask for the build-after: block (#1250 A1, A6)", async () => {
     const { adapter, started } = noted(fakeAdapter());
     const { repo, c } = await releasing({ roleAdapter: adapter });
     c.send(press(repo, 1, { issues: [7, 8], versionMove: 8 }));
@@ -200,6 +200,9 @@ describe("a release opened from a milestone's issues", () => {
     expect(ofIssue(8)?.prompt).toContain(`/issue.md\`\n${line}\n`);
     expect(ofIssue(7)?.prompt).toBeDefined();
     expect(ofIssue(7)?.prompt).not.toContain("- The version:");
+    // The kept release's order, as the press gave it, and its issues reach each framer, just before the ask for the block.
+    expect(release.order).toBe("Track 1: #7, #8.");
+    for (const number of [7, 8]) expect(ofIssue(number)?.prompt, `#${String(number)}`).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
   });
 
   it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, and only the picked issue not in the milestone moves (A7)", async () => {
