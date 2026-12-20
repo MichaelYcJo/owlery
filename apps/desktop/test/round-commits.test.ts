@@ -135,11 +135,13 @@ describe("a verifying round's prompt", () => {
     const record = `${DIRECTORY}/trail/merges/merge-1.md`;
     mkdirSync(join(made.repo, DIRECTORY, "trail", "merges"), { recursive: true });
     writeFileSync(join(made.repo, record), "# Merge 1: 1-x\n");
+    // Git lists `merge-10.md` before `merge-2.md`, and the prompt names the lowest number first.
+    for (const merge of [10, 2]) writeFileSync(join(made.repo, DIRECTORY, "trail", "merges", `merge-${String(merge)}.md`), `# Merge ${String(merge)}: 1-x\n`);
     writeFileSync(join(made.repo, DIRECTORY, "trail", "merges", "notes.md"), "Not a record.\n");
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", "chore: record merge 1 of the base");
     const recorded = commitOf(made.repo, "HEAD");
-    expect((await prompt(made.repo, made.target)).shown).toContain(`\n- ${MERGES_LINE} \`${record}\`. ${MERGES_READ}\n`);
+    expect((await prompt(made.repo, made.target)).shown).toContain(`\n- ${MERGES_LINE} \`${record}\`, \`${DIRECTORY}/trail/merges/merge-2.md\`, \`${DIRECTORY}/trail/merges/merge-10.md\`. ${MERGES_READ}\n`);
     expect((await prompt(made.repo, recorded)).shown).not.toContain(MERGES_LINE);
   });
 
