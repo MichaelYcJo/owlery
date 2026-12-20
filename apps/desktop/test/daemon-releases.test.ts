@@ -449,10 +449,15 @@ describe("issues an open release takes on (#1238)", () => {
     const lists = c.messages.slice(0, c.messages.indexOf(done)).filter((m) => m.type === "inbox").at(-1) as Extract<(typeof c.messages)[number], { type: "inbox" }> | undefined;
     expect(lists?.releases?.[0]?.issues).toEqual([7, 8, 10, 9]);
     const taken = lists?.workItems.filter((item) => item.issue?.number === 9 || item.issue?.number === 10) ?? [];
-    expect(taken.map((item) => [item.issue?.number, item.baseBranch, item.setup?.failure])).toEqual([
-      [10, "origin/release/v0.8.0", COMMAND_CHANGED],
-      [9, "origin/release/v0.8.0", COMMAND_CHANGED],
+    expect(taken.map((item) => [item.issue?.number, item.baseBranch, item.route?.route, item.route?.destination, item.setup?.failure])).toEqual([
+      [10, "origin/release/v0.8.0", "whole", "pull-request", COMMAND_CHANGED],
+      [9, "origin/release/v0.8.0", "whole", "pull-request", COMMAND_CHANGED],
     ]);
+    // Each routing ends with the release's sentences, as an opening's hand-over writes them.
+    const [nine] = taken.filter((item) => item.issue?.number === 9);
+    if (nine === undefined || nine.branch === null) throw new Error("no work item of issue #9 with a branch");
+    const [directory = ""] = git(nine.worktree, "ls-tree", "--name-only", `${nine.branch}:agentory/threads`).split("\n");
+    expect(git(nine.worktree, "show", `${nine.branch}:agentory/threads/${directory}/routing.md`)).toContain(` ${routingSays(lists?.releases?.[0] as Release, 9)}\n`);
     expect(new Set(taken.map((item) => item.request)).size).toBe(1);
     expect(taken[0]?.request).not.toBe(lists?.releases?.[0]?.request);
     expect(gh.description()).toBe(`${before}\n\n${line(10)}\n\n${line(9)}`);
@@ -491,6 +496,9 @@ describe("issues an open release takes on (#1238)", () => {
 
   it("hands nothing over where the read of the milestone or the change of its description fails, and where the hand-over fails keeps no work item, leaves the line and the release's issues, and the same press again hands over with no second line and no change of the description (T4, T5)", async () => {
     const { gh, c, runDir, from } = await opened();
+    gh.fail("milestone", 4, "To get started with GitHub CLI, please run:  gh auth login");
+    c.send(takeOn(6, [9]));
+    expect((await c.message("error", (m) => m.requestId === 6)).message).toBe("gh is not logged in to GitHub, so Owlery cannot read the issue's milestone: run `gh auth login` in a terminal, then hand the issue over again");
     gh.fail("read", 1, "gh: Not Found (HTTP 404)");
     c.send(takeOn(2, [9]));
     expect((await c.message("error", (m) => m.requestId === 2)).message).toBe("gh api repos/{owner}/{repo}/milestones/33 exited with code 1: gh: Not Found (HTTP 404)");
