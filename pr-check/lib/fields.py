@@ -334,10 +334,15 @@ RELEASE = rf"{RELEASE_NUMBER}\.{RELEASE_NUMBER}\.{RELEASE_NUMBER}"
 # between `run:` and `plugin:`, each at most once, in the spelling of
 # AgenticSeal 0.64.0's `lib/fields.py`, whose gate writes them: `grew:` names
 # the files past the `File length` guide the run read, with each one's line
-# count, and the other two the test files a run that failed only at the base
-# failed in, read from the gate's own run at the base or named by the
-# orchestrator after its own. This check reads no more of them than their
-# shape, and decides nothing on the files they name (issue #1687).
+# count, and the other two the test files the run failed in, each of which
+# also fails at the base: `on-base:` the files the record of the gate's own
+# run at the base holds failing, `on-base-by-hand:` the files the orchestrator
+# named after its own run at the base. A block that holds either records a
+# run that failed in those files alone, and a block with neither records a
+# run that passed. This check reads no more of them than their shape, and
+# decides nothing on the files they name (issue #1687); the daemon's chain
+# stops where a check's newest run holds either
+# (`apps/desktop/src/daemon/chain/standing.ts#standingOf`).
 GREW_ENTRY = r"`[^`\r\n]+` [1-9][0-9]*"
 FILE_ENTRY = r"`[^`\r\n]+`"
 FILES_SAY = (
