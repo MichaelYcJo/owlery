@@ -100,8 +100,8 @@ describe("a headless session of a repository and no work item", () => {
     expect(info).toMatchObject({ workItemId: NO_WORK_ITEM, role: SETTLER, prompt: "Settle?", state: "finished" });
     const [start] = fake.starts;
     expect(start).toMatchObject({ cwd: folder, role: SETTLER, stage: stageFor(loadWorkflow(BUNDLE), SETTLER) });
-    expect(start?.commands.write).toEqual([start?.scratch]);
-    expect(start?.commands.refuse[0]).toBe(realpathSync(folder));
+    expect(start?.commands?.write).toEqual([start?.scratch]);
+    expect(start?.commands?.refuse[0]).toBe(realpathSync(folder));
     expect(info.answer.split("\n").slice(0, 3)).toEqual(["allowed: Write", expect.stringMatching(/^refused: Write: Owlery lets the settler write only inside /u), "allowed: Bash"]);
   });
 

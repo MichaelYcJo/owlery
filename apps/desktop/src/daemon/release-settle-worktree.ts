@@ -51,21 +51,15 @@ export async function removeSettleWorktree(reach: SettleReach, worktree: string)
  * folder of worktrees. Git makes it detached, so it holds no branch, and
  * locked with the reason `SETTLE_WORKTREE_REASON`, so no prune of the clone's
  * worktrees takes it while a session works in it, and with no hook of the
- * repository, since no person works in it. Where git fails, a worktree it
- * made is removed and the failure throws with git's words.
+ * repository, since no person works in it. Where git fails, it throws with
+ * git's words, and git has removed what it made of the worktree.
  */
 export async function makeSettleWorktree(reach: SettleReach, root: string, tip: string): Promise<string> {
   const folder = join(root, basename(reach.folder), `${SETTLE_WORKTREE_PREFIX}${randomBytes(4).toString("hex")}`);
   mkdirSync(dirname(folder), { recursive: true });
   // The hooks are turned off through git's environment, so git's words of a failure name the command `git worktree`.
   const hookless = { ...reach.cli, env: { ...reach.cli.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" } };
-  try {
-    await releaseGit(reach.folder, hookless)(["worktree", "add", "--quiet", "--detach", "--lock", "--reason", SETTLE_WORKTREE_REASON, folder, tip]);
-  } catch (error) {
-    // The worktree may stand where git failed after it made it.
-    await removeSettleWorktree(reach, folder);
-    throw error;
-  }
+  await releaseGit(reach.folder, hookless)(["worktree", "add", "--quiet", "--detach", "--lock", "--reason", SETTLE_WORKTREE_REASON, folder, tip]);
   return folder;
 }
 
