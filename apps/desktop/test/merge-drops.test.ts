@@ -209,15 +209,16 @@ describe("what a merge dropped", () => {
   it("reads the path a resolution moved a file away from, with no rename paired, before and after the commit", async () => {
     const w = await dropping.copy(cleanups);
     startMerge(w.repo, "main");
-    stage(w.repo, BRANCH_SIDE);
-    git(w.repo, "mv", "cases.txt", "moved cases.txt");
+    // The file the merged side added stays whole and moves, which git's rename detection pairs with the path it left.
+    stage(w.repo, { ...BRANCH_SIDE, "added.txt": text("new one", "new two") });
+    git(w.repo, "mv", "added.txt", "moved added.txt");
     const read = await mergeDrops(w.repo);
     expect(read.runs.map(({ path, first, last }) => [path, first, last])).toEqual([
       ["added.txt", 1, 2],
       ["cases.txt", 3, 5],
       ["f.txt", 2, 2],
     ]);
-    expect(read.notRead).toContainEqual({ path: "moved cases.txt", why: "in neither side" });
+    expect(read.notRead).toContainEqual({ path: "moved added.txt", why: "in neither side" });
     git(w.repo, "commit", "--quiet", "--no-edit");
     expect(await mergeDrops(w.repo, "HEAD")).toEqual(read);
   });
