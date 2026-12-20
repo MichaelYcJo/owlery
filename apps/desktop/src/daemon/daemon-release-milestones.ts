@@ -131,9 +131,9 @@ export class ReleaseMilestonesSubject {
     return Promise.all(this.followed().map((release) => this.queue(release.id))).then(() => undefined);
   }
 
-  /** Reads the milestone of the release of that id at once, in the queue of every other read, on the word of an opening that ended with the release `open` (S5). It resolves once the read has ended, and at once where the daemon reads no milestone or does not follow the release. It never rejects. */
+  /** Reads the milestone of the release of that id at once, in the queue of every other read, on the word of an opening that ended with the release `open` (S5). It resolves once the read has ended, and at once where the daemon reads no milestone; a release it does not follow is read by no call. It never rejects. */
   readNow(id: number): Promise<void> {
-    if (!this.on || this.followedOf(id) === undefined) return Promise.resolve();
+    if (!this.on) return Promise.resolve();
     return this.queue(id);
   }
 
@@ -144,10 +144,9 @@ export class ReleaseMilestonesSubject {
     return { ...(held.reading === null ? {} : { milestoneIssues: held.reading }), ...(held.failure === null ? {} : { milestoneFailure: held.failure }) };
   }
 
-  /** Ends the call of `gh` under way, starts none afterwards, stops the timer, and resolves once each read queued has ended. */
+  /** Ends the call of `gh` under way, starts none afterwards, and resolves once each read queued has ended. A timer that fires after it reads nothing, and holds neither the daemon nor the Mac. */
   async close(): Promise<void> {
     this.closing.abort();
-    clearTimeout(this.timer);
     await this.tail;
   }
 
