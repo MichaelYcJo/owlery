@@ -28,6 +28,7 @@ import { RELEASE_MERGE_ASKED } from "../src/renderer/view/release";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { pressRefresh } from "./refresh-press";
 import { milestone, releaseGh, viewed } from "./release-gh";
 import { git, temporaryRepository } from "./repositories";
 import { until, within } from "./waits";
@@ -208,21 +209,23 @@ describe("the dialog Open a release in the built app (A1)", () => {
     const plan = `document.getElementById("release-plan").textContent`;
     const says = `[...document.querySelectorAll("#release-releases > li > p")].map((sentence) => sentence.textContent)`;
     const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
+    // The plan reads the milestone of the version by its title through `milestones.ts#milestoneTitled`, the one call of the case that lists the milestones in every state, so a plan the dialog drops and asks again adds one such call, whenever the drop lands.
+    const planReads = (): number => gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/milestones?state=all")).length;
     await openDialog();
     await put("release-version", "0.9.0", "input");
     await app.until(`${plan} !== "" && !${plan}.startsWith("Asking")`, "the plan of the version typed");
     const planned = await text("release-plan");
-    // Each read is the refresh's look, and each changes what the row shows, so the lists reach the window. The plan is read in the evaluation that sees the row change, so a plan dropped at that draw reads "Asking what the release takes…".
-    const after = (shown: string, what: string): Promise<string> => until(async () => {
-      const [drawn, now] = await value<[boolean, string]>(`[${shown}, ${plan}]`);
-      return drawn ? now : undefined;
-    }, what);
+    const asked = planReads();
+    // Each read is the refresh's look, pressed once the window's earlier request has ended (./refresh-press.ts), and each changes what the row shows, so the lists reach the window.
     gh.fail("milestone-issues", 1, "HTTP 502: Bad Gateway");
-    await value(`document.getElementById("refresh-lists").click()`);
-    expect(await after(`${says}.some((sentence) => sentence.startsWith("The latest read of the milestone failed") && sentence.includes("HTTP 502"))`, "the row with the failed read")).toBe(planned);
+    await pressRefresh(app, "page");
+    await app.until(`${says}.some((sentence) => sentence.startsWith("The latest read of the milestone failed") && sentence.includes("HTTP 502"))`, "the row with the failed read");
     gh.write("milestone-issues.json", [...[7, 8, 9, 10, 11].map((number) => ({ number, title: `Issue ${String(number)}`, html_url: `https://github.com/owner/project/issues/${String(number)}`, state: "open" })), { number: 5, title: "Issue 5", html_url: "https://github.com/owner/project/issues/5", state: "closed" }]);
-    await value(`document.getElementById("refresh-lists").click()`);
-    expect(await after(`${lines}.some((line) => line.startsWith("#11 ")) && !${says}.some((sentence) => sentence.startsWith("The latest read"))`, "the row with #11 read")).toBe(planned);
+    await pressRefresh(app, "page");
+    await app.until(`${lines}.some((line) => line.startsWith("#11 ")) && !${says}.some((sentence) => sentence.startsWith("The latest read"))`, "the row with #11 read");
+    // A plan dropped at either draw reads "Asking what the release takes…" until its answer comes, and the stand-in notes the answer's call before it answers, so once the plan reads as typed again a drop's call stands among the calls.
+    await app.until(`${plan} === ${JSON.stringify(planned)}`, "the plan of the version typed after the two reads");
+    expect(planReads()).toBe(asked);
     await app.click("#release-cancel");
   });
 });
