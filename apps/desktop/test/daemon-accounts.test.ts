@@ -243,7 +243,7 @@ describe("the daemon's accounts", () => {
     const bare = handedFolder("Bare");
     const before = [contents(signed), contents(bare), contents(unsaid)];
     for (const at of [signed, bare, unsaid]) expect(await c.request({ type: "addAccount", folder: at })).toMatchObject({ type: "done" });
-    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2026-12-20T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
+    expect(firstListing(c, 1)?.accounts[1]).toEqual({ id: 1, name: "stand-in@example.com", made: false, folder: signed, signedIn: true, loginEndsAt: Date.parse("2099-12-31T09:30:00.000Z"), limits: [], refresh: null, keyed: null, forecasts: [], conversations: null });
     expect(firstListing(c, 2)?.accounts[2]).toMatchObject({ id: 2, name: "Bare", made: false, signedIn: false, loginEndsAt: null });
     expect(firstListing(c, 3)?.accounts[3]).toMatchObject({ id: 3, name: "Unsaid", made: false, signedIn: null, loginEndsAt: null });
     expect([contents(signed), contents(bare), contents(unsaid)]).toEqual(before);
