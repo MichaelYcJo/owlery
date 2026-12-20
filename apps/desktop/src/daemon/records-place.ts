@@ -58,9 +58,18 @@ function configText(command: string): string {
 }
 
 /**
+ * Owlery's integration branch, which every release of Owlery is built on and
+ * which is never deleted: the branch a workflow's clone step falls back to
+ * where no tag of its pinned version stands (`docs/roadmap.md` *Releases and
+ * the tracker*).
+ */
+const INTEGRATION_BRANCH = "release/next";
+
+/**
  * The workflow a setup writes, for a version of Owlery: it fetches the check
- * from Owlery's repository at the tag of that version, and at the release's
- * branch until the tag exists, and runs the check's script under
+ * from Owlery's repository at the tag of that version, and at Owlery's
+ * integration branch where no such tag stands, as for a build made between
+ * two releases, and runs the check's script under
  * `pr-check/` with `--post`. The job checks out the pull request's head
  * commit, the one the script posts on, and never the merge of it into the base
  * that GitHub prepares, so a change the base gained and the branch has not
@@ -110,13 +119,13 @@ jobs:
           ref: \${{ github.event.pull_request.head.sha }}
           fetch-depth: 0 # the check reads the commits since the base branch
 
-      # The release's tag, or the release's branch until the tag exists.
+      # The version's tag, or Owlery's integration branch where no such tag stands.
       - name: the check, at Owlery ${version}
         shell: bash
         run: |
           git clone --quiet --depth 1 --branch v${version} \\
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \\
-          || git clone --quiet --depth 1 --branch release/v${version} \\
+          || git clone --quiet --depth 1 --branch ${INTEGRATION_BRANCH} \\
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"
 
       - name: a declared work item carries the records it owes
@@ -131,20 +140,23 @@ jobs:
 }
 
 /**
- * The version of Owlery a workflow's clone step fetches the check at, read
- * in the one spelling `workflowText` writes: the tag's line,
- * `--branch v<version> \`, and the release branch's,
- * `--branch release/v<version> \`. Null where either line is missing, where
- * the lines name different versions, and for no text. Nothing guesses the
- * version of a step a person rewrote.
+ * The version of Owlery a workflow's clone step fetches the check at: the one
+ * version every tag's line, `--branch v<version> \`, names, where the text
+ * also holds a fallback line. A fallback line is the one `workflowText`
+ * writes, `--branch release/next \`, or the one a build before issue #1122
+ * wrote, `--branch release/v<version> \`, which has to name that same
+ * version on each such line. Null where no tag's line or no fallback line
+ * stands, where the lines name different versions, and for no text. Nothing
+ * guesses the version of a step a person rewrote.
  */
 export function pinnedVersion(text: string | null): string | null {
   if (text === null) return null;
   const named = (pattern: RegExp): string[] => [...text.matchAll(pattern)].map((match) => match[1] ?? "");
-  const [tags, branches] = [named(/--branch v([^\s\\]+) \\$/gmu), named(/--branch release\/v([^\s\\]+) \\$/gmu)];
+  const [tags, numbered] = [named(/--branch v([^\s\\]+) \\$/gmu), named(/--branch release\/v([^\s\\]+) \\$/gmu)];
+  const integration = text.split("\n").some((line) => line.endsWith(`--branch ${INTEGRATION_BRANCH} \\`));
   const [first] = tags;
-  if (first === undefined || branches.length === 0) return null;
-  return [...tags, ...branches].every((version) => version === first) ? first : null;
+  if (first === undefined || (numbered.length === 0 && !integration)) return null;
+  return [...tags, ...numbered].every((version) => version === first) ? first : null;
 }
 
 /** A version's three numbers and whether a suffix follows them, or null where the text is no version: three numbers joined by dots, and an optional suffix that starts at `-`. */
