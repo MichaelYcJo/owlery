@@ -1,6 +1,7 @@
 // The world of the bring-up of a delegated work item's branch to its base
-// (`src/daemon/daemon-bring-up.ts`), which `daemon-bring-up.test.ts` and
-// `daemon-merge-leaves.test.ts` start from: work items whose base is a
+// (`src/daemon/daemon-bring-up.ts`), which `daemon-bring-up.test.ts`,
+// `daemon-merge-leaves.test.ts` and `daemon-stage-turn.test.ts` start from:
+// work items whose base is a
 // remote's branch, cleared by the daemon's own chain on the fake adapter,
 // the moves of that base on the remote, and a stand-in for the person's `gh`
 // that answers for each of their pull requests.
@@ -103,10 +104,14 @@ export const urlOf = (number: number): string => `https://github.com/owner/proje
  * that notes each call with the name of the folder it runs in, and answers
  * for each of the world's pull requests by the number its address ends
  * with, or, for `pr list`, by the number the file `pr-<the folder's name>`
- * holds. `pr view` gives it open into `release/x`, at the head the remote
+ * holds, and lists none where that file stands not. `pr create` writes that
+ * file from the file `opens-<the folder's name>` and prints the address of
+ * the number it holds, and fails where it stands not. `pr edit` fails while
+ * `edit-fails` stands. `pr view` gives it open into `release/x`, at the head the remote
  * `origin` holds for the branch checked out where it runs, its check
- * `inspection` passed, or failed while `failing-<number>` stands; and
- * merged once `pr merge` of it went through. `pr merge` pushes the head
+ * `inspection` passed, failed while `failing-<number>` stands, or still
+ * running while `pending-<number>` stands; and
+ * merged once `pr merge` of it went through or `merged-<number>` stands. `pr merge` pushes the head
  * where it runs to the remote's `release/x`, as GitHub's merge moves its
  * base, and notes `merged <number>`. GitHub's comparison counts the commits
  * of the remote's `release/x` that the head lacks, or one where the clone
@@ -128,10 +133,11 @@ export function turnGh(base: string) {
       'h=$(git ls-remote origin "refs/heads/$(git symbolic-ref --short HEAD)" | cut -f1)',
       'case "$1 $2" in',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
-      '  "pr view") n=${3##*/}; s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; c=SUCCESS; [ ! -e "$d/failing-$n" ] || c=FAILURE',
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"${BASE}","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"%s","detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$h" "$c" ;;`,
-      '  "pr list") n=$(cat "$d/pr-$(basename "$PWD")"); printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","headRefOid":"%s","body":"","isCrossRepository":false}]\\n\' "$n" "$n" "$h" ;;',
-      '  "pr edit") ;;',
+      '  "pr view") n=${3##*/}; s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; c=\'"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/failing-$n" ] || c=\'"COMPLETED","conclusion":"FAILURE"\'; [ ! -e "$d/pending-$n" ] || c=\'"IN_PROGRESS","conclusion":null\'',
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"${BASE}","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection","status":%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$h" "$c" ;;`,
+      '  "pr list") [ -e "$d/pr-$(basename "$PWD")" ] || { echo \'[]\'; exit 0; }; n=$(cat "$d/pr-$(basename "$PWD")"); printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","headRefOid":"%s","body":"","isCrossRepository":false}]\\n\' "$n" "$n" "$h" ;;',
+      '  "pr create") f=$(basename "$PWD"); [ -e "$d/opens-$f" ] || exit 1; cp "$d/opens-$f" "$d/pr-$f"; printf \'https://github.com/owner/project/pull/%s\\n\' "$(cat "$d/opens-$f")" ;;',
+      '  "pr edit") [ ! -e "$d/edit-fails" ] || { echo "GraphQL: Resource not accessible by integration (updatePullRequest)" >&2; exit 1; } ;;',
       `  "pr merge") n=\${3##*/}; git push --quiet origin "HEAD:refs/heads/${BASE}" || exit 1; touch "$d/merged-$n"; printf 'merged %s\\n' "$n" >> "$d/calls" ;;`,
       '  "run view") ;;',
       `  "api graphql") case "$*" in *reviewThreads*) echo '${NO_WRITING}' ;; *"query MergeReviews("*) echo '${NO_REVIEWS}' ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,

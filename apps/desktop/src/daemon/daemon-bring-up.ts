@@ -11,9 +11,11 @@
 // the merge, it starts the work item's chain, whose run merges that commit
 // into the branch first (`daemon-chain-start.ts#ChainStartSubject.startBringUp`),
 // one work item of a base at a time (H4): the work item it starts the chain
-// of takes the base's turn, and each other that waits says which work item it
-// waits behind, until the watch's reads or the store show that the holder
-// freed it (`base-bring-up.ts#turnFreed`). Where it read the base's commit,
+// of takes the base's turn, and so does a work item whose merge Owlery owes
+// at the end of its pull request stage, which left its pull request open
+// while its checks run (`onStage`, H2 of #1081), and each other that waits
+// says which work item it waits behind, until the watch's reads or the store
+// show that the holder freed it (`base-bring-up.ts#turnFreed`). Where it read the base's commit,
 // the pull request also carries, after its sentence, the sentence of the
 // order of the merges into the base that leaves the fewest merges by hand,
 // which the act it is given lists (`daemon-merge-leaves.ts#MergeLeavesSubject.says`)
@@ -22,7 +24,7 @@
 // is not tried again at them. It writes nothing to the branch, the worktree or
 // the store itself. The root (`daemon.ts#Daemon`) builds it once, and passes
 // it by name the acts of other subjects it calls (`BringUpUses`).
-import { BaseTurns, type BringUp, type TurnHolder, type TurnRead, behindSays, bringUpOf, turnFreed } from "./base-bring-up";
+import { BaseTurns, type BringUp, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, takesAtStage, turnFreed } from "./base-bring-up";
 import { commitNamed, holdsCommit } from "./commit-reads";
 import { type MergeTest, testMerge } from "./merge-tree";
 import { mergeChosen } from "./pull-request-watch";
@@ -126,6 +128,29 @@ export class BringUpSubject {
     this.tried.set(item.id, { head, commit });
     this.turns.take(repository.folder, base, item.id);
     return { merges: true, held: listed(owed.held) };
+  }
+
+  /**
+   * The end of the work item's pull request stage at `cleared` that ended
+   * well (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`), with
+   * the `Merge` and `Destination` rows of the routing at the head it sent:
+   * where `base-bring-up.ts#takesAtStage` gives
+   * the work item the turn of the base of the pull request the store then
+   * holds, as GitHub names it, the work item takes it, so no other work item
+   * of that base is brought up while that pull request waits on its checks
+   * (H2 of #1081). The store is read for that pull request and the person's
+   * choice, and the work item's stored base is read as
+   * `worktree-bases.ts#baseRef` reads it. A work item that takes none frees
+   * no turn it holds.
+   */
+  async onStage({ repository, item }: { repository: Pick<StoredRepository, "folder">; item: Pick<StoredWorkItem, "id" | "baseBranch"> }, stage: Pick<StageReads, "merge" | "destination">): Promise<void> {
+    const stored = item.baseBranch;
+    const ref = stored === null ? null : await baseRef(repository.folder, stored);
+    const now = this.workItem(item.id);
+    const base = now?.pullRequest?.base;
+    if (now === undefined || base === undefined) return;
+    const reads: StageReads = { ...stage, chosen: mergeChosen(now), pullRequest: now.pullRequest?.state ?? null, remote: ref !== null && ref !== `refs/heads/${stored ?? ""}`, ahead: this.ahead(repository.folder, base, item.id) !== null };
+    if (takesAtStage(reads)) this.turns.take(repository.folder, base, item.id);
   }
 
   /**
