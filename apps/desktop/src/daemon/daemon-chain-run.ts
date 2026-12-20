@@ -275,7 +275,7 @@ export class ChainRunSubject {
    * stays under way and the crafter's pass on it runs
    * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
    * verifying round, and a pass that made no merge stops the chain, or rests
-   * it where a usage limit held or ended the pass. Before each step, while a session of the
+   * it until the limit resets where a usage limit held or ended the pass. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
