@@ -125,13 +125,18 @@ describe("the reader of a gate record", () => {
     const text = gateText(gateText(null, "1-x", { head: HEAD, base: BASE }), "1-x", { head: LATER, base: BASE });
     expect(readGate(text)).toEqual({
       runs: [
-        { commit: HEAD, base: BASE, check: null, line: 3, end: 5 },
-        { commit: LATER, base: BASE, check: null, line: 7, end: 9 },
+        { commit: HEAD, base: BASE, check: null, failedAtBase: null, line: 3, end: 5 },
+        { commit: LATER, base: BASE, check: null, failedAtBase: null, line: 7, end: 9 },
       ],
       refusals: [],
       notices: [],
     });
     expect(readGate("# Broad gate: 1-x\n")).toEqual({ runs: [], refusals: [], notices: [] });
+  });
+
+  it("gives the files a block's `on-base:` and `on-base-by-hand:` lines name, in that order and joined by `, `, as a run the plugin's gate recorded failing in them, and null where the block holds neither (#1687)", () => {
+    const text = `${F}aicd\nrun: ${HEAD} against ${BASE}\ngrew: past 800: \`a/b.ts\` 942\non-base: \`a/x.test.ts\`, \`a/y.test.ts\`\non-base-by-hand: \`a/z.test.ts\`\nplugin: 0.64.0\n${F}\n\n${F}aicd\nrun: ${LATER} against ${BASE}\non-base-by-hand: \`a/z.test.ts\`\n${F}\n\n${F}aicd\nrun: ${LATER} against ${BASE}\ngrew: past 800: \`a/b.ts\` 942\n${F}\n`;
+    expect(readGate(text).runs.map(({ failedAtBase }) => failedAtBase)).toEqual(["`a/x.test.ts`, `a/y.test.ts`, `a/z.test.ts`", "`a/z.test.ts`", null]);
   });
 
   it("gives the check a run block's `check:` line names, and null for a block of the broad gate, which holds none; the newest run of a check is the newest block that names it, and the broad gate's the newest that names none, whichever ran last (H3 and acceptance row 7 of #768)", () => {
@@ -142,8 +147,8 @@ describe("the reader of a gate record", () => {
     expect(gateText(null, "1-x", { head: HEAD, base: BASE, check: null })).toBe(broad);
     const { runs } = readGate(linted);
     expect(runs).toEqual([
-      { commit: HEAD, base: BASE, check: null, line: 3, end: 5 },
-      { commit: LATER, base: BASE, check: "lint", line: 7, end: 10 },
+      { commit: HEAD, base: BASE, check: null, failedAtBase: null, line: 3, end: 5 },
+      { commit: LATER, base: BASE, check: "lint", failedAtBase: null, line: 7, end: 10 },
     ]);
     expect(newestRunOf(runs, null)?.commit).toBe(HEAD);
     expect(newestRunOf(runs, "lint")?.commit).toBe(LATER);
