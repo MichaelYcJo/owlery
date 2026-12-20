@@ -85,7 +85,9 @@
 // by the stand-in's invented email, signed in. The run removes that account
 // from its row before the next view, so every appearance draws the same
 // rows. The repository is on the owl chain, so a Claude Code pane of the
-// scene carries the bundle. No agent runs: a pane's process is a fixture, a state is what
+// scene carries the bundle. No agent asks a model: a pane's process is a
+// fixture, a session the daemon starts runs the stand-in for the `claude`
+// CLI (fixtures/sample-cli.sh), a state is what
 // the daemon's hook socket is fed, and the agent of the work item that needs
 // the person waits on a question with two choices, fed as its question
 // tool's call. The view's work item is stored with a chain that stopped
