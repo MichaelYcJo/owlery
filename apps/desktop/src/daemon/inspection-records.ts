@@ -1,7 +1,7 @@
-// The text of the two records a chain ends with: the passed runs of the
-// checks of the work item's inspector module, the broad gate's among them, in
-// `trail/gate.md` and the inspector's verdicts in `inspection.md` of a work
-// item's directory. This module gives each file's text with one run more,
+// The text of the two records a chain ends with: the runs of the checks of
+// the work item's inspector module, the broad gate's among them, in
+// `trail/gate.md`, where each run Owlery writes is one that passed, and the
+// inspector's verdicts in `inspection.md` of a work item's directory. This module gives each file's text with one run more,
 // reads an inspector's answer for its run's section, and reads the blocks both
 // files hold. The pull request check reads the same files in Python
 // (`pr-check/skills/code-review/scripts/chain_check.py#broad_gate` and
@@ -29,7 +29,7 @@
 import { join } from "node:path";
 import { BUILDERS_JOIN, RUN_BLOCK, VERDICT_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
 
-/** The file of a work item's directory that holds the passed runs of the checks of its inspector module, the broad gate's among them. */
+/** The file of a work item's directory that holds the recorded runs of the checks of its inspector module, the broad gate's among them: each run Owlery writes passed, and a run the plugin's gate wrote may have failed (`Run.failedAtBase`). */
 export const GATE_FILE = join("trail", "gate.md");
 
 /** The file of a work item's directory that holds the inspector's verdicts. */
@@ -44,11 +44,13 @@ export interface RefusedLine {
   why: string;
 }
 
-/** One passed run of a check of the inspector module: the commit it ran on, the base's commit, the check its block's `check:` line names, or null for a block of the broad gate, which holds none, and the 1-based lines of its block's opener and closer. */
+/** One run of a check of the inspector module: the commit it ran on, the base's commit, the check its block's `check:` line names, or null for a block of the broad gate, which holds none, the files its `on-base:` and `on-base-by-hand:` lines name, and the 1-based lines of its block's opener and closer. */
 export interface Run {
   commit: string;
   base: string;
   check: string | null;
+  /** The values of the block's `on-base:` and `on-base-by-hand:` lines as written, in that order, joined by `, `: the test files a run the plugin's gate recorded failed in, each of which fails at the base too. Null where the block holds neither line, which records a run that passed, as every block Owlery writes does. */
+  failedAtBase: string | null;
   line: number;
   end: number;
 }
@@ -110,7 +112,8 @@ export function readGate(text: string): GateRecord {
   return {
     runs: got.blocks.map((block) => {
       const run = field(block, "run:");
-      return { commit: run?.groups.commit ?? "", base: run?.groups.base ?? "", check: field(block, "check:")?.value ?? null, line: block.line, end: block.end };
+      const atBase = ["on-base:", "on-base-by-hand:"].flatMap((key) => field(block, key)?.value ?? []);
+      return { commit: run?.groups.commit ?? "", base: run?.groups.base ?? "", check: field(block, "check:")?.value ?? null, failedAtBase: atBase.length === 0 ? null : atBase.join(", "), line: block.line, end: block.end };
     }),
     refusals: got.refusals.map(({ line, why }) => ({ line, why })),
     notices: got.notices,
