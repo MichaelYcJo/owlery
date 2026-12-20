@@ -19,7 +19,8 @@ import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { settlementOf } from "../src/daemon/chain/settlement";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
-import { FOLD_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK } from "../src/daemon/record-blocks";
+import { FOLD_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK } from "../src/daemon/record-blocks";
+import { proposalOf } from "../src/daemon/release-proposal";
 import { ROOT_MARKERS } from "../src/shared/protocol-repository";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
@@ -572,16 +573,16 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its five judgments: what decides the route of a work item left to it, the two signals that say the rounds are not converging, a chain's third finding and a round that leaves no less to do, neither held by a finding located in the work item's records alone, that Owlery counts the chains where the daemon runs the Owl Chain and `owed` names them in a pane, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its six judgments: what decides the route of a work item left to it, the two signals that say the rounds are not converging, a chain's third finding and a round that leaves no less to do, neither held by a finding located in the work item's records alone, that Owlery counts the chains where the daemon runs the Owl Chain and `owed` names them in a pane, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
-    for (const named of ["You write no file and run no command", "Your prompt asks one of five judgments", "which route a work item the person left to you takes, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, or a ruling on each question a stage asked"]) expect(asks, named).toContain(named);
+    for (const named of ["You write no file and run no command", "Your prompt asks one of six judgments", "which route a work item the person left to you takes, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, a ruling on each question a stage asked, or a release's proposal"]) expect(asks, named).toContain(named);
     // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
       "which route a work item the person left to it takes",
       "The route it judges is one its prompt offers, among the whole Owl Chain, the inspection alone, the review alone and direct.",
       "The route you judge is one your prompt offers, among the whole Owl Chain, the inspection alone, the review alone and direct.",
-      "**The five forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
+      "**The six forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
       "The person left you the routes your prompt offers, among four, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
       "A work item whose workflow runs no review round is offered the inspection alone and `direct`, and an answer that names a route your prompt does not offer stops the chain: where a ground below points to a route you are not offered, choose the offered route that runs the most.",
@@ -682,8 +683,8 @@ describe("the role bundle", () => {
     for (const gone of ["- `park`: ", "rules: 2 park", "parks a work item"]) expect(definition, gone).not.toContain(gone);
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
-    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the five judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
-    expect(readme).toContain("and the settlement of a round's open findings once the rounds end, and whether a round's open findings change the design of a work item a framer framed, which the daemon alone asks, in the chain it runs.");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the six judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("the settlement of a round's open findings once the rounds end, and whether a round's open findings change the design of a work item a framer framed, which the daemon alone asks, in the chain it runs;");
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
@@ -699,6 +700,36 @@ describe("the role bundle", () => {
     expect(pane).toContain("`comments <file> --by <id>` places them and commits the record once every comment holds one.");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
+  });
+
+  it("holds the orchestrator's judgment of a release's proposal, made for a repository and no work item: where it works and what it reads with no work item's directory, the form of its two kinds of block, whose example reads as the daemon's reader of an opening takes it, the rule of what it weighs, and the README's name for it among the judgments (#1237, A14)", () => {
+    const definition = read("agents/orchestrator.md");
+    const flat = definition.replace(/\s+/gu, " ");
+    for (const said of [
+      "You make one judgment, for one work item or, where a window asks a release's proposal, for a repository and no work item, and your answer is that judgment.",
+      "or a release's proposal, the number the release is planned to take and the order its issues run in. The last is made for a repository and belongs to no work item.",
+      "A release's proposal names no work item: its first line names the repository's main checkout, and you work there.",
+      "Where your prompt names no work item's directory, as a release's proposal does, read in its place the main checkout's `CLAUDE.md` and the documents in which the repository states how it numbers its releases and orders their work, and the changes your prompt gives.",
+      "A release's proposal is one block of the release and one block for each change your prompt gives.",
+      "Owlery refuses an answer that holds no `number:` block or two, a version a release does not take, a version that does not stand above the last release's tag your prompt names, the version of a release your prompt names as not closed, a reference that names no change your prompt gives, and a change that no block names or two blocks name.",
+      "**A release's proposal is weighed by the change a person feels most, and by what the changes share.**",
+      "The number you propose is the one the release is planned to take, and the release's own number is decided when it closes, from what it shipped.",
+      "Where the repository's own documents state how it numbers its releases, read in the main checkout, they govern the number.",
+      "the minor number for a new workflow or capability, and the patch number for fixes and polish. A move of the major number is never proposed.",
+      "Changes that stand on each other or change the same part run in one track, in the order they stand on each other, and changes that share nothing run in tracks beside each other.",
+      "The change whose pull request moves the version is the one likeliest to merge first.",
+      "The costs your prompt lists say how large the repository's earlier work items ran.",
+    ])
+      expect(flat, said).toContain(said);
+    expect([...PROPOSED_NUMBER_BLOCK.keys.keys()]).toEqual(["number:", "grounds:", "moves:"]);
+    expect([...PROPOSED_TRACK_BLOCK.keys.keys()]).toEqual(["track:", "issue:", "grounds:"]);
+    // The example of the form reads as the daemon's reader of an opening takes it.
+    const example = [...definition.matchAll(/```aicd\n(?:number|track):[\s\S]*?\n```/gu)].map(([block]) => block).join("\n");
+    const placed = (number: number): { number: number; grounds: string } => ({ number, grounds: expect.stringMatching(/^It /u) as string });
+    expect(proposalOf(example, { changes: ["#41", "#42", "#43"].map((reference) => ({ reference })), lastTag: "v0.14.0", held: [] })).toEqual({
+      proposal: { version: "0.15.0", versionGrounds: expect.stringContaining("The minor number moves") as string, tracks: [{ issues: [placed(41), placed(43)] }, { issues: [placed(42)] }], versionMove: 41 },
+    });
+    expect(read("README.md").replace(/\s+/gu, " ")).toContain("and a release's proposal, the number the release is planned to take and the order its issues run in, which the daemon alone asks, for a repository and no work item, where a window asks it.");
   });
 
   it("holds the orchestrator's rule of the settlement and its form, whose example reads as the daemon's reader takes it, and the inspector's rule that a finding carried to the person is no ground for `undecided` (#538 scenario 11)", () => {

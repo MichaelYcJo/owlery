@@ -15,6 +15,7 @@ import { NOT_READ } from "../src/daemon/ledger-export";
 import type { StoredRepository } from "../src/daemon/repositories";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
+import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { commitClearedAfterAFix, commitInspection } from "./chain-roles";
 import { client, heldGit, standing, standingWorld } from "./chain-run";
@@ -146,6 +147,20 @@ describe("a repository's ledger as one document", () => {
     expect(third.split("\n")[0]).toBe(`## \`${branchOf(folderless)}\``);
     expect(third.split("\n\n").slice(1, 2)).toEqual([NOT_READ.noWorktree]);
     expect(third).toContain("| Build of phase 1 | | | 4 min | 12,300 / 2,100 | 48,000 / 9,200 | $0.30 | |");
+  });
+
+  it("sets the entries of the sessions of no work item in a section of their own headed Outside any work item, with the sentence that Owlery asked them for the repository, and counts no work item for them (#1237 A8)", async () => {
+    const { c, runDir, greeting, farewell, folderless } = await started();
+    const from = Math.max(greeting.createdAt, farewell.createdAt, folderless.createdAt);
+    const judged = (at: number): LedgerEntry => ({ ...stage(greeting, "round", 1, at, 0.07), workItemId: NO_WORK_ITEM, branch: null, stage: { role: "orchestrator", stage: "judgment" }, chain: null });
+    enter(runDir, [judged(from + 1), ...entriesOf(greeting, farewell, folderless), judged(from + 90)]);
+    const answer = await c.asked({ type: "exportLedger", requestId: 1, repoId: greeting.repoId });
+    if (answer.type !== "ledgerExport") throw new Error(`the daemon answered ${JSON.stringify(answer)}`);
+    expect(answer.workItems).toBe(4);
+    const [outside] = sectionsOf(answer.markdown) as [string];
+    expect(outside.split("\n\n").slice(0, 2)).toEqual(["## Outside any work item", NOT_READ.outside]);
+    expect(outside).toContain("2 sessions asked outside the chain cost $0.14 converted.");
+    expect(answer.markdown.split(NOT_READ.unlisted)).toHaveLength(2);
   });
 
   it("refuses an id it keeps no repository under and a repository no entry of the ledger names with a sentence that says which, and sends no document (A8)", async () => {

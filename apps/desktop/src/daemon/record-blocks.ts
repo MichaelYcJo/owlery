@@ -547,6 +547,23 @@ export const LEAVES_BLOCK = kind("leaves", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
+/** A change's reference in a proposal's block: one word, as `#12`. */
+const REFERENCE = `${NOT_SPACE}+`;
+
+/** The orchestrator's proposal of the number a release is planned to take: the version, its grounds, and the reference of the change whose pull request moves the version. The version and the reference are any word here, so the reader of the answer (`release-proposal.ts#numberOf`) names a version a release does not take and a reference that names no change the judgment was given. */
+export const PROPOSED_NUMBER_BLOCK = kind("release", [
+  ["number:", spec(`${NOT_SPACE}+`, "one", "it is the version the release is planned to take, one word")],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+  ["moves:", spec(REFERENCE, "one", "it is the reference of the change whose pull request moves the version, one word, as `#12`")],
+]);
+
+/** One change's place in the order a proposal gives: the track it runs in, the change's reference, and its grounds. The changes of one track run in the order of their blocks. That the reference names a change the judgment was given, once, is the reader's of the answer (`release-proposal.ts#tracksOf`). */
+export const PROPOSED_TRACK_BLOCK = kind("track", [
+  ["track:", spec(`(?<track>${ID})`, "one", `it is the track's number, ${ID_SAYS}`)],
+  ["issue:", spec(REFERENCE, "one", "it is the reference of the change, one word, as `#12`")],
+  ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
+]);
+
 /**
  * The issue a work item was picked from, as `issue.md` of its directory holds
  * it (`issue-record.ts`): its number, its address, its title, its state and

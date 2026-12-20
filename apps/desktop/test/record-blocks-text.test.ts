@@ -6,7 +6,7 @@
 // builds and refuses. The cases that compare the reader with the pull request
 // check's reader in Python stand in `record-blocks.test.ts`.
 import { describe, expect, it } from "vitest";
-import { ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, QUESTION_BLOCK, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read } from "../src/daemon/record-blocks";
+import { ASK_BLOCK, type Block, CLOSING_BLOCK, CONVERGENCE_BLOCK, DECISION_BLOCK, FOLD_BLOCK, ISSUE_BLOCK, LEAVES_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, QUESTION_BLOCK, ROUTE_ANSWER_BLOCK, ROUTE_BLOCK, RULING_BLOCK, RUN_BLOCK, STEP_BLOCK, VERDICT_BLOCK, assemble, field, isSessionId, read } from "../src/daemon/record-blocks";
 
 const F = "```";
 const VERDICT = [`${F}aicd`, "target: 0123abc against main", "Verdict: cleared", F, ""].join("\n");
@@ -213,6 +213,22 @@ describe("the reader of an aicd block", () => {
       expect(refusal(block("closes: 2", "answer: Fixed."), [CLOSING_BLOCK])).toBe("1: the closing block holds no `verdict:` line, and it holds one");
       expect(refusal(block("closes: 2", "verdict: rejected", "location: feature.txt"), [CLOSING_BLOCK])).toContain("4: `location: feature.txt` does not read whole");
       expect(refusal(block("closes: 2", "verdict: rejected", "grounds: It holds."), [CLOSING_BLOCK])).toBe("4: `grounds: It holds.` is no field of a closing block, which takes `closes:`, `verdict:`, `answer:` and `location:`, each written `<key>: <value>`");
+    });
+
+    it("reads a release's proposal as one block of the number, its grounds and the change that moves the version, and a block of each change's track, reference and grounds, and refuses a track that is no number from 1, a reference or a number of two words, a missing line and a second one (#1237 H2)", () => {
+      const kinds = [PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK];
+      const got = read(`${block("number: 0.15.0", "grounds: A new capability.", "moves: #41")}\n${block("track: 2", "issue: #42", "grounds: It shares nothing.")}`, kinds);
+      expect(got.refusals).toEqual([]);
+      expect(got.blocks.map((each) => [each.kind.name, ...[...each.fields.values()].map(([one]) => one?.value)])).toEqual([
+        ["release", "0.15.0", "A new capability.", "#41"],
+        ["track", "2", "#42", "It shares nothing."],
+      ]);
+      expect(field(got.blocks[1] as Block, "track:")?.groups.track).toBe("2");
+      for (const track of ["0", "02", "one"]) expect(refusal(block(`track: ${track}`, "issue: #42", "grounds: It."), kinds), track).toContain(`2: \`track: ${track}\` does not read whole as \`track: <value>\`: it is the track's number`);
+      expect(refusal(block("track: 1", "issue: #42 #43", "grounds: It."), kinds)).toBe("3: `issue: #42 #43` does not read whole as `issue: <value>`: it is the reference of the change, one word, as `#12`");
+      expect(refusal(block("number: 0.15 or 0.16", "grounds: It.", "moves: #41"), kinds)).toBe("2: `number: 0.15 or 0.16` does not read whole as `number: <value>`: it is the version the release is planned to take, one word");
+      expect(refusal(block("number: 0.15.0", "grounds: It."), kinds)).toBe("1: the release block holds no `moves:` line, and it holds one");
+      expect(refusal(block("number: 0.15.0", "number: 0.16.0", "grounds: It.", "moves: #41"), kinds)).toBe("3: a second `number:` line: a release block holds one");
     });
   });
 

@@ -1,8 +1,9 @@
 // The ledger's export: one Markdown document of a repository's ledger, which
 // a person copies out of the app to publish (#76, H1). One section stands for
-// each work item an entry of the repository names, in the order of each
-// one's first entry, and each section reads whole alone, so a place may take
-// any of them apart. A section is composed by the function that composes the
+// each work item an entry of the repository names, and one for the entries of
+// the sessions the daemon began for the repository and no work item, in the
+// order of each one's first entry, and each section reads whole alone, so a
+// place may take any of them apart. A section is composed by the function that composes the
 // inspection sheet (`../shared/inspection-sheet#composeBack`) and written as
 // the pull request's body writes it (`github.ts#backBlocks`), so the window,
 // the body and the document show one sum. The document names a work item by
@@ -15,6 +16,7 @@
 // (`daemon-ledger-export.ts`).
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { LedgerEntry } from "../shared/protocol-ledger";
+import { NO_WORK_ITEM } from "../shared/protocol-sessions";
 import { composeBack } from "../shared/inspection-sheet";
 import { backBlocks } from "./github";
 
@@ -35,11 +37,12 @@ export const NOT_READ = {
   noDirectory: "Its worktree holds no directory of its own, so its records were not read.",
   noHead: "Owlery could not read the head of its branch, so its records were not read.",
   refused: "git did not read its records, so they were not read.",
+  outside: "Owlery asked these judgments for the repository outside any work item, so no work item's records stand beside them.",
 } as const;
 
 /** The paragraph under the document's title, which says what each section holds. */
 const OPENING =
-  "Each section below is one work item of this repository that Owlery's ledger holds a stage of, in the order its first stage ended, headed by its branch. It sets the findings of each review round that the work item's committed records hold beside one table of the stages Owlery's daemon ran for it, with what each cost, and it reads whole without the others.";
+  "Each section below is one work item of this repository that Owlery's ledger holds a stage of, headed by its branch, or the judgments Owlery asked for the repository outside any work item, headed Outside any work item, in the order its first stage ended. It sets the findings of each review round that the work item's committed records hold beside one table of the stages Owlery's daemon ran for it, with what each cost, and it reads whole without the others.";
 
 /**
  * The document's sections, in the order of each one's first entry. A work
@@ -47,7 +50,9 @@ const OPENING =
  * its number from its creation on, as the window's sheet reads them; an entry
  * of its number that started before its creation, and every entry of a number
  * the daemon does not list, stand in a section of a work item the daemon no
- * longer lists, one for each number.
+ * longer lists, one for each number. The entries of `NO_WORK_ITEM`, which no
+ * work item carries, stand in one such section of their own, which
+ * `outsideAny` tells apart.
  */
 export function ledgerSections(entries: readonly LedgerEntry[], listed: ReadonlyMap<number, number>): LedgerSection[] {
   const sections = new Map<string, LedgerSection>();
@@ -60,6 +65,11 @@ export function ledgerSections(entries: readonly LedgerEntry[], listed: Readonly
     sections.set(key, section);
   }
   return [...sections.values()];
+}
+
+/** Whether a section's entries are those of the sessions the daemon began for the repository and no work item, which all carry `NO_WORK_ITEM`. */
+export function outsideAny(entries: readonly LedgerEntry[]): boolean {
+  return entries[0]?.workItemId === NO_WORK_ITEM;
 }
 
 /** The records of a section that holds no record: no round, no verdict and no stage the records name. */
@@ -75,7 +85,7 @@ const NO_RECORDS: BackRecords = { head: "", record: null, lapsedBy: null, rounds
  */
 function sectionText(entries: readonly LedgerEntry[], records: SectionRecords): string {
   const branch = entries.findLast((entry) => entry.branch !== null)?.branch ?? null;
-  const heading = branch === null ? "## Work item with no branch" : `## \`${branch}\``;
+  const heading = outsideAny(entries) ? "## Outside any work item" : branch === null ? "## Work item with no branch" : `## \`${branch}\``;
   if (!records.read) {
     const back = composeBack(NO_RECORDS, entries, 0);
     return [heading, records.why, ...backBlocks({ ...back, head: [], before: [...back.before, ...back.rounds.flatMap(({ stages }) => stages)], rounds: [] }, "")].join("\n\n");
@@ -89,10 +99,11 @@ function sectionText(entries: readonly LedgerEntry[], records: SectionRecords): 
  * lines not read where there are any, and one section for each item of
  * `sections` with what was read of its records, in the order given, one empty
  * line between two blocks and one line break at its end; with the count of
- * its sections.
+ * its sections of a work item, which leaves out the section of the sessions
+ * of no work item (`outsideAny`).
  */
 export function ledgerDocument(sections: readonly { entries: readonly LedgerEntry[]; records: SectionRecords }[], unread: number): { markdown: string; workItems: number } {
   const count = unread === 0 ? [] : [`${String(unread)} ${unread === 1 ? "line" : "lines"} of the ledger ${unread === 1 ? "was" : "were"} not read.`];
   const blocks = ["# Ledger", OPENING, ...count, ...sections.map(({ entries, records }) => sectionText(entries, records))];
-  return { markdown: `${blocks.join("\n\n")}\n`, workItems: sections.length };
+  return { markdown: `${blocks.join("\n\n")}\n`, workItems: sections.filter(({ entries }) => !outsideAny(entries)).length };
 }

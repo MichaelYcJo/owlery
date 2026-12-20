@@ -29,10 +29,11 @@ export interface Usage {
 /** The stage an entry of the ledger is for: a pair of `protocol-roles.ts#ROLE_STAGES`, the broad gate, or null for a headless session with no role, which only a daemon before release 0.0.5 started and entered. */
 export type LedgerStage = RoleStage | { role: null; stage: "gate" } | null;
 
-/** One entry of the cost ledger: one stage of a work item that ended. */
+/** One entry of the cost ledger: one stage of a work item that ended, or a session the daemon began for a repository and no work item that ended. */
 export interface LedgerEntry {
+  /** The work item, or `protocol-sessions.ts#NO_WORK_ITEM` for a session of no work item. */
   workItemId: number;
-  /** The top-level folder of the repository's main checkout, and the work item's branch, as they stood when the stage started: null where the work item had no branch yet. */
+  /** The top-level folder of the repository's main checkout, and the work item's branch, as they stood when the stage started: null where the work item had no branch yet, and for a session of no work item. */
   repo: string;
   branch: string | null;
   stage: LedgerStage;

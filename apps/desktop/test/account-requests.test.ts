@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { addAsked, checkNothingRunsUnder, removalAsked, runningUnder } from "../src/daemon/account-requests";
 import type { AccountsHeadless, AccountsPane } from "../src/daemon/daemon-accounts";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
+import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
 
 /** What a call gives back, or the sentence it throws. */
 function outcome(call: () => unknown): unknown {
@@ -25,8 +26,8 @@ function outcome(call: () => unknown): unknown {
 
 /** A pane of work item `workItemId`, alive unless `ended`, under `accountId`, signing `signsIn` in. */
 const pane = (id: number, kind: "shell" | "claude", accountId: number | null, workItemId: number | null, more: { ended?: boolean; signsIn?: number | null } = {}): AccountsPane => ({ info: { id, kind, alive: more.ended !== true, workItemId, accountId, signsIn: more.signsIn ?? null } });
-/** A headless session of `role` in work item 4, in `state`, under `accountId`. */
-const session = (state: AccountsHeadless["info"]["state"], accountId: number | null, role = "proofer"): AccountsHeadless => ({ info: { state, accountId, workItemId: 4 }, role: { role } as AccountsHeadless["role"] });
+/** A headless session of `role` in work item 4, or the work item given, in `state`, under `accountId`. */
+const session = (state: AccountsHeadless["info"]["state"], accountId: number | null, role = "proofer", workItemId = 4): AccountsHeadless => ({ info: { state, accountId, workItemId }, role: { role } as AccountsHeadless["role"] });
 const TITLES: Record<number, string> = { 4: "A work item" };
 
 /** What runs under account 1, with the work items whose titles were read. */
@@ -55,6 +56,10 @@ describe("what runs under an account", () => {
       running: [`the Claude Code pane in "A work item"`, `the Shell pane in ""`, "its sign-in pane", `the framer's session in "A work item"`, `the proofer's session in "A work item"`, "a refresh of its usage"],
       titled: [4, 9, 4, 4],
     });
+  });
+
+  it("names a headless session of no work item by its role and as outside any work item, and reads no title for it", () => {
+    expect(running([], [session("working", 1, "orchestrator", NO_WORK_ITEM), session("queued", 1, "orchestrator", NO_WORK_ITEM)])).toEqual({ running: ["the orchestrator's session outside any work item", "the orchestrator's session outside any work item"], titled: [] });
   });
 
   it("names a pane whose kind the daemon does not offer by its kind, and a sign-in pane of another account as a pane", () => {

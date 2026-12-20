@@ -4,7 +4,8 @@
 // words the person typed, and the read of one, through the person's `gh`,
 // run as the pull request's calls are run (`github.ts#runProcess`). This
 // module writes nothing to an issue: it calls `gh issue list`, the search
-// among it, and `gh issue view`. The one write Owlery makes to an issue is
+// among it, and `gh issue view`, which also reads each issue a release's
+// proposal is given (`readProposedIssue`). The one write Owlery makes to an issue is
 // its milestone, at a person's press that opens a release
 // (`milestones.ts#setIssueMilestone`).
 //
@@ -202,4 +203,15 @@ export async function readIssue(cli: GitHubCli, number: number): Promise<ReadIss
 /** The issue a work item is made from, with its body and its comments. */
 export async function readPickedIssue(cli: GitHubCli, number: number): Promise<PickedIssue> {
   return pickedOf(await issue(cli, "view", [String(number), "--json", PICKED_FIELDS], "read the issue", "create the work item again"), number);
+}
+
+/** The fields the read of an issue a release's proposal is given asks `gh issue view` for: the form's and the body, and no comment (issue #1237, `frame/design.md` A2). */
+export const PROPOSED_FIELDS = `${VIEW_FIELDS},body`;
+
+/** An issue of a release's proposal, as `issueOf` reads it, with its body. It throws as `issueOf` throws, and where the number is a pull request's, with a sentence that says a proposal is given issues. */
+export async function readProposedIssue(cli: GitHubCli, number: number): Promise<ReadIssue & { body: string }> {
+  const text = await issue(cli, "view", [String(number), "--json", PROPOSED_FIELDS], "read the picked issues", "ask for the proposal again");
+  const value = json(text);
+  if (isRecord(value) && typeof value.url === "string" && namesPullRequest(value.url)) throw new Error(`#${String(number)} is a pull request's number, and a release's proposal is given issues`);
+  return { ...issueOf(text, number), body: isRecord(value) && typeof value.body === "string" ? value.body : "" };
 }

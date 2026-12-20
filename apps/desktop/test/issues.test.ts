@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, VIEW_FIELDS, issuesOf, listIssues, readIssue, readPickedIssue, searchIssues } from "../src/daemon/issues";
+import { ISSUES_LISTED, LIST_FIELDS, PICKED_FIELDS, PROPOSED_FIELDS, VIEW_FIELDS, issuesOf, listIssues, readIssue, readPickedIssue, readProposedIssue, searchIssues } from "../src/daemon/issues";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -91,6 +91,17 @@ describe("the calls of gh issue", () => {
     expect((await readIssue(cli, 7)).number).toBe(7);
     expect((await readPickedIssue(cli, 7)).body).toBe("b");
     expect(calls()).toEqual([`issue view 7 --json ${VIEW_FIELDS}`, `issue view 7 --json ${PICKED_FIELDS}`]);
+  });
+
+  it("reads an issue of a release's proposal with the form's fields and its body and no comment, its body empty where gh gives none, and refuses a pull request's number with a sentence of the proposal's (#1237 A2)", async () => {
+    const { cli, calls } = calling({ out: JSON.stringify({ ...VIEWED, state: "CLOSED", body: "b" }) });
+    expect(await readProposedIssue(cli, 7)).toMatchObject({ number: 7, state: "closed", body: "b" });
+    expect(calls()).toEqual([`issue view 7 --json ${PROPOSED_FIELDS}`]);
+    expect(PROPOSED_FIELDS).not.toContain("comments");
+    expect((await readProposedIssue(calling({ out: JSON.stringify(VIEWED) }).cli, 7)).body).toBe("");
+    const pull = calling({ out: JSON.stringify({ ...VIEWED, url: "https://github.com/owner/project/pull/7" }) });
+    expect(await refusal(readProposedIssue(pull.cli, 7))).toBe("#7 is a pull request's number, and a release's proposal is given issues");
+    expect(await refusal(readProposedIssue(calling({ err: "To get started with GitHub CLI, please run:  gh auth login\n", exit: 4 }).cli, 7))).toBe("gh is not logged in to GitHub, so Owlery cannot read the picked issues: run `gh auth login` in a terminal, then ask for the proposal again");
   });
 
   it("says that gh is not logged in where it exits with 4, whatever it printed, and names what to run", async () => {

@@ -17,7 +17,7 @@ import { recordsHead } from "./daemon-reads";
 import { workItemDirectory } from "./decision-record";
 import { backRecords } from "./inspection-sheet-records";
 import type { Ledger } from "./ledger";
-import { NOT_READ, type SectionRecords, ledgerDocument, ledgerSections } from "./ledger-export";
+import { NOT_READ, type SectionRecords, ledgerDocument, ledgerSections, outsideAny } from "./ledger-export";
 import type { Held, RepositoryStore } from "./repositories";
 
 /** The state of the daemon the export reads that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -111,7 +111,8 @@ export class LedgerExportSubject {
     for (const section of ledgerSections(entries, new Map([...listed].map(([id, item]) => [id, item.createdAt])))) {
       if (this.isClosed()) return null;
       const item = section.listed ? listed.get(section.workItemId) : undefined;
-      const records = item === undefined ? { read: false as const, why: NOT_READ.unlisted } : await sectionRecords({ repository, item }, this.isClosed);
+      // The entries of the sessions of no work item have no records to read, and no work item that Owlery stopped listing.
+      const records = item === undefined ? { read: false as const, why: outsideAny(section.entries) ? NOT_READ.outside : NOT_READ.unlisted } : await sectionRecords({ repository, item }, this.isClosed);
       if (records === null) return null;
       sections.push({ entries: section.entries, records });
     }
