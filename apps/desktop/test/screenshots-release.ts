@@ -1,7 +1,8 @@
 // The view of the screenshot run that shows the dialog "Open a release" with
 // a milestone's issues picked (#919, `frame/design.md` *Scope* item 7), and
 // the scene repository's closed, closing and open releases the run stores,
-// each with what its close says (#1107, A14), apart
+// each with what its close says (#1107, A14), and the open one with the issues
+// of its milestone and "Hand over" on each open one (#1238), apart
 // from ./screenshots-views.ts, which stands near its limit of lines. The
 // stand-in for `gh` (fixtures/sample-gh/gh) lists the repository's open
 // milestones and a milestone's open issues, and reads that no milestone of
@@ -45,10 +46,10 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         await app.evaluate(`(() => { const field = document.getElementById("release-version"); field.value = ${JSON.stringify(RELEASE_VERSION)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
         await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v${RELEASE_VERSION} on origin from main.") && document.querySelectorAll("#release-picks li").length === 2`, "the plan of the version, with both issues picked");
         // The releases' rows, once each read of the closing and the open release's close has kept its sentence.
-        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases li span")].map((span) => span.textContent); return rows.length === 4 && ${JSON.stringify(RELEASE_ROWS)}.every((start, index) => rows[index].startsWith(start)); })()`, "the releases' rows with what each close says");
-        // Only the closed release whose tag a draft names offers the press that opens the draft, and "Publish…" after it: the closed 0.1.0 and the open 0.2.1 hold no button, and the closing 0.2.0 holds the two of its merge answer.
-        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases li")]; return rows.length === 4 && rows.map((row) => row.querySelectorAll("button").length).join() === "0,2,0,2"; })()`, "the two presses of the closed release's draft alone");
-        const press = await app.evaluate<string>(`(() => { const button = document.querySelector("#release-releases li:nth-child(4) button"); return [button.textContent, button.className, button.title].join("|"); })()`);
+        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases > li > span")].map((span) => span.textContent); return rows.length === 4 && ${JSON.stringify(RELEASE_ROWS)}.every((start, index) => rows[index].startsWith(start)); })()`, "the releases' rows with what each close says");
+        // Only the closed release whose tag a draft names offers the press that opens the draft, and "Publish…" after it: the closed 0.1.0 holds no button, the closing 0.2.0 holds the two of its merge answer, and the open 0.2.1 holds "Hand over" on each of its milestone's two open issues, which sends once its row says what a hand-over's work item runs (#1238).
+        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases > li")]; return rows.length === 4 && rows.map((row) => row.querySelectorAll("button:not([disabled])").length).join() === "0,2,2,2" && rows[2].lastElementChild.textContent.startsWith("A hand-over's work item"); })()`, "the two presses of the closed release's draft, and Hand over on the open release's two issues");
+        const press = await app.evaluate<string>(`(() => { const button = document.querySelector("#release-releases > li:nth-child(4) button"); return [button.textContent, button.className, button.title].join("|"); })()`);
         if (press !== "Open the draft|quiet|Opens the draft on GitHub, where it is edited and published") throw new Error(`The closed release's press reads ${press}`);
         await app.evaluate(`document.getElementById("release-head").scrollIntoView({ block: "start" })`);
       },

@@ -255,7 +255,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { TAGS_ARGS } from "../src/daemon/tag-runs";
-import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";
+import { MILESTONES_ENDPOINT, milestoneIssuesArgs } from "../src/daemon/milestones";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
@@ -328,11 +328,13 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(written.map(pngSize)).toEqual(wanted.map(() => ({ width: WINDOW_SIZE.width, height: WINDOW_SIZE.height })));
     // A view that was not drawn, or a theme the page did not take, writes the bytes of the file before it.
     expect(new Set(written.map((bytes) => createHash("sha256").update(bytes).digest("hex"))).size).toBe(wanted.length);
-    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
+    // Every call of `gh` came to the stand-in, which notes each, and each was a read: of the stored pull requests, the list of one branch's open pull requests that the watch's rewrite of a body asks for before it edits, since the one chain the daemon resumed waits for the machine at its first stage, so nothing opened or edited one, the form's list of the repository's issues and its search of a word, and the dialog of the shared workflows' search by the mark, its count of a source's copies its read of the repository's topics, the daemon's read of the repository's draft releases, the one call of `DRAFTS_ARGS`, and its read of the runs at the repository's tags that follows it, the one call of `TAGS_ARGS`, the reads of the milestones the dialog "Open a release" asks for, the daemon's reads of the issues of the open release's milestone, the reads of what GitHub gives of the failed check the view `check-failed` shows, and the daemon's read of what other logins wrote on each of the two stored open pull requests, one call of `commentsArgs` each. No call wrote to an issue or set a topic, and none reached GitHub.
     const DRAFTS_CALL = DRAFTS_ARGS.join(" ");
     const TAGS_CALL = TAGS_ARGS.join(" ");
     /** The start of a read of the repository's milestones, open or all, a page at a time (`src/daemon/milestones.ts`). */
     const MILESTONES_READ = `api ${MILESTONES_ENDPOINT}?state=`;
+    /** The daemon's read of the issues of the scene's open release's milestone, which it follows while a window is connected (`src/daemon/milestones.ts#milestoneIssuesArgs`, #1238). */
+    const MILESTONE_ISSUES_READ = milestoneIssuesArgs(9).join(" ");
     /** The comments read of the stored pull request (`src/daemon/pull-request-comments.ts#readComments`). */
     const COMMENTS_READ = ["api", "graphql", ...commentsArgs(PULL_REQUEST_ADDRESS, 12)].join(" ");
     /** The same read of the pull request the work item of the view `merge-stopped` stores. */
@@ -354,6 +356,8 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     expect(calls.filter((call) => call === TAGS_CALL).length).toBeGreaterThan(0);
     // The dialog "Open a release" lists the milestones and reads whether the release's stands, each a read of the milestones' endpoint.
     expect(calls.filter((call) => call.startsWith(MILESTONES_READ)).length).toBeGreaterThan(0);
+    // The dialog's row of the open release names the issues of its milestone as the daemon read them (#1238).
+    expect(calls.filter((call) => call === MILESTONE_ISSUES_READ).length).toBeGreaterThan(0);
     // The view `check-failed` has the daemon read what GitHub gives of the failed check, each a read of its check runs, its annotations and its log.
     expect(calls.filter(readsTheFailure).length).toBeGreaterThan(0);
     // The finished work item's merge is delegated to Owlery, so the daemon reads the repository's methods, the base's rules, the head's runs, its comparison with the base and the pull request's reviews for it, and the review that requests changes holds the merge, so no call of `gh pr merge` stands among them.
@@ -363,6 +367,6 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const PRESS_READ = `${DRAFTS_ARGS.slice(0, 6).join(" ")} -f tag=v0.3.0 `;
     expect(calls.filter((call) => call.startsWith(PRESS_READ)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ)).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });

@@ -9,8 +9,13 @@
 // shows; the answer again on who merges a release whose kept answer asks
 // it (#1107); and, on a closed release whose build waits as a draft, the
 // presses that open the draft on GitHub (#1261) and that open the dialog
-// publishing it (./publish-draft, #1259). What it says and sends is
-// ./view/release's; this module draws it and sends the requests.
+// publishing it (./publish-draft, #1259). On an open release whose
+// milestone the daemon follows (#1238, `frame/design.md` S1, S2 and W1 to
+// W4), it draws the milestone's issues in the release's row, asks the plan
+// of the release's version once for the setup a hand-over runs, and sends the
+// press of "Hand over", whose `done` the window hands it (`takeHandOverDone`)
+// and whose refusal it shows above the dialog's foot. What it says and sends
+// is ./view/release's; this module draws it and sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { DestinationChoice } from "../shared/protocol-route";
 import { DRAFT_OPENS } from "./view/drafts";
@@ -18,7 +23,7 @@ import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
 import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
-import { type ReleaseDialog, type ReleaseMerger, type ReleaseRoute, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseRows, RELEASE_DRAFT_OPENS, toggled, versionMoveOf } from "./view/release";
+import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, HAND_OVER, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf } from "./view/release";
 
 export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
 const versionField = byId<HTMLInputElement>("release-version");
@@ -39,6 +44,9 @@ let planRequest: number | undefined;
 let planTimer: ReturnType<typeof setTimeout> | undefined;
 // The presses of "Open the release" and "Continue" the daemon has not answered.
 const presses = new Set<number>();
+// The request of the plan whose setup a hand-over runs, asked once an opening of the dialog draws a "Hand over", and the press of "Hand over" the daemon has not answered, which holds every "Hand over" off meanwhile (#1238, W1 and W2).
+let setupRequest: number | undefined;
+let handing: number | undefined;
 
 /** The folder of the repository the dialog is open on, or nothing where the window's lists no longer hold it. */
 const folder = (): string | undefined => repositoryOf(repositoryId)?.folder;
@@ -135,6 +143,13 @@ export function showRelease(): void {
         });
         item.append(button);
       }
+      // An open release whose milestone the daemon read names its issues under its sentence (#1238). Where a line offers "Hand over", the plan of the release's version is asked once at this opening, for the setup a hand-over runs, which the row shows before a press sends (W1).
+      const release = held.releases.find((kept) => kept.id === row.id);
+      const issues = release === undefined ? null : releaseIssues(release, [...held.workItems, ...held.archived]);
+      if (issues !== null) {
+        if (setupRequest === undefined && issues.lines.some((line) => line.handsOver)) askSetup(row.version);
+        drawIssues(item, row, issues);
+      }
       return item;
     }),
   );
@@ -184,6 +199,64 @@ export function showRelease(): void {
   if (!waiting(RELEASE)) RELEASE.button.disabled = false;
 }
 
+/**
+ * Draws in an open release's row what it names of its milestone's issues
+ * (#1238, S1, S2, W1 and W4): a line for each open issue, with "Hand over" at
+ * its end where no work item of the release was made from it, which sends
+ * nothing until the plan of the setup answered with no refusal and while
+ * another press of it waits on the daemon, then the row's sentences, and,
+ * where a line offers "Hand over", what a hand-over's work item runs.
+ */
+function drawIssues(item: HTMLLIElement, row: { id: number; version: string }, issues: ReleaseIssues): void {
+  item.classList.add("issues");
+  if (issues.lines.length > 0) {
+    const list = document.createElement("ul");
+    list.setAttribute("aria-label", `Open issues of the milestone of release ${row.version}`);
+    list.append(
+      ...issues.lines.map((line) => {
+        const entry = document.createElement("li");
+        entry.append(Object.assign(document.createElement("span"), { textContent: line.says }));
+        if (line.handsOver) {
+          const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: HAND_OVER });
+          button.disabled = handing !== undefined || takeOnOf(dialog, row.id, line.number) === null;
+          button.addEventListener("click", () => handOver(row.id, line.number));
+          entry.append(button);
+        }
+        return entry;
+      }),
+    );
+    item.append(list);
+  }
+  const offers = issues.lines.some((line) => line.handsOver);
+  for (const sentence of [...issues.says, ...(offers ? [handOverSays(dialog.setup)] : [])]) item.append(Object.assign(document.createElement("p"), { className: "field-hint", textContent: sentence }));
+}
+
+/** Asks the daemon for the plan of a release's version, for the setup each work item of a hand-over runs (W1). The setup is the repository's whichever version the plan reads, so the dialog asks once at an opening. */
+function askSetup(version: string): void {
+  const repo = folder();
+  if (repo === undefined) return;
+  setupRequest = request();
+  send({ type: "planRelease", requestId: setupRequest, repo, version });
+}
+
+/** Sends the press of "Hand over" for one issue of the release of that id, with the setup command the row showed, where the dialog holds that setup and no other press of it waits on the daemon (W1, W2). Its `done` is `takeHandOverDone`'s, and its refusal `takeReleaseRefusal`'s. */
+function handOver(release: number, issue: number): void {
+  const message = takeOnOf(dialog, release, issue);
+  if (message === null || handing !== undefined) return;
+  handing = request();
+  RELEASE.error.textContent = "";
+  send({ type: "takeOnIssues", requestId: handing, ...message });
+  showRelease();
+}
+
+/** Takes the daemon's `done` where it answers the press of "Hand over": the lists that came before it hold the issue's work item, so the row, drawn again, offers no "Hand over" for it, and the others send again (W3). It answers whether the `done` was the press's. */
+export function takeHandOverDone(requestId: number): boolean {
+  if (handing === undefined || requestId !== handing) return false;
+  handing = undefined;
+  if (releaseDialogElement.open) showRelease();
+  return true;
+}
+
 /** Opens the dialog on a repository: it asks the daemon for the repository's open milestones, with every field empty and the answers on their first choices. */
 export function openRelease(id: number): void {
   const repository = repositoryOf(id);
@@ -193,6 +266,8 @@ export function openRelease(id: number): void {
   issuesRequests.clear();
   planRequest = undefined;
   presses.clear();
+  setupRequest = undefined;
+  handing = undefined;
   versionField.value = "";
   orderField.value = "";
   milestonesRequest = request();
@@ -248,6 +323,11 @@ export function takeRelease(message: ServerMessage): boolean {
     showRelease();
     return true;
   }
+  if (message.type === "releasePlan" && message.requestId === setupRequest) {
+    dialog = { ...dialog, setup: message };
+    showRelease();
+    return true;
+  }
   if (message.type === "releaseOpened" && presses.delete(message.requestId)) {
     // The release reads open, and the inbox lists its work items: the dialog closes.
     answered(message.requestId, null);
@@ -275,6 +355,18 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
   if (requestId === planRequest) {
     dialog = { ...dialog, plan: { version: versionField.value.trim(), answer: { error: refusedList(refusal).says } } };
     showRelease();
+    return true;
+  }
+  if (requestId === setupRequest) {
+    dialog = { ...dialog, setup: { error: refusedList(refusal).says } };
+    showRelease();
+    return true;
+  }
+  // A refused press of "Hand over" is shown where the dialog shows a refused opening, above its foot, with the window's own sentence where the daemon does not know the press (W3).
+  if (handing !== undefined && requestId === handing) {
+    handing = undefined;
+    RELEASE.error.textContent = refusedList(refusal).says;
+    if (releaseDialogElement.open) showRelease();
     return true;
   }
   presses.delete(requestId);

@@ -4,12 +4,14 @@
 // A14): the repository's releases with "Continue" on one that stopped, the
 // milestones and their issues, the picks in their order across a change of
 // the milestone shown, the plan of the version typed, the answers with their
-// words, and the press's message or why it sends none.
+// words, and the press's message or why it sends none; and, of #1238, what an
+// open release's row names of its milestone's issues, which of them it offers
+// "Hand over" for, what a hand-over's work item runs, and that press's message.
 import { describe, expect, it } from "vitest";
 import type { DraftRelease, ListedIssue } from "../src/shared/protocol-github";
 import { type ListedRelease, type Milestone, type ReleasePlan, grantingWords, releaseMergeOf, releaseMergeWords } from "../src/shared/protocol-release";
 import { DESTINATION_LABELS } from "../src/shared/protocol-route";
-import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseRows, toggled, versionMoveOf } from "../src/renderer/view/release";
+import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseIssues, releaseRows, takeOnOf, toggled, versionMoveOf } from "../src/renderer/view/release";
 
 const REPO = "/work/project";
 const PLAN: ReleasePlan = { type: "releasePlan", requestId: 3, version: "0.8.0", branch: "release/v0.8.0", milestoneTitle: "release: 0.8.0", remote: "origin", defaultBranch: "main", mergeOffered: true, branchStands: false, milestoneStands: false, setupCommand: "pnpm install", includes: true };
@@ -214,5 +216,52 @@ describe("the repository's releases", () => {
     expect(releaseRows(stopped, REPO, { ...READY, plan: null })[0]).toMatchObject({ planned: "Asking what the release takes…", sends: false });
     expect(releaseRows(stopped, REPO, { ...READY, plan: { version: "0.8.0", answer: { error: "no remote" } } })[0]).toMatchObject({ planned: "no remote", sends: false });
     expect(releaseRows([release(8, { version: "0.8.0", state: "open" })], REPO, READY)[0]).toMatchObject({ continues: false, planned: "", sends: false });
+  });
+
+  describe("an open release's issues (#1238)", () => {
+    const listed = (number: number, title: string) => ({ number, title, url: `https://github.com/owner/project/issues/${String(number)}` });
+    const reading = { open: [listed(7, "Open a release"), listed(9, "Hand an issue over"), listed(11, "Follow the milestone"), listed(12, "Name the issues")], closed: [listed(3, "Cut the branch"), listed(5, "Make the milestone")], cut: false, readAt: 0 };
+    const open = release(1, { state: "open", milestoneIssues: reading });
+    const made = (issue: number, baseBranch: string | null, repoId = 1) => ({ repoId, baseBranch, issue: listed(issue, "made") });
+
+    it("names each open issue by its number and its title, says which no work item of the release was made from, read by its repository and its base branch with or without the remote's name among the work items and the archived ones, and then the closed issues by their numbers (S1, S2)", () => {
+      const items = [made(7, "origin/release/v0.1.0"), made(9, "release/v0.1.0"), made(11, "main"), made(12, "origin/release/v0.1.0", 2), { repoId: 1, baseBranch: "origin/release/v0.1.0", issue: null }, { repoId: 1, baseBranch: "origin/release/v0.1.0" }];
+      expect(releaseIssues(open, items)).toEqual({
+        lines: [
+          { number: 7, says: "#7 Open a release", handsOver: false },
+          { number: 9, says: "#9 Hand an issue over", handsOver: false },
+          { number: 11, says: "#11 Follow the milestone, with no work item of the release", handsOver: true },
+          { number: 12, says: "#12 Name the issues, with no work item of the release", handsOver: true },
+        ],
+        says: ["The milestone's closed issues: #3, #5."],
+      });
+      expect(releaseIssues(open, [])?.lines.every((line) => line.handsOver)).toBe(true);
+    });
+
+    it("says that more may stand on GitHub where the reading is cut, that the milestone holds no issue where it names none, and the sentence of a failed read with its full stop, after the issues of the last reading or alone (S9, W4)", () => {
+      expect(releaseIssues(release(1, { state: "open", milestoneIssues: { ...reading, cut: true } }), [])?.says).toEqual(["The milestone's closed issues: #3, #5.", "The milestone may hold more issues on GitHub than the row names."]);
+      expect(releaseIssues(release(1, { state: "open", milestoneIssues: { open: [], closed: [], cut: false, readAt: 0 } }), [])).toEqual({ lines: [], says: ["The milestone holds no issue."] });
+      const failed = "gh api exited with code 1: gh: Validation Failed (HTTP 422)";
+      expect(releaseIssues(release(1, { state: "open", milestoneIssues: reading, milestoneFailure: failed }), [])?.says).toEqual(["The milestone's closed issues: #3, #5.", `The latest read of the milestone failed: ${failed}.`]);
+      expect(releaseIssues(release(1, { state: "open", milestoneFailure: "gh is not logged in." }), [])).toEqual({ lines: [], says: ["The latest read of the milestone failed: gh is not logged in."] });
+    });
+
+    it("names nothing of a release that carries no reading and no failure, or that does not read open, so its row reads as before (W5, W6)", () => {
+      expect(releaseIssues(release(1, { state: "open" }), [])).toBeNull();
+      for (const state of ["opening", "closing", "closed", "paused"]) expect(releaseIssues(release(1, { state, milestoneIssues: reading, milestoneFailure: "no" }), [])).toBeNull();
+    });
+
+    it("says what a hand-over's work item copies and runs from the plan the dialog asked, while it asks, or the plan's refusal, and sends the issue with the setup command shown only once the plan answered with no refusal (W1, W2)", () => {
+      expect(handOverSays(null)).toBe("Asking what a hand-over's work item runs…");
+      expect(handOverSays({ error: "The repository has no remote" })).toBe("The repository has no remote");
+      expect(handOverSays(PLAN)).toBe("A hand-over's work item copies the ignored files .worktreeinclude names from the main checkout, then runs: pnpm install");
+      expect(handOverSays({ ...PLAN, includes: false, setupCommand: " make setup\n" })).toBe("A hand-over's work item copies no ignored file, then runs: make setup");
+      expect(handOverSays({ ...PLAN, setupCommand: null })).toBe("A hand-over's work item copies the ignored files .worktreeinclude names from the main checkout and runs no setup command.");
+      expect(handOverSays({ ...PLAN, includes: false, setupCommand: null })).toBe("A hand-over's work item copies no ignored file and runs no setup command.");
+      expect(takeOnOf(OPENED, 1, 11)).toBeNull();
+      expect(takeOnOf({ ...OPENED, setup: { error: "no remote" } }, 1, 11)).toBeNull();
+      expect(takeOnOf({ ...OPENED, setup: PLAN }, 1, 11)).toEqual({ release: 1, issues: [11], setupCommand: "pnpm install" });
+      expect(takeOnOf({ ...OPENED, setup: { ...PLAN, setupCommand: null } }, 2, 12)).toEqual({ release: 2, issues: [12], setupCommand: null });
+    });
   });
 });
