@@ -166,17 +166,26 @@ export function versionMoveSays(version: string): string {
  * (`issue-record.ts#fenced`), or that the person gave none where the order is
  * blank, the release's issues in the release's order, and that the order is
  * one more source of the `build-after:` block while a place in it alone holds
- * no build back. The caller builds it from the release as the daemon keeps it
- * at each frame stage, and nothing stores it.
+ * no build back. Where the release took a milestone that stood on GitHub,
+ * whose description the opening kept as it stood, the paragraph names that
+ * milestone by its title and address as a place the person may have written
+ * an order of the release, and a blank order reads as none given in the
+ * dialog (round 1's finding 1); a milestone the daemon made is named nowhere,
+ * since its description is the order the release keeps. The caller builds it
+ * from the release as the daemon keeps it at each frame stage, and nothing
+ * stores it.
  */
-export function releaseOrderSays(release: Pick<Release, "version" | "order" | "issues">): string {
+export function releaseOrderSays(release: Pick<Release, "version" | "order" | "issues" | "milestone">): string {
   const issues = `The release's issues, in the release's order: ${release.issues.map(issueOf).join(", ")}.`;
+  const taken = release.milestone === null || release.milestone.made ? [] : [`The release took the milestone "${release.milestone.title}" (${release.milestone.url}), which stood on GitHub before the release opened, and the opening kept its description as it stood, so the person may have written an order of the release there. This prompt does not carry that description.`];
   if (release.order.trim() === "") {
-    return [`This work item is one of release ${release.version}'s, and the person who opened the release gave it no order.`, issues, "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work."].join("\n");
+    const none = taken.length === 0 ? "gave it no order" : `gave it no order in the dialog "Open a release"`;
+    return [`This work item is one of release ${release.version}'s, and the person who opened the release ${none}.`, ...taken, issues, "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work."].join("\n");
   }
   return [
     `This work item is one of release ${release.version}'s, and the person who opened the release gave it this order, quoted whole as the release keeps it:`,
     fenced(release.order, "text").slice(0, -1),
+    ...taken,
     issues,
     "The order is one more source you judge the `build-after:` block from, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where this work item's build cannot start without its work.",
   ].join("\n");

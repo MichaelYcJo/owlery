@@ -481,12 +481,13 @@ export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" |
  * holds the line that says its pull request moves the version
  * (`release-opening.ts#versionMoveSays`, H6). Where `release` gives a release,
  * whatever the work item's issue, the prompt holds the paragraph of the order
- * the person gave it and its issues, built from `release` as the caller reads
- * it at this stage (`release-opening.ts#releaseOrderSays`, #1250). It throws a `ChainStop` before the prompt is
+ * the person gave it and its issues, with the milestone it took as it stood,
+ * built from `release` as the caller reads it at this stage
+ * (`release-opening.ts#releaseOrderSays`, #1250). It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the
  * worktree as it stands (`outsideFrame`).
  */
-export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove" | "order" | "issues"> | null = null): Promise<StagePrompt> {
+export async function frameStage(place: Place, standing: Standing, others: readonly Beside[], name: string, release: Pick<Release, "version" | "versionMove" | "order" | "issues" | "milestone"> | null = null): Promise<StagePrompt> {
   const frame = frameFolder(standing);
   const loose = await uncommittedPaths(place.worktree);
   const outside = outsideFrame(loose, place, frame);
