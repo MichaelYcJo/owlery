@@ -141,6 +141,27 @@ The work changes a flow a user follows, so it owes `user-flow.md`. The user is t
   to: - **crafter가 해결한 머지**는 블록 둘을 담습니다. 첫 블록은 `merge: <N>`으로 열고 `base:`, `commit:`, `onto:`, `merged:`를 담으며, git이 충돌로 남긴 경로마다 `path:` 줄을 하나씩 담습니다. 둘째 블록은 crafter의 설명이고 `account: <N>`으로 엽니다. `path:` 줄마다 그 순서대로 경로를 적은 `resolved:` 줄 하나와 그 아래 `how:` 줄 하나를 담고, 그 뒤에 두 작업이 만나는 자리에 패스가 더한 케이스를 `case:` 줄로 하나 이상 담거나, 그 자리에 이유를 적은 `no-case:` 줄 하나를 담습니다.
     check: apps/desktop/test/merge-record.test.ts
 
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A work item whose change conflicts with two others leaves each of them a merge by hand where it merges first, and one, its own, where it merges last, so the order changes the count.
+  to: A work item whose change conflicts with two others leaves each of them such a merge where it merges first, and one, its own, where it merges last, so the order changes the count.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The sentence names the work items in that order, how many of them it leaves a merge by hand, each of those with the paths in conflict, and how many the order they were made in leaves where that is more.
+  to: The sentence names the work items in that order, how many of them it leaves such a merge, each of those with the paths in conflict, and how many the order they were made in leaves where that is more.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 다른 두 작업과 충돌하는 작업은 먼저 머지되면 그 둘 모두에 손으로 하는 머지를 남기고, 마지막에 머지되면 자기 것 하나만 남기므로, 순서에 따라 그 수가 달라집니다.
+  to: 다른 두 작업과 충돌하는 작업은 먼저 머지되면 그 둘 모두에 그런 머지를 남기고, 마지막에 머지되면 자기 것 하나만 남기므로, 순서에 따라 그 수가 달라집니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 문장은 그 순서대로 작업을 적고, 그 순서가 손으로 하는 머지를 몇 개 남기는지, 그 작업 각각과 충돌한 경로, 그리고 만든 순서가 더 많이 남길 때는 그 수를 적습니다.
+  to: 문장은 그 순서대로 작업을 적고, 그 순서가 그런 머지를 몇 개 남기는지, 그 작업 각각과 충돌한 경로, 그리고 만든 순서가 더 많이 남길 때는 그 수를 적습니다.
+
 ## Removes
 
 | Removes | Coordinate | Where it lands, or why it can go |
