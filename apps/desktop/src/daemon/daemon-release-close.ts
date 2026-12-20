@@ -225,9 +225,9 @@ export class ReleaseCloseSubject {
    * branch's tip does not (`release-close-github.ts#unreleasedOf`), and moves
    * the release to `closing` with it. It reads the pull requests into the
    * branch before it fetches the branch's tip, so that tip holds the merge of
-   * each the list names merged. A release that reads `closing` is read again before
-   * its merge (`merge`), since work may have come to its branch after its
-   * pull request opened. With `personMerges`, the sentence that the
+   * each the list names merged. A release that reads `closing` is read again
+   * before its merge (`merge`), since work may have come to its branch after
+   * its pull request opened. With `personMerges`, the sentence that the
    * release's pull request waits for the person's merge, as `followClose`
    * reads a `closing` release whose merge the person kept, it reads the
    * release's settle alone, hands the settle that sentence, and never reads

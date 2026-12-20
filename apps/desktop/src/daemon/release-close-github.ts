@@ -92,9 +92,9 @@ export function pullRequestsIntoOf(text: string): PullRequestsInto {
  * requests are not listed again; where they were squashed or rebased into it
  * and the branch still stands, it holds none of them, and they are listed
  * again, as on a branch cut for one release, where it holds none; and where
- * the branch was removed and cut again from the default branch, the tip holds
- * none of them, and they are not listed, whether or not the clone holds their
- * merge commits. The caller reads the list before it fetches `tip`, so the tip
+ * the branch was removed after such a squash or rebase and cut again from the
+ * default branch, the tip holds none of them, and they are not listed,
+ * whether or not the clone holds their merge commits. The caller reads the list before it fetches `tip`, so the tip
  * holds the merge of each pull request the list names merged into the branch.
  * One call of git reads them all, and none where GitHub names no merge
  * commit, and it throws git's sentence where git fails, as at a tip or a base
