@@ -2,8 +2,10 @@
 // `frame/design.md` *Scope* items 5, 6 and 8, H2, H3 and H4), through the
 // person's git and `gh` in the repository's folder: the settle's commit made
 // from git's objects with an index of its own, its push to the release's
-// remote as the settle's branch, never by force, a branch of that name taken
-// where it already holds the settle, the settle's pull request found or
+// remote as the settle's branch, never by force, on the tip or on the commit
+// a settler's judgment made (#1633's `frame/design.md` H3), a branch of that
+// name taken where it already holds a settle of the tip (#1633's H4), the
+// settle's pull request found or
 // opened, and whether that pull request's head is the settle's commit of the
 // tip, which Owlery's merge of it reads (#1107's `frame/design.md` H2). It touches no checkout, no index of the repository's own and no
 // local branch. Each call ends where the signal of the `gh` it is given fires,
@@ -55,10 +57,59 @@ export async function settleCommit({ folder, cli }: SettleReach, tip: string, tr
   return (await releaseGit(folder, cli)(["commit-tree", tree, "-p", tip, "-m", SETTLE_SUBJECT, "-m", SETTLE_TRAILER])).trim();
 }
 
+/** The parents of the commit `commit`, which the clone holds, in their order. */
+async function parentsOf(git: ReleaseGit, commit: string): Promise<string[]> {
+  return (await git(["rev-list", "--parents", "-n", "1", commit])).trim().split(" ").slice(1);
+}
+
 /** Whether the commit `commit`, which the clone holds, is the settle of `tip` whose tree is `tree` (`settleTree`): its one parent is `tip` and its tree is `tree`. */
 async function holdsSettle(git: ReleaseGit, commit: string, tip: string, tree: string): Promise<boolean> {
-  const [, ...parents] = (await git(["rev-list", "--parents", "-n", "1", commit])).trim().split(" ");
+  const parents = await parentsOf(git, commit);
   return parents.length === 1 && parents[0] === tip && (await git(["rev-parse", `${commit}^{tree}`])).trim() === tree;
+}
+
+/**
+ * What a settle's judgment makes of the tip that a reading of the settle's
+ * branch reads (#1633's `frame/design.md` H3, H4): `takes`, whether each of
+ * the paths a commit on the tip changed is one the judgment's commit takes
+ * (`release-settle-judgment.ts#judgmentPaths`), and `removesAt`, the
+ * directories the removal removes at a commit (`settle-removal.ts#readRemoval`),
+ * the tip and a judgment's commit on it among them.
+ */
+export interface JudgmentShape {
+  takes: (paths: readonly string[]) => boolean;
+  removesAt: (commit: string) => Promise<readonly string[]>;
+}
+
+/**
+ * Whether `commit`, which the clone holds, reads as a settle of `tip` (#1633's
+ * `frame/design.md` H4), and the judgment's commit it holds: the removal's
+ * commit on the tip, whose one parent is the tip and whose tree is the tip's
+ * without the directories the removal removes there (`settleTree`), holds
+ * none; a judgment's commit on the tip, whose one parent is the tip and whose
+ * diff from it holds at least one path and only paths the judgment's commit
+ * takes, holds itself; and the removal's commit on such a commit, whose one
+ * parent is that commit and whose tree is that commit's without the
+ * directories the removal removes there, holds that one. Null where it reads
+ * as none of them. The diff is read with no detection of renames, so both
+ * sides of a moved file are read.
+ */
+async function settleOf(reach: SettleReach, git: ReleaseGit, commit: string, tip: string, shape: JudgmentShape): Promise<{ judged: string | null } | null> {
+  const judgment = async (candidate: string): Promise<boolean> => {
+    const paths = (await git(["diff", "--name-only", "--no-renames", "-z", tip, candidate])).split("\0").filter((path) => path !== "");
+    return paths.length > 0 && shape.takes(paths);
+  };
+  const parents = await parentsOf(git, commit);
+  if (parents.length !== 1) return null;
+  const parent = parents[0] as string;
+  const tree = (await git(["rev-parse", `${commit}^{tree}`])).trim();
+  if (parent === tip) {
+    if (tree === (await settleTree(reach, tip, await shape.removesAt(tip)))) return { judged: null };
+    return (await judgment(commit)) ? { judged: commit } : null;
+  }
+  const grand = await parentsOf(git, parent);
+  if (grand.length !== 1 || grand[0] !== tip || !(await judgment(parent))) return null;
+  return tree === (await settleTree(reach, parent, await shape.removesAt(parent))) ? { judged: parent } : null;
 }
 
 /**
@@ -84,35 +135,50 @@ export async function readSettleHead(reach: SettleReach, given: { remote: string
   return held && holdsSettle(git, head, tip, await settleTree(reach, tip, given.removes));
 }
 
-/** How the settle's branch stands on the remote after `pushSettle`:pushed at the settle's commit, taken as a branch that already holds the settle of the tip, or holding another commit, which nothing pushes over. `commit` is the commit the branch holds. */
-export type SettleBranchEnd = { stands: "pushed" | "taken" | "other"; commit: string };
+/** How the settle's branch stands on the remote after `pushSettle`:pushed at the settle's commit, taken as a branch that already holds the settle of the tip, or holding another commit, which nothing pushes over. `commit` is the commit the branch holds, and `judged` the judgment's commit the branch holds where it is pushed or taken, or null where it holds none and where it holds another commit. */
+export type SettleBranchEnd = { stands: "pushed" | "taken" | "other"; commit: string; judged: string | null };
 
 /**
- * The settle's branch `branch` on `remote` (H2, A4, A10, A15). Where the
- * remote holds a branch of that name, it is fetched into its remote-tracking
- * branch and taken where its commit's one parent is `tip` and its tree is the
- * tree of `tip` without the directories of `removes` (`settleTree`), and
- * otherwise read as another commit; nothing is pushed. Where the remote holds
- * none, the settle's commit is made (`settleCommit`) and pushed to the branch
- * by its id, never by force, writing no upstream and no local branch
- * (`github.ts#pushCommit`). Where that push fails and the remote then holds a
- * branch of the name, as where another daemon pushed it first, that branch is
- * read as above; otherwise it throws the push's words.
+ * The settle's branch `branch` on `remote` as it stands, or null where the
+ * remote holds no branch of that name: where it holds one, it is fetched into
+ * its remote-tracking branch and taken where its commit reads as a settle of
+ * `tip` by `shape` (`settleOf`, #1633's `frame/design.md` H4), and otherwise
+ * read as another commit. It pushes nothing.
  */
-export async function pushSettle(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[] }): Promise<SettleBranchEnd> {
-  const { remote, branch, tip } = given;
+export async function readSettleBranch(reach: SettleReach, given: { remote: string; branch: string; tip: string; shape: JudgmentShape }): Promise<SettleBranchEnd | null> {
+  const { remote, branch } = given;
   const git = releaseGit(reach.folder, reach.cli);
-  const tree = await settleTree(reach, tip, given.removes);
-  const standing = async (): Promise<SettleBranchEnd | null> => {
-    const ref = `refs/heads/${branch}`;
-    const listed = (await git(["ls-remote", remote, ref])).split("\n").some((line) => line.split("\t")[1] === ref);
-    if (!listed) return null;
-    const commit = await fetchTip(git, remote, branch);
-    return { stands: (await holdsSettle(git, commit, tip, tree)) ? "taken" : "other", commit };
-  };
+  const ref = `refs/heads/${branch}`;
+  const listed = (await git(["ls-remote", remote, ref])).split("\n").some((line) => line.split("\t")[1] === ref);
+  if (!listed) return null;
+  const commit = await fetchTip(git, remote, branch);
+  const settle = await settleOf(reach, git, commit, given.tip, given.shape);
+  return settle === null ? { stands: "other", commit, judged: null } : { stands: "taken", commit, judged: settle.judged };
+}
+
+/**
+ * The settle's branch `branch` on `remote` (H2, A4, A10, A15), where the
+ * removal removes the directories of `removes` at `judged`, the judgment's
+ * commit on `tip` (#1633's `frame/design.md` H3), or at `tip` where `judged`
+ * is absent. Where the remote holds a branch of that name, it is read as
+ * `readSettleBranch` reads it by `judgment`, and nothing is pushed; without
+ * `judgment`, only the removal's commit on the tip reads as the settle.
+ * Where the remote holds none, the settle's commit is made (`settleCommit`)
+ * on `judged`, or on `tip`, and pushed to the branch by its id, never by
+ * force, writing no upstream and no local branch (`github.ts#pushCommit`);
+ * where the removal removes nothing at `judged`, the branch is pushed at
+ * `judged` itself (#1633's H4). Where that push fails and the remote then
+ * holds a branch of the name, as where another daemon pushed it first, that
+ * branch is read as above; otherwise it throws the push's words.
+ */
+export async function pushSettle(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; judged?: string; judgment?: JudgmentShape }): Promise<SettleBranchEnd> {
+  const { remote, branch, tip, judged } = given;
+  const on = judged ?? tip;
+  const shape = given.judgment ?? { takes: () => false, removesAt: () => Promise.resolve(given.removes) };
+  const standing = (): Promise<SettleBranchEnd | null> => readSettleBranch(reach, { remote, branch, tip, shape });
   const before = await standing();
   if (before !== null) return before;
-  const commit = await settleCommit(reach, tip, tree);
+  const commit = judged !== undefined && given.removes.length === 0 ? judged : await settleCommit(reach, on, await settleTree(reach, on, given.removes));
   try {
     await pushCommit({ ...reach.cli, cwd: reach.folder }, remote, commit, branch);
   } catch (error) {
@@ -120,7 +186,7 @@ export async function pushSettle(reach: SettleReach, given: { remote: string; br
     if (after !== null) return after;
     throw error;
   }
-  return { stands: "pushed", commit };
+  return { stands: "pushed", commit, judged: judged ?? null };
 }
 
 /** The settle's pull request of a tip, with whether it is open, merged or closed without a merge. */

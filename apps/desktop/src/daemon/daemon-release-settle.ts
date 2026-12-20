@@ -11,19 +11,26 @@
 // (`release-settle.ts#settleStep`), and, where the settle starts, pushes its
 // branch and opens its pull request (`release-settle-github.ts`), or, where
 // that pull request is open and Owlery holds the merge, judges and makes the
-// merge (`mergeSettle`). It keeps nothing: each read finds the settle's branch
+// merge (`mergeSettle`). Where a settler's judgment of the tip is owed
+// (#1633), it begins the judgment (`daemon-release-settle-judgment.ts`), and
+// once that ended well, reads the removal at the judgment's commit, pushes
+// the branch on it and opens the pull request (`judgeSettle`). It keeps
+// nothing but what the judgments keep: each read finds the settle's branch
 // and its pull request again on the remote and on GitHub, so a daemon that
 // restarted, lost its releases or runs on another machine finds the same
 // settle (`frame/plan.md` *Alternatives considered* row 19).
 import { type Release, releaseMergeOf } from "../shared/protocol-release";
+import type { SettleJudgment, SettleJudgments } from "./daemon-release-settle-judgment";
 import { viewPullRequest } from "./github";
 import type { MergeTurns } from "./merge-turns";
 import type { CloseWorkItem, OpenPullRequest } from "./release-close";
 import { delegatedMerge } from "./release-merge";
-import { settleBody, settleBranch, settleMergeOwed, settleRead, settleSays, settleStep, settleTitle } from "./release-settle";
-import { type SettlePullRequest, type SettleReach, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleHead } from "./release-settle-github";
+import { settleBody, settleBranch, settleMergeOwed, settleSays, settleStep, settleTitle, workMerged } from "./release-settle";
+import { type JudgmentShape, type SettleBranchEnd, type SettlePullRequest, type SettleReach, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleBranch, readSettleHead } from "./release-settle-github";
+import { type JudgmentTip, judgedBody, judgmentOwed, judgmentPaths, judgmentRead, judgmentSays } from "./release-settle-judgment";
+import { readJudgmentTip } from "./release-settle-judgment-git";
 import type { UnsettledDirectory } from "./settle";
-import { readRemoval } from "./settle-removal";
+import { type SettleRemoval, readRemoval } from "./settle-removal";
 
 /** What the close's read of a release found, which the settle reads: the release's work items, the pull requests open into its branch, the directories its tip holds that the close waits for the settle to remove, that tip, and `personMerges`, the sentence that the release's pull request into the default branch waits for the person's merge where the read is the one before that merge, or null in the close's own read and in the one before Owlery's merge. */
 export interface SettleFacts {
@@ -39,57 +46,153 @@ export interface SettleMergeReach extends SettleReach {
   turns: Pick<MergeTurns, "take">;
 }
 
-/** The release as the settle reads it: its version, its branch and its remote, and the answer on its merge with the default branch it names (`protocol-release.ts#releaseMergeOf`). */
-export type SettledRelease = Pick<Release, "version" | "branch" | "remote" | "answers" | "defaultBranch">;
+/** The release as the settle reads it: its id and its repository's, which a settler's judgment is begun with, its version, its branch and its remote, and the answer on its merge with the default branch it names (`protocol-release.ts#releaseMergeOf`). */
+export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "branch" | "remote" | "answers" | "defaultBranch">;
 
 /**
  * The settle of a release at a read of its close: the sentence the release
  * keeps in the place of the close's, or null where the settle does nothing and
- * the close says what it says. Where `release-settle.ts#settleRead` holds, it
- * finds the settle's pull request of the tip from the settle's branch
+ * the close says what it says. Where the release's work has merged
+ * (`release-settle.ts#workMerged`), it reads the release's directories and
+ * the policy root at the tip (`release-settle-judgment-git.ts#readJudgmentTip`),
+ * and where `release-settle-judgment.ts#judgmentRead` holds, it finds the
+ * settle's pull request of the tip from the settle's branch
  * (`release-settle.ts#settleBranch`) into the release's branch, and reads what
  * the removal removes at the tip with the release's branch as the branch whose
  * own work it keeps (`settle-removal.ts#readRemoval`), and hands
  * `release-settle.ts#settleStep` each directory the removal keeps that the
  * close waits for, which the settle's sentence names where the removal
- * removes none (A7), going on to `personMerges` where it holds one, and
- * whether the release's answer gives Owlery the release's merge. Where
- * `release-settle.ts#settleStep` starts the settle, it pushes the settle's
- * branch, or takes one that already holds the settle of the tip (A10, A15),
- * and opens the settle's pull request with its title and its body, or takes
- * one another daemon opened. A branch of the name that holds another commit
- * stops the settle with its sentence. A call that fails gives the sentence of
- * a settle that did not start, with the call's words, and the next read tries
- * again (A14). Where it judges Owlery's merge of the open pull request, it
- * merges it as `mergeSettle` states, and a call of that merge that throws
- * throws out of it, so the close keeps its sentence of a read that failed.
+ * removes none (A7), going on to `personMerges` where it holds one, whether
+ * the release's answer gives Owlery the release's merge, and whether a
+ * settler's judgment is owed (`release-settle-judgment.ts#judgmentOwed`) and
+ * has not ended at the tip with no commit, as one that changed no path the
+ * commit takes ends (#1633's A11). Where the step judges, the settle goes on
+ * as `judgeSettle` states. Where it starts the settle, it pushes the settle's
+ * branch, or takes one that already holds a settle of the tip (A10, A15,
+ * #1633's H4), and opens the settle's pull request with its title and the
+ * body of what the branch holds (`bodyOf`), or takes one another daemon
+ * opened. A branch of the name that holds another commit stops the settle
+ * with its sentence. A call that fails gives the sentence of a settle that
+ * did not start, with the call's words, and the next read tries again (A14).
+ * Where it judges Owlery's merge of the open pull request, it merges it as
+ * `mergeSettle` states, and a call of that merge that throws throws out of
+ * it, so the close keeps its sentence of a read that failed.
  */
-export async function startSettle(release: SettledRelease, reach: SettleMergeReach, facts: SettleFacts): Promise<string | null> {
-  if (!settleRead(facts)) return null;
+export async function startSettle(release: SettledRelease, reach: SettleMergeReach, facts: SettleFacts, judgments: SettleJudgments): Promise<string | null> {
+  // Either reading of the settle asks the release's work to have merged, so no git is read before it has.
+  if (!workMerged(facts.workItems)) return null;
   const branch = settleBranch(release.version, facts.tip);
   const owlery = releaseMergeOf(release) === "owlery";
   const failed = (error: unknown): string => settleSays.failed(release.version, error instanceof Error ? error.message : String(error));
+  let atTip: JudgmentTip;
   let found: SettlePullRequest | null;
-  let removal: Awaited<ReturnType<typeof readRemoval>>;
+  let removal: SettleRemoval;
   try {
+    atTip = await readJudgmentTip(reach.folder, facts.tip, release.branch);
+    if (!judgmentRead({ ...facts, directories: atTip.directories })) return null;
     [found, removal] = await Promise.all([findSettlePullRequest(reach.cli, branch, release.branch), readRemoval(reach.folder, facts.tip, { name: release.branch, of: "release" })]);
   } catch (error) {
     return failed(error);
   }
+  const judged = { release, reach, branch, atTip, removal, judgment: judgments.of(release.id) };
   // The directories the close waits for that the removal keeps, which the settle's sentence names where it removes none (A7).
   const kept = removal.keeps.filter(({ directory }) => facts.unsettled.some((each) => each.directory === directory));
-  const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept, personMerges: facts.personMerges, owlery });
+  const judge = judgmentOwed(atTip) && !(judged.judgment?.tip === facts.tip && judged.judgment.end?.commit === null);
+  const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept, personMerges: facts.personMerges, owlery, judge });
   if (step.does === "nothing") return null;
   if (step.does === "say") return step.says;
   if (step.does === "merge") return mergeSettle(release, reach, { found: step.found, branch, tip: facts.tip, removes: removal.removes });
   try {
-    const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: facts.tip, removes: removal.removes });
-    if (pushed.stands === "other") return settleSays.other(branch, release.remote, pushed.commit, facts.tip);
-    const opened = await openSettlePullRequest(reach.cli, { branch, base: release.branch, title: settleTitle(release.version), body: settleBody(release, removal.removes, removal.keeps) });
-    return owlery ? settleSays.opened(opened.number, release.branch) : settleSays.waits(opened.number, release.branch);
+    if (step.does === "judge") return await judgeSettle(judged, judgments);
+    const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: facts.tip, removes: removal.removes, judgment: shapeOf(judged) });
+    return await openSettle(judged, pushed);
   } catch (error) {
     return failed(error);
   }
+}
+
+/** What the settle of a release reads at a read where a settler's judgment may stand: the release, the reach, the settle's branch of the tip, the tip as the judgment reads it, the removal at the tip, and the release's last judgment (`daemon-release-settle-judgment.ts#SettleJudgments.of`). */
+interface JudgedFacts {
+  release: SettledRelease;
+  reach: SettleReach;
+  branch: string;
+  atTip: JudgmentTip;
+  removal: SettleRemoval;
+  judgment: SettleJudgment | undefined;
+}
+
+/** The removal at a commit of the release's branch, with that branch as the branch whose own work it keeps. */
+const removalAt = ({ release, reach }: Pick<JudgedFacts, "release" | "reach">, commit: string): Promise<SettleRemoval> => readRemoval(reach.folder, commit, { name: release.branch, of: "release" });
+
+/** How a judgment's commit reads at the tip (`release-settle-github.ts#JudgmentShape`, #1633's H4): the paths `release-settle-judgment.ts#judgmentPaths` takes for the policy root and the release's directories at the tip, and the removal at the tip as read and at any other commit as `removalAt` reads it. */
+function shapeOf(facts: JudgedFacts): JudgmentShape {
+  const { atTip, removal } = facts;
+  return {
+    takes: (paths) => judgmentPaths({ changed: paths, policyRoot: atTip.policyRoot, directories: atTip.directories }).leaves.length === 0,
+    removesAt: async (commit) => (commit === atTip.commit ? removal.removes : (await removalAt(facts, commit)).removes),
+  };
+}
+
+/**
+ * The body of the settle's pull request whose branch holds `judged`, a
+ * judgment's commit, or null where it holds the removal on the tip alone: the
+ * body of the removal at the tip (`release-settle.ts#settleBody`) for none,
+ * and otherwise the body of a settle a settler wrote into
+ * (`release-settle-judgment.ts#judgedBody`), with the removal at `judged`, and
+ * with the account and the paths left out of the release's judgment where it
+ * ended with that commit, and with no account where it did not, as where
+ * another daemon pushed the branch (#1633's A12).
+ */
+async function bodyOf(facts: JudgedFacts, judged: string | null): Promise<string> {
+  const { release, removal, atTip } = facts;
+  if (judged === null) return settleBody(release, removal.removes, removal.keeps);
+  const own = facts.judgment?.end?.commit === judged ? facts.judgment.end : null;
+  const at = await removalAt(facts, judged);
+  return judgedBody({ release, account: own?.account ?? null, left: own?.leaves ?? [], policyRoot: atTip.policyRoot, removes: at.removes, keeps: at.keeps });
+}
+
+/**
+ * Opens the settle's pull request of a branch `pushed` stands as, with the
+ * settle's title and the body of what the branch holds (`bodyOf`), and gives
+ * its sentence: that it waits for the person's merge where it holds a
+ * judgment's commit or the person kept the release's merge, and that Owlery
+ * merges it otherwise; or the sentence of a branch of the name that holds
+ * another commit, which opens nothing.
+ */
+async function openSettle(facts: JudgedFacts, pushed: SettleBranchEnd): Promise<string> {
+  const { release, branch } = facts;
+  if (pushed.stands === "other") return settleSays.other(branch, release.remote, pushed.commit, facts.atTip.commit);
+  const opened = await openSettlePullRequest(facts.reach.cli, { branch, base: release.branch, title: settleTitle(release.version), body: await bodyOf(facts, pushed.judged) });
+  return releaseMergeOf(release) === "owlery" && pushed.judged === null ? settleSays.opened(opened.number, release.branch) : settleSays.waits(opened.number, release.branch);
+}
+
+/**
+ * The settle where a settler's judgment of the tip is owed and no pull
+ * request of the tip's settle is listed (#1633's `frame/design.md` *Scope*
+ * item 5, A1, A3, A9, A12): where a judgment of the release runs, at the tip
+ * or at an earlier one, the sentence that a settler's session works; where
+ * one ended well at the tip with its commit, the removal read at that commit
+ * stands on it, and the branch is pushed, or taken where it holds a settle of
+ * the tip, and its pull request opened (`openSettle`); and where none of the
+ * tip ended, a branch of the settle's name on the remote is read first, so a
+ * settle another daemon pushed is taken with no session and one that holds
+ * another commit stops the settle, and otherwise the judgment of the tip
+ * begins (`daemon-release-settle-judgment.ts#SettleJudgments.begin`), with
+ * the sentence that the settler's session works.
+ */
+async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Promise<string> {
+  const { release, reach, branch, atTip, judgment } = facts;
+  if (judgment !== undefined && judgment.end === null) return judgmentSays.working(release.version, judgment.tip);
+  const commit = judgment?.tip === atTip.commit ? (judgment.end?.commit ?? null) : null;
+  if (commit === null) {
+    const standing = await readSettleBranch(reach, { remote: release.remote, branch, tip: atTip.commit, shape: shapeOf(facts) });
+    if (standing !== null) return openSettle(facts, standing);
+    judgments.begin(release, reach, atTip);
+    return judgmentSays.working(release.version, atTip.commit);
+  }
+  const at = await removalAt(facts, commit);
+  const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: atTip.commit, removes: at.removes, judged: commit, judgment: shapeOf(facts) });
+  return openSettle(facts, pushed);
 }
 
 /**

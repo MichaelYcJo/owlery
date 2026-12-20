@@ -90,8 +90,8 @@ export function workMerged(workItems: readonly CloseWorkItem[]): boolean {
   return live.length > 0 && live.every((item) => item.pullRequest?.state === "merged");
 }
 
-/** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped; start, pushing its branch and opening its pull request; or judge Owlery's merge of its pull request of the tip, `found`, which is open (#1107's `frame/design.md` H3). */
-export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | { does: "start" } | { does: "merge"; found: SettlePullRequest };
+/** What the settle of a release does at a read of its close: nothing, so the close says what it says; keep a sentence of what it waits for or why it stopped; start, pushing its branch and opening its pull request; have a settler judge the tip before the removal (#1633's `frame/design.md` *Scope* item 5); or judge Owlery's merge of its pull request of the tip, `found`, which is open (#1107's `frame/design.md` H3). */
+export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | { does: "start" } | { does: "judge" } | { does: "merge"; found: SettlePullRequest };
 
 /**
  * What the settle does at a read of the close where `settleRead` holds, from
@@ -105,8 +105,9 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  * is the one before that merge, or null where it is the close's own read or
  * the one before Owlery's merge, and `owlery`, whether the release's answer
  * gives Owlery its merge and its tag (`protocol-release.ts#releaseMergeOf`),
- * which covers the settle's pull request too (#1107). The first of these that
- * holds decides:
+ * which covers the settle's pull request too (#1107), and `judge`, whether
+ * the settle owes a settler's judgment of the tip that has not ended yet
+ * (#1633's `frame/design.md` A1). The first of these that holds decides:
  *
  * - a pull request other than that open one is open into the branch, a
  *   settle's of an earlier tip among them: nothing, and the close's sentence
@@ -115,6 +116,9 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  *   judged (`settleMergeOwed`) where `owlery` holds, and otherwise it waits
  *   for the person's merge; nothing is pushed or opened again (A4, A9, and
  *   #1107's A1 and A2);
+ * - `judge` holds and no pull request of the tip's settle is listed: a
+ *   settler judges the tip before the removal, which may then remove a
+ *   directory the removal keeps at the tip (#1633's A1);
  * - the removal removes no directory: the settle's own sentence, which names
  *   each directory of `kept` with the reasons the removal keeps it, since the
  *   close would say that the settle removes them (A7), and goes on to
@@ -125,10 +129,11 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  *   the next read fetches;
  * - otherwise it starts (A4, A10).
  */
-export function settleStep({ branch, openPullRequests, found, removes, kept, personMerges, owlery }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[]; personMerges: string | null; owlery: boolean }): SettleStep {
+export function settleStep({ branch, openPullRequests, found, removes, kept, personMerges, owlery, judge }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[]; personMerges: string | null; owlery: boolean; judge: boolean }): SettleStep {
   const settling = found?.state === "open" ? found.number : null;
   if (openPullRequests.some(({ number }) => number !== settling)) return { does: "nothing" };
   if (found?.state === "open") return owlery ? { does: "merge", found } : { does: "say", says: settleSays.waits(found.number, branch) };
+  if (judge && found === null) return { does: "judge" };
   if (removes.length === 0) return kept.length === 0 ? { does: "nothing" } : { does: "say", says: settleSays.keeps(kept, personMerges) };
   if (found?.state === "closed") return { does: "say", says: settleSays.closed(found.number) };
   if (found?.state === "merged") return { does: "nothing" };

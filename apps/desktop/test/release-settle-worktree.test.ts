@@ -1,0 +1,134 @@
+// layer: process
+// The settle's worktree and the judgment's commit
+// (`src/daemon/release-settle-worktree.ts`, #1633's `frame/design.md` *Scope*
+// item 4, H3, A9 and A11), through git in a copy of one temporary
+// repository: the worktree made detached and locked at the tip, under the
+// folder of worktrees, with no hook of the repository; the commit of the
+// paths the judgment takes of what was changed in it, on the tip, with its
+// subject and its trailer and no ref; and the worktree's removal. Which
+// paths the commit takes is `release-settle-judgment.test.ts`'s, and the
+// daemon's steps that run a judgment are `daemon-release-settle-judgment.test.ts`'s.
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ReleaseDirectory } from "../src/daemon/release-settle-judgment";
+import { SETTLE_WORKTREE_PREFIX, SETTLE_WORKTREE_REASON, judgmentCommit, makeSettleWorktree, removeSettleWorktree } from "../src/daemon/release-settle-worktree";
+import { git, temporaryRepository } from "./repositories";
+import { standIn } from "./stand-ins";
+import { world } from "./worlds";
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+const T = "agentory/threads";
+
+function write(repo: string, path: string, text: string): void {
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), text);
+}
+
+/**
+ * A repository whose `main`, its tip, holds the policy root `docs` with three
+ * documents, `1-a`, a work item's directory with a memo and a design, and
+ * `work.txt`, and ignores each `.log` file; its checkout stands on `main` with
+ * a file not tracked; and its `post-checkout` hook writes the file `hooked`
+ * beside the repository.
+ */
+const repository = world(() => {
+  const { base, repo, root } = temporaryRepository();
+  write(repo, ".gitignore", "*.log\n");
+  write(repo, "docs/a.md", "# A\n");
+  write(repo, "docs/old.md", "# Old\n");
+  write(repo, "docs/moved.md", "# Moved\n");
+  write(repo, `${T}/1-a/gaps.md`, "# Closing memo: 1-a\n");
+  write(repo, `${T}/1-a/frame/design.md`, "# Design\n");
+  write(repo, "work.txt", "the work\n");
+  git(repo, "add", "--all");
+  git(repo, "commit", "--quiet", "-m", "the release's work");
+  write(repo, "loose.txt", "not tracked\n");
+  standIn(join(repo, ".git/hooks/post-checkout"), `touch '${join(base, "hooked")}'`);
+  return { base, repo, root };
+});
+
+/** A copy of the repository, with the person's git as the settle reaches it, its tip, and what a case reads of its checkout. */
+async function copied() {
+  const w = await repository.copy(cleanups);
+  const env = Object.fromEntries(Object.entries({ PATH: process.env.PATH, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: "1" }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  return {
+    ...w,
+    reach: { folder: w.repo, cli: { gh: ["gh"] as [string], env, cwd: w.repo, limitMs: 30_000 } },
+    tip: git(w.repo, "rev-parse", "HEAD").trim(),
+    /** The clone as the judgment may not change it: its head, its refs and its status. */
+    clone: () => [git(w.repo, "rev-parse", "HEAD"), git(w.repo, "for-each-ref"), git(w.repo, "--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all")],
+  };
+}
+
+/** The release's directories at the tip, as the judgment reads them. */
+const DIRECTORIES: ReleaseDirectory[] = [{ directory: `${T}/1-a`, design: true, memo: null, unread: null }];
+
+describe("the settle's worktree", () => {
+  it("is made detached and locked at the tip under the folder of worktrees, with no hook of the repository, and removed with its entry (Scope item 4)", async () => {
+    const w = await copied();
+    const before = w.clone();
+    const folder = await makeSettleWorktree(w.reach, w.root, w.tip);
+    expect(dirname(folder)).toBe(join(w.root, basename(w.repo)));
+    expect(basename(folder)).toMatch(new RegExp(`^${SETTLE_WORKTREE_PREFIX.replace(/\./gu, "\\.")}[0-9a-f]{8}$`, "u"));
+    const listed = git(w.repo, "worktree", "list", "--porcelain").split("\n\n").find((entry) => entry.startsWith(`worktree ${folder}\n`));
+    expect(listed?.split("\n")).toEqual([`worktree ${folder}`, `HEAD ${w.tip}`, "detached", `locked ${SETTLE_WORKTREE_REASON}`]);
+    expect(readFileSync(join(folder, "work.txt"), "utf8")).toBe("the work\n");
+    expect(existsSync(join(w.base, "hooked"))).toBe(false);
+    expect(w.clone()).toEqual(before);
+    await removeSettleWorktree(w.reach, folder);
+    expect(existsSync(folder)).toBe(false);
+    expect(git(w.repo, "worktree", "list", "--porcelain")).not.toContain(folder);
+  });
+
+  it("throws git's words and leaves no worktree where git cannot make it, and a removal git refuses throws nothing", async () => {
+    const w = await copied();
+    await expect(makeSettleWorktree(w.reach, w.root, "0".repeat(40))).rejects.toThrow(/^git worktree /u);
+    expect(git(w.repo, "worktree", "list", "--porcelain")).not.toContain(SETTLE_WORKTREE_PREFIX);
+    expect(readdirSync(join(w.root, basename(w.repo)))).toEqual([]);
+    await expect(removeSettleWorktree(w.reach, join(w.root, "no-such-worktree"))).resolves.toBeUndefined();
+  });
+});
+
+describe("the judgment's commit", () => {
+  it("takes on the tip only the paths under the policy root and the memos of the release's directories, each as the worktree holds it, and the paths it leaves out, with no ref written and no file of the worktree changed (H3, A9)", async () => {
+    const w = await copied();
+    const folder = await makeSettleWorktree(w.reach, w.root, w.tip);
+    cleanups.push(() => removeSettleWorktree(w.reach, folder));
+    write(folder, "docs/a.md", "# A\n\nA rule.\n");
+    write(folder, "docs/new.md", "# New\n");
+    rmSync(join(folder, "docs/old.md"));
+    renameSync(join(folder, "docs/moved.md"), join(folder, "docs/there.md"));
+    write(folder, "docs/run.log", "ignored\n");
+    write(folder, `${T}/1-a/gaps.md`, "# Closing memo: 1-a\n\nrewritten\n");
+    write(folder, `${T}/1-a/frame/design.md`, "# Design, changed\n");
+    write(folder, "work.txt", "changed\n");
+    const status = git(folder, "status", "--porcelain=v1", "--untracked-files=all");
+    const before = w.clone();
+    const made = await judgmentCommit(w.reach, { worktree: folder, tip: w.tip, version: "0.15.0", policyRoot: "docs", directories: DIRECTORIES });
+    expect(made.takes).toEqual([`${T}/1-a/gaps.md`, "docs/a.md", "docs/moved.md", "docs/new.md", "docs/old.md", "docs/there.md"]);
+    expect(made.leaves).toEqual([`${T}/1-a/frame/design.md`, "work.txt"]);
+    const commit = made.commit ?? "";
+    expect(git(w.repo, "rev-list", "--parents", "-n", "1", commit).trim()).toBe(`${commit} ${w.tip}`);
+    expect(git(w.repo, "diff", "--name-status", "--no-renames", w.tip, commit).trim().split("\n")).toEqual([`M\t${T}/1-a/gaps.md`, "M\tdocs/a.md", "D\tdocs/moved.md", "A\tdocs/new.md", "D\tdocs/old.md", "A\tdocs/there.md"]);
+    expect(git(w.repo, "show", `${commit}:docs/a.md`)).toBe("# A\n\nA rule.\n");
+    expect(git(w.repo, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", commit).trim()).toBe("docs: settle the rule changes and the open rows of release 0.15.0\nno work item");
+    expect(w.clone()).toEqual(before);
+    expect(git(folder, "status", "--porcelain=v1", "--untracked-files=all")).toBe(status);
+  });
+
+  it("makes no commit where the session changed no path it takes, and names each it left out (A11, A16)", async () => {
+    const w = await copied();
+    const folder = await makeSettleWorktree(w.reach, w.root, w.tip);
+    cleanups.push(() => removeSettleWorktree(w.reach, folder));
+    expect(await judgmentCommit(w.reach, { worktree: folder, tip: w.tip, version: "0.15.0", policyRoot: "docs", directories: DIRECTORIES })).toEqual({ commit: null, takes: [], leaves: [] });
+    write(folder, "docs/a.md", "# A, changed\n");
+    write(folder, "work.txt", "changed\n");
+    // With no policy root, a document is a path the commit does not take.
+    expect(await judgmentCommit(w.reach, { worktree: folder, tip: w.tip, version: "0.15.0", policyRoot: null, directories: DIRECTORIES })).toEqual({ commit: null, takes: [], leaves: ["docs/a.md", "work.txt"] });
+  });
+});

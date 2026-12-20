@@ -149,8 +149,15 @@ export function memosLeftUnread(atTip: readonly ReleaseDirectory[], atCommit: re
   return atTip.filter((directory) => rewrites(directory) && !["rows", "none"].includes(after.get(directory.directory)?.is ?? "")).map(({ directory }) => `${directory}/${CLOSING_MEMO_FILE}`);
 }
 
+/** The subject of the judgment's commit (H3): `docs: settle the rule changes and the open rows of release <version>`. */
+export function judgmentSubject(version: string): string {
+  return `docs: settle the rule changes and the open rows of release ${version}`;
+}
+
 /** The sentences of a settle's judgment that the release's row shows in the place of the close's. */
 export const judgmentSays = {
+  /** A settler's session judges the tip `tip` of release `version`, and the settle's pull request opens once it ends (*Scope* item 5). */
+  working: (version: string, tip: string): string => `A settler's session writes the rule changes and decides the open rows of release ${version} at the tip ${tip.slice(0, 7)}, and Owlery opens the settle's pull request once it ends.`,
   /** The session left the memos `memos` it was to rewrite in no form the reader reads as rows or as `none`, so nothing is pushed for the tip `tip` (A6). */
   unread: (memos: readonly string[], tip: string): string =>
     `The settler's session left ${joinedWithAnd(memos.map(codeSpan))} in no form Owlery's reader of a closing memo reads as rows or as \`none\`, so Owlery pushed nothing and the settle stopped for the tip ${tip.slice(0, 7)}.`,
@@ -159,28 +166,32 @@ export const judgmentSays = {
 /** The line under the settler's account where it was cut. */
 export const ACCOUNT_CUT_SAYS = "Owlery cut the settler's account here, so the body stays within the length GitHub takes for a pull request's body.";
 
+/** The line in the place of the settler's account where Owlery took a settle's branch it did not push in this run, and so holds no account of the session that wrote it (A12). */
+export const NO_ACCOUNT_SAYS = "Owlery found this settle's branch already pushed, by another daemon or by this one before it restarted, so it holds no account of the session that wrote it: the first commit of this pull request shows what it wrote.";
+
 /**
  * The body of the pull request of a settle a settler wrote into (H5), in this
  * order: the opening paragraph of every settle's body
  * (`release-settle.ts#settleOpening`); a paragraph that says a settler's
  * session judged the release's rule changes and open rows before the removal,
- * in a commit under the removal's, that no party read it so Owlery does not
- * merge it, and that the person does, and, where no policy root stands, that
- * the session wrote no rule change (A16); the heading
+ * in the pull request's first commit, that no party read it so Owlery does
+ * not merge it, and that the person does, and, where no policy root stands,
+ * that the session wrote no rule change (A16); the heading
  * `## What the settler wrote and decided` and the session's account in one
  * fenced block, its fence longer than each run of backticks the account
- * holds; where the commit left a path out, the heading
+ * holds, or `NO_ACCOUNT_SAYS` where `account` is null, as for a branch Owlery
+ * took and did not push (A12); where the commit left a path out, the heading
  * `## Paths the session changed that this pull request does not hold` and a
  * line for each as a code span (A9); and the directories the removal takes
  * out and keeps (`release-settle.ts#settleDirectories`). Where the body would
  * pass `limit` UTF-16 code units, the account is cut to fit, with
  * `ACCOUNT_CUT_SAYS` under its block.
  */
-export function judgedBody(given: { release: { version: string; branch: string }; account: string; left: readonly string[]; policyRoot: string | null; removes: readonly string[]; keeps: readonly SettleKept[] }, limit = BODY_LIMIT): string {
+export function judgedBody(given: { release: { version: string; branch: string }; account: string | null; left: readonly string[]; policyRoot: string | null; removes: readonly string[]; keeps: readonly SettleKept[] }, limit = BODY_LIMIT): string {
   const judged =
     given.policyRoot === null
-      ? "The tip holds no policy root, so a settler's session wrote no rule change: it decided the open rows of the release's closing memos before the removal, in the commit under the removal's."
-      : "A settler's session wrote the release's rule changes into the policy documents and decided the open rows of its closing memos before the removal, in the commit under the removal's.";
+      ? "The tip holds no policy root, so a settler's session wrote no rule change: it decided the open rows of the release's closing memos before the removal, in this pull request's first commit."
+      : "A settler's session wrote the release's rule changes into the policy documents and decided the open rows of its closing memos before the removal, in this pull request's first commit.";
   const head = [
     settleOpening(given.release),
     "",
@@ -192,6 +203,7 @@ export function judgedBody(given: { release: { version: string; branch: string }
   const left = given.left.length === 0 ? [] : ["## Paths the session changed that this pull request does not hold", "", ...given.left.map((path) => `- ${codeSpan(path)}`)];
   const directories = settleDirectories(given.removes, given.keeps);
   const tail = [...left, ...(left.length > 0 && directories.length > 0 ? [""] : []), ...directories];
+  if (given.account === null) return [...head, NO_ACCOUNT_SAYS, ...(tail.length === 0 ? [] : ["", ...tail])].join("\n");
   const account = given.account.replace(/\r\n|\r/gu, "\n").trimEnd();
   // The fence is the whole account's, so a cut account keeps it.
   const fence = fenced(account, "").split("\n")[0] ?? "```";

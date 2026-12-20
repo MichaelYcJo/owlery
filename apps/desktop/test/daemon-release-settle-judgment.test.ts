@@ -1,0 +1,187 @@
+// layer: daemon
+// The settler's judgment the daemon's settle of a release runs before the
+// removal (`src/daemon/daemon-release-settle-judgment.ts` and its call in
+// `src/daemon/daemon-release-settle.ts`, #1633's `frame/design.md` *Scope*
+// items 4 and 5, H3 to H5, A1, A3, A9, A11 and A12): with the repository's
+// setting on and the release's work merged, where the release's records hold
+// a design under the policy root or a memo of the form before this one, the
+// daemon runs one settler's session in a worktree of its own at the tip
+// before it pushes anything, commits what it wrote that the commit takes,
+// reads the removal at that commit, and opens the settle's pull request with
+// the settler's account; where the session changed nothing the commit takes,
+// the settle is the removal alone; and a settle's branch that already holds
+// a settle of the tip is taken with no session. Every daemon runs on the
+// fake adapter, whose settler writes in the worktree it is started in, on a
+// copy of the world of `release-settle-world.ts`. What the judgment decides
+// stands in `release-settle-judgment.test.ts`, its worktree and its commit in
+// `release-settle-worktree.test.ts`, and the reading of a settle's branch in
+// `release-settle-github.test.ts`.
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { type FakeAdapter, fakeAdapter } from "../src/daemon/adapters/fake";
+import { settleBranch, settleSays } from "../src/daemon/release-settle";
+import { NO_ACCOUNT_SAYS, judgmentSays } from "../src/daemon/release-settle-judgment";
+import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
+import { BRANCH, F, T, settling, write } from "./release-settle-world";
+import { git } from "./repositories";
+
+/** A closing memo of the form before this one, which the settler rewrites. */
+const OLD_MEMO = ["# Closing memo: 1-a", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| The run | the orchestrator |", ""].join("\n");
+/** A closing memo that holds no open row, as the settler rewrites the one before it. */
+const NONE_MEMO = ["# Closing memo: 1-a", "", `${F}aicd`, "unverified: none", "grounds: The settler read the run's record.", F, ""].join("\n");
+/** The settler's account the fake adapter answers with. */
+const ACCOUNT = "Wrote the rule into `docs/rules.md`.";
+const WAITS = settleSays.waits(91, BRANCH);
+
+/** Pushes a commit of the release's branch that writes each file `files` names with its text, and gives the remote's new tip. */
+function tipWith(w: { repo: string; remote: string }, files: Record<string, string>): string {
+  git(w.repo, "switch", "--quiet", BRANCH);
+  for (const [path, text] of Object.entries(files)) write(w.repo, path, text);
+  git(w.repo, "add", "--all");
+  git(w.repo, "commit", "--quiet", "-m", "docs: the release's design");
+  git(w.repo, "push", "--quiet", "origin", BRANCH);
+  git(w.repo, "switch", "--quiet", "main");
+  return git(w.remote, "rev-parse", `refs/heads/${BRANCH}`).trim();
+}
+
+/** The world's tip with the policy root `docs`, and `1-a`'s design, which owes a judgment. */
+const DESIGNED = { "docs/rules.md": "# Rules\n", [`${T}/1-a/frame/design.md`]: "# Design\n" };
+
+/**
+ * A fake adapter whose settler writes each file `files` names in the folder
+ * it is started in, and answers with `ACCOUNT`; each start notes, from the
+ * remote, whether a settle's branch stood when it was started.
+ */
+function settler(remote: string, files: Record<string, string>): FakeAdapter & { pushedBefore: string[] } {
+  const pushedBefore: string[] = [];
+  const adapter = fakeAdapter({
+    work: (cwd, _prompt, role) => {
+      pushedBefore.push(git(remote, "for-each-ref", "--format=%(refname)", "refs/heads/settle"));
+      if (role?.role === "settler") for (const [path, text] of Object.entries(files)) write(cwd, path, text);
+    },
+    pieces: () => [ACCOUNT],
+  });
+  return Object.assign(adapter, { pushedBefore });
+}
+
+describe("the settler's judgment of a release's settle", () => {
+  it("runs one settler's session in a worktree of its own at the tip before it pushes anything, commits the documents it wrote on the tip, puts the removal on that commit, and opens the settle's pull request with the settler's account and the paths it left out (A1, A3, A9, H3 to H5)", async () => {
+    const w = await settling();
+    const tip = tipWith(w, DESIGNED);
+    const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n", "notes.txt": "a note\n" });
+    const run = await w.start({ roleAdapter: adapter });
+    await run.release((release) => release.close?.says === WAITS);
+    expect(run.said()).toEqual([judgmentSays.working("0.8.0", tip), WAITS]);
+    // One session, of the settler, started before any settle's branch stood, in a worktree of the clone under the folder of worktrees that the prompt names, and removed once it ended.
+    expect(adapter.starts.map(({ role }) => role)).toEqual([{ role: "settler", stage: "settle" }]);
+    expect(adapter.pushedBefore).toEqual([""]);
+    const [start] = adapter.starts;
+    const cwd = start?.cwd ?? "";
+    expect(dirname(cwd)).toBe(join(w.root, "project"));
+    expect(start?.prompt).toContain(`Your worktree's top is \`${cwd}\``);
+    expect(start?.prompt).toContain(`- The tip of that branch, which your worktree holds: \`${tip}\`.`);
+    expect(existsSync(cwd)).toBe(false);
+    expect(git(w.repo, "worktree", "list", "--porcelain")).not.toContain(cwd);
+    // The branch holds the judgment's commit on the tip, with the document alone, and the removal's commit on it.
+    const branch = settleBranch("0.8.0", tip);
+    const settled = w.remoteAt(branch);
+    const judged = git(w.remote, "rev-parse", `${settled}^`).trim();
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", judged).trim()).toBe(`${judged} ${tip}`);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, judged).trim()).toBe("M\tdocs/rules.md");
+    expect(git(w.remote, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", judged).trim()).toBe("docs: settle the rule changes and the open rows of release 0.8.0\nno work item");
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", judged, settled).trim().split("\n")).toEqual([`D\t${T}/1-a/frame/design.md`, `D\t${T}/1-a/routing.md`]);
+    expect(git(w.remote, "log", "-1", "--format=%s", settled).trim()).toBe(SETTLE_SUBJECT);
+    expect(w.body(branch).trimEnd()).toBe(
+      [
+        "Owlery opened this pull request to settle release 0.8.0: the repository's setting \"Settle a release once its work has merged\" is on, and each work item of the release has merged into `release/v0.8.0`.",
+        "",
+        "A settler's session wrote the release's rule changes into the policy documents and decided the open rows of its closing memos before the removal, in this pull request's first commit. No party has read what the settler wrote, so Owlery does not merge this pull request, whatever the release's answer on its merge: you read it and merge it into `release/v0.8.0`.",
+        "",
+        "## What the settler wrote and decided",
+        "",
+        `${F}text`,
+        ACCOUNT,
+        F,
+        "",
+        "## Paths the session changed that this pull request does not hold",
+        "",
+        "- `notes.txt`",
+        "",
+        "## Directories it removes",
+        "",
+        `- \`${T}/1-a\``,
+        "",
+        "## Directories it keeps",
+        "",
+        `- \`${T}/2-b\``,
+        "  - Line 3 of `decisions.md`: ``question 2 is open; asks: May the run push the branch to `origin`?``",
+      ].join("\n"),
+    );
+    // Later reads find the pull request open, and start no second session.
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(adapter.starts).toHaveLength(1);
+    expect(w.opened(branch)).toHaveLength(1);
+  });
+
+  it("judges a tip whose every directory the close keeps where a memo of the form before this one stands, and the removal at the judgment's commit takes the directory whose memo the settler rewrote (A1, A5)", async () => {
+    const w = await settling();
+    const tip = tipWith(w, { [`${T}/1-a/gaps.md`]: OLD_MEMO });
+    const adapter = settler(w.remote, { [`${T}/1-a/gaps.md`]: NONE_MEMO });
+    const run = await w.start({ roleAdapter: adapter });
+    await run.release((release) => release.close?.says === WAITS);
+    expect(adapter.starts).toHaveLength(1);
+    // The tip holds no policy root, so the prompt names no design.
+    expect(adapter.starts[0]?.prompt).toContain(`- \`${T}/1-a\`: its \`gaps.md\` reads \`old form\`:`);
+    const settled = w.remoteAt(settleBranch("0.8.0", tip));
+    const judged = git(w.remote, "rev-parse", `${settled}^`).trim();
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, judged).trim()).toBe(`M\t${T}/1-a/gaps.md`);
+    expect(git(w.remote, "show", `${judged}:${T}/1-a/gaps.md`)).toBe(NONE_MEMO);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", judged, settled).trim().split("\n")).toEqual([`D\t${T}/1-a/gaps.md`, `D\t${T}/1-a/routing.md`]);
+  });
+
+  it("settles as the removal alone on the tip where the session changed no path the commit takes, and names the path it left nowhere (A11)", async () => {
+    const w = await settling();
+    const tip = tipWith(w, DESIGNED);
+    const adapter = settler(w.remote, { "notes.txt": "a note\n" });
+    const run = await w.start({ roleAdapter: adapter });
+    await run.release((release) => release.close?.says === WAITS);
+    expect(adapter.starts).toHaveLength(1);
+    const branch = settleBranch("0.8.0", tip);
+    const settled = w.remoteAt(branch);
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", settled).trim()).toBe(`${settled} ${tip}`);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, settled).trim().split("\n")).toEqual([`D\t${T}/1-a/frame/design.md`, `D\t${T}/1-a/routing.md`]);
+    const body = w.body(branch);
+    expect(body).toContain("Its one commit removes the work records Owlery's settle reader does not keep.");
+    expect(body).not.toContain("settler");
+    expect(body).not.toContain("notes.txt");
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(adapter.starts).toHaveLength(1);
+  });
+
+  it("starts no session where the settle's branch already holds a settle of the tip with a judgment's commit, takes it, and opens its pull request with no account (A12)", async () => {
+    const w = await settling();
+    const tip = tipWith(w, DESIGNED);
+    // Another daemon's settle of the tip: its judgment's commit, and the removal's on it.
+    const folder = join(w.base, "theirs");
+    git(w.repo, "worktree", "add", "--quiet", "--detach", folder, tip);
+    write(folder, "docs/rules.md", "# Rules\n\nAnother daemon's rule.\n");
+    git(folder, "commit", "--quiet", "-am", "docs: settle the rule changes and the open rows of release 0.8.0");
+    git(folder, "rm", "--quiet", "-r", `${T}/1-a`);
+    git(folder, "commit", "--quiet", "-m", SETTLE_SUBJECT);
+    const theirs = git(folder, "rev-parse", "HEAD").trim();
+    git(w.repo, "worktree", "remove", "--force", folder);
+    const branch = settleBranch("0.8.0", tip);
+    git(w.repo, "push", "--quiet", "origin", `${theirs}:refs/heads/${branch}`);
+    const adapter = settler(w.remote, {});
+    const run = await w.start({ roleAdapter: adapter });
+    await run.release((release) => release.close?.says === WAITS);
+    expect(adapter.starts).toEqual([]);
+    expect(w.remoteAt(branch)).toBe(theirs);
+    const body = w.body(branch);
+    expect(body).toContain(`## What the settler wrote and decided\n\n${NO_ACCOUNT_SAYS}\n\n## Directories it removes\n\n- \`${T}/1-a\``);
+    expect(readFileSync(join(w.folder, "next"), "utf8").trim()).toBe("92");
+  });
+});

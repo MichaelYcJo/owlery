@@ -34,12 +34,20 @@ describe("what the settle does at a read of the close", () => {
   const BRANCH = "release/v0.12.0";
   const pull = (number: number, state: "open" | "merged" | "closed") => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state });
   const open = (...numbers: number[]) => numbers.map((number) => ({ number, title: `pull ${String(number)}` }));
-  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = [], personMerges: string | null = null, owlery = false) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept, personMerges, owlery });
+  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = [], personMerges: string | null = null, owlery = false, judge = false) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept, personMerges, owlery, judge });
   /** A directory the close waits for that the removal keeps, as the release's branch's own work. */
   const OWN: SettleKept = { directory: "agentory/threads/2-y", rows: [{ line: null, why: "its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work" }] };
 
   it("starts where no pull request is open into the branch, none of the tip's settle is listed and the removal removes a directory (A4, A10)", () => {
     expect(step([], null)).toEqual({ does: "start" });
+  });
+
+  it("judges where a settler's judgment is owed and no pull request of the tip's settle is listed, before the removal's removing nothing is read, and not while another pull request is open into the branch or where the tip's settle is listed (#1633's A1, A11)", () => {
+    for (const removes of [[], ["agentory/threads/1-x"]]) expect(step([], null, removes, [], null, false, true), String(removes.length)).toEqual({ does: "judge" });
+    expect(step(open(85), null, undefined, [], null, false, true)).toEqual({ does: "nothing" });
+    expect(step([], pull(91, "open"), undefined, [], null, false, true)).toEqual({ does: "say", says: settleSays.waits(91, BRANCH) });
+    expect(step([], pull(91, "closed"), undefined, [], null, false, true)).toEqual({ does: "say", says: settleSays.closed(91) });
+    expect(step([], pull(91, "merged"), undefined, [], null, false, true)).toEqual({ does: "nothing" });
   });
 
   it("waits for the person's merge where the settle's pull request of the tip is open, whether or not the list of open ones held it yet, and starts nothing again (A4, A9)", () => {

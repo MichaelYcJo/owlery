@@ -3,13 +3,14 @@
 // no store (`src/daemon/release-settle-judgment.ts`, #1633's `frame/design.md`
 // *Scope* item 2, H2, H3, H5, A1, A2, A6, A9 and A16): whether a read of the
 // close reads the settle, whether a settler's session is owed, its prompt,
-// the paths its commit takes, the memos it left unread, the body of a settle
-// a settler wrote into, and the sentence of a judgment that stopped. Its
+// the paths its commit takes and its subject, the memos it left unread, the
+// body of a settle a settler wrote into, and the sentences of a judgment that
+// works and of one that stopped. Its
 // reads of git stand in `release-settle-judgment-git.test.ts`.
 import { describe, expect, it } from "vitest";
 import { type MemoReading, readClosingMemo } from "../src/daemon/closing-memo";
 import type { CloseWorkItem } from "../src/daemon/release-close";
-import { ACCOUNT_CUT_SAYS, type JudgmentTip, type ReleaseDirectory, judgedBody, judgmentOwed, judgmentPaths, judgmentPrompt, judgmentRead, judgmentSays, memosLeftUnread } from "../src/daemon/release-settle-judgment";
+import { ACCOUNT_CUT_SAYS, type JudgmentTip, NO_ACCOUNT_SAYS, type ReleaseDirectory, judgedBody, judgmentOwed, judgmentPaths, judgmentPrompt, judgmentRead, judgmentSays, judgmentSubject, memosLeftUnread } from "../src/daemon/release-settle-judgment";
 
 const F = "```";
 const TIP = "0123456789abcdef0123456789abcdef01234567";
@@ -131,6 +132,11 @@ describe("the memos the session left unread", () => {
     expect(memosLeftUnread(atTip.slice(0, 2), atCommit)).toEqual([]);
   });
 
+  it("says that a settler's session works on the release at the tip, and names the judgment's commit's subject (Scope item 5, H3)", () => {
+    expect(judgmentSays.working("0.15.0", TIP)).toBe("A settler's session writes the rule changes and decides the open rows of release 0.15.0 at the tip 0123456, and Owlery opens the settle's pull request once it ends.");
+    expect(judgmentSubject("0.15.0")).toBe("docs: settle the rule changes and the open rows of release 0.15.0");
+  });
+
   it("says which memos stopped the settle for the tip, each as a code span", () => {
     expect(judgmentSays.unread([`${T}/3-c/gaps.md`, `${T}/4-d/gaps.md`], TIP)).toBe(
       "The settler's session left `agentory/threads/3-c/gaps.md` and `agentory/threads/4-d/gaps.md` in no form Owlery's reader of a closing memo reads as rows or as `none`, so Owlery pushed nothing and the settle stopped for the tip 0123456.",
@@ -148,7 +154,7 @@ describe("the body of a settle a settler wrote into", () => {
       [
         "Owlery opened this pull request to settle release 0.15.0: the repository's setting \"Settle a release once its work has merged\" is on, and each work item of the release has merged into `release/next`.",
         "",
-        "A settler's session wrote the release's rule changes into the policy documents and decided the open rows of its closing memos before the removal, in the commit under the removal's. No party has read what the settler wrote, so Owlery does not merge this pull request, whatever the release's answer on its merge: you read it and merge it into `release/next`.",
+        "A settler's session wrote the release's rule changes into the policy documents and decided the open rows of its closing memos before the removal, in this pull request's first commit. No party has read what the settler wrote, so Owlery does not merge this pull request, whatever the release's answer on its merge: you read it and merge it into `release/next`.",
         "",
         "## What the settler wrote and decided",
         "",
@@ -175,10 +181,18 @@ describe("the body of a settle a settler wrote into", () => {
 
   it("says the session wrote no rule change where no policy root stands, and holds no heading of a part it has nothing for (A16)", () => {
     const body = judgedBody({ release, account: "Closed row 1.", left: [], policyRoot: null, removes: [], keeps });
-    expect(body).toContain("\n\nThe tip holds no policy root, so a settler's session wrote no rule change: it decided the open rows of the release's closing memos before the removal, in the commit under the removal's. No party");
+    expect(body).toContain("\n\nThe tip holds no policy root, so a settler's session wrote no rule change: it decided the open rows of the release's closing memos before the removal, in this pull request's first commit. No party");
     expect(body).not.toContain("## Paths the session changed");
     expect(body).not.toContain("## Directories it removes");
     expect(body.endsWith(`${F}text\nClosed row 1.\n${F}\n\n## Directories it keeps\n\n- \`agentory/threads/2-b\`\n  - \`row 1 of gaps.md is open at line 5\``)).toBe(true);
+  });
+
+  it("holds the line that Owlery holds no account in the place of the account's block where it took a branch it did not push, and cuts nothing (A12)", () => {
+    const body = judgedBody({ release, account: null, left: [], policyRoot: "docs", removes: [`${T}/1-a`], keeps: [] }, 10);
+    expect(body).toContain(`\n\n## What the settler wrote and decided\n\n${NO_ACCOUNT_SAYS}\n\n## Directories it removes\n\n- \`agentory/threads/1-a\``);
+    expect(body).not.toContain(F);
+    expect(body).not.toContain(ACCOUNT_CUT_SAYS);
+    expect(NO_ACCOUNT_SAYS).toBe("Owlery found this settle's branch already pushed, by another daemon or by this one before it restarted, so it holds no account of the session that wrote it: the first commit of this pull request shows what it wrote.");
   });
 
   it("cuts the account to keep the body within the limit, with the line that says so, and cuts no character in two (H5, G11)", () => {

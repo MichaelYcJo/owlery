@@ -19,6 +19,7 @@ import type { HeadlessSession, RoleSessionsSubject } from "../src/daemon/daemon-
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
 import { noBudgets } from "../src/shared/budgets";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
+import { SETTLER } from "../src/shared/protocol-roles";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
@@ -81,6 +82,27 @@ describe("a headless session of a repository and no work item", () => {
     expect(start?.commands).toMatchObject({ write: [], refuse: [realpathSync(repo), realpathSync(join(repo, ".git"))] });
     expect(start?.scratch).toBeUndefined();
     expect(info.answer.split("\n").slice(0, 2)).toEqual(["refused: Write: Owlery gives the orchestrator no call that writes a file. Do not work around it: say in your report which step needed the write.", expect.stringMatching(/^refused: Bash: /u)]);
+  });
+
+  it("runs the settler in the folder a release's settle gives it, listed with no work item and from the role bundle's stage of the settle, with file tools that write in that folder alone and commands that write in a scratch folder alone (#1633's H1, Scope item 5)", async () => {
+    const fake = fakeAdapter({
+      asks: () => [
+        { tool: "Write", action: "write", path: "docs/rules.md", text: "" },
+        { tool: "Write", action: "write", path: "../outside.md", text: "" },
+        { tool: "Bash", action: "run", path: null, text: "git log" },
+      ],
+    });
+    const { daemon: d, workItem, repo } = await withWorkItem({ roleAdapter: fake, bundleDir: BUNDLE });
+    const folder = join(runFolder(), "settle");
+    git(repo, "worktree", "add", "--quiet", "--detach", folder, "HEAD");
+    cleanups.push(() => void git(repo, "worktree", "remove", "--force", folder));
+    const info = await endOf(roleSessionsOf(d).beginForRepository(workItem.repoId, "Settle?", { role: SETTLER, folder }));
+    expect(info).toMatchObject({ workItemId: NO_WORK_ITEM, role: SETTLER, prompt: "Settle?", state: "finished" });
+    const [start] = fake.starts;
+    expect(start).toMatchObject({ cwd: folder, role: SETTLER, stage: stageFor(loadWorkflow(BUNDLE), SETTLER) });
+    expect(start?.commands.write).toEqual([start?.scratch]);
+    expect(start?.commands.refuse[0]).toBe(realpathSync(folder));
+    expect(info.answer.split("\n").slice(0, 3)).toEqual(["allowed: Write", expect.stringMatching(/^refused: Write: Owlery lets the settler write only inside /u), "allowed: Bash"]);
   });
 
   it("holds the session to its stage's budget and to no work item's, which would have held it to one token (H3, A6)", async () => {
