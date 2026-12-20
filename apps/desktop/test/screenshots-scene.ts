@@ -195,7 +195,7 @@ export const GATE_FAILED_PRINTED = " FAIL  redirect.test.ts > keeps the query st
 export const FINISHED = "Add an export of the history";
 /** What the finished work item's line says in its second row: its merge is delegated to Owlery, and lee's review that requests changes stands on its pull request (fixtures/sample-gh/gh), so the merge waits for it. */
 export const FINISHED_SAYS = "The merge waits for the changes lee requested";
-/** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine and never starts. */
+/** The work item whose chain's stage waits for the machine: the run stores it parked on one question, sets the cap on agents to the agents that run and answers the question, so the daemon resumes the chain and its first stage, round 1, waits for the machine until the first view of a release's proposal, drawn after every other shot, raises the cap (./screenshots-release.ts, `roomForAProposal`), which starts that stage and has the stand-in for the CLI fail it. */
 export const QUEUED = "Rename the settings file";
 export const QUEUED_RECORDS = "1795396353-rename-the-settings-file";
 /**

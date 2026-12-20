@@ -202,7 +202,8 @@
 // that lapsed it, which the view "commits" scrolls to. No shot
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
-// daemon resumes waits for the machine. Once the twenty-six
+// daemon resumes waits for the machine until the views of a release's
+// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-six
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -260,7 +261,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DRAFTS_ARGS } from "../src/daemon/draft-releases";
 import { TAGS_ARGS } from "../src/daemon/tag-runs";
-import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";import { commentsArgs } from "../src/daemon/pull-request-comments";
+import { MILESTONES_ENDPOINT } from "../src/daemon/milestones";
+import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
 import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER } from "./screenshots-scene";
