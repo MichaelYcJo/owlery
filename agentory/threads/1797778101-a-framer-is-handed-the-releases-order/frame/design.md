@@ -88,7 +88,7 @@ The work has no handover. Its one phase writes the paragraph and the rule of the
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
   from: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts
-  to: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
+  to: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/release-opening.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -98,7 +98,7 @@ The work has no handover. Its one phase writes the paragraph and the rule of the
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts
-  to: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
+  to: check: apps/desktop/test/prerequisite-hold.test.ts apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/daemon-prerequisites.test.ts apps/desktop/test/take-base.test.ts apps/desktop/test/chain-turn.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/release-opening.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/role-bundle-frame.test.ts
 
 ## Removes
 
