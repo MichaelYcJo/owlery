@@ -6,7 +6,8 @@
 // review rounds, which leaves the merge under way in its worktree and runs the
 // crafter's pass on it as a fix pass of the last round (A1). Owlery commits the
 // record of the merge the pass made with the trailer that names its session
-// (A3), a verifying round reads the resolution against the record (A4), and the
+// (A3), has the orchestrator rule on a question its answer asks before the
+// round, a verifying round reads the resolution against the record (A4), and the
 // inspection names that session among the builders (A5); a pass that made no
 // merge is taken back and stops the chain (A7), and a merge left under way by a
 // daemon that ended is taken back at the next start, where a person's is not
@@ -24,10 +25,11 @@ import { MERGES_LINE } from "../src/daemon/chain/prompts";
 import { BUILT_BY_TRAILER, mergePassSubject } from "../src/daemon/chain/record-names";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import { readDecisionRecord } from "../src/daemon/decision-record-text";
 import { mergeRecordText } from "../src/daemon/merge-record";
 import { mergeBase } from "../src/daemon/take-base";
 import { BASE, STORED_BASE } from "./bring-up-world";
-import { type CrafterWork, clean, roles } from "./chain-roles";
+import { type CrafterWork, askBlock, clean, roles } from "./chain-roles";
 import { client } from "./chain-run";
 import { type Cleanups, NOW, head, status } from "./chain-work-item";
 import { BASE_GREETING, directoryOf, handedCleared, mergeUnderWay, mergesPrompt, movedIntoConflict, unmerged } from "./merge-pass-world";
@@ -125,6 +127,16 @@ describe("a merge of the base that git cannot finish, handed to the crafter", ()
     const inspection = git(w.a.worktree, "show", `HEAD:${directoryOf(w.a.worktree)}/inspection.md`);
     expect(inspection.split("\n").filter((line) => line.startsWith("built-by: ")).at(-1)).toContain(builtBy);
     expect([w.pushed(), status(w.a.worktree), mergeUnderWay(w.a.worktree)]).toEqual([head(w.a.worktree), [], false]);
+  });
+
+  it("has the orchestrator rule on a question the merge pass's answer asks beside its account, under round 1 after the pass and before the verifying round, and commits the ruling (H2)", async () => {
+    const asks = askBlock({ asks: "Which greeting does the merged branch print first?", grounds: "The two works' records each name their own." });
+    const w = await conflicting((cwd, prompt) => (mergesPrompt(prompt) ? `${resolves(cwd)}\n${asks}` : undefined));
+    const c = await w.start();
+    const chain = await c.chain(w.a.id, "rested");
+    expect(chain.stages.map(({ kind, round, state }) => `${kind} ${String(round)} ${state}`)).toEqual(["fix-pass 1 finished", "ruling 1 finished", "round 2 finished", "gate 2 finished", "inspection 2 finished", "pull-request 2 finished"]);
+    const decisions = `${directoryOf(w.a.worktree)}/decisions.md`;
+    expect(readDecisionRecord(git(w.a.worktree, "show", `HEAD:${decisions}`)).decisions).toMatchObject([{ kind: "answered", decided: "The frame answers question 1.", by: "orchestrator" }]);
   });
 
   it("takes back a merge the pass made none of, stops the chain with the base, the path in conflict and the crafter's reason, pushes nothing, and at the next read at the same head and commit of the base starts nothing and carries the conflict's sentence (A7)", async () => {
