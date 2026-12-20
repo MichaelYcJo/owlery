@@ -6,7 +6,8 @@
 // them over as one request, the refusals before anything is made, a step
 // that fails and the press that continues it, two presses at once, and the
 // daemon's end during a step, and what each work item a release hands over
-// reads of it in its routing and its frame stage's prompt. Every daemon runs on the fake adapter, on a
+// reads of it in its routing and its frame stage's prompt, and the proposal a
+// press carries (#1677, A10 to A12). Every daemon runs on the fake adapter, on a
 // temporary repository whose remote is a bare repository beside it, and no
 // case reaches GitHub. The decisions these cases see the daemon act on are
 // calls in `release-opening.test.ts`, the store's in `releases.test.ts`, and
@@ -18,7 +19,7 @@ import { describe, expect, it } from "vitest";
 import { type DaemonOptions } from "../src/daemon/daemon";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { ReleasesSubject, type ReleasesUses, remoteReadOf, releaseRemoteOf } from "../src/daemon/daemon-releases";
-import { answersOf, routingSays, versionMoveSays } from "../src/daemon/release-opening";
+import { answersOf, releaseOrderSays, routingSays, versionMoveSays } from "../src/daemon/release-opening";
 import { DAEMON_ENDED, RELEASES_FILE } from "../src/daemon/releases";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
@@ -111,7 +112,7 @@ describe("the release a work item belongs to", () => {
     cleanups.push(() => rmSync(runDir, { recursive: true, force: true }));
     const subject = new ReleasesSubject({ runDir, now: () => NOW }, {} as ReleasesUses);
     const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW);
-    const of = (repositoryId: number, version: string) => subject.releases.add({ repositoryId, version, remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers });
+    const of = (repositoryId: number, version: string) => subject.releases.add({ repositoryId, version, remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers, proposal: null });
     const [first, other, later] = [of(1, "0.8.0"), of(2, "0.8.0"), of(1, "0.9.0")];
     expect([subject.releaseOf(1, "origin/release/v0.8.0"), subject.releaseOf(2, "upstream/release/v0.8.0"), subject.releaseOf(1, "release/v0.9.0")]).toEqual([first, other, later]);
     expect([subject.releaseOf(1, "main"), subject.releaseOf(1, null), subject.releaseOf(3, "origin/release/v0.8.0")]).toEqual([null, null, null]);
@@ -145,7 +146,7 @@ describe("a release opened from a milestone's issues", () => {
     expect([gh.moved(7), gh.moved(8)]).toEqual([true, true]);
     const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open" && m.workItems.length === 2);
     const [release] = lists.releases ?? [];
-    expect(release).toMatchObject({ id: 1, repo, version: "0.8.0", branch: "release/v0.8.0", remote: "origin", defaultBranch: "main", cutFrom: main, milestone: { number: 33, title: TITLE, made: true }, issues: [7, 8], versionMove: 8, state: "open", stopped: null, openedAt: NOW });
+    expect(release).toMatchObject({ id: 1, repo, version: "0.8.0", branch: "release/v0.8.0", remote: "origin", defaultBranch: "main", cutFrom: main, milestone: { number: 33, title: TITLE, made: true, description: null }, issues: [7, 8], versionMove: 8, state: "open", stopped: null, openedAt: NOW });
     expect(release?.answers).toEqual({ route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: NOW }, releaseMerge: { by: "person", words: "I merge it and tag it", at: NOW } });
     // The chain a hand-over starts can give its work item a request of its own where it stops before its batch, so the request is read from the release: the hand-over's, the first the store gave.
     expect(lists.workItems.map((item) => [item.issue?.number, item.baseBranch])).toEqual([
@@ -173,7 +174,7 @@ describe("a release opened from a milestone's issues", () => {
     expect((await later.message("ready")).releases?.map(({ id, state }) => [id, state])).toEqual([[1, "open"]]);
   });
 
-  it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5)", async () => {
+  it("commits in each work item's routing the release's sentences, the version's move in the routing of the issue named for it alone, and puts the line of the move in that work item's frame stage's prompt alone (A5), and the paragraph of the release's order and issues, as the daemon keeps them, in each one's before the ask for the build-after: block (#1250 A1, A6)", async () => {
     const { adapter, started } = noted(fakeAdapter());
     const { repo, c } = await releasing({ roleAdapter: adapter });
     c.send(press(repo, 1, { issues: [7, 8], versionMove: 8 }));
@@ -200,10 +201,14 @@ describe("a release opened from a milestone's issues", () => {
     expect(ofIssue(8)?.prompt).toContain(`/issue.md\`\n${line}\n`);
     expect(ofIssue(7)?.prompt).toBeDefined();
     expect(ofIssue(7)?.prompt).not.toContain("- The version:");
+    // The kept release's order, as the press gave it, and its issues reach each framer, just before the ask for the block.
+    expect(release.order).toBe("Track 1: #7, #8.");
+    for (const number of [7, 8]) expect(ofIssue(number)?.prompt, `#${String(number)}`).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
   });
 
-  it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, and only the picked issue not in the milestone moves (A7)", async () => {
-    const { repo, remote, gh, c } = await releasing();
+  it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, only the picked issue not in the milestone moves (A7), and the release keeps the description the milestone held, which each work item's frame stage's prompt quotes (#1250, round 1's finding 1)", async () => {
+    const { adapter, started } = noted(fakeAdapter());
+    const { repo, remote, gh, c } = await releasing({ roleAdapter: adapter });
     git(repo, "push", "--quiet", "origin", "main:refs/heads/release/v0.8.0");
     const stood = remoteAt(remote, "release/v0.8.0");
     git(repo, "commit", "--quiet", "--allow-empty", "-m", "a later commit");
@@ -220,6 +225,25 @@ describe("a release opened from a milestone's issues", () => {
     expect(gh.calls().filter((call) => call.includes("-X POST"))).toEqual([]);
     const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open");
     expect(lists.releases?.[0]).toMatchObject({ cutFrom: null, milestone: { number: 33, made: false } });
+    // The release keeps the description the milestone held before the opening's paragraph, and each framer is handed it quoted in the paragraph of the release's order.
+    const release = lists.releases?.[0] as Release;
+    expect(release.milestone?.description).toBe("Goals of the release.");
+    const framers = await until(() => {
+      const prompts = started.filter((options) => options.role?.role === "framer");
+      return prompts.length === 2 ? prompts : undefined;
+    }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
+    for (const options of framers) expect(options.prompt).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
+    expect(releaseOrderSays(release)).toContain(`"${TITLE}" (https://github.com/owner/project/milestone/33), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:\n\`\`\`text\nGoals of the release.\n\`\`\`\n`);
+  });
+
+  it("takes a milestone whose description holds the paragraph an opening that stopped wrote, writes the description no second time, and keeps of it the text before the paragraph (#1250)", async () => {
+    const { repo, gh, c } = await releasing();
+    gh.write("milestones.json", [milestone(33, TITLE, "open", "Goals of the release.\n\nOwlery opened release 0.8.0 from these issues. On 2026-12-14 the branch release/v0.8.0 was cut from main at 7914d1658.")]);
+    c.send(press(repo, 1));
+    await c.message("releaseOpened", (m) => m.requestId === 1);
+    expect(gh.calls().filter((call) => call.includes("-X PATCH"))).toEqual([]);
+    const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open");
+    expect(lists.releases?.[0]?.milestone).toMatchObject({ number: 33, made: false, description: "Goals of the release." });
   });
 
   it("refuses, before anything is pushed, written or kept, a remote's tag of the version, a closed milestone of its title, a version the daemon holds open, a repository with no remote, a gh that is not logged in, input the opening refuses and a merge into a branch the person merges (A4, A8)", async () => {
@@ -237,6 +261,7 @@ describe("a release opened from a milestone's issues", () => {
     gh.fail("list", 4, "To get started with GitHub CLI, please run:  gh auth login");
     expect(await refused(3)).toBe("gh is not logged in to GitHub, so Owlery cannot list the milestones: run `gh auth login` in a terminal, then open the dialog again");
     expect(await refused(4, { issues: [7, 7] })).toBe("Issue #7 is picked twice: pick each issue once");
+    expect(await refused(11, { proposal: { version: "0.8.0", versionGrounds: "", tracks: "Track 1: #7.", versionMove: 8 } })).toBe("The proposal the press carries does not read, since its tracks are no list: ask for the proposal again");
     c.send({ type: "setRepository", requestId: 5, id: 1, personMerges: ["~DEFAULT_BRANCH", "release/*"] });
     await c.message("done", (m) => m.requestId === 5);
     expect(await refused(6, { route: { route: "whole", destination: "merge" } })).toBe("Owlery merges no work item into release/v0.8.0, since it is one of the branches you merge: choose to open the pull request or to stop at the branch");
@@ -319,6 +344,31 @@ describe("a release opened from a milestone's issues", () => {
     expect(last?.releases).toEqual([expect.objectContaining({ issues: [7, 8], versionMove: 8, stopped: expect.objectContaining({ step: "milestone" }) })]);
   });
 
+  it("keeps the proposal its first press carried from the release's first write, compares no proposal of a second press, which continues the opening, and writes the proposal's sentences into the milestone's description (#1677, A11, A12)", async () => {
+    const { repo, gh, c, runDir } = await releasing();
+    const proposal = { version: "0.8.0", versionGrounds: "Two features since the last release.", tracks: [{ issues: [{ number: 7, grounds: "The dialog comes first." }] }, { issues: [{ number: 8, grounds: "It stands alone." }] }], versionMove: 8 };
+    gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
+    c.send(press(repo, 1, { proposal }));
+    await c.message("error", (m) => m.requestId === 1);
+    expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases[0].proposal).toEqual(proposal);
+    c.send(press(repo, 2, { proposal: { ...proposal, version: "0.9.0" } }));
+    await c.message("releaseOpened", (m) => m.requestId === 2);
+    expect((await c.message("inbox", (m) => m.releases?.[0]?.state === "open")).releases?.[0]?.proposal).toEqual(proposal);
+    expect(gh.description()).toContain(
+      [
+        "The pull request of #8 moves the version to 0.8.0.",
+        "Owlery's orchestrator proposed the number 0.8.0: Two features since the last release.",
+        "The release takes the proposed number.",
+        "It proposed the tracks in this order: Track 1: #7. Track 2: #8.",
+        "#7, in track 1: The dialog comes first.",
+        "#8, in track 2: It stands alone.",
+        "The order of the issues is the person's, not the one proposed.",
+        "It proposed #8 for the version's move, and the release names that issue.",
+        "Route:",
+      ].join(" "),
+    );
+  });
+
   it("runs two presses of one version one after the other: the second, from another client, is refused as open, and nothing is made twice (A10)", async () => {
     const { repo, gh, c, url } = await releasing();
     const other = await client(url);
@@ -357,7 +407,7 @@ describe("a release opened from a milestone's issues", () => {
     mkdirSync(runDir);
     writeStore(runDir, made.repo, []);
     const earlier = { by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 } as const;
-    const answersRelease: Release = { id: 0, repositoryId: 1, version: "", branch: "", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null };
+    const answersRelease: Release = { id: 0, repositoryId: 1, version: "", branch: "", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null, proposal: null };
     const kept = (id: number, state: string, releaseMerge: Release["answers"]["releaseMerge"]): Release => ({ ...answersRelease, id, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, state, answers: { ...answersRelease.answers, releaseMerge } });
     const granted = { by: "owlery" as const, words: releaseMergeWords("owlery", "main"), at: 0 };
     writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 6, releases: [kept(1, "open", earlier), kept(2, "closing", earlier), kept(3, "open", granted), kept(4, "closed", earlier), kept(5, "open", { ...granted, words: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them" })] }));

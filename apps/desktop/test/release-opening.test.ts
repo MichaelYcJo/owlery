@@ -7,9 +7,9 @@
 // paragraph its milestone gains once, the issues the opening moves, the work
 // items that are a release's, and what a release's work item is told in its
 // routing and its frame stage's prompt (#919, `frame/design.md` A4, A7, A8,
-// H2, H4, H5 and H6).
+// H2, H4, H5 and H6), the order the person gave the release among it (#1250).
 import { describe, expect, it } from "vitest";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, routingSays, standingRefusal, versionMoveSays } from "../src/daemon/release-opening";
+import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, releaseOrderSays, routingSays, standingRefusal, takenDescription, versionMoveSays } from "../src/daemon/release-opening";
 import { type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle, releaseTag } from "../src/shared/protocol-release";
 import { DEFAULT_BRANCH_PATTERN } from "../src/shared/protocol-route";
 
@@ -43,6 +43,7 @@ const RELEASE: Release = {
   stopped: null,
   openedAt: PRESS,
   close: null,
+  proposal: null,
 };
 
 describe("the names a version gives", () => {
@@ -78,6 +79,94 @@ describe("what a release's work item is told", () => {
   it("tells the work item of the issue named for the version's move alone, last, that its pull request is the release's first and moves the version (H5, H6)", () => {
     expect(routingSays(answered, 917)).toBe(`${routingSays(answered, 919)} ${versionMoveSays("0.8.0")}`);
     expect(versionMoveSays("0.8.0")).toBe("This work item's pull request is the first of release 0.8.0, and moves the repository's version to 0.8.0, as the repository's documents give the move.");
+  });
+
+  /** The paragraph's sentence that the order is one more source of the `build-after:` block and no prerequisite alone (A2). */
+  const SOURCE = "The order is one more source you judge the `build-after:` block from, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where this work item's build cannot start without its work.";
+
+  it("gives a framer the order the person gave the release, quoted whole, the release's issues in the release's order, and that the order is one more source of the build-after: block and no prerequisite alone (#1250 A1, A2)", () => {
+    expect(releaseOrderSays({ ...RELEASE, order: "Track 1: #919, #917.\nTrack 2: #147, beside track 1." }).split("\n")).toEqual([
+      "This work item is one of release 0.8.0's, and the person who opened the release gave it this order, quoted whole as the release keeps it:",
+      "```text",
+      "Track 1: #919, #917.",
+      "Track 2: #147, beside track 1.",
+      "```",
+      "The release's issues, in the release's order: #919, #917, #147.",
+      SOURCE,
+    ]);
+  });
+
+  it("says the person gave no order where the order is empty or white space alone, quotes nothing, and still lists the release's issues in its order (#1250 A4)", () => {
+    const none = ["This work item is one of release 0.8.0's, and the person who opened the release gave it no order.", "The release's issues, in the release's order: #919, #917, #147.", "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work."].join("\n");
+    for (const order of ["", " \n\t\n"]) expect(releaseOrderSays({ ...RELEASE, order }), JSON.stringify(order)).toBe(none);
+  });
+
+  /** A milestone that stood on GitHub before the release opened, which the opening took with the description a person wrote on it. */
+  const TAKEN = { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: false, description: "Track 1: #919, then #917.\nTrack 2: #147 waits for #919." };
+  /** The paragraph's sentence that names a taken milestone and introduces the description quoted after it (the correction of 2026-12-21 at `77009c819`). */
+  const TAKEN_SAYS = 'The release took the milestone "release: 0.8.0" (https://github.com/owner/project/milestone/33), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release\'s order, quoted whole as the opening read it:';
+
+  it("quotes the description a person wrote on a milestone the release took as it stood, whole and after the milestone's title and address, beside the order the dialog gave or after the sentence that the dialog gave none, in a fence none of its lines closes (#1250, round 1's finding 1)", () => {
+    expect(releaseOrderSays({ ...RELEASE, milestone: TAKEN, order: "Track 1: #919, #917." }).split("\n")).toEqual([
+      "This work item is one of release 0.8.0's, and the person who opened the release gave it this order, quoted whole as the release keeps it:",
+      "```text",
+      "Track 1: #919, #917.",
+      "```",
+      TAKEN_SAYS,
+      "```text",
+      "Track 1: #919, then #917.",
+      "Track 2: #147 waits for #919.",
+      "```",
+      "The release's issues, in the release's order: #919, #917, #147.",
+      SOURCE,
+    ]);
+    const description = "## Tracks\n```\n#147 after #919\n````";
+    expect(releaseOrderSays({ ...RELEASE, milestone: { ...TAKEN, description }, order: " \n" }).split("\n")).toEqual([
+      `This work item is one of release 0.8.0's, and the person who opened the release gave it no order in the dialog "Open a release".`,
+      TAKEN_SAYS,
+      "`````text",
+      ...description.split("\n"),
+      "`````",
+      "The release's issues, in the release's order: #919, #917, #147.",
+      SOURCE,
+    ]);
+  });
+
+  it("names no milestone the daemon made, whose description is the order the release keeps, nor a taken one with no description kept or a blank one, and reads as a release with no milestone yet does (#1250 A1, A4)", () => {
+    for (const milestone of [{ ...TAKEN, made: true }, { ...TAKEN, description: null }, { ...TAKEN, description: " \n\t" }]) {
+      for (const order of [RELEASE.order, ""]) expect(releaseOrderSays({ ...RELEASE, milestone, order }), JSON.stringify([milestone, order])).toBe(releaseOrderSays({ ...RELEASE, milestone: null, order }));
+    }
+  });
+
+  it("names no taken milestone whose description holds the release's own order and nothing else, line ends and the white space that opens or ends it aside: the text this opening wrote on a milestone it made before a step failed, which the next press took as standing, or a repeat of the dialog's order (#1250, round 2's finding 1)", () => {
+    const lines = "Track 1: #919, then #917.\nTrack 2: #147 waits for #919.";
+    for (const order of [lines, ` ${lines.replace(/\n/gu, "\r\n")}\r\n`]) {
+      const ours = takenDescription(describedWith(order, { ...RELEASE, order }), RELEASE.version);
+      for (const description of [ours, `\n ${lines.replace(/\n/gu, "\r\n")}\r\n\t`, lines.replace(/\n/gu, "\r")]) {
+        expect(releaseOrderSays({ ...RELEASE, order, milestone: { ...TAKEN, description } }), JSON.stringify([order, description])).toBe(releaseOrderSays({ ...RELEASE, order, milestone: null }));
+      }
+    }
+    expect(releaseOrderSays({ ...RELEASE, order: lines, milestone: { ...TAKEN, description: `${lines}\nTrack 3: #150.` } })).toContain(TAKEN_SAYS);
+  });
+
+  it("keeps of a taken milestone's description the text a person wrote: whole where it holds no paragraph of the version, and the text before the paragraph, without the white space that ends it, where an opening that stopped wrote it already (#1250)", () => {
+    const opened = { ...RELEASE, milestone: TAKEN };
+    expect(takenDescription("Goals.\n\nTrack 1: #919.\n", "0.8.0")).toBe("Goals.\n\nTrack 1: #919.\n");
+    expect(takenDescription(describedWith("Goals.\n\nTrack 1: #919.\n", opened), "0.8.0")).toBe("Goals.\n\nTrack 1: #919.");
+    expect(takenDescription(describedWith("", opened), "0.8.0")).toBe("");
+    expect(takenDescription(describedWith("Goals.", { ...opened, version: "0.9.0" }), "0.8.0")).toBe(describedWith("Goals.", { ...opened, version: "0.9.0" }));
+  });
+
+  it("quotes an order that holds a fence, a heading and a list in a fence none of its lines closes, so the paragraph's lines after it read as they do (#1250 A5)", () => {
+    const order = "# Tracks\n- #919 first\n```\n````sh\nnot a close\n````";
+    expect(releaseOrderSays({ ...RELEASE, order }).split("\n")).toEqual([
+      "This work item is one of release 0.8.0's, and the person who opened the release gave it this order, quoted whole as the release keeps it:",
+      "`````text",
+      ...order.split("\n"),
+      "`````",
+      "The release's issues, in the release's order: #919, #917, #147.",
+      SOURCE,
+    ]);
   });
 });
 

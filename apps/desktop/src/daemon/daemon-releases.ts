@@ -32,7 +32,7 @@ import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
 import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, setIssueMilestone } from "./milestones";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal } from "./release-opening";
+import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal, takenDescription } from "./release-opening";
 import { ReleaseStore, releasesSetAsideNotice } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -198,8 +198,10 @@ export class ReleasesSubject {
    * version whose opening the daemon holds stopped continues that opening,
    * where it names the issues, the issue that moves the version, the order,
    * the route and who merges the release as that opening holds them, and is
-   * refused with a sentence otherwise.
-   * Otherwise it keeps the release `opening` and runs its steps (`run`).
+   * refused with a sentence otherwise; its proposal is not compared, and the
+   * opening keeps the proposal of its first press (issue #1677, A11).
+   * Otherwise it keeps the release `opening`, with the proposal its press
+   * carried (issue #1677, H2), and runs its steps (`run`).
    */
   openRelease(socket: WebSocket, message: Extract<ClientMessage, { type: "openRelease" }>): void {
     this.inTurn(socket, message.requestId, async () => {
@@ -227,7 +229,7 @@ export class ReleasesSubject {
       const standing = standingRefusal(version, { tagStands: read.tagStands, milestoneClosed: milestone?.state === "closed", heldOpen: false });
       if (standing !== null) throw new Error(standing);
       const now = (this.options.now ?? Date.now)();
-      const release = this.releases.add({ repositoryId: repository.id, version, remote, defaultBranch: read.defaultBranch, issues: message.issues, versionMove: message.versionMove, order: message.order, answers: answersOf(message, now) });
+      const release = this.releases.add({ repositoryId: repository.id, version, remote, defaultBranch: read.defaultBranch, issues: message.issues, versionMove: message.versionMove, order: message.order, answers: answersOf(message, now), proposal: message.proposal ?? null });
       this.uses.broadcastInbox();
       return this.run(socket, release.id, message);
     });
@@ -333,12 +335,13 @@ export class ReleasesSubject {
         if (found?.state === "closed") throw new Error(standingRefusal(release.version, { tagStands: false, milestoneClosed: true, heldOpen: false }) ?? "");
         if (found === null) {
           const made = await makeMilestone(cli, title, describedWith(release.order, release));
-          this.releases.set(release.id, { milestone: { number: made.number, title: made.title, url: made.url, made: true } });
+          this.releases.set(release.id, { milestone: { number: made.number, title: made.title, url: made.url, made: true, description: null } });
           return;
         }
         const description = describedWith(found.description, release);
         if (description !== found.description) await describeMilestone(cli, found.number, description);
-        this.releases.set(release.id, { milestone: { number: found.number, title: found.title, url: found.url, made: false } });
+        // The description a person wrote on the taken milestone is kept for each work item's frame stage, which reads no GitHub (`release-opening.ts#releaseOrderSays`).
+        this.releases.set(release.id, { milestone: { number: found.number, title: found.title, url: found.url, made: false, description: takenDescription(found.description, release.version) } });
         return;
       }
       case "issues": {
