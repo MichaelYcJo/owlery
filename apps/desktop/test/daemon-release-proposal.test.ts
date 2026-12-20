@@ -5,28 +5,40 @@
 // the daemon makes none of, before a session and after one; a newer ask for
 // the same repository, and an ask for another beside it; and the ask's
 // withdrawal, its client's closed connection, the repository's removal and
-// the daemon's close. Every daemon runs on the fake adapter, on a temporary
+// the daemon's close. The subject called on its own, with stand-ins for the
+// daemon's state and its role sessions, holds what a daemon's case cannot
+// set or wait for: the releases and the costs its prompt gives, an ask
+// withdrawn while git names its repository, and an ask after its close.
+// Every daemon runs on the fake adapter, on a temporary
 // repository whose remote is a bare repository beside it, with the stand-in
 // for `gh` of a release's cases, and no case reaches GitHub or starts an
 // agent. The decisions the daemon acts on, and each sentence, are calls in
 // `release-proposal.test.ts`; the session of no work item is the role
 // sessions' (`daemon-role-sessions-repository.test.ts`).
+import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { type FakeCall, fakeAdapter } from "../src/daemon/adapters/fake";
-import { ORCHESTRATOR } from "../src/daemon/chain/judgments";
+import { ORCHESTRATOR, routeHistory } from "../src/daemon/chain/judgments";
 import type { DaemonOptions } from "../src/daemon/daemon";
+import { ReleaseProposalSubject, type ReleaseProposalUses } from "../src/daemon/daemon-release-proposal";
 import { PROPOSAL_SAYS, PROPOSAL_STOPS } from "../src/daemon/release-proposal";
+import type { StoredRepository } from "../src/daemon/repositories";
 import { noBudgets } from "../src/shared/budgets";
+import type { WebSocket } from "ws";
+import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
+import type { Release } from "../src/shared/protocol-release";
+import type { ProposeRelease } from "../src/shared/protocol-release-proposal";
 import type { HeadlessInfo } from "../src/shared/protocol-sessions";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
 import { cleanups, client, daemon } from "./daemon-run";
 import { BUNDLE, told } from "./daemon-role-sessions-cases";
 import { releaseGh, viewed } from "./release-gh";
-import { git, temporaryRepository } from "./repositories";
+import { git, runs, temporaryRepository } from "./repositories";
+import { until } from "./waits";
 
 const F = "```";
 const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F].join("\n");
@@ -93,6 +105,9 @@ const ask = (requestId: number, repo: string, issues: unknown = [7, 8]) => ({ ty
 
 /** A session of no work item the client was told of, past the id `after`, once the client was told of it in the state `state`. */
 const sessionPast = (c: Awaited<ReturnType<typeof client>>, after: number, state: HeadlessInfo["state"]): Promise<HeadlessInfo> => c.until(() => told(c).find((info) => info.workItemId === NO_WORK_ITEM && info.id > after && info.state === state));
+
+/** The answers the client was given to the ask `requestId`. */
+const answersTo = (c: Awaited<ReturnType<typeof client>>, requestId: number) => c.messages.filter((m) => (m.type === "error" || m.type === "releaseProposal") && m.requestId === requestId);
 
 /** A fake whose sessions answer `ANSWER`, and one whose sessions hold until they are stopped. */
 const answering = (): RoleAdapter => fakeAdapter({ pieces: () => [ANSWER] });
@@ -200,10 +215,12 @@ describe("a window's ask for a release's proposal", () => {
     expect(await c.until(() => told(c).find(({ id, state }) => id === first.id && state === "failed"))).toMatchObject({ stopped: "request", error: PROPOSAL_STOPS.replaced });
     expect(await c.message("releaseProposal", (m) => m.requestId === 3)).toMatchObject(PROPOSED);
     expect(prompts.map((prompt) => prompt.split("\n")[0]?.includes(`\`${other.repo}\``))).toEqual([false, true, false]);
+    // The ask whose place was taken is answered once, with its sentence, and not again when its session's wait ends.
+    expect(answersTo(c, 1)).toHaveLength(1);
   });
 
-  it("stops the session of an ask withdrawn, whose client's connection closed or whose repository was removed, answers each whose client is connected with one sentence, refuses a withdrawal of no ask that runs, and leaves one that runs at the daemon's close to the close (A13)", async () => {
-    const { d, url, c, repo, runDir } = await proposing(() => holding());
+  it("stops the session of an ask withdrawn, whose client's connection closed or whose repository was removed, answers each whose client is connected with one sentence, refuses a withdrawal of no ask that runs, and leaves one that runs at the daemon's close to the close, whose reads under way it ends (A13)", async () => {
+    const { d, url, c, repo, runDir, gh } = await proposing(() => holding());
     const stoppedAs = (id: number): Promise<HeadlessInfo> => c.until(() => told(c).find((info) => info.id === id && info.state === "failed"));
     c.send(ask(1, repo));
     const first = await sessionPast(c, 0, "working");
@@ -233,7 +250,101 @@ describe("a window's ask for a release's proposal", () => {
     await c.message("done", (m) => m.requestId === 7);
     c.send(ask(8, repo));
     await sessionPast(c, third.id, "working");
+    // An ask for another repository whose read of an issue holds at the close.
+    const other = remoted("other");
+    c.send({ type: "addRepository", requestId: 9, folder: other.repo });
+    await c.message("done", (m) => m.requestId === 9);
+    gh.hold("view", true);
+    c.send(ask(10, other.repo));
+    const [reading] = await c.until(() => (gh.held().length > 0 ? gh.held() : undefined));
     await d.close();
+    expect(runs(reading as number)).toBe(false);
     expect(outsideEntries(runDir).map(({ stopped }) => stopped)).toEqual(["request", "request", "request", "daemon"]);
+    // Each ask a cut answered is answered once, and none the close ended is answered.
+    expect([1, 5, 8, 10].map((requestId) => answersTo(c, requestId).length)).toEqual([1, 1, 0, 0]);
+  });
+});
+
+describe("the subject of a proposal, called on its own", () => {
+  /**
+   * The subject over a repository of `remoted`, kept as id 1, with the
+   * stand-in for `gh` holding issues 7 and 8, the releases given and the
+   * ledger's entries `entries` gives for the repository's folder, and role sessions whose session works until the close:
+   * what it sends, the prompt of each session it begins, how many times it
+   * asked for the environment of git and `gh`, and a client's socket that
+   * stays open.
+   */
+  async function alone(releases: readonly Partial<Release>[], entries: (folder: string) => LedgerEntry[]) {
+    const made = remoted();
+    const gh = releaseGh(made.base);
+    gh.write("view-7.json", viewed(7, "Open a release"));
+    gh.write("view-8.json", viewed(8, "Propose the number"));
+    const folder = git(made.repo, "rev-parse", "--show-toplevel").trim();
+    const sent: ServerMessage[] = [];
+    const prompts: string[] = [];
+    const asked = { environments: 0 };
+    const working = { info: { id: 1, state: "working", answer: null, error: null, stopped: null }, ended: new Promise<void>(() => undefined), started: Promise.resolve(undefined) };
+    const proposals = new ReleaseProposalSubject({
+      store: { repositories: () => [{ id: 1, folder } as StoredRepository] },
+      ledger: { ofRepository: () => entries(folder) },
+      releases: () => releases as Release[],
+      commandEnvironment: () => {
+        asked.environments += 1;
+        return Promise.resolve(environment());
+      },
+      githubCli: (env, cwd) => ({ gh: gh.gh, env, cwd, limitMs: 20_000 }),
+      roleSessions: {
+        beginForRepository: (_id: number, prompt: string) => {
+          prompts.push(prompt);
+          return working;
+        },
+        stopHeadless: () => Promise.resolve(),
+      } as unknown as ReleaseProposalUses["roleSessions"],
+      send: (_socket, message) => sent.push(message),
+    });
+    return { folder, proposals, sent, prompts, asked, socket: new EventEmitter() as unknown as WebSocket };
+  }
+
+  it("gives the session the versions of the repository's releases that are not closed, and the costs of its earlier work items by the ledger (A3)", async () => {
+    const entry: LedgerEntry = { workItemId: 3, repo: "", branch: "owlery/item-3", stage: { role: "proofer", stage: "round" }, chain: { kind: "round", round: 1 }, startedAt: 0, endedAt: 1, state: "finished", stopped: null, usage: { costUsd: 0.5, converted: false, models: [] } };
+    const made = await alone(
+      [
+        { repositoryId: 1, version: "0.9.0", state: "opened" },
+        { repositoryId: 1, version: "0.6.0", state: "closed" },
+        { repositoryId: 2, version: "0.5.0", state: "opened" },
+      ],
+      () => [],
+    );
+    const costed = await alone([], (folder) => [{ ...entry, repo: folder }]);
+    made.proposals.proposeRelease(made.socket, ask(1, made.folder) as ProposeRelease);
+    costed.proposals.proposeRelease(costed.socket, ask(1, costed.folder) as ProposeRelease);
+    const [held] = await until(() => (made.prompts.length > 0 ? made.prompts : undefined), "the session of the ask with releases held");
+    const [costs] = await until(() => (costed.prompts.length > 0 ? costed.prompts : undefined), "the session of the ask with costs");
+    expect(held).toContain("- The releases Owlery holds for the repository that are not closed: `0.9.0`. A proposal of one of these numbers does not read.");
+    expect(held).toContain("Owlery's ledger holds no earlier work item of this repository, so no cost of one is given.");
+    const [line] = routeHistory([{ ...entry, repo: costed.folder }], costed.folder, NO_WORK_ITEM);
+    expect(line).toMatch(/^owlery\/item-3: /u);
+    expect(costs).toContain(`What the repository's earlier work items cost, by Owlery's ledger, the most recent first:\n- ${line ?? ""}\n`);
+    await Promise.all([made.proposals.close(), costed.proposals.close()]);
+    expect([...made.sent, ...costed.sent]).toEqual([]);
+  });
+
+  it("answers no ask once it has closed, not even one it would refuse unread", async () => {
+    const { folder, proposals, sent, socket } = await alone([], () => []);
+    await proposals.close();
+    proposals.proposeRelease(socket, ask(1, folder, []) as ProposeRelease);
+    expect(sent).toEqual([]);
+  });
+
+  it("reads nothing past the repository for an ask withdrawn while git named its repository, so it takes no other ask's place", async () => {
+    const { folder, proposals, sent, asked, socket } = await alone([], () => []);
+    proposals.proposeRelease(socket, ask(1, folder) as ProposeRelease);
+    proposals.withdrawProposal(socket, { type: "withdrawProposal", requestId: 2, asked: 1 });
+    await proposals.close();
+    expect(sent).toEqual([
+      { type: "done", requestId: 2 },
+      { type: "error", requestId: 1, message: PROPOSAL_SAYS.withdrawn },
+    ]);
+    expect(asked.environments).toBe(0);
   });
 });
