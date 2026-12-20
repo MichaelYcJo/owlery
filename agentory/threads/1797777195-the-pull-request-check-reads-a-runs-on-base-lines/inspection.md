@@ -29,8 +29,16 @@ The audited commit is `836b323d2`, the worktree's HEAD when this run started, ag
 | The records arm | whether the records read by their readers | `python3 skills/verify/scripts/gate_records.py --base c1e9fbace --root <root>`, run from the plugin's root | holds (executed): exit 0, "agentory/threads/1797777195-the-pull-request-check-reads-a-runs-on-base-lines: read, and nothing refused" |
 | Round 3's finding 1, closed `fixed 5237f559d`, a fix of the records alone that no round read | the memo row and the judgment row the body copies | the finding's snippet; `git -C <root> diff 961a59fb6..HEAD -- agentory/threads/1797777195-the-pull-request-check-reads-a-runs-on-base-lines/` | holds (read): the fix restored the row closed and added the judgment, each as the finding's snippet gives it, and touched no path outside the work item's directory. `836b323d2` commits round 3's record alone. `python3 skills/code-review/scripts/chain_check.py --baseline c1e9fbace --root <root> --inspecting` named no close whose confirmation is owed (executed, exit 0) |
 | The frame's absence and the parity comparison | whether the route owes a frame or a comparison with the original | `routing.md` (`the session`); `git ls-files agentory/parity.json` | holds (read): `the session` owes no frame of phases; git carries no `agentory/parity.json`; the work item holds no `frame/design.md`, so no `## Rule changes`, `## Removes`, `## User flow` or `user-flow.md` is owed |
+| Second run, at `de13af35f`: the commits after `836b323d2` | whether anything but the work item's records changed since the cleared block | `git -C <root> log --ignore-submodules=none --no-merges --name-only 836b323d2..HEAD ^c1e9fbace` and `git -C <root> diff --ignore-submodules=none 836b323d2..HEAD -- agentory/threads/1797777195-the-pull-request-check-reads-a-runs-on-base-lines/` | holds (executed): `7818e3993` commits `inspection.md` and `trail/gate.md`, `23440ea09` commits `pr.md`, and `de13af35f` changes `gaps.md` alone. No path outside the work item's directory and none under `trail/rounds/` changed |
+| Second run: `gaps.md` *Not verified*, second row, as `de13af35f` rewrites it | what the pull request body copies of the moved item | the line's diff; the row's reading at `836b323d2` above | holds (read): the one change puts `#1685` in a code span, so no closing keyword stands before it in the body; the row still opens `closed`, names the same item and keeps the same second cell, so the earlier reading of the row stands. `agentic pr-body --records --base origin/release/next <the work item's directory>` composed the records' part with no refusal (executed, exit 0) |
+| Second run: the gate's record and the records arm at HEAD | whether the broad run stands for HEAD, and whether the records read by their readers | `trail/gate.md` at HEAD, its newest block `run: 836b323d2 against c1e9fbace` with `plugin: 0.64.0`, followed only by paths under the work item's directory; `python3 skills/verify/scripts/gate_records.py --base c1e9fbace --root <root>` | holds (executed): the block holds no `on-base:`, `on-base-by-hand:` or `failing in one run of two` line; the records arm exited 0, "read, and nothing refused" |
 
 ```aicd
 target: 836b323d2 against c1e9fbace
+Verdict: cleared
+```
+
+```aicd
+target: de13af35f against c1e9fbace
 Verdict: cleared
 ```
