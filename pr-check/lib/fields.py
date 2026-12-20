@@ -106,6 +106,9 @@ RULES = "rules:"
 WORKFLOW = "workflow:"
 INSPECTOR = "inspector:"
 RUN = "run:"
+GREW = "grew:"
+ON_BASE = "on-base:"
+ON_BASE_BY_HAND = "on-base-by-hand:"
 PLUGIN = "plugin:"
 CHECK = "check:"
 
@@ -327,6 +330,20 @@ VERDICT_BLOCK = Kind(
 # This check reads no more of it than its shape (issue #734).
 RELEASE_NUMBER = r"(?:0|[1-9][0-9]*)"
 RELEASE = rf"{RELEASE_NUMBER}\.{RELEASE_NUMBER}\.{RELEASE_NUMBER}"
+# A run block's `grew:`, `on-base:` and `on-base-by-hand:` lines stand
+# between `run:` and `plugin:`, each at most once, in the spelling of
+# AgenticSeal 0.64.0's `lib/fields.py`, whose gate writes them: `grew:` names
+# the files past the `File length` guide the run read, with each one's line
+# count, and the other two the test files a run that failed only at the base
+# failed in, read from the gate's own run at the base or named by the
+# orchestrator after its own. This check reads no more of them than their
+# shape, and decides nothing on the files they name (issue #1687).
+GREW_ENTRY = r"`[^`\r\n]+` [1-9][0-9]*"
+FILE_ENTRY = r"`[^`\r\n]+`"
+FILES_SAY = (
+    "it is one or more paths joined by `, `, each in backticks and spelt from "
+    "the repository's top with `/`"
+)
 # A run block's `check:` line names the check of the work item's inspector
 # module that ran, where it is not the broad gate, as Owlery's daemon writes
 # it (`apps/desktop/src/daemon/record-blocks.ts#CHECK_NAME`). A block with no
@@ -339,6 +356,17 @@ RUN_BLOCK = Kind(
             rf"(?P<commit>{COMMIT}) against (?P<base>{COMMIT})",
             ONE,
             "a run is `<tree> against <base commit>`, each a commit's SHA",
+        ),
+        GREW: Spec(
+            rf"past (?P<guide>[1-9][0-9]*): {GREW_ENTRY}(?:, {GREW_ENTRY})*",
+            AT_MOST_ONE,
+            "it is `past <guide>: ` then one or more entries joined by `, `, "
+            "each a path in backticks, a space and its line count, the guide "
+            "and each count a whole number in digits",
+        ),
+        ON_BASE: Spec(rf"{FILE_ENTRY}(?:, {FILE_ENTRY})*", AT_MOST_ONE, FILES_SAY),
+        ON_BASE_BY_HAND: Spec(
+            rf"{FILE_ENTRY}(?:, {FILE_ENTRY})*", AT_MOST_ONE, FILES_SAY
         ),
         PLUGIN: Spec(
             rf"(?P<version>{RELEASE})",
