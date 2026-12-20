@@ -138,12 +138,14 @@ describe("what a release's work item is told", () => {
   });
 
   it("names no taken milestone whose description holds the release's own order and nothing else, line ends and the white space that opens or ends it aside: the text this opening wrote on a milestone it made before a step failed, which the next press took as standing, or a repeat of the dialog's order (#1250, round 2's finding 1)", () => {
-    const order = "Track 1: #919, then #917.\nTrack 2: #147 waits for #919.";
-    const ours = takenDescription(describedWith(order, { ...RELEASE, order }), RELEASE.version);
-    for (const description of [ours, `\n ${order.replace(/\n/gu, "\r\n")}\r\n\t`]) {
-      expect(releaseOrderSays({ ...RELEASE, order, milestone: { ...TAKEN, description } }), JSON.stringify(description)).toBe(releaseOrderSays({ ...RELEASE, order, milestone: null }));
+    const lines = "Track 1: #919, then #917.\nTrack 2: #147 waits for #919.";
+    for (const order of [lines, ` ${lines.replace(/\n/gu, "\r\n")}\r\n`]) {
+      const ours = takenDescription(describedWith(order, { ...RELEASE, order }), RELEASE.version);
+      for (const description of [ours, `\n ${lines.replace(/\n/gu, "\r\n")}\r\n\t`, lines.replace(/\n/gu, "\r")]) {
+        expect(releaseOrderSays({ ...RELEASE, order, milestone: { ...TAKEN, description } }), JSON.stringify([order, description])).toBe(releaseOrderSays({ ...RELEASE, order, milestone: null }));
+      }
     }
-    expect(releaseOrderSays({ ...RELEASE, order, milestone: { ...TAKEN, description: `${order}\nTrack 3: #150.` } })).toContain(TAKEN_SAYS);
+    expect(releaseOrderSays({ ...RELEASE, order: lines, milestone: { ...TAKEN, description: `${lines}\nTrack 3: #150.` } })).toContain(TAKEN_SAYS);
   });
 
   it("keeps of a taken milestone's description the text a person wrote: whole where it holds no paragraph of the version, and the text before the paragraph, without the white space that ends it, where an opening that stopped wrote it already (#1250)", () => {
