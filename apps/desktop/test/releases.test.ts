@@ -308,6 +308,21 @@ describe("the releases the daemon keeps", () => {
       expect(store.release(1)?.state).toBe("open");
     });
 
+    it("keeps the issues a take-on handed over at the end of a release's issues, each it does not hold once and in the order given, in a release that reads open or closing, adds no field, so a store that reads the file as an earlier build does lists them, and changes no other release (#1238, H6, T9)", () => {
+      const { runDir, store } = opened();
+      store.add({ ...NEW, version: "0.9.0" });
+      expect(store.takeOn(1, [12, 919, 10, 12])).toBe(true);
+      expect(Object.keys(fileOf(runDir).releases[0] ?? {}).sort()).toEqual(Object.keys(ADDED).sort());
+      expect(new ReleaseStore(runDir).release(1)?.issues).toEqual([919, 917, 147, 12, 10]);
+      expect(store.setClose(1, CLOSE, "closing")).toBe(true);
+      expect(store.takeOn(1, [11])).toBe(true);
+      expect(new ReleaseStore(runDir).release(1)?.issues).toEqual([919, 917, 147, 12, 10, 11]);
+      expect([store.takeOn(2, [11]), store.takeOn(7, [11])]).toEqual([false, false]);
+      expect(store.setClose(1, CLOSE, "closed")).toBe(true);
+      expect(store.takeOn(1, [13])).toBe(false);
+      expect(new ReleaseStore(runDir).releases().map((release) => release.issues)).toEqual([[919, 917, 147, 12, 10, 11], NEW.issues]);
+    });
+
     it("lists a release that reads closing or closed as it stands, and writes back each field of its close that it does not know (A12)", () => {
       const runDir = runFolder();
       const later = { ...ADDED, state: "closing", close: { ...CLOSE, notes: ["a later build"] } };
