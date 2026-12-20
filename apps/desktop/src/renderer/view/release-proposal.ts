@@ -56,14 +56,15 @@ export function askedIssues(dialog: ReleaseDialog): number[] | null {
   return dialog.picks.length === 0 ? null : dialog.picks.map((pick) => pick.number);
 }
 
-/** The dialog once the ask of `requestId` was sent: it runs, and what was shown or failed before it stays for its withdrawal to leave (A2, A3). */
+/** The dialog once the ask of `requestId` was sent: it runs, and a proposal shown before it stays for its withdrawal to leave (A2, A3). */
 export function asked(dialog: ReleaseDialog, requestId: number): ReleaseDialog {
   return { ...dialog, proposal: { ...dialog.proposal, asking: requestId } };
 }
 
-/** The dialog once its ask that runs was withdrawn: its part as it stood before the ask, with no sentence of a failure (A3). */
+/** The dialog once its ask that runs was withdrawn: its part as it stood before the ask, a proposal shown before it kept, with no sentence of a failure, an earlier ask's among them (A3). Where no ask runs, nothing is withdrawn and the dialog stays as it is. */
 export function withdrawn(dialog: ReleaseDialog): ReleaseDialog {
-  return { ...dialog, proposal: { ...dialog.proposal, asking: null } };
+  if (dialog.proposal.asking === null) return dialog;
+  return { ...dialog, proposal: { ...dialog.proposal, asking: null, failed: null } };
 }
 
 /** The dialog once the person picked an issue or let one go, which leaves `picks` (./release, `toggled`), with the request of the ask that ran, which the change withdraws, or null where none ran (A3). */

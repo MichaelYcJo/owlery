@@ -75,12 +75,15 @@ describe("an ask and its withdrawal (A2, A3)", () => {
     expect({ ...ASKING, proposal: NO_PROPOSAL }).toEqual(PICKED);
   });
 
-  it("leaves the part as it stood before the ask at a withdrawal, with no sentence of a failure, a proposal shown and a failure before it kept", () => {
+  it("leaves the part as it stood before the ask at a withdrawal, a proposal shown before it kept, with no sentence of a failure, an earlier ask's among them", () => {
     expect(withdrawn(ASKING)).toEqual(PICKED);
     expect(proposalSays(withdrawn(ASKING))).toEqual({ says: PROPOSAL_INTRO, refusal: false });
     expect(withdrawn(asked(SHOWN, 22))).toEqual(SHOWN);
     const failed = proposalFailed(asked(PICKED, 22), { requestId: 22, message: "no gh" }) as ReleaseDialog;
-    expect(withdrawn(asked(failed, 23))).toEqual(failed);
+    expect(withdrawn(asked(failed, 23))).toEqual(PICKED);
+    expect(proposalSays(withdrawn(asked(failed, 23)))).toEqual({ says: PROPOSAL_INTRO, refusal: false });
+    const failedAfterShown = proposalFailed(asked(SHOWN, 22), { requestId: 22, message: "no gh" }) as ReleaseDialog;
+    expect(withdrawn(asked(failedAfterShown, 23))).toEqual(SHOWN);
   });
 
   it("withdraws the ask that runs where an issue is picked or let go, and withdraws nothing where none runs", () => {
@@ -89,6 +92,13 @@ describe("an ask and its withdrawal (A2, A3)", () => {
     expect(letGo.dialog.proposal.asking).toBeNull();
     expect(letGo.dialog.picks.map((pick) => pick.number)).toEqual([12, 14]);
     expect(picksChanged(PICKED, toggled(PICKED.picks, { number: 15, title: "More" })).withdraws).toBeNull();
+  });
+
+  it("keeps the sentence of a failure where an issue is picked or let go while no ask runs, since that withdraws nothing", () => {
+    const failed = proposalFailed(ASKING, { requestId: 21, message: "no gh" }) as ReleaseDialog;
+    const more = picksChanged(failed, toggled(failed.picks, { number: 15, title: "More" }));
+    expect(more.withdraws).toBeNull();
+    expect(proposalSays(more.dialog)).toEqual({ says: "no gh", refusal: true });
   });
 });
 
