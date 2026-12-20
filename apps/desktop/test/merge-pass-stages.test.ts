@@ -1,0 +1,221 @@
+// layer: process
+// The stage of the pass on a merge of the base that stopped in conflict,
+// called with no daemon on a repository (`src/daemon/merge-pass-stages.ts`,
+// Scope item 3 of #920): the prompt `mergeStage` hands the crafter, which
+// names both sides' records (A2), the judgment `afterMergePass` makes of the
+// branch once the pass ended, one case for each of H2's cases, and the commit
+// `recordMerge` makes of the merge record, or refuses with nothing left. Each
+// case takes a copy of the file's world, starts the merge there as the chain
+// starts it, and starts no daemon. The reading of a pass's answer from values
+// stands in `merge-record.test.ts`, and what the daemon's chain does with the
+// stage in `daemon-merge-pass.test.ts`.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { mergePassSubject } from "../src/daemon/chain/record-names";
+import { ChainStop } from "../src/daemon/chain/says";
+import { type HandedMerge, afterMergePass, mergeStage, recordMerge } from "../src/daemon/merge-pass-stages";
+import { readMergeRecord } from "../src/daemon/merge-record";
+import type { TakenBase } from "../src/daemon/take-base";
+import { underWay } from "../src/daemon/worktree-stands";
+import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
+import { git, temporaryRepository } from "./repositories";
+import { world } from "./worlds";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The directory of another work item, which a commit of the base's side added. */
+const OTHER = "agentory/threads/1795000000-korean-greeting";
+const F = "```";
+
+/**
+ * A repository whose branch `work`, checked out, changed the greeting and the
+ * notes after the commit it shares with `main`, and whose `main` then changed
+ * the greeting in a commit that added another work item's directory, the
+ * readme in a commit of its own, and the notes: a merge of `main` into `work`
+ * stops in conflict at the notes and the greeting.
+ */
+const conflictWorld = world(() => {
+  const made = temporaryRepository();
+  const repo = made.repo;
+  write(repo, "src/greet.ts", 'export const greeting = "Hello";\n');
+  write(repo, "docs/notes.md", "# Notes\n");
+  commitAll(repo, "feat: greet");
+  git(repo, "checkout", "--quiet", "-b", "work");
+  write(repo, `${DIRECTORY}/routing.md`, "# Routing\n");
+  write(repo, "src/greet.ts", "export const greeting = (name: string): string => `Hello, ${name}`;\n");
+  write(repo, "docs/notes.md", "# Notes\n\nThe greeting names the person.\n");
+  const onto = commitAll(repo, "feat: greet by name");
+  git(repo, "checkout", "--quiet", "main");
+  write(repo, "src/greet.ts", 'export const greeting = "안녕하세요";\n');
+  write(repo, `${OTHER}/frame/design.md`, "# Design\n");
+  const korean = commitAll(repo, "feat: greet in Korean");
+  write(repo, "README.md", "a repository, read first\n");
+  commitAll(repo, "docs: say what to read first");
+  write(repo, "docs/notes.md", "# Notes\n\nThe greeting is Korean.\n");
+  const noted = commitAll(repo, "docs: note the greeting");
+  git(repo, "checkout", "--quiet", "work");
+  return { base: made.base, repo, onto, korean, noted };
+});
+
+/** Starts the merge of `commit` into the checked-out branch as the chain starts it, which stops in conflict. */
+function startMerge(repo: string, commit: string): void {
+  try {
+    git(repo, "merge", "--no-ff", "--no-edit", "-m", "Merge branch 'main' into work", "-m", TRAILER, commit);
+  } catch {
+    // Git exits 1 where it stops in conflict, which is the state the case starts from.
+  }
+}
+
+/** A copy of the world with the merge of `main` under way: the place, the base as the chain takes it, and the world's commits. */
+async function conflicted() {
+  const copy = await conflictWorld.copy(cleanups);
+  startMerge(copy.repo, copy.noted);
+  const base: TakenBase = { name: "main", commit: copy.noted };
+  return { ...copy, base, place: { worktree: copy.repo, branch: "work", directory: join(copy.repo, DIRECTORY) } };
+}
+
+/** The crafter's resolution: both sides of each path kept, the merge concluded with git's own message, and its whole id. */
+function resolve(repo: string): string {
+  write(repo, "src/greet.ts", "export const greeting = (name: string): string => `안녕하세요, ${name}`;\n");
+  write(repo, "docs/notes.md", "# Notes\n\nThe greeting is Korean and names the person.\n");
+  git(repo, "add", "--", "src/greet.ts", "docs/notes.md");
+  git(repo, "commit", "--quiet", "--no-edit");
+  return head(repo);
+}
+
+/** An answer of prose around one block of the lines given. */
+const answered = (...lines: string[]): string => ["The merge is made.", "", `${F}aicd`, ...lines, F, ""].join("\n");
+/** The account of merge 1 that `resolve` makes, with the case added after it. */
+const ACCOUNT_LINES = ["account: 1", "resolved: docs/notes.md", "how: Keeps both sentences in one.", "resolved: src/greet.ts", "how: Greets by name in Korean.", "case: test/greet.test.ts greets a person by name in Korean"];
+
+/** The sentence a judgment opens with for the world's merge. */
+const opened = (noted: string): string => `the crafter's pass on the merge of \`main\` at ${noted.slice(0, 7)}, which stopped in conflict at \`docs/notes.md\` and \`src/greet.ts\`, ended so: `;
+
+describe("the stage of the pass on a merge of the base (#920)", () => {
+  it("hands the crafter the merge under way, each path in conflict with the base's commits that changed it and the records they changed, or that the base's side names none, and numbers the record after those the head holds (A2)", async () => {
+    const { repo, place, base, onto, korean, noted } = await conflicted();
+    const { prompt, merge } = await mergeStage(place, base, onto);
+    expect(merge).toEqual({ base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] });
+    expect(prompt.diff).toBe("");
+    for (const line of [
+      `- The base: \`main\`, at the commit \`${noted}\`, which Owlery started to merge into the branch's head \`${onto}\`.`,
+      `- The work item's own directory: \`${DIRECTORY}\`, whose records say what this branch's work means.`,
+      `- \`docs/notes.md\`\n  - \`${noted}\` docs: note the greeting\n  - The base's side names no record for it.\n`,
+      `- \`src/greet.ts\`\n  - \`${korean}\` feat: greet in Korean\n  - The records of the base's side: \`${OTHER}\`, read at \`${noted}\`.\n`,
+      "resolve each conflict so that the behaviour of both sides holds. Add a case where the two works meet",
+      `Conclude the merge with \`git -C '${repo}' commit --no-edit\``,
+      `so that the merge commit's first parent is \`${onto}\` and its second \`${noted}\`. Rewrite no commit`,
+      "```aicd\naccount: 1\nresolved: <a path in conflict>\n",
+      `the merge record \`${DIRECTORY}/trail/merges/merge-1.md\``,
+      "```aicd\nno-merge: <why the pass made no merge, on one line>\n```",
+    ])
+      expect(prompt.shown).toContain(line);
+    expect(prompt.shown).not.toContain("docs: say what to read first");
+    // With the merge taken back no merge is handed over, and a head that holds a merge record numbers the next one after it.
+    git(repo, "merge", "--abort");
+    await expect(mergeStage(place, base, onto)).rejects.toThrow(new ChainStop("no merge of `main` stands under way in the worktree to hand to the crafter"));
+    write(repo, `${DIRECTORY}/trail/merges/merge-1.md`, "# Merge 1\n");
+    write(repo, `${DIRECTORY}/trail/merges/notes.md`, "# Not a record\n");
+    const recorded = commitAll(repo, "chore: record merge 1 of the base");
+    startMerge(repo, noted);
+    expect((await mergeStage(place, base, recorded)).merge.number).toBe(2);
+  });
+
+  it("judges a merge made where the head's first-parent line holds the merge of the base's commit onto the head before it, the case added after it, and commits the record alone with the session that made it (H2 case 6, A3)", async () => {
+    const { repo, place, base, onto, noted } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    const merged = resolve(repo);
+    write(repo, "test/greet.test.ts", "// greets a person by name in Korean\n");
+    commitAll(repo, "test: greet a person by name in Korean");
+    const answer = answered(...ACCOUNT_LINES);
+    const judged = await afterMergePass(place, merge, answer);
+    if (judged.case !== "made") throw new Error(`the pass is judged ${judged.case}, where the case reads a merge made`);
+    expect([judged.merged, git(repo, "rev-list", "--parents", "-n", "1", merged).trim()]).toEqual([merged, `${merged} ${onto} ${noted}`]);
+    expect(git(repo, "log", "-1", "--format=%(trailers:key=AICD-Routing,valueonly)", merged).trim()).toBe(NAME);
+    const { path } = await recordMerge(place, merge, { merged, account: judged.account, answer, builtBy: "fake-1" });
+    expect(path).toBe(`${DIRECTORY}/trail/merges/merge-1.md`);
+    expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: mergePassSubject(1), body: `${TRAILER}\nAICD-Built-By: fake-1`, paths: [path] });
+    expect(readMergeRecord(git(repo, "show", `HEAD:${path}`))).toEqual({ merge: { number: 1, base: "main", commit: noted, onto, merged, paths: merge.paths }, account: judged.account, refusals: [], notices: [] });
+    expect(status(repo)).toEqual([]);
+  });
+
+  it("changes nothing where the branch's head no longer holds the head before the merge (H2 case 1)", async () => {
+    const { repo, place, base, onto, noted } = await conflicted();
+    git(repo, "merge", "--abort");
+    git(repo, "reset", "--hard", "--quiet", noted);
+    expect(await afterMergePass(place, { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] }, answered(...ACCOUNT_LINES))).toEqual({ case: "rewritten", says: `${opened(noted)}the branch's head ${noted.slice(0, 7)} no longer holds ${onto.slice(0, 7)}, the head before the merge, so a commit of the branch was rewritten, and Owlery changed nothing` });
+    expect([head(repo), status(repo)]).toEqual([noted, []]);
+  });
+
+  it("takes back a merge still under way, with the reason the answer gives where it gives one (H2 case 2)", async () => {
+    const { repo, place, base, onto, noted } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    expect(await afterMergePass(place, merge, answered("no-merge: The two greetings cannot both hold."))).toEqual({ case: "under way", says: `${opened(noted)}the merge was still under way, and Owlery took it back; the crafter's answer gives as its reason: The two greetings cannot both hold` });
+    expect([await underWay(repo), head(repo), status(repo)]).toEqual([null, onto, []]);
+    // A session that ended with no answer, as one stopped or at a usage limit.
+    startMerge(repo, noted);
+    expect(await afterMergePass(place, merge, "")).toEqual({ case: "under way", says: `${opened(noted)}the merge was still under way, and Owlery took it back` });
+    expect(await underWay(repo)).toBe(null);
+  });
+
+  it("names each commit the pass made where the head's first-parent line holds no merge of the base's commit onto the head before it, and leaves them on the branch (H2 case 3)", async () => {
+    const { repo, place, base, onto, korean, noted } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    git(repo, "merge", "--abort");
+    expect(await afterMergePass(place, merge, answered("no-merge: The greetings disagree."))).toEqual({ case: "no merge", made: [], says: `${opened(noted)}the branch holds no merge commit whose parents are ${onto.slice(0, 7)} and ${noted.slice(0, 7)}, and the pass made no commit; the crafter's answer gives as its reason: The greetings disagree` });
+    // A merge of another commit of the base, and a commit after it, are the pass's commits and no merge of the base's commit.
+    startMerge(repo, korean);
+    write(repo, "src/greet.ts", "export const greeting = (name: string): string => `안녕하세요, ${name}`;\n");
+    git(repo, "add", "--", "src/greet.ts");
+    git(repo, "commit", "--quiet", "--no-edit");
+    const other = head(repo);
+    write(repo, "src/wave.ts", "export const wave = true;\n");
+    const waved = commitAll(repo, "feat: wave");
+    const judged = await afterMergePass(place, merge, "");
+    expect(judged).toEqual({ case: "no merge", made: [other, waved], says: `${opened(noted)}the branch holds no merge commit whose parents are ${onto.slice(0, 7)} and ${noted.slice(0, 7)}, and the commits the pass made stay on the branch: ${other.slice(0, 7)}, ${waved.slice(0, 7)}` });
+    expect([head(repo), status(repo)]).toEqual([waved, []]);
+  });
+
+  it("stops on a change no commit holds outside the work item's directory, and reads one inside it as none (H2 case 4)", async () => {
+    const { repo, place, base, onto, noted } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    resolve(repo);
+    write(repo, `${DIRECTORY}/draft.md`, "# A draft\n");
+    expect((await afterMergePass(place, merge, answered(...ACCOUNT_LINES))).case).toBe("made");
+    write(repo, "src/loose.ts", "export {};\n");
+    expect(await afterMergePass(place, merge, answered(...ACCOUNT_LINES))).toEqual({ case: "loose", says: `${opened(noted)}the worktree holds a change no commit holds outside the work item's directory, at src/loose.ts` });
+  });
+
+  it("leaves the merge commit with no record where the answer holds no account that reads for the merge (H2 case 5)", async () => {
+    const { repo, place, base, onto, noted } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    const merged = resolve(repo);
+    const unread = `${opened(noted)}the pass made the merge commit ${merged.slice(0, 7)}, which stays on the branch, and Owlery wrote no merge record, since `;
+    expect(await afterMergePass(place, merge, "")).toEqual({ case: "no account", merged, says: `${unread}its answer holds no account block` });
+    expect(await afterMergePass(place, merge, answered("account: 1", "resolved: src/greet.ts", "how: Greets by name in Korean.", "case: x"))).toEqual({ case: "no account", merged, says: `${unread}its answer's account does not account for the merge: its \`resolved:\` lines name \`src/greet.ts\`, and the paths in conflict are \`docs/notes.md\`, \`src/greet.ts\`, in that order` });
+    expect([head(repo), status(repo)]).toEqual([merged, []]);
+  });
+
+  it("takes the record back where its commit does not land, commits it with the routing's trailer alone for a session no verdict block can name, and never writes one the head holds (A3)", async () => {
+    const { repo, place, base, onto } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    const merged = resolve(repo);
+    const answer = answered(...ACCOUNT_LINES);
+    const judged = await afterMergePass(place, merge, answer);
+    if (judged.case !== "made") throw new Error(`the pass is judged ${judged.case}, where the case reads a merge made`);
+    const given = { merged, account: judged.account, answer, builtBy: "the session" };
+    const path = `${DIRECTORY}/trail/merges/merge-1.md`;
+    refuseOnce(repo, mergePassSubject(1));
+    await expect(recordMerge(place, merge, given)).rejects.toThrow(new ChainStop(`${path} was written and not committed: the hook refuses; Owlery took the merge record back, and the merge commit ${merged.slice(0, 7)} stays on the branch with no record`));
+    expect([head(repo), existsSync(join(repo, path)), status(repo)]).toEqual([merged, false, []]);
+    await recordMerge(place, merge, given);
+    expect(commitsAfterMain(repo).at(-1)).toEqual({ subject: mergePassSubject(1), body: TRAILER, paths: [path] });
+    const recorded = head(repo);
+    await expect(recordMerge(place, merge, given)).rejects.toThrow(new ChainStop(`the branch already holds the merge record ${path}, and Owlery writes a merge record once and never edits it`));
+    expect([head(repo), status(repo)]).toEqual([recorded, []]);
+  });
+});
