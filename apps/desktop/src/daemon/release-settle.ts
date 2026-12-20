@@ -143,9 +143,10 @@ export function settleStep({ branch, openPullRequests, found, removes, kept, per
  * read a status's description, holding with the sentence that Owlery could
  * not read whether the check judged the work, and `settle` holds, which says
  * that its head is the settle's commit of the tip
- * (`release-settle-github.ts#readSettleHead`, H2), read in that order. Where all of those hold and `reads` is null, it answers `read`,
- * so the reads of GitHub a merge takes are made only for a merge owed on
- * every other condition (`release-merge.ts#delegatedMerge`, H1). Given
+ * (`release-settle-github.ts#readSettleHead`, H2), read in that order. Where
+ * all of those hold and `reads` is null, it answers `read`, so the reads of
+ * GitHub a merge takes are made only for a merge owed on every other
+ * condition (`release-merge.ts#delegatedMerge`, H1). Given
  * `reads`, it owes the merge with the method the repository and the base's
  * rules allow, only where the reviews were read and no request for changes
  * stands among them, the head holds the base's tip and every newest run of
