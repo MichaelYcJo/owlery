@@ -73,9 +73,11 @@ export class SettleJudgments {
 
   /**
    * Begins the judgment of the release's tip `tip`, as `readJudgmentTip` read
-   * it, with the person's git of `reach`, where none of the release runs and
-   * the subject has not closed: the settle's worktree at the tip; one
-   * session of the settler in it, given the prompt that names the worktree
+   * it, with the person's git of `reach`, where the subject has not closed,
+   * in place of the release's last judgment (its one caller,
+   * `daemon-release-settle.ts#judgeSettle`, begins none while one runs):
+   * the settle's worktree at the tip; one session of the settler in it,
+   * given the prompt that names the worktree
    * (`judgmentPrompt`); and, once the session finished, the judgment's commit
    * (`release-settle-worktree.ts#judgmentCommit`), whose end the release keeps
    * (`of`), and the release's close is then read again where the subject is
@@ -87,7 +89,7 @@ export class SettleJudgments {
    * last three.
    */
   begin(release: JudgedRelease, reach: SettleReach, tip: JudgmentTip): void {
-    if (this.closing.signal.aborted || this.judgments.get(release.id)?.end === null) return;
+    if (this.closing.signal.aborted) return;
     const judgment: SettleJudgment = { tip: tip.commit, end: null };
     this.judgments.set(release.id, judgment);
     const running = this.run(release, reach, tip, judgment)
