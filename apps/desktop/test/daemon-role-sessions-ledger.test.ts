@@ -60,7 +60,9 @@ describe("headless sessions", () => {
         clock += 500;
         return prompt.startsWith("Which owl?\n") ? USAGE : { ...USAGE, costUsd: 0.5 };
       };
-      const { daemon: d, c, workItem } = await withWorkItem({ now: () => clock, roleAdapter: fakeAdapter({ usage }) });
+      // The work item checks out a branch, so its entries name it.
+      const { daemon: d, c, workItem } = await withWorkItem({ now: () => clock, roleAdapter: fakeAdapter({ usage }) }, 1, "owl");
+      expect(workItem.branch).toBe("owl");
       clock = 1500;
       await ended(d, c, workItem.id, "Which owl?");
       clock = 3000;
