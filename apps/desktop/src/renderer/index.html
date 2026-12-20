@@ -1942,14 +1942,14 @@
         </div>
       </form>
     </dialog>
-    <!-- The dialog "Open a release" of a repository (./release-dialog.ts): its releases, each that stopped with "Continue", the milestones and the issues of the one shown, the picks in their order, the version with the plan of it, and the three answers. -->
+    <!-- The dialog "Open a release" of a repository (./release-dialog.ts): its releases, each that stopped with "Continue", the milestones and the issues of the one shown, the picks in their order, the number the release is planned to take with the plan of it, and the three answers. -->
     <dialog id="release-dialog">
       <form id="release-form">
         <h2 id="release-head" class="head"></h2>
         <p id="release-notice" class="refusal" role="alert" hidden></p>
         <ul id="release-releases" aria-label="Releases of the repository" hidden></ul>
         <label>
-          Version
+          The number the release is planned to take
           <span class="row"><input id="release-version" spellcheck="false" autocomplete="off" placeholder="0.8.0" /></span>
         </label>
         <p id="release-plan" class="field-hint" aria-live="polite" hidden></p>

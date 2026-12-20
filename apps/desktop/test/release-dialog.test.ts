@@ -90,8 +90,10 @@ describe("the dialog Open a release in the built app (A1)", () => {
     made?.remove();
   }, STOP_MS);
 
-  it("lists the milestone and its issues, plans the version, and opens the release at the press; where the opening stops, Continue shows the plan of the release's version read after its last move, with its setup, and runs that setup: the remote holds the branch at main's commit, the issues are moved, each work item's setup ran, and the dialog lists the release open (A1, A9)", async () => {
+  it("labels the field of the number as the number the release is planned to take, lists the milestone and its issues, plans the version, and opens the release at the press; where the opening stops, Continue shows the plan of the release's version read after its last move, with its setup, and runs that setup: the remote holds the branch at main's commit, the issues are moved, each work item's setup ran, and the dialog lists the release open (A1, A9)", async () => {
     await openDialog();
+    // The field of the number says that the number is the one the release is planned to take (#1672's P4).
+    expect(await value<string>(`document.getElementById("release-version").closest("label").firstChild.textContent.trim()`)).toBe("The number the release is planned to take");
     await app.until(`document.getElementById("release-milestone").options.length === 1 && document.querySelectorAll("#release-issues input").length === 2`, "the milestone and its two issues");
     expect(await value<string>(`document.getElementById("release-milestone").options[0].textContent`)).toBe("Goal: releases · 0 open issues");
     await app.click(`#release-issues li:nth-child(2) input`);
