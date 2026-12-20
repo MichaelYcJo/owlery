@@ -34,9 +34,10 @@ const F = "```";
 /**
  * A repository whose branch `work`, checked out, changed the greeting and the
  * notes after the commit it shares with `main`, and whose `main` then changed
- * the greeting in a commit that added another work item's directory, the
- * readme in a commit of its own, the greeting again, and the notes: a merge of `main` into `work`
- * stops in conflict at the notes and the greeting.
+ * the greeting in a commit that added another work item's directory and a
+ * deep path outside it, the readme in a commit of its own, the greeting
+ * again, and the notes: a merge of `main` into `work` stops in conflict at
+ * the notes and the greeting.
  */
 const conflictWorld = world(() => {
   const made = temporaryRepository();
@@ -52,6 +53,7 @@ const conflictWorld = world(() => {
   git(repo, "checkout", "--quiet", "main");
   write(repo, "src/greet.ts", 'export const greeting = "안녕하세요";\n');
   write(repo, `${OTHER}/frame/design.md`, "# Design\n");
+  write(repo, "docs/greetings/korean/hello.md", "안녕하세요\n");
   const korean = commitAll(repo, "feat: greet in Korean");
   write(repo, "README.md", "a repository, read first\n");
   commitAll(repo, "docs: say what to read first");
@@ -100,6 +102,8 @@ const opened = (noted: string): string => `the crafter's pass on the merge of \`
 describe("the stage of the pass on a merge of the base (#920)", () => {
   it("hands the crafter the merge under way, each path in conflict with the base's commits that changed it and the records they changed, or that the base's side names none, and numbers the record after those the head holds (A2)", async () => {
     const { repo, place, base, onto, korean, louder, noted } = await conflicted();
+    // A change of a file the merge does not touch, which git lets stand beside it, is no path in conflict.
+    write(repo, `${DIRECTORY}/routing.md`, "# Routing, changed\n");
     const { prompt, merge } = await mergeStage(place, base, onto);
     expect(merge).toEqual({ base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] });
     expect(prompt.diff).toBe("");
