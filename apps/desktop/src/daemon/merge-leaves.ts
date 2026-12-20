@@ -81,11 +81,11 @@ function firstSet<T>(made: readonly T[], conflicts: (one: T, other: T) => boolea
  * head; a candidate git cannot merge it into needs a merge git cannot make
  * alone in every order and stands in no first set. Then, for each two
  * candidates, the one made earlier first, it asks whether git can merge the
- * later's head into the earlier's. The first set is chosen among the candidates git can merge the
- * commit into, or whose heads hold it, and every answer counts toward the
- * order they were made in and names the paths of the later candidate in the
- * order. Fewer than two candidates ask nothing and leave nothing. A
- * test that gives no answer, or a read of whether a head holds the commit
+ * later's head into the earlier's. The first set is chosen among the
+ * candidates git can merge the commit into, or whose heads hold it, and every
+ * answer counts toward the order they were made in and names the paths of the
+ * later candidate in the order. Fewer than two candidates ask nothing and
+ * leave nothing. A test that gives no answer, or a read of whether a head holds the commit
  * that throws, ends the listing there with its reason, and nothing is asked
  * after it.
  */
