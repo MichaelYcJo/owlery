@@ -98,17 +98,17 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.click(`#release-issues li:nth-child(1) input`);
     expect(await value<string[]>(`[...document.querySelectorAll("#release-picks li span")].map((pick) => pick.textContent)`)).toEqual(["#8 Issue 8", "#7 Issue 7"]);
     await put("release-version", "0.8.0", "input");
-    await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.8.0 on origin from main.")`, "the plan of the version");
+    await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/next on origin from main.")`, "the plan of the version");
     // Owlery's answer on who merges the release reads as the words that say a skipped check lets the merge go (#1395).
     expect(await value<string[]>(`[...document.getElementById("release-merger").options].map((option) => option.textContent)`)).toEqual(["I merge it into main and tag it", "Owlery merges it into main and tags it when the release closes, once Owlery's inspection of its pull request has passed and no other check of it has failed or is still running, so a check GitHub skipped lets the merge go"]);
     await put("release-version-move", "7", "change");
     // The milestone cannot be made at the first press, so the opening stops there, after the push of the branch, and the dialog lists it stopped.
     gh.fail("make", 1, "gh: Validation Failed (HTTP 422)");
     await app.click("#release-submit");
-    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the milestone.")`, "the release listed stopped at the milestone");
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/next: stopped at the milestone.")`, "the release listed stopped at the milestone");
     // With the version still typed, the release's moves drop the plan read before the press pushed the branch, and the dialog asks it again: the row and the plan under the version say what the release takes now.
     const setup = `Each work item then runs: echo \`basename "$PWD"\` >> '${setups}'`;
-    const pushed = `Takes release/v0.8.0, which origin already holds, as it stands. Makes the milestone "release: 0.8.0". ${setup}`;
+    const pushed = `Takes release/next, which origin already holds, as it stands. Makes the milestone "release: 0.8.0". ${setup}`;
     expect(await value<string>(`document.getElementById("release-version").value`)).toBe("0.8.0");
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row");
     expect(await text("release-releases")).toContain(pushed);
@@ -125,7 +125,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     const typed = (async () => {
       while (typing) await put("release-version", "0.8.0", "input");
     })();
-    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over");
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/next: stopped at the hand-over of the issues.")`, "the release listed stopped at the hand-over");
     gh.write("view-8.json", viewed(8, "Issue 8"));
     // The held plan answers after the stop with what it read before the milestone was made, and the dialog lets it go: the row never says the continue makes the milestone. A bound whose running out is the result.
     gh.open();
@@ -133,12 +133,12 @@ describe("the dialog Open a release in the built app (A1)", () => {
     typing = false;
     await typed;
     expect(stale).toBeUndefined();
-    const planned = `Takes release/v0.8.0, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. ${setup}`;
+    const planned = `Takes release/next, which origin already holds, as it stands. Takes the open milestone "release: 0.8.0" and adds a paragraph to its description. ${setup}`;
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row after the second stop");
     expect(await text("release-releases")).toContain(planned);
-    // With another version typed and planned, a press of Continue asks the plan of the release's own version again, and sends nothing.
+    // With another version typed, whose plan the daemon refuses while release 0.8.0 holds release/next (#1672's O5), a press of Continue asks the plan of the release's own version again, and sends nothing.
     await put("release-version", "0.9.0", "input");
-    await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v0.9.0 on origin from main.")`, "the plan of another version");
+    await app.until(`document.getElementById("release-plan").textContent === "Release 0.8.0 of this repository is still opening on release/next, and a repository holds one release on that branch at a time: continue its opening from the list of releases, and open the next release once it has closed"`, "the refused plan of another version");
     await app.click("#release-releases li button");
     await app.until(`document.querySelector("#release-releases li button").textContent === "Continue with this setup"`, "the plan of the release's version in its row again");
     expect(await text("release-releases")).toContain(planned);
@@ -150,12 +150,12 @@ describe("the dialog Open a release in the built app (A1)", () => {
       return lines.length === 2 ? lines : undefined;
     }, "the setup of the two work items");
     expect(ran.sort()).toEqual(["issue-7", "issue-8"]);
-    expect(git(remote, "rev-parse", "refs/heads/release/v0.8.0").trim()).toBe(git(made.repo, "rev-parse", "main").trim());
+    expect(git(remote, "rev-parse", "refs/heads/release/next").trim()).toBe(git(made.repo, "rev-parse", "main").trim());
     expect([gh.moved(7), gh.moved(8)]).toEqual([true, true]);
     expect(gh.calls().filter((call) => call.startsWith("issue edit "))).toEqual(["issue edit 8 --milestone release: 0.8.0", "issue edit 7 --milestone release: 0.8.0"]);
     // The row says the release is open, and after it what its close waits for once the daemon read the close (#1107).
     await openDialog();
-    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/v0.8.0: open.")`, "the release listed open");
+    await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/next: open.")`, "the release listed open");
     await app.click("#release-cancel");
   });
 });

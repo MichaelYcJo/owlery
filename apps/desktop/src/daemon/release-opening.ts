@@ -2,12 +2,15 @@
 // store (issue #919, `frame/design.md` A4, A7, A8 and H4): whether the
 // person's input opens a release, whether a merge of each work item into the
 // release branch is offered, whether what already stands refuses the
-// version, the answers as the release keeps them, the paragraph the
+// version, which release of the repository holds the integration branch and
+// the sentence that refuses another opening while it does (issue #1672, O4
+// to O6), the answers as the release keeps them, the paragraph the
 // milestone's description gains, which picked issues the opening moves
 // into the milestone, and the sentences a release's work item reads in its
-// routing and in its frame stage's prompt (H5, H6). The daemon's subject that
-// runs an opening reads the facts these take, and does what they decide.
-import { type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseBranch, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
+// routing and in its frame stage's prompt (#919's H5 and H6, #1672's H5).
+// The daemon's subject that runs an opening reads the facts these take, and
+// does what they decide.
+import { INTEGRATION_BRANCH, type OpenRelease, type Release, type ReleaseAnswers, isReleaseVersion, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "../shared/protocol-route";
 import { dayOf } from "./chain/routing";
 
@@ -16,12 +19,13 @@ export type OpeningInput = Pick<OpenRelease, "version" | "issues" | "versionMove
 
 /**
  * Whether the dialog offers, and the daemon takes, a merge of each cleared
- * work item into the release's branch (`docs/aicd.md` *A work item's
- * route*): where the branch is no branch the person merges, `personMerges`,
- * and the default branch is known (`../shared/protocol-route.ts#mergesInto`).
+ * work item into the release's branch `branch` (`docs/aicd.md` *A work
+ * item's route*): where the branch is no branch the person merges,
+ * `personMerges`, and the default branch is known
+ * (`../shared/protocol-route.ts#mergesInto`).
  */
-export function mergeOffered(version: string, personMerges: readonly string[], defaultBranch: string | null): boolean {
-  return mergesInto(releaseBranch(version), false, personMerges, defaultBranch);
+export function mergeOffered(branch: string, personMerges: readonly string[], defaultBranch: string | null): boolean {
+  return mergesInto(branch, false, personMerges, defaultBranch);
 }
 
 const isIssueNumber = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
@@ -34,8 +38,9 @@ const isIssueNumber = (value: unknown): value is number => typeof value === "num
  * twice, and an issue named for the version's move that is not among the
  * picked; an order that is no text; a route that does not read, and the
  * direct route, which makes no records and which a hand-over of issues does
- * not take; a merge of each work item where `mergeOffered` offers none, as
- * the plan's `personMerges` and `defaultBranch` give them; no answer on who
+ * not take; a merge of each work item into the integration branch where
+ * `mergeOffered` offers none, as the plan's `personMerges` and
+ * `defaultBranch` give them; no answer on who
  * merges the release; and words of the two answers that are no text. The
  * input comes from a client, so each field is read as any value.
  */
@@ -52,10 +57,10 @@ export function inputRefusal(input: OpeningInput, personMerges: readonly string[
   if (typeof order !== "string") return "The order of the issues for the milestone's description is no text";
   if (!isRouteChoice(route)) return "The route of the release's work items is none the dialog offers: choose it again";
   if (route.route === "direct") return "A release's issues are handed over on a route that keeps records, so the direct route is not one of them";
-  if (route.destination === "merge" && !mergeOffered(version, personMerges, defaultBranch)) {
+  if (route.destination === "merge" && !mergeOffered(INTEGRATION_BRANCH, personMerges, defaultBranch)) {
     return defaultBranch === null
-      ? `Owlery merges no work item into ${releaseBranch(version)}, since the repository's default branch is not known: choose to open the pull request or to stop at the branch`
-      : `Owlery merges no work item into ${releaseBranch(version)}, since it is one of the branches you merge: choose to open the pull request or to stop at the branch`;
+      ? `Owlery merges no work item into ${INTEGRATION_BRANCH}, since the repository's default branch is not known: choose to open the pull request or to stop at the branch`
+      : `Owlery merges no work item into ${INTEGRATION_BRANCH}, since it is one of the branches you merge: choose to open the pull request or to stop at the branch`;
   }
   if (releaseMerge !== "person" && releaseMerge !== "owlery") return "Say who merges the release into the default branch and tags it";
   const said = words as Partial<Record<"workItemMerges" | "releaseMerge", unknown>> | null | undefined;
@@ -78,6 +83,45 @@ export function standingRefusal(version: string, standing: Standing): string | n
   return null;
 }
 
+/**
+ * The release of the repository `repositoryId` that holds the integration
+ * branch (issue #1672, `frame/design.md` O4 to O8), or null where none does:
+ * a release of that repository on `INTEGRATION_BRANCH` that is not `closed`,
+ * so one that is opening, open, closing, or kept by a later build in another
+ * state. A release an earlier build opened on a branch `release/v<version>`
+ * holds nothing (O9).
+ */
+export function holderOf(releases: readonly Release[], repositoryId: number): Release | null {
+  return releases.find((release) => release.repositoryId === repositoryId && release.branch === INTEGRATION_BRANCH && release.state !== "closed") ?? null;
+}
+
+/**
+ * The sentence the dialog's plan and an opening's press are refused with
+ * while `holder` holds the integration branch (O4, O5): it names the
+ * release's number, its state and its branch, says that a repository holds
+ * one release on that branch at a time, and says what ends the hold, which
+ * is the continue of its opening and then its close for a release still
+ * opening, and its close for any other.
+ */
+export function heldRefusal(holder: Pick<Release, "version" | "branch" | "state">): string {
+  const opening = holder.state === "opening";
+  const is = opening ? "is still opening" : holder.state === "open" || holder.state === "closing" ? `is ${holder.state}` : `is kept by a later build of Owlery as ${holder.state}`;
+  const ends = opening ? "continue its opening from the list of releases, and open the next release once it has closed" : "open the next release once it has closed";
+  return `Release ${holder.version} of this repository ${is} on ${holder.branch}, and a repository holds one release on that branch at a time: ${ends}`;
+}
+
+/**
+ * The sentence a press of the version of a release whose opening stopped is
+ * refused with where it names other issues or answers than that opening
+ * holds (O6). It offers the continue, and offers another version only where
+ * the release keeps a branch of an earlier build, since a release on the
+ * integration branch refuses the opening of another version (`heldRefusal`).
+ */
+export function stoppedRefusal(held: Pick<Release, "version" | "branch" | "issues">): string {
+  const other = held.branch === INTEGRATION_BRANCH ? "" : ", or type another version";
+  return `Release ${held.version} of this repository stopped while it opened, and it opens with the issues ${held.issues.map((number) => `#${String(number)}`).join(", ")} and the answers its first press gave: continue it from the list of releases${other}`;
+}
+
 /** The answers a release keeps of a press, each at the daemon's clock `at`: the route, Owlery as the one that merges each work item exactly where the route ends in a merge, and who merges the release. */
 export function answersOf(input: Pick<OpeningInput, "route" | "releaseMerge" | "words">, at: number): ReleaseAnswers {
   return {
@@ -90,6 +134,11 @@ export function answersOf(input: Pick<OpeningInput, "route" | "releaseMerge" | "
 /** The first sentence's opening of the paragraph of the version's release, by which a description that holds the paragraph already is told, whatever day it names. */
 export function paragraphLead(version: string): string {
   return `Owlery opened release ${version} from these issues.`;
+}
+
+/** The sentence that says what the number `version` a person gave at an opening is (#1672's H5, P1 and P2): the number the release is planned to take, which names the milestone alone, and the release takes its number at its close. */
+export function plannedSays(version: string): string {
+  return `The number ${version} is the one the release is planned to take: it names the milestone alone, and the release takes its number at its close.`;
 }
 
 /** An issue's number as the paragraph writes it. */
@@ -105,19 +154,23 @@ function routeWords(release: Release): string {
 
 /**
  * The paragraph a release's milestone description gains at its opening
- * (`frame/design.md` H4): `paragraphLead`, then the day of the press, the
- * branch and the default branch with the commit the branch was cut from, or
- * that the branch already stood, the picked issues in their order, the issue
- * whose pull request moves the version, and the three answers with their
- * words.
+ * (`frame/design.md` H4 of #919): `paragraphLead`, then the day of the
+ * press, the branch and the default branch with the commit the branch was
+ * cut from, or that the branch already stood, that the version is the number
+ * the release is planned to take (`plannedSays`, #1672's H5), the picked
+ * issues in their order, that the pull request of the issue named for the
+ * version's move is the release's first and moves the version as the
+ * repository's documents give the move, which names no number the version
+ * moves to, and the three answers with their words.
  */
 export function openingParagraph(release: Release): string {
   const cut = release.cutFrom === null ? `the branch ${release.branch} already stood on ${release.remote}, and was taken as it stood` : `the branch ${release.branch} was cut from ${release.defaultBranch} at ${release.cutFrom}`;
   return [
     paragraphLead(release.version),
     `On ${dayOf(release.openedAt)} ${cut}.`,
+    plannedSays(release.version),
     `The issues run in this order: ${release.issues.map(issueOf).join(", ")}.`,
-    `The pull request of ${issueOf(release.versionMove)} moves the version to ${release.version}.`,
+    `The pull request of ${issueOf(release.versionMove)} is the release's first, and moves the version as the repository's documents give the move.`,
     `Route: ${routeWords(release)}.`,
     `The merge of each cleared work item into ${release.branch}: "${release.answers.workItemMerges.words}".`,
     `Who merges the release into ${release.defaultBranch} and tags it: "${release.answers.releaseMerge.words}".`,
@@ -133,27 +186,31 @@ export function describedWith(text: string, release: Release): string {
 
 /**
  * The sentences that end *Why this way* of the routing a release's hand-over
- * commits for the work item of `issue` (`frame/design.md` H5): the release's
- * version and branch, the day the person opened it in the dialog "Open a
- * release", the answer on the merge of each work item and the answer on who
- * merges the release and tags it, each with its words and its day, and that
- * the second grants the work item nothing (A6). The routing of the issue the
- * release names for the version's move says, last, that its pull request is
- * the release's first and moves the version (`versionMoveSays`).
+ * commits for the work item of `issue` (`frame/design.md` H5 of #919): the
+ * release's planned number and its branch, the day the person opened it in
+ * the dialog "Open a release", that the number is a planned one that names
+ * the milestone alone (`plannedSays`, #1672's P2), the answer on the merge of
+ * each work item and the answer on who merges the release and tags it, each
+ * with its words and its day, and that the second grants the work item
+ * nothing (A6). The routing of the issue the release names for the version's
+ * move says, last, that its pull request is the release's first and moves
+ * the version as the repository's documents give the move
+ * (`versionMoveSays`).
  */
 export function routingSays(release: Release, issue: number): string {
   const { workItemMerges, releaseMerge } = release.answers;
   return [
-    `The work item belongs to release ${release.version}, whose branch is ${release.branch}: the person opened the release on ${dayOf(release.openedAt)} in the dialog "Open a release" of Owlery's window.`,
+    `The work item belongs to the release planned as ${release.version}, whose branch is ${release.branch}: the person opened the release on ${dayOf(release.openedAt)} in the dialog "Open a release" of Owlery's window.`,
+    plannedSays(release.version),
     `On the merge of each cleared work item into ${release.branch}, the person answered "${workItemMerges.words}" on ${dayOf(workItemMerges.at)}.`,
     `On who merges the release into ${release.defaultBranch} and tags it, the person answered "${releaseMerge.words}" on ${dayOf(releaseMerge.at)}, which grants this work item nothing.`,
     ...(issue === release.versionMove ? [versionMoveSays(release.version)] : []),
   ].join(" ");
 }
 
-/** What the work item of the issue a release names for the version's move is told, in its routing and in its frame stage's prompt (`frame/design.md` H5, H6): its pull request is the release's first, and moves the version as the repository's documents give the move. */
+/** What the work item of the issue a release names for the version's move is told, in its routing and in its frame stage's prompt (`frame/design.md` H5 and H6 of #919, #1672's H5 and P3): its pull request is the first of the release planned as `version`, and moves the repository's version as the repository's documents give the move, which names no number the version moves to. */
 export function versionMoveSays(version: string): string {
-  return `This work item's pull request is the first of release ${version}, and moves the repository's version to ${version}, as the repository's documents give the move.`;
+  return `This work item's pull request is the first of the release planned as ${version}, and moves the repository's version as the repository's documents give the move.`;
 }
 
 /** The picked issues the opening moves into the milestone: each that is not among the milestone's issues, in the person's order. */

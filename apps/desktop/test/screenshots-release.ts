@@ -43,7 +43,7 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         await app.click(`#release-issues li:nth-child(1) input`);
         await app.click(`#release-issues li:nth-child(2) input`);
         await app.evaluate(`(() => { const field = document.getElementById("release-version"); field.value = ${JSON.stringify(RELEASE_VERSION)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-        await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v${RELEASE_VERSION} on origin from main.") && document.querySelectorAll("#release-picks li").length === 2`, "the plan of the version, with both issues picked");
+        await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/next on origin from main.") && document.querySelectorAll("#release-picks li").length === 2`, "the plan of the version, with both issues picked");
         // The releases' rows, once each read of the closing and the open release's close has kept its sentence.
         await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases li span")].map((span) => span.textContent); return rows.length === 4 && ${JSON.stringify(RELEASE_ROWS)}.every((start, index) => rows[index].startsWith(start)); })()`, "the releases' rows with what each close says");
         // Only the closed release whose tag a draft names offers the press that opens the draft, and "Publish…" after it: the closed 0.1.0 and the open 0.2.1 hold no button, and the closing 0.2.0 holds the two of its merge answer.

@@ -3,7 +3,11 @@
 // what an opening would take, the press that opens a release and the one
 // that continues an opening that stopped, the answer again on who merges a
 // release whose kept answer asks it (#1107), and the releases every client
-// is sent in `ready` and `inbox`. An opening is a row of steps
+// is sent in `ready` and `inbox`. A release opens on the repository's
+// integration branch (`../shared/protocol-release.ts#INTEGRATION_BRANCH`,
+// #1672's H1), and a repository holds one release on it that is not closed,
+// so the plan and the press of another version are refused while one does
+// (`release-opening.ts#holderOf`). An opening is a row of steps
 // (`../shared/protocol-release.ts#OPENING_STEPS`), each passed over where it
 // already holds: the fetch of the remote's default branch, the push of the
 // release branch at the commit the fetch read, by its id and never by force,
@@ -25,7 +29,7 @@
 import { join } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, releaseBranch, releaseMergeOf, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
+import { INTEGRATION_BRANCH, type ListedRelease, OPENING_STEPS, type OpeningStep, type Release, isReleaseVersion, releaseMergeOf, releaseMilestoneTitle, releaseTag } from "../shared/protocol-release";
 import { wholeFolder } from "./creation-checks";
 import type { HandOverGiven } from "./daemon-creation";
 import { workItemDirectory } from "./decision-record";
@@ -33,7 +37,7 @@ import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
 import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, setIssueMilestone } from "./milestones";
 import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "./release-members";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, standingRefusal } from "./release-opening";
+import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, standingRefusal, stoppedRefusal } from "./release-opening";
 import { ReleaseStore, releasesSetAsideNotice } from "./releases";
 import type { RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -160,27 +164,39 @@ export class ReleasesSubject {
     });
   }
 
-  /** Answers a client's `planRelease` with what an opening of the version would take and make. Nothing is made. */
+  /**
+   * Answers a client's `planRelease` with what an opening of the version
+   * would take and make: the integration branch, or the branch a release of
+   * the version whose opening stopped keeps, which its continue takes
+   * (#1672's O6). Where another release of the repository holds the
+   * integration branch (`release-opening.ts#holderOf`), it answers with an
+   * `error` that carries the press's refusal (O5). Nothing is made.
+   */
   planRelease(socket: WebSocket, message: Extract<ClientMessage, { type: "planRelease" }>): void {
     this.answer(socket, message.requestId, async () => {
       const { version } = message as { version?: unknown };
       // The refusal of the version is the opening's own, read first of its input.
       if (typeof version !== "string" || !isReleaseVersion(version)) throw new Error(inputRefusal(message as unknown as OpeningInput, [], null) ?? "no version");
       const folder = await this.checkout(message.repo);
+      const repository = this.uses.store.repositories().find((kept) => kept.folder === folder);
+      const held = repository === undefined ? undefined : this.heldOf(repository.id, version);
+      const holder = repository === undefined ? null : holderOf(this.releases.releases(), repository.id);
+      if (holder !== null && held === undefined) throw new Error(heldRefusal(holder));
+      const branch = held?.state === "opening" ? held.branch : INTEGRATION_BRANCH;
       const remote = releaseRemoteOf(await this.remotes(folder));
       const cli = await this.cli(folder, "list the milestones");
-      const read = remoteReadOf(await this.gitOf(folder, cli)(["ls-remote", "--symref", remote, "HEAD", `refs/heads/${releaseBranch(version)}`, `refs/tags/${releaseTag(version)}`]), releaseBranch(version), releaseTag(version));
+      const read = remoteReadOf(await this.gitOf(folder, cli)(["ls-remote", "--symref", remote, "HEAD", `refs/heads/${branch}`, `refs/tags/${releaseTag(version)}`]), branch, releaseTag(version));
       const milestone = await milestoneTitled(cli, releaseMilestoneTitle(version));
       const setup = await readSetup(folder).catch(() => ({ include: false, command: null }));
       this.uses.send(socket, {
         type: "releasePlan",
         requestId: message.requestId,
         version,
-        branch: releaseBranch(version),
+        branch,
         milestoneTitle: releaseMilestoneTitle(version),
         remote,
         defaultBranch: read.defaultBranch,
-        mergeOffered: mergeOffered(version, this.uses.personMergesOf(folder), read.defaultBranch),
+        mergeOffered: mergeOffered(branch, this.uses.personMergesOf(folder), read.defaultBranch),
         branchStands: read.branchStands,
         milestoneStands: milestone?.state === "open",
         setupCommand: setup.command,
@@ -196,11 +212,14 @@ export class ReleasesSubject {
    * daemon keeps, a repository with no remote to push to, a `gh` that is
    * missing or not logged in, a remote whose default branch cannot be read,
    * and what `release-opening.ts#standingRefusal` refuses. A press for a
-   * version whose opening the daemon holds stopped continues that opening,
-   * where it names the issues, the issue that moves the version, the order,
-   * the route and who merges the release as that opening holds them, and is
-   * refused with a sentence otherwise.
-   * Otherwise it keeps the release `opening` and runs its steps (`run`).
+   * version whose opening the daemon holds stopped continues that opening on
+   * the branch it keeps, where it names the issues, the issue that moves the
+   * version, the order, the route and who merges the release as that opening
+   * holds them, and is refused with a sentence otherwise
+   * (`release-opening.ts#stoppedRefusal`). Any other press is refused while
+   * a release of the repository holds the integration branch
+   * (`release-opening.ts#heldRefusal`, #1672's O4). Otherwise it keeps the
+   * release `opening` on the integration branch and runs its steps (`run`).
    */
   openRelease(socket: WebSocket, message: Extract<ClientMessage, { type: "openRelease" }>): void {
     this.inTurn(socket, message.requestId, async () => {
@@ -208,19 +227,21 @@ export class ReleasesSubject {
       const repository = this.repositoryAt(folder);
       const { version } = message as { version?: unknown };
       if (typeof version !== "string" || !isReleaseVersion(version)) throw new Error(inputRefusal(message, [], null) ?? "no version");
-      const held = this.releases.releases().find((release) => release.repositoryId === repository.id && release.version === version && (release.state === "open" || release.state === "opening"));
+      const held = this.heldOf(repository.id, version);
       if (held?.state === "open") throw new Error(standingRefusal(version, { tagStands: false, milestoneClosed: false, heldOpen: true }) ?? "");
       if (held !== undefined) {
         // A press that names other issues or answers than the stopped opening holds would be dropped by a continue, which runs the steps on what the release holds, so it is refused and says so.
         const route = message.route as { route?: unknown; destination?: unknown } | undefined;
         const asked = JSON.stringify([message.issues, message.versionMove, message.order, route?.route, route?.destination, message.releaseMerge]);
         const kept = JSON.stringify([held.issues, held.versionMove, held.order, held.answers.route.route, held.answers.route.destination, held.answers.releaseMerge.by]);
-        if (asked !== kept) throw new Error(`Release ${version} of this repository stopped while it opened, and it opens with the issues ${held.issues.map((number) => `#${String(number)}`).join(", ")} and the answers its first press gave: continue it from the list of releases, or type another version`);
+        if (asked !== kept) throw new Error(stoppedRefusal(held));
         return this.run(socket, held.id, message);
       }
+      const holder = holderOf(this.releases.releases(), repository.id);
+      if (holder !== null) throw new Error(heldRefusal(holder));
       const remote = releaseRemoteOf(await this.remotes(folder));
       const cli = await this.cli(folder, "open the release");
-      const read = remoteReadOf(await this.gitOf(folder, cli)(["ls-remote", "--symref", remote, "HEAD", `refs/heads/${releaseBranch(version)}`, `refs/tags/${releaseTag(version)}`]), releaseBranch(version), releaseTag(version));
+      const read = remoteReadOf(await this.gitOf(folder, cli)(["ls-remote", "--symref", remote, "HEAD", `refs/heads/${INTEGRATION_BRANCH}`, `refs/tags/${releaseTag(version)}`]), INTEGRATION_BRANCH, releaseTag(version));
       if (read.defaultBranch === null) throw new Error(`The default branch of ${remote} cannot be read, so Owlery cannot tell where to cut the release branch from`);
       const refused = inputRefusal(message, this.uses.personMergesOf(folder), read.defaultBranch);
       if (refused !== null) throw new Error(refused);
@@ -395,6 +416,11 @@ export class ReleasesSubject {
     const running = work.catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) }));
     this.underWay.add(running);
     void running.then(() => this.underWay.delete(running));
+  }
+
+  /** The release of the repository `repositoryId` of the version that is open, or whose opening runs or stopped, on whichever branch it keeps, or none. */
+  private heldOf(repositoryId: number, version: string): Release | undefined {
+    return this.releases.releases().find((release) => release.repositoryId === repositoryId && release.version === version && (release.state === "open" || release.state === "opening"));
   }
 
   /** The main checkout of the repository a client's folder is inside. */
