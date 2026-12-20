@@ -1,0 +1,190 @@
+// layer: process
+// A delegated merge of a pull request that declares no work item
+// (`src/daemon/release-merge.ts`, #1107, `frame/design.md` H1, A13 and A14):
+// its turn of the base, the reads of the turn handed to the caller's
+// judgment, the base read again as the last read of GitHub, the merge call
+// with `--match-head-commit`, the turn ended whatever came of them, and the
+// pull request read again after a merge. Each case calls it with a stand-in
+// for the person's `gh` of this file, and no case reaches GitHub. The daemon's
+// close that calls it stands in `daemon-release-close.test.ts`.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { MergeReads } from "../src/daemon/chain/pull-request";
+import { type GitHubCli, VIEW_FIELDS } from "../src/daemon/github";
+import { reviewsArgs } from "../src/daemon/merge-reviews";
+import { MergeTurns } from "../src/daemon/merge-turns";
+import { type MergeJudged, delegatedMerge } from "../src/daemon/release-merge";
+import { standIn } from "./stand-ins";
+import { pause } from "./waits";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
+
+const URL = "https://github.com/owner/project/pull/80";
+const HEAD = "1".repeat(40);
+const MERGE_COMMIT = "2".repeat(40);
+
+/** The calls of the stand-in, as it notes them: the turn's five reads, the base read again, the merge and the pull request read again. */
+const REPO_VIEW = "repo view --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod";
+const REVIEWS = ["api", "graphql", ...reviewsArgs(URL, 80, null)].join(" ");
+const RULES = "api repos/{owner}/{repo}/rules/branches/main";
+const RUNS = `api repos/{owner}/{repo}/actions/runs?head_sha=${HEAD}&per_page=100`;
+const COMPARE = `api repos/{owner}/{repo}/compare/main...${HEAD}`;
+const BASE_AGAIN = `pr view ${URL} --json baseRefName`;
+const MERGE = `pr merge ${URL} --merge --match-head-commit ${HEAD}`;
+const VIEW = `pr view ${URL} --json ${VIEW_FIELDS}`;
+
+/** The judgment of a caller that owes the merge with the method the rules allow wherever every read holds, and holds it with the first read's sentence otherwise, as `release-close.ts#closeMergeOwed` judges them. */
+const owedOnReads = (reads: MergeReads): MergeJudged => {
+  if (reads.reviews.holds) return { owed: false, says: reads.reviews.why };
+  if (reads.method.method === null) return { owed: false, says: reads.method.why };
+  if (!reads.tip.holds) return { owed: false, says: reads.tip.why };
+  if (!reads.runs.ended) return { owed: false, says: reads.runs.why };
+  return { owed: true, method: reads.method.method };
+};
+
+/**
+ * A stand-in for the person's `gh` in a folder of its own, which notes each
+ * call and answers the calls of a delegated merge: the repository's methods,
+ * or a failure where `repo-fails` stands; the reviews of the pull request,
+ * none; rules on `main` that allow a merge commit alone; no workflow run at
+ * the head; a head that lacks no commit of the base; the base read again as
+ * the name `base` holds, `main` where it is absent, or a failure with the
+ * words `base-fails` holds; the merge, refused with the words `refuse` holds,
+ * or noted as made in `merged`; and the pull request, at `HEAD` into `main`,
+ * merged where `merged` stands. Any other call exits 97.
+ */
+function mergeGh() {
+  const base = mkdtempSync(join(tmpdir(), "release-merge-"));
+  cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+  const folder = join(base, "gh");
+  mkdirSync(folder);
+  const reviews = JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } });
+  const viewed = (state: string, commit: string) => `{"number":80,"url":"${URL}","state":"${state}","isDraft":false,"headRefOid":"${HEAD}","baseRefName":"main","mergedAt":null,"mergeCommit":${commit},"statusCheckRollup":[]}`;
+  const gh = standIn(
+    join(folder, "gh"),
+    [
+      `d='${folder}'`,
+      'printf \'%s\\n\' "$*" >> "$d/calls"',
+      'case "$1 $2" in',
+      '  "repo view") if [ -e "$d/repo-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi',
+      '    echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
+      `  "api graphql") echo '${reviews}' ;;`,
+      '  "pr view") if [ "$5" = baseRefName ]; then',
+      '      if [ -e "$d/base-fails" ]; then cat "$d/base-fails" >&2; exit 1; fi',
+      '      printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base" 2>/dev/null || echo main)"',
+      `    elif [ -e "$d/merged" ]; then echo '${viewed("MERGED", `{"oid":"${MERGE_COMMIT}"}`)}'; else echo '${viewed("OPEN", "null")}'; fi ;;`,
+      '  "pr merge") if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi; touch "$d/merged" ;;',
+      '  "api "*) case "$2" in',
+      '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
+      '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */compare/*) echo \'{"behind_by":0}\' ;;',
+      "    *) exit 97 ;;",
+      "  esac ;;",
+      "  *) exit 97 ;;",
+      "esac",
+    ].join("\n"),
+  );
+  const env = Object.fromEntries(Object.entries({ PATH: process.env.PATH }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  const ended = new AbortController();
+  const cli: GitHubCli = { gh: [gh], env, cwd: base, limitMs: 30_000, ended: ended.signal };
+  const at = (name: string): string => join(folder, name);
+  return {
+    folder: base,
+    cli,
+    ended,
+    turns: new MergeTurns(),
+    set: (name: string, text = "") => writeFileSync(at(name), text),
+    calls: (): string[] => (existsSync(at("calls")) ? readFileSync(at("calls"), "utf8").split("\n").filter((line) => line !== "") : []),
+  };
+}
+
+/** The pull request as the caller's view read and judged it. */
+const pullRequest = { url: URL, number: 80, base: "main", head: HEAD };
+
+/** Whether the turns of `main` let a turn taken now start, so the merge's turn has ended. */
+const turnEnded = async (turns: MergeTurns, folder: string): Promise<boolean> => {
+  const next = turns.take(folder, "main");
+  const ready = await Promise.race([next.ready.then(() => true), pause(1_000, "a turn of main whose start would show the turn before it never ended").then(() => false)]);
+  next.end();
+  return ready;
+};
+
+describe("a delegated merge of a pull request that declares no work item", () => {
+  it("asks GitHub nothing before a turn of its base taken before it has ended, then reads the turn's reads at once, hands them to the judgment, reads the base again last, merges right after it with the method and the head, and reads the pull request again (H1)", async () => {
+    const w = mergeGh();
+    const before = w.turns.take(w.folder, "main");
+    const judged: MergeReads[] = [];
+    const judge = (reads: MergeReads): MergeJudged => {
+      judged.push(reads);
+      return owedOnReads(reads);
+    };
+    const ended = delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge });
+    // A wait that measures time on purpose: a merge that waits for its turn holds no state a case can read, so the case gives one that did not wait the time it takes, then reads that it asked nothing.
+    await pause(300, "a delegated merge that did not wait for its turn");
+    expect(w.calls()).toEqual([]);
+    before.end();
+    const end = await ended;
+    expect(end).toMatchObject({ asked: true, after: { state: "merged", mergeCommit: MERGE_COMMIT } });
+    expect(judged).toEqual([{ reviews: { holds: false, why: null }, method: { method: "merge", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } }]);
+    const calls = w.calls();
+    expect([calls.slice(0, 5).sort(), calls.slice(5)]).toEqual([[REPO_VIEW, REVIEWS, RULES, RUNS, COMPARE].sort(), [BASE_AGAIN, MERGE, VIEW]]);
+    expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("asks no merge and reads no base where the judgment holds the merge, gives the judgment's sentence, and ends its turn", async () => {
+    const w = mergeGh();
+    const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: () => ({ owed: false, says: "A hold of the caller's." }) });
+    expect(end).toEqual({ asked: false, says: "A hold of the caller's." });
+    expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
+    expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("asks no merge where GitHub names another base at the read again, gives the sentence that names both bases, and ends its turn (A13)", async () => {
+    const w = mergeGh();
+    w.set("base", "develop");
+    const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads });
+    expect(end).toEqual({ asked: false, says: "The pull request's base on GitHub is now develop, and Owlery judged its merge into main, so it does not merge it." });
+    expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN]);
+    expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("asks no merge where the read of the base again fails, and gives the sentence with gh's words (A14)", async () => {
+    const w = mergeGh();
+    w.set("base-fails", "HTTP 502: Bad Gateway\n");
+    const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads });
+    expect(end).toEqual({ asked: false, says: "Owlery could not read the pull request's base again before its merge into main, so it does not merge it: gh pr view exited with code 1: HTTP 502: Bad Gateway." });
+    expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN]);
+  });
+
+  it("gives GitHub's words where GitHub refused the merge, reads the pull request no more, and ends its turn", async () => {
+    const w = mergeGh();
+    w.set("refuse", "GraphQL: Head branch was modified. Review and try the merge again.\n");
+    const end = await delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads });
+    expect(end).toEqual({ asked: false, says: "Owlery's merge did not go through: gh pr merge exited with code 1: GraphQL: Head branch was modified. Review and try the merge again." });
+    expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([BASE_AGAIN, MERGE]);
+    expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("throws where gh repo view fails in its turn, after it ended the turn", async () => {
+    const w = mergeGh();
+    w.set("repo-fails");
+    await expect(delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads })).rejects.toThrow("gh repo view exited with code 1: HTTP 502: Bad Gateway");
+    expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
+    expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("asks GitHub nothing where the daemon's close fired while it waited for its turn, and gives no sentence", async () => {
+    const w = mergeGh();
+    const before = w.turns.take(w.folder, "main");
+    const ended = delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads });
+    w.ended.abort();
+    before.end();
+    expect(await ended).toEqual({ asked: false, says: null });
+    expect(w.calls()).toEqual([]);
+  });
+});

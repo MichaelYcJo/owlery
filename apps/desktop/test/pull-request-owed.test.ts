@@ -78,15 +78,21 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ reads: null, merge: "the person" }))).toEqual({ owed: false, why: null });
   });
 
-  it("holds the merge with the read's sentence where no method stands for the base, the head lacks the base's tip, or a run of the head has not ended or did not pass, the method first and the tip before the runs (A2, A5, A6, A7)", () => {
+  it("holds the merge with the read's sentence where no method stands for the base, the head lacks the base's tip, marked as the tip's hold, or a run of the head has not ended or did not pass, the method first and the tip before the runs (A2, A5, A6, A7, and #683 Scope item 4)", () => {
     const method = { method: null, why: "No merge method is allowed both by the repository and by the rules on release/x, so Owlery merges nothing into it." } as const;
     const tip = { holds: false, behind: 2, why: "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them." } as const;
     const runs = { ended: false, reason: "running", why: "The workflow check is in_progress on the pull request's head, and Owlery merges once every run has ended and none has failed, so a run GitHub skipped lets the merge go." } as const;
     expect(mergeOwed(given({ reads: { ...READS, method } }))).toEqual({ owed: false, why: method.why });
-    expect(mergeOwed(given({ reads: { ...READS, tip } }))).toEqual({ owed: false, why: tip.why });
+    expect(mergeOwed(given({ reads: { ...READS, tip } }))).toEqual({ owed: false, why: tip.why, tip: true });
     expect(mergeOwed(given({ reads: { ...READS, runs } }))).toEqual({ owed: false, why: runs.why });
     expect(mergeOwed(given({ reads: { ...READS, method, runs, tip } }))).toEqual({ owed: false, why: method.why });
-    expect(mergeOwed(given({ reads: { ...READS, runs, tip } }))).toEqual({ owed: false, why: tip.why });
+    expect(mergeOwed(given({ reads: { ...READS, runs, tip } }))).toEqual({ owed: false, why: tip.why, tip: true });
+  });
+
+  it("does not mark as the tip's hold a hold whose comparison of the head with the base was not read, as it says nothing of what the head lacks (#683 Scope item 4)", () => {
+    const unread = { holds: false, behind: null, why: "Owlery could not read how the pull request's head compares with release/x, so it does not merge it: gh api printed no comparison Owlery reads." } as const;
+    const held = mergeOwed(given({ reads: { ...READS, tip: unread } }));
+    expect([held, "tip" in held]).toEqual([{ owed: false, why: unread.why }, false]);
   });
 
   it("holds the merge where a request for changes stands, with the read's sentence and the authors oldest first, before the method, the base's tip and the runs; holds it with the read's sentence and no authors where the reviews were not read; and holds nothing on reviews where another condition fails first or nothing was asked of Owlery (#1359 S1, S8, S11, S12, S13)", () => {
@@ -157,8 +163,18 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     for (const list of [[], [passed("build")]]) {
       expect(mergeOwed(given({}, { checks: list.length === 0 ? "none" : "passed", list, inspected: false })), String(list.length)).toEqual({ owed: false, why: none });
     }
-    // A NEUTRAL or SKIPPED inspection, such as the draft's "judged when it is ready", passes the line's mark and judged nothing.
+    // A SKIPPED or failed inspection, and one the read gave no verdict of, holds with this sentence.
     expect(mergeOwed(given({}, { inspected: false }))).toEqual({ owed: false, why: none });
+    for (const state of ["skipped", "failed", "pending"] as const) expect(mergeOwed(given({}, { inspected: false, inspectionCheck: { state, link: null } })), state).toEqual({ owed: false, why: none });
+  });
+
+  it("holds a head whose inspection reads neutral, a hotfix branch's status that GitHub lists success among them, with the sentence that the check judged nothing, and one whose verdict reads passed while the head is not inspected with the sentence that Owlery could not read it (round 1 of #1640, H3)", () => {
+    // A hotfix branch whose head holds a cleared inspection while another arm of the check refuses it: GitHub lists the status inspection success, titled "Skipped for a hotfix branch: cleared at the head commit, with other refusals", which Owlery reads neutral.
+    const neutral = given({}, { list: [passed("build"), { name: "inspection", state: "neutral", link: null }], inspectionCheck: { state: "neutral", link: null }, inspected: false });
+    expect(mergeOwed(neutral)).toEqual({ owed: false, why: "The check inspection on the pull request's head judged nothing, as a draft's or a hotfix branch's result does, so Owlery does not merge it." });
+    // A status success whose description the read of the head's statuses did not give (`github.ts#viewPullRequestUpdated`).
+    expect(mergeOwed(given({}, { inspectionCheck: { state: "passed", link: null }, inspected: false }))).toEqual({ owed: false, why: "Owlery could not read from GitHub whether the check inspection on the pull request's head judged the work, so it does not merge it until a later read does." });
+    expect(mergeOwed(given({}, { inspectionCheck: { state: "passed", link: null } }))).toEqual({ owed: true, method: "squash" });
   });
 
   it("owes none while a heavy decision the person's look does not hold stands decided, or a step stands left, and says so; and owes it once the person has read the one and taken the other (#55, scenarios 9 and 10)", () => {

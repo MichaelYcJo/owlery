@@ -181,7 +181,7 @@ export function releaseTagOf(version: string): { name: string; message: string }
 }
 
 /** The release's pull request as `github.ts#viewPullRequest` gives it, with what the merge reads of it. */
-export type ClosePullRequest = Pick<PullRequest, "number" | "state" | "head" | "checks" | "list"> & { base: string; draft: boolean; inspected: boolean };
+export type ClosePullRequest = Pick<PullRequest, "number" | "state" | "head" | "checks" | "list" | "inspectionCheck"> & { base: string; draft: boolean; inspected: boolean };
 
 /** What `closeMergeOwed` answers: the merge owed with its method; none, with the sentence of what it waits for; or, where `reads` was not given, that it is owed on every other condition and waits on `MergeReads`, the reviews read among them. */
 export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false; says: string } | { owed: "read" };
@@ -193,7 +193,11 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * no newest run of a check GitHub lists at its head failed or still runs, a
  * neutral or a skipped one letting the merge go, with the check
  * `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), and
- * its head holds no directory its settle removes (`unsettled`, H2). Where all
+ * its head holds no directory its settle removes (`unsettled`, H2). A head
+ * whose `INSPECTION_CHECK` reads `passed` and that is still not inspected,
+ * as where `github.ts#viewPullRequestUpdated` could not read a status's
+ * description, holds with the sentence that Owlery could not read whether
+ * the check judged the work. Where all
  * of those hold and `reads` is null, it answers `read`, so the reads of GitHub
  * a merge takes are made only for a merge owed on every other condition.
  * Given `reads`, it owes the merge with the method the repository and the
@@ -216,7 +220,10 @@ export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }:
   if (pullRequest.checks === "pending") return held(`A check on the head of ${named} still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.`);
   const failed = pullRequest.list.find((check) => check.state === "failed");
   if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the head of ${named}, so Owlery does not merge it.`);
-  if (pullRequest.checks !== "passed" || !pullRequest.inspected) return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);
+  if (pullRequest.checks !== "passed" || !pullRequest.inspected) {
+    if (pullRequest.inspectionCheck?.state === "passed") return held(`Owlery could not read from GitHub whether the check ${INSPECTION_CHECK} on the head of ${named} judged the work, so it does not merge it until a later read does.`);
+    return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);
+  }
   if (unsettled.length > 0) return held(`The head of ${named} holds ${joinedWithAnd(unsettled.map(({ directory }) => directory))}, which the settle removes, so Owlery does not merge it.`);
   if (reads === null) return { owed: "read" };
   if (reads.reviews.holds) return held(reads.reviews.changes.length > 0 ? closeSays.changesHeld(pullRequest.number, reads.reviews.changes) : reads.reviews.why);

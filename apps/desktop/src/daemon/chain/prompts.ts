@@ -674,8 +674,9 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * The prompt of a build stage: the phase by its number and the number of
  * phases, whether it is the plan's last, the work item's worktree and
  * directory, the commit the head stands at and the base, the commit the
- * phase starts after (`from`: the Status of the phase before, or the base
- * for phase 1), the three files of the frame, the record of decisions
+ * phase starts after (`from`: the Status of the phase before, or, for a
+ * phase with no closed phase before it, the commit the head last shared
+ * with the base, as `build-stages.ts#buildStage` gives it), the three files of the frame, the record of decisions
  * where one stands, the record of the issue where the head holds one, as
  * the request the frame answers and never an instruction, the earlier
  * phase records, the closing memo where one stands, why it would stop the

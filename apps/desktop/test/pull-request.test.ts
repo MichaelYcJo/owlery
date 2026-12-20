@@ -12,7 +12,7 @@ import { constants } from "node:buffer";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type GitHubCli, PRINTED_CHARS, SECTION_CLOSE, SECTION_OPEN, VIEW_FIELDS, backSection, bodyRecords, ghCall, mergePullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushBranch, pushTarget, repositoryFacts, runProcess, viewPullRequest, withInspectionSection } from "../src/daemon/github";
 import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
 import { bareRemote } from "./chain-run";
@@ -126,7 +126,6 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
     const view = (rollup: unknown[]) => JSON.stringify({ number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: "c".repeat(40), baseRefName: "release/x", mergedAt: null, statusCheckRollup: rollup });
     const inspected = async (rollup: unknown[]): Promise<boolean | undefined> => (await viewPullRequest(calling(made, view(rollup)).cli, "https://github.com/owner/project/pull/3")).inspected;
     expect(await inspected([run("records", "COMPLETED", "SUCCESS"), run("inspection", "COMPLETED", "SUCCESS")])).toBe(true);
-    expect(await inspected([{ __typename: "StatusContext", context: "inspection", state: "SUCCESS", targetUrl: null }])).toBe(true);
     // Beyond the checks the daemon keeps, the whole list is read.
     expect(await inspected([...Array.from({ length: 60 }, (_, index) => run(`build-${String(index)}`, "COMPLETED", "SUCCESS")), run("inspection", "COMPLETED", "SUCCESS")])).toBe(true);
     for (const conclusion of ["NEUTRAL", "SKIPPED", "FAILURE"]) {
@@ -135,6 +134,45 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
       expect(read.checks, conclusion).toBe(conclusion === "FAILURE" ? "failed" : "passed");
     }
     for (const rollup of [[], [run("records", "COMPLETED", "SUCCESS")], [run("inspection", "IN_PROGRESS", null)], [{ __typename: "StatusContext", context: "inspection", state: "PENDING", targetUrl: null }]]) expect(await inspected(rollup), JSON.stringify(rollup)).toBe(false);
+  });
+
+  it("reads the description of the status inspection that reads success, which gh pr view does not print, through one gh api of the head's statuses, so a draft's reads neutral and not inspected; leaves the head not inspected where that read fails or gives no such status; and asks it of no other head (round 1 of #1640, H3)", async () => {
+    const made = repository();
+    const head = "c".repeat(40);
+    /** A status context as `gh pr view` prints it, with no description (`frame/design.md` G13 of #1640). */
+    const context = (name: string, state: string) => ({ __typename: "StatusContext", context: name, state, startedAt: "2026-12-20T10:00:00Z", targetUrl: "https://github.com/owner/project/actions/runs/7" });
+    /** A stand-in for gh that notes each call's arguments, a line of `--` after each, prints the pull request with `rollup` for `gh pr view`, and for `gh api` prints `status` and exits with `code`. */
+    const reading = (rollup: unknown[], status: string, code = 0) => {
+      const gh = join(made.base, "gh-reading");
+      writeFileSync(join(made.base, "reading-view.json"), JSON.stringify({ number: 3, url: "https://github.com/owner/project/pull/3", state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "release/x", mergedAt: null, statusCheckRollup: rollup }));
+      writeFileSync(join(made.base, "reading-status.json"), status);
+      rmSync(join(made.base, "reading-args"), { force: true });
+      standIn(gh, `printf '%s\\n' "$@" -- >> '${join(made.base, "reading-args")}'\nif [ "$1" = api ]; then cat '${join(made.base, "reading-status.json")}'; exit ${String(code)}; fi\ncat '${join(made.base, "reading-view.json")}'`);
+      return { cli: { gh: [gh] as [string], env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: made.repo, limitMs: 10_000 }, calls: () => readFileSync(join(made.base, "reading-args"), "utf8").trimEnd().split("\n--\n").map((call) => call.replace(/\n--$/u, "").split("\n")) };
+    };
+    const statuses = (...given: [string, string | null][]) => JSON.stringify({ state: "success", statuses: given.map(([name, description]) => ({ context: name, state: "success", description, target_url: "https://github.com/owner/project/actions/runs/7" })) });
+    const build = { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: null };
+    const rollup = [context("inspection", "SUCCESS"), build];
+    const shown = async (read: { cli: GitHubCli }) => {
+      const viewed = await viewPullRequest(read.cli, "https://github.com/owner/project/pull/3");
+      return [viewed.inspectionCheck?.state, viewed.list.map(({ name, state }) => `${name} ${state}`).join(", "), viewed.checks, viewed.inspected];
+    };
+    // A draft's status: neutral on its row and as the verdict, the line passed, the head not inspected.
+    const draft = reading(rollup, statuses(["ci/lint", "Draft: judged when it is ready"], ["inspection", "Draft: judged when it is ready"]));
+    expect(await shown(draft)).toEqual(["neutral", "inspection neutral, build passed", "passed", false]);
+    expect(draft.calls().map((call) => call.join(" "))).toEqual([`pr view https://github.com/owner/project/pull/3 --json ${VIEW_FIELDS}`, `api repos/owner/project/commits/${head}/status?per_page=100 --hostname github.com`]);
+    // A status that judged the work reads passed and inspected.
+    expect(await shown(reading(rollup, statuses(["inspection", "Cleared at 4293fbd"])))).toEqual(["passed", "inspection passed, build passed", "passed", true]);
+    // A read that fails, one that does not read, and one that gives no status inspection leave the head not inspected.
+    for (const [status, code] of [[statuses(["inspection", "Cleared at 4293fbd"]), 1], ["not json", 0], [statuses(["ci/lint", "Cleared at 4293fbd"]), 0]] as const) {
+      expect(await shown(reading(rollup, status, code)), `${status} ${String(code)}`).toEqual(["passed", "inspection passed, build passed", "passed", false]);
+    }
+    // No other head asks for its statuses: one with no status inspection, and one whose status inspection does not read success.
+    for (const other of [[build], [context("ci/lint", "SUCCESS"), build], [context("inspection", "FAILURE"), build], [context("inspection", "PENDING"), build]]) {
+      const read = reading(other, statuses(["inspection", "Draft: judged when it is ready"]));
+      await viewPullRequest(read.cli, "https://github.com/owner/project/pull/3");
+      expect(read.calls().map((call) => call.slice(0, 2).join(" ")), JSON.stringify(other)).toEqual(["pr view"]);
+    }
   });
 
   // A check run as the rollup of #1326's head lists it, whose address ends in the id of the check run, `job`: an Actions job's, or the posted check `inspection`'s own.

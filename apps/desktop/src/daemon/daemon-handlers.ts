@@ -25,6 +25,7 @@ import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
 import type { MachineSubject } from "./daemon-machine";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import type { OpenPullRequestSubject } from "./daemon-open-pull-request";
+import type { PublishDraftSubject } from "./daemon-publish-draft";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
@@ -80,6 +81,8 @@ export interface Subjects {
   ledgerExport: Pick<LedgerExportSubject, "exportLedger">;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
+  /** The press that publishes a draft release: the ask for its note and the publish. */
+  publishDraft: Pick<PublishDraftSubject, "composeReleaseNote" | "publishDraftRelease">;
   /** The watch's handlers: the read of a failed check's output, the read of the texts of what others wrote on the pull request and the set aside of what they wrote, each of which the root sends the subject's answer to. */
   pullRequest: { readCheckOutput: Handler<"readCheckOutput">; readPullRequestComments: Handler<"readPullRequestComments">; setAsidePullRequestComments: Handler<"setAsidePullRequestComments"> };
   lineComments: LineCommentsSubject;
@@ -90,7 +93,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -164,6 +167,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     readLoss: (socket, message) => workItems.readLoss(socket, message),
     deleteWorkItem: (socket, message) => workItems.deleteWorkItem(socket, message),
     mergePullRequest: (socket, message) => mergePullRequest.mergePullRequest(socket, message),
+    composeReleaseNote: (socket, message) => publishDraft.composeReleaseNote(socket, message),
+    publishDraftRelease: (socket, message) => publishDraft.publishDraftRelease(socket, message),
     stopGate: (socket, message) => gate.stopAtRequest(socket, message),
     openPullRequest: (socket, message) => openPullRequest.openAtRequest(socket, message),
     readGateOutput: (socket, message) => gate.readGateOutput(socket, message),

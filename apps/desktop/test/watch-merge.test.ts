@@ -3,8 +3,12 @@
 // order of the merges into one base (`src/daemon/daemon-pull-request.ts`,
 // #918's H1, H3, H4 and H5, and #1359's *Scope* items 2 and 3): no review's
 // request for changes standing, the method the base's rules allow, every run of
-// the head ended and passed, the head at the base's tip, and one merge into a
-// base at a time, the watch's and a person's press of "Merge"
+// the head ended and passed, the head at the base's tip, where the world's
+// base, a branch of the clone, leaves the daemon no base to merge into the
+// branch (#683 H2's fourth case), the pull request's base read again as the
+// last read of GitHub and still the base judged, with the branch's head read
+// after it (`src/daemon/base-again.ts`), and one merge into a base at a time,
+// the watch's and a person's press of "Merge"
 // (`src/daemon/daemon-merge-pull-request.ts`) alike, the work item made first
 // going first. Every daemon runs on the fake adapter, on a world of two work
 // items of one repository whose chains cleared with the merge delegated into
@@ -12,12 +16,13 @@
 // request by its number and each read by the worktree it runs in, so no case
 // reaches GitHub and none starts an agent or a pane. What each read gives
 // from an answer stands in `merge-reviews.test.ts`, `merge-method.test.ts`,
-// `head-runs.test.ts` and `base-tip.test.ts`, which arm holds the merge in `pull-request-owed.test.ts`,
+// `head-runs.test.ts`, `base-tip.test.ts` and `base-again.test.ts`, which arm holds the merge in `pull-request-owed.test.ts`,
 // the turns in `merge-turns.test.ts`, and the watch's merge of one work item
 // end to end, a merge GitHub refused among it, in `chain-pull-request.test.ts`.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { localBaseSays } from "../src/daemon/base-bring-up";
 import { Daemon } from "../src/daemon/daemon";
 import { VIEW_FIELDS } from "../src/daemon/github";
 import { changesHeldSays, reviewsArgs } from "../src/daemon/merge-reviews";
@@ -103,7 +108,15 @@ const delegatedWork = world(delegatedCleared);
  * went through, at the head of the worktree it runs in, its check
  * `inspection` passed, or running where `running-<number>` stands, and
  * holds while `view-held-<number>` stands until
- * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. `pr merge` holds while `merge-held` stands,
+ * `view-released-<number>` does, and fails with exit 1 while `view-fails-<number>` stands, after that hold. The read of
+ * the base alone (`pr view <address> --json baseRefName`) holds while
+ * `base-again-held` stands until `base-again-released` does, commits once in
+ * the worktree it runs in and notes `landed <number>` where
+ * `base-again-commit-<number>` stands, as a commit that lands while GitHub
+ * answers, then fails once
+ * with exit 1 where `base-again-fails-<number>` stands, or gives once the base
+ * `base-again-<number>` holds where it stands, taking the file away either
+ * way. `pr merge` holds while `merge-held` stands,
  * the first call taking it, until `merge-released` does, then notes
  * `merged <number>`. `repo view` gives every method allowed and merge as the
  * person's default; the rules on a branch allow a squash alone, or say what
@@ -134,6 +147,12 @@ function mergeGh(base: string) {
       'case "$1 $2" in',
       '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
       '  "pr view") n=${3##*/}',
+      '    if [ "$5" = baseRefName ]; then',
+      '      if [ -e "$d/base-again-held" ]; then while [ ! -e "$d/base-again-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
+      '      if [ -e "$d/base-again-commit-$n" ]; then rm -f "$d/base-again-commit-$n"; git commit -q --no-verify --allow-empty -m landed && printf \'landed %s\\n\' "$n" >> "$d/calls"; fi',
+      '      if [ -e "$d/base-again-fails-$n" ]; then rm -f "$d/base-again-fails-$n"; echo "HTTP 502" >&2; exit 1; fi',
+      '      if [ -e "$d/base-again-$n" ]; then printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n")"; rm -f "$d/base-again-$n"; exit 0; fi',
+      '    fi',
       '    if [ "$h" = 1 ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    if [ "$f" = 1 ]; then echo "HTTP 502" >&2; exit 1; fi',
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED',
@@ -196,7 +215,10 @@ const comparePath = (at: string): string => `api repos/{owner}/{repo}/compare/${
 const reviewsCall = (number: number): string => ["api", "graphql", ...reviewsArgs(urlOf(number), number, null)].join(" ");
 /** An answer of the reviews read that holds a review for each login, state and minute given, on one page. */
 const reviewsOf = (...reviews: [string, string, number][]): string => JSON.stringify({ data: { repository: { pullRequest: { reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: reviews.map(([login, state, minute]) => ({ databaseId: minute, state, submittedAt: `2026-12-17T10:0${String(minute)}:00Z`, author: { login } })) } } } } });
-const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.`;
+/** The read of the pull request's base again, the last read of GitHub before its merge, as the stand-in notes it. */
+const baseAgain = (number: number): string => `pr view ${urlOf(number)} --json baseRefName`;
+/** The hold of a merge on the base's tip where the head lacks the count given of the base's commits: the tip's sentence, then why Owlery merges nothing into the branch, since the world's base is a branch of the clone (#683 H2's fourth case). */
+const lacks = (count: number): string => `The pull request's head lacks ${String(count)} ${count === 1 ? "commit" : "commits"} of ${BASE}, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them. ${localBaseSays(BASE)}`;
 
 describe("the watch's merge of a delegated pull request", () => {
   it("merges with a squash where the base's rules allow it alone, against the person's default of merge, after it read the reviews, the rules, the runs of the head and the base's tip, and holds the next work item into that base, which lacks the commit the merge made (A1, A9)", async () => {
@@ -205,11 +227,86 @@ describe("the watch's merge of a delegated pull request", () => {
     const two = head(w.second.worktree);
     await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === lacks(1) ? true : undefined));
     const calls = w.callsIn(w.first);
-    expect([calls.slice(0, 2), calls.slice(2, 6).sort(), calls.slice(6)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [reviewsCall(1), RULES_PATH, runsPath(one), comparePath(one)].sort(), [`pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
+    expect([calls.slice(0, 2), calls.slice(2, 6).sort(), calls.slice(6)]).toEqual([[`pr view ${urlOf(1)} --json ${VIEW_FIELDS}`, REPO_VIEW], [reviewsCall(1), RULES_PATH, runsPath(one), comparePath(one)].sort(), [baseAgain(1), `pr merge ${urlOf(1)} --squash --match-head-commit ${one}`, `pr view ${urlOf(1)} --json ${VIEW_FIELDS}`]]);
     expect(w.callsIn(w.second).filter((call) => call.startsWith("pr merge"))).toEqual([]);
     expect(w.callsIn(w.second)).toContain(comparePath(two));
     // GitHub reads the first pull request merged once its merge went through.
     await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+  });
+
+  it("reads each pull request's base again as the last call of gh before its merge, the second's after the first's merge ended, in its own turn of the base (A1, A6)", async () => {
+    const w = await watching((gh) => gh.set("behind", "0"));
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.state === "merged" ? true : undefined));
+    const calls = w.gh.calls();
+    const at = (item: { worktree: string }, call: string): number => calls.indexOf(`${basename(item.worktree)} ${call}`);
+    const merges = [`pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`, `pr merge ${urlOf(2)} --squash --match-head-commit ${head(w.second.worktree)}`];
+    // The stand-in notes every call of gh in one list, so no call of gh stands between each read of the base and its merge.
+    expect([at(w.first, merges[0]!) - at(w.first, baseAgain(1)), at(w.second, merges[1]!) - at(w.second, baseAgain(2))]).toEqual([1, 1]);
+    expect(at(w.second, baseAgain(2))).toBeGreaterThan(calls.indexOf("merged 1"));
+  });
+
+  it("asks no merge where a commit lands on the branch while GitHub answers the read of the base again, since the branch's head is read after that read (A1)", async () => {
+    const w = await watching((gh) => {
+      gh.set("behind", "0");
+      gh.set("base-again-commit-1");
+    });
+    // The second's merge waits for its turn of the base until the first's merge read has ended, so it comes after any merge of the first that read asked.
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(w.gh.calls().filter((call) => call === "landed 1" || call.includes(` pr merge ${urlOf(1)} `))).toEqual(["landed 1"]);
+  });
+
+  it("asks no merge where GitHub gives the default branch as the base at the read again, holds it with a sentence that names both bases, and merges at the next read, where the base is the one judged again (A2, A4)", async () => {
+    const w = await watching((gh) => {
+      gh.set("behind", "0");
+      gh.set("base-again-1", "main");
+    });
+    const says = `The pull request's base on GitHub is now main, and Owlery judged its merge into ${BASE}, so it does not merge it.`;
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
+    expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
+    // The second's merge into the base went in that turn, and the hold is no merge asked, so the next read asks the first's at the same head and checks.
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([`pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
+  });
+
+  it("asks no merge where the read of the base again fails, holds it with a sentence that says so with gh's first line, and merges at the next read (A3)", async () => {
+    const w = await watching((gh) => {
+      gh.set("behind", "0");
+      gh.set("base-again-fails-1");
+    });
+    const says = `Owlery could not read the pull request's base again before its merge into ${BASE}, so it does not merge it: gh pr view exited with code 1: HTTP 502.`;
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.held === says ? true : undefined));
+    expect(w.callsIn(w.first).filter((call) => call.startsWith("pr merge"))).toEqual([]);
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+  });
+
+  it("asks no merge and stores nothing where the daemon closes during the read of the base again (A5)", async () => {
+    const w = await watching((gh) => {
+      gh.set("behind", "0");
+      gh.set("base-again-held");
+    });
+    await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
+    await w.d.close();
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
+    const store = JSON.parse(readFileSync(join(w.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { id: number; pullRequest: PullRequest | null }[] }[] };
+    // The pull request stands as the case stored it: no read of the watch stored over it, and no hold.
+    const stored = store.repositories[0]!.workItems.find(({ id }) => id === w.first.id)?.pullRequest;
+    expect([stored?.state, stored?.readAt, stored?.held]).toEqual(["open", 1, undefined]);
+  });
+
+  it("refuses a person's press of Merge, with the sentence that names both bases and no merge asked, where the base read again in the press's turn is another than the one read at the press, and merges at the next press", async () => {
+    // A review that requests changes holds the watch's merges, and does not hold a press.
+    const w = await watching((gh) => gh.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1])));
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.changesHold?.[0] === "dana" ? true : undefined));
+    w.gh.set("base-again-1", "main");
+    const says = `The pull request's base on GitHub is now main, and Owlery judged its merge into ${BASE}, so it does not merge it.`;
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toEqual({ type: "error", requestId: 1, message: says });
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 2, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 2, workItemId: w.first.id });
+    const calls = w.callsIn(w.first);
+    expect(calls[calls.indexOf(`pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`) - 1]).toBe(baseAgain(1));
   });
 
   it("holds the merge with a sentence that names the base where the rules on it do not read, and a press of Merge is refused with that sentence (A2)", async () => {

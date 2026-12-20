@@ -77,8 +77,27 @@ describe("the reads of a failure's output (H3)", () => {
     // A job's address with a query after it still names the job, whose log is read, and its title is given apart too.
     const job = gh({ [`api ${CHECKS}`]: { check_runs: [checkRun({ details_url: `${LINK}?pr=12`, html_url: null }, { title: "Tests failed" })] }, "run view": "FAIL\n" });
     expect(await readCheckOutput(job, URL, EVENT)).toEqual({ text: "Tests failed\n\nFAIL\n", title: "Tests failed" });
-    // A commit status has no title.
-    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [{ context: "app", description: "refused", target_url: LINK }] } }), URL, EVENT)).toEqual({ text: "refused", title: null });
+    // A commit status's description is its title, and one with none has none.
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [{ context: "app", description: "refused", target_url: LINK }] } }), URL, EVENT)).toEqual({ text: "refused", title: "refused" });
+    expect(await readCheckOutput(gh({ [`api ${CHECKS}`]: { check_runs: [] }, [`api ${STATUS}`]: { statuses: [{ context: "app", description: null, target_url: LINK }] } }), URL, EVENT)).toEqual({ text: "", title: null });
+  });
+
+  it("gives the description of a failed status inspection as the text and the title, before the check run of that name an earlier release's check posted at the same head (A6, H3 of #1640)", async () => {
+    const run = "https://github.com/owner/project/actions/runs/50512944101";
+    const title = "Inspection lapsed: a commit landed after 4293fbd";
+    const posted = checkRun({ id: 9, name: "inspection", details_url: "https://github.com/owner/project/runs/9", html_url: "https://github.com/owner/project/runs/9", app: null }, { title: "Cleared at 4293fbd", summary: "The inspection is cleared" });
+    const checks = `repos/owner/project/commits/${HEAD}/check-runs?check_name=inspection&per_page=100`;
+    for (const link of [run, null]) {
+      const read = gh({ [`api ${checks}`]: { check_runs: [posted] }, [`api ${STATUS}`]: { statuses: [{ context: "inspection", description: title, target_url: run }] } });
+      expect(await readCheckOutput(read, URL, { name: "inspection", link, head: HEAD }), String(link)).toEqual({ text: title, title });
+      expect(read.calls.map(([, call]) => call), String(link)).toEqual([checks, STATUS]);
+    }
+    // The check run of the event's own address is read with no read of the statuses, and the check run of the name where no status of it stands.
+    const own = gh({ [`api ${checks}`]: { check_runs: [posted] } });
+    expect(await readCheckOutput(own, URL, { name: "inspection", link: "https://github.com/owner/project/runs/9", head: HEAD })).toEqual({ text: "Cleared at 4293fbd\n\nThe inspection is cleared", title: "Cleared at 4293fbd" });
+    expect(own.calls.map(([, call]) => call)).toEqual([checks]);
+    const statusless = gh({ [`api ${checks}`]: { check_runs: [posted] }, [`api ${STATUS}`]: { statuses: [{ context: "app", description: "another check", target_url: LINK }] } });
+    expect((await readCheckOutput(statusless, URL, { name: "inspection", link: run, head: HEAD })).title).toBe("Cleared at 4293fbd");
   });
 
   it("takes the check run of the event's address among those of its name, and the first of its name where no address matches or the event has none", async () => {

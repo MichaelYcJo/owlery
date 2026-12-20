@@ -1,8 +1,8 @@
 # The pull request check of Owlery: a pull request that declares a work item
 # carries the records it owes, and a ready one carries a cleared inspection
 # at its head. A pull request that declares no work item is not judged.
-# The check posts its verdict as the check `inspection` on the pull request's
-# head commit, which an administrator can make required.
+# The check posts its verdict as the commit status `inspection` on the pull
+# request's head commit, which an administrator can make required.
 # This file fetches the check from Owlery's repository at one release, the
 # one named below. That line moves when the file is written again.
 
@@ -20,6 +20,7 @@ concurrency:
 permissions:
   contents: read
   checks: write
+  statuses: write
 
 jobs:
   records:
@@ -35,12 +36,12 @@ jobs:
           fetch-depth: 0 # the check reads the commits since the base branch
 
       # The release's tag, or the release's branch until the tag exists.
-      - name: the check, at Owlery 0.12.0
+      - name: the check, at Owlery 0.13.0
         shell: bash
         run: |
-          git clone --quiet --depth 1 --branch v0.12.0 \
+          git clone --quiet --depth 1 --branch v0.13.0 \
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \
-          || git clone --quiet --depth 1 --branch release/v0.12.0 \
+          || git clone --quiet --depth 1 --branch release/v0.13.0 \
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"
 
       - name: a declared work item carries the records it owes

@@ -15,16 +15,20 @@ export const INSPECTION_CHECK = "inspection";
 
 /**
  * What the last read of a pull request that succeeded found of the check
- * `INSPECTION_CHECK` at its head (`frame/design.md` H1 of #1387): the newest
- * check run of that name among every entry of the `statusCheckRollup`, by its
- * name alone, as the reading for Owlery's delegated merge picks it
- * (`daemon/pull-request-checks.ts#inspectionCheckIn`), its `state` read as a
- * check's row reads a check run and its `link` its address, or null where
- * GitHub gives none. Where the rollup lists a status context of that name
- * that reads `SUCCESS`, it is `passed` at that context's address, and where it
- * lists no check run of that name, the first status context of that name is
- * read as a check's row reads one. So `state` reads `passed` exactly where
- * the delegated merge reads the head inspected.
+ * `INSPECTION_CHECK` at its head (`frame/design.md` H1 of #1387): its
+ * verdict among every entry of the `statusCheckRollup`, by its name alone, as
+ * the reading for Owlery's delegated merge picks it
+ * (`daemon/pull-request-checks.ts#inspectionCheckIn`): the first status
+ * context of that name where the rollup lists one, since Owlery's check posts
+ * its verdict as a commit status (`frame/design.md` H3 of #1640), and the
+ * newest check run of that name otherwise. Its `state` is read as a check's
+ * row reads the entry, a status titled as a result of the check that judged
+ * nothing reading `neutral`, and its `link` is the entry's address, or null
+ * where GitHub gives none. So `state` reads `passed` wherever the delegated
+ * merge reads the head inspected, and on one head more: one whose status of
+ * that name reads `SUCCESS` and whose description the read of the head's
+ * statuses did not give, which leaves the head not inspected
+ * (`daemon/github.ts#viewPullRequestUpdated`).
  */
 export interface InspectionCheck {
   state: PullRequestCheck["state"];
@@ -37,6 +41,22 @@ export interface DraftRelease {
   tag: string;
   url: string;
   createdAt: string;
+}
+
+/**
+ * A release the daemon read as a draft and a later read of the same
+ * repository read as published (H5 of #1259): its tag, its title as that
+ * later read gives it, which may be empty, and whether installed signed apps
+ * are offered it, as that read gave it. `offer` is null for a repository that
+ * is not the one a signed Owlery updates from (`releases.ts#RELEASES`);
+ * otherwise `"offered"` where GitHub marks the release latest and it holds the
+ * update's file, `"not-latest"` where GitHub does not mark it latest, and
+ * `"no-update"` where it marks it latest and it holds no update's file.
+ */
+export interface PublishedDraft {
+  tag: string;
+  title: string;
+  offer: "offered" | "not-latest" | "no-update" | null;
 }
 
 /** A tag of a repository whose run at its push failed and that no release names, as the daemon read it through the person's `gh` (H1 of #1260): the tag's name, the name of the workflow whose failed run GitHub updated last, its check suite's conclusion as GitHub spells it, such as `FAILURE` or `CANCELLED`, the address of the run's page, and when GitHub last updated the suite, in ISO 8601. */
@@ -78,7 +98,7 @@ export interface PullRequest {
   checks: "none" | "pending" | "passed" | "failed";
   /** Its checks, 50 at most. */
   list: PullRequestCheck[];
-  /** How many checks GitHub listed in all, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check (`daemon/pull-request-checks.ts#newestRuns`). */
+  /** How many checks GitHub listed in all, a run that a later run of the same check by the same workflow for the same event replaced not counted where Owlery read the event of each run of that check, nor a check run of `INSPECTION_CHECK` where a commit status of that name stands (`daemon/pull-request-checks.ts#newestRuns`). */
   listCount: number;
   /** The daemon's clock at the last read that succeeded. */
   readAt: number;
@@ -177,9 +197,10 @@ export interface CommentPlace {
  * asks for with `readCheckOutput`, `none` where GitHub gave no text, and
  * `unread` where no read of its text has succeeded. `title` is the title of
  * the output of the check run that read matched, as GitHub's REST answer
- * gives it in `output.title`, or null where that read matched a commit status
- * in place of a check run or the run's output has no title
- * (`frame/design.md` H2 of #1387): the store that sets `output` to `kept` or
+ * gives it in `output.title`, or the description of the commit status it
+ * matched, where Owlery's check posts its result's title (`frame/design.md`
+ * H3 of #1640), or null where the run's output or the status has none or the
+ * read matched neither (`frame/design.md` H2 of #1387): the store that sets `output` to `kept` or
  * `none` sets it in the same write, and a read keeps it with the event while
  * the event stands. It is absent while `output` is `unread`, and on an event a
  * daemon of an earlier build stored or kept, which a reader reads as no title

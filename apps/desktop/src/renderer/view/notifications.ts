@@ -2,10 +2,13 @@
 // request whose batch became ready, a work item parked with its questions, a
 // chain that stopped, an inspection that lapsed, a pull request that made a
 // line finish, a way back that ended, a check that failed at a pull
-// request's head, a person's writing on a pull request, and a session
-// whose agent waits or finished, and what a click on a session's
-// notification opens. Like every module of this folder, it draws nothing.
-import type { CommentEvent, FailedCheck, PullRequest } from "../../shared/protocol-github";
+// request's head, a person's writing on a pull request, a session
+// whose agent waits or finished, and a draft release of the repository a
+// signed Owlery updates from that was published, and what a click on a
+// session's notification opens. Like every module of this folder, it draws
+// nothing.
+import type { CommentEvent, FailedCheck, PublishedDraft, PullRequest } from "../../shared/protocol-github";
+import type { Repository } from "../../shared/protocol-repository";
 import type { AgentState, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { INSPECTION_LAPSED } from "./inspection-words";
@@ -178,6 +181,31 @@ export function pullRequestNotifications(before: readonly WorkItem[], workItems:
     const gives = pullRequestRow(pullRequest).is;
     if (why === null || !BRANCH_ROWS.includes(why) || gives !== "finished") return changed;
     return was !== null && pullRequestRow(was).is === gives ? changed : [...changed, told(stateHeading(gives))];
+  });
+}
+
+/** What the notification of a published draft says of each offer the daemon read (`protocol-github.ts#PublishedDraft`): whether installed signed apps are offered the version, and why not where they are not. */
+export const OFFER_SAYS: Readonly<Record<NonNullable<PublishedDraft["offer"]>, string>> = {
+  offered: "Installed signed apps are offered this version.",
+  "not-latest": "Installed signed apps are not offered this version, because GitHub's latest release is another.",
+  "no-update": "Installed signed apps are not offered this version, because the release holds no update files.",
+};
+
+/**
+ * The notifications for the drafts published since the window's lists were
+ * `before` (H5 of #1259): one for each release a repository of
+ * `repositories` holds as published whose `offer` is not null, which only a
+ * release of the repository a signed Owlery updates from has, and that the
+ * same repository in `before` did not hold by its tag. It is titled with the
+ * release's title, or its tag where it has none, followed by "is published",
+ * and says whether installed signed apps are offered it (`OFFER_SAYS`). The
+ * window's first lists after it connects are its `before` and raise none, so
+ * a window that connects after a publish raises none for it.
+ */
+export function publishNotifications(before: readonly Repository[], repositories: readonly Repository[]): { title: string; body: string }[] {
+  return repositories.flatMap((repository) => {
+    const held = new Set((before.find((earlier) => earlier.id === repository.id)?.published ?? []).map((release) => release.tag));
+    return (repository.published ?? []).flatMap(({ tag, title, offer }) => (offer === null || held.has(tag) ? [] : [{ title: `${title === "" ? tag : title} is published`, body: OFFER_SAYS[offer] }]));
   });
 }
 

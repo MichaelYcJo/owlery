@@ -3,8 +3,9 @@
 // person's git and `gh` in the repository's folder: the settle's commit made
 // from git's objects with an index of its own, its push to the release's
 // remote as the settle's branch, never by force, a branch of that name taken
-// where it already holds the settle, and the settle's pull request found or
-// opened. It touches no checkout, no index of the repository's own and no
+// where it already holds the settle, the settle's pull request found or
+// opened, and whether that pull request's head is the settle's commit of the
+// tip, which Owlery's merge of it reads (#1107's `frame/design.md` H2). It touches no checkout, no index of the repository's own and no
 // local branch. Each call ends where the signal of the `gh` it is given fires,
 // and each throws a sentence with the call's own words where it did not end
 // well. Nothing here decides whether a settle is owed: the names and the
@@ -15,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type GitHubCli, ghCall, pushCommit } from "./github";
 import { isRecord, json } from "./json-values";
-import { type ReleasePullRequest, fetchTip, openReleasePullRequest, releaseGit } from "./release-close-github";
+import { type ReleaseGit, type ReleasePullRequest, fetchTip, openReleasePullRequest, releaseGit } from "./release-close-github";
 import { SETTLE_SUBJECT, SETTLE_TRAILER } from "./settle-removal";
 
 /** How many paths one `git update-index` is handed, so no call passes the system's bound on a command's arguments. */
@@ -54,7 +55,36 @@ export async function settleCommit({ folder, cli }: SettleReach, tip: string, tr
   return (await releaseGit(folder, cli)(["commit-tree", tree, "-p", tip, "-m", SETTLE_SUBJECT, "-m", SETTLE_TRAILER])).trim();
 }
 
-/** How the settle's branch stands on the remote after `pushSettle`: pushed at the settle's commit, taken as a branch that already holds the settle of the tip, or holding another commit, which nothing pushes over. `commit` is the commit the branch holds. */
+/** Whether the commit `commit`, which the clone holds, is the settle of `tip` whose tree is `tree` (`settleTree`): its one parent is `tip` and its tree is `tree`. */
+async function holdsSettle(git: ReleaseGit, commit: string, tip: string, tree: string): Promise<boolean> {
+  const [, ...parents] = (await git(["rev-list", "--parents", "-n", "1", commit])).trim().split(" ");
+  return parents.length === 1 && parents[0] === tip && (await git(["rev-parse", `${commit}^{tree}`])).trim() === tree;
+}
+
+/**
+ * Whether `head`, the head GitHub names for the settle's pull request, is the
+ * settle's commit of `tip` (#1107's `frame/design.md` H2), which Owlery's
+ * merge of that pull request asks: after a fetch of the settle's branch
+ * `branch` from `remote`, its one parent is `tip`, the release branch's tip
+ * as the read's fetch gave it, and its tree is the tree of `tip` without the
+ * directories of `removes`, the removal's at that tip (`settleTree`). A head
+ * with another parent, more parents or another tree is not, and neither is
+ * one that is no commit's full id or whose objects the clone does not hold
+ * after the fetch. A fetch that fails throws its words.
+ */
+export async function readSettleHead(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; head: string }): Promise<boolean> {
+  const { remote, branch, tip, head } = given;
+  const git = releaseGit(reach.folder, reach.cli);
+  await fetchTip(git, remote, branch);
+  if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u.test(head)) return false;
+  const held = await git(["cat-file", "-e", `${head}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
+  return held && holdsSettle(git, head, tip, await settleTree(reach, tip, given.removes));
+}
+
+/** How the settle's branch stands on the remote after `pushSettle`:pushed at the settle's commit, taken as a branch that already holds the settle of the tip, or holding another commit, which nothing pushes over. `commit` is the commit the branch holds. */
 export type SettleBranchEnd = { stands: "pushed" | "taken" | "other"; commit: string };
 
 /**
@@ -78,9 +108,7 @@ export async function pushSettle(reach: SettleReach, given: { remote: string; br
     const listed = (await git(["ls-remote", remote, ref])).split("\n").some((line) => line.split("\t")[1] === ref);
     if (!listed) return null;
     const commit = await fetchTip(git, remote, branch);
-    const [, ...parents] = (await git(["rev-list", "--parents", "-n", "1", commit])).trim().split(" ");
-    const holds = parents.length === 1 && parents[0] === tip && (await git(["rev-parse", `${commit}^{tree}`])).trim() === tree;
-    return { stands: holds ? "taken" : "other", commit };
+    return { stands: (await holdsSettle(git, commit, tip, tree)) ? "taken" : "other", commit };
   };
   const before = await standing();
   if (before !== null) return before;

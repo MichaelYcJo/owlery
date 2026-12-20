@@ -19,10 +19,11 @@ export const DRAFT_OPENS = "Opens the draft on GitHub, where it is edited and pu
 /** What a press on a failed tag's row says to a pointer and to a screen reader. */
 export const FAILED_TAG_OPENS = "Opens the run on GitHub, where it can be run again";
 
-/** One draft's row: the release's title, or its tag where GitHub gave no title, its tag, its repository's name, how long ago it was made, and the address of its page. */
+/** One draft's row: the release's title, or its tag where GitHub gave no title, its tag, its repository's id and name, how long ago it was made, and the address of its page. The repository's id is what the row's "Publish…" asks the daemon about (./publish-draft). */
 export interface DraftRow {
   title: string;
   tag: string;
+  repositoryId: number;
   repository: string;
   age: string;
   url: string;
@@ -108,6 +109,7 @@ export function draftGroup(repositories: readonly Repository[], query: string, f
   const rows = newestFirst(repositories.flatMap((repository) => (repository.drafts ?? []).map((draft) => ({ draft, repository, at: timeOf(draft.createdAt) })))).map(({ draft, repository, at }) => ({
     title: draft.name === "" ? draft.tag : draft.name,
     tag: draft.tag,
+    repositoryId: repository.id,
     repository: repository.name,
     age: ageOf(at, now),
     url: draft.url,

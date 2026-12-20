@@ -41,7 +41,7 @@
 import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
-import type { MergeState, PullRequest, PullRequestCheck } from "../shared/protocol-github";
+import { INSPECTION_CHECK, type MergeState, type PullRequest, type PullRequestCheck } from "../shared/protocol-github";
 import { type Back, type FindingLine, STAGE_COLUMNS, type StageLine, costText, modelText } from "../shared/inspection-sheet";
 import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
 import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
@@ -54,6 +54,7 @@ import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
+import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
@@ -144,16 +145,25 @@ export interface Ended {
  * so do the calls of the dialog of a repository's shared workflows and of a
  * release's milestones (`github-search.ts#callGh`). Each stream keeps its first
  * `PRINTED_CHARS` characters, and with `keepEnd` the output stream keeps its
- * last, for a text read from its end, as a failed step's log is.
+ * last, for a text read from its end, as a failed step's log is. With `input`
+ * the process reads that text on its standard input, which then ends, as the
+ * publish of a draft hands `gh` its note (`daemon-publish-draft.ts`); without
+ * it the process's standard input is closed.
  */
-export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean }): Promise<Ended> {
+export function runProcess(command: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; limitMs: number; ended?: AbortSignal; keepEnd?: boolean; input?: string }): Promise<Ended> {
   return new Promise((resolve) => {
     const { ended } = options;
     if (ended?.aborted) {
       resolve({ code: null, signal: null, error: "it was ended before it started", out: "", err: "", stopped: false });
       return;
     }
-    const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const spawned = { cwd: options.cwd, env: options.env, detached: true };
+    const child = options.input === undefined ? spawn(command, args, { ...spawned, stdio: ["ignore", "pipe", "pipe"] }) : spawn(command, args, { ...spawned, stdio: ["pipe", "pipe", "pipe"] });
+    if (options.input !== undefined && child.stdin !== null) {
+      // A process that exits before it reads its input closes the pipe, and the write's error is no end of the run: the exit says how it ended.
+      child.stdin.on("error", () => undefined);
+      child.stdin.end(options.input);
+    }
     const printed = { out: "", err: "" };
     // The output's last pieces, where it keeps its end: a piece leaves once the pieces after it hold the bound, so no more than the bound and one piece is held.
     const tail: string[] = [];
@@ -402,15 +412,17 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * What `gh pr view` gives of a pull request: what the stage and the watch
  * store, its number, its address, its state, its head, its base, whether it
  * is a draft, its checks, what GitHub says of its merge where `gh` sent
- * it (`mergeStateOf`), the newest run of the check `INSPECTION_CHECK` where
- * GitHub lists one (`inspectionCheckIn`), and the id of its merge commit where it reads
+ * it (`mergeStateOf`), the verdict of the check `INSPECTION_CHECK` where
+ * GitHub lists a commit status or a check run of that name
+ * (`inspectionCheckIn`), and the id of its merge commit where it reads
  * `merged` and `gh` sent one; and `inspected`, which they do not store:
- * whether the newest run of the check `INSPECTION_CHECK` that GitHub lists on
- * the head, read by its name alone (`inspectedIn`), among all it lists and
- * not only the kept ones, concluded `SUCCESS`, which
- * `chain/pull-request.ts#mergeOwed` reads, since a `NEUTRAL` or a `SKIPPED`
- * one, such as the check's "Draft: judged when it is ready", passes the line's
- * mark and judged nothing.
+ * whether that verdict, read by its name alone (`inspectedIn`) among all
+ * GitHub lists on the head and not only the kept ones, passed, which
+ * `chain/pull-request.ts#mergeOwed` reads, since a run that concluded
+ * `NEUTRAL` or `SKIPPED`, and a status titled as a result that judged
+ * nothing, such as the check's "Draft: judged when it is ready", pass the
+ * line's mark and judged nothing; and a status of that name whose
+ * description Owlery could not read leaves the head not inspected too.
  */
 export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState" | "inspectionCheck" | "mergeCommit"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 
@@ -446,16 +458,33 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
  * The checks, the newest run of `INSPECTION_CHECK` and `inspected` are read by
  * `pull-request-checks.ts`, with the events of the head's workflow runs that
  * `readCheckEvents` reads and the jobs no runner took that
- * `unplaced-checks.ts#readUnplaced` reads at the daemon's clock.
+ * `unplaced-checks.ts#readUnplaced` reads at the daemon's clock. Where the
+ * rollup lists the commit status `INSPECTION_CHECK` in the state `SUCCESS`,
+ * its description, which `gh` does not print, is read from the head's
+ * combined statuses (`check-output.ts#statusesOf`) and set on that entry, and
+ * where that read fails or lists no such status, the head is not inspected.
  */
 export async function viewPullRequestUpdated(cli: GitHubCli, url: string): Promise<{ viewed: Viewed; updatedAt: string | null }> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
-  const rollup: readonly unknown[] = value.statusCheckRollup;
+  let rollup: readonly unknown[] = value.statusCheckRollup;
+  // gh's rollup gives a commit status no description (`frame/design.md` G13 of #1640), and the description of the status `INSPECTION_CHECK` that reads `SUCCESS` tells a result that judged nothing from one that judged, so that one status's description is read from the head's statuses, at one call of `gh api` for each read of such a head and at none for any other head.
+  let described = true;
+  if (rollup.some((entry) => isRecord(entry) && entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK && entry.state === "SUCCESS")) {
+    try {
+      const { host, owner, name } = repositoryOf(url);
+      const status = statusesOf(json(await ghCall(cli, "api", `repos/${owner}/${name}/commits/${value.headRefOid}/status?per_page=100`, ["--hostname", host])))?.find(({ context }) => context === INSPECTION_CHECK);
+      if (status === undefined) described = false;
+      else rollup = rollup.map((entry) => (isRecord(entry) && entry.__typename === "StatusContext" && entry.context === INSPECTION_CHECK ? { ...entry, description: status.description } : entry));
+    } catch {
+      described = false;
+    }
+  }
   const events = await readCheckEvents((args) => ghCall(cli, "api", "graphql", args), url, value.headRefOid, rollup);
   const unplaced = await readUnplaced((path, args) => ghCall(cli, "api", path, args), url, newestRuns(rollup, events).map(({ entry }) => entry), Date.now());
-  const inspected = inspectedIn(rollup);
+  // A description Owlery could not read leaves the head not inspected, since the status may hold a result that judged nothing.
+  const inspected = described && inspectedIn(rollup);
   const inspectionCheck = inspectionCheckIn(rollup);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;

@@ -165,6 +165,9 @@ describe("whether the close merges the release's pull request", () => {
     const uninspected = "GitHub lists no check inspection that concluded SUCCESS on the head of the release's pull request #90, so Owlery does not merge it.";
     expect(held({ inspected: false })).toEqual({ owed: false, says: uninspected });
     expect(held({ checks: "none" })).toEqual({ owed: false, says: uninspected });
+    // A status success whose description the read of the head's statuses did not give (`github.ts#viewPullRequestUpdated`, round 1 of #1640).
+    expect(held({ inspected: false, inspectionCheck: { state: "passed", link: null } })).toEqual({ owed: false, says: "Owlery could not read from GitHub whether the check inspection on the head of the release's pull request #90 judged the work, so it does not merge it until a later read does." });
+    expect(held({ inspected: false, inspectionCheck: { state: "failed", link: null } })).toEqual({ owed: false, says: uninspected });
     expect(held({}, [{ directory: "agentory/threads/1-a", why: null }])).toEqual({ owed: false, says: "The head of the release's pull request #90 holds agentory/threads/1-a, which the settle removes, so Owlery does not merge it." });
   });
 

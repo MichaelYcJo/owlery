@@ -19,7 +19,8 @@
 // daemon ends, for a restart or for a complete quit, at a choice of the
 // application menu, are ./removal; and the Accounts dialog is ./accounts,
 // and the usage meter with its panel ./usage. The notice of a newer release
-// and the update's dialog are ./update.
+// and the update's dialog are ./update. The dialog that publishes a draft
+// release is ./publish-draft.
 // What a dialog's wait on the daemon's answer needs is ./dialog, and the
 // lists several dialogs draw are ./dialog-lists. How a menu is drawn is ./menu. The theme, the appearance
 // and their two controls are ./theme, and the choice of when the Mac is kept awake
@@ -55,7 +56,7 @@ import { daemonLists, daemonNotice, refusalSays } from "./view/connection";
 import { agentKind } from "./view/form";
 import { commandKey, inboxKey, type StateFilter } from "./view/lists";
 import { menuKey, menuTarget } from "./view/menus";
-import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens } from "./view/notifications";
+import { batchNotifications, chainNotifications, notificationFor, parkNotifications, lapseNotifications, pullRequestNotifications, notificationOpens, publishNotifications } from "./view/notifications";
 import { changedSet, changedSetAfter } from "./view/summary";
 import { enterView, initView, leaveView, showPaneButtons, showView, takeStarted } from "./work-item-view";
 import { showTerminalColours } from "./screens";
@@ -86,6 +87,7 @@ import { conversationsDialog, initConversations, showConversations, takeConversa
 import { adoptionsDialogElement, askAdoptionPlan, showAdoptions, showsAdoptionPlan, takeAdoptions, takeAdoptionPlan, takeAdoptionsRefusal, takePublishMark, takeSharedFound, takeSourceListing, takeSourceUsers, initAdoptions } from "./adoptions";
 import { initRelease, releaseDialogElement, showRelease, takeRelease, takeReleaseRefusal } from "./release-dialog";
 import { initSettle, settleDialogElement, showSettle, takeSettlePlan, takeSettled } from "./settle";
+import { initPublishDraft, publishDraftDialog, showPublishDraft, takeNoteComposed, takePublishDraftRefusal, takePublished } from "./publish-draft";
 import { deleteDialog, readDeleteLoss, removeDialog, forgetRemoveLosses, showRemove, sessionsDialog, showArchive, readArchivePlan, takeArchivePlan, takeArchivePlanRefused, showDelete, daemonDialog, showDaemonEnding, takeDeleteLoss, takeRemoveLoss, takeTrashed, takeTrashRefused, initRemoval } from "./removal";
 import { accountsDialog, drawAccountsDialog, showAccountsEntry, takeAddEnded, accountsAsked, takeAccountsAnswer, initAccounts } from "./accounts";
 import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
@@ -378,16 +380,18 @@ function drawLists(): void {
   if (adoptionsDialogElement.open) showAdoptions();
   if (releaseDialogElement.open) showRelease();
   if (settleDialogElement.open) showSettle();
+  if (publishDraftDialog.open) showPublishDraft();
   // The form's "Issue" field says whether the repository lacks the records place, and which work item carries an issue, as the lists now give them. Drawn only at
   // the field's own events and at the answers to its own requests, a sentence the lists had made false stood until the press of Create blurred the field, and the
   // form drawn without it moved Create away from the press before its release, so no click came (issue #440).
   if (workItemDialog.open) issues.redraw();
 }
 
-/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head and of a person's new writing on a pull request, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
+/** Takes the daemon's lists at an `inbox`: notifies of each state that changed, of each work item that was parked with questions, of each request whose batch became ready, of each chain that stopped, of each inspection that lapsed, of each pull request that made its work item's line finish, of each check that failed at a pull request's head, of a person's new writing on a pull request and of a draft of the repository a signed Owlery updates from that was published, with a notification that answers a click, drops the closed panes, lets go the unsaved edits kept for work items the lists no longer hold, and draws the sidebar and the screen in front through the hold. */
 function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repositories?: Repository[]; archived?: WorkItem[] }): void {
   const before = new Map<number, AgentState | null>(held.sessions.map((session) => [session.id, session.state]));
   const heldBefore = [...held.workItems, ...held.archived];
+  const repositoriesBefore = held.repositories;
   held.sessions = next.sessions;
   held.workItems = next.workItems;
   forgetEdits(held.workItems);
@@ -415,6 +419,10 @@ function takeLists(next: { sessions: SessionInfo[]; workItems: WorkItem[]; repos
       void window.owlery.comeForward();
       openQuestions(told.request);
     };
+  }
+  // A draft of the repository a signed Owlery updates from that a read found published says once whether installed signed apps are offered it, and a click brings the window forward.
+  for (const told of publishNotifications(repositoriesBefore, held.repositories)) {
+    notifier.raise(told.title, told.body).onclick = () => void window.owlery.comeForward();
   }
   dropClosed(new Set(held.sessions.map((session) => session.id)));
   draws.draw(drawLists);
@@ -748,6 +756,8 @@ const HANDLERS: Handlers = {
     if (takeReleaseRefusal(message)) return;
     // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
     if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
+    // So is a refused ask for a draft's note or a refused publish of it, in the dialog that publishes the draft, which keeps the note.
+    if (takePublishDraftRefusal(message.requestId, message)) return;
     // A refused request of the Accounts dialog is said in it.
     if (takeAccountsAnswer(message.requestId, said)) return;
     // A refused refresh of the usage panel is said in it, which stays open.
@@ -797,6 +807,9 @@ const HANDLERS: Handlers = {
   milestoneIssues: takeRelease,
   releasePlan: takeRelease,
   releaseOpened: takeRelease,
+  // The answers of the dialog that publishes a draft release (#1259), each its own to take: an answer to a request of a dialog that closed since is let go.
+  releaseNoteComposed: takeNoteComposed,
+  draftReleasePublished: (message) => takePublished(message.requestId),
 };
 
 function onMessage(message: ServerMessage): void {
@@ -920,6 +933,7 @@ initConversations();
 initAdoptions();
 initRelease();
 initSettle();
+initPublishDraft();
 refusalsInSight();
 
 void connect();
