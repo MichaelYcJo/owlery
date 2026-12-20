@@ -287,6 +287,24 @@ describe("a work item's chain", () => {
     expect(order).toEqual(["the inspector starts, and the gate's process has exited", "the chain rests, after exit inspector 4"]);
   });
 
+  it("names in round 1's prompt the run of lines a merge of the base dropped, under the merge with its message, as the chain command's `owed` does (A8 and A9 of #825)", async () => {
+    const prompts: string[] = [];
+    const proofer = (_given: unknown, prompt: string): string => {
+      prompts.push(prompt);
+      return "I read the branch.";
+    };
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: roles({ proofer }) });
+    const a = workItems[0]!;
+    write(made.repo, "base.txt", "from the base\n");
+    const merged = commitAll(made.repo, "feat: the base's file");
+    git(a.worktree, "merge", "--quiet", "--no-ff", "--no-commit", "main");
+    git(a.worktree, "rm", "--quiet", "--force", "base.txt");
+    git(a.worktree, "commit", "--quiet", "-m", "Merge main, without base.txt");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "stopped");
+    expect(prompts[0]).toContain(`, of \`${merged.slice(0, 7)}\`, whose message reads:\n  > Merge main, without base.txt\n  - \`base.txt\`, line 1, added by \`${merged.slice(0, 7)}\`:\n    | from the base\n`);
+  });
+
   it("lists a stage's session with its prompt and no diff, gives the agent the diff of what the branch changed since it left its base, launches a round as the proofer and a fix pass as the crafter in the worktree, and counts on the stage the calls the role's rule refused", async () => {
     const { adapter, started } = noted(roles({}, { asks: (_prompt, role) => (role?.role === "proofer" ? [{ tool: "Write", action: "write", path: "notes.md", text: "notes.md" }] : []) }));
     const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });

@@ -9,7 +9,10 @@
 // issue that moves it and presses the control that opens the release, which
 // stops at a milestone it cannot make, then continues the opening from the
 // dialog's list of releases, once to a stop at an issue it cannot read and
-// once to its end. The repository's `.worktreesetup` notes each
+// once to its end. Once the release is open, the dialog names the issues of
+// its milestone as the daemon follows it through the stand-in, and hands over
+// one a person added to the milestone (#1238), and the plan of a version typed
+// stays while a refresh reads the milestone again. The repository's `.worktreesetup` notes each
 // worktree whose setup runs. The repository names no broad gate, so the
 // chain of each work item the release hands over stops before any stage, and
 // no agent starts. A later case of the same app presses the dialog's ask for
@@ -29,6 +32,7 @@ import { PROPOSAL_ASKING, PROPOSAL_INTRO, PROPOSE_LABEL, WITHDRAW_LABEL } from "
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { alive, atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { pressRefresh } from "./refresh-press";
 import { milestone, releaseGh, viewed } from "./release-gh";
 import { git, temporaryRepository } from "./repositories";
 import { until, within } from "./waits";
@@ -71,6 +75,10 @@ describe("the dialog Open a release in the built app (A1)", () => {
     gh.write("issues.json", [7, 8].map((number) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/owner/project/issues/${String(number)}`, labels: [], assignees: [], updatedAt: "2026-12-14T00:00:00Z" })));
     gh.write("view-7.json", viewed(7, "Issue 7"));
     gh.write("view-8.json", viewed(8, "Issue 8"));
+    // The milestone of the release, as the daemon follows it once the release is open (#1238): the two issues the opening hands over, two more a person added on GitHub, and one closed.
+    gh.write("milestone-issues.json", [...[7, 8, 9, 10].map((number) => ({ number, title: `Issue ${String(number)}`, html_url: `https://github.com/owner/project/issues/${String(number)}`, state: "open" })), { number: 5, title: "Issue 5", html_url: "https://github.com/owner/project/issues/5", state: "closed" }]);
+    gh.write("view-9.json", viewed(9, "Issue 9"));
+    gh.write("view-10.json", viewed(10, "Issue 10"));
     app = await BuiltApp.start({ OWLERY_WORKTREES: made.root }, { gh: gh.gh[0] });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`["summary-screen", "inbox-screen", "history-screen"].some((id) => document.getElementById(id)?.hidden === false)`, "a screen in front");
@@ -162,6 +170,68 @@ describe("the dialog Open a release in the built app (A1)", () => {
     // The row says the release is open, and after it what its close waits for once the daemon read the close (#1107).
     await openDialog();
     await app.until(`document.getElementById("release-releases").textContent.startsWith("Release 0.8.0, on release/next: open.")`, "the release listed open");
+    await app.click("#release-cancel");
+  });
+
+  it("names the open release's issues in its row, the daemon's reading of its milestone, and offers Hand over on each open one no work item was made from, once the row says what a hand-over's work item runs; a press holds every other Hand over while it waits, a refusal is said above the dialog's foot, and a press that holds hands the issue over with that setup, after which the row offers nothing for it (#1238 S1, S2, W1 to W3)", async () => {
+    const lines = `[...document.querySelectorAll("#release-releases > li > ul > li")]`;
+    const offered = `document.querySelectorAll("#release-releases > li > ul button:not([disabled])").length`;
+    const handOver = (issue: number): Promise<unknown> => value(`${lines}.find((line) => line.querySelector("span").textContent.startsWith("#${String(issue)} ")).querySelector("button").click()`);
+    await openDialog();
+    // The opening handed #7 and #8 over, so the row offers "Hand over" on #9 and #10 alone, once the plan of the release's version says what a hand-over's work item runs.
+    await app.until(`${lines}.length === 4 && ${offered} === 2`, "the release's open issues, with Hand over on the two no work item was made from");
+    expect(await value<string[]>(`${lines}.map((line) => [line.querySelector("span").textContent, line.querySelectorAll("button").length].join("|"))`)).toEqual(["#7 Issue 7|0", "#8 Issue 8|0", "#9 Issue 9, with no work item of the release|1", "#10 Issue 10, with no work item of the release|1"]);
+    const setup = `A hand-over's work item copies no ignored file, then runs: echo \`basename "$PWD"\` >> '${setups}'`;
+    expect(await value<string[]>(`[...document.querySelectorAll("#release-releases > li > p")].map((sentence) => sentence.textContent)`)).toEqual(["The milestone's closed issues: #5.", setup]);
+    // While the press of #9 waits on its read of the issue's milestone, no "Hand over" sends; ended there, the press is refused, and the refusal stands above the dialog's foot.
+    gh.hold("milestone", true);
+    await handOver(9);
+    const [held] = await until(() => (gh.held().length === 1 ? gh.held() : undefined), "the press's read of the issue's milestone held");
+    await app.until(`${offered} === 0`, "every Hand over held while the press waits");
+    await handOver(10);
+    gh.hold("milestone", false);
+    process.kill(held as number, "SIGTERM");
+    await app.until(`document.getElementById("release-error").textContent !== "" && ${offered} === 2`, "the ended press's refusal, with Hand over sending again");
+    // #9 is not in the milestone on GitHub as the press reads it, so the press is refused with the daemon's sentence.
+    await handOver(9);
+    await app.until(`document.getElementById("release-error").textContent.includes("add it to the milestone on GitHub first")`, "the refusal of an issue the milestone does not hold");
+    // Once the issue stands in the milestone, the press hands it over: the dialog stays open, the description gains the issue's line, the work item ran the setup the row showed, and the row offers nothing for #9.
+    gh.write("in-9", "");
+    await handOver(9);
+    await app.until(`${lines}.map((line) => line.querySelector("span").textContent).includes("#9 Issue 9") && ${offered} === 1 && document.getElementById("release-error").textContent === ""`, "the row once #9 was handed over");
+    expect(await value<boolean>(`document.getElementById("release-dialog").open`)).toBe(true);
+    expect(gh.description()).toMatch(/Owlery took #9 on: handed over from release\/v0\.8\.0 on \d{4}-\d{2}-\d{2}\.$/u);
+    const ran = await until(() => {
+      const lines = readFileSync(setups, "utf8").split("\n").filter((line) => line !== "");
+      return lines.includes("issue-9") ? lines : undefined;
+    }, "the setup of the work item of #9");
+    expect(ran.sort()).toEqual(["issue-7", "issue-8", "issue-9"]);
+    // The press of #10 while #9's waited sent nothing: no read of #10's milestone stands among the calls.
+    expect(gh.calls().filter((call) => call.startsWith("issue view 10 "))).toEqual([]);
+    await app.click("#release-cancel");
+  });
+
+  it("keeps the plan of the version typed when a read of the open release's milestone fails, and when one reads another issue, since a read moves no release (round 1's finding 1)", async () => {
+    const plan = `document.getElementById("release-plan").textContent`;
+    const says = `[...document.querySelectorAll("#release-releases > li > p")].map((sentence) => sentence.textContent)`;
+    const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
+    // The plan reads the milestone of the version by its title through `milestones.ts#milestoneTitled`, the one call of the case that lists the milestones in every state, so a plan the dialog drops and asks again adds one such call, whenever the drop lands.
+    const planReads = (): number => gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/milestones?state=all")).length;
+    await openDialog();
+    await put("release-version", "0.9.0", "input");
+    await app.until(`${plan} !== "" && !${plan}.startsWith("Asking")`, "the plan of the version typed");
+    const planned = await text("release-plan");
+    const asked = planReads();
+    // Each read is the refresh's look, pressed once the window's earlier request has ended (./refresh-press.ts), and each changes what the row shows, so the lists reach the window.
+    gh.fail("milestone-issues", 1, "HTTP 502: Bad Gateway");
+    await pressRefresh(app, "page");
+    await app.until(`${says}.some((sentence) => sentence.startsWith("The latest read of the milestone failed") && sentence.includes("HTTP 502"))`, "the row with the failed read");
+    gh.write("milestone-issues.json", [...[7, 8, 9, 10, 11].map((number) => ({ number, title: `Issue ${String(number)}`, html_url: `https://github.com/owner/project/issues/${String(number)}`, state: "open" })), { number: 5, title: "Issue 5", html_url: "https://github.com/owner/project/issues/5", state: "closed" }]);
+    await pressRefresh(app, "page");
+    await app.until(`${lines}.some((line) => line.startsWith("#11 ")) && !${says}.some((sentence) => sentence.startsWith("The latest read"))`, "the row with #11 read");
+    // A plan dropped at either draw reads "Asking what the release takes…" until its answer comes, and the stand-in notes the answer's call before it answers, so once the plan reads as typed again a drop's call stands among the calls.
+    await app.until(`${plan} === ${JSON.stringify(planned)}`, "the plan of the version typed after the two reads");
+    expect(planReads()).toBe(asked);
     await app.click("#release-cancel");
   });
 

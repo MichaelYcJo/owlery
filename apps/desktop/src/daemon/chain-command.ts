@@ -22,6 +22,11 @@
 // daemon listens. `choose-route` asks the daemon there the route the work item
 // stores, or has it keep the route the person answered in the pane, and
 // `start` asks it the stored route where the pane's environment names none.
+// `drops` names, before the session commits a merge it resolved, each run of
+// lines the merged side inserted that what is staged does not hold
+// (`merge-drops.ts`). It reads a worktree in which a merge is under way,
+// which the read of `chain-command-here.ts#here` that most subcommands take
+// refuses.
 //
 // Each subcommand but `ask` and `run` prints one JSON object on its first
 // line and exits with 0, or writes a sentence to its error output and exits
@@ -39,8 +44,8 @@
 // (`chainCommand`). What the command reads of where it runs stands in
 // `chain-command-here.ts`, the subcommands that set a work item up in
 // `chain-command-setup.ts`, the stages' subcommands in
-// `chain-command-stages.ts`, `comments` in `chain-command-comments.ts`, and
-// `ask` and `run` in
+// `chain-command-stages.ts`, `comments` in `chain-command-comments.ts`,
+// `drops` in `chain-command-drops.ts`, and `ask` and `run` in
 // `chain-command-own-ends.ts`.
 import { chainStoppedSays } from "./chain/says";
 import { type CommandContext, type CommandEnd, Refusal, USAGE } from "./chain-command-here";
@@ -48,11 +53,12 @@ import { chooseRoute, migrate, models, start } from "./chain-command-setup";
 import { body, fixPass, gate, inspect, owed, round, route } from "./chain-command-stages";
 import { ask, run } from "./chain-command-own-ends";
 import { comments } from "./chain-command-comments";
+import { drops } from "./chain-command-drops";
 
 /** The subcommands, in the order the usage names them. */
-export const SUBCOMMANDS = ["owed", "choose-route", "models", "start", "route", "round", "fix-pass", "comments", "gate", "inspect", "body", "migrate", "ask", "run"] as const;
+export const SUBCOMMANDS = ["owed", "choose-route", "models", "start", "route", "round", "fix-pass", "comments", "gate", "inspect", "body", "migrate", "drops", "ask", "run"] as const;
 
-const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, "choose-route": chooseRoute, models, start, route, round, "fix-pass": fixPass, comments, gate, inspect, body, migrate };
+const RUNS: Record<Exclude<(typeof SUBCOMMANDS)[number], "ask" | "run">, (context: CommandContext, args: readonly string[]) => Promise<object>> = { owed, "choose-route": chooseRoute, models, start, route, round, "fix-pass": fixPass, comments, gate, inspect, body, migrate, drops };
 
 /** The subcommands that end in their own way, each as its own comment says. */
 const OWN_ENDS: Record<"ask" | "run", (context: CommandContext, args: readonly string[]) => Promise<CommandEnd>> = { ask, run };
