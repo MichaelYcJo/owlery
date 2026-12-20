@@ -42,6 +42,11 @@ function directoryOf(place: Pick<Place, "worktree" | "directory">): string {
   return relative(place.worktree, place.directory).split("\\").join("/");
 }
 
+/** The chain's sentence while the pass on a merge runs, which names the base by its name as the work item stores it, as `chain/says.ts#runningSays` words a stage's. */
+export function mergePassSays(base: Pick<TakenBase, "name">): string {
+  return `The crafter's pass on the merge of ${base.name}, which stopped in conflict, is running.`;
+}
+
 /** The number the next merge record of a work item's directory takes at a commit: one more than the highest number of a record the commit holds in its `trail/merges/` folder, and 1 where it holds none. `directory` is the work item's directory from the worktree's top. */
 export async function nextMergeNumber(worktree: string, directory: string, at: string): Promise<number> {
   const numbers = (await filesAt(worktree, at, posix.join(directory, MERGES_FOLDER.split("\\").join("/")))).map((path) => mergeNumber(path.slice(path.lastIndexOf("/") + 1)) ?? 0);
