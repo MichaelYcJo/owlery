@@ -51,6 +51,9 @@ describe("the set of changes of an opening", () => {
       { reference: "#41", title: "Review a milestone", labels: ["feature", "daemon"], state: "open", text: "Line one.\nLine two." },
     ]);
     expect(JSON.stringify(set)).not.toContain("A comment's text.");
+    const long = `${"a".repeat(BODY_BYTES)}\nThe rest.`;
+    expect(changesOf([{ ...issue, body: long }])[0]?.text).toBe(bodyGiven(long));
+    expect(bodyGiven(long)).not.toBe(long);
   });
 
   it("gives a body of the bound or fewer bytes whole, and cuts a longer one at the last line end inside the bound, with a sentence that says so", () => {
