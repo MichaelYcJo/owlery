@@ -10,7 +10,7 @@
 // sends a message: the subjects keep each of those acts, and their order.
 import type { WordOwed } from "../shared/protocol-work-item";
 import { JUDGED_LABEL } from "../shared/protocol-route";
-import { CHAIN_STAGES, type PairKey, pairKey } from "../shared/protocol-roles";
+import { type PairKey, pairKey, ROLE_STAGES } from "../shared/protocol-roles";
 import { MODEL_CHOICES, MODEL_WORDS, type ModelChoice, type StageName } from "../shared/stage-models";
 import type { StageRange } from "../shared/stage-ranges";
 import { type BatchItem, type RequestBatch, requestBatch } from "../shared/batch";
@@ -244,7 +244,7 @@ export function modelsChosen(answered: readonly ModelAnswered[], workflow: { rea
   const chosen: ModelChosen[] = [];
   for (const { stage, label } of answered) {
     const model = MODEL_CHOICES.find((choice) => MODEL_WORDS[choice] === label);
-    const pair = CHAIN_STAGES.find((each) => each.stage === stage);
+    const pair = ROLE_STAGES.find((each) => each.stage === stage);
     if (model === undefined || pair === undefined) return { refused: `The answer ${label} names no model a stage runs on: ${MODEL_CHOICES.map((choice) => MODEL_WORDS[choice]).join(", ")}.` };
     const inWorkflow = workflow?.stages[pairKey(pair)]?.model ?? null;
     chosen.push({ stage, model, kept: model === modelFor({ model: inWorkflow }, null, defaults(stage), ranges(stage)).model });
