@@ -413,12 +413,13 @@ describe("the role bundle", () => {
     expect(flat("skills/verify/SKILL.md")).toContain("or, for a test of a unit the change adds, against a break of that unit, as *A unit: a break by hand* states,");
   });
 
-  it("asks the framer for the block of the work its build waits for, under Overlap with the release, judged from what the build reads and not from the order of the merges, with what Owlery does with it and what refuses the frame; the method sends the judgment there and has the report name the block; and the plan's template holds one block the daemon's reader reads as none (H1 and H2 of #917)", () => {
+  it("asks the framer for the block of the work its build waits for, under Overlap with the release, judged from what the build reads and not from the order of the merges, with the order the person gave a release as one more source that alone is no prerequisite (A7 of #1250), with what Owlery does with it and what refuses the frame; the method sends the judgment there and has the report name the block; and the plan's template holds one block the daemon's reader reads as none (H1 and H2 of #917)", () => {
     const framer = flat("agents/framer.md");
     for (const said of [
       "**A frame names the work its build waits for.** Under `frame/plan.md` *Overlap with the release*, after its table, one `aicd` block holds one line: `build-after:` and the issue of each work item whose pull request has to merge into the base before this work item's build can start, each written `#<N>` and named once, separated by single spaces, as `build-after: #12 #34`, or `build-after: none` where the build waits for none.",
       "Name an issue where a build of this work reads, changes or adds to what that issue's work adds to the base,",
-      "Judge it from the work item's own issue, from the issue's record and the frame of each other work item your prompt names, and from the rows of your *Overlap with the release*.",
+      "Judge it from the work item's own issue, from the issue's record and the frame of each other work item your prompt names, from the order the person gave the release where your prompt carries one, and from the rows of your *Overlap with the release*.",
+      "That order is one more source of the block, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where the build cannot start without its work.",
       "Name no item only because it merges first in a row of that table, since an order that spares a merge conflict holds no build back, and no issue whose work the base already holds.",
       "Owlery starts no build of the work item before each issue the block names has merged into the base, and your frame does not wait for any of them.",
       "the plan's `build-after:` block reads as the rule above gives it, stands once at most and does not name the work item's own issue,",
