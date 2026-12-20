@@ -84,8 +84,8 @@ describe("the box that settles a repository's releases", () => {
     expect(settlesField({}, true)).toEqual({});
   });
 
-  it("says under the box when Owlery settles a release, that the person merges its pull request or Owlery where it holds the release's merge, and that it writes no rule change", () => {
-    expect(SETTLES_SAYS).toBe('Once every work item of a release opened in "Open a release…" has merged, Owlery removes the released work records it does not keep in a commit on a branch of its own and opens its pull request into the release branch, which you merge, or Owlery merges where you gave Owlery the release\'s merge; it writes no rule change into the policy documents.');
+  it("says under the box when Owlery settles a release, that the person merges its pull request or Owlery where it holds the release's merge, and that a session first writes the rule changes and decides the rows, spends the person's usage, and leaves that pull request to the person (A14 of #1633)", () => {
+    expect(SETTLES_SAYS).toBe('Once every work item of a release opened in "Open a release…" has merged, Owlery removes the released work records it does not keep in a commit on a branch of its own and opens its pull request into the release branch, which you merge, or Owlery merges where you gave Owlery the release\'s merge; where the release\'s records hold rule changes or open rows, an agent\'s session first writes those rule changes into the policy documents and decides the rows, which spends your usage, and you merge that pull request yourself.');
   });
 });
 
