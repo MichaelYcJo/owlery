@@ -529,12 +529,15 @@ export function issueRecordPath(directory: string): string {
  * its directory where its branch's head holds one, and whether that head
  * holds `frame/design.md`, with its issue's number where that directory's
  * `issue.md` names one, and ends that paragraph with
- * `TAKES_NO_UNMERGED_WORK`, where it names none too. Then it asks for the
+ * `TAKES_NO_UNMERGED_WORK`, where it names none too. For each work item of a
+ * release, the paragraph of the release's order and issues follows
+ * (`release`, `release-opening.ts#releaseOrderSays`, #1250), and a work item
+ * of no release is given none. Then it asks for the
  * block of the plan's prerequisites (`prerequisites-record.ts`). Every path but the worktree's is from the top of
  * the worktree the prompt names (`openingLine`). The stage is given no diff:
  * the branch holds no build.
  */
-export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null }): StagePrompt {
+export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null; release?: string | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
     openingLine(`The frame of the work item \`${workItem}\``, given.worktree),
@@ -564,6 +567,7 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
           TAKES_NO_UNMERGED_WORK,
         ]),
     "",
+    ...(given.release === undefined || given.release === null ? [] : [given.release, ""]),
     `Name in the \`${BUILD_AFTER}\` block of \`${given.frame}/${PLAN_FILE}\` the issue of each work item whose pull request has to merge into the base before this work item's build can start, or write \`${BUILD_AFTER} none\`, as your definition states. Owlery starts no build of this work item before each issue it names has merged, and refuses the frame where the block does not read.`,
     "",
   ].join("\n");
