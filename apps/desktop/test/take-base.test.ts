@@ -7,7 +7,7 @@
 // which a later start reads as Owlery's and takes back (#920's A1, A8). Each case runs git in a temporary clone whose remote
 // is a folder of the machine, with the clone's own folder on a branch of the
 // work in place of a work item's worktree.
-import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
@@ -121,8 +121,12 @@ describe("the merge of the base into the work item's branch", () => {
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "diff", "--name-only", "--diff-filter=U").trim(), commitOf(made.repo, "MERGE_HEAD")]).toEqual([before, "README.md", read]);
     // A merge of another base, or with other trailers, is no merge Owlery left.
     expect([await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER]), await handedUnderWay(made.repo, "feat/second", "origin/other", [TRAILER]), await handedUnderWay(made.repo, "feat/second", "origin/main", ["IADD-Routing: 1795388700-other-work"])]).toEqual([true, false, false]);
+    const message = readFileSync(join(made.repo, ".git", "MERGE_MSG"), "utf8");
     expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])).toBe(true);
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD")), await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([before, "", false, false]);
+    // A message left with no merge under way is no merge to take back.
+    writeFileSync(join(made.repo, ".git", "MERGE_MSG"), message);
+    expect([await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER]), await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([false, false]);
   });
 
   it("gives a merge as made where its commit stands once the bounds ended git, as in a hook that runs after the merge, and leaves no merge noted as under way beside it", async () => {
