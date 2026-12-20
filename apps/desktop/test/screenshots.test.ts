@@ -137,8 +137,8 @@
 // commands, and no line says a wait of theirs. The run writes the daemon's
 // runs' file before the start, so the dialog says what ran.
 // The daemon reads the machine `BuiltApp` gives every start, so the dialog
-// says the same numbers on any Mac. The run starts no chain itself, and no
-// stage of one starts: it commits with git, in a work item's worktree, the records a
+// says the same numbers on any Mac. The run starts no chain itself: it
+// commits with git, in a work item's worktree, the records a
 // chain's stages write there, and it stores the chains of the parked work
 // item, of the finished one, of the view's work item and of the work item
 // whose stage waits for the machine in the daemon's run folder before the
