@@ -121,6 +121,17 @@ describe("the judgment's commit", () => {
     expect(git(folder, "status", "--porcelain=v1", "--untracked-files=all")).toBe(status);
   });
 
+  it("adds each path it takes as itself, so a policy root whose name holds a pattern's character takes no path the pattern matches (H3)", async () => {
+    const w = await copied();
+    const folder = await makeSettleWorktree(w.reach, w.root, w.tip);
+    cleanups.push(() => removeSettleWorktree(w.reach, folder));
+    write(folder, "d*s/rule.md", "# Rule\n");
+    write(folder, "docs/rule.md", "# Rule\n");
+    const made = await judgmentCommit(w.reach, { worktree: folder, tip: w.tip, version: "0.15.0", policyRoot: "d*s", directories: DIRECTORIES });
+    expect(made).toMatchObject({ takes: ["d*s/rule.md"], leaves: ["docs/rule.md"] });
+    expect(git(w.repo, "diff", "--name-status", "--no-renames", w.tip, made.commit ?? "").trim()).toBe("A\td*s/rule.md");
+  });
+
   it("makes no commit where the session changed no path it takes, and names each it left out (A11, A16)", async () => {
     const w = await copied();
     const folder = await makeSettleWorktree(w.reach, w.root, w.tip);

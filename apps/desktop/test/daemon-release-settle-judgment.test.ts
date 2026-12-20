@@ -65,6 +65,27 @@ function settler(remote: string, files: Record<string, string>): FakeAdapter & {
   return Object.assign(adapter, { pushedBefore });
 }
 
+/**
+ * Pushes to the settle's branch `branch` a commit on `tip` that writes each
+ * file `files` names, as another daemon's judgment, and where `removes` says
+ * the removal of `1-a` on it, and gives the branch's commit.
+ */
+function pushTheirs(w: { base: string; repo: string }, tip: string, branch: string, files: Record<string, string>, removes: boolean): string {
+  const folder = join(w.base, "theirs");
+  git(w.repo, "worktree", "add", "--quiet", "--detach", folder, tip);
+  for (const [path, text] of Object.entries(files)) write(folder, path, text);
+  git(folder, "add", "--all");
+  git(folder, "commit", "--quiet", "-m", "docs: settle the rule changes and the open rows of release 0.8.0");
+  if (removes) {
+    git(folder, "rm", "--quiet", "-r", `${T}/1-a`);
+    git(folder, "commit", "--quiet", "-m", SETTLE_SUBJECT);
+  }
+  const theirs = git(folder, "rev-parse", "HEAD").trim();
+  git(w.repo, "worktree", "remove", "--force", folder);
+  git(w.repo, "push", "--quiet", "origin", `${theirs}:refs/heads/${branch}`);
+  return theirs;
+}
+
 describe("the settler's judgment of a release's settle", () => {
   it("runs one settler's session in a worktree of its own at the tip before it pushes anything, commits the documents it wrote on the tip, puts the removal on that commit, and opens the settle's pull request with the settler's account and the paths it left out (A1, A3, A9, H3 to H5)", async () => {
     const w = await settling();
@@ -161,27 +182,35 @@ describe("the settler's judgment of a release's settle", () => {
     expect(adapter.starts).toHaveLength(1);
   });
 
-  it("starts no session where the settle's branch already holds a settle of the tip with a judgment's commit, takes it, and opens its pull request with no account (A12)", async () => {
+  it("starts no session where the settle's branch already holds a settle of the tip with a judgment's commit, takes it, and opens its pull request with no account, the removal read at that commit (A12)", async () => {
+    for (const [files, memo] of [[DESIGNED, false], [{ [`${T}/1-a/gaps.md`]: OLD_MEMO }, true]] as const) {
+      const w = await settling();
+      const tip = tipWith(w, files);
+      // Another daemon's settle of the tip: its judgment's commit, and the removal's on it, which removes `1-a` only once the memo is rewritten.
+      const branch = settleBranch("0.8.0", tip);
+      const theirs = pushTheirs(w, tip, branch, memo ? { [`${T}/1-a/gaps.md`]: NONE_MEMO } : { "docs/rules.md": "# Rules\n\nAnother daemon's rule.\n" }, true);
+      const adapter = settler(w.remote, {});
+      const run = await w.start({ roleAdapter: adapter });
+      await run.release((release) => release.close?.says === WAITS);
+      expect(adapter.starts).toEqual([]);
+      expect(w.remoteAt(branch)).toBe(theirs);
+      expect(w.body(branch)).toContain(`## What the settler wrote and decided\n\n${NO_ACCOUNT_SAYS}\n\n## Directories it removes\n\n- \`${T}/1-a\``);
+      expect(readFileSync(join(w.folder, "next"), "utf8").trim()).toBe("92");
+      await run.d.close();
+    }
+  });
+
+  it("starts no session and pushes and opens nothing where the settle's branch holds a commit on the tip that changes a path the judgment's commit does not take (A12)", async () => {
     const w = await settling();
     const tip = tipWith(w, DESIGNED);
-    // Another daemon's settle of the tip: its judgment's commit, and the removal's on it.
-    const folder = join(w.base, "theirs");
-    git(w.repo, "worktree", "add", "--quiet", "--detach", folder, tip);
-    write(folder, "docs/rules.md", "# Rules\n\nAnother daemon's rule.\n");
-    git(folder, "commit", "--quiet", "-am", "docs: settle the rule changes and the open rows of release 0.8.0");
-    git(folder, "rm", "--quiet", "-r", `${T}/1-a`);
-    git(folder, "commit", "--quiet", "-m", SETTLE_SUBJECT);
-    const theirs = git(folder, "rev-parse", "HEAD").trim();
-    git(w.repo, "worktree", "remove", "--force", folder);
     const branch = settleBranch("0.8.0", tip);
-    git(w.repo, "push", "--quiet", "origin", `${theirs}:refs/heads/${branch}`);
+    const theirs = pushTheirs(w, tip, branch, { "docs/rules.md": "# Rules\n\nA rule.\n", "notes.txt": "a note\n" }, false);
     const adapter = settler(w.remote, {});
     const run = await w.start({ roleAdapter: adapter });
-    await run.release((release) => release.close?.says === WAITS);
+    const other = settleSays.other(branch, "origin", theirs, tip);
+    await run.release((release) => release.close?.says === other);
     expect(adapter.starts).toEqual([]);
     expect(w.remoteAt(branch)).toBe(theirs);
-    const body = w.body(branch);
-    expect(body).toContain(`## What the settler wrote and decided\n\n${NO_ACCOUNT_SAYS}\n\n## Directories it removes\n\n- \`${T}/1-a\``);
-    expect(readFileSync(join(w.folder, "next"), "utf8").trim()).toBe("92");
+    expect(w.opened(branch)).toEqual([]);
   });
 });

@@ -207,7 +207,7 @@ describe("a settle's branch that holds a settler's judgment (#1633's H4, A12)", 
     expect(await readSettleBranch(w.reach, { remote: "origin", branch: "settle/v0.8.0-none", tip: w.tip, shape: shape(w) })).toBeNull();
   });
 
-  it("reads as another commit one on the tip whose diff holds a path the judgment's commit does not take or none, one that removes other directories than the removal at its parent, and one whose parent is no judgment's commit on the tip", async () => {
+  it("reads as another commit one on the tip whose diff holds a path the judgment's commit does not take or none, one that removes other directories than the removal at its parent, and one whose parent is no judgment's commit on the tip, a judgment's commit on another's among them", async () => {
     const w = await settled();
     const judged = commitOn(w, w.tip, { [MEMO]: "a memo\n" });
     const parent = git(w.repo, "rev-parse", `${w.tip}~1`).trim();
@@ -219,6 +219,7 @@ describe("a settle's branch that holds a settler's judgment (#1633's H4, A12)", 
       ["more", commitOn(w, judged, { [`${T}/1-x`]: null, [`${T}/2-x`]: null, [`${T}/4-[x]`]: null, [`${T}/3-y`]: null })],
       ["beside", commitOn(w, parent, { "docs/a.md": "# A\n" })],
       ["after", commitOn(w, outside, { [`${T}/1-x`]: null, [`${T}/2-x`]: null, [`${T}/4-[x]`]: null })],
+      ["under", commitOn(w, commitOn(w, judged, { "docs/b.md": "# B\n" }), { [`${T}/1-x`]: null, [`${T}/2-x`]: null, [`${T}/4-[x]`]: null })],
     ];
     for (const [name, commit] of cases) {
       git(w.repo, "push", "--quiet", "origin", `${commit}:refs/heads/settle/v0.8.0-${name}`);
