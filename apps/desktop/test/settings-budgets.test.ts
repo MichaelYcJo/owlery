@@ -39,7 +39,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
   };
   const open = async (): Promise<void> => {
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-    await app.until(`${SETTINGS_OPEN} && document.querySelectorAll("#app-settings-budget-rows .budget").length === 7`, "the Settings dialog with a row of budgets for each stage and for each work item");
+    await app.until(`${SETTINGS_OPEN} && document.querySelectorAll("#app-settings-budget-rows .budget").length === 8`, "the Settings dialog with a row of budgets for each stage and for each work item");
   };
   /** A person's typing in a budget's field, over what it held, after the dialog's scroll brought the field into the window. */
   const type = async (key: string, unit: "tokens" | "usd", text: string): Promise<void> => {
@@ -159,6 +159,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
         ["", ""],
         ["", ""],
         ["", ""],
+        ["", ""],
         ["", "25.00"],
       ]);
     } finally {
@@ -187,7 +188,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
     // The cancel leaves the daemon's budgets as they were, and the next opening draws them and not what was typed: the work item's $25.00, which another window set, and no budget on the stage where "0" was typed.
     await open();
-    expect((await shown()).map(({ tokens, usd }) => [tokens, usd])).toEqual([["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", "25.00"]]);
+    expect((await shown()).map(({ tokens, usd }) => [tokens, usd])).toEqual([["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", "25.00"]]);
     await cancel();
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
   });
