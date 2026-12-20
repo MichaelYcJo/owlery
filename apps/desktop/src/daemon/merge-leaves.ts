@@ -2,8 +2,8 @@
 // requests whose merge Owlery is given into one base, the order of merges
 // that leaves the fewest merges of the base that git cannot make alone, how
 // many it leaves, which candidates those are and at which paths, and how many
-// the order they were made in leaves. A candidate needs a merge by hand
-// exactly where git cannot merge the base's commit into its head, or where it
+// the order they were made in leaves. A candidate needs a merge git cannot
+// make alone exactly where git cannot merge the base's commit into its head, or where it
 // conflicts with a candidate merged before it, so the order puts first the
 // largest set of candidates of which no two conflict. It asks git through the
 // acts it is given (`ListingAsks`), one after the other, and stops at the
@@ -25,17 +25,17 @@ export interface ListingAsks {
   merges: (into: string, commit: string) => Promise<MergeTest>;
 }
 
-/** A candidate the order leaves a merge by hand, with each path git named in conflict, once: with the base's commit, where git cannot merge it into the candidate's head, and with each candidate before it in the order. */
+/** A candidate the order leaves a merge git cannot make alone, with each path git named in conflict, once: with the base's commit, where git cannot merge it into the candidate's head, and with each candidate before it in the order. */
 export interface ByHand<T extends ListingCandidate> {
   candidate: T;
   paths: string[];
 }
 
 /**
- * The listing: the order, the number of merges by hand it leaves, the
- * candidates it leaves one, in the order, and the number the order the
- * candidates were made in leaves; or, where a test gave no answer, no order
- * and why.
+ * The listing: the order, the number of merges git cannot make alone it
+ * leaves, the candidates it leaves one, in the order, and the number the
+ * order the candidates were made in leaves; or, where a test gave no answer,
+ * no order and why.
  */
 export type Listing<T extends ListingCandidate> = { order: T[]; leaves: number; byHand: ByHand<T>[]; madeOrderLeaves: number } | { order: null; why: string };
 
@@ -77,8 +77,8 @@ function firstSet<T>(made: readonly T[], conflicts: (one: T, other: T) => boolea
  * The listing of the candidates of one base whose commit is `commit`, as
  * H1 states it. For each candidate, in the order they were made, whose head
  * does not hold the commit, it asks whether git can merge the commit into the
- * head; a candidate git cannot merge it into needs a merge by hand in every
- * order and stands in no first set. Then, for each two candidates, the one
+ * head; a candidate git cannot merge it into needs a merge git cannot make
+ * alone in every order and stands in no first set. Then, for each two candidates, the one
  * made earlier first, it asks whether git can merge the later's head into the
  * earlier's. The first set is chosen among the candidates git can merge the
  * commit into, or whose heads hold it, and every answer counts toward the

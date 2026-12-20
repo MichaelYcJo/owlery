@@ -1,7 +1,7 @@
 // layer: process
 // The listing of a base (`src/daemon/merge-leaves.ts`, #684's H1, A1 and A3
 // to A6): the order of the merges of a base's candidates that leaves the
-// fewest merges by hand, with how many it leaves, which candidates and at
+// fewest merges git cannot make alone, with how many it leaves, which candidates and at
 // which paths, and how many the order they were made in leaves, on a
 // repository of real git through the tree's own test of a merge, and from
 // answers a case gives where the fact is what the listing decides from them.
@@ -69,13 +69,13 @@ function realAsks(folder: string): { asks: ListingAsks; asked: [string, string][
 }
 
 describe("the listing of a base on real git", () => {
-  it("puts first the largest set of candidates of which no two conflict: of A that conflicts with B and with C, and B and C that do not, it lists B, C, A, which leaves one merge by hand, A's at the paths of its conflicts, where the order they were made in leaves two (A1)", async () => {
+  it("puts first the largest set of candidates of which no two conflict: of A that conflicts with B and with C, and B and C that do not, it lists B, C, A, which leaves one merge git cannot make alone, A's at the paths of its conflicts, where the order they were made in leaves two (A1)", async () => {
     const w = await leaving.copy(cleanups);
     const [a, b, c] = [{ id: 1, head: w.a }, { id: 2, head: w.b }, { id: 3, head: w.c }];
     expect(await listingOf([c, a, b], w.tip, realAsks(w.repo).asks)).toEqual({ order: [b, c, a], leaves: 1, byHand: [{ candidate: a, paths: ["x.txt", "y.txt"] }], madeOrderLeaves: 2 });
   });
 
-  it("leaves a candidate git cannot merge the base's tip into a merge by hand in every order, at the paths in conflict with the tip, outside the first set, and tests it against each other candidate (A4)", async () => {
+  it("leaves a candidate git cannot merge the base's tip into a merge git cannot make alone in every order, at the paths in conflict with the tip, outside the first set, and tests it against each other candidate (A4)", async () => {
     const w = await leaving.copy(cleanups);
     const [a, b, c, d] = [{ id: 1, head: w.a }, { id: 2, head: w.b }, { id: 3, head: w.c }, { id: 0, head: w.d }];
     const { asks, asked } = realAsks(w.repo);
@@ -120,7 +120,7 @@ function givenAsks(holding: string[], conflicts: [string, string, MergeTest][]):
 describe("the listing from the answers it is given", () => {
   const candidate = (id: number): ListingCandidate => ({ id, head: `head-${String(id)}` });
 
-  it("of two candidates that conflict lists them in the order they were made, which leaves the later one merge by hand, the same as the order they were made in (A3)", async () => {
+  it("of two candidates that conflict lists them in the order they were made, which leaves the later one merge git cannot make alone, the same as the order they were made in (A3)", async () => {
     const [early, late] = [candidate(3), candidate(7)];
     const { asks } = givenAsks([], [["head-3", "head-7", { merges: false, paths: ["p"] }]]);
     expect(await listingOf([late, early], "tip", asks)).toEqual({ order: [early, late], leaves: 1, byHand: [{ candidate: late, paths: ["p"] }], madeOrderLeaves: 1 });
