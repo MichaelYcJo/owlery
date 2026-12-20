@@ -1,14 +1,30 @@
 // What the test files of the records place share: the path of Owlery's
-// workflow and the version a case plans for, the step of AgenticSeal's
+// workflow and the version a case plans for, that workflow as a build before
+// #1122 wrote it, the step of AgenticSeal's
 // check, the refusals a plan names, the writes and commits of a case, its
 // reads of a repository's head, status and tree, and the temporary
 // repository each case takes, with the cleanups each file runs after a case.
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { workflowText } from "../src/daemon/records-place";
 import { git, temporaryRepository } from "./repositories";
 
 export const WORKFLOW = ".github/workflows/owlery-inspection.yml";
 export const VERSION = "1.2.3";
+
+/**
+ * Owlery's workflow as a build before #1122 wrote it for `version`: its clone
+ * step falls back to the branch named for that version, spelt here, in place
+ * of Owlery's integration branch, and the rest of the text is this build's.
+ * It throws where this build's text holds no fallback to that branch to
+ * respell, so no case reads this build's spelling under that name.
+ */
+export function earlierWorkflow(version: string): string {
+  const now = workflowText(version);
+  const earlier = now.replace("--branch release/next \\\n", `--branch release/v${version} \\\n`);
+  if (earlier === now) throw new Error(`the workflow written for ${version} holds no fallback to release/next to spell as a build before #1122 did`);
+  return earlier;
+}
 /** The step of AgenticSeal's `hygiene.yml` that runs the check, as its 0.38.4 template writes it. */
 export const PLUGIN_CHECK = 'jobs:\n  hygiene:\n    steps:\n      - run: |\n          python3 "$RUNNER_TEMP/agentic/skills/code-review/scripts/chain_check.py" \\\n            --baseline "origin/${{ github.base_ref }}"\n';
 /** The refusal of a plan where the checkout does not hold a path of the place as the commit does. */
