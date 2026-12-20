@@ -86,8 +86,10 @@ export function pullRequestsIntoOf(text: string): PullRequestsInto {
  * order (#1672's H4): each whose merge commit the commit `base`, the default
  * branch's tip as the read's fetch gave it, does not hold, and each whose
  * merge commit GitHub does not name. On a branch earlier releases closed
- * from, the default branch holds their merge commits, so their pull requests
- * are not listed again; on a branch cut for one release it holds none. One
+ * from by a merge commit, the default branch holds their merge commits, so
+ * their pull requests are not listed again; where they were squashed or
+ * rebased into it, it holds none of them, and they are listed again, as on a
+ * branch cut for one release, where it holds none. One
  * call of git reads them all, and it throws git's sentence where the clone
  * holds a named merge commit not.
  */
