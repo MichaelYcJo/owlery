@@ -109,8 +109,35 @@ export interface Release {
   proposal: Proposal | null;
 }
 
-/** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder, or null where the daemon keeps no repository of its `repositoryId`, a release that then offers no control. */
-export type ListedRelease = Release & { repo: string | null };
+/** An issue of a release's milestone as the daemon read it from GitHub (#1238, `frame/design.md` H1): its number, its title and its address. */
+export interface MilestoneIssue {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** What the last read of a release's milestone that succeeded gave (#1238, `frame/design.md` H1 and H2): its open issues and its closed ones, each by rising number, whether the answer held as many entries as the read asks for, so that more may stand on GitHub, and the daemon's clock at that read in milliseconds. */
+export interface MilestoneReading {
+  open: MilestoneIssue[];
+  closed: MilestoneIssue[];
+  cut: boolean;
+  readAt: number;
+}
+
+/**
+ * A release as the messages `ready` and `inbox` carry it: as the daemon keeps
+ * it, with its repository's folder, or null where the daemon keeps no
+ * repository of its `repositoryId`, a release that then offers no control.
+ * While a window is connected the daemon reads the milestone of each release
+ * that reads `open` and holds one (`daemon/daemon-release-milestones.ts`), and
+ * the release carries what it read (#1238, `frame/design.md` H1):
+ * `milestoneIssues`, the last read that succeeded, and `milestoneFailure`,
+ * the one sentence of the latest read where it failed, with no full stop at
+ * its end. Both are absent before the first read of the release ends, for a
+ * release the daemon does not read, and from a daemon whose options do not
+ * turn the read on or of an earlier build. Neither is kept in `releases.json`.
+ */
+export type ListedRelease = Release & { repo: string | null; milestoneIssues?: MilestoneReading; milestoneFailure?: string };
 
 /** A milestone of a repository as the dialog lists it: its number, its title, its description, which is empty where GitHub holds none, its count of open issues, and its address. */
 export interface Milestone {
@@ -216,6 +243,24 @@ export interface ContinueRelease {
   type: "continueRelease";
   requestId: number;
   release: number;
+  setupCommand?: string | null;
+}
+
+/**
+ * A person's press that hands over issues of the milestone of the open
+ * release of that id (#1238, `frame/design.md` H4): the issues' numbers in
+ * the order they are handed over, and the setup command as the window showed
+ * it, as a creation names it. The daemon adds each issue's line to the
+ * milestone's description, hands the issues over from the release branch as
+ * one request and keeps them with the release, and answers with the lists and
+ * then `done`, or with an `error` that holds one sentence. A daemon of an
+ * earlier build answers with an `error` that carries `unknown`.
+ */
+export interface TakeOnIssues {
+  type: "takeOnIssues";
+  requestId: number;
+  release: number;
+  issues: number[];
   setupCommand?: string | null;
 }
 
