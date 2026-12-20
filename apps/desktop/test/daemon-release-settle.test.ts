@@ -72,7 +72,10 @@ function write(repo: string, path: string, text: string): void {
  * of a number, at the tip of the branch `branch-<number>` names on the
  * remote, into the base `base-<number>` names or `main`, merged where
  * `merged-<number>` holds its merge commit and open otherwise, its check
- * `inspection` passed or, where `pending-<number>` stands, running, and its
+ * `inspection` passed or, where `pending-<number>` stands, running, or, where
+ * `undescribed-<number>` stands, listed as a commit status `inspection` in the
+ * state `SUCCESS` whose description the read of the head's statuses, a call
+ * that exits 97, does not give, and its
  * base alone, read with `--json baseRefName`, as `base-again-<number>` names
  * it where it stands, or failing with the words `base-again-fails-<number>`
  * holds; the repository's methods, the rules on a base that allow a merge
@@ -140,7 +143,8 @@ const released = world(() => {
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
       '    s=OPEN; mc=null; if [ -e "$d/merged-$n" ]; then s=MERGED; mc="{\\"oid\\":\\"$(cat "$d/merged-$n")\\"}"; fi',
       '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
-      '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection",%s,"detailsUrl":null,"workflowName":"inspection"}]}\\n\' "$n" "$3" "$s" "$tip" "$base" "$mc" "$r" ;;',
+      '    e="{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}"; [ ! -e "$d/undescribed-$n" ] || e=\'{"__typename":"StatusContext","context":"inspection","state":"SUCCESS","targetUrl":null}\'',
+      '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[%s]}\\n\' "$n" "$3" "$s" "$tip" "$base" "$mc" "$e" ;;',
       '  repo) echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
       `  reviews) cat "$d/reviews" 2>/dev/null || echo '${reviewsOf()}' ;;`,
       '  api) case "$2" in',
@@ -511,15 +515,20 @@ describe("Owlery's merge of the settle's pull request (#1107)", () => {
     expect(run.said()).toEqual([OPENED, MERGED]);
   });
 
-  it("asks no merge while a check runs at the head, with none of the merge's reads, while dana's request for changes stands, where the base read again fails or names another base, where GitHub refuses the merge or does not read it merged after it, or where the head is no settle Owlery made, and goes on once the person merged it (A3 to A6, A8, A10)", async () => {
+  it("asks no merge while a check runs at the head and while Owlery could not read whether the check inspection judged the work, with none of the merge's reads, while dana's request for changes stands, where the base read again fails or names another base, where GitHub refuses the merge or does not read it merged after it, or where the head is no settle Owlery made, and goes on once the person merged it (A3 to A6, A8, A10)", async () => {
     const w = await settling({ release: OWLERY });
     w.set("pending-91", "");
     const run = await w.start();
     const says = (said: string) => run.release((release) => release.close?.says === said);
     await says("A check on the head of the settle's pull request #91 still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
     expect(w.calls().filter((call) => call.startsWith("repo view") || call.startsWith("api graphql") || call.includes("/compare/") || call.startsWith("pr merge"))).toEqual([]);
-    w.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
+    // GitHub lists the status inspection as passed, and its description does not read, so the view does not read the head inspected (#1640).
+    w.set("undescribed-91", "");
     w.drop("pending-91");
+    await says("Owlery could not read from GitHub whether the check inspection on the head of the settle's pull request #91 judged the work, so it does not merge it until a later read does.");
+    expect(w.calls().filter((call) => call.startsWith("repo view") || call.startsWith("api graphql") || call.includes("/compare/") || call.startsWith("pr merge"))).toEqual([]);
+    w.set("reviews", reviewsOf(["dana", "CHANGES_REQUESTED", 1]));
+    w.drop("undescribed-91");
     await says("Owlery holds the merge of the settle's pull request #91 while the changes dana requested stand: it merges once dana approves or the request is dismissed on GitHub, and your own merge of the pull request on GitHub goes over it.");
     w.set("base-again-fails-91", "HTTP 502: Bad Gateway");
     w.drop("reviews");
