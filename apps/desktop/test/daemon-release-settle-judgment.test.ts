@@ -50,10 +50,11 @@ const DESIGNED = { "docs/rules.md": "# Rules\n", [`${T}/1-a/frame/design.md`]: "
 
 /**
  * A fake adapter whose settler writes each file `files` names in the folder
- * it is started in, and answers with `ACCOUNT`; each start notes, from the
- * remote, whether a settle's branch stood when it was started.
+ * it is started in, and answers with `ACCOUNT`, each event of its session
+ * `delayMs` after the one before; each start notes, from the remote, whether
+ * a settle's branch stood when it was started.
  */
-function settler(remote: string, files: Record<string, string>): FakeAdapter & { pushedBefore: string[] } {
+function settler(remote: string, files: Record<string, string>, delayMs = 0): FakeAdapter & { pushedBefore: string[] } {
   const pushedBefore: string[] = [];
   const adapter = fakeAdapter({
     work: (cwd, _prompt, role) => {
@@ -61,6 +62,7 @@ function settler(remote: string, files: Record<string, string>): FakeAdapter & {
       if (role?.role === "settler") for (const [path, text] of Object.entries(files)) write(cwd, path, text);
     },
     pieces: () => [ACCOUNT],
+    delayMs,
   });
   return Object.assign(adapter, { pushedBefore });
 }
@@ -90,7 +92,8 @@ describe("the settler's judgment of a release's settle", () => {
   it("runs one settler's session in a worktree of its own at the tip before it pushes anything, commits the documents it wrote on the tip, puts the removal on that commit, and opens the settle's pull request with the settler's account and the paths it left out (A1, A3, A9, H3 to H5)", async () => {
     const w = await settling();
     const tip = tipWith(w, DESIGNED);
-    const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n", "notes.txt": "a note\n" });
+    // The session spans several reads of the close, each of which finds it at work.
+    const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n", "notes.txt": "a note\n" }, 300);
     const run = await w.start({ roleAdapter: adapter });
     await run.release((release) => release.close?.says === WAITS);
     expect(run.said()).toEqual([judgmentSays.working("0.8.0", tip), WAITS]);
