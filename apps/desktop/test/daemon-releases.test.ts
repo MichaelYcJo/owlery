@@ -625,6 +625,14 @@ describe("issues an open release takes on (#1238)", () => {
     expect(after?.workItems.find((item) => item.issue?.number === 11)?.setup).toMatchObject({ command: null, failure: null });
   });
 
+  it("answers the plan of the open release's own version, which the dialog asks for the setup a hand-over runs, on release/next, though that release holds the branch (#1238's W1 with #1672's O5)", async () => {
+    const { repo, c } = await opened();
+    c.send({ type: "planRelease", requestId: 2, repo, version: "0.8.0" });
+    // The answer is read whatever its type, so a refusal fails the case with its sentence.
+    const answer = await until(() => c.messages.find((m) => "requestId" in m && m.requestId === 2), "the plan's answer");
+    expect(answer).toMatchObject({ type: "releasePlan", version: "0.8.0", branch: "release/next", branchStands: true });
+  });
+
   it("refuses, before anything is written, a press for a release it keeps none of, with no issue, for an issue that has a work item of the release, and for an issue the milestone does not hold, read from GitHub, and says to add it there first (T2, T3)", async () => {
     const { gh, c, runDir, from } = await opened();
     const refused = async (requestId: number, message: Record<string, unknown>): Promise<string> => {
