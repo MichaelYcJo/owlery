@@ -135,9 +135,18 @@ export class ReleasesSubject {
     return this.releases.releases().map((release) => ({ ...release, repo: folders.get(release.repositoryId) ?? null }));
   }
 
-  /** The release a work item of the repository `repositoryId` belongs to (`release-members.ts#releaseOfWorkItem`, #1672's H3), or null where it belongs to none, as the frame stage's prompt reads it (#919's H6). */
+  /**
+   * The release a work item of the repository `repositoryId` belongs to
+   * (`release-members.ts#releaseOfWorkItem`, #1672's H3), as the frame
+   * stage's prompt reads it (#919's H6, #1250), or null where it belongs to
+   * none or to one that reads `closed`. On a branch releases share, a work
+   * item made after a release closed and before the next one opens is that
+   * release's by H3, and that release's order, issues and version's move are
+   * a released milestone's, which no framer builds from.
+   */
   releaseOf(repositoryId: number, item: MemberWorkItem): Release | null {
-    return releaseOfWorkItem(this.releases.releases(), repositoryId, item);
+    const release = releaseOfWorkItem(this.releases.releases(), repositoryId, item);
+    return release === null || release.state === "closed" ? null : release;
   }
 
   /** What `ready` says of a `releases.json` the store could not read at the daemon's start (`releases.ts#releasesSetAsideNotice`), and nothing where it read its file or found none. */

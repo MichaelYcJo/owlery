@@ -485,12 +485,13 @@ const DAY = 86_400_000;
  * made after its opening, whose pull request merged and which is not
  * archived, and, where `second` says, the work item of 0.9.0, made after
  * that opening, whose pull request merged. The stand-in `gh` lists #80 as
- * merged from the branch into `main` with the merge commit `listed` names,
- * `first` where it names none, and opens the release's pull request under the
+ * merged from the branch into `main` with the merge commit `first` and the
+ * head 0.8.0's tip, lists #1002 with the merge commit `unheld` names, 0.9.0's
+ * tip where it names none, and opens the release's pull request under the
  * number 90. A daemon on the run folder runs the close, every `everyMs`,
  * with a client.
  */
-async function sharing({ second = true, listed, everyMs = 60_000 }: { second?: boolean; listed?: string; everyMs?: number } = {}) {
+async function sharing({ second = true, unheld, everyMs = 60_000 }: { second?: boolean; unheld?: string; everyMs?: number } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const remote = join(made.base, "remote.git");
@@ -512,8 +513,8 @@ async function sharing({ second = true, listed, everyMs = 60_000 }: { second?: b
   const later = work("0.9.0");
   git(made.repo, "switch", "--quiet", "main");
   const pull = (number: number, version: string, sha: string, closes: number) => JSON.stringify({ number, title: `feat: the work of ${version}`, body: `Closes #${String(closes)}`, state: "closed", merged_at: `2026-12-1${version === "0.8.0" ? "5" : "6"}T08:00:00Z`, merge_commit_sha: sha, repository: "owner/project" });
-  gh.set("pulls-release_next", [pull(1001, "0.8.0", earlier, 7), pull(1002, "0.9.0", later, 8)].join("\n"));
-  gh.set("listed-release_next", JSON.stringify([{ number: 80, url: urlOf(80), state: "MERGED", mergeCommit: { oid: listed ?? first } }]));
+  gh.set("pulls-release_next", [pull(1001, "0.8.0", earlier, 7), pull(1002, "0.9.0", unheld ?? later, 8)].join("\n"));
+  gh.set("listed-release_next", JSON.stringify([{ number: 80, url: urlOf(80), state: "MERGED", mergeCommit: { oid: first }, headRefOid: earlier }]));
   gh.set("number-release_next", "90");
   gh.set("branch-90", "release/next");
   gh.set("merged-80", first);
@@ -564,8 +565,8 @@ describe("the daemon's close of a release on a branch an earlier release closed 
     expect(w.gh.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
   });
 
-  it("opens nothing, takes nothing and tags nothing where the clone does not hold the merge commit GitHub names, keeps git's sentence, and reads again (C4)", async () => {
-    const w = await sharing({ listed: "f".repeat(40), everyMs: 200 });
+  it("opens nothing, takes nothing and tags nothing where the clone does not hold the merge commit GitHub names of a pull request into the branch, keeps git's sentence, and reads again (C4)", async () => {
+    const w = await sharing({ unheld: "f".repeat(40), everyMs: 200 });
     const failed = await w.release((release) => release.close?.says?.startsWith("Owlery could not read") === true);
     expect(failed.state).toBe("open");
     expect(failed.close?.says).toMatch(/^Owlery could not read the close of release 0\.9\.0, and reads it again: git rev-list exited with code 128/u);

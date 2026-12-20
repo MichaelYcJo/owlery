@@ -221,8 +221,9 @@ export function versionMoveSays(version: string): string {
 }
 
 /**
- * The paragraph of the frame stage's prompt of each work item of a release,
- * whatever its issue and whatever the release's state (#1250, `frame/design.md`
+ * The paragraph of the frame stage's prompt of each work item of a release
+ * that has not closed, whatever its issue and whatever its other state
+ * (`daemon-releases.ts#ReleasesSubject.releaseOf`, #1250, `frame/design.md`
  * A1, A2, A4 to A6): that the work item is one of the release's, the order the
  * person gave the release, quoted whole in a fence no line of it closes
  * (`issue-record.ts#fenced`), or that the person gave none where the order is

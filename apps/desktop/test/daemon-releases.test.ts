@@ -196,7 +196,7 @@ describe("a release opened from a milestone's issues", () => {
     for (const number of [7, 8]) expect(ofIssue(number)?.prompt, `#${String(number)}`).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
   });
 
-  it("hands over an issue a work item of an earlier release on the same branch was made for, and gives each work item's frame stage the release it was made in (#1672's M4)", async () => {
+  it("hands over an issue a work item of an earlier release on the same branch was made for, gives each work item's frame stage the release it was made in, and gives none to one made in a release that has closed (#1672's M4; round 1's finding 2)", async () => {
     const DAY = 86_400_000;
     const { adapter, started } = noted(fakeAdapter());
     let clock = NOW - DAY;
@@ -224,7 +224,11 @@ describe("a release opened from a milestone's issues", () => {
     }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
     const promptOf = (number: number, createdAt: number) => framers.find((options) => lists.workItems.find((item) => item.issue?.number === number && item.createdAt === createdAt)?.worktree === options.cwd)?.prompt;
     expect(promptOf(8, NOW)).toContain(`- The version: ${versionMoveSays("0.8.0")}`);
-    expect(promptOf(8, NOW - DAY)).toContain(`- The version: ${versionMoveSays("0.7.0")}`);
+    expect(promptOf(8, NOW)).toContain("This work item is one of release 0.8.0's");
+    // The work item made after release 0.7.0 closed is that release's by H3, and its frame stage is told nothing of a released milestone.
+    expect(promptOf(8, NOW - DAY)).toBeDefined();
+    expect(promptOf(8, NOW - DAY)).not.toContain("- The version:");
+    expect(promptOf(8, NOW - DAY)).not.toContain("This work item is one of release");
     expect(promptOf(7, NOW)).not.toContain("- The version:");
   });
 

@@ -3,9 +3,11 @@
 // through the person's `gh` and git in the repository's folder: the fetch of a
 // branch, the pull requests into the release's branch and which of them are
 // the release's own, the release's pull request found or opened, and the tag
-// read, made and pushed. On a branch that releases share, git tells the
-// release's own pull requests from an earlier release's by the merge commits
-// the release branch's tip and the default branch's tip hold (#1672's H4). Each call ends
+// read, made and pushed. On a branch that releases share, the release's pull
+// request into the default branch is told from an earlier release's by its
+// head commit, which is the release branch's tip whatever method merged it,
+// and git tells the release's own pull requests into its branch by the merge
+// commits the default branch's tip does not hold (#1672's H4). Each call ends
 // where the close's signal fires (`github.ts#runProcess`), and each throws a
 // sentence with the call's own words where it did not end well or printed
 // what does not read. Nothing here decides what the close does: that is
@@ -80,15 +82,6 @@ export function pullRequestsIntoOf(text: string): PullRequestsInto {
 }
 
 /**
- * Whether the commit `holder` holds the commit `held`, as the clone's git
- * reads them. It throws git's sentence where the clone holds either of them
- * not, so a read that cannot tell decides nothing (#1672's C4).
- */
-export async function holdsCommit(git: ReleaseGit, holder: string, held: string): Promise<boolean> {
-  return (await git(["rev-list", "--max-count=1", held, `^${holder}`, "--"])).trim() === "";
-}
-
-/**
  * The release's own of the pull requests merged into its branch, in their
  * order (#1672's H4): each whose merge commit the commit `base`, the default
  * branch's tip as the read's fetch gave it, does not hold, and each whose
@@ -116,16 +109,16 @@ export interface ReleasePullRequest {
   url: string;
 }
 
-/** The pull requests from the release's branch into the default branch that may be the release's: an open one, or null, and those that merged, each with the commit GitHub names for its merge, or null where it names none. */
+/** The pull requests from the release's branch into the default branch that may be the release's: an open one, or null, and those that merged, each with the commit GitHub names as its head, or null where it names none. */
 export interface ReleasePullRequests {
   open: ReleasePullRequest | null;
-  merged: (ReleasePullRequest & { mergeCommit: string | null })[];
+  merged: (ReleasePullRequest & { head: string | null })[];
 }
 
 /**
  * The pull requests from the release's branch into the default branch that
  * may be the release's, as `gh pr list --json
- * number,url,state,isCrossRepository,mergeCommit` printed them. It leaves out
+ * number,url,state,isCrossRepository,headRefOid` printed them. It leaves out
  * each whose branch stands in another repository's fork
  * (`isCrossRepository`), since GitHub lists a stranger's fork pull request of
  * the release branch's name beside the release's own, and the close opens the
@@ -134,40 +127,42 @@ export interface ReleasePullRequests {
  * open one, the lowest number first, and those that merged, the highest
  * number first, so a close the daemon's end cut after the pull request opened
  * or merged takes it again (A10, A11). One closed without a merge is none.
- * It throws a sentence where the text is no list of such, or names a merge
- * commit that is no commit's id.
+ * It throws a sentence where the text is no list of such, or names a head
+ * that is no commit's id.
  */
 export function releasePullRequestsOf(text: string): ReleasePullRequests {
   const value = json(text);
-  const commitOf = (entry: Record<string, unknown>): string | null | undefined => {
-    const { mergeCommit } = entry;
-    if (mergeCommit === undefined || mergeCommit === null) return null;
-    return isRecord(mergeCommit) && typeof mergeCommit.oid === "string" && isCommitId(mergeCommit.oid) ? mergeCommit.oid : undefined;
+  const headOf = (entry: Record<string, unknown>): string | null | undefined => {
+    const { headRefOid } = entry;
+    if (headRefOid === undefined || headRefOid === null) return null;
+    return typeof headRefOid === "string" && isCommitId(headRefOid) ? headRefOid : undefined;
   };
-  if (!Array.isArray(value) || !value.every((entry) => isRecord(entry) && Number.isSafeInteger(entry.number) && typeof entry.url === "string" && typeof entry.state === "string" && commitOf(entry) !== undefined)) throw new Error("gh pr list printed no list of pull requests Owlery reads");
-  const listed = (value as Record<string, unknown>[]).filter(({ isCrossRepository }) => isCrossRepository !== true).map((entry) => ({ number: entry.number as number, url: entry.url as string, state: entry.state as string, mergeCommit: commitOf(entry) ?? null }));
+  if (!Array.isArray(value) || !value.every((entry) => isRecord(entry) && Number.isSafeInteger(entry.number) && typeof entry.url === "string" && typeof entry.state === "string" && headOf(entry) !== undefined)) throw new Error("gh pr list printed no list of pull requests Owlery reads");
+  const listed = (value as Record<string, unknown>[]).filter(({ isCrossRepository }) => isCrossRepository !== true).map((entry) => ({ number: entry.number as number, url: entry.url as string, state: entry.state as string, head: headOf(entry) ?? null }));
   const open = listed.filter(({ state }) => state === "OPEN").sort((a, b) => a.number - b.number)[0];
   const merged = listed.filter(({ state }) => state === "MERGED").sort((a, b) => b.number - a.number);
-  return { open: open === undefined ? null : { number: open.number, url: open.url }, merged: merged.map(({ number, url, mergeCommit }) => ({ number, url, mergeCommit })) };
+  return { open: open === undefined ? null : { number: open.number, url: open.url }, merged: merged.map(({ number, url, head }) => ({ number, url, head })) };
 }
 
 /**
  * Finds the release's pull request from this repository's `branch` into
  * `base` through the person's `gh` (`releasePullRequestsOf`, #1672's H4): the
  * open one, and where none is open, the first of those that merged whose
- * merge commit holds `tip`, the release branch's tip as the read's fetch gave
- * it (`holdsCommit`), or null. A merged one whose merge commit does not hold
- * that tip, as an earlier release's on a branch releases share, or for which
- * GitHub names no merge commit, is not the release's. The clone holds the
- * default branch's tip, fetched in the same read, so it holds each merge
- * commit of a pull request into that branch, and git's sentence is thrown
- * where it does not.
+ * head commit is `tip`, the release branch's tip as the read's fetch gave it,
+ * or null. A pull request's head is the branch's tip at its merge whatever
+ * method merged it, a merge commit, a squash or a rebase, and the daemon never
+ * moves the branch back (H1), so the head of the release's own pull request is
+ * the tip where no work came after its merge, and a head that is not the tip,
+ * as an earlier release's on a branch releases share, or none GitHub names,
+ * is not the release's. It asks the clone nothing, so a head the clone does
+ * not hold, as one of a branch deleted and cut again, is not the release's
+ * either.
  */
-export async function findReleasePullRequest(cli: GitHubCli, git: ReleaseGit, given: { branch: string; base: string; tip: string }): Promise<ReleasePullRequest | null> {
-  const { open, merged } = releasePullRequestsOf(await ghCall(cli, "pr", "list", ["--head", given.branch, "--base", given.base, "--state", "all", "--json", "number,url,state,isCrossRepository,mergeCommit", "--limit", "100"]));
+export async function findReleasePullRequest(cli: GitHubCli, given: { branch: string; base: string; tip: string }): Promise<ReleasePullRequest | null> {
+  const { open, merged } = releasePullRequestsOf(await ghCall(cli, "pr", "list", ["--head", given.branch, "--base", given.base, "--state", "all", "--json", "number,url,state,isCrossRepository,headRefOid", "--limit", "100"]));
   if (open !== null) return open;
-  for (const { number, url, mergeCommit } of merged) if (mergeCommit !== null && (await holdsCommit(git, mergeCommit, given.tip))) return { number, url };
-  return null;
+  const found = merged.find(({ head }) => head === given.tip);
+  return found === undefined ? null : { number: found.number, url: found.url };
 }
 
 /** Opens the release's pull request from `branch` into `base`, ready and no draft, with the title and the body given, through `gh pr create` with the body in a file of the system's temporary folder, which it removes. The settle of a release opens its pull request through it too (`release-settle-github.ts#openSettlePullRequest`). */

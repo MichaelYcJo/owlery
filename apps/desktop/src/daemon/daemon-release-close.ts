@@ -214,15 +214,15 @@ export class ReleaseCloseSubject {
    * (`daemon-release-settle.ts#startSettle`), and where the settle keeps a
    * sentence of what it waits for or why it stopped, the release keeps that
    * sentence and the close waits. Where the
-   * close is owed and the release reads `open`, it fetches the default
-   * branch and takes the release's pull request from this repository's
-   * branch into the default branch, an open one or a merged one whose merge
-   * commit holds the branch's tip, and none from another repository's fork
-   * of the branch's name (`release-close-github.ts#findReleasePullRequest`,
-   * #1672's H4), or opens it with the title and the body of
-   * `release-close.ts`, the body listing the pull requests merged into the
-   * branch that the default branch's tip does not hold
-   * (`release-close-github.ts#unreleasedOf`), and moves the release to
+   * close is owed and the release reads `open`, it takes the release's pull
+   * request from this repository's branch into the default branch, an open
+   * one or a merged one whose head commit is the branch's tip, whatever
+   * method merged it, and none from another repository's fork of the
+   * branch's name (`release-close-github.ts#findReleasePullRequest`, #1672's
+   * H4), or fetches the default branch and opens it with the title and the
+   * body of `release-close.ts`, the body listing the pull requests merged
+   * into the branch whose merge commit the default branch's tip does not
+   * hold (`release-close-github.ts#unreleasedOf`), and moves the release to
    * `closing` with it. A release that reads `closing` is read again before
    * its merge (`merge`), since work may have come to its branch after its
    * pull request opened. With `personMerges`, the sentence that the
@@ -257,10 +257,10 @@ export class ReleaseCloseSubject {
       return null;
     }
     if (release.state !== "open") return release;
-    // The default branch's tip, fetched so the clone holds each merge into it: the release's pull request is told by its merge commit, and the body lists what that tip does not hold (#1672's H4).
-    const base = await fetchTip(git, release.remote, release.defaultBranch);
-    let found = await findReleasePullRequest(cli, git, { branch: release.branch, base: release.defaultBranch, tip });
+    let found = await findReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, tip });
     if (found === null) {
+      // The default branch's tip, fetched so the clone holds each merge into it: the body lists the pull requests whose merge commit that tip does not hold (#1672's H4).
+      const base = await fetchTip(git, release.remote, release.defaultBranch);
       const own = await unreleasedOf(git, base, pulls.merged);
       found = await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, pulls.repository ?? "", own) });
     }

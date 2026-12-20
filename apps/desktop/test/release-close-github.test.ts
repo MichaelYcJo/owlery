@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubCli } from "../src/daemon/github";
-import { PULLS_JQ, fetchTip, findReleasePullRequest, holdsCommit, openReleasePullRequest, pullRequestsIntoOf, readPullRequestsInto, releaseGit, releasePullRequestsOf, remoteTagCommit, tagRelease, unreleasedOf } from "../src/daemon/release-close-github";
+import { PULLS_JQ, fetchTip, findReleasePullRequest, openReleasePullRequest, pullRequestsIntoOf, readPullRequestsInto, releaseGit, releasePullRequestsOf, remoteTagCommit, tagRelease, unreleasedOf } from "../src/daemon/release-close-github";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -139,14 +139,6 @@ describe("the pull requests into a release's branch", () => {
     await expect(unreleasedOf(w.git, merge, [{ number: 4, title: "a merge the clone does not hold", body: "", mergeCommit: "c".repeat(40) }])).rejects.toThrow(/^git rev-list exited with code 128/u);
   });
 
-  it("reads whether one commit holds another, itself among them, and throws git's sentence for a commit the clone does not hold", async () => {
-    const w = world();
-    const tip = await fetchTip(w.git, "origin", "release/v0.8.0");
-    const main = await fetchTip(w.git, "origin", "main");
-    expect([await holdsCommit(w.git, tip, main), await holdsCommit(w.git, main, tip), await holdsCommit(w.git, tip, tip)]).toEqual([true, false, true]);
-    await expect(holdsCommit(w.git, tip, "c".repeat(40))).rejects.toThrow(/^git rev-list exited with code 128/u);
-  });
-
   it("throws the words of a call that fails (A13)", async () => {
     const w = world();
     w.fail("HTTP 502: Bad Gateway");
@@ -155,36 +147,36 @@ describe("the pull requests into a release's branch", () => {
 });
 
 describe("the release's pull request", () => {
-  /** A pull request as `gh pr list` prints it, with the merge commit GitHub names, where one is given. */
-  const of = (number: number, state: string, more: { mergeCommit?: string | null; isCrossRepository?: boolean } = {}) => {
-    const { mergeCommit, ...rest } = more;
-    return { number, url: `https://github.com/owner/project/pull/${String(number)}`, state, ...rest, ...(mergeCommit === undefined ? {} : { mergeCommit: mergeCommit === null ? null : { oid: mergeCommit } }) };
+  /** A pull request as `gh pr list` prints it, with the merge commit and the head GitHub names, where one is given. */
+  const of = (number: number, state: string, more: { mergeCommit?: string | null; head?: string | null; isCrossRepository?: boolean } = {}) => {
+    const { mergeCommit, head, ...rest } = more;
+    return { number, url: `https://github.com/owner/project/pull/${String(number)}`, state, ...rest, ...(mergeCommit === undefined ? {} : { mergeCommit: mergeCommit === null ? null : { oid: mergeCommit } }), ...(head === undefined ? {} : { headRefOid: head }) };
   };
   const pull = (number: number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}` });
   const SHA = "a".repeat(40);
 
-  it("reads an open one, the lowest number, and the merged ones, the highest number first, each with the merge commit GitHub names, and none that closed without a merge (A10, A11)", () => {
-    expect(releasePullRequestsOf(JSON.stringify([of(5, "MERGED", { mergeCommit: SHA }), of(9, "OPEN"), of(8, "OPEN")]))).toEqual({ open: pull(8), merged: [{ ...pull(5), mergeCommit: SHA }] });
-    expect(releasePullRequestsOf(JSON.stringify([of(5, "MERGED", { mergeCommit: SHA }), of(6, "MERGED", { mergeCommit: null }), of(7, "CLOSED")]))).toEqual({ open: null, merged: [{ ...pull(6), mergeCommit: null }, { ...pull(5), mergeCommit: SHA }] });
-    expect(releasePullRequestsOf(JSON.stringify([of(7, "CLOSED"), of(4, "MERGED")]))).toEqual({ open: null, merged: [{ ...pull(4), mergeCommit: null }] });
-    for (const text of [JSON.stringify([{ number: 1 }]), JSON.stringify([{ ...of(5, "MERGED"), mergeCommit: { oid: "HEAD" } }]), JSON.stringify([{ ...of(5, "MERGED"), mergeCommit: "a".repeat(40) }])]) {
+  it("reads an open one, the lowest number, and the merged ones, the highest number first, each with the head GitHub names, and none that closed without a merge (A10, A11)", () => {
+    expect(releasePullRequestsOf(JSON.stringify([of(5, "MERGED", { head: SHA }), of(9, "OPEN"), of(8, "OPEN")]))).toEqual({ open: pull(8), merged: [{ ...pull(5), head: SHA }] });
+    expect(releasePullRequestsOf(JSON.stringify([of(5, "MERGED", { head: SHA }), of(6, "MERGED", { head: null }), of(7, "CLOSED")]))).toEqual({ open: null, merged: [{ ...pull(6), head: null }, { ...pull(5), head: SHA }] });
+    expect(releasePullRequestsOf(JSON.stringify([of(7, "CLOSED"), of(4, "MERGED")]))).toEqual({ open: null, merged: [{ ...pull(4), head: null }] });
+    for (const text of [JSON.stringify([{ number: 1 }]), JSON.stringify([of(5, "MERGED", { head: "HEAD" })]), JSON.stringify([{ ...of(5, "MERGED"), headRefOid: { oid: SHA } }])]) {
       expect(() => releasePullRequestsOf(text), text).toThrow("gh pr list printed no list of pull requests Owlery reads");
     }
   });
 
   it("takes no pull request GitHub lists from another repository's fork of the release branch's name (#1510)", () => {
     expect(releasePullRequestsOf(JSON.stringify([of(4, "OPEN", { isCrossRepository: true }), of(8, "OPEN", { isCrossRepository: false }), of(12, "MERGED", { isCrossRepository: true })]))).toEqual({ open: pull(8), merged: [] });
-    expect(releasePullRequestsOf(JSON.stringify([of(4, "OPEN", { isCrossRepository: true }), of(5, "MERGED", { isCrossRepository: false, mergeCommit: SHA }), of(12, "MERGED", { isCrossRepository: true, mergeCommit: SHA })]))).toEqual({ open: null, merged: [{ ...pull(5), mergeCommit: SHA }] });
+    expect(releasePullRequestsOf(JSON.stringify([of(4, "OPEN", { isCrossRepository: true }), of(5, "MERGED", { isCrossRepository: false, head: SHA }), of(12, "MERGED", { isCrossRepository: true, head: SHA })]))).toEqual({ open: null, merged: [{ ...pull(5), head: SHA }] });
   });
 
-  it("is looked for from the release's branch into the default branch, with whether each stands in a fork and its merge commit", async () => {
+  it("is looked for from the release's branch into the default branch, with whether each stands in a fork and its head", async () => {
     const w = world();
     w.answer("[]");
-    expect(await findReleasePullRequest(w.cli, w.git, { branch: "release/v0.8.0", base: "main", tip: "0".repeat(40) })).toBeNull();
-    expect(w.calls()).toEqual(["pr list --head release/v0.8.0 --base main --state all --json number,url,state,isCrossRepository,mergeCommit --limit 100"]);
+    expect(await findReleasePullRequest(w.cli, { branch: "release/v0.8.0", base: "main", tip: "0".repeat(40) })).toBeNull();
+    expect(w.calls()).toEqual(["pr list --head release/v0.8.0 --base main --state all --json number,url,state,isCrossRepository,headRefOid --limit 100"]);
   });
 
-  it("takes, on a branch an earlier release closed from, no merged pull request whose merge commit does not hold the branch's tip, nor one GitHub names no merge commit for, and takes the one whose merge commit holds it, the open one first (#1672's C1 to C3)", async () => {
+  it("takes, on a branch an earlier release closed from, no merged pull request whose head is not the branch's tip, nor one GitHub names no head for, and takes the one whose head it is, the open one first (#1672's C1 to C3)", async () => {
     const w = world();
     const first = git(w.remote, "rev-parse", "refs/heads/release/v0.8.0").trim();
     const merge = w.merge();
@@ -196,21 +188,32 @@ describe("the release's pull request", () => {
     git(w.repo, "push", "--quiet", "origin", "release/v0.8.0");
     const later = await fetchTip(w.git, "origin", "release/v0.8.0");
     await fetchTip(w.git, "origin", "main");
-    const find = (tip: string) => findReleasePullRequest(w.cli, w.git, { branch: "release/v0.8.0", base: "main", tip });
-    w.answer(JSON.stringify([of(90, "MERGED", { mergeCommit: merge })]));
+    const find = (tip: string) => findReleasePullRequest(w.cli, { branch: "release/v0.8.0", base: "main", tip });
+    w.answer(JSON.stringify([of(90, "MERGED", { mergeCommit: merge, head: first })]));
     expect(await find(later)).toBeNull();
     expect(await find(first)).toEqual(pull(90));
-    w.answer(JSON.stringify([of(91, "MERGED", { mergeCommit: null }), of(90, "MERGED", { mergeCommit: merge })]));
+    w.answer(JSON.stringify([of(91, "MERGED", { mergeCommit: null, head: null }), of(90, "MERGED", { mergeCommit: merge, head: first })]));
     expect(await find(first)).toEqual(pull(90));
-    w.answer(JSON.stringify([of(90, "MERGED", { mergeCommit: merge }), of(95, "OPEN")]));
+    w.answer(JSON.stringify([of(90, "MERGED", { mergeCommit: merge, head: first }), of(95, "OPEN", { head: later })]));
     expect(await find(later)).toEqual(pull(95));
   });
 
-  it("throws git's sentence where the clone does not hold a merge commit GitHub names, and takes nothing (#1672's C4)", async () => {
+  it("takes the release's own pull request merged by a squash, whose merge commit holds no commit of the branch, as one merged by a merge commit (round 1's finding 1)", async () => {
     const w = world();
     const tip = await fetchTip(w.git, "origin", "release/v0.8.0");
-    w.answer(JSON.stringify([of(90, "MERGED", { mergeCommit: SHA })]));
-    await expect(findReleasePullRequest(w.cli, w.git, { branch: "release/v0.8.0", base: "main", tip })).rejects.toThrow(/^git rev-list exited with code 128/u);
+    const main = git(w.remote, "rev-parse", "refs/heads/main").trim();
+    const squash = git(w.remote, "commit-tree", `${tip}^{tree}`, "-p", main, "-m", "Release 0.8.0 (#90)").trim();
+    git(w.remote, "update-ref", "refs/heads/main", squash);
+    await fetchTip(w.git, "origin", "main");
+    w.answer(JSON.stringify([of(90, "MERGED", { mergeCommit: squash, head: tip })]));
+    expect(await findReleasePullRequest(w.cli, { branch: "release/v0.8.0", base: "main", tip })).toEqual(pull(90));
+  });
+
+  it("takes no merged pull request whose head is not the branch's tip where the clone holds neither that head nor its merge commit, and throws nothing (round 1's finding 1)", async () => {
+    const w = world();
+    const tip = await fetchTip(w.git, "origin", "release/v0.8.0");
+    w.answer(JSON.stringify([of(90, "MERGED", { mergeCommit: SHA, head: "c".repeat(40) })]));
+    expect(await findReleasePullRequest(w.cli, { branch: "release/v0.8.0", base: "main", tip })).toBeNull();
   });
 
   it("is opened ready with its title and its body, and read by the address gh printed (A1)", async () => {
