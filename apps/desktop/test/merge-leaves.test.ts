@@ -164,6 +164,9 @@ describe("the listing from the answers it is given", () => {
     const { asks, asked } = givenAsks([], [["head-1", "head-2", { merges: null, why: "fatal: bad object" }]]);
     expect(await listingOf([a, b, c], "tip", asks)).toEqual({ order: null, why: "fatal: bad object" });
     expect(asked).toEqual(["holds head-1", "head-1 tip", "holds head-2", "head-2 tip", "holds head-3", "head-3 tip", "head-1 head-2"]);
+    const withBase = givenAsks([], [["head-2", "tip", { merges: null, why: "fatal: bad tree" }]]);
+    expect(await listingOf([a, b, c], "tip", withBase.asks)).toEqual({ order: null, why: "fatal: bad tree" });
+    expect(withBase.asked).toEqual(["holds head-1", "head-1 tip", "holds head-2", "head-2 tip"]);
     const failing = givenAsks([], []);
     failing.asks.holds = () => Promise.reject(new Error("fatal: not a valid object name head-1"));
     expect(await listingOf([a, b], "tip", failing.asks)).toEqual({ order: null, why: "fatal: not a valid object name head-1" });
