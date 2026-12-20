@@ -160,7 +160,10 @@ describe("the daemon's follow of the open releases' milestones", () => {
     process.kill(pid, "SIGTERM");
     const read = await releaseWhere(kept.c, 1, (release) => release.milestoneIssues !== undefined && release.milestoneFailure === undefined);
     expect(read.milestoneIssues?.open).toEqual([shown(9)]);
-    expect(kept.gh.calls()).toEqual([callOf(33), callOf(34), callOf(33)]);
+    // That read was the last the looks queued: a refresh now reads each release once more, and the calls a third read of either would add come before the refresh's.
+    kept.c.send({ type: "readLists", requestId: 4 });
+    await until(() => (kept.gh.calls().length >= 5 ? true : undefined), "the reads of the refresh after the queue ended");
+    expect(kept.gh.calls()).toEqual([callOf(33), callOf(34), callOf(33), callOf(33), callOf(34)]);
   });
 
   it("sends every client the lists where a read gives other issues, another cut or a failure, and nothing where it gives the same at a later time; a read that fails keeps the issues and the time of the last read that succeeded with the failure's sentence, and the next read that succeeds takes the sentence away (S6, S7, S9)", async () => {
