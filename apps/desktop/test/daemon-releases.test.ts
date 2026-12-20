@@ -205,7 +205,7 @@ describe("a release opened from a milestone's issues", () => {
     for (const number of [7, 8]) expect(ofIssue(number)?.prompt, `#${String(number)}`).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
   });
 
-  it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, only the picked issue not in the milestone moves (A7), and each work item's frame stage's prompt names the milestone taken as it stood (#1250, round 1's finding 1)", async () => {
+  it("takes a release branch and an open milestone that already stand: the branch is not moved, the description keeps its text and gains the paragraph, only the picked issue not in the milestone moves (A7), and the release keeps the description the milestone held, which each work item's frame stage's prompt quotes (#1250, round 1's finding 1)", async () => {
     const { adapter, started } = noted(fakeAdapter());
     const { repo, remote, gh, c } = await releasing({ roleAdapter: adapter });
     git(repo, "push", "--quiet", "origin", "main:refs/heads/release/v0.8.0");
@@ -224,14 +224,15 @@ describe("a release opened from a milestone's issues", () => {
     expect(gh.calls().filter((call) => call.includes("-X POST"))).toEqual([]);
     const lists = await c.message("inbox", (m) => m.releases?.[0]?.state === "open");
     expect(lists.releases?.[0]).toMatchObject({ cutFrom: null, milestone: { number: 33, made: false } });
-    // The kept release's taken milestone reaches each framer, by its title and address, in the paragraph of the release's order.
+    // The release keeps the description the milestone held before the opening's paragraph, and each framer is handed it quoted in the paragraph of the release's order.
     const release = lists.releases?.[0] as Release;
+    expect(release.milestone?.description).toBe("Goals of the release.");
     const framers = await until(() => {
       const prompts = started.filter((options) => options.role?.role === "framer");
       return prompts.length === 2 ? prompts : undefined;
     }, "the frame stage of each work item", { read: () => started.map((options) => options.role) });
     for (const options of framers) expect(options.prompt).toContain(`\n\n${releaseOrderSays(release)}\n\nName in the \`build-after:\` block`);
-    expect(releaseOrderSays(release)).toContain(`"${TITLE}" (https://github.com/owner/project/milestone/33)`);
+    expect(releaseOrderSays(release)).toContain(`"${TITLE}" (https://github.com/owner/project/milestone/33), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:\n\`\`\`text\nGoals of the release.\n\`\`\`\n`);
   });
 
   it("refuses, before anything is pushed, written or kept, a remote's tag of the version, a closed milestone of its title, a version the daemon holds open, a repository with no remote, a gh that is not logged in, input the opening refuses and a merge into a branch the person merges (A4, A8)", async () => {

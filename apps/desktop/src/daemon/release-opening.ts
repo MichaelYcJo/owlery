@@ -133,6 +133,12 @@ export function describedWith(text: string, release: Release): string {
   return kept === "" ? openingParagraph(release) : `${kept}\n\n${openingParagraph(release)}`;
 }
 
+/** The description a person wrote on a milestone the opening of `version` took as it stood (#1250): the text the opening read, as it stands where it holds no paragraph of that version, and otherwise the text before the paragraph's lead, without the white space that ends it, since an opening that stopped after its paragraph was written reads it back at the next press. */
+export function takenDescription(text: string, version: string): string {
+  const at = text.indexOf(paragraphLead(version));
+  return at === -1 ? text : text.slice(0, at).trimEnd();
+}
+
 /**
  * The sentences that end *Why this way* of the routing a release's hand-over
  * commits for the work item of `issue` (`frame/design.md` H5): the release's
@@ -166,29 +172,31 @@ export function versionMoveSays(version: string): string {
  * (`issue-record.ts#fenced`), or that the person gave none where the order is
  * blank, the release's issues in the release's order, and that the order is
  * one more source of the `build-after:` block while a place in it alone holds
- * no build back. Where the release took a milestone that stood on GitHub,
- * whose description the opening kept as it stood, the paragraph names that
- * milestone by its title and address as a place the person may have written
- * an order of the release, and a blank order reads as none given in the
- * dialog (round 1's finding 1); a milestone the daemon made is named nowhere,
- * since its description is the order the release keeps. The caller builds it
- * from the release as the daemon keeps it at each frame stage, and nothing
- * stores it.
+ * no build back. Where the release took a milestone that stood on GitHub and
+ * keeps a description a person wrote on it that is not blank
+ * (`takenDescription`), the paragraph names that milestone by its title and
+ * address and quotes the description whole in a fence of its own, beside the
+ * order, a blank order then reading as none given in the dialog, and the
+ * order's sentence closes the paragraph; a milestone the daemon made, whose
+ * description is the order the release keeps, and a taken one with no such
+ * description are named nowhere. The caller builds it from the release as the
+ * daemon keeps it at each frame stage, which makes no call to GitHub, and
+ * nothing stores it.
  */
 export function releaseOrderSays(release: Pick<Release, "version" | "order" | "issues" | "milestone">): string {
   const issues = `The release's issues, in the release's order: ${release.issues.map(issueOf).join(", ")}.`;
-  const taken = release.milestone === null || release.milestone.made ? [] : [`The release took the milestone "${release.milestone.title}" (${release.milestone.url}), which stood on GitHub before the release opened, and the opening kept its description as it stood, so the person may have written an order of the release there. This prompt does not carry that description.`];
-  if (release.order.trim() === "") {
-    const none = taken.length === 0 ? "gave it no order" : `gave it no order in the dialog "Open a release"`;
-    return [`This work item is one of release ${release.version}'s, and the person who opened the release ${none}.`, ...taken, issues, "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work."].join("\n");
-  }
-  return [
-    `This work item is one of release ${release.version}'s, and the person who opened the release gave it this order, quoted whole as the release keeps it:`,
-    fenced(release.order, "text").slice(0, -1),
-    ...taken,
-    issues,
-    "The order is one more source you judge the `build-after:` block from, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where this work item's build cannot start without its work.",
-  ].join("\n");
+  const { milestone } = release;
+  const written = milestone !== null && !milestone.made && milestone.description !== null && milestone.description.trim() !== "" ? milestone.description : null;
+  const described = milestone === null || written === null ? [] : [`The release took the milestone "${milestone.title}" (${milestone.url}), which stood on GitHub before the release opened, and the person wrote this description on it, which may hold the release's order, quoted whole as the opening read it:`, fenced(written, "text").slice(0, -1)];
+  const ordered = release.order.trim() !== "";
+  const said = ordered
+    ? [`This work item is one of release ${release.version}'s, and the person who opened the release gave it this order, quoted whole as the release keeps it:`, fenced(release.order, "text").slice(0, -1)]
+    : [`This work item is one of release ${release.version}'s, and the person who opened the release gave it no order${described.length === 0 ? "" : ` in the dialog "Open a release"`}.`];
+  const last =
+    ordered || described.length > 0
+      ? "The order is one more source you judge the `build-after:` block from, since a dependency between the release's issues that no issue states may be written there. An order alone is no prerequisite: the tracks of a release run beside each other, so name an issue of the order only where this work item's build cannot start without its work."
+      : "No issue's place in that list holds this work item's build back: name an issue in the `build-after:` block only where this build cannot start without its work.";
+  return [...said, ...described, issues, last].join("\n");
 }
 
 /** The picked issues the opening moves into the milestone: each that is not among the milestone's issues, in the person's order. */

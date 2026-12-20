@@ -481,7 +481,7 @@ export async function workItemsBeside(item: Pick<BesideItem, "id" | "worktree" |
  * holds the line that says its pull request moves the version
  * (`release-opening.ts#versionMoveSays`, H6). Where `release` gives a release,
  * whatever the work item's issue, the prompt holds the paragraph of the order
- * the person gave it and its issues, with the milestone it took as it stood,
+ * the person gave it and its issues, with the description a person wrote on a milestone it took as it stood,
  * built from `release` as the caller reads it at this stage
  * (`release-opening.ts#releaseOrderSays`, #1250). It throws a `ChainStop` before the prompt is
  * built, so no session starts, where the frame's commit would refuse the

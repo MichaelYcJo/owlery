@@ -58,7 +58,7 @@ export function releaseOf(entry: unknown): Release | null {
     remote,
     defaultBranch,
     cutFrom,
-    milestone: milestone === null ? null : { number: milestone.number, title: milestone.title, url: milestone.url, made: milestone.made },
+    milestone: milestone === null ? null : { number: milestone.number, title: milestone.title, url: milestone.url, made: milestone.made, description: typeof milestone.description === "string" ? milestone.description : null },
     issues: [...(issues as number[])],
     versionMove,
     order,
