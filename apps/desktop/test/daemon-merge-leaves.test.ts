@@ -16,7 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { BringUpSubject } from "../src/daemon/daemon-bring-up";
 import type { BranchReading } from "../src/daemon/daemon-work-items";
@@ -30,6 +30,7 @@ import { client, standing } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { git, temporaryClone, temporaryRepository, traced } from "./repositories";
 import { standIn } from "./stand-ins";
+import { STATE_MS } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -42,7 +43,10 @@ const LISTED_THREE = "The order of merges into release/x that leaves the fewest 
 
 describe("the order of the merges into a base, under the pull requests held on its tip", () => {
   const THREE = ["First work", "Second work", "Third work"];
+  // The world's build starts a daemon and waits for its ready message, and for each work item for its chain's start and its stop, each wait under the bound for a state, so its hook's limit stands past the sum of those bounds. On the owner's Mac on 2026-12-21 the build took 4.8 s, and 10.5 s slowed with `OWLERY_TEST_SLOW=1`, past Vitest's own limit of 10 s a hook.
+  vi.setConfig({ hookTimeout: (1 + 2 * THREE.length) * STATE_MS });
   const threeWork = world(() => broughtCleared(THREE, [{ "x.txt": "first\n", "y.txt": "first\n" }, { "x.txt": "second\n" }, { "y.txt": "third\n" }]));
+  vi.resetConfig();
 
   it("ends the hold of each pull request that waits behind the first with the order that leaves the fewest merges by hand, which a daemon started again lists again, asking git anew (A1, A13)", async () => {
     const stood = await standing(cleanups, THREE, { world: threeWork, gateCommand: "false" });
