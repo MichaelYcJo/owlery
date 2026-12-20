@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { lapseOf, roundStage } from "../src/daemon/build-stages";
 import { FAILURES_LINE } from "../src/daemon/chain/prompts";
+import { DROPS_OPEN } from "../src/daemon/chain/merge-drops-lines";
 import type { Standing, Step } from "../src/daemon/chain/step";
 import { mergesAfter, owingRound, roundChanges } from "../src/daemon/round-commits";
 import { git } from "./repositories";
@@ -29,11 +30,11 @@ const DIRECTORY = "agentory/threads/1-x";
  * A repository whose branch `work` left `main` at a shared file, took a round's
  * target there (`target`), then a commit of its own that wrote `own.txt`, and
  * merged `main`, which wrote `base-only.txt` and moved the last line of the
- * shared file, with what `resolve` writes before the merge commit is made.
- * Gives the repository, the target, the commit `main` and the branch last
- * shared, and the merge.
+ * shared file, with what `resolve` writes before the merge commit is made,
+ * and `message` as its message where one is given. Gives the repository, the
+ * target, the commit `main` and the branch last shared, and the merge.
  */
-function history(resolve?: (repo: string) => void): { repo: string; target: string; shared: string; merge: string } {
+function history(resolve?: (repo: string) => void, message?: string): { repo: string; target: string; shared: string; merge: string } {
   const { repo } = repository();
   writeFileSync(join(repo, "shared.txt"), nine("one", "nine"));
   git(repo, "add", "--all");
@@ -54,7 +55,7 @@ function history(resolve?: (repo: string) => void): { repo: string; target: stri
   git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "main");
   resolve?.(repo);
   git(repo, "add", "--all");
-  git(repo, "commit", "--quiet", "--no-edit");
+  git(repo, "commit", "--quiet", ...(message === undefined ? ["--no-edit"] : ["-m", message]));
   return { repo, target, shared: commitOf(repo, "main"), merge: commitOf(repo, "HEAD") };
 }
 
@@ -143,6 +144,48 @@ describe("a verifying round's prompt", () => {
     expect(given.shown).not.toContain("merge");
     expect(given.shown).toContain("The reviewed commits changed these paths:\n- `own.txt`\n");
     expect(given.diff).toBe(`Their diff:\n\n${git(repo, "diff", `${base}..HEAD`)}`);
+  });
+});
+
+describe("the runs of lines a merge dropped, in a round's prompt (#825)", () => {
+  /** The prompt `roundStage` writes at the head of `repo`: for the verifying round after `target`, or for round 1 where `target` is null. */
+  async function promptOf(repo: string, target: string | null): Promise<{ shown: string; diff: string }> {
+    const head = commitOf(repo, "HEAD");
+    const standing = { rounds: target === null ? [] : [{ round: 1 }], head, base: "main", directory: DIRECTORY, verdicts: [], clearedCommit: null, failuresAfter: [] } as unknown as Standing;
+    const step: Extract<Step, { is: "round" }> = target === null ? { is: "round", round: 1, target: `${head} against main`, from: null } : { is: "round", round: 2, target: `${head}, fixes ${target}..${head}`, from: target };
+    return roundStage({ worktree: repo, branch: "work", directory: join(repo, DIRECTORY) }, standing, step, { named: "main", commit: commitOf(repo, "main"), reads: "main", branch: "main" });
+  }
+
+  it("names under the merge each run it dropped and quotes its message, in the verifying round after the merge and in round 1 of a branch that merged its base before it, and adds no line for a merge that kept every line the base inserted (A8, A9, A10)", async () => {
+    const dropped = history((repo) => git(repo, "rm", "--quiet", "--force", "base-only.txt"), "Merge main\n\nbase-only.txt is not needed on the branch.");
+    const lines = [DROPS_OPEN, `- merge \`${dropped.merge.slice(0, 7)}\`, of \`${dropped.shared.slice(0, 7)}\`, whose message reads:`, "  > Merge main", "  >", "  > base-only.txt is not needed on the branch.", `  - \`base-only.txt\`, line 1, added by \`${dropped.shared.slice(0, 7)}\`:`, "    | only the base has this"];
+    for (const target of [dropped.target, null]) expect((await promptOf(dropped.repo, target)).shown, String(target)).toContain(`\n${lines.join("\n")}\n`);
+    // A resolution that changed a path both sides hold and kept the file the base added.
+    const kept = history((repo) => writeFileSync(join(repo, "shared.txt"), nine("one, resolved", "nine, on the base")));
+    for (const target of [kept.target, null]) expect((await promptOf(kept.repo, target)).shown, String(target)).not.toContain(DROPS_OPEN);
+  });
+
+  it("reads no merge whose resolution changed no path, so a merge git made alone of two sides that share two commits adds no line (A10)", async () => {
+    const { repo } = repository();
+    const commit = (file: string, subject: string): void => {
+      writeFileSync(join(repo, file), `${file}\n`);
+      git(repo, "add", "--all");
+      git(repo, "commit", "--quiet", "-m", subject);
+    };
+    commit("a.txt", "a file");
+    git(repo, "checkout", "--quiet", "-b", "work");
+    commit("x.txt", "the branch's file");
+    const own = commitOf(repo, "HEAD");
+    git(repo, "checkout", "--quiet", "main");
+    commit("y.txt", "the base's file");
+    git(repo, "merge", "--quiet", "--no-edit", own);
+    git(repo, "checkout", "--quiet", "work");
+    git(repo, "merge", "--quiet", "--no-edit", "main~1");
+    commit("own.txt", "the branch's own file");
+    const target = commitOf(repo, "HEAD");
+    git(repo, "merge", "--quiet", "--no-edit", "main");
+    expect(git(repo, "merge-base", "--all", "HEAD^1", "HEAD^2").trim().split("\n")).toHaveLength(2);
+    expect((await promptOf(repo, target)).shown).not.toContain(DROPS_OPEN);
   });
 });
 

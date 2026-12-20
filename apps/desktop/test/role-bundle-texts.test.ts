@@ -478,6 +478,16 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
+  it("tells a pane's session, in *The loop*, to run `drops` once every conflict of a merge is staged and before it commits the merge, to restore each run it did not mean to drop and run it again, and to write in the merge commit's message where each run left went or that it was dropped on purpose and why (A12 of #825)", () => {
+    const loop = /^## The loop\n([\s\S]*?)^## /mu.exec(read("skills/inspection/SKILL.md"))?.[1]?.replace(/\s+/gu, " ") ?? "";
+    for (const said of [
+      "**A merge you resolved names what it dropped before you commit it.** Once every conflict of a merge is staged, and before you commit the merge, run `drops` in the worktree.",
+      "Restore each run you did not mean to drop, stage each edit the merge is to hold, those of the paths `unstaged` names among them, and run `drops` again.",
+      "Then write in the merge commit's message, for each run left, where its lines went, or that you dropped them on purpose and why.",
+    ])
+      expect(loop, said).toContain(said);
+  });
+
   it("tells a pane's session what the step `reviewed` means: the route takes no inspection, so the loop ends there, after a round that left nothing open or, at round 0, with no review round, a judged direct leaves the person's look as the step the view lists, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372, scenario 12 of #453)", () => {
     const flat = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     for (const said of [
