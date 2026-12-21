@@ -8,29 +8,32 @@
 // person's word. The repository's remote `origin` is a bare repository beside
 // it that holds the release's branch and the tag `v0.8.0` of the last
 // release, and the word's read of the remote's tags runs through the person's
-// git there. The stand-in for the person's `gh` answers the close's read of
+// git there, through a stand-in for the remote's side of the read that the
+// case holds for one read, to see the press off while it waits. The stand-in for the person's `gh` answers the close's read of
 // the pull requests into the release's branch with none, so the close reads
 // to its wait, and fails every other call, so nothing reaches GitHub or a
 // network. The release has no work item, so once the word is taken the close
 // reads that it has nothing to close, and opens no pull request.
-import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { NUMBER_SAYS, WORD_REFUSED } from "../src/daemon/release-number";
 import { RELEASES_FILE } from "../src/daemon/releases";
-import { TAKE_NUMBER, WORD_HINTS } from "../src/renderer/view/release";
+import { TAKE_NUMBER, WORD_EMPTY, WORD_HINTS } from "../src/renderer/view/release";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
+import { until } from "./waits";
 
 describe("the person's word on a release's number in the built app (#1699's F1)", () => {
   let app: BuiltApp;
   let made: ReturnType<typeof temporaryRepository>;
   let runDir: string;
   let calls: string;
+  let pack: string;
 
   const GROUNDS = "`feat!:` #20 changes the protocol, so the major number rises";
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
@@ -51,6 +54,9 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
     git(made.repo, "remote", "add", "origin", remote);
     git(made.repo, "tag", "v0.8.0");
     git(made.repo, "push", "--quiet", "origin", "main", "main:refs/heads/release/next", "v0.8.0");
+    // The remote's side of a read of it, which the case sets once the close waits: it notes the read, and holds it while the file `hold` stands.
+    pack = join(made.base, "upload-pack");
+    standIn(pack, [`d='${made.base}'`, 'touch "$d/read"', 'while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done', 'exec git upload-pack "$@"'].join("\n"));
     // The stand-in for `gh` answers the read of the pull requests into a branch with none, and fails every other call after it notes it.
     const folder = join(made.base, "gh-word");
     mkdirSync(folder);
@@ -99,7 +105,7 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
     made?.remove();
   }, STOP_MS);
 
-  it("shows the planned number, the proposed one with its grounds as code and the close's wait, refuses at the press a number whose tag the remote holds under the field and keeps the person's text, and takes another number: releases.json holds it with the word, the row says it and offers no field, and the close no longer waits", async () => {
+  it("shows the planned number, the proposed one with its grounds as code and the close's wait; says under the field that an empty one sends nothing; holds the press off while the daemon reads the remote's tags, and refuses under the field a number whose tag the remote holds, keeping the person's text; and takes another number at Return in the field, which keeps the keyboard across a redraw and opens no release: releases.json holds it with the word, the row says it and offers no field, and the close no longer waits", async () => {
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
@@ -111,9 +117,18 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
     expect(await value<string>(`document.getElementById("release-word-press-1").textContent`)).toBe(TAKE_NUMBER);
     expect(await value<string>(`document.getElementById("release-word-hint-1").textContent`)).toBe(WORD_HINTS.waits);
     expect(await value<boolean>(`document.getElementById("release-word-refusal-1").hidden`)).toBe(true);
-    // The number of the remote's tag is refused under the field, which keeps the person's text, and nothing is kept.
+    // An empty field sends nothing, and says so under the field.
+    await type("release-word-1", "  ");
+    await app.click("#release-word-press-1");
+    await app.until(`document.getElementById("release-word-refusal-1").hidden === false && document.getElementById("release-word-refusal-1").textContent === ${JSON.stringify(WORD_EMPTY)}`, "the sentence of an empty field under it");
+    // The number of the remote's tag is refused under the field, which keeps the person's text, and nothing is kept. The press is off while the daemon reads the remote's tags, which the remote holds until the case has read that.
+    git(made.repo, "config", "remote.origin.uploadpack", pack);
+    writeFileSync(join(made.base, "hold"), "");
     await type("release-word-1", "0.8.0");
     await app.click("#release-word-press-1");
+    await until(() => (existsSync(join(made.base, "read")) ? true : undefined), "the word's read of the remote's tags");
+    expect(await value<[boolean, boolean]>(`[document.getElementById("release-word-press-1").disabled, document.getElementById("release-word-refusal-1").hidden]`)).toEqual([true, true]);
+    rmSync(join(made.base, "hold"));
     const tagged = WORD_REFUSED.tagged("0.8.0");
     await app.until(`document.getElementById("release-word-refusal-1")?.hidden === false && document.getElementById("release-word-refusal-1").textContent === ${JSON.stringify(tagged)}`, "the refusal of the tag under the field");
     expect(await value<string>(`document.getElementById("release-word-1").value`)).toBe("0.8.0");
