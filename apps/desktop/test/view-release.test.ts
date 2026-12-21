@@ -303,6 +303,8 @@ describe("the repository's releases", () => {
       // The sentence says the release keeps its planned number, so after a word of another number it stands marked as what held before it, and after a word of the planned number as it is (A1).
       expect(numberSays({ version: "0.8.1", numberTaken: { ...kept, word: 5 } })).toBe(`The release takes 0.8.1, planned as 0.8.0, the number you gave. Before your word this held: ${KEPT}`);
       expect(numberSays({ version: "0.8.0", numberTaken: { ...kept, word: 5 } })).toBe(`The release takes 0.8.0, the number you gave. ${KEPT}`);
+      // Before a word the sentence is the daemon's own, whatever the number the release takes.
+      expect(numberSays({ version: "0.8.1", numberTaken: kept })).toBe(`The release takes 0.8.1, planned as 0.8.0. ${KEPT}`);
       // A word given before the orchestrator answered: no grounds and no sentence of the daemon's (A2).
       const early = taken({ proposed: null, grounds: null, word: 5 });
       expect(numberSays({ version: "0.8.0", numberTaken: early })).toBe("The release takes 0.8.0, the number you gave before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
