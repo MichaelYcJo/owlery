@@ -12,7 +12,7 @@ flowchart TD
     owlery --> goes
 
     merge -- "The person" --> kept{"Did the person already give a word?"}
-    kept -- "Yes" --> given["The row shows the number the person gave, with the orchestrator's proposal beside it, and no field"]
+    kept -- "Yes" --> given["The row shows the number the person gave and no field: beside it the orchestrator's proposal where the close had taken one, or the sentence that Owlery asked the orchestrator for none where the word came before the step"]
     given --> goes
     kept -- "No" --> waits["The close waits: the row shows the number taken, the planned number, the proposal with its grounds, a field holding the version, 'Take this number', and the hint that the close waits for the person's word"]
 
