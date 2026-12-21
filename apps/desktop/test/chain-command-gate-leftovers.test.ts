@@ -4,24 +4,27 @@
 // block, and the inspection's prompt then names the inspector's paragraph
 // that reads them; the refusal of a run that failed, and of a pass whose
 // record was refused, names them; and a gate run again for the load names
-// the earlier run's below that run's sentence. Each command leaves a real
-// process (`left-processes.ts`), which the command reads with the machine's
-// `ps`. Each case calls the subcommands in a temporary repository, in the
+// the earlier run's below that run's sentence; and the processes earlier
+// runs left, which the sentence above a run again's block and the refusal
+// where both runs failed name (#603). Each command leaves a real process,
+// and a case starts a real spinning process with parent 1
+// (`left-processes.ts`), which the command reads with the machine's `ps`. Each case calls the subcommands in a temporary repository, in the
 // case's own process, and no case starts an agent. The child a program
 // leaves in a group of its own stands in `chain-command-stages.test.ts`.
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
 import { earlierRunSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { clean, givenRound } from "./chain-roles";
 import { head } from "./chain-work-item";
 import { commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
-import { escaped, leaves, leftNamed } from "./left-processes";
+import { escaped, leaves, leftNamed, spinsLeft, spunNamed } from "./left-processes";
 import { git } from "./repositories";
 
 afterEach(async () => {
@@ -37,9 +40,13 @@ function outside(): string {
   return made;
 }
 
-/** Runs the chain through the command to its gate, the routing and a round 1 with no finding, in a repository whose broad gate is `gate`, given `OUT` the folder `out`. */
+/** The folder of `out` each run's folder is made in, so only the processes a case leaves count among the leftovers of earlier runs. */
+const runsOf = (out: string): string => join(out, "runs");
+
+/** Runs the chain through the command to its gate, the routing and a round 1 with no finding, in a repository whose broad gate is `gate`, given `OUT` the folder `out`, whose folder `runs` holds each run's folder. */
 async function toGate(gate: string, out: string): Promise<Awaited<ReturnType<typeof commandOn>>> {
-  const on = await commandOn(cleanups, { gate, env: { OUT: out } });
+  mkdirSync(runsOf(out), { recursive: true });
+  const on = await commandOn(cleanups, { gate, env: { OUT: out }, gateFolderParent: runsOf(out) });
   await on.said(["start"]);
   const round = await on.said(["owed"]);
   await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
@@ -99,7 +106,8 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(end.code, end.err).toBe(0);
     const record = git(again.repo, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
-    const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0 }));
+    const none = earlierLeftWords({ left: [] });
+    const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none }));
     expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\nOnce its command had ended, the earlier run left 1 process running: ${leftNamed(cleanups, outPassed, "first")}\\.\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(cleanups, outPassed, "second")}\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
 
     const outFailed = outside();
@@ -108,8 +116,32 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const before = head(twice.repo);
     const refused = await twice.run(["gate"]);
     expect(refused.code).toBe(1);
-    const why = escaped(twiceFailedWhy("FIRST", "SECOND")).replace("FIRST", () => exited3(leftNamed(cleanups, outFailed, "first"))).replace("SECOND", () => exited3(leftNamed(cleanups, outFailed, "second")));
+    const why = escaped(twiceFailedWhy("FIRST", "SECOND", none)).replace("FIRST", () => exited3(leftNamed(cleanups, outFailed, "first"))).replace("SECOND", () => exited3(leftNamed(cleanups, outFailed, "second")));
     expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\n`, "u"));
     expect(head(twice.repo)).toBe(before);
+  });
+
+  it("are named, where earlier runs left them, in the sentence above the run block of a run again that passed and in the refusal where both runs failed, each with how many, the cores and their ids, as the daemon's chain names them (A4)", async () => {
+    const outPassed = outside();
+    const passing = await toGate(`if [ -e "$OUT/first" ]; then exit 0; fi; touch "$OUT/first"; exit 3`, outPassed);
+    const spun = await spinsLeft(cleanups, outPassed, runsOf(outPassed));
+    await overLoad(passing);
+    const end = await passing.run(["gate"]);
+    expect(end.code, end.err).toBe(0);
+    const record = git(passing.repo, "show", `HEAD:${GATE_PATH}`);
+    const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
+    const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: "LEFT" })).replace("LEFT", () => spunNamed(spun));
+    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\n\`\`\`aicd\\nrun: `, "u"));
+
+    const outFailed = outside();
+    const failing = await toGate("echo the suite is red; exit 3", outFailed);
+    const left = await spinsLeft(cleanups, outFailed, runsOf(outFailed));
+    await overLoad(failing);
+    const before = head(failing.repo);
+    const refused = await failing.run(["gate"]);
+    expect(refused.code).toBe(1);
+    const why = escaped(twiceFailedWhy("the command exited with code 3", "the command exited with code 3", "LEFT")).replace("LEFT", () => spunNamed(left));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
+    expect(head(failing.repo)).toBe(before);
   });
 });

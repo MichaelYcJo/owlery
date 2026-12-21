@@ -1,8 +1,9 @@
 // layer: logic
 // The outcome of one run of a broad gate (`src/daemon/gate-outcome.ts`): the
 // failure a command's end gives, and whether a first run that ended while the
-// machine was over its load runs once more; and the chain's sentence while
-// the command runs (`src/daemon/chain/says.ts#withGateInput`). Each case gives
+// machine was over its load runs once more, with what it hands the second;
+// and the chain's sentence while the command runs
+// (`src/daemon/chain/says.ts#withGateInput`). Each case gives
 // the function the end and the machine, or the config's text, and reads what
 // it answers; none starts a command.
 import { describe, expect, it } from "vitest";
@@ -14,10 +15,12 @@ import { DIRECTORY } from "./chain-work-item";
 
 const PASSED = { exitCode: 0, signal: null, error: null };
 const COMMIT = "abc1234";
+/** The words of what earlier runs left that a case's run is given. */
+const LEFT = "1 process left by earlier runs was running, using 1.0 cores (pid 7)";
 
 /** A first run's input on a machine over its load, with the command's end the case names. */
 function run(input: Partial<GateOutcomeInput>): ReturnType<typeof gateOutcome> {
-  return gateOutcome({ end: PASSED, stop: null, first: true, over: true, commit: COMMIT, load: 9, cores: 4, beside: 1, ...input });
+  return gateOutcome({ end: PASSED, stop: null, first: true, over: true, commit: COMMIT, load: 9, cores: 4, beside: 1, earlierLeft: () => LEFT, ...input });
 }
 
 describe("the failure of a run", () => {
@@ -44,14 +47,28 @@ describe("the failure of a run", () => {
 });
 
 describe("whether a run runs once more", () => {
-  const again = (ended: string): string => earlierRunSays({ commit: COMMIT, ended, load: 9, cores: 4, beside: 1 });
+  const again = (ended: string): { says: string; left: string } => ({ says: earlierRunSays({ commit: COMMIT, ended, load: 9, cores: 4, beside: 1, left: LEFT }), left: LEFT });
 
-  it("gives the earlier run's sentence for a first run that exited with a code while the machine was over its load", () => {
-    expect(run({ end: { exitCode: 3, signal: null, error: null } }).again).toBe(again("exit code 3"));
+  it("gives the earlier run's sentence, with the words of what earlier runs left inside it, and those words, for a first run that exited with a code while the machine was over its load", () => {
+    expect(run({ end: { exitCode: 3, signal: null, error: null } }).again).toEqual(again("exit code 3"));
   });
 
   it("gives it for a first run that a signal ended while the machine was over its load", () => {
-    expect(run({ end: { exitCode: null, signal: "SIGKILL", error: null } }).again).toBe(again("the signal SIGKILL"));
+    expect(run({ end: { exitCode: null, signal: "SIGKILL", error: null } }).again).toEqual(again("the signal SIGKILL"));
+  });
+
+  it("asks for what earlier runs left only where the run runs once more (A13)", () => {
+    let asked = 0;
+    const earlierLeft = (): string => {
+      asked += 1;
+      return LEFT;
+    };
+    run({ earlierLeft });
+    run({ over: false, end: { exitCode: 3, signal: null, error: null }, earlierLeft });
+    run({ first: false, end: { exitCode: 3, signal: null, error: null }, earlierLeft });
+    expect(asked).toBe(0);
+    run({ end: { exitCode: 3, signal: null, error: null }, earlierLeft });
+    expect(asked).toBe(1);
   });
 
   it("gives none where the machine was calm", () => {
@@ -69,7 +86,7 @@ describe("whether a run runs once more", () => {
   });
 
   it("names the load, the cores and the commands beside it as the run read them, and says none read where the load is null", () => {
-    expect(run({ end: { exitCode: 3, signal: null, error: null }, load: null, cores: null, beside: 0 }).again).toBe(earlierRunSays({ commit: COMMIT, ended: "exit code 3", load: null, cores: null, beside: 0 }));
+    expect(run({ end: { exitCode: 3, signal: null, error: null }, load: null, cores: null, beside: 0 }).again?.says).toBe(earlierRunSays({ commit: COMMIT, ended: "exit code 3", load: null, cores: null, beside: 0, left: LEFT }));
   });
 });
 

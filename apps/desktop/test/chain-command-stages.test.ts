@@ -13,6 +13,7 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUNDS_CEILING } from "../src/daemon/chain/step";
 import { earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { routingText } from "../src/daemon/chain/routing";
 import { BUILD_IN_A_PANE, FRAME_IN_A_PANE, ceilingRefusesSays } from "../src/daemon/chain-command-stages";
 import { noDaemonSays, waitingSays } from "../src/daemon/chain-command-own-ends";
@@ -683,7 +684,9 @@ describe("the chain command", () => {
       return turns;
     };
     // The gate runs in this process with no daemon to stop it, so its wait for `go` also ends once the cleanup has removed `$HOME`.
-    const once = await commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3' });
+    // Each run's folder is made in a folder of the case's own, so no process another run on the machine left counts among the leftovers of earlier runs.
+    const none = earlierLeftWords({ left: [] });
+    const once = await commandOn(cleanups, { gate: 'if [ -e "$HOME/gate.failed" ]; then echo "The second run passed over a file." > "$OWLERY_GATE_NOTES"; exit 0; fi; echo "The first run failed." > "$OWLERY_GATE_NOTES"; touch "$HOME/gate.failed"; while [ -d "$HOME" ] && [ ! -e "$HOME/go" ]; do sleep 0.05; done; exit 3', gateFolderParent: outside() });
     const turns = await answering(once);
     const gate = once.run(["gate"]);
     await until(() => (existsSync(join(once.folder, "gate.failed")) ? true : undefined), "the mark of the gate's first, failed run");
@@ -702,14 +705,14 @@ describe("the chain command", () => {
     const record = read(join(once.repo, DIRECTORY, "trail/gate.md"));
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
-    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
+    expect(record).toContain(`${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
     expect(record).not.toContain("The first run failed.");
 
     load.now = 9;
-    const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3" });
+    const twice = await commandOn(cleanups, { gate: "echo the suite is red; exit 3", gateFolderParent: outside() });
     await answering(twice);
     const before = head(twice.repo);
-    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3"))}\nthe suite is red\n` });
+    expect(await twice.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, twiceFailedWhy("the command exited with code 3", "the command exited with code 3", none))}\nthe suite is red\n` });
     expect(head(twice.repo)).toBe(before);
 
     // The machine calm, a load at the cores or under and nothing beside the run: a gate that failed runs once (scenario G).
