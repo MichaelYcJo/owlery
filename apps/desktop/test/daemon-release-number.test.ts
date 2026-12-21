@@ -9,14 +9,19 @@
 // settle's branch, the title of the release's pull request and its tag carry;
 // a set with no change, a session that did not begin or failed, and an answer
 // that does not read keep the planned number with a sentence, and the close
-// goes on; a read that fails keeps nothing and is made again; the daemon's
+// goes on, to the person's word on the number where the person kept the
+// release's merge (issue #1699's W1); a read that fails keeps nothing and is made again; the daemon's
 // close and the repository's removal keep nothing of the judgment; a
 // release takes its number once; and a release that took another number
 // than its planned one renames its milestone, at a later read where the
 // rename failed, and the body of its pull request names both numbers (M1 to
 // M5, B1), where the release does not wait for the person's word on its
 // number (issue #1699's W10): a release whose merge Owlery has, or one that
-// took the word, which `GIVEN` stands for. Every daemon runs on the fake adapter, on a
+// took the word, which `GIVEN` stands for. The person's word on a release's
+// number (issue #1699's W1, W3 to W7, W9 and W10) is taken where the close
+// waits for it or before the step, stops a judgment under way, is refused
+// with one sentence where it cannot be taken, and outlives the daemon's end
+// as a wait. Every daemon runs on the fake adapter, on a
 // copy of the world of `release-settle-world.ts`, whose stand-in for `gh`
 // answers as GitHub would, so no case reaches GitHub or starts an agent.
 // What the number decides stands in `release-number.test.ts`, and what the
@@ -25,11 +30,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
-import { ReleaseNumberSubject, type ReleaseNumberUses } from "../src/daemon/daemon-release-number";
+import { ReleaseNumberSubject, type ReleaseNumberUses, WORD_STOPS } from "../src/daemon/daemon-release-number";
 import type { HeadlessSession } from "../src/daemon/daemon-role-sessions";
 import type { GitHubCli } from "../src/daemon/github";
 import type { ReleaseGit } from "../src/daemon/release-close-github";
-import { NUMBER_SAYS } from "../src/daemon/release-number";
+import { NUMBER_SAYS, WORD_REFUSED } from "../src/daemon/release-number";
 import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
@@ -55,6 +60,10 @@ const OWLERY: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerg
 const SETTLE_WAITS = settleSays.waits(91, BRANCH);
 /** The close's sentence of a release that waits for the settle of `1-a`, with the repository's setting off. */
 const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and the settle removes them.";
+/** The close's sentence of a release that waits for the person's word on its number `version`. */
+const WAITS_FOR_WORD = NUMBER_SAYS.waitsForWord;
+/** Sends the person's word `version` on the number of the release `release` (issue #1699's H2). */
+const give = (c: { send: (message: Record<string, unknown>) => void }, requestId: number, version: string, release = 1): void => c.send({ type: "answerReleaseNumber", requestId, release, version });
 /** The stand-in's file of the pull requests into the release's branch. */
 const PULLS = `pulls-${named(BRANCH)}`;
 /** A pull request into the release's branch that is open on GitHub. */
@@ -93,7 +102,7 @@ describe("the number a release takes at its close", () => {
   });
 
   it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one (N6)", async () => {
-    const w = await settling();
+    const w = await settling({ release: OWLERY });
     // A `gh` that holds each list of the pull requests into a branch while `hold` stands, and notes in `held` that one was held, then answers as the world's.
     const folder = join(w.base, "held-gh");
     mkdirSync(folder);
@@ -110,12 +119,13 @@ describe("the number a release takes at its close", () => {
     answer();
     await run.release((release) => release.version === "0.9.0");
     rmSync(join(folder, "hold"));
-    await run.release((release) => release.close?.says === SETTLE_WAITS);
+    // Owlery has the release's merge, so the read that waited on GitHub goes on from the number to the settle and the close (issue #1699's W2).
+    await run.release((release) => release.state === "closed");
     expect(w.remoteAt(settleBranch("0.9.0", w.tip))).not.toBe("");
     expect(w.remoteAt(w.settle)).toBe("");
   });
 
-  it("keeps the planned number with its sentence and goes on with the close in the same read where the set holds no change or the role sessions refuse to begin the session, which begins no session (N9)", async () => {
+  it("keeps the planned number with its sentence and goes on with the close in the same read where the set holds no change or the role sessions refuse to begin the session, which begins no session, to the person's word, which changes nothing but the word where it repeats the number and lets the close go on to the settle (N9, W1, W3)", async () => {
     for (const [given, says] of [
       ["no change", NUMBER_SAYS.noChange("0.8.0")],
       ["refused", "The orchestrator's session did not start, so the release keeps its planned number 0.8.0: the fake adapter cannot launch a role: it does not declare role-tools"],
@@ -124,26 +134,32 @@ describe("the number a release takes at its close", () => {
       if (given === "no change") w.set(PULLS, "");
       const adapter = given === "refused" ? fakeAdapter({ features: [] }) : answering();
       const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
-      const settled = await run.release((release) => release.close?.says === SETTLE_WAITS);
-      expect(settled.numberTaken, given).toMatchObject({ planned: "0.8.0", grounds: null, at: NOW });
-      expect(settled.numberTaken?.says?.startsWith(says), `${given}: ${String(settled.numberTaken?.says)}`).toBe(true);
-      expect([settled.version, run.said()], given).toEqual(["0.8.0", [SETTLE_WAITS]]);
+      const waits = await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.8.0"));
+      expect(waits.numberTaken, given).toMatchObject({ planned: "0.8.0", proposed: null, grounds: null, word: null, at: NOW });
+      expect(waits.numberTaken?.says?.startsWith(says), `${given}: ${String(waits.numberTaken?.says)}`).toBe(true);
+      expect([waits.version, run.said()], given).toEqual(["0.8.0", [WAITS_FOR_WORD("0.8.0")]]);
       expect(adapter.starts, given).toEqual([]);
+      expect(w.remoteAt(w.settle), given).toBe("");
+      give(run.c, 11, "0.8.0");
+      const settled = await run.release((release) => release.close?.says === SETTLE_WAITS);
+      expect([settled.version, settled.numberTaken], given).toEqual(["0.8.0", { ...waits.numberTaken, word: NOW }]);
       expect(w.remoteAt(w.settle), given).not.toBe("");
       await run.d.close();
     }
   });
 
-  it("keeps the planned number with its sentence where the session failed or its answer gives no number, and goes on with the close at the read that follows (N7, N9)", async () => {
+  it("keeps the planned number with its sentence where the session failed or its answer gives no number, and goes on with the close at the read that follows, to the person's word and past it (N7, N9, W1)", async () => {
     for (const [adapter, says] of [
       [fakeAdapter({ fail: "result" }), "The orchestrator's session failed, so the release keeps its planned number 0.8.0: the fake adapter was told to fail."],
       [fakeAdapter({ pieces: () => ["No block."] }), "The orchestrator's answer gives no number, so the release keeps its planned number 0.8.0: `` it holds no release's number: no `aicd` block of it opens with `number:` ``."],
     ] as const) {
       const w = await settling();
       const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
-      const settled = await run.release((release) => release.close?.says === SETTLE_WAITS);
-      expect(settled).toMatchObject({ version: "0.8.0", numberTaken: { planned: "0.8.0", grounds: null, says, at: NOW } });
-      expect(run.said()).toEqual([NUMBER_SAYS.proposing("0.8.0"), SETTLE_WAITS]);
+      const waits = await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.8.0"));
+      expect(waits).toMatchObject({ version: "0.8.0", numberTaken: { planned: "0.8.0", grounds: null, says, at: NOW } });
+      give(run.c, 11, "0.8.0");
+      await run.release((release) => release.close?.says === SETTLE_WAITS);
+      expect(run.said()).toEqual([NUMBER_SAYS.proposing("0.8.0"), WAITS_FOR_WORD("0.8.0"), SETTLE_WAITS]);
       expect(adapter.starts).toHaveLength(1);
       await run.d.close();
     }
@@ -200,13 +216,14 @@ describe("the number a release takes at its close", () => {
     expect(adapter.starts).toHaveLength(1);
     await run.d.close();
 
-    // With the timed reads an hour apart, the read that follows the session's end is the one the end asks for.
+    // With the timed reads an hour apart, the read that follows the session's end is the one the end asks for, and so is the read that follows the person's word (issue #1699's W3).
     const v = await settling({ settles: false });
     const ended = answering();
     const again = await v.start({ roleAdapter: ended, releaseNumber: true, releaseCloseMs: 3_600_000 });
-    const waits = await again.release((release) => release.close?.says === WAITS_FOR_SETTLE);
-    expect(waits.version).toBe("0.9.0");
-    expect(again.said()).toEqual([NUMBER_SAYS.proposing("0.8.0"), WAITS_FOR_SETTLE]);
+    expect((await again.release((release) => release.close?.says === WAITS_FOR_WORD("0.9.0"))).version).toBe("0.9.0");
+    give(again.c, 11, "0.9.0");
+    await again.release((release) => release.close?.says === WAITS_FOR_SETTLE);
+    expect(again.said()).toEqual([NUMBER_SAYS.proposing("0.8.0"), WAITS_FOR_WORD("0.9.0"), WAITS_FOR_SETTLE]);
   });
 
   it("keeps nothing of a judgment the daemon's close ended, and the next daemon judges the release again at its first read (N11)", async () => {
@@ -270,8 +287,11 @@ describe("the number a release takes at its close", () => {
       },
     });
     const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
+    // The person kept the release's merge, so the close waits for the word first, whatever is open into the branch (issue #1699's W1).
+    await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.9.0"));
+    give(run.c, 11, "0.9.0");
     const held = await run.release((release) => release.close?.says === WAITS_FOR_LATER);
-    expect(held).toMatchObject({ version: "0.9.0", numberTaken: { planned: "0.8.0", grounds: GROUNDS } });
+    expect(held).toMatchObject({ version: "0.9.0", numberTaken: { planned: "0.8.0", grounds: GROUNDS, word: NOW } });
     w.closePull(1002, true);
     await run.release((release) => release.close?.says === SETTLE_WAITS);
     expect(adapter.starts).toHaveLength(1);
@@ -440,5 +460,114 @@ describe("the release's milestone and the body of its pull request once the rele
       expect(kept(w)[0]?.milestone?.title, given).toBe(title);
       await run.d.close();
     }
+  });
+});
+
+describe("the person's word on a release's number", () => {
+  /** Sends the word and gives the sentence of the `error` that answers it. */
+  const refusal = async (c: Awaited<ReturnType<Awaited<ReturnType<typeof settling>>["start"]>>["c"], requestId: number, version: string, release = 1): Promise<string> => {
+    give(c, requestId, version, release);
+    return (await c.message("error", (m) => m.requestId === requestId)).message;
+  };
+
+  it("waits after the number for the word where the person kept the release's merge, with no rename and no settle meanwhile, and once the word gives another number renames the milestone with the line that names it and the proposal, and settles under it (W1, W3, W10)", async () => {
+    const w = await settling({ release: { ...RELEASE, milestone: MILESTONE } });
+    const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
+    const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
+    const waits = await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.9.0"));
+    expect(waits).toMatchObject({ version: "0.9.0", milestone: { title: "release: 0.8.0" }, numberTaken: { planned: "0.8.0", proposed: "0.9.0", grounds: GROUNDS, says: null, word: null } });
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect([gh.calls(), w.remoteAt(settleBranch("0.9.0", w.tip)), w.opened(BRANCH), run.latest()?.close?.says]).toEqual([[], "", [], WAITS_FOR_WORD("0.9.0")]);
+    // The window sends the field's text without its white space at either end, and the daemon reads it so too.
+    give(run.c, 11, " 1.0.0 ");
+    const settled = await run.release((release) => release.close?.says === SETTLE_WAITS);
+    expect(settled).toMatchObject({ version: "1.0.0", milestone: { title: "release: 1.0.0" }, numberTaken: { planned: "0.8.0", proposed: "0.9.0", grounds: GROUNDS, says: null, word: NOW, milestoneSays: null } });
+    expect(gh.description()).toBe(`On 2026-12-16 Owlery renamed this milestone from "release: 0.8.0": the release takes 1.0.0 at its close, the number the person gave. The orchestrator proposed 0.9.0, on the grounds: \`${GROUNDS.replace(/\.$/u, "")}\`.`);
+    expect([w.remoteAt(settleBranch("1.0.0", w.tip)) !== "", w.remoteAt(settleBranch("0.9.0", w.tip))]).toEqual([true, ""]);
+    expect(run.said()).toEqual([NUMBER_SAYS.proposing("0.8.0"), WAITS_FOR_WORD("0.9.0"), SETTLE_WAITS]);
+  });
+
+  it("takes a word given before the step as the release's number, begins no judgment for it, waits for no word, and settles under it (W4)", async () => {
+    const w = await settling();
+    w.set(PULLS, `${WORK}\n${LATER}\n`);
+    const adapter = answering();
+    const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
+    await run.release((release) => release.close?.says === WAITS_FOR_LATER);
+    give(run.c, 11, "0.9.5");
+    expect(await run.release((release) => release.version === "0.9.5")).toMatchObject({ numberTaken: { planned: "0.8.0", proposed: null, grounds: null, says: null, word: NOW, milestoneSays: null, at: NOW } });
+    w.closePull(1002, true);
+    await run.release((release) => release.close?.says === SETTLE_WAITS);
+    expect([adapter.starts, w.remoteAt(settleBranch("0.9.5", w.tip)) !== ""]).toEqual([[], true]);
+    expect(run.said()).toEqual([WAITS_FOR_LATER, SETTLE_WAITS]);
+  });
+
+  it("stops the judgment under way as a request stops one at the word, takes none of its answer, and settles under the word (W5)", async () => {
+    const w = await settling();
+    const run = await w.start({ roleAdapter: holding(), releaseNumber: true });
+    await run.release((release) => release.close?.says === NUMBER_SAYS.proposing("0.8.0"));
+    const session = await run.c.until(() => told(run.c).find((info) => info.state === "working"));
+    give(run.c, 11, "0.9.5");
+    expect(await run.c.until(() => told(run.c).find((info) => info.id === session.id && info.state === "failed"))).toMatchObject({ stopped: "request", error: WORD_STOPS });
+    const settled = await run.release((release) => release.close?.says === SETTLE_WAITS);
+    expect(settled).toMatchObject({ version: "0.9.5", numberTaken: { planned: "0.8.0", proposed: null, grounds: null, says: null, word: NOW } });
+    expect(w.remoteAt(settleBranch("0.9.5", w.tip))).not.toBe("");
+  });
+
+  it("refuses a word for a release it keeps none of, one that is no version, another kept release's number, a number whose tag the remote holds, and one whose read of the tags fails, with git's words, changing nothing; of two words at once takes the first and refuses the second; and a daemon whose options do not turn the number on refuses every word (W6, W7)", async () => {
+    const w = await settling();
+    // A pull request open into the branch holds the step, so the release takes the word before it.
+    w.set(PULLS, `${WORK}\n${LATER}\n`);
+    const OTHER: Release = { ...RELEASE, id: 2, version: "0.7.5", branch: "release/other", remote: "gone" };
+    writeFileSync(join(w.base, "run", RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [RELEASE, OTHER] }), { mode: 0o600 });
+    git(w.repo, "tag", "v0.9.9", "main");
+    git(w.repo, "push", "--quiet", "origin", "v0.9.9");
+    const run = await w.start({ roleAdapter: answering(), releaseNumber: true });
+    await run.release((release) => release.id === 1 && release.close?.says === WAITS_FOR_LATER);
+    expect(await refusal(run.c, 21, "0.9.0", 9)).toBe(WORD_REFUSED.noRelease);
+    expect(await refusal(run.c, 22, "0..9")).toBe(WORD_REFUSED.notVersion("0..9"));
+    expect(await refusal(run.c, 23, "0.7.5")).toBe(WORD_REFUSED.held("0.7.5"));
+    expect(await refusal(run.c, 24, "0.9.9")).toBe(WORD_REFUSED.tagged("0.9.9"));
+    expect(await refusal(run.c, 25, "0.9.0", 2)).toMatch(/^Owlery could not read the remote's tags, so it takes no word: git ls-remote exited with code 128: [\s\S]*gone/u);
+    expect(kept(w).map(({ version, numberTaken }) => [version, numberTaken ?? null])).toEqual([["0.8.0", null], ["0.7.5", null]]);
+    // The second word comes while the first one's read of the tags runs, and is read once the first was kept.
+    give(run.c, 26, "0.9.1");
+    expect(await refusal(run.c, 27, "0.9.2")).toBe(WORD_REFUSED.taken("0.9.1"));
+    expect(kept(w)[0]).toMatchObject({ version: "0.9.1", numberTaken: { planned: "0.8.0", word: NOW } });
+    expect(run.c.messages.some((m) => m.type === "error" && m.requestId === 26)).toBe(false);
+    await run.d.close();
+    const off = await w.start({ roleAdapter: answering() });
+    expect([await refusal(off.c, 31, "0.9.3", 9), await refusal(off.c, 32, "0.9.3", 2)]).toEqual([WORD_REFUSED.noRelease, WORD_REFUSED.turnedOff]);
+    expect(kept(w)[1]).toMatchObject({ version: "0.7.5", numberTaken: null });
+  });
+
+  it("keeps the wait across the daemon's end, read from releases.json alone, and keeps nothing of a word whose read of the tags the daemon's close ended, called on its own with stand-ins for the store's neighbours (W9)", async () => {
+    const w = await settling();
+    const run = await w.start({ roleAdapter: answering(), releaseNumber: true });
+    await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.9.0"));
+    await run.d.close();
+    const adapter = answering();
+    const next = await w.start({ roleAdapter: adapter, releaseNumber: true });
+    const reads = w.reads();
+    await next.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect([next.latest()?.close?.says, adapter.starts, w.remoteAt(settleBranch("0.9.0", w.tip))]).toEqual([WAITS_FOR_WORD("0.9.0"), [], ""]);
+    await next.d.close();
+
+    // The remote's upload-pack, which the read of the tags runs, notes that it ran and holds while `hold` stands.
+    const pack = join(w.base, "upload-pack");
+    standIn(pack, [`d='${w.base}'`, 'touch "$d/held"', 'while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done', 'exec git-upload-pack "$@"'].join("\n"));
+    git(w.repo, "config", "remote.origin.uploadpack", pack);
+    writeFileSync(join(w.base, "hold"), "");
+    const store = new ReleaseStore(undefined, () => NOW);
+    store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
+    store.set(1, { state: "open" });
+    const sent: unknown[] = [];
+    const uses = { store: { repositories: () => [{ id: 1, folder: w.repo }] }, releases: store, commandEnvironment: () => Promise.resolve(environment()), githubCli: (env: Record<string, string>, folder: string): GitHubCli => ({ gh: ["gh"], env, cwd: folder, limitMs: 20_000 }), send: (_socket: unknown, message: unknown) => sent.push(message), broadcastInbox: () => sent.push("lists") } as unknown as ReleaseNumberUses;
+    const subject = new ReleaseNumberSubject({ now: () => NOW }, uses);
+    subject.answerReleaseNumber({} as never, { type: "answerReleaseNumber", requestId: 1, release: 1, version: "0.9.0" });
+    await until(() => (existsSync(join(w.base, "held")) ? true : undefined), "the read of the remote's tags");
+    await subject.close();
+    rmSync(join(w.base, "hold"));
+    expect([store.release(1)?.version, store.release(1)?.numberTaken, sent]).toEqual(["0.8.0", null, []]);
   });
 });

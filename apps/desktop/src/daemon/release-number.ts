@@ -8,7 +8,8 @@
 // The person's word on the number (issue #1699, `frame/design.md` *Scope*
 // item 3) adds why a word is refused (W6), that no rename is owed while the
 // release waits for the word (W10), the line a renamed milestone's
-// description gains after a word (W10), and the paragraph after a word (B1).
+// description gains after a word (W10), the paragraph after a word (B1), and
+// the sentence the close keeps while it waits for the word (W1).
 // The judgment is the release's proposal of `release-proposal.ts`, asked a
 // second time at the close, for the number alone, so this module composes
 // that module's parts.
@@ -134,7 +135,7 @@ export function closeNumberOf(answer: string, given: { lastTag: string | null; h
 /** A clause as the end of a sentence takes it: without the full stops at its end. */
 const clause = (text: string): string => text.replace(/\.+$/u, "");
 
-/** The sentence the close of a release keeps while the orchestrator judges its number (N1, N4), the sentences of a release kept as planned at its close (N7, N9), which the release keeps in `numberTaken.says`, and the sentence of its milestone that kept its title (M5), which it keeps in `numberTaken.milestoneSays`, each one sentence a person reads as it is. */
+/** The sentence the close of a release keeps while the orchestrator judges its number (N1, N4) and while it waits for the person's word on it (issue #1699's W1), the sentences of a release kept as planned at its close (N7, N9), which the release keeps in `numberTaken.says`, and the sentence of its milestone that kept its title (M5), which it keeps in `numberTaken.milestoneSays`, each one sentence a person reads as it is. */
 export const NUMBER_SAYS = {
   /** The judgment of the release's number runs, so the close waits for it (N1, N4). */
   proposing: (planned: string): string => `The orchestrator is proposing the release's number from the pull requests that merged into its branch, and the close waits for its answer: the release was planned as ${planned}.`,
@@ -159,6 +160,8 @@ export const NUMBER_SAYS = {
   },
   /** The release's milestone keeps its planned number's title, since a read or the change of the rename failed or GitHub refused it, with the call's words, and each read of the close tries the rename again (M5). */
   milestoneKept: (rename: Pick<MilestoneRename, "from" | "to">, words: string): string => `The release's milestone keeps its title "${rename.from}", since Owlery could not rename it "${rename.to}", and each read of the close tries again: ${clause(words)}.`,
+  /** The close of a release whose merge the person kept waits after its number for the person's word on it (`protocol-release.ts#waitsForWord`, issue #1699's W1), whatever the step gave. */
+  waitsForWord: (version: string): string => `The close waits for your word on the release's number in the dialog "Open a release": take ${version} or give another number there, and the close goes on with it.`,
 } as const;
 
 /** The rename of a release's milestone that its close owes (M1): the milestone's number, the title it bears, the title it takes, the number the release takes, the number the orchestrator proposed and the grounds the release keeps of it, and whether the number is one the person gave (issue #1699's W10). */
