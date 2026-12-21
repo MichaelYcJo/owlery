@@ -38,7 +38,11 @@ export interface RoleGrant {
  * proofer's and the inspector's commands run and write in a scratch folder of
  * the session's own, and the orchestrator runs no command that asks. The
  * crafter's commands write in a scratch folder of its session's own as well
- * as in the worktree.
+ * as in the worktree. A settler at a release's settle writes with its file
+ * tools in the worktree its session runs in, which the daemon made for that
+ * settle, runs the commands that ask, and its commands write in a scratch
+ * folder of the session's own alone, so no command of it writes a file the
+ * daemon commits or the repository's git folder.
  */
 const GRANTS: Record<PairKey, RoleGrant> = {
   "framer at frame": { writes: "frame", runs: true, commands: "scratch" },
@@ -47,6 +51,7 @@ const GRANTS: Record<PairKey, RoleGrant> = {
   "crafter at fix-pass": { writes: "worktree", runs: true, commands: "worktree" },
   "inspector at inspection": { writes: "nowhere", runs: true, commands: "scratch" },
   "orchestrator at judgment": { writes: "nowhere", runs: false, commands: "nowhere" },
+  "settler at settle": { writes: "worktree", runs: true, commands: "scratch" },
 };
 
 /** The grant of each pair of `ROLE_STAGES`. */

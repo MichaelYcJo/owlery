@@ -73,8 +73,8 @@ const byPath = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** The modes git gives a file: one it cannot run, and one it can. */
 const FILE_MODES = ["100644", "100755"];
 
-/** The branch each directory's `routing.md` declares at the commit, by the directory, for those whose `routing.md` is a file of the commit and declares one. Every `routing.md` is read by one `git cat-file --batch` that it awaits, as `settle.ts#readCommit` reads the records; it throws, naming the object, where git cannot read one. */
-async function declaredAt(folder: string, commit: string, threads: string): Promise<Map<string, string>> {
+/** The branch each directory's `routing.md` declares at the commit, by the directory, for those whose `routing.md` is a file of the commit and declares one, which the removal and the settle's judgment (`release-settle-judgment-git.ts`) read. Every `routing.md` is read by one `git cat-file --batch` that it awaits, as `settle.ts#readCommit` reads the records; it throws, naming the object, where git cannot read one. */
+export async function declaredAt(folder: string, commit: string, threads: string): Promise<Map<string, string>> {
   const listed = await git(folder, ["ls-tree", "-r", "-z", commit, "--", `${threads}/`]);
   if (listed.code !== 0) throw new Error(listed.stderr.trim() || "git could not list the commit's records");
   const routings: { directory: string; object: string }[] = [];

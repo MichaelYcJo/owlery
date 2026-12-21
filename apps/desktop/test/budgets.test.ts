@@ -66,7 +66,7 @@ describe("the budgets a client sends", () => {
   });
 
   it("refuses a stage that is none of the stages, a request that is no object and a stage or a work item that is no object, and takes nothing from a refused request", () => {
-    expect(askedBudgets(whole({ stages: { gate: { tokens: 5 } } }))).toEqual({ refused: 'There is no stage "gate" to hold a budget: the stages are frame, build, round, fix-pass, inspection and judgment.' });
+    expect(askedBudgets(whole({ stages: { gate: { tokens: 5 } } }))).toEqual({ refused: 'There is no stage "gate" to hold a budget: the stages are frame, build, round, fix-pass, inspection, judgment and settle.' });
     expect(askedBudgets(whole({ stages: { round: 5 } }))).toEqual({ refused: 'The budget of "Review rounds" is an object of tokens and usd, and 5 is not one.' });
     for (const value of [null, undefined, "x", 5]) expect(askedBudgets(value), String(value)).toEqual({ refused: "The budgets are an object of stages and workItem." });
     for (const value of [{}, { stages: {} }, { workItem: {} }, { stages: null, workItem: {} }, { stages: {}, workItem: null }]) expect(askedBudgets(value), JSON.stringify(value)).toEqual({ refused: "The budgets are an object of stages and workItem, each an object." });
