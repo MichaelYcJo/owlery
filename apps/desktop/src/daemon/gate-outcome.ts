@@ -1,6 +1,7 @@
 // The outcome of one run of a repository's broad gate: from how its command
 // ended and the stop that ended it, which failure the run has, and whether a
-// first run that ended while the machine was over its load runs once more.
+// first run that ended while the machine was over its load runs once more,
+// with the sentences that run again carries.
 // The daemon's chain judges it for the stage it runs (`daemon-gate.ts`) and
 // a pane's chain command for the gate it runs (`chain-command-stages.ts`),
 // and both call this module, which starts no process, reads no file and
@@ -29,14 +30,23 @@ export interface GateOutcomeInput {
   cores: number | null;
   /** How many other heavy commands held a turn during the run. */
   beside: number;
+  /** The words of what earlier runs left, from the reading at the run's end (`gate-leftovers.ts#earlierLeftWords`), asked for only where the run runs once more. */
+  earlierLeft: () => string;
 }
 
-/** The outcome of one run: why its command failed it, or null where the command did not fail it, and the sentence of this run where a first run that ended with a code or a signal while the machine was over its load runs once more, or null. */
-export function gateOutcome(input: GateOutcomeInput): { failure: string | null; again: string | null } {
+/** What a first run that runs once more hands the second: the sentence of the earlier run above the second's run block (`chain/says.ts#earlierRunSays`), and the words of what earlier runs left, which that sentence, the chain's sentence of the run again and the sentence of two failed runs carry (`left`). */
+export interface Again {
+  says: string;
+  left: string;
+}
+
+/** The outcome of one run: why its command failed it, or null where the command did not fail it, and what this run hands a second where a first run that ended with a code or a signal while the machine was over its load runs once more, or null. */
+export function gateOutcome(input: GateOutcomeInput): { failure: string | null; again: Again | null } {
   const { end, stop } = input;
   const ended = input.first && input.over ? endedWith(end, stop !== null) : null;
-  const again = ended === null ? null : earlierRunSays({ commit: input.commit, ended, load: input.load, cores: input.cores, beside: input.beside });
-  return { failure: failureOf(end, stop), again };
+  if (ended === null) return { failure: failureOf(end, stop), again: null };
+  const left = input.earlierLeft();
+  return { failure: failureOf(end, stop), again: { says: earlierRunSays({ commit: input.commit, ended, load: input.load, cores: input.cores, beside: input.beside, left }), left } };
 }
 
 /** The failure sentence of how a command ended: the stop's own first, then a start that failed, a signal and an exit code other than 0, or null where it exited with 0 and no stop ended it. */

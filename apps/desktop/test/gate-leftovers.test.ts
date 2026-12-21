@@ -1,14 +1,15 @@
 // layer: logic
-// What one run of a check's command left on the machine
+// What runs of a check's command left on the machine
 // (`src/daemon/gate-leftovers.ts`): which processes of a reading are the
-// run's, and the paragraph and the clause that name them. Each case gives the
-// module a listing of processes, or a reading's end, and reads what it
-// answers; none starts a process. The reading of the machine's own processes
-// at a gate's end stands in `chain-gate.test.ts` and
-// `chain-gate-leftovers.test.ts`.
+// run's, and the paragraph and the clause that name them; and which are
+// earlier runs', with the words that name them inside a sentence of a run
+// again (#603). Each case gives the module a listing of processes, or a
+// reading's end, and reads what it answers; none starts a process. The
+// reading of the machine's own processes at a gate's end stands in
+// `chain-gate.test.ts` and `chain-gate-leftovers.test.ts`.
 import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
-import { type Leftover, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, runLeftovers, withLeftClause } from "../src/daemon/gate-leftovers";
+import { type Leftover, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, runLeftovers, withLeftClause } from "../src/daemon/gate-leftovers";
 import { gateText, readGate } from "../src/daemon/inspection-records";
 
 const FOLDER = "/private/tmp/owlery-gate-AbC123";
@@ -17,19 +18,19 @@ const HEAD = "0123abc0123abc0123abc0123abc0123abc01234";
 const BASE = "89abcde89abcde89abcde89abcde89abcde89abc";
 
 /** A process of a reading, with the values a case names. */
-const listed = (pid: number, more: Partial<MachineProcess> = {}): MachineProcess => ({ pid, group: pid, state: "S", age: "00:05", cpu: "0:00.01", command: `/bin/sleep ${String(pid)}`, ...more });
+const listed = (pid: number, more: Partial<MachineProcess> = {}): MachineProcess => ({ pid, parent: 300, group: pid, state: "S", age: "00:05", cpu: "0:00.01", percent: 0, command: `/bin/sleep ${String(pid)}`, ...more });
 /** A process as a paragraph names it. */
 const left = (pid: number, command = `/bin/sleep ${String(pid)}`): Leftover => ({ pid, command, age: "00:05", cpu: "0:00.01" });
 
 describe("the processes of a reading", () => {
   it("reads each line `/bin/ps` prints with the arguments the module gives it, and leaves out a line that does not read as a process", () => {
-    expect(PROCESSES_ARGS).toEqual(["-axww", "-o", "pid=,pgid=,stat=,etime=,time=,command="]);
-    // A command line's spaces at its ends are no part of it.
-    const text = ["  501   500 S        01:02   0:00.03 /bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x", "  77     77 Ss   1-02:03:04  12:00.00  /usr/sbin/a daemon  ", "no process here", "", "  9   9 Z  00:01 0:00.00"].join("\n");
+    expect(PROCESSES_ARGS).toEqual(["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,command="]);
+    // A command line's spaces at its ends are no part of it, and a share of a core written with a comma, as a locale writes it, reads as the share with a point.
+    const text = ["  501     1   500 S        01:02   0:00.03  99.5 /bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x", "  77    76    77 Ss   1-02:03:04  12:00.00 127,6  /usr/sbin/a daemon  ", "no process here", "  12    1    12 S  00:01 0:00.00 high /bin/a", "", "  9   1   9 Z  00:01 0:00.00 0.0"].join("\n");
     expect(processesOf(text)).toEqual([
-      { pid: 501, group: 500, state: "S", age: "01:02", cpu: "0:00.03", command: "/bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x" },
-      { pid: 77, group: 77, state: "Ss", age: "1-02:03:04", cpu: "12:00.00", command: "/usr/sbin/a daemon" },
-      { pid: 9, group: 9, state: "Z", age: "00:01", cpu: "0:00.00", command: "" },
+      { pid: 501, parent: 1, group: 500, state: "S", age: "01:02", cpu: "0:00.03", percent: 99.5, command: "/bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x" },
+      { pid: 77, parent: 76, group: 77, state: "Ss", age: "1-02:03:04", cpu: "12:00.00", percent: 127.6, command: "/usr/sbin/a daemon" },
+      { pid: 9, parent: 1, group: 9, state: "Z", age: "00:01", cpu: "0:00.00", percent: 0, command: "" },
     ]);
   });
 
@@ -37,12 +38,12 @@ describe("the processes of a reading", () => {
     const failed = (more: Record<string, unknown>, message = "Command failed"): Error & { code?: unknown; signal?: unknown } => Object.assign(new Error(message), more);
     expect(processesRead(failed({ code: "ENOENT" }, "spawn /bin/ps ENOENT."), "")).toEqual({ unread: "`/bin/ps` did not start: spawn /bin/ps ENOENT" });
     expect(processesRead(failed({ code: "EACCES" }, "a `quoted`\nword"), "")).toEqual({ unread: "`/bin/ps` did not start: a 'quoted' word" });
-    expect(processesRead(failed({ code: 1 }), "  1 1 S 00:01 0:00.00 /sbin/launchd")).toEqual({ unread: "`/bin/ps` exited with code 1" });
+    expect(processesRead(failed({ code: 1 }), "  1 0 1 S 00:01 0:00.00 0.3 /sbin/launchd")).toEqual({ unread: "`/bin/ps` exited with code 1" });
     expect(processesRead(failed({ code: null, signal: "SIGTERM" }), "")).toEqual({ unread: "the signal SIGTERM ended `/bin/ps`" });
     expect(processesRead(failed({ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }), "")).toEqual({ unread: "`/bin/ps` printed more than Owlery reads" });
     expect(processesRead(null, "")).toEqual({ unread: "`/bin/ps` printed no line that reads as a process" });
     expect(processesRead(null, "nothing\n")).toEqual({ unread: "`/bin/ps` printed no line that reads as a process" });
-    expect(processesRead(null, "  1 1 S 00:01 0:00.00 /sbin/launchd\n")).toEqual({ processes: [{ pid: 1, group: 1, state: "S", age: "00:01", cpu: "0:00.00", command: "/sbin/launchd" }] });
+    expect(processesRead(null, "  1 0 1 S 00:01 0:00.00 0.3 /sbin/launchd\n")).toEqual({ processes: [{ pid: 1, parent: 0, group: 1, state: "S", age: "00:01", cpu: "0:00.00", percent: 0.3, command: "/sbin/launchd" }] });
   });
 });
 
@@ -89,11 +90,11 @@ describe("the leftovers of a run", () => {
         reads += 1;
         return Promise.resolve(got);
       };
-    expect(await runLeftovers({ group: undefined, folder: FOLDER }, reading({ processes: [listed(501, { group: 500 })] }))).toEqual({ left: [] });
+    expect((await runLeftovers({ group: undefined, folder: FOLDER }, reading({ processes: [listed(501, { group: 500 })] }))).left).toEqual({ left: [] });
     expect(reads).toBe(0);
-    expect(await runLeftovers(RUN, reading({ processes: [listed(10), listed(501, { group: 500 })] }))).toEqual({ left: [left(501)] });
+    expect((await runLeftovers(RUN, reading({ processes: [listed(10), listed(501, { group: 500 })] }))).left).toEqual({ left: [left(501)] });
     expect(reads).toBe(1);
-    expect(await runLeftovers(RUN, reading({ unread: "`/bin/ps` exited with code 1" }))).toEqual({ unread: "`/bin/ps` exited with code 1" });
+    expect((await runLeftovers(RUN, reading({ unread: "`/bin/ps` exited with code 1" }))).left).toEqual({ unread: "`/bin/ps` exited with code 1" });
   });
 });
 
@@ -157,5 +158,95 @@ describe("the words that name the leftovers", () => {
     expect(leftParagraph({ left: [mine] }, "below")).toContain("`~/.owlery/worktrees/r/b/run.sh` (pid 1, ");
     expect(withLeftClause("the command exited with code 3", { left: [mine] })).toContain("`~/.owlery/worktrees/r/b/run.sh` (pid 1, ");
     expect(leftParagraph({ left: [left(1, `/usr/bin/find ${homedir()} -name a`)] }, "below")).not.toContain(homedir());
+  });
+});
+
+describe("the leftovers of earlier runs", () => {
+  /** A process with parent 1 whose arguments name `command`. */
+  const orphan = (pid: number, command: string, more: Partial<MachineProcess> = {}): MachineProcess => listed(pid, { parent: 1, command, ...more });
+
+  it("are the processes with parent 1 whose arguments name a path inside a run's folder, a check's or a heavy command's, in the folder that holds the run's, by its real path or with its leading `/private` taken off, and each process that descends from one whatever its arguments, the one that used the most of a core first and the lower id first between two equal (Scope item 1, H1)", () => {
+    const processes = [
+      orphan(801, "/bin/sh /private/tmp/owlery-gate-123-aaaaaa/tmp/spin.sh", { percent: 50 }),
+      orphan(802, "/usr/bin/perl /tmp/owlery-gate-x/tmp/a", { percent: 99.5 }),
+      listed(803, { parent: 802, command: "/bin/sleep 9" }),
+      listed(804, { parent: 803, command: "/bin/cat", percent: 50 }),
+      orphan(805, "/usr/bin/a --dir=/tmp/owlery-gate-y/tmp"),
+      // A heavy command's run the runner made, here a launcher run inside it: its folder counts beside a check's.
+      orphan(806, "/bin/sh /tmp/owlery-heavy-123-bbbbbb/tmp/owlery-suite-9/tmp/gh", { percent: 25 }),
+    ];
+    expect(earlierLeftoversOf(processes, RUN)).toEqual([
+      { pid: 802, percent: 99.5 },
+      { pid: 801, percent: 50 },
+      { pid: 804, percent: 50 },
+      { pid: 806, percent: 25 },
+      { pid: 803, percent: 0 },
+      { pid: 805, percent: 0 },
+    ]);
+  });
+
+  it("leave out a process whose parent is not 1 and that descends from no leftover, one that names a folder under another parent or of another prefix, the launcher's `owlery-suite-` among them, one that names a run's folder itself and no path inside it, one with parent 1 that names no run's folder, one that has exited, and what the run that just failed left, with what descends from it (A7)", () => {
+    const processes = [
+      // A run beside: its process still has its parent.
+      listed(901, { command: "/bin/sh /tmp/owlery-gate-q/tmp/a" }),
+      orphan(902, "/bin/sh /var/tmp/owlery-gate-q/a"),
+      orphan(903, "/bin/sh /private/var/folders/x/owlery-gate-q/a"),
+      orphan(904, "/bin/sh /tmp/owlery-gatex/a /tmp/owlery-other/b"),
+      // A launcher run handed the shared temporary folder, whose folder's name is the Owlery repository's suite's own.
+      orphan(913, "/bin/sh /tmp/owlery-suite-77-cccccc/tmp/a /private/tmp/owlery-heavyx/a"),
+      orphan(905, "/usr/libexec/a daemon"),
+      orphan(912, "/usr/bin/tail -f /tmp/owlery-gate-q /tmp/owlery-gate-r"),
+      orphan(906, "/bin/sh /tmp/owlery-gate-q/a", { state: "Z" }),
+      orphan(907, "/bin/sh /tmp/owlery-gate-q/b"),
+      listed(908, { parent: 907, state: "Z+" }),
+      // The run that just failed left these: one names its folder, and one stands in its group.
+      orphan(909, `/bin/sh ${FOLDER}/tmp/c`),
+      orphan(910, "/bin/sh /tmp/owlery-gate-z/tmp/x", { group: 500 }),
+      listed(911, { parent: 909 }),
+    ];
+    expect(earlierLeftoversOf(processes, RUN)).toEqual([{ pid: 907, percent: 0 }]);
+    // A parent whose path holds characters a pattern reads as more is matched as the characters it holds.
+    expect(earlierLeftoversOf([orphan(1, "/bin/sh /x/aXb/owlery-gate-k/z"), orphan(2, "/bin/sh /x/a.b/owlery-gate-k/z")], { group: 9, folder: "/x/a.b/owlery-gate-1-q" }).map(({ pid }) => pid)).toEqual([2]);
+  });
+
+  it("are taken from the one reading at the run's end, and only where they are asked for, so a run that does not run once more reads nothing more; a reading that failed gives why, and a command that did not start reads nothing (A13, A6)", async () => {
+    let reads = 0;
+    const reading =
+      (got: ProcessesRead) =>
+      (): Promise<ProcessesRead> => {
+        reads += 1;
+        return Promise.resolve(got);
+      };
+    const read = await runLeftovers(RUN, reading({ processes: [orphan(10, "/bin/sh /tmp/owlery-gate-q/a", { percent: 12.5 }), listed(501, { group: 500 })] }));
+    expect(reads).toBe(1);
+    expect(read.earlier()).toEqual({ left: [{ pid: 10, percent: 12.5 }] });
+    expect(reads).toBe(1);
+    expect((await runLeftovers(RUN, reading({ unread: "`/bin/ps` exited with code 1" }))).earlier()).toEqual({ unread: "`/bin/ps` exited with code 1" });
+    expect("unread" in (await runLeftovers({ group: undefined, folder: FOLDER }, reading({ processes: [] }))).earlier()).toBe(true);
+    expect(reads).toBe(2);
+  });
+
+  it("are named by how many ran, the cores they used together to one decimal and their ids, `process` and `pid` for one, or by saying that none ran, or that they were not read, with no path and no command (A5, A6, A12, H1)", () => {
+    expect(earlierLeftWords({ left: [] })).toBe("no process left by an earlier run was running");
+    expect(earlierLeftWords({ unread: "`/bin/ps` exited with code 1" })).toBe("the processes left by earlier runs were not read");
+    expect(earlierLeftWords({ left: [{ pid: 802, percent: 99.5 }] })).toBe("1 process left by earlier runs was running, using 1.0 cores (pid 802)");
+    expect(earlierLeftWords({ left: [{ pid: 9, percent: 120 }, { pid: 8, percent: 0.4 }] })).toBe("2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8)");
+  });
+
+  it("name seven by their count and the cores all seven used, and by the ids of the five that used the most, the lower id first between two equal (A8)", () => {
+    const shares: [number, number][] = [
+      [21, 10],
+      [22, 30],
+      [23, 30],
+      [24, 5],
+      [25, 70],
+      [26, 0],
+      [27, 0.4],
+    ];
+    const earlier = earlierLeftoversOf(
+      shares.map(([pid, percent]) => orphan(pid, `/bin/sh /tmp/owlery-gate-${String(pid)}/a`, { percent })),
+      RUN,
+    );
+    expect(earlierLeftWords({ left: earlier })).toBe("7 processes left by earlier runs were running, using 1.5 cores (pids 25, 22, 23, 21 and 24 used the most)");
   });
 });

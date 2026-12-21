@@ -2,23 +2,28 @@
 // The processes a run of the daemon's broad gate left once its command had
 // ended (#602): the record of a run that passed names them above its run
 // block, the failure of a run that failed names them, and a run again for
-// the load names the earlier run's below that run's sentence. Each command
-// leaves a real process, which the daemon reads with the machine's `ps`.
+// the load names the earlier run's below that run's sentence; and the
+// processes earlier runs left, which the chain's sentences of a run again,
+// the sentence above its run block and the stop where both runs failed name
+// (#603). Each command leaves a real process, and a case starts a real
+// spinning process with parent 1, which the daemon reads with the machine's
+// `ps`.
 // Every session runs on the fake adapter, on a copy of a world whose broad
 // gate runs the command a case gives, and no case starts an agent. The child
 // a program leaves in a group of its own stands in `chain-gate.test.ts`, and
 // which processes of a listing are a run's in `gate-leftovers.test.ts`.
-import { mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
-import { earlierRunSays } from "../src/daemon/chain/says";
-import type { Chain } from "../src/shared/protocol-chain";
+import { earlierRunSays, gateAgainSays } from "../src/daemon/chain/says";
+import { type ProcessesRead, earlierLeftWords, readProcesses } from "../src/daemon/gate-leftovers";
+import { BROAD_GATE, type Chain } from "../src/shared/protocol-chain";
 import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
-import { LEFT_PROGRAM, LEFT_TIMES, escaped, leaves, leftNamed, leftPid } from "./left-processes";
+import { LEFT_PROGRAM, LEFT_TIMES, escaped, leaves, leftNamed, leftPid, spinsLeft, spunNamed } from "./left-processes";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -40,6 +45,12 @@ function outside(): string {
   return made;
 }
 const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
+/** A folder of `out` that a case gives the daemon to make its runs' folders in, so only the processes the case leaves count among the leftovers of earlier runs. */
+function runsIn(out: string): string {
+  const parent = join(out, "runs");
+  mkdirSync(parent);
+  return parent;
+}
 
 /** The pattern of the process a command `leaves` left in `out`, as a paragraph and a clause name it. */
 const named = (out: string, name: string): string => leftNamed(cleanups, out, name);
@@ -94,7 +105,8 @@ describe("the processes a run of the broad gate left", () => {
     const out = outside();
     // The first run in a worktree leaves `first` and fails, and the second leaves `second` and passes.
     const gate = `if [ -e "$OUT/first.pid" ]; then ${leaves("second")}; exit 0; fi; ${leaves("first")}; exit 3`;
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    // The first run's own leftover, which the shell's exit leaves with parent 1, is no leftover of an earlier run.
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
     const chain = await c.chain(a.id, "rested");
@@ -104,7 +116,127 @@ describe("the processes a run of the broad gate left", () => {
     expect(chain.stages[1]?.failure).toMatch(new RegExp(`^the command exited with code 3, and once its command had ended it left 1 process running: ${first}$`, "u"));
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
-    const earlier = earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0 }).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: earlierLeftWords({ left: [] }) }));
     expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\nOnce its command had ended, the earlier run left 1 process running: ${first}\\.\\n\\nOnce its command had ended, the run below left 1 process running: ${second}\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
+  });
+
+  it("are named, where earlier runs left them, by the chain's sentence while a run again waits for its turn and while it runs, and by the sentence above its run block, each carrying the one reading of the first run's end: how many, the cores and their ids (A1, A2, A13)", async () => {
+    const out = outside();
+    const parent = runsIn(out);
+    const spun = await spinsLeft(cleanups, out, parent);
+    // The first run waits for `go1` and fails, and the second marks its start, waits for `go2` and passes.
+    const gate = 'if [ -e "$OUT/first.on" ]; then touch "$OUT/second.on"; while [ -d "$OUT" ] && [ ! -e "$OUT/go2" ]; do sleep 0.05; done; exit 0; fi; touch "$OUT/first.on"; while [ -d "$OUT" ] && [ ! -e "$OUT/go1" ]; do sleep 0.05; done; exit 3';
+    let reads = 0;
+    const read = (): Promise<ProcessesRead> => {
+      reads += 1;
+      return readProcesses();
+    };
+    const stood = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), gateFolderParent: parent, readProcesses: read, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    const { c } = stood;
+    const a = stood.workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (existsSync(join(out, "first.on")) ? true : undefined));
+    // A command that asks while the first run runs takes the turn after it, so the second run waits for it.
+    const other = stood.d.turnGiver().ask({ folder: out, name: "test", place: "build", alone: false });
+    writeFileSync(join(out, "go1"), "");
+    const again = new RegExp(`^${escaped(gateAgainSays(BROAD_GATE, "LEFT")).replace("LEFT", () => `(${spunNamed(spun)})`)}$`, "u");
+    const waiting = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain?.stages.at(-1)?.gate?.waits === true ? chain.says : undefined;
+    });
+    const words = again.exec(waiting)?.[1];
+    expect(waiting).toMatch(again);
+    (await other.turn)?.end();
+    await c.until(() => (existsSync(join(out, "second.on")) ? true : undefined));
+    // The stage that waited is replaced by the one that runs, which holds no `waits`, so the sentence read is the one the daemon gives while the command runs.
+    const running = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain && chain.stages.at(-1)?.gate?.waits !== true ? chain : undefined;
+    });
+    expect(running.stages.at(-1)).toMatchObject({ kind: "gate", state: "working" });
+    expect(running.says).toBe(waiting);
+    writeFileSync(join(out, "go2"), "");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
+    const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
+    const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
+    // One reading at each run's end, and the sentence above the run block carries the first's words.
+    expect(reads).toBe(2);
+    expect(record).toContain(`\n\n${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: words ?? "" })}\n\n\`\`\`aicd\nrun: `);
+  });
+
+  it("are named in the chain's stop where both runs fail, inside the sentence that names both runs, and nothing is committed (A3)", async () => {
+    const out = outside();
+    const parent = runsIn(out);
+    const spun = await spinsLeft(cleanups, out, parent);
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env({ OUT: out }), gateFolderParent: parent, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    const a = workItems[0]!;
+    // A route with no review round hands no failure to a pass, so the chain stops on it.
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, a.branch ?? "", TODAY, null, { route: "inspection", destination: "stop", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    const at = git(a.worktree, "rev-parse", "HEAD").trim();
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    expect(kinds(stopped).slice(-2)).toEqual([
+      ["gate", "failed"],
+      ["gate", "failed"],
+    ]);
+    expect(stopped.says).toMatch(new RegExp(`^The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load and ${spunNamed(spun)}, and the command exited with code 3 on its second, which ran alone\\.$`, "u"));
+    expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(at);
+  });
+
+  /** A reading of the machine's processes held until the case lets it go, which says once it was asked for. */
+  function heldReading(): { read: () => Promise<ProcessesRead>; asked: () => boolean; release: () => void } {
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = false;
+    return {
+      read: async () => {
+        asked = true;
+        await released;
+        return readProcesses();
+      },
+      asked: () => asked,
+      release,
+    };
+  }
+
+  it("start no run again and commit nothing where a stopGate or the daemon's close comes while the processes at a failed first run's end are read: the stop fails the stage with a sentence that says so, and the close leaves it stored as working (A11)", async () => {
+    const held = heldReading();
+    const stood = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env(), gateFolderParent: runsIn(outside()), readProcesses: held.read, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    const { c } = stood;
+    const a = stood.workItems[0]!;
+    /** The subject of the newest commit of a worktree: the record of round 1 where the gate committed nothing, neither a run nor a failure record. */
+    const newest = (worktree: string): string => git(worktree, "log", "-1", "--format=%s").trim();
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (held.asked() ? true : undefined));
+    expect((await c.asked({ type: "stopGate", requestId: 7, workItemId: a.id })).type).toBe("done");
+    held.release();
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stopped.says).toBe("The broad gate failed: it was stopped once its command had ended, while Owlery read the processes it left.");
+    expect(kinds(stopped)).toEqual([
+      ["round", "finished"],
+      ["gate", "failed"],
+    ]);
+    expect(newest(a.worktree)).toBe("chore: record review round 1");
+
+    const closing = heldReading();
+    const closed = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env(), gateFolderParent: runsIn(outside()), readProcesses: closing.read, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    const b = closed.workItems[0]!;
+    expect(await closed.c.startChain(b.id)).toBe("done");
+    await closed.c.until(() => (closing.asked() ? true : undefined));
+    const close = closed.d.close();
+    closing.release();
+    await close;
+    const entries = readFileSync(join(closed.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: { role: string | null; stage: string }; state: string; stopped: string | null });
+    expect(entries.filter(({ stage }) => stage.role === null)).toMatchObject([{ state: "failed", stopped: "daemon" }]);
+    // A daemon that closed stores nothing of the chain, so the stage stays stored as working.
+    const stored = (JSON.parse(readFileSync(join(closed.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain;
+    expect(stored && kinds(stored)).toEqual([
+      ["round", "finished"],
+      ["gate", "working"],
+    ]);
+    expect(newest(b.worktree)).toBe("chore: record review round 1");
   });
 });
