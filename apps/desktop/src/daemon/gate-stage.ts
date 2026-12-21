@@ -1,12 +1,13 @@
 // What the gate's stage decides, from the values its subject read
 // (`daemon-gate.ts#GateSubject`): the sentence of why a check's input was not
 // read, the stage listed while the gate waits for its turn on the machine and
-// the chain's sentence with it, whether the head is read again once a waited
-// turn comes and what the gate does once its ask ends, the stop kept where two
-// arrive, the stage as it ends with what its ledger entry names, the
-// sentence the chain stops with after a failed run, with what stops the
-// hand-over of a failure (`chain/failed-gate.ts#afterFailure`), and the note
-// of a rejected failure above a passed run. The subject
+// the chain's sentence with it and while the command runs, whether the head
+// is read again once a waited turn comes and what the gate does once its ask
+// ends, the stop kept where two arrive and the one a run reads where a stop
+// came after its command's end, the stage as it ends with what its ledger
+// entry names, the sentence the chain stops with after a failed run, with
+// what stops the hand-over of a failure (`chain/failed-gate.ts#afterFailure`),
+// and the note of a rejected failure above a passed run. The subject
 // keeps every read, the turn, the command, each listing, ledger entry,
 // output, record and removal of the notes file, the gate's place in its map
 // from its ask on, and their order, and calls each of these where it decided
@@ -16,9 +17,10 @@ import { BROAD_GATE, type ChainStage, type GateRun } from "../shared/protocol-ch
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import type { FailedStop } from "./chain/failed-gate";
 import { GATE_FAILURES_FOLDER, failureFile } from "./chain/record-names";
-import { GATE_STOPPED_BEFORE_START, gateAgainSays, gateNotRunSays, gateStoppedSays, gateWaitsSays, listedWords, twiceFailedWhy, withGateInput } from "./chain/says";
+import { GATE_STOPPED_AFTER_END, GATE_STOPPED_BEFORE_START, gateAgainSays, gateNotRunSays, gateRunningSays, gateStoppedSays, gateWaitsSays, listedWords, twiceFailedWhy, withGateInput } from "./chain/says";
 import type { FailureStanding } from "./chain/step";
 import { cutText } from "./daemon-text";
+import type { Again } from "./gate-outcome";
 
 /** What stopped a run of a check before it ended by itself: its time limit, a client's request or the daemon's close, with the second half of the sentence that says so. */
 export interface GateStop {
@@ -26,10 +28,10 @@ export interface GateStop {
   why: string;
 }
 
-/** How one run of a check failed, and the sentence of that run where it runs once more (`gate-outcome.ts#gateOutcome`'s `again`). */
+/** How one run of a check failed, and what that run hands the second where it runs once more (`gate-outcome.ts#gateOutcome`'s `again`). */
 export interface GateFailed {
   failure: string;
-  again: string | null;
+  again: Again | null;
 }
 
 /** Why the declaration of the input of the check `check` was not read, as the standing gives it (`chain/step.ts#Standing.gateInputUnread`, `#CheckStanding.inputUnread`): the broad gate's, or the check's own beyond it; none where it was read or no such check stands. */
@@ -42,16 +44,22 @@ export function gateInputUnread(standing: { gateInputUnread: string | null; beyo
  * once (`waits`), one that waits with no command started (`GateRun.waits`),
  * and the chain's sentence while it waits: that it waits for the machine for
  * a first run, and that it runs once more, alone, for a second run, which is
- * given the sentence of the run before it (`earlier`), each with the sentence
- * of the check's input not read (`unread`). None where the turn came at once.
+ * given the words of what earlier runs left (`earlierLeft`), each with the
+ * sentence of the check's input not read (`unread`). None where the turn came
+ * at once.
  */
-export function gateWaiting(waits: boolean, run: { round: number; command: string; check: string; startedAt: number; earlier: string | null; unread: string | null }): { stage: ChainStage; says: string } | null {
+export function gateWaiting(waits: boolean, run: { round: number; command: string; check: string; startedAt: number; earlierLeft: string | null; unread: string | null }): { stage: ChainStage; says: string } | null {
   if (!waits) return null;
-  const { round, command, check, startedAt, earlier, unread } = run;
+  const { round, command, check, startedAt, earlierLeft, unread } = run;
   return {
     stage: { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: { command: cutText(command), check, exitCode: null, output: false, waits: true } },
-    says: withGateInput(earlier === null ? gateWaitsSays(check) : gateAgainSays(check), unread, check),
+    says: withGateInput(earlierLeft === null ? gateWaitsSays(check) : gateAgainSays(check, earlierLeft), unread, check),
   };
+}
+
+/** The chain's sentence while the command of the check `check` runs: that it runs for a first run, and that it runs once more, alone, for a second run, which is given the words of what earlier runs left (`earlierLeft`), each with the sentence of the check's input not read (`unread`). */
+export function gateRunsSays(check: string, earlierLeft: string | null, unread: string | null): string {
+  return withGateInput(earlierLeft === null ? gateRunningSays(check) : gateAgainSays(check, earlierLeft), unread, check);
 }
 
 /** Whether the head and the tree are read again before the command starts: where the gate waited for its turn, the turn came, and no stop arrived during the wait. */
@@ -80,15 +88,21 @@ export function stopKept(stopped: GateStop | null, arrives: GateStop): GateStop 
   return stopped ?? arrives;
 }
 
+/** The stop a run's outcome reads once the processes at its end were read: the sentence of the stop that stood when its command ended (`atEnd`), `GATE_STOPPED_AFTER_END` where a stop came only while the processes were read (`now`), so the run commits nothing and does not run once more, or null where no stop came. */
+export function stopRead(atEnd: GateStop | null, now: GateStop | null): string | null {
+  if (atEnd !== null) return atEnd.why;
+  return now === null ? null : GATE_STOPPED_AFTER_END;
+}
+
 /** The stage `working` of the run `run` as it ends at `endedAt` with `failure`, the code its command exited with and whether its output is kept, and the state and the stop its ledger entry names. */
 export function gateEnded(working: ChainStage, run: GateRun, failure: string | null, endedAt: number, exitCode: number | null, output: boolean, stopped: GateStop | null): { stage: ChainStage; state: LedgerEntry["state"]; stopped: LedgerEntry["stopped"] } {
   const state = failure === null ? "finished" : "failed";
   return { stage: { ...working, state, failure, endedAt, gate: { ...run, exitCode, output } }, state, stopped: stopped?.by ?? null };
 }
 
-/** The failure of the run the gate's stage read last, as the second half of the sentence the chain stops with: the first run's, or both runs' where a second ran after a first that failed while the machine was over its load (`second`). */
+/** The failure of the run the gate's stage read last, as the second half of the sentence the chain stops with: the first run's, or both runs' where a second ran after a first that failed while the machine was over its load (`second`), with what earlier runs left at the first run's end. */
 export function lastFailedWhy(first: GateFailed, second: GateFailed | null): string {
-  return second === null ? first.failure : twiceFailedWhy(first.failure, second.failure);
+  return second === null || first.again === null ? first.failure : twiceFailedWhy(first.failure, second.failure, first.again.left);
 }
 
 /** A failure record by its path from the work item's directory, as a sentence names it. */

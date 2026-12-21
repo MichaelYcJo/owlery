@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
-import { GATE_AGAIN_SAYS, GATE_STOPPED_BEFORE_START, earlierRunSays, stoppedSays } from "../src/daemon/chain/says";
+import { GATE_STOPPED_BEFORE_START, earlierRunSays, gateAgainSays, stoppedSays } from "../src/daemon/chain/says";
+import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { readHeavyRuns } from "../src/daemon/heavy-runs";
 import { BROAD_GATE_NAME } from "../src/daemon/machine-turns";
 import { BROAD_GATE, type Chain, type ChainStage } from "../src/shared/protocol-chain";
@@ -75,6 +76,14 @@ describe("the broad gate of a work item's chain", () => {
     return made;
   }
   const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
+  /** A folder of `out` that a case gives the daemon to make its runs' folders in, so no process another run on the machine left counts among the leftovers of earlier runs a run again names. */
+  const runsIn = (out: string): string => {
+    const parent = join(out, "runs");
+    mkdirSync(parent);
+    return parent;
+  };
+  /** The words of a run again where no process earlier runs left was running. */
+  const NONE_LEFT = earlierLeftWords({ left: [] });
   /** How long the child of `SLEEPS` sleeps, which a case's bound reads: a close that waited for the command's own end would take this long from before the command started. */
   const SLEEP_MS = 30_000;
   /** A command that writes its `TMPDIR` into the folder `$OUT` and leaves a folder in it, quietly where it has none, starts a child and waits, and writes both process ids into `$OUT`. */
@@ -282,7 +291,7 @@ describe("the broad gate of a work item's chain", () => {
     it("runs a broad gate that failed while the machine was over its load once more, alone, once the command that took the turn meanwhile has ended, whatever the load, and records the pass with a sentence that names the earlier run above its run block, each run a stage and an entry of the ledger of its own (scenario F)", async () => {
       const out = outside();
       const load = { now: 9 };
-      const stood = await standing(cleanups, ["Cleared work"], { gate: FAILS_ONCE, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4 });
+      const stood = await standing(cleanups, ["Cleared work"], { gate: FAILS_ONCE, gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }), load: () => load.now, cores: 4 });
       const { c } = stood;
       const [item] = stood.workItems as [(typeof stood.workItems)[number]];
       expect(await c.startChain(item.id)).toBe("done");
@@ -296,7 +305,7 @@ describe("the broad gate of a work item's chain", () => {
       });
       expect(waiting.at(-2)).toEqual(gateStage({ state: "failed", failure: "the command exited with code 3", gate: { command: FAILS_ONCE, exitCode: 3, output: false } }));
       expect(waiting.at(-1)).toMatchObject({ kind: "gate", state: "working", gate: { exitCode: null, waits: true } });
-      expect(c.workItem(item.id)?.chain?.says).toBe(GATE_AGAIN_SAYS);
+      expect(c.workItem(item.id)?.chain?.says).toBe(gateAgainSays(BROAD_GATE, NONE_LEFT));
       const held = await other.turn;
       // A wait that measures time on purpose: the second run holds no turn while the other command does, whatever the load, and a run that took one would have within it.
       await pause(200, "a run that took a turn while another command holds it");
@@ -306,7 +315,7 @@ describe("the broad gate of a work item's chain", () => {
       expect(kinds(await c.chain(item.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
       const record = readFileSync(join(item.worktree, GATE_PATH), "utf8");
       // The second run's note stands between the earlier run's sentence and the run block, and the first run's, which failed, is dropped.
-      expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0 })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
+      expect(record).toContain(`\n\n${earlierRunSays({ commit: /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "", ended: "exit code 3", load: 9, cores: 4, beside: 0, left: NONE_LEFT })}\n\nThe second run passed over a file.\n\n\`\`\`aicd\nrun: `);
       expect(record).not.toContain("The first run failed.");
       // The run again for the load had a folder of its own, and neither run's stands, the failed one's among them (S3 and S4 of #604).
       const folders = runFolders(out, "tmps");
@@ -326,7 +335,7 @@ describe("the broad gate of a work item's chain", () => {
       const load = { now: 1 };
       // The first run in a worktree fails, and a later one is ended by a signal the command sends itself, so it is no failure alone.
       const gate = '[ -e "$OUT/$(basename "$PWD").ran" ] && kill -TERM $$; touch "$OUT/$(basename "$PWD").ran"; exit 3';
-      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { world: givenApart, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean, crafter: () => undefined }), load: () => load.now, cores: 4 });
+      const stood = await standing(cleanups, ["Calm work", "Loaded work"], { world: givenApart, gateCommand: gate, gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean, crafter: () => undefined }), load: () => load.now, cores: 4 });
       const { c } = stood;
       const [calm, loaded] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
       expect(await c.startChain(calm.id)).toBe("done");
@@ -340,7 +349,7 @@ describe("the broad gate of a work item's chain", () => {
       expect(await c.startChain(loaded.id)).toBe("done");
       const twice = await c.chain(loaded.id, "stopped");
       // The sentence of two runs is `gate-stage.test.ts`'s call of `lastFailedWhy`; the case reads the one the chain says.
-      expect(twice.says).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load, and the signal SIGTERM ended the command on its second, which ran alone.");
+      expect(twice.says).toBe("The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load and no process left by an earlier run was running, and the signal SIGTERM ended the command on its second, which ran alone.");
       expect(kinds(twice)).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "failed"]]);
       expect(await gateEntries(c, loaded.id, 12)).toMatchObject([{ state: "failed", stopped: null }, { state: "failed", stopped: null }]);
       // No record of a run or of a failure was written.

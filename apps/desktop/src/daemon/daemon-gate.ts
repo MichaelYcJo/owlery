@@ -14,7 +14,7 @@ import type { ChainStage, GateRun } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import { afterFailure, gateAt, newestFailureOf, rejectedAt } from "./chain/failed-gate";
-import { ChainStop, StageStopped, gateNotRunSays, gateRunningSays, withGateInput } from "./chain/says";
+import { ChainStop, StageStopped, gateNotRunSays } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
 import { withNewestStage, withStageReplaced } from "./chain/store";
@@ -28,9 +28,9 @@ import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, typ
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
-import { type Leftovers, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
-import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
-import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept } from "./gate-stage";
+import { type Leftovers, type ProcessesRead, earlierLeftWords, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
+import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
+import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept, stopRead } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
 import type { Held, RepositoryStore } from "./repositories";
@@ -75,6 +75,7 @@ export interface GateOptions {
   gateLimitMs?: number;
   gateOutputChars?: number;
   gateFolderParent?: string;
+  readProcesses?: () => Promise<ProcessesRead>;
 }
 
 /** The state of the daemon the gate reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -201,12 +202,15 @@ export class GateSubject {
    * any part of it, or the load the daemon read at its start was above the
    * cores) runs once more, as a stage of its own. That second run asks to
    * run alone, so it waits until no other heavy command runs and starts then,
-   * whatever the load, and the chain's sentence says so while it waits. Where it passes, its record
+   * whatever the load, and the chain's sentence says so while it waits and
+   * while it runs (`chain/says.ts#gateAgainSays`). Where it passes, its record
    * carries the sentence of the earlier run above its run block
    * (`chain/says.ts#earlierRunSays`), with the paragraph of the processes the
    * earlier run left directly below it; where it fails, whatever the load, it is
    * the run read last, and a sentence of the chain's stop names both runs
-   * (`chain/says.ts#twiceFailedWhy`).
+   * (`chain/says.ts#twiceFailedWhy`). Each of those sentences names, inside
+   * it, the processes earlier runs left that the reading at the first run's
+   * end found (`gate-leftovers.ts#earlierLeftoversOf`, `#earlierLeftWords`).
    *
    * Only the exit of the daemon's own process counts. Where the command
    * exits with 0, and the head and the tree then stand as they stood, the
@@ -227,7 +231,11 @@ export class GateSubject {
    * a paragraph directly above its run block, below its notes, and a failed
    * run's failure names them in a clause (`gate-leftovers.ts#leftParagraph`,
    * `gate-leftovers.ts#withLeftClause`). It ends none of them, and a run the
-   * daemon's close ended lists nothing. The folder is removed
+   * daemon's close ended lists nothing. The run is held as running while the
+   * processes are read, so a stop or the daemon's close that comes then
+   * commits nothing and runs nothing once more: a stop fails the stage
+   * (`gate-stage.ts#stopRead`), and a close ends the chain as a close does
+   * below, the stage stored as working. The folder is removed
    * with all it holds once the run ends, whatever ended it, before the stage
    * gives its result; a run the daemon's close ended removes it after its
    * command has ended, and the close does not wait for that removal, so a
@@ -288,7 +296,7 @@ export class GateSubject {
     if (first === null) return null;
     let second: FailedRun | null = null;
     if (first.again !== null) {
-      second = await this.gateRun(held, directory, standing, round, base, check, { says: first.again, left: leftParagraph(first.left, "earlier") }, note);
+      second = await this.gateRun(held, directory, standing, round, base, check, { again: first.again, paragraph: leftParagraph(first.left, "earlier") }, note);
       if (second === null) return null;
     }
     const last = second ?? first;
@@ -321,11 +329,13 @@ export class GateSubject {
    * was over its load, so it runs once more, with how the command ended,
    * what stopped it, the commit it ran on, what it printed and the notes it
    * left, and the processes it left once its command had ended. A second run,
-   * given that sentence with the paragraph of what the earlier run left
-   * (`earlier`), asks to run alone, and its record carries both. A passed
-   * run's record carries `note` above it where one is given.
+   * given what the first handed it with the paragraph of what the earlier run
+   * left (`earlier`), asks to run alone, its chain's sentences name what
+   * earlier runs left, and its record carries the earlier run's sentence and
+   * that paragraph. A passed run's record carries `note` above it where one is
+   * given.
    */
-  private async gateRun(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string, earlier: { says: string; left: string | null } | null, note: string | null): Promise<FailedRun | null> {
+  private async gateRun(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string, earlier: { again: Again; paragraph: string | null } | null, note: string | null): Promise<FailedRun | null> {
     const { item, repository } = held;
     const { worktree } = item;
     const now = this.options.now ?? Date.now;
@@ -359,7 +369,7 @@ export class GateSubject {
       void removeLeftFolders(this.options.gateFolderParent);
       // A check takes its turn under its `config` name in the place of a broad gate, so a check of another work item that runs the same command waits for it.
       const asked = this.machine.turnGiver().ask({ folder: worktree, name: owed.check.command.config, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
-      const waiting = gateWaiting(asked.waits, { round, command: owed.command, check, startedAt: now(), earlier: earlier?.says ?? null, unread });
+      const waiting = gateWaiting(asked.waits, { round, command: owed.command, check, startedAt: now(), earlierLeft: earlier?.again.left ?? null, unread });
       const listed = waiting?.stage;
       if (waiting !== null) this.chainStart.chainSet(item.id, { ...before, says: waiting.says, stages: withNewestStage(before.stages, waiting.stage) });
       /** Fails the stage that waited, which no command ran for, with why. */
@@ -400,28 +410,35 @@ export class GateSubject {
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.
-      this.chainStart.chainSet(item.id, { ...listing, says: withGateInput(gateRunningSays(check), unread, check), stages: listed === undefined ? withNewestStage(listing.stages, working) : withStageReplaced(listing.stages, listed, working) });
+      this.chainStart.chainSet(item.id, { ...listing, says: gateRunsSays(check, earlier?.again.left ?? null, unread), stages: listed === undefined ? withNewestStage(listing.stages, working) : withStageReplaced(listing.stages, listed, working) });
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
       const ran = this.machine.turnGiver().ran(asked, given, { exitCode: end.exitCode, peakMemory: memory.stop() });
       clearTimeout(gate.limit);
-      this.gates.delete(item.id);
       const endedAt = now();
       const enter = (state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void => this.ledger.add({ workItemId: item.id, repo: repository.folder, branch: item.branch, stage: { role: null, stage: "gate" }, chain: { kind: "gate", round }, startedAt, endedAt, state, stopped, usage: null, account: null, model: null, head: owed.head, session: null, given: null });
       if (this.closed) {
         enter("failed", "daemon");
         throw new ChainStop("the daemon closed");
       }
-      // What the command left still running is read once, before the run's folder is removed, and a command that did not start left nothing.
-      const left = await runLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder });
+      const stoppedAtEnd = gate.stopped;
+      // What the command left still running is read once, before the run's folder is removed, and a command that did not start left nothing. The gate is held while the reading runs, so a stop or the daemon's close then finds it.
+      const reading = await runLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, this.options.readProcesses);
+      this.gates.delete(item.id);
+      if (this.closed) {
+        enter("failed", "daemon");
+        throw new ChainStop("the daemon closed");
+      }
+      const { left } = reading;
+      const stop = stopRead(stoppedAtEnd, gate.stopped);
       const output = this.keepGateOutput(item.id, end.output);
-      // A first run that ended with a code or a signal while the machine was over its load runs once more, named by the outcome's `again`.
-      const outcome = gateOutcome({ end, stop: gate.stopped?.why ?? null, first: earlier === null, over: ran.over, commit: owed.head, load: given.load, cores: this.options.cores ?? null, beside: ran.beside });
+      // A first run that ended with a code or a signal while the machine was over its load runs once more, named by the outcome's `again`, with what earlier runs left in the same reading.
+      const outcome = gateOutcome({ end, stop, first: earlier === null, over: ran.over, commit: owed.head, load: given.load, cores: this.options.cores ?? null, beside: ran.beside, earlierLeft: () => earlierLeftWords(reading.earlier()) });
       const { again } = outcome;
       let { failure } = outcome;
       if (failure === null) {
         try {
-          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.says ?? null, earlierLeft: earlier?.left ?? null, notes: folder.notes(), left: leftParagraph(left, "below") }, this.turnOf(item));
+          await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.again.says ?? null, earlierLeft: earlier?.paragraph ?? null, notes: folder.notes(), left: leftParagraph(left, "below") }, this.turnOf(item));
         } catch (error) {
           if (this.closed) throw error;
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
@@ -435,7 +452,7 @@ export class GateSubject {
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
       if (failure === null) return null;
       const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-      return { failure, again, end, stop: gate.stopped?.why ?? null, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
+      return { failure, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);
