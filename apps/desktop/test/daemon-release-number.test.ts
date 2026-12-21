@@ -179,10 +179,13 @@ describe("the number a release takes at its close", () => {
     const adapter = answering({ work: () => answered });
     const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
     await run.release((release) => release.id === 1 && release.close?.says === NUMBER_SAYS.proposing("0.8.0"));
+    // The daemon starts the adapter only after its own reads of git (`daemon-role-sessions.ts#startHeadless`), so the case reads the start once it came (#1751).
+    await run.c.until(() => (adapter.starts.length > 0 ? true : undefined));
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
-    // The other release's close was read while the session works, and the release's own reads kept the sentence and began no session.
+    // The other release's close was read while the session works, and the release's own reads kept the sentence and began no session: the daemon tells the client of a session when it begins it, before the adapter's start, so the sessions it told of count each one it began.
     await run.release((release) => release.id === 2 && typeof release.close?.says === "string");
+    expect(new Set(told(run.c).map(({ id }) => id)).size).toBe(1);
     expect(adapter.starts).toHaveLength(1);
     // The judgment is given the versions of the repository's other releases, and not the release's own (N5).
     expect(adapter.starts[0]?.prompt).toContain("- The other releases Owlery holds for the repository that are not closed: `0.7.5`. A number of one of these does not read.");
