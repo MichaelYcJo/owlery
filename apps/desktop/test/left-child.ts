@@ -22,8 +22,8 @@ const PROGRAM = [
   "",
 ].join("\n");
 
-/** The temporary folder a run of a check's command is handed: the folder `tmp` of a run's folder under `/tmp`, by its real path, named `owlery-gate-` and the six characters the system picks (H1, S6 of #604). */
-export const RUN_TMP = new RegExp(`^${realpathSync("/tmp")}/owlery-gate-[A-Za-z0-9]{6}/tmp$`, "u");
+/** The temporary folder a run of a check's command is handed: the folder `tmp` of a run's folder under `/tmp`, by its real path, named `owlery-gate-`, the id of the case's own process, which made it as the daemon or the chain command the case runs, a hyphen and the six characters the system picks (H1, S6 of #604, H1 of #615). */
+export const RUN_TMP = new RegExp(`^${realpathSync("/tmp")}/owlery-gate-${String(process.pid)}-[A-Za-z0-9]{6}/tmp$`, "u");
 
 /** Writes the program into the case's folder `out` and gives the command that runs it in Electron's Node, whose child waits while `out` stands. */
 export function leavingCommand(out: string): string {

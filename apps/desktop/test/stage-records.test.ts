@@ -119,6 +119,14 @@ describe("the run of the broad gate Owlery commits (#54)", () => {
     expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(gateText(null, NAME, { head: on.at, base: on.main }, `${note}\n\nAn earlier run failed under load.`));
     expect(git(on.repo, "show", `HEAD:${GATE}`)).toContain(`# Broad gate: ${NAME}\n\n${note}\n\nAn earlier run failed under load.\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n`);
   });
+
+  it("writes the paragraph of the processes the earlier run left directly below that run's sentence, and the paragraph of the processes this run left below its notes, directly above the run's block (H2 of #602)", async () => {
+    const on = await reviewed();
+    const earlierLeft = "Once its command had ended, the earlier run left 1 process running: `sleep 1` (pid 8, running for 00:02, 0:00.00 of CPU).";
+    const left = "Once its command had ended, the run below left 1 process running: `sleep 2` (pid 9, running for 00:01, 0:00.00 of CPU).";
+    await recordGate(on.place, { head: on.at, base: on.main, check: BROAD_GATE, earlier: "An earlier run failed under load.", earlierLeft, notes: "A note.", left });
+    expect(git(on.repo, "show", `HEAD:${GATE}`)).toBe(`# Broad gate: ${NAME}\n\nAn earlier run failed under load.\n\n${earlierLeft}\n\nA note.\n\n${left}\n\n\`\`\`aicd\nrun: ${on.at} against ${on.main}\n\`\`\`\n`);
+  });
 });
 
 describe("the failure of a check Owlery commits (#147)", () => {
