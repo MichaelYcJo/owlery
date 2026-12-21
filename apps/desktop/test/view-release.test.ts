@@ -315,6 +315,7 @@ describe("the repository's releases", () => {
       const says = numberSays({ version: "0.9.0", numberTaken: taken() });
       expect(rows.map((row) => row.says)).toEqual([`Release 0.9.0, on release/v0.1.0: open. The close waits. ${says}`, `Release 0.9.0, on release/v0.2.0: closing. The close waits. ${says}`, `Release 0.9.0, on release/v0.3.0: closed, tagged \`v0.9.0\`. ${says}`]);
       expect(codeParts(says).filter((part) => part.code)).toEqual([{ text: GROUNDS, code: true }]);
+      expect(releaseRows([release(4, { state: "paused", version: "0.9.0", numberTaken: taken() })], REPO)[0]?.says).toBe(`Release 0.9.0, on release/v0.4.0: kept by a later build of Owlery as paused, so this window offers nothing for it. ${says}`);
     });
 
     it("offers the field of the word, holding the release's number, with the hint before the close's step on an open release that took no number, and the hint of the wait where the close waits; and no field on a release that does not take the word (R2, H3, H4)", () => {
