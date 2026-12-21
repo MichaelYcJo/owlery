@@ -41,7 +41,7 @@ Recording such a run needs what the daemon does not hold:
 - *A reader who can run a case.* The plugin's inspector runs each named file at the base and at the audited commit. Owlery's inspector reads files only, so a file a role named by hand would be taken on that role's word.
 - *A change of the guarantee.* `docs/product.md` *What an inspection guarantees and what it doesn't* says the broad gate passed.
 
-No record shows how often the daemon's chain stops there: the plugin's count of 17 grounds on the gate holds 9 failures, 4 files that failed in one run of two and 4 records read early, and names no run that failed at the base. So the change is filed, with the answers a frame of it starts from, in the scratch file the report names. Issue #1718 holds the neighbouring defect, that the stop on a block the plugin's gate wrote names no way past it.
+No record shows how often the daemon's chain stops there: the plugin's count of 17 grounds on the gate holds 9 failures, 4 files that failed in one run of two and 4 records read early, and names no run that failed at the base. So the change is filed as #1798, with the answers a frame of it starts from. Issue #1718 holds the neighbouring defect, that the stop on a block the plugin's gate wrote names no way past it.
 
 What stands at the commit read, for whoever frames that issue: `pr-check/lib/fields.py` and `apps/desktop/src/daemon/record-blocks.ts` read a run block's `on-base:` and `on-base-by-hand:` lines for their shape alone, the pull request check decides nothing on the files they name and takes such a block as the broad gate's newest run, and `apps/desktop/src/daemon/chain/standing.ts` stops the daemon's chain on it.
 
