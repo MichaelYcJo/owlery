@@ -177,8 +177,11 @@ describe("the number a release takes at its close", () => {
     const w = await settling();
     const run = await w.start({ roleAdapter: holding(), releaseNumber: true });
     await run.release((release) => release.close?.says === NUMBER_SAYS.proposing("0.8.0"));
+    const numbers = (run.d as unknown as { parts: { releaseNumber: ReleaseNumberSubject } }).parts.releaseNumber;
     await run.d.close();
     expect(kept(w).map(({ version, numberTaken }) => [version, numberTaken ?? null])).toEqual([["0.8.0", null]]);
+    // The daemon's close ended the judgment's wait, so the closed subject holds no judgment of the release, and a step owed nothing says nothing.
+    expect(await numbers.step(1, { folder: w.repo, cli: {} as GitHubCli, git: () => Promise.resolve("") }, { workItems: [], openPullRequests: [], merged: [], tip: "" })).toBeNull();
     const adapter = answering();
     const next = await w.start({ roleAdapter: adapter, releaseNumber: true });
     expect(await next.release((release) => release.version === "0.9.0")).toMatchObject({ numberTaken: { planned: "0.8.0", grounds: GROUNDS } });
