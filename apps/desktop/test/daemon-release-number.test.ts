@@ -584,6 +584,20 @@ describe("the person's word on a release's number", () => {
     await none.subject.close();
   });
 
+  it("reads the words of one release in the order they came, so of two words at once the first is taken and the second refused, whichever read of the tags could end first, called on its own (W7)", async () => {
+    const a = wordApart(await settling());
+    a.hold(1);
+    a.word("0.9.1", 1);
+    await a.held(1);
+    a.word("0.9.2", 2);
+    // A wait that measures time on purpose: a read of the second word's tags begun beside the first one's would end within it.
+    await pause(1_000, "a read of the second word's tags, were it begun beside the first one's, ends");
+    a.go(1);
+    await until(() => (a.sent.length >= 2 ? true : undefined), "the lists and the refusal of the second word");
+    expect([a.store.release(1)?.version, a.sent]).toEqual(["0.9.1", ["lists", { type: "error", requestId: 2, message: WORD_REFUSED.taken("0.9.1") }]]);
+    await a.subject.close();
+  });
+
   it("begins no session where the person's word was taken while the step read what its judgment is given, and gives null so the close goes on, called on its own (W4)", async () => {
     const store = new ReleaseStore(undefined, () => NOW);
     store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
@@ -615,14 +629,15 @@ describe("the person's word on a release's number", () => {
  * The subject of the number on its own, in the world `w`'s main checkout,
  * over a store that holds one open release with `answers` and no number,
  * with stand-ins for its neighbours: `repositories`, the repositories it
- * keeps; `word`, a word of request 1 on the release; `sent`, what it sent,
- * the lists as "lists"; `answered`, the first message it sent. The remote's
- * upload-pack, which a read of the tags runs, writes `held` and holds while
- * `hold` stands, until `go`.
+ * keeps; `word`, a word on the release, of request 1 where it names none;
+ * `sent`, what it sent, the lists as "lists"; `answered`, the first message
+ * it sent. The remote's upload-pack, which a read of the tags runs, writes
+ * `ran-<n>` at its `n`th run, which `held` waits for, and holds while
+ * `hold-<n>` stands, which `hold` writes and `go` removes.
  */
 function wordApart(w: Awaited<ReturnType<typeof settling>>, answers: Release["answers"] = RELEASE.answers, repositories = [{ id: 1, folder: w.repo }]) {
   const pack = join(w.base, "upload-pack");
-  standIn(pack, [`d='${w.base}'`, 'touch "$d/held"', 'while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done', 'exec git upload-pack "$@"'].join("\n"));
+  standIn(pack, [`d='${w.base}'`, "n=1", 'while [ -e "$d/ran-$n" ]; do n=$((n + 1)); done', 'touch "$d/ran-$n"', 'while [ -e "$d/hold-$n" ] && [ -e "$0" ]; do sleep 0.05; done', 'exec git upload-pack "$@"'].join("\n"));
   git(w.repo, "config", "remote.origin.uploadpack", pack);
   const store = new ReleaseStore(undefined, () => NOW);
   store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers, proposal: null });
@@ -634,10 +649,10 @@ function wordApart(w: Awaited<ReturnType<typeof settling>>, answers: Release["an
     store,
     subject,
     sent,
-    word: (version: string) => subject.answerReleaseNumber({} as never, { type: "answerReleaseNumber", requestId: 1, release: 1, version }),
+    word: (version: string, requestId = 1) => subject.answerReleaseNumber({} as never, { type: "answerReleaseNumber", requestId, release: 1, version }),
     answered: () => until(() => sent[0], "the subject's answer to the word"),
-    hold: () => writeFileSync(join(w.base, "hold"), ""),
-    held: () => until(() => (existsSync(join(w.base, "held")) ? true : undefined), "the read of the remote's tags"),
-    go: () => rmSync(join(w.base, "hold")),
+    hold: (n = 1) => writeFileSync(join(w.base, `hold-${String(n)}`), ""),
+    held: (n = 1) => until(() => (existsSync(join(w.base, `ran-${String(n)}`)) ? true : undefined), `read ${String(n)} of the remote's tags`),
+    go: (n = 1) => rmSync(join(w.base, `hold-${String(n)}`)),
   };
 }
