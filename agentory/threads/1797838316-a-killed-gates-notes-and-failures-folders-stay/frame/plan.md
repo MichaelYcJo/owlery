@@ -60,4 +60,4 @@ A run's folder under `/tmp` takes the new name of H1 from the build that carries
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-21 | What did the reading of the frame against the issue propose? 1 proposal; 0 agree, 1 agree with a change, 0 reject | The reading read the frame as the framer handed it back, uncommitted; the framer folded its answer before the frame's first commit, `2799649db`, which holds the fold. The proposal took *What the daemon could do beyond the issue* item 1, a line for each folder H2 removes, into *Scope*, as `CLAUDE.md` *Framing and research* has the orchestrator take a part that is cheap and inside the issue's scope; the framer took it without the folder's size, on the row of *Alternatives considered* that rejects the size | `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
