@@ -353,7 +353,7 @@ export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
 export const PULL_REQUEST = `Pull request #${String(PULL_REQUEST_NUMBER)}`;
 /** The open release whose close waits for the person's word (#1699, V1): the number it took, the one it was planned as, and the grounds the orchestrator gave, which hold a backtick so the row draws them as code. */
-export const WAITING_RELEASE = { version: "0.4.1", planned: "0.3.1", grounds: "The export adds a feature that no `0.3.x` release holds, so the minor number moves." } as const;
+export const WAITING_RELEASE = { version: "0.4.1", planned: "0.3.1", grounds: "The export adds a feature that no `0.3.x` release holds, so the minor number moves" } as const;
 /** The open release that kept its planned number since the orchestrator's answer gave none (#1699, V1), and the line of that answer the daemon's sentence quotes, which holds a backtick. */
 export const KEPT_RELEASE = { version: "0.3.2", why: "the answer's last line was `v0.4` and gives no number" } as const;
 /**
@@ -380,7 +380,9 @@ export const KEPT_RELEASE = { version: "0.3.2", why: "the answer's last line was
  * orchestrator's answer gave none, whose merge Owlery holds, so its row offers
  * no field (`KEPT_RELEASE`). Neither holds a milestone, so no read of one
  * calls `gh` for it, and each read of their closes fails at the fetch as the
- * open 0.2.1's does.
+ * open 0.2.1's does, and each is listed before the closed 0.3.0, so the list
+ * holds a row after each of them and a shot scrolled to either differs from
+ * the other's.
  */
 export const SCENE_RELEASES = (() => {
   const answers = (releaseMerge: { by: "person" | "owlery"; words: string }) => ({ route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open the pull request", at: 0 }, releaseMerge: { ...releaseMerge, at: 0 } });
@@ -390,9 +392,9 @@ export const SCENE_RELEASES = (() => {
     release(1, "0.1.0", { state: "closed", close: { ...close, pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true } }),
     release(2, "0.2.0", { state: "closing", answers: answers({ by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" }), close: { ...close, pullRequest: { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS } } }),
     release(3, "0.2.1", { remote: "upstream", milestone: { number: 9, title: "release: 0.2.1", url: "https://github.com/owner/project/milestone/9", made: true } }),
-    release(4, "0.3.0", { state: "closed", close: { ...close, pullRequest: { number: 13, url: "https://github.com/owner/project/pull/13" }, mergeCommit: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4", tagged: true } }),
-    release(5, WAITING_RELEASE.version, { branch: `release/v${WAITING_RELEASE.planned}`, numberTaken: { planned: WAITING_RELEASE.planned, proposed: WAITING_RELEASE.version, grounds: WAITING_RELEASE.grounds, says: null, word: null, milestoneSays: null, at: 0 } }),
-    release(6, KEPT_RELEASE.version, { answers: answers({ by: "owlery", words: releaseMergeWords("owlery", "main") }), numberTaken: { planned: KEPT_RELEASE.version, proposed: null, grounds: null, says: NUMBER_SAYS.unread(KEPT_RELEASE.version, KEPT_RELEASE.why), word: null, milestoneSays: null, at: 0 } }),
+    release(4, WAITING_RELEASE.version, { remote: "upstream", branch: `release/v${WAITING_RELEASE.planned}`, numberTaken: { planned: WAITING_RELEASE.planned, proposed: WAITING_RELEASE.version, grounds: WAITING_RELEASE.grounds, says: null, word: null, milestoneSays: null, at: 0 } }),
+    release(5, KEPT_RELEASE.version, { remote: "upstream", answers: answers({ by: "owlery", words: releaseMergeWords("owlery", "main") }), numberTaken: { planned: KEPT_RELEASE.version, proposed: null, grounds: null, says: NUMBER_SAYS.unread(KEPT_RELEASE.version, KEPT_RELEASE.why), word: null, milestoneSays: null, at: 0 } }),
+    release(6, "0.3.0", { state: "closed", close: { ...close, pullRequest: { number: 13, url: "https://github.com/owner/project/pull/13" }, mergeCommit: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4", tagged: true } }),
   ];
 })();
 export const CHECKS = ["records", "inspection"];
