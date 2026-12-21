@@ -10,4 +10,4 @@
 
 ## Not done
 
-- **No case through a daemon holds the `Merge` row that the stage passes to the take, or the take's place after the stage's throw of a failure.** Each break survived (`trail/phases/phase-1.md`). A case for the first would need a world whose routing keeps the merge with the person while the person's choice in the window gives it to Owlery, and a holder made after the work item that waits, since the watch reads the work item made first first and the holder's own read frees the turn. A case for the second cannot tell the take from none, since a failed stage stops the chain and the stop frees the turn. The logic cases of `apps/desktop/test/base-bring-up.test.ts` and the subject's case of `apps/desktop/test/daemon-bring-up.test.ts` hold the `Merge` row in the judgment and in `BringUpSubject.onStage`.
+- **No case through a daemon holds the take's place after the stage's throw of a failure.** The break that asks before the throw survived (`trail/phases/phase-1.md`). A case cannot tell the take from none, since a failed stage stops the chain and the stop frees the turn.

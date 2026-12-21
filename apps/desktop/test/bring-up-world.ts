@@ -35,10 +35,12 @@ export const GATE_INPUT = "gated/";
  * pushed. The broad gate's command is `GATE_GIVEN`, which a case gives on its
  * copy, and its input is `GATE_INPUT`. Where `files` gives a work item's
  * place a set of files, each with its text, its branch commits them before
- * its chain runs. The run folder then holds the store as it was before the
- * chain.
+ * its chain runs. A work item whose place `keeps` names has the stored route
+ * that opens the pull request and keeps the merge with the person while its
+ * chain runs, so its routing answers `Merge` with `the person`. The run
+ * folder then holds the store as it was before the chain.
  */
-export async function broughtCleared(titles: string[], files: Record<string, string>[] = []): Promise<StandingWorld> {
+export async function broughtCleared(titles: string[], files: Record<string, string>[] = [], keeps: readonly number[] = []): Promise<StandingWorld> {
   const built = await standingWorld(titles, { gate: GATE_GIVEN, keys: { "Check inputs": { "Broad gate": [GATE_INPUT] } } });
   const ends: Cleanups = [];
   try {
@@ -55,7 +57,7 @@ export async function broughtCleared(titles: string[], files: Record<string, str
     writeStore(built.runDir, built.made.repo, built.workItems);
     const file = join(built.runDir, "repositories.json");
     const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item) => ({ ...item, baseBranch: STORED_BASE, route: { route: "inspection", destination: "merge", answeredAt: NOW } }));
+    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item, index) => ({ ...item, baseBranch: STORED_BASE, route: { route: "inspection", destination: keeps.includes(index) ? "pull-request" : "merge", answeredAt: NOW } }));
     writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
     const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles({ proofer: clean }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), runDir: built.runDir, worktreesRoot: built.made.root, now: () => NOW, version: VERSION, gateEnv: { PATH: "/bin" } });
     const port = await d.listen(0);
@@ -68,7 +70,10 @@ export async function broughtCleared(titles: string[], files: Record<string, str
       if (!says.startsWith("The pull request stage failed: no gh stands on the PATH")) throw new Error(`The chain stopped with "${says}", and the world's chain stops at the pull request stage.`);
     }
     for (const end of ends.splice(0).reverse()) await end();
-    for (const { worktree } of built.workItems) if (!git(worktree, "show", `HEAD:${routingOf(worktree)}`).includes("| Merge | Owlery |")) throw new Error(`The routing of ${worktree} does not delegate the merge.`);
+    for (const [index, { worktree }] of built.workItems.entries()) {
+      const row = keeps.includes(index) ? "| Merge | the person |" : "| Merge | Owlery |";
+      if (!git(worktree, "show", `HEAD:${routingOf(worktree)}`).includes(row)) throw new Error(`The routing of ${worktree} holds no row ${row}.`);
+    }
     for (const name of readdirSync(built.runDir)) removeFolder(join(built.runDir, name));
     writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
     return built;

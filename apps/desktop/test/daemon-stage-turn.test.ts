@@ -19,7 +19,7 @@ import { behindSays } from "../src/daemon/base-bring-up";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, TIP, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
-import { type Cleanups, head } from "./chain-work-item";
+import { type Cleanups, NOW, head } from "./chain-work-item";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -31,6 +31,9 @@ afterEach(async () => {
 /** The titles of the world: the work item that takes the turn at its stage, made first, and the one that waits. */
 const TWO = ["Taking work", "Waiting work"];
 const twoWork = world(() => broughtCleared(TWO));
+/** The titles of a world whose work item that waits is made first, and whose work item that takes the turn at its stage keeps the merge with the person in its routing. */
+const KEPT = ["Waiting work", "Taking work"];
+const keptWork = world(() => broughtCleared(KEPT, [], [1]));
 
 /** The hold of the waiting work item while the taking one holds the turn: the tip's sentence for a head that lacks one commit, and the one that names the taking work item. */
 const BEHIND = `${TIP} ${behindSays(BASE, TWO[0]!)}`;
@@ -43,6 +46,8 @@ interface Given {
   waitingOpen?: boolean;
   /** Whether the taking work item's checks run at GitHub from the start; the waiting one's do. */
   takingPending?: boolean;
+  /** Whether the world is the one whose waiting work item is made first and whose taking one's routing keeps the merge with the person; otherwise the taking one is made first and every routing gives Owlery the merge. */
+  kept?: boolean;
 }
 
 /**
@@ -52,18 +57,22 @@ interface Given {
  * holds, which the clone has not fetched; and a daemon started on them with
  * the stand-in `turnGh`, whose broad gate fails at any run, whose watch reads
  * each pull request at its start and again only after a minute, or at a
- * `readLists`; and a client of it.
+ * `readLists`; and a client of it. The store gives each work item the merge
+ * by the person's choice in the window, whatever its routing says.
  */
 async function started(given: Given = {}) {
-  const { takingOpen = false, waitingOpen = true, takingPending = true } = given;
-  const stood = await standing(cleanups, TWO, { world: twoWork, gateCommand: "false" });
+  const { takingOpen = false, waitingOpen = true, takingPending = true, kept = false } = given;
+  const stood = await standing(cleanups, kept ? KEPT : TWO, { world: kept ? keptWork : twoWork, gateCommand: "false" });
   await stood.d.close();
-  const [a, c] = stood.workItems as [(typeof stood.workItems)[number] & { branch: string }, (typeof stood.workItems)[number] & { branch: string }];
+  type Made = (typeof stood.workItems)[number] & { branch: string };
+  const [first, second] = stood.workItems as [Made, Made];
+  const [a, c] = kept ? [second, first] : [first, second];
   const gh = turnGh(stood.made.base);
   const folder = join(stood.made.base, "turn-gh");
   const file = join(stood.runDir, "repositories.json");
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: ({ id: number; worktree: string; pullRequest: PullRequest | null } & Record<string, unknown>)[] }[] };
   for (const item of store.repositories[0]!.workItems) {
+    item.route = { route: "inspection", destination: "merge", answeredAt: NOW };
     const open = item.id === a.id ? takingOpen : waitingOpen;
     if (!open) {
       writeFileSync(join(folder, `opens-${basename(item.worktree)}`), String(item.id));
@@ -201,5 +210,15 @@ describe("the turn a delegated work item takes at the end of its pull request st
     s.readAll();
     await s.c.until(() => (s.c.workItem(s.w.id)?.pullRequest?.held === BEHIND ? true : undefined));
     expect(head(s.w.worktree)).toBe(s.at.c);
+  });
+
+  it("is taken by no work item whose routing keeps the merge with the person, though the person's choice in the window gives it to Owlery, so the work item made before it is brought up at the next read (#1081 H2, A14)", async () => {
+    const s = await started({ kept: true });
+    await staged(s);
+    expect([s.c.workItem(s.a.id)?.pullRequest?.state, s.callsOf(s.a).filter((call) => call === "pr create")]).toEqual(["open", ["pr create"]]);
+    s.passes(s.w);
+    s.readAll();
+    await s.c.until(() => s.merged(s.w));
+    expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
   });
 });
