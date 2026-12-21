@@ -11,4 +11,4 @@
 
 ## Not done
 
-Phase 3 left one sentence of the policy root as it stands, because no operation of *Rule changes* names it and the build writes the policy root only by those operations (`skills/implement/SKILL.md` *Document layout*). `docs/architecture.md` *Code runs the order, the orchestrator judges*, the paragraph that opens **Once every work item of a release that is not archived has merged**, has a bold first sentence, and so does its Korean twin in `docs/architecture.ko.md`. That sentence names the work, the open pull requests and the settle as what the release's pull request waits for. It does not name the version files, which the paragraph's later sentence now names. The orchestrator decides whether it enters the frame.
+nothing

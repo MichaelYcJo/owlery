@@ -209,6 +209,17 @@ The work changes no flow a user follows. The close and the settle run with no ac
   from: Owlery가 릴리스된 작업 기록을 모두 남기고, 이전 형식이거나 블록이 없는 닫는 메모가 없으면
   to: Owlery가 릴리스된 작업 기록을 모두 남기고, 이전 형식이거나 블록이 없는 닫는 메모가 없고, 옮길 버전 파일도 없으면
 
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: no pull request into its branch is open and its settle has removed what it removes, the daemon opens the release's pull request
+  to: no pull request into its branch is open and its settle has removed what it removes and moved each version file the key `Version files` names to the release's number, the daemon opens the release's pull request
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그 브랜치로 열린 PR이 없으며, 그 settle이 지울 것을 지웠으면, 데몬은 기본 브랜치로
+  to: 그 브랜치로 열린 PR이 없으며, 그 settle이 지울 것을 지우고 키 `Version files`가 이름 붙인 버전 파일을 릴리스의 번호로 옮겼으면, 데몬은 기본 브랜치로
+
 ## Removes
 
 | Removes | Coordinate | Where it lands, or why it can go |
