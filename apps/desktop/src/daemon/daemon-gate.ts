@@ -27,6 +27,7 @@ import type { WorkItemsSubject } from "./daemon-work-items";
 import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { type GateFolder, gateFolder } from "./gate-folder";
+import { removeLeftFolders } from "./gate-folders-left";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
@@ -218,7 +219,12 @@ export class GateSubject {
    * fails the stage before the run asks for its turn. The folder is removed
    * with all it holds once the run ends, whatever ended it, before the stage
    * gives its result; a run the daemon's close ended removes it after its
-   * command has ended, and the close does not wait for that removal. Every
+   * command has ended, and the close does not wait for that removal, so a
+   * daemon that exits first leaves what the removal had not reached. Each
+   * making of a folder begins the removal of the folders earlier runs left in
+   * the same place, which nothing waits for and which logs each folder it
+   * removed (`gate-folders-left.ts#removeLeftFolders`), and so does the
+   * daemon's start, which takes such a folder of a daemon that exited first. Every
    * other end fails the run's stage and commits no run block: an exit with another code, a signal, the time limit, a
    * `stopGate`, an end of the work item's sessions, a head that moved, and a
    * change the command left outside the work item's directory. What an earlier run of
@@ -338,6 +344,7 @@ export class GateSubject {
       } catch (error) {
         throw new StageStopped(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
       }
+      void removeLeftFolders(this.options.gateFolderParent);
       // A check takes its turn under its `config` name in the place of a broad gate, so a check of another work item that runs the same command waits for it.
       const asked = this.machine.turnGiver().ask({ folder: worktree, name: owed.check.command.config, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
       const waiting = gateWaiting(asked.waits, { round, command: owed.command, check, startedAt: now(), earlier, unread });

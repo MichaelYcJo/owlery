@@ -540,7 +540,7 @@ describe("the chain command", () => {
     const before = head(on.repo);
     const end = await on.run(["gate"]);
     expect([end.code, end.out]).toEqual([1, ""]);
-    expect(end.err).toMatch(/^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*\/a-file\/owlery-gate-XXXXXX'\.\n$/u);
+    expect(end.err).toMatch(new RegExp(`^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*/a-file/owlery-gate-${String(process.pid)}-XXXXXX'\\.\n$`, "u"));
     expect(existsSync(join(on.folder, "gate.ran"))).toBe(false);
     expect(head(on.repo)).toBe(before);
   });

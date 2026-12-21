@@ -549,7 +549,7 @@ describe("the broad gate of a work item's chain", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: 'touch "$OUT/gate.ran"', gateEnv: env({ OUT: out }), gateFolderParent: parent, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
-    expect((await c.chain(a.id, "stopped")).says).toMatch(/^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*\/a-file\/owlery-gate-XXXXXX'\.$/u);
+    expect((await c.chain(a.id, "stopped")).says).toMatch(new RegExp(`^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*/a-file/owlery-gate-${String(process.pid)}-XXXXXX'\\.$`, "u"));
     expect(existsSync(join(out, "gate.ran"))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
   });
