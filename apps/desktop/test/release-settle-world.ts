@@ -22,7 +22,7 @@ import { world } from "./worlds";
 
 /** The 2026-12-16 09:00 of the machine's clock the cases' daemons read. */
 export const NOW = new Date(2026, 11, 16, 9).getTime();
-export const BRANCH = "release/v0.8.0";
+export const BRANCH = "release/next";
 export const T = "agentory/threads";
 export const F = "```";
 /** A record whose one block is an open question, which keeps its directory at every read of the settle. */
@@ -51,7 +51,7 @@ export function write(repo: string, path: string, text: string): void {
 
 /**
  * A repository whose `main` is pushed to a bare remote `origin` beside it,
- * with the branch `release/v0.8.0` pushed one commit later, which adds the
+ * with the branch `release/next` pushed one commit later, which adds the
  * records root, `1-a`, a work item's directory the settle removes, and `2-b`,
  * one whose record holds an open question, which every read of the settle
  * keeps; a worktree of the work item on `feat/work`; and a stand-in for the
@@ -263,7 +263,7 @@ export async function settling({ settles = true, open = false, release = RELEASE
     drop: (name: string) => rmSync(at(name), { force: true }),
     calls,
     /** The reads of the close the stand-in has answered, by its list of the pull requests into the release's branch, which each read asks for once. */
-    reads: (): number => calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/pulls?base=release%2Fv0.8.0")).length,
+    reads: (): number => calls().filter((call) => call.startsWith(`api repos/{owner}/{repo}/pulls?base=${encodeURIComponent(BRANCH)}`)).length,
     /** The calls that opened a pull request from the head given. */
     opened: (head: string): string[] => calls().filter((call) => call.startsWith(`pr create --head ${head} `)),
     /** The pull request `number` into the release's branch as GitHub lists it once closed, merged where said. */

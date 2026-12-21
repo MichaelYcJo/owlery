@@ -1,8 +1,9 @@
 // A release of a repository, as the daemon keeps it in `releases.json` of
 // its run folder (`daemon/releases.ts`) and its clients read it, the
 // messages of the dialog "Open a release" (issue #919, `frame/design.md` H1
-// and H3), and the names a version gives the release's branch and its
-// milestone (`docs/roadmap.md` *Releases and the tracker*).
+// and H3), the integration branch a release opens on (issue #1672, H1), and
+// the names a release's planned number gives its milestone and its tag
+// (`docs/roadmap.md` *Releases and the tracker*).
 import type { ListedIssue } from "./protocol-github";
 import type { Proposal } from "./protocol-release-proposal";
 import type { RouteChoice } from "./protocol-route";
@@ -70,9 +71,12 @@ export interface ReleaseClose {
 
 /**
  * A release as the daemon keeps it (`frame/design.md` H1 of #919): its id,
- * which only rises; its repository's id in `repositories.json`; the version
- * the person typed (`isReleaseVersion`); its branch (`releaseBranch`); the
- * remote's name; the default branch's name at the opening; the commit the
+ * which only rises; its repository's id in `repositories.json`; the number
+ * the person typed, the one the release is planned to take, which names its
+ * milestone alone (`isReleaseVersion`, #1672's H2); its branch, the
+ * integration branch for a release this build opens (`INTEGRATION_BRANCH`)
+ * and `release/v<version>` for one an earlier build opened, which keeps it;
+ * the remote's name; the default branch's name at the opening; the commit the
  * branch was cut from, or null where the branch already stood or before the
  * push held; the milestone, or null until that step held; the picked issues'
  * numbers in the person's order; the one of them whose pull request moves
@@ -84,9 +88,9 @@ export interface ReleaseClose {
  * and the daemon's proposal its press carried, as the press carried it, or
  * null where the press carried none, as a file that holds none, or one that
  * does not read, reads (issue #1677, `frame/design.md` H2).
- * The work
- * items of a release are the repository's work items whose base branch,
- * without a remote's name, is its branch, and no field names them.
+ * No field names the work items of a release: which release a work item
+ * belongs to is read from its base branch and the time it was made
+ * (`release-members.ts#releaseOfWorkItem`, #1672's H3).
  */
 export interface Release {
   id: number;
@@ -188,7 +192,7 @@ export interface PlanRelease {
   version: string;
 }
 
-/** The daemon's answer: the version, the branch and the milestone's title it gives, the remote and the default branch, whether a merge of each work item into the branch is offered, whether the branch and the milestone already stand, and the setup as a creation's plan gives it. */
+/** The daemon's answer: the version, the branch the opening takes, which is the integration branch but where a release of that version whose opening stopped keeps another, the milestone's title the version gives, the remote and the default branch, whether a merge of each work item into the branch is offered, whether the branch and the milestone already stand, and the setup as a creation's plan gives it. */
 export interface ReleasePlan {
   type: "releasePlan";
   requestId: number;
@@ -281,10 +285,13 @@ export function isReleaseVersion(text: string): boolean {
   return /^[0-9][A-Za-z0-9.-]*$/u.test(text) && !text.includes("..") && !/[.-]$/u.test(text) && !text.endsWith(".lock");
 }
 
-/** The branch a release of the version is built on: `release/v<version>`. */
-export function releaseBranch(version: string): string {
-  return `release/v${version}`;
-}
+/**
+ * The integration branch a release opens on, in every repository: its name
+ * carries no number, so releases follow each other on it (issue #1672,
+ * `frame/design.md` H1). The opening cuts it from the remote's default
+ * branch where the remote holds none, and takes it as it stands otherwise.
+ */
+export const INTEGRATION_BRANCH = "release/next";
 
 /** The tag a release of the version is tagged with, which the remote holds once the release was made: `v<version>`. */
 export function releaseTag(version: string): string {
@@ -339,11 +346,12 @@ export function releaseMilestoneTitle(version: string): string {
 }
 
 /**
- * Whether a work item whose base branch is `baseBranch` is a work item of the
- * release built on `branch` (`frame/design.md` H2): its base branch, read
- * without a remote's name, is the release's branch. A base that names the
- * branch itself, as a local branch, is one too, and a work item with no base
- * branch is none.
+ * Whether the base branch `baseBranch` names the branch `branch`: read
+ * without a remote's name, it is that branch, and a base that names the
+ * branch itself, as a local branch, does too. A null base names none. It is
+ * one condition of a work item's release, whose rule reads the time the work
+ * item was made as well (`release-members.ts#releaseOfWorkItem`, #1672's
+ * H3), since releases follow each other on one branch.
  */
 export function ofRelease(baseBranch: string | null, branch: string): boolean {
   return baseBranch !== null && (baseBranch === branch || baseBranch.slice(baseBranch.indexOf("/") + 1) === branch);

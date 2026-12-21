@@ -117,8 +117,9 @@ describe("the paragraph of a release that keeps a proposal (A12)", () => {
       [
         "Owlery opened release 0.8.0 from these issues.",
         "On 2026-12-15 the branch release/v0.8.0 was cut from main at 7914d1658.",
+        "The number 0.8.0 is the one the release is planned to take: it names the milestone alone, and the release takes its number at its close.",
         "The issues run in this order: #919, #917, #147.",
-        "The pull request of #917 moves the version to 0.8.0.",
+        "The pull request of #917 is the release's first, and moves the version as the repository's documents give the move.",
         ...proposalSentences(RELEASE),
         "Route: Whole Owl Chain, Merge into release/v0.8.0.",
         'The merge of each cleared work item into release/v0.8.0: "Merge each into release/v0.8.0".',
@@ -138,7 +139,7 @@ describe("the paragraph of a release that keeps a proposal (A12)", () => {
       "The order of the issues is the person's, not the one proposed.",
       "It proposed #917 for the version's move, and the person named #919 in its place.",
     ]);
-    expect(openingParagraph(changed)).toContain("The issues run in this order: #147, #919, #917. The pull request of #919 moves the version to 0.9.0. Owlery's orchestrator proposed the number 0.8.0");
+    expect(openingParagraph(changed)).toContain("The issues run in this order: #147, #919, #917. The pull request of #919 is the release's first, and moves the version as the repository's documents give the move. Owlery's orchestrator proposed the number 0.8.0");
   });
 
   it("is the paragraph of a release with no proposal, character for character, for a release that keeps none, and keeps its opening sentence", () => {

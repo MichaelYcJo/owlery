@@ -9,7 +9,7 @@
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { isRouteChoice } from "../shared/protocol-route";
-import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, releaseBranch } from "../shared/protocol-release";
+import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, INTEGRATION_BRANCH } from "../shared/protocol-release";
 import { proposalRead } from "./release-opening-proposal";
 import { type SetAside, keptPath, readJson } from "./repositories";
 import { writeWholeFile } from "./whole-file";
@@ -189,9 +189,9 @@ export class ReleaseStore {
     return found === undefined ? undefined : copyOf(found.release);
   }
 
-  /** Adds a release under the next id, `opening` with no stop, its branch the version's, nothing yet cut, taken or handed over, the proposal its press carried or null, and the daemon's clock as its press, writes the file, and answers the release. */
+  /** Adds a release under the next id, `opening` with no stop, its branch the integration branch (`INTEGRATION_BRANCH`, #1672's H1), nothing yet cut, taken or handed over, the proposal its press carried or null, and the daemon's clock as its press, writes the file, and answers the release. */
   add(fields: NewRelease): Release {
-    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: releaseBranch(fields.version), remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now(), close: null, proposal: fields.proposal } satisfies Release);
+    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: INTEGRATION_BRANCH, remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now(), close: null, proposal: fields.proposal } satisfies Release);
     if (held === null) throw new Error("a release is added with its issues, the one of them that moves the version, and the answers of the file's form");
     this.nextId += 1;
     this.entries.push({ raw: { ...held }, release: held, under: null });

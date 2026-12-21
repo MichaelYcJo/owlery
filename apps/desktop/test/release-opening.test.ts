@@ -1,16 +1,19 @@
 // layer: logic
 // The decisions of a release's opening that read no git, no `gh` and no
-// store (`src/daemon/release-opening.ts`), and the names a version gives a
-// release's branch and its milestone (`src/shared/protocol-release.ts`):
-// which input opens a release, where a merge of each work item is offered,
-// what already standing refuses a version, the answers a release keeps, the
+// store (`src/daemon/release-opening.ts`), the integration branch a release
+// opens on, and the names a version gives a release's milestone and its tag
+// (`src/shared/protocol-release.ts`): which input opens a release, where a
+// merge of each work item is offered, what already standing refuses a
+// version, which release holds the integration branch and the sentence that
+// refuses another opening while it does, the answers a release keeps, the
 // paragraph its milestone gains once, the issues the opening moves, the work
 // items that are a release's, and what a release's work item is told in its
 // routing and its frame stage's prompt (#919, `frame/design.md` A4, A7, A8,
-// H2, H4, H5 and H6), the order the person gave the release among it (#1250).
+// H2, H4, H5 and H6; #1672, O3 to O6, O9 and P1 to P3), the order the person
+// gave the release among it (#1250).
 import { describe, expect, it } from "vitest";
-import { type OpeningInput, answersOf, describedWith, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, releaseOrderSays, routingSays, standingRefusal, takenDescription, versionMoveSays } from "../src/daemon/release-opening";
-import { type Release, isReleaseVersion, ofRelease, releaseBranch, releaseMilestoneTitle, releaseTag } from "../src/shared/protocol-release";
+import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, openingParagraph, paragraphLead, plannedSays, releaseOrderSays, routingSays, standingRefusal, stoppedRefusal, takenDescription, versionMoveSays } from "../src/daemon/release-opening";
+import { INTEGRATION_BRANCH, type Release, isReleaseVersion, ofRelease, releaseMilestoneTitle, releaseTag } from "../src/shared/protocol-release";
 import { DEFAULT_BRANCH_PATTERN } from "../src/shared/protocol-route";
 
 /** The 2026-12-15 09:00 of the machine's own clock, the day the paragraph names. */
@@ -22,14 +25,14 @@ const INPUT: OpeningInput = {
   order: "Track 1: #919, #917. Track 2: #147.",
   route: { route: "whole", destination: "merge" },
   releaseMerge: "person",
-  words: { workItemMerges: "Merge each into release/v0.8.0", releaseMerge: "I merge it and tag it" },
+  words: { workItemMerges: "Merge each into release/next", releaseMerge: "I merge it and tag it" },
 };
 const PERSON_MERGES = [DEFAULT_BRANCH_PATTERN];
 const RELEASE: Release = {
   id: 1,
   repositoryId: 2,
   version: "0.8.0",
-  branch: "release/v0.8.0",
+  branch: "release/next",
   remote: "origin",
   defaultBranch: "main",
   cutFrom: "7914d1658",
@@ -47,8 +50,9 @@ const RELEASE: Release = {
 };
 
 describe("the names a version gives", () => {
-  it("names the branch release/v<version>, the milestone release: <version> and the tag v<version>", () => {
-    expect([releaseBranch("0.8.0"), releaseMilestoneTitle("0.8.0"), releaseTag("0.8.0")]).toEqual(["release/v0.8.0", "release: 0.8.0", "v0.8.0"]);
+  it("names the milestone release: <version> and the tag v<version>, and gives the branch no name of the version: a release opens on the integration branch release/next (#1672's O3)", () => {
+    expect([releaseMilestoneTitle("0.8.0"), releaseTag("0.8.0")]).toEqual(["release: 0.8.0", "v0.8.0"]);
+    expect(INTEGRATION_BRANCH).toBe("release/next");
   });
 
   it("reads a version that starts with a digit and holds ASCII letters, digits, dots and hyphens, with no two dots together and no dot, hyphen or .lock at its end", () => {
@@ -56,7 +60,7 @@ describe("the names a version gives", () => {
     expect(["", "v0.8.0", ".8", "0..8", "0.8.", "0.8-", "0.8.lock", "0.8 0", "0.8/1", "0.8_1", "0.8.é"].filter(isReleaseVersion)).toEqual([]);
   });
 
-  it("reads a work item as the release's where its base branch, without a remote's name, is the release's branch, and as none with no base branch or another (H2)", () => {
+  it("reads a work item's base branch as naming the release's branch where, without a remote's name, it is that branch, and none with no base branch or another (H2; the release a work item belongs to is release-members.test.ts's)", () => {
     expect(["origin/release/v0.8.0", "upstream/release/v0.8.0", "release/v0.8.0"].map((base) => ofRelease(base, "release/v0.8.0"))).toEqual([true, true, true]);
     expect([null, "main", "origin/main", "origin/release/v0.8.1", "release/v0.8.0-rc", "origin/hotfix/release/v0.8.0"].map((base) => ofRelease(base, "release/v0.8.0"))).toEqual([false, false, false, false, false, false]);
   });
@@ -66,19 +70,21 @@ describe("what a release's work item is told", () => {
   /** The release with the answer on each work item's merge given on 2026-12-15 and the one on the release's merge on 2026-12-16, so each sentence's day is its own answer's. */
   const answered: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerge: { ...RELEASE.answers.releaseMerge, at: new Date(2026, 11, 16, 9).getTime() } } };
 
-  it("ends the routing with the release's version and branch, the day the person opened it in the dialog, and each answer with its words and its day, and grants nothing by the answer on the release's merge (H5, A6)", () => {
+  it("ends the routing with the release's planned number and its branch, the day the person opened it in the dialog, that the number is a planned one that names the milestone alone, and each answer with its words and its day, and grants nothing by the answer on the release's merge (H5, A6; #1672's P2)", () => {
     expect(routingSays(answered, 919)).toBe(
       [
-        `The work item belongs to release 0.8.0, whose branch is release/v0.8.0: the person opened the release on 2026-12-15 in the dialog "Open a release" of Owlery's window.`,
-        `On the merge of each cleared work item into release/v0.8.0, the person answered "Merge each into release/v0.8.0" on 2026-12-15.`,
+        `The work item belongs to the release planned as 0.8.0, whose branch is release/next: the person opened the release on 2026-12-15 in the dialog "Open a release" of Owlery's window.`,
+        "The number 0.8.0 is the one the release is planned to take: it names the milestone alone, and the release takes its number at its close.",
+        `On the merge of each cleared work item into release/next, the person answered "Merge each into release/next" on 2026-12-15.`,
         `On who merges the release into main and tags it, the person answered "I merge it and tag it" on 2026-12-16, which grants this work item nothing.`,
       ].join(" "),
     );
   });
 
-  it("tells the work item of the issue named for the version's move alone, last, that its pull request is the release's first and moves the version (H5, H6)", () => {
+  it("tells the work item of the issue named for the version's move alone, last, that its pull request is the release's first and moves the version as the repository's documents give the move, and names no number the version moves to (H5, H6; #1672's P2, P3 and H5)", () => {
     expect(routingSays(answered, 917)).toBe(`${routingSays(answered, 919)} ${versionMoveSays("0.8.0")}`);
-    expect(versionMoveSays("0.8.0")).toBe("This work item's pull request is the first of release 0.8.0, and moves the repository's version to 0.8.0, as the repository's documents give the move.");
+    expect(versionMoveSays("0.8.0")).toBe("This work item's pull request is the first of the release planned as 0.8.0, and moves the repository's version as the repository's documents give the move.");
+    for (const said of [routingSays(answered, 917), openingParagraph(RELEASE)]) expect(said).not.toMatch(/moves the (repository's )?version to/u);
   });
 
   /** The paragraph's sentence that the order is one more source of the `build-after:` block and no prerequisite alone (A2). */
@@ -196,13 +202,16 @@ describe("the input of an opening", () => {
     expect(refused({ words: null })).toBe("The words of the two answers did not reach the daemon: open the dialog again");
   });
 
-  it("offers and takes a merge of each work item into the release branch only where it is none of the branches the person merges and the default branch is known (A4)", () => {
-    expect(mergeOffered("0.8.0", PERSON_MERGES, "main")).toBe(true);
-    expect(mergeOffered("0.8.0", ["hotfix/*"], "main")).toBe(true);
-    expect(mergeOffered("0.8.0", ["release/*"], "main")).toBe(false);
-    expect(mergeOffered("0.8.0", PERSON_MERGES, null)).toBe(false);
-    expect(inputRefusal(INPUT, ["release/*"], "main")).toBe("Owlery merges no work item into release/v0.8.0, since it is one of the branches you merge: choose to open the pull request or to stop at the branch");
-    expect(inputRefusal(INPUT, PERSON_MERGES, null)).toBe("Owlery merges no work item into release/v0.8.0, since the repository's default branch is not known: choose to open the pull request or to stop at the branch");
+  it("offers and takes a merge of each work item into the release branch only where it is none of the branches the person merges and the default branch is known, judged against the integration branch's name at a press (A4; #1672's O3)", () => {
+    expect(mergeOffered(INTEGRATION_BRANCH, PERSON_MERGES, "main")).toBe(true);
+    expect(mergeOffered(INTEGRATION_BRANCH, ["hotfix/*"], "main")).toBe(true);
+    expect(mergeOffered(INTEGRATION_BRANCH, ["release/v*"], "main")).toBe(true);
+    expect(mergeOffered("release/v0.8.0", ["release/v*"], "main")).toBe(false);
+    expect(mergeOffered(INTEGRATION_BRANCH, ["release/*"], "main")).toBe(false);
+    expect(mergeOffered(INTEGRATION_BRANCH, PERSON_MERGES, null)).toBe(false);
+    expect(inputRefusal(INPUT, ["release/next"], "main")).toBe("Owlery merges no work item into release/next, since it is one of the branches you merge: choose to open the pull request or to stop at the branch");
+    expect(inputRefusal(INPUT, ["release/v*"], "main")).toBeNull();
+    expect(inputRefusal(INPUT, PERSON_MERGES, null)).toBe("Owlery merges no work item into release/next, since the repository's default branch is not known: choose to open the pull request or to stop at the branch");
     expect(inputRefusal({ ...INPUT, route: { route: "whole", destination: "pull-request" } }, ["release/*"], null)).toBeNull();
   });
 });
@@ -215,13 +224,33 @@ describe("what already stands", () => {
     expect(standingRefusal("0.8.0", { ...none, tagStands: true })).toBe("The remote holds the tag v0.8.0, so release 0.8.0 was made already: type another version");
     expect(standingRefusal("0.8.0", { ...none, milestoneClosed: true })).toBe('The repository holds a closed milestone "release: 0.8.0": reopen it on GitHub, or type another version');
   });
+
+  it("holds the integration branch by a release of the repository on it that is not closed, of whichever state, and by no closed release, no release of another repository and no release on a numbered branch of an earlier build (#1672's O4, O8 and O9)", () => {
+    const on = (id: number, more: Partial<Release>): Release => ({ ...RELEASE, id, ...more });
+    for (const state of ["opening", "open", "closing", "archived"]) expect(holderOf([on(1, { state: "closed" }), on(2, { state, version: "0.9.0" })], 2)?.id, state).toBe(2);
+    expect(holderOf([on(1, { state: "closed" }), on(2, { state: "open", repositoryId: 3 }), on(3, { state: "opening", branch: "release/v0.9.0" })], 2)).toBeNull();
+    expect(holderOf([], 2)).toBeNull();
+  });
+
+  it("refuses an opening while a release holds the integration branch with one sentence that names its number, its state and the branch, says that a repository holds one release on that branch at a time, and says what ends the hold, for each state (#1672's O4)", () => {
+    const held = (state: string): string => heldRefusal({ version: "0.8.0", branch: "release/next", state });
+    expect(held("opening")).toBe("Release 0.8.0 of this repository is still opening on release/next, and a repository holds one release on that branch at a time: continue its opening from the list of releases, and open the next release once it has closed");
+    expect(held("open")).toBe("Release 0.8.0 of this repository is open on release/next, and a repository holds one release on that branch at a time: open the next release once it has closed");
+    expect(held("closing")).toBe("Release 0.8.0 of this repository is closing on release/next, and a repository holds one release on that branch at a time: open the next release once it has closed");
+    expect(held("archived")).toBe("Release 0.8.0 of this repository is kept by a later build of Owlery as archived on release/next, and a repository holds one release on that branch at a time: open the next release once it has closed");
+  });
+
+  it("refuses a press of a stopped opening's version that names other issues or answers, offering the continue alone on the integration branch, and another version too on a numbered branch of an earlier build (#1672's O6 and O9)", () => {
+    expect(stoppedRefusal({ version: "0.8.0", branch: "release/next", issues: [7, 8] })).toBe("Release 0.8.0 of this repository stopped while it opened, and it opens with the issues #7, #8 and the answers its first press gave: continue it from the list of releases");
+    expect(stoppedRefusal({ version: "0.8.0", branch: "release/v0.8.0", issues: [7] })).toBe("Release 0.8.0 of this repository stopped while it opened, and it opens with the issues #7 and the answers its first press gave: continue it from the list of releases, or type another version");
+  });
 });
 
 describe("the answers a release keeps", () => {
   it("keeps the route, Owlery as the one that merges each work item exactly where the route ends in a merge, and who merges the release, each with its words and the press's time", () => {
     expect(answersOf(INPUT, PRESS)).toEqual({
       route: { route: "whole", destination: "merge" },
-      workItemMerges: { by: "owlery", words: "Merge each into release/v0.8.0", at: PRESS },
+      workItemMerges: { by: "owlery", words: "Merge each into release/next", at: PRESS },
       releaseMerge: { by: "person", words: "I merge it and tag it", at: PRESS },
     });
     const pullRequest = answersOf({ ...INPUT, route: { route: "inspection", destination: "pull-request" }, releaseMerge: "owlery", words: { workItemMerges: "Open each pull request", releaseMerge: "Owlery, once it closes releases" } }, PRESS);
@@ -231,23 +260,25 @@ describe("the answers a release keeps", () => {
 });
 
 describe("the milestone's paragraph", () => {
-  it("names the day, the branch cut from the default branch at its commit, the issues in their order, the version's move and the three answers with their words (H4)", () => {
+  it("names the day, the branch cut from the default branch at its commit, that the number is a planned one that names the milestone alone, the issues in their order, that the pull request of the version's move is the release's first and moves the version as the repository's documents give the move, and the three answers with their words (H4; #1672's P1)", () => {
     expect(openingParagraph(RELEASE)).toBe(
       [
         "Owlery opened release 0.8.0 from these issues.",
-        "On 2026-12-15 the branch release/v0.8.0 was cut from main at 7914d1658.",
+        "On 2026-12-15 the branch release/next was cut from main at 7914d1658.",
+        "The number 0.8.0 is the one the release is planned to take: it names the milestone alone, and the release takes its number at its close.",
         "The issues run in this order: #919, #917, #147.",
-        "The pull request of #917 moves the version to 0.8.0.",
-        "Route: Whole Owl Chain, Merge into release/v0.8.0.",
-        'The merge of each cleared work item into release/v0.8.0: "Merge each into release/v0.8.0".',
+        "The pull request of #917 is the release's first, and moves the version as the repository's documents give the move.",
+        "Route: Whole Owl Chain, Merge into release/next.",
+        'The merge of each cleared work item into release/next: "Merge each into release/next".',
         'Who merges the release into main and tags it: "I merge it and tag it".',
       ].join(" "),
     );
+    expect(plannedSays("0.8.0")).toBe("The number 0.8.0 is the one the release is planned to take: it names the milestone alone, and the release takes its number at its close.");
   });
 
   it("says the branch already stood where the opening took it, and names a destination by its words", () => {
     const taken = { ...RELEASE, cutFrom: null, answers: { ...RELEASE.answers, route: { route: "review" as const, destination: "stop" as const } } };
-    expect(openingParagraph(taken)).toContain("On 2026-12-15 the branch release/v0.8.0 already stood on origin, and was taken as it stood.");
+    expect(openingParagraph(taken)).toContain("On 2026-12-15 the branch release/next already stood on origin, and was taken as it stood.");
     expect(openingParagraph(taken)).toContain("Route: Review only, Stop at the branch.");
   });
 

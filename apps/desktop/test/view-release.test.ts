@@ -222,11 +222,11 @@ describe("the repository's releases", () => {
     const listed = (number: number, title: string) => ({ number, title, url: `https://github.com/owner/project/issues/${String(number)}` });
     const reading = { open: [listed(7, "Open a release"), listed(9, "Hand an issue over"), listed(11, "Follow the milestone"), listed(12, "Name the issues")], closed: [listed(3, "Cut the branch"), listed(5, "Make the milestone")], cut: false, readAt: 0 };
     const open = release(1, { state: "open", milestoneIssues: reading });
-    const made = (issue: number, baseBranch: string | null, repoId = 1) => ({ repoId, baseBranch, issue: listed(issue, "made") });
+    const made = (issue: number, baseBranch: string | null, repoId = 1, createdAt = 0) => ({ repoId, baseBranch, createdAt, issue: listed(issue, "made") });
 
     it("names each open issue by its number and its title, says which no work item of the release was made from, read by its repository and its base branch with or without the remote's name among the work items and the archived ones, and then the closed issues by their numbers (S1, S2)", () => {
-      const items = [made(7, "origin/release/v0.1.0"), made(9, "release/v0.1.0"), made(11, "main"), made(12, "origin/release/v0.1.0", 2), { repoId: 1, baseBranch: "origin/release/v0.1.0", issue: null }, { repoId: 1, baseBranch: "origin/release/v0.1.0" }];
-      expect(releaseIssues(open, items)).toEqual({
+      const items = [made(7, "origin/release/v0.1.0"), made(9, "release/v0.1.0"), made(11, "main"), made(12, "origin/release/v0.1.0", 2), { repoId: 1, baseBranch: "origin/release/v0.1.0", createdAt: 0, issue: null }, { repoId: 1, baseBranch: "origin/release/v0.1.0", createdAt: 0 }];
+      expect(releaseIssues(open, [open], items)).toEqual({
         lines: [
           { number: 7, says: "#7 Open a release", handsOver: false },
           { number: 9, says: "#9 Hand an issue over", handsOver: false },
@@ -235,20 +235,33 @@ describe("the repository's releases", () => {
         ],
         says: ["The milestone's closed issues: #3, #5."],
       });
-      expect(releaseIssues(open, [])?.lines.every((line) => line.handsOver)).toBe(true);
+      expect(releaseIssues(open, [open], [])?.lines.every((line) => line.handsOver)).toBe(true);
+    });
+
+    it("offers Hand over for an issue whose work item an earlier release on the same branch holds, and for one whose work item was made on the branch before any release opened, and not for one made in the release (#1672's H3 with S2)", () => {
+      const DAY = 86_400_000;
+      const earlier = release(1, { state: "closed", branch: "release/next" });
+      const later = release(2, { state: "open", branch: "release/next", openedAt: DAY, milestoneIssues: reading });
+      const items = [made(7, "origin/release/next", 1, 2 * DAY), made(9, "origin/release/next", 1, DAY / 2), made(11, "release/next", 1, -DAY)];
+      expect(releaseIssues(later, [earlier, later], items)?.lines.map(({ number, handsOver }) => [number, handsOver])).toEqual([
+        [7, false],
+        [9, true],
+        [11, true],
+        [12, true],
+      ]);
     });
 
     it("says that more may stand on GitHub where the reading is cut, that the milestone holds no issue where it names none, and the sentence of a failed read with its full stop, after the issues of the last reading or alone (S9, W4)", () => {
-      expect(releaseIssues(release(1, { state: "open", milestoneIssues: { ...reading, cut: true } }), [])?.says).toEqual(["The milestone's closed issues: #3, #5.", "The milestone may hold more issues on GitHub than the row names."]);
-      expect(releaseIssues(release(1, { state: "open", milestoneIssues: { open: [], closed: [], cut: false, readAt: 0 } }), [])).toEqual({ lines: [], says: ["The milestone holds no issue."] });
+      expect(releaseIssues(release(1, { state: "open", milestoneIssues: { ...reading, cut: true } }), [], [])?.says).toEqual(["The milestone's closed issues: #3, #5.", "The milestone may hold more issues on GitHub than the row names."]);
+      expect(releaseIssues(release(1, { state: "open", milestoneIssues: { open: [], closed: [], cut: false, readAt: 0 } }), [], [])).toEqual({ lines: [], says: ["The milestone holds no issue."] });
       const failed = "gh api exited with code 1: gh: Validation Failed (HTTP 422)";
-      expect(releaseIssues(release(1, { state: "open", milestoneIssues: reading, milestoneFailure: failed }), [])?.says).toEqual(["The milestone's closed issues: #3, #5.", `The latest read of the milestone failed: ${failed}.`]);
-      expect(releaseIssues(release(1, { state: "open", milestoneFailure: "gh is not logged in." }), [])).toEqual({ lines: [], says: ["The latest read of the milestone failed: gh is not logged in."] });
+      expect(releaseIssues(release(1, { state: "open", milestoneIssues: reading, milestoneFailure: failed }), [], [])?.says).toEqual(["The milestone's closed issues: #3, #5.", `The latest read of the milestone failed: ${failed}.`]);
+      expect(releaseIssues(release(1, { state: "open", milestoneFailure: "gh is not logged in." }), [], [])).toEqual({ lines: [], says: ["The latest read of the milestone failed: gh is not logged in."] });
     });
 
     it("names nothing of a release that carries no reading and no failure, or that does not read open, so its row reads as before (W5, W6)", () => {
-      expect(releaseIssues(release(1, { state: "open" }), [])).toBeNull();
-      for (const state of ["opening", "closing", "closed", "paused"]) expect(releaseIssues(release(1, { state, milestoneIssues: reading, milestoneFailure: "no" }), [])).toBeNull();
+      expect(releaseIssues(release(1, { state: "open" }), [], [])).toBeNull();
+      for (const state of ["opening", "closing", "closed", "paused"]) expect(releaseIssues(release(1, { state, milestoneIssues: reading, milestoneFailure: "no" }), [], [])).toBeNull();
     });
 
     it("says what a hand-over's work item copies and runs from the plan the dialog asked, while it asks, or the plan's refusal, and sends the issue with the setup command shown only once the plan answered with no refusal (W1, W2)", () => {

@@ -40,12 +40,12 @@ function logged(): string[] {
 const PRESS = Date.UTC(2026, 11, 15, 9);
 const ANSWERS: NewRelease["answers"] = {
   route: { route: "whole", destination: "merge" },
-  workItemMerges: { by: "owlery", words: "Merge each into release/v0.8.0", at: PRESS },
+  workItemMerges: { by: "owlery", words: "Merge each into release/next", at: PRESS },
   releaseMerge: { by: "person", words: "I merge it and tag it", at: PRESS },
 };
 const NEW: NewRelease = { repositoryId: 2, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [919, 917, 147], versionMove: 917, order: "Track 1: #919, #917.", answers: ANSWERS, proposal: null };
-/** The release `NEW` adds as the first: H1's fields, nothing cut, taken or handed over yet. */
-const ADDED: Release = { id: 1, ...NEW, branch: "release/v0.8.0", cutFrom: null, milestone: null, request: null, state: "opening", stopped: null, openedAt: PRESS, close: null };
+/** The release `NEW` adds as the first: H1's fields, on the integration branch (#1672's H1), nothing cut, taken or handed over yet. */
+const ADDED: Release = { id: 1, ...NEW, branch: "release/next", cutFrom: null, milestone: null, request: null, state: "opening", stopped: null, openedAt: PRESS, close: null };
 const fileOf = (runDir: string): { nextReleaseId: number; releases: Record<string, unknown>[] } & Record<string, unknown> => JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8"));
 
 describe("the releases the daemon keeps", () => {

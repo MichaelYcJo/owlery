@@ -204,7 +204,7 @@ const STATES: Record<string, SettlePullRequest["state"]> = { OPEN: "open", MERGE
  * merged, the highest number first, else the one closed without a merge, the
  * highest number first, or null where none is listed. It leaves out each whose
  * branch stands in another repository's fork (`isCrossRepository`), as the
- * release's pull request does (`release-close-github.ts#releasePullRequestOf`).
+ * release's pull request does (`release-close-github.ts#releasePullRequestsOf`).
  * It throws a sentence where the text is no list of such.
  */
 export function settlePullRequestOf(text: string): SettlePullRequest | null {
