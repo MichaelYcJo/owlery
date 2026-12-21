@@ -13,7 +13,12 @@
 // the pull requests into the release's branch with none, so the close reads
 // to its wait, and fails every other call, so nothing reaches GitHub or a
 // network. The release has no work item, so once the word is taken the close
-// reads that it has nothing to close, and opens no pull request.
+// reads that it has nothing to close, and opens no pull request. Two more
+// releases stand in the run folder after it, for issue #1777's F1: one kept as
+// planned with the daemon's sentence of why the orchestrator proposed none,
+// which waits for the word, and one in the form release 0.15.0 wrote, which
+// takes no word. Their branches stand nowhere on the remote, so their closes
+// read to a failed fetch and call nothing that changes anything.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -36,6 +41,8 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
   let pack: string;
 
   const GROUNDS = "`feat!:` #20 changes the protocol, so the major number rises";
+  /** The daemon's sentence of the release kept as planned: it says the release keeps its planned number. */
+  const KEPT_SAYS = NUMBER_SAYS.noChange("1.1.0");
   const value = <T>(expression: string): Promise<T> => app.evaluate<T>(expression);
   /** Sets the field's value as a person's typing does, with the event the dialog reads. */
   const type = (id: string, to: string): Promise<unknown> => value(`(() => { const field = document.getElementById(${JSON.stringify(id)}); field.value = ${JSON.stringify(to)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
@@ -83,6 +90,9 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
       proposal: null,
       numberTaken: { planned: "0.9.0", proposed: "1.0.0", grounds: GROUNDS, says: null, word: null, milestoneSays: null, at: 0 },
     };
+    // The release kept as planned, whose sentence says it keeps its planned number, and the entry as release 0.15.0 wrote it: no key `word`, `proposed` or `milestoneSays` in its `numberTaken`.
+    const keptAsPlanned: Release = { ...release, id: 2, version: "1.1.0", branch: "release/v1.1.0", numberTaken: { planned: "1.1.0", proposed: null, grounds: null, says: KEPT_SAYS, word: null, milestoneSays: null, at: 0 } };
+    const earlier = { ...release, id: 3, version: "1.2.0", branch: "release/v1.2.0", numberTaken: { planned: "1.1.5", grounds: GROUNDS, says: null, at: 0 } } as unknown as Release;
     app = await BuiltApp.start(
       { OWLERY_WORKTREES: made.root },
       {
@@ -90,7 +100,7 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
         writeRun: (run) => {
           runDir = run;
           writeFileSync(join(run, "repositories.json"), JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: made.repo, name: null, icon: null, defaultBase: null, hidden: false, addedAt: 1, groups: [], workItems: [] }] }), { mode: 0o600 });
-          writeFileSync(join(run, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [release] }), { mode: 0o600 });
+          writeFileSync(join(run, RELEASES_FILE), JSON.stringify({ nextReleaseId: 4, releases: [release, keptAsPlanned, earlier] }), { mode: 0o600 });
         },
       },
     );
@@ -152,6 +162,29 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
     const noted = readFileSync(calls, "utf8").split("\n").filter((line) => line !== "");
     expect(noted.some((line) => line.startsWith("api repos/{owner}/{repo}/pulls?base=release%2Fnext"))).toBe(true);
     expect(noted.filter((line) => /^(pr (create|merge|edit)|release |api .*-X)/u.test(line))).toEqual([]);
+    await app.click("#release-cancel");
+  });
+  it("says after a word of another number that the daemon's sentence of a release kept as planned is what held before the word, with no sentence that the release keeps its planned number standing as a present one, and offers no field on a release whose number release 0.15.0 took (issue #1777's F1)", async () => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+    const second = `document.querySelector("#release-releases > li:nth-child(2) > span.sentence")`;
+    const third = `document.querySelector("#release-releases > li:nth-child(3) > span.sentence")`;
+    const waits = NUMBER_SAYS.waitsForWord("1.1.0");
+    await app.until(`${second}?.textContent.includes(${JSON.stringify(waits)}) && document.getElementById("release-word-2") !== null && ${third} !== null`, "the kept release's row with the wait and its field, and the third release's row");
+    // Before the word the daemon's sentence stands as it is, and the field's hint is the one before the step's.
+    expect(await value<string>(`${second}.textContent`)).toContain(KEPT_SAYS);
+    // The release of release 0.15.0 offers no field and no press, and its row does not wait for the word.
+    expect(await value<boolean>(`document.getElementById("release-word-3") === null && document.getElementById("release-word-press-3") === null`)).toBe(true);
+    expect(await value<string>(`${third}.textContent`)).toContain("The release takes 1.2.0, planned as 1.1.5.");
+    expect(await value<string>(`${third}.textContent`)).not.toContain("The close waits for your word");
+    await type("release-word-2", "1.1.5");
+    await app.click("#release-word-press-2");
+    const marked = `The release takes 1.1.5, planned as 1.1.0, the number you gave. Before your word this held: ${KEPT_SAYS}`;
+    await app.until(`document.getElementById("release-word-2") === null && ${second}.textContent.includes(${JSON.stringify(marked)})`, "the row of the number the person gave, with the daemon's sentence marked as what held before the word");
+    const stored = (JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")) as { releases: Release[] }).releases.find((each) => each.id === 2);
+    expect(stored).toMatchObject({ version: "1.1.5", numberTaken: { planned: "1.1.0", says: KEPT_SAYS } });
+    expect(typeof stored?.numberTaken?.word).toBe("number");
     await app.click("#release-cancel");
   });
 });

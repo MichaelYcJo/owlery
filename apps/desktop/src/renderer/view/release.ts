@@ -130,9 +130,12 @@ export const TAKE_NUMBER = "Take this number";
 
 /** The hints under the field of the word (R2): before the close's step, and while the close waits for the word. */
 export const WORD_HINTS = {
-  beforeStep: "Owlery takes the number you give here at the release's close, and asks the orchestrator for none.",
+  beforeStep: "Owlery takes the number you give here at the release's close, in place of any number the orchestrator proposes.",
   waits: "The close waits for your word on the number, and goes on with the number you take here.",
 } as const;
+
+/** The words that mark the daemon's sentence of why the orchestrator proposed no number as what held before the person's word of another number than the planned one (issue #1777's A1). */
+const WORD_HELD_BEFORE = "Before your word this held:";
 
 /** What the row says in place of the daemon's refusal where the daemon does not know the word: one of an earlier build (R4). */
 export const RELEASE_WORD_OLDER_SAYS = `Owlery's background process is from an earlier build and takes no word on a release's number. Choose "Restart Daemon…" from the menu to replace it.`;
@@ -146,9 +149,12 @@ export const WORD_EMPTY = "Type the release's number.";
  * sentence that names the number it takes, the planned number where that is
  * another, the number the person gave where they gave one, and the number the
  * orchestrator proposed with its grounds as code; where the orchestrator
- * proposed none, the daemon's sentence of why after it, or, for a word given
- * before the close asked, that Owlery asked the orchestrator for none; and
- * the daemon's sentence of a rename of the milestone that failed last.
+ * proposed none, the daemon's sentence of why after it, as it stands where
+ * the person gave the planned number and marked as what held before the word
+ * where they gave another, since it says the release keeps its planned
+ * number (issue #1777's A1), or, for a word given before the orchestrator
+ * answered, that the release takes none of the orchestrator's numbers (A2);
+ * and the daemon's sentence of a rename of the milestone that failed last.
  * Where the release took its planned number with no word and no proposal,
  * the daemon's sentences stand alone.
  */
@@ -163,13 +169,15 @@ export function numberSays(release: { version: string; numberTaken: ListedReleas
     // After the person's word the release's number is theirs, and the orchestrator's proposal stands beside it.
     if (taken.word !== null) {
       if (taken.proposed !== null) return `${head}, the number you gave; the orchestrator proposed ${taken.proposed}${grounds}.`;
-      return taken.says === null ? `${head}, the number you gave, so Owlery asked the orchestrator for none.` : `${head}, the number you gave.`;
+      return taken.says === null ? `${head}, the number you gave before the orchestrator answered, so the release takes none of the orchestrator's numbers.` : `${head}, the number you gave.`;
     }
     // Before a word the release's number is the one the step took: the orchestrator's where it proposed one.
     if (taken.proposed !== null) return `${head}, the number the orchestrator proposed${grounds}.`;
     return taken.planned === version ? null : `${head}.`;
   })();
-  return [first, taken.says, taken.milestoneSays].filter((sentence) => sentence !== null).join(" ");
+  // The daemon's sentence says the release keeps its planned number, which stops holding where the person gave another number.
+  const says = taken.says !== null && taken.word !== null && taken.planned !== version ? `${WORD_HELD_BEFORE} ${taken.says}` : taken.says;
+  return [first, says, taken.milestoneSays].filter((sentence) => sentence !== null).join(" ");
 }
 
 /** The field of the person's word in the row of `release` (R2 to R4), from what the dialog holds of it, or null where the release does not take the word (`protocol-release.ts#takesWord`). */

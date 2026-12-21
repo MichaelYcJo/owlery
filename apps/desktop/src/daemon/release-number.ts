@@ -241,16 +241,27 @@ export function numberParagraph(release: Pick<Release, "version" | "numberTaken"
   return `The release was planned as ${taken.planned} and takes ${release.version} at its close, on the orchestrator's grounds: ${codeSpan(clause(taken.grounds))}.`;
 }
 
-/** The paragraph of a release that took a person's word (issue #1699's B1): the planned number and the number the person gave, then the number the orchestrator proposed with its grounds, or the sentence of why it proposed none, or that it was asked for none where the person gave the number before the step. */
+/**
+ * The paragraph of a release that took a person's word (issue #1699's B1,
+ * issue #1777's A1 and A2): the planned number and the number the person
+ * gave, then the number the orchestrator proposed with its grounds. Where it
+ * proposed none, the daemon's sentence of why follows as it stands where the
+ * person gave the planned number, and marked as what held before the word
+ * where they gave another, since that sentence says the release keeps its
+ * planned number. Where the person gave the number before the orchestrator
+ * answered, the store holds no sentence, and the paragraph says so.
+ */
 function wordParagraph(version: string, taken: TakenNumber): string {
   const first = taken.planned === version ? `The release keeps its planned number ${taken.planned} at its close, the number the person gave.` : `The release was planned as ${taken.planned} and takes ${version} at its close, the number the person gave.`;
   if (taken.proposed !== null && taken.grounds !== null) return `${first} The orchestrator proposed ${taken.proposed}, on the grounds: ${codeSpan(clause(taken.grounds))}.`;
-  return `${first} ${taken.says ?? WORD_SAYS.beforeStep}`;
+  if (taken.says === null) return `${first} ${WORD_SAYS.beforeAnswer}`;
+  return `${first} ${taken.planned === version ? taken.says : `${WORD_SAYS.heldBefore} ${taken.says}`}`;
 }
 
-/** The sentences of the word apart from a refusal: why the orchestrator proposed no number where the person gave the number before the step, so Owlery asked it for none (issue #1699's B1, W4). */
+/** The sentences of the word apart from a refusal: where the person gave the number before the orchestrator answered, whether before the close's step or while its judgment ran, which the store tells apart no more than the word's write does (issue #1777's A2), and the words that mark the daemon's sentence as what held before a word of another number (A1). */
 export const WORD_SAYS = {
-  beforeStep: "The person gave the number before the close read it, so Owlery asked the orchestrator for none.",
+  beforeAnswer: "The person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers.",
+  heldBefore: "Before the person's word this held:",
 } as const;
 
 /** What a read of the remote's tags gave: the tags, or why the read failed, in git's words (W6). */

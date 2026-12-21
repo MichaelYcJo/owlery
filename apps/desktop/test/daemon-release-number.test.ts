@@ -503,6 +503,23 @@ describe("the person's word on a release's number", () => {
     expect(run.said()).toEqual([WAITS_FOR_LATER, SETTLE_WAITS]);
   });
 
+  it("hands GitHub a body that marks the daemon's sentence of why the orchestrator proposed none as what held before a word of another number, gives it as it stands for a word of the planned number, and says of a word given before the orchestrator answered that the release takes none of its numbers (issue #1777's A1, A2)", async () => {
+    const NONE = NUMBER_SAYS.noChange("0.8.0");
+    const bodyOf = async (release: Release): Promise<string[]> => {
+      const w = await settling({ release });
+      const run = await w.start({ roleAdapter: answering(), releaseNumber: true });
+      await run.release((each) => each.state === "closed");
+      const paragraphs = w.body(BRANCH).split("\n\n");
+      await run.d.close();
+      return paragraphs.slice(0, 2);
+    };
+    // The entries a word left, as the daemon writes them: the close of a release whose merge Owlery has goes on at once.
+    const word = (version: string, says: string | null): Release => ({ ...OWLERY, version, numberTaken: { planned: "0.8.0", proposed: null, grounds: null, says, word: NOW, milestoneSays: null, at: NOW } });
+    expect(await bodyOf(word("0.8.5", NONE))).toEqual(["Owlery opened this pull request to close release 0.8.5, merging `release/next` into `main`.", `The release was planned as 0.8.0 and takes 0.8.5 at its close, the number the person gave. Before the person's word this held: ${NONE}`]);
+    expect((await bodyOf(word("0.8.0", NONE)))[1]).toBe(`The release keeps its planned number 0.8.0 at its close, the number the person gave. ${NONE}`);
+    expect((await bodyOf(word("0.8.5", null)))[1]).toBe("The release was planned as 0.8.0 and takes 0.8.5 at its close, the number the person gave. The person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
+  });
+
   it("stops the judgment under way as a request stops one at the word, takes none of its answer, and settles under the word (W5)", async () => {
     const w = await settling();
     const run = await w.start({ roleAdapter: holding(), releaseNumber: true });

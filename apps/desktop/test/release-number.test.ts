@@ -15,7 +15,7 @@
 // `role-bundle-texts.test.ts`.
 import { describe, expect, it } from "vitest";
 import { type CloseWorkItem, closingIssues, codeSpan, pullRequestBody } from "../src/daemon/release-close";
-import { NUMBER_SAYS, TEXT_LEFT_OUT, WORD_REFUSED, WORD_SAYS, closeChangesOf, closeNumberOf, numberOwed, numberParagraph, numberPrompt, renameLine, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "../src/daemon/release-number";
+import { NUMBER_SAYS, TEXT_LEFT_OUT, WORD_REFUSED, closeChangesOf, closeNumberOf, numberOwed, numberParagraph, numberPrompt, renameLine, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "../src/daemon/release-number";
 import { type Release, type ReleaseAnswers, type TakenNumber, releaseMergeWords, takesWord, waitsForWord } from "../src/shared/protocol-release";
 import { BODY_BYTES, PROPOSAL_ISSUES, changesShown } from "../src/daemon/release-proposal";
 
@@ -256,9 +256,12 @@ describe("the paragraph of the number in the body of the release's pull request"
     expect(numberParagraph({ version: "0.10.0", numberTaken: given })).toBe("The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. The orchestrator proposed 0.9.0, on the grounds: `A person gains a new step`.");
     expect(numberParagraph({ version: "0.8.0", numberTaken: given })).toBe("The release keeps its planned number 0.8.0 at its close, the number the person gave. The orchestrator proposed 0.9.0, on the grounds: `A person gains a new step`.");
     const none = NUMBER_SAYS.noChange("0.8.0");
-    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null, says: none } })).toBe(`The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. ${none}`);
-    // A word given before the step asked the orchestrator for none, and says so.
-    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null } })).toBe(`The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. ${WORD_SAYS.beforeStep}`);
+    // The daemon's sentence says the release keeps its planned number, so where the person gave another number it stands marked as what held before the word, and where they gave the planned number it stands as it is (A1).
+    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null, says: none } })).toBe(`The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. Before the person's word this held: ${none}`);
+    expect(numberParagraph({ version: "0.8.0", numberTaken: { ...given, proposed: null, grounds: null, says: none } })).toBe(`The release keeps its planned number 0.8.0 at its close, the number the person gave. ${none}`);
+    // A word given before the orchestrator answered says that the release takes none of its numbers (A2).
+    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null } })).toBe("The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. The person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
+    expect(numberParagraph({ version: "0.8.0", numberTaken: { ...given, proposed: null, grounds: null } })).toBe("The release keeps its planned number 0.8.0 at its close, the number the person gave. The person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
     const keyword = numberParagraph({ version: "0.10.0", numberTaken: { ...given, grounds: "#52 fixes #1673 for @someone" } });
     expect(closingIssues(pullRequestBody({ version: "0.10.0", branch: "release/next", defaultBranch: "main" }, "owner/project", [], keyword), "owner/project")).toEqual([]);
   });
