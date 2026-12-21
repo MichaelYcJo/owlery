@@ -74,9 +74,9 @@ export interface ReleaseClose {
  * which only rises; its repository's id in `repositories.json`; its number
  * (`isReleaseVersion`): the planned one the person typed at the opening,
  * which names its milestone alone (#1672's H2), until its close takes the
- * release's own number (`numberTaken`, #1673's H1), and that number from
- * then on, which the settle's branch, the title of the release's pull
- * request and its tag carry; its branch, the
+ * release's own number (`numberTaken`, #1673's H1), or the person gives one
+ * (issue #1699's H1), and that number from then on, which the settle's
+ * branch, the title of the release's pull request and its tag carry; its branch, the
  * integration branch for a release this build opens (`INTEGRATION_BRANCH`)
  * and `release/v<version>` for one an earlier build opened, which keeps it;
  * the remote's name; the default branch's name at the opening; the commit the
@@ -93,7 +93,8 @@ export interface ReleaseClose {
  * does not read, reads (issue #1677, `frame/design.md` H2); and the number
  * its close took (`TakenNumber`), or null until the close took one, as a
  * file that holds none, or one that does not read, reads (issue #1673,
- * `frame/design.md` H1).
+ * `frame/design.md` H1), and which the person's word on the number may have
+ * changed (`TakenNumber`, issue #1699's H1).
  * No field names the work items of a release: which release a work item
  * belongs to is read from its base branch and the time it was made
  * (`release-members.ts#releaseOfWorkItem`, #1672's H3).
@@ -122,20 +123,36 @@ export interface Release {
 
 /**
  * The number a release took at its close (issue #1673, `frame/design.md`
- * H1): `planned`, the version it held before the step; `grounds`, the one
- * line of grounds of the orchestrator's answer, or null where the release
- * kept its planned number with no answer read; `says`, one sentence a person
- * reads of why the release kept its planned number, or of why its milestone
- * kept the planned number's title (M5), or null; and `at`, the
- * daemon's clock at the step, in milliseconds. From the step on, the
- * release's `version` is the number it took, which is `planned` where the
- * release kept it.
+ * H1, and issue #1699's H1): `planned`, the version it held before the step,
+ * or before a word given before the step; `proposed`, the version the
+ * orchestrator's answer gave, or null where no answer was read; `grounds`,
+ * the one line of grounds of that answer, or null where the release kept
+ * its planned number with no answer read; `says`, the one sentence of why
+ * the orchestrator gave no number (N7, N9), or null; `word`, the daemon's
+ * clock in milliseconds at the person's word on the number, or null while
+ * the person gave none; `milestoneSays`, the one sentence of why the
+ * release's milestone kept its title (M5), or null; and `at`, the daemon's
+ * clock at the step, or at a word given before it, in milliseconds. From the
+ * step on, the release's `version` is the number it took, which is
+ * `planned` where the release kept it, and from the person's word on, the
+ * number the person gave. An entry an earlier build wrote holds no
+ * `proposed`, no `word` and no `milestoneSays`
+ * (`daemon/releases.ts#releaseOf`, issue #1699's E1). `earlier` is true for
+ * an entry whose `numberTaken` holds no key `word`, which only release
+ * 0.15.0 wrote: that build went on from the number to the settle in the same
+ * read, so its release takes no word and its close does not wait for one
+ * (issue #1777's H1 and H3); this build's entries carry no such field, and a
+ * window of an earlier build reads past it.
  */
 export interface TakenNumber {
   planned: string;
+  proposed: string | null;
   grounds: string | null;
   says: string | null;
+  word: number | null;
+  milestoneSays: string | null;
   at: number;
+  earlier?: true;
 }
 
 /** An issue of a release's milestone as the daemon read it from GitHub (#1238, `frame/design.md` H1): its number, its title and its address. */
@@ -267,6 +284,21 @@ export interface AnswerReleaseMerge {
   words: string;
 }
 
+/**
+ * A person's word on the number of the release of that id (issue #1699,
+ * `frame/design.md` H2): `version`, the number as the person typed it,
+ * without its white space at either end. The daemon answers a word it takes
+ * with the lists that carry the release, and every other with an `error` of
+ * that `requestId` that holds one sentence. A daemon of an earlier build
+ * answers with an `error` that carries `unknown`.
+ */
+export interface AnswerReleaseNumber {
+  type: "answerReleaseNumber";
+  requestId: number;
+  release: number;
+  version: string;
+}
+
 /** A person's press that continues the opening of the release of that id, with the setup command as the dialog showed it. */
 export interface ContinueRelease {
   type: "continueRelease";
@@ -363,6 +395,26 @@ export function releaseMergeOf(release: Pick<Release, "answers" | "defaultBranch
   const { by, words } = release.answers.releaseMerge;
   if (by === "person") return "person";
   return grantingWords(release.defaultBranch).includes(words) ? "owlery" : "asked";
+}
+
+/**
+ * Whether the release waits for the person's word on its number (issue
+ * #1699, `frame/design.md` H3, and issue #1777's H3): it reads `open`, holds
+ * a `numberTaken` that is not of release 0.15.0 (`TakenNumber.earlier`) and
+ * whose `word` is null, and its answer on who merges it is not Owlery's
+ * (`releaseMergeOf`), so the person merges and tags it. The close of such a
+ * release goes no further than its number until the word comes or the
+ * person answers again that Owlery merges it. A release whose number release
+ * 0.15.0 took waits for none, since its settle's branch, its pull request
+ * and its commit already carry that number.
+ */
+export function waitsForWord(release: Pick<Release, "state" | "numberTaken" | "answers" | "defaultBranch">): boolean {
+  return release.state === "open" && release.numberTaken !== null && release.numberTaken.earlier !== true && release.numberTaken.word === null && releaseMergeOf(release) !== "owlery";
+}
+
+/** Whether the release takes the person's word on its number (issue #1699, `frame/design.md` H3): it reads `open` and holds no `numberTaken`, so the word is the number it takes, or it waits for the word (`waitsForWord`). */
+export function takesWord(release: Pick<Release, "state" | "numberTaken" | "answers" | "defaultBranch">): boolean {
+  return release.state === "open" && (release.numberTaken === null || waitsForWord(release));
 }
 
 /** The title of a release's milestone: `release: <version>`. */

@@ -13,7 +13,9 @@
 // a settle of the tip is taken with no session; a session that did not end
 // well, or left a memo unread, pushes nothing and is not begun again for the
 // tip; Owlery does not merge what a settler wrote; and the next daemon
-// removes the worktree a closed one left. Every daemon runs on the
+// removes the worktree a closed one left; and the settle's commit moves the
+// version files read at the commit it stands on (#1698's `frame/design.md`
+// S3). Every daemon runs on the
 // fake adapter, whose settler writes in the worktree it is started in, on a
 // copy of the world of `release-settle-world.ts`. What the judgment decides
 // stands in `release-settle-judgment.test.ts`, its worktree and its commit in
@@ -27,6 +29,7 @@ import { settleBranch, settleSays } from "../src/daemon/release-settle";
 import { NO_ACCOUNT_SAYS, judgmentSays } from "../src/daemon/release-settle-judgment";
 import { SETTLE_WORKTREE_PREFIX } from "../src/daemon/release-settle-worktree";
 import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
+import { stopsSays } from "../src/daemon/version-files";
 import { releaseMergeWords } from "../src/shared/protocol-release";
 import { BRANCH, F, NOW, RELEASE, T, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
@@ -205,6 +208,46 @@ describe("the settler's judgment of a release's settle", () => {
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
     expect(adapter.starts).toHaveLength(1);
+  });
+
+  it("moves the version files in the settle's commit on the judgment's commit, read at that commit, and on the tip where the session changed no path the commit takes, and names each in the body (#1698's `frame/design.md` H4, S3)", async () => {
+    const VERSIONED = { ...DESIGNED, "agentory/config.json": `${JSON.stringify({ "Version files": ["VERSION"] })}\n`, VERSION: "0.7.1-next\n" };
+    const MOVED = "## Files whose version it moves\n\n- `VERSION`: from `0.7.1-next` to `0.8.0`\n\n## Directories it removes";
+    const SUBJECT = "chore: settle the released work records and move the version to 0.8.0";
+    const w = await settling();
+    const tip = tipWith(w, VERSIONED);
+    const run = await w.start({ roleAdapter: settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n" }) });
+    await run.release((release) => release.close?.says === WAITS);
+    const branch = settleBranch("0.8.0", tip);
+    const settled = w.remoteAt(branch);
+    const judged = git(w.remote, "rev-parse", `${settled}^`).trim();
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, judged).trim()).toBe("M\tdocs/rules.md");
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", judged, settled).trim().split("\n")).toEqual(["M\tVERSION", `D\t${T}/1-a/frame/design.md`, `D\t${T}/1-a/routing.md`]);
+    expect(git(w.remote, "show", `${settled}:VERSION`)).toBe("0.8.0\n");
+    expect(git(w.remote, "log", "-1", "--format=%s", settled).trim()).toBe(SUBJECT);
+    expect(w.body(branch)).toContain(MOVED);
+    // A session that changed no path the commit takes leaves the settle's commit on the tip, which removes and moves.
+    const alone = await settling();
+    const at = tipWith(alone, VERSIONED);
+    const second = await alone.start({ roleAdapter: settler(alone.remote, { "notes.txt": "a note\n" }) });
+    await second.release((release) => release.close?.says === WAITS);
+    const own = alone.remoteAt(settleBranch("0.8.0", at));
+    expect(git(alone.remote, "rev-list", "--parents", "-n", "1", own).trim()).toBe(`${own} ${at}`);
+    expect(git(alone.remote, "diff", "--name-status", "--no-renames", at, own).trim().split("\n")).toEqual(["M\tVERSION", `D\t${T}/1-a/frame/design.md`, `D\t${T}/1-a/routing.md`]);
+    expect(git(alone.remote, "log", "-1", "--format=%s", own).trim()).toBe(SUBJECT);
+    expect(alone.body(settleBranch("0.8.0", at))).toContain(MOVED);
+  });
+
+  it("stops with the version file's sentence and pushes nothing where a file the judgment's commit wrote names a version that is not older, read at that commit and not at the tip (#1698's `frame/design.md` H4, S4)", async () => {
+    const w = await settling();
+    const tip = tipWith(w, { ...DESIGNED, "agentory/config.json": `${JSON.stringify({ "Version files": ["docs/VERSION"] })}\n`, "docs/VERSION": "0.7.1-next\n" });
+    const run = await w.start({ roleAdapter: settler(w.remote, { "docs/VERSION": "1.0.0\n" }) });
+    const says = settleSays.stopped(stopsSays("docs/VERSION", "1.0.0", "0.8.0"), BRANCH);
+    await run.release((release) => release.close?.says === says);
+    await readsMore(w, run);
+    expect(run.said()).toEqual([judgmentSays.working("0.8.0", tip), says]);
+    expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
+    expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
   });
 
   it("starts no session where the settle's branch already holds a settle of the tip with a judgment's commit, takes it, and opens its pull request with no account, the removal read at that commit (A12)", async () => {

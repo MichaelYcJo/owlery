@@ -1,14 +1,20 @@
 // layer: logic
 // The decisions of a release's close that read no git, no `gh` and no store
 // (`src/daemon/release-close.ts`, #1107, `frame/design.md` A1 to A4, H3 and
-// H4): whether a close is owed and what holds it, the keywords that close an
+// H4): whether a close is owed and what holds it, the version files among it
+// (#1698's `frame/design.md` H5, C1 and C2), the keywords that close an
 // issue, the release's pull request and its tag.
 import { describe, expect, it } from "vitest";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
 import { type CloseFacts, type ClosePullRequest, type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, closingIssues, codeSpan, pullRequestBody, releaseTagOf } from "../src/daemon/release-close";
+import { type VersionOwed, stopsSays } from "../src/daemon/version-files";
 
 const merged = (issue: number): CloseWorkItem => ({ issue, branch: `feat/${String(issue)}-work`, archived: false, pullRequest: { number: issue + 1000, state: "merged" } });
-const SETTLED: CloseFacts = { branch: "release/v0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [] };
+const SETTLED: CloseFacts = { branch: "release/v0.9.0", number: "0.9.0", workItems: [merged(919), merged(147)], openPullRequests: [], unsettled: [], version: { is: "holds" } };
+/** What the version files owe where `VERSION` and `app/package.json` name the marker `0.8.1-next`, older than the number `0.9.0`. */
+const MOVES: VersionOwed = { is: "moves", moves: ["VERSION", "app/package.json"].map((path) => ({ path, version: "0.8.1-next", mode: "100644", text: "0.9.0\n" })) };
+/** What the version files owe where `VERSION` names a version that is not older than the number. */
+const REFUSED: VersionOwed = { is: "refused", says: stopsSays("VERSION", "1.0.0", "0.9.0") };
 
 describe("whether a release's close is owed", () => {
   it("owes the close once each work item that is not archived has merged, no pull request into the branch is open and nothing stands that the settle removes, and an archived work item holds nothing, whatever its pull request reads (A1, A2)", () => {
@@ -44,6 +50,16 @@ describe("whether a release's close is owed", () => {
     expect(one).toEqual({ owed: false, says: "Waits for the settle of the release: agentory/threads/1-a stands on `release/v0.9.0`, and the settle removes them." });
     const two = closeOwed({ ...SETTLED, unsettled: [{ directory: "agentory/threads/1-a", why: null }, { directory: "agentory/threads/2-b", why: "agentory/threads/2-b is a link" }] });
     expect(two).toEqual({ owed: false, says: "Waits for the settle of the release: agentory/threads/1-a and agentory/threads/2-b (agentory/threads/2-b is a link) stand on `release/v0.9.0`, and the settle removes them." });
+  });
+
+  it("waits, after the settle, while a version file at the tip does not hold the release's number, naming each with the version it names and the number, or the refusal of the key or of a file, and owes the close where no file is named or each holds the number (#1698's C1, C3)", () => {
+    expect(closeOwed({ ...SETTLED, version: MOVES })).toEqual({ owed: false, says: "Waits for the version on `release/v0.9.0` to be the release's number `0.9.0`: `VERSION` names `0.8.1-next` and `app/package.json` names `0.8.1-next`, and a change into `release/v0.9.0` that moves each to `0.9.0` lets the close go on." });
+    const one: VersionOwed = { is: "moves", moves: [{ path: "VERSION", version: "0.8.1-next", mode: "100644", text: "0.9.0\n" }] };
+    expect(closeOwed({ ...SETTLED, version: one })).toEqual({ owed: false, says: "Waits for the version on `release/v0.9.0` to be the release's number `0.9.0`: `VERSION` names `0.8.1-next`, and a change into `release/v0.9.0` that moves it to `0.9.0` lets the close go on." });
+    expect(closeOwed({ ...SETTLED, version: REFUSED })).toEqual({ owed: false, says: "Waits for the version on `release/v0.9.0` to read: `VERSION` names the version `1.0.0`, which is not older than the release's number `0.9.0`, and Owlery moves no version that is not older. A change into `release/v0.9.0` that mends it lets the close go on." });
+    // The settle's directories are said first, since its sentence names what the settle removes.
+    expect(closeOwed({ ...SETTLED, version: MOVES, unsettled: [{ directory: "agentory/threads/1-a", why: null }] })).toEqual(closeOwed({ ...SETTLED, unsettled: [{ directory: "agentory/threads/1-a", why: null }] }));
+    expect(closeOwed({ ...SETTLED, version: { is: "none" } })).toEqual({ owed: true });
   });
 });
 
@@ -156,7 +172,7 @@ describe("the release's pull request and its tag", () => {
 
 describe("whether the close merges the release's pull request", () => {
   const ready: ClosePullRequest = { number: 90, state: "open", base: "main", draft: false, head: "abc1234def", checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], inspected: true };
-  const given = { defaultBranch: "main", pullRequest: ready, unsettled: [] };
+  const given = { defaultBranch: "main", number: "0.9.0", pullRequest: ready, unsettled: [], version: { is: "holds" } as VersionOwed };
   const reads: MergeReads = { reviews: { holds: false, why: null }, method: { method: "merge", why: null }, runs: { ended: true, why: null }, tip: { holds: true, why: null } };
 
   it("asks for the reads of GitHub only once every other condition holds, and merges with the method they give once they hold too (A5)", () => {
@@ -177,6 +193,13 @@ describe("whether the close merges the release's pull request", () => {
     expect(held({ inspected: false, inspectionCheck: { state: "passed", link: null } })).toEqual({ owed: false, says: "Owlery could not read from GitHub whether the check inspection on the head of the release's pull request #90 judged the work, so it does not merge it until a later read does." });
     expect(held({ inspected: false, inspectionCheck: { state: "failed", link: null } })).toEqual({ owed: false, says: uninspected });
     expect(held({}, [{ directory: "agentory/threads/1-a", why: null }])).toEqual({ owed: false, says: "The head of the release's pull request #90 holds agentory/threads/1-a, which the settle removes, so Owlery does not merge it." });
+  });
+
+  it("holds the merge, after the settle and before the reads of GitHub, while a version file at the head does not hold the release's number, with the files and the number, or with the refusal, and merges where no file is named (#1698's C2)", () => {
+    expect(closeMergeOwed({ ...given, version: MOVES, reads: null })).toEqual({ owed: false, says: "The head of the release's pull request #90 names another version than the release's number `0.9.0`: `VERSION` names `0.8.1-next` and `app/package.json` names `0.8.1-next`, so Owlery does not merge it." });
+    expect(closeMergeOwed({ ...given, version: REFUSED, reads })).toEqual({ owed: false, says: "The version at the head of the release's pull request #90 does not read, so Owlery does not merge it: `VERSION` names the version `1.0.0`, which is not older than the release's number `0.9.0`, and Owlery moves no version that is not older." });
+    expect(closeMergeOwed({ ...given, version: MOVES, unsettled: [{ directory: "agentory/threads/1-a", why: null }], reads })).toEqual({ owed: false, says: "The head of the release's pull request #90 holds agentory/threads/1-a, which the settle removes, so Owlery does not merge it." });
+    expect(closeMergeOwed({ ...given, version: { is: "none" }, reads })).toEqual({ owed: true, method: "merge" });
   });
 
   it("waits, with the read's own sentence, for the method, then the base's tip, then the runs of the head (A5, A6, A16)", () => {

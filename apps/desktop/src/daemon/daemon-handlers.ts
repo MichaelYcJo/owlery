@@ -31,6 +31,8 @@ import type { PanesSubject } from "./daemon-panes";
 import type { ResumeSubject } from "./daemon-resume";
 import type { ReadsSubject } from "./daemon-reads";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseNumberSubject } from "./daemon-release-number";
+import { wordRefusal } from "./release-number";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { RepositoriesSubject } from "./daemon-repositories";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
@@ -74,6 +76,8 @@ export interface Subjects {
   releases: ReleasesSubject;
   /** The proposal of a release: a window's ask and its withdrawal. */
   releaseProposal: Pick<ReleaseProposalSubject, "proposeRelease" | "withdrawProposal">;
+  /** The person's word on a release's number (issue #1699), or null in a daemon whose options do not turn the number on, whose table refuses the word. */
+  releaseNumber: Pick<ReleaseNumberSubject, "answerReleaseNumber"> | null;
   gate: GateSubject;
   openPullRequest: Pick<OpenPullRequestSubject, "openAtRequest">;
   /** The chain's start's handlers: the press of the way back to a cleared inspection, and the press of "Retry pull request". */
@@ -91,12 +95,12 @@ export interface Subjects {
   lineComments: LineCommentsSubject;
   handGit: HandGitSubject;
   unsavedEdits: UnsavedEditsSubject;
-  /** The clients' connection's handlers, which the root builds after the table. */
-  clients: Pick<ClientsSubject, "looked" | "readLists">;
+  /** The clients' connection's handlers, which the root builds after the table, and its send of a message to one client. */
+  clients: Pick<ClientsSubject, "looked" | "readLists" | "send">;
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, releaseProposal, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -160,6 +164,13 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     openRelease: (socket, message) => releases.openRelease(socket, message),
     continueRelease: (socket, message) => releases.continueRelease(socket, message),
     answerReleaseMerge: (socket, message) => releases.answerReleaseMerge(socket, message),
+    // A daemon whose options do not turn the number on refuses the word with the sentence `release-number.ts#wordRefusal` gives it, which names a release it keeps none of first (issue #1699's W6).
+    answerReleaseNumber: (socket, message) => {
+      if (releaseNumber !== null) return releaseNumber.answerReleaseNumber(socket, message);
+      const { release: id } = message as { release?: unknown };
+      const refused = wordRefusal({ release: typeof id === "number" ? releases.releases.release(id) : undefined, option: false, word: "", held: [] });
+      if (refused !== null) clients.send(socket, { type: "error", requestId: message.requestId, message: refused });
+    },
     takeOnIssues: (socket, message) => releases.takeOnIssues(socket, message),
     proposeRelease: (socket, message) => releaseProposal.proposeRelease(socket, message),
     withdrawProposal: (socket, message) => releaseProposal.withdrawProposal(socket, message),

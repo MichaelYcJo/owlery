@@ -1,19 +1,22 @@
 // layer: logic
 // What the gate's stage decides from the values its subject read
 // (`src/daemon/gate-stage.ts`): the sentence of a check's input not read, the
-// stage and the sentence of a gate that waits for its turn, whether the head
-// is read again and whether the command starts once the ask ends, the stop
-// kept where two arrive, the stage as it ends with what its ledger entry
-// names, and the chain's sentence after one run or two, with what stops the
+// stage and the sentence of a gate that waits for its turn and of one whose
+// command runs, whether the head is read again and whether the command starts
+// once the ask ends, the stop kept where two arrive and the one a run reads
+// where a stop came after its command's end, the stage as it ends with what
+// its ledger entry names, and the chain's sentence after one run or two, with what stops the
 // hand-over of a failure, and the note of a rejected failure. Each case calls the
 // decision with the values it is given. The subject that reads those values
 // and runs the command, the turn, the ledger and the record in their order
 // stands in `chain-gate.test.ts` and `daemon-gate.test.ts`.
 import { describe, expect, it } from "vitest";
-import { gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept } from "../src/daemon/gate-stage";
+import { gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept, stopRead } from "../src/daemon/gate-stage";
 import { BROAD_GATE, type ChainStage } from "../src/shared/protocol-chain";
 
 const UNREAD = "`agentory/config.json` holds no `Check inputs`";
+/** The words of what earlier runs left that a second run is given. */
+const LEFT = "2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8)";
 
 describe("what the gate's stage decides", () => {
   it("names why the broad gate's input or a check's own was not read, and none for a check the standing holds no line of", () => {
@@ -22,13 +25,19 @@ describe("what the gate's stage decides", () => {
     expect(gateInputUnread({ ...standing, gateInputUnread: null }, BROAD_GATE)).toBeNull();
   });
 
-  it("lists a gate whose turn did not come at once as a stage that waits with no command started, says that a first run waits for the machine and a second runs once more, alone, each with its input's sentence, and lists none where the turn came at once", () => {
-    const run = { round: 2, command: `run ${"x".repeat(2_100)}`, check: BROAD_GATE, startedAt: 7, earlier: null, unread: null };
+  it("lists a gate whose turn did not come at once as a stage that waits with no command started, says that a first run waits for the machine and a second runs once more, alone, with what earlier runs left inside that sentence, each with its input's sentence, and lists none where the turn came at once (A2)", () => {
+    const run = { round: 2, command: `run ${"x".repeat(2_100)}`, check: BROAD_GATE, startedAt: 7, earlierLeft: null, unread: null };
     expect(gateWaiting(false, run)).toBeNull();
     const first = gateWaiting(true, run);
     expect(first?.stage).toEqual({ kind: "gate", round: 2, state: "working", failure: null, startedAt: 7, endedAt: null, headlessId: null, refusals: 0, gate: { command: run.command.slice(0, 2_000), check: BROAD_GATE, exitCode: null, output: false, waits: true } });
     expect(first?.says).toBe("The broad gate waits for the machine.");
-    expect(gateWaiting(true, { ...run, check: "lint", earlier: "The broad gate failed while the machine was over its load.", unread: "its key names no path." })?.says).toBe("The check lint failed while the machine was over its load, and runs once more, alone. Owlery did not read the check lint's input: its key names no path, so it is every path outside the work item's directory.");
+    expect(gateWaiting(true, { ...run, check: "lint", earlierLeft: LEFT, unread: "its key names no path." })?.says).toBe("The check lint failed while the machine was over its load, and runs once more, alone; 2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8). Owlery did not read the check lint's input: its key names no path, so it is every path outside the work item's directory.");
+  });
+
+  it("says while a command runs that a first run runs, and that a second runs once more, alone, with what earlier runs left inside that sentence, each with its input's sentence (A2)", () => {
+    expect(gateRunsSays(BROAD_GATE, null, null)).toBe("The broad gate is running.");
+    expect(gateRunsSays(BROAD_GATE, LEFT, null)).toBe("The broad gate failed while the machine was over its load, and runs once more, alone; 2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8).");
+    expect(gateRunsSays("lint", "no process left by an earlier run was running", UNREAD)).toBe("The check lint failed while the machine was over its load, and runs once more, alone; no process left by an earlier run was running. Owlery did not read the check lint's input: `agentory/config.json` holds no `Check inputs`, so it is every path outside the work item's directory.");
   });
 
   it("reads the head again only for a gate that waited, whose turn came and that no stop reached, and starts its command only where the turn came and no stop arrived, failing it before its start otherwise", () => {
@@ -51,6 +60,11 @@ describe("what the gate's stage decides", () => {
     expect([stopKept(null, request), stopKept(limit, request), stopKept(request, limit)]).toEqual([request, limit, request]);
   });
 
+  it("reads the stop that stood when the command ended, and where a stop came only while the processes at its end were read, a sentence that says so, so the run commits nothing and runs nothing once more (A11)", () => {
+    const request = { by: "request", why: "the command was stopped at a request before it ended" } as const;
+    expect([stopRead(null, null), stopRead(request, request), stopRead(null, request)]).toEqual([null, request.why, "it was stopped once its command had ended, while Owlery read the processes it left"]);
+  });
+
   it("ends a run finished with no failure and failed with one, with its exit code and its output kept, and names in its ledger entry the state and what stopped it, or nothing", () => {
     const run = { command: "exit 3", check: BROAD_GATE, exitCode: null, output: false };
     const working: ChainStage = { kind: "gate", round: 1, state: "working", failure: null, startedAt: 3, endedAt: null, headlessId: null, refusals: 0, gate: run };
@@ -58,10 +72,10 @@ describe("what the gate's stage decides", () => {
     expect(gateEnded(working, run, "the command reached its time limit and was stopped", 9, null, false, { by: "limit", why: "the command reached its time limit and was stopped" })).toEqual({ stage: { ...working, state: "failed", failure: "the command reached its time limit and was stopped", endedAt: 9, gate: { ...run, exitCode: null, output: false } }, state: "failed", stopped: "limit" });
   });
 
-  it("names how the run read last failed, the first run's alone or both runs' where a second ran, and stops the chain as before with that sentence alone, naming the check", () => {
-    const first = { failure: "the command exited with code 3", again: "The first run failed while the machine was over its load." };
+  it("names how the run read last failed, the first run's alone or both runs' where a second ran, with what earlier runs left at the first run's end (A3), and stops the chain as before with that sentence alone, naming the check", () => {
+    const first = { failure: "the command exited with code 3", again: { says: "The first run failed while the machine was over its load.", left: LEFT } };
     expect(lastFailedWhy({ ...first, again: null }, null)).toBe("the command exited with code 3");
-    expect(lastFailedWhy(first, { failure: "the command exited with code 4", again: null })).toBe("the command exited with code 3 on its first run, while the machine was over its load, and the command exited with code 4 on its second, which ran alone");
+    expect(lastFailedWhy(first, { failure: "the command exited with code 4", again: null })).toBe("the command exited with code 3 on its first run, while the machine was over its load and 2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8), and the command exited with code 4 on its second, which ran alone");
     expect(gateFailedSays(BROAD_GATE, "the command exited with code 3", { is: "as before" })).toBe("The broad gate failed: the command exited with code 3.");
     expect(gateFailedSays("lint", "the command exited with code 3.", { is: "as before" })).toBe("The check lint failed: the command exited with code 3.");
   });

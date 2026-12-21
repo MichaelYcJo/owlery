@@ -61,13 +61,13 @@ export const GATE_WAITS_SAYS = gateWaitsSays(BROAD_GATE);
 /** Why a broad gate failed that was stopped before its command started: while it waited for its turn on the machine, or between its turn and the start. */
 export const GATE_STOPPED_BEFORE_START = "it was stopped before its command started";
 
-/** The chain's sentence while the second run of the check `check` that failed while the machine was over its load waits to run alone. */
-export function gateAgainSays(check: string): string {
-  return `${gateName(check)} failed while the machine was over its load, and runs once more, alone.`;
-}
+/** Why a run of a check failed that was stopped once its command had ended, while the daemon read the machine's processes at its end: it commits nothing and does not run once more. */
+export const GATE_STOPPED_AFTER_END = "it was stopped once its command had ended, while Owlery read the processes it left";
 
-/** The chain's sentence while the second run of a broad gate that failed while the machine was over its load waits to run alone. */
-export const GATE_AGAIN_SAYS = gateAgainSays(BROAD_GATE);
+/** The chain's sentence while the second run of the check `check` that failed while the machine was over its load waits to run alone and while it runs, with the words of what earlier runs left (`left`, `gate-leftovers.ts#earlierLeftWords`) inside it. */
+export function gateAgainSays(check: string, left: string): string {
+  return `${gateName(check)} failed while the machine was over its load, and runs once more, alone; ${left}.`;
+}
 
 /** A sentence of the gate's stage, followed by why the declaration of the input of the check `check` was not read where `unread` gives that (`Standing.gateInputUnread`, `CheckStanding.inputUnread`), so a person reads that the run follows from the wider input. */
 export function withGateInput(says: string, unread: string | null, check: string = BROAD_GATE): string {
@@ -83,19 +83,20 @@ export function endedWith(end: { exitCode: number | null; signal: string | null;
 
 /**
  * The sentence `trail/gate.md` holds above the run block of a second run
- * that passed: the commit the earlier run failed on, how it ended, and the
- * load the daemon read at its start with the cores and how many other heavy
- * commands held a turn during it.
+ * that passed: the commit the earlier run failed on, how it ended, the load
+ * the daemon read at its start with the cores and how many other heavy
+ * commands held a turn during it, and, inside the same sentence, the words of
+ * what earlier runs left (`left`, `gate-leftovers.ts#earlierLeftWords`).
  */
-export function earlierRunSays(earlier: { commit: string; ended: string; load: number | null; cores: number | null; beside: number }): string {
-  const { commit, ended, load, cores, beside } = earlier;
+export function earlierRunSays(earlier: { commit: string; ended: string; load: number | null; cores: number | null; beside: number; left: string }): string {
+  const { commit, ended, load, cores, beside, left } = earlier;
   const read = load === null ? "no load average read" : `load average ${load.toFixed(1)}${cores === null ? "" : ` on ${String(cores)} cores`}`;
-  return `An earlier run on ${commit} ended with ${ended} while the machine was over its load (${read}, ${String(beside)} other heavy command${beside === 1 ? "" : "s"}). The run below ran alone.`;
+  return `An earlier run on ${commit} ended with ${ended} while the machine was over its load (${read}, ${String(beside)} other heavy command${beside === 1 ? "" : "s"}); ${left}. The run below ran alone.`;
 }
 
-/** Why a broad gate failed whose second run, alone, failed too: both runs' ends. */
-export function twiceFailedWhy(first: string, second: string): string {
-  return `${first} on its first run, while the machine was over its load, and ${second} on its second, which ran alone`;
+/** Why a broad gate failed whose second run, alone, failed too: both runs' ends, with the words of what earlier runs left at the first run's end (`left`, `gate-leftovers.ts#earlierLeftWords`). */
+export function twiceFailedWhy(first: string, second: string, left: string): string {
+  return `${first} on its first run, while the machine was over its load and ${left}, and ${second} on its second, which ran alone`;
 }
 
 /** The sentence of a chain that is reading the records, before its first stage and between two. */

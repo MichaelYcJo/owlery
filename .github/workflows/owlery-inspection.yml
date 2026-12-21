@@ -36,10 +36,10 @@ jobs:
           fetch-depth: 0 # the check reads the commits since the base branch
 
       # The version's tag, or Owlery's integration branch where no such tag stands.
-      - name: the check, at Owlery 0.15.0
+      - name: the check, at Owlery 0.16.0
         shell: bash
         run: |
-          git clone --quiet --depth 1 --branch v0.15.0 \
+          git clone --quiet --depth 1 --branch v0.16.0 \
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery" \
           || git clone --quiet --depth 1 --branch release/next \
             https://github.com/MichaelYcJo/owlery.git "$RUNNER_TEMP/owlery"

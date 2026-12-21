@@ -3,7 +3,7 @@
 // runs, and `run`, the runner of heavy commands, with the turn on the
 // machine the runner and `gate` take (`inTurn`) and what each says while it
 // waits. What each reads of where it runs is `chain-command-here.ts`'s.
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { basename, join, relative } from "node:path";
 import { roundNumber } from "./chain/record-names";
@@ -19,6 +19,8 @@ import { watchMemory } from "./heavy-runs";
 import { type Ran, type RunEnd, type TurnRequest, takeTurn } from "./turn-socket";
 import { type CommandContext, type CommandEnd, USAGE, gitSays, parsed, turnSocket } from "./chain-command-here";
 import { routeStanding } from "./chain-command-setup";
+import { END_SIGNALS, type EndSignal, type SignalTarget } from "./chain-command-signals";
+import { type HeavyFolder, heavyFolder } from "./gate-folder";
 
 /** The words a question opens with to pass `ask` under `Automation` `yes`, with the reason after them. It is the one form `ask` reads. */
 export const NO_DEFAULT = "No default can be taken: ";
@@ -128,25 +130,87 @@ async function turnPlace(worktree: string): Promise<TurnPlace> {
   return (rounds ?? "").split("\n").some((path) => roundNumber(basename(path)) !== null) ? "review" : "build";
 }
 
-/** Runs a command line with `/bin/sh -c` in the folder, with this process's input and output, and gives its exit code, 128 and the signal's number where a signal ended it, and 127 where it did not start, with the peak memory of its process and its descendants (`heavy-runs.ts#watchMemory`). */
-function runLine(command: string, cwd: string, env: NodeJS.ProcessEnv, memoryRead?: (bytes: number) => void): Promise<{ code: number; peakMemory: number | null }> {
+/** Runs a command line with `/bin/sh -c` in the folder, with this process's input and output, hands its process to `started` once it is spawned, and gives its exit code, 128 and the signal's number where a signal ended it, and 127 where it did not start, with the peak memory of its process and its descendants (`heavy-runs.ts#watchMemory`). */
+function runLine(command: string, cwd: string, env: NodeJS.ProcessEnv, memoryRead: ((bytes: number) => void) | undefined, started: (child: ChildProcess) => void): Promise<{ code: number; peakMemory: number | null }> {
   return new Promise((done) => {
     const child = spawn("/bin/sh", ["-c", command], { cwd, env, stdio: "inherit" });
+    started(child);
     const memory = watchMemory(child.pid, undefined, memoryRead);
     child.once("error", () => done({ code: 127, peakMemory: memory.stop() }));
     child.once("close", (code, signal) => done({ code: code ?? 128 + (signal === null ? 0 : constants.signals[signal]), peakMemory: memory.stop() }));
   });
 }
 
+/** What the runner says where the folder of its command's run was not made, `why` being the second half of the sentence (`gate-folder.ts#heavyFolder`). */
+export function heavyFolderNotMadeSays(name: string, why: string): string {
+  return `${name} did not run and asked for no turn on the machine: ${why}.`;
+}
+
+/** The signals the runner keeps while it holds its command's folder (`keptSignals`). */
+interface KeptSignals {
+  /** Hands the kept signals the command's process once it is spawned. */
+  started(child: ChildProcess): void;
+  /** The signal that ended the run before its command started, or null where none came. */
+  left(): EndSignal | null;
+  /** Takes the handlers off. */
+  off(): void;
+}
+
+/**
+ * Keeps an interrupt, `SIGTERM` and `SIGHUP` over `target`, the process in
+ * the entry, from the making of the command's folder until `off`. Until the
+ * command's process is spawned, the first of them takes the handlers off,
+ * removes the folder and then ends the runner by the same signal, as the
+ * suite's launcher does before vitest starts, and `left` gives the signal.
+ * Once it is spawned, an interrupt, which a terminal sends the command too,
+ * is kept, so the runner waits for the command, and a `SIGTERM` or a `SIGHUP`
+ * is sent on to the command's process, as the launcher sends them on to
+ * vitest. A run given no target keeps no signal.
+ */
+function keptSignals(target: SignalTarget | undefined, folder: HeavyFolder): KeptSignals {
+  let child: ChildProcess | null = null;
+  let left: EndSignal | null = null;
+  const listeners = new Map<EndSignal, () => void>();
+  const off = (): void => {
+    for (const [signal, listener] of listeners) target?.off(signal, listener);
+    listeners.clear();
+  };
+  for (const signal of target === undefined ? [] : END_SIGNALS) {
+    const listener = (): void => {
+      if (child === null) {
+        left = signal;
+        off();
+        void folder.remove().then(() => target?.raise(signal));
+      } else if (signal !== "SIGINT") child.kill(signal);
+    };
+    listeners.set(signal, listener);
+    target?.on(signal, listener);
+  }
+  return {
+    started: (spawned) => {
+      child = spawned;
+    },
+    left: () => left,
+    off,
+  };
+}
+
 /**
  * The runner of heavy commands: `run <name> [-- <words>]`. It looks the name
  * up in the worktree's `Heavy commands`, those of a root in the earlier form
  * where the worktree holds no records root (`records-migration.ts#heavyCommandsOf`),
+ * makes the folder of the command's run (`gate-folder.ts#heavyFolder`),
  * takes a turn on the machine in the place the worktree's committed records
  * give (`turnPlace`), and runs the command line at the worktree's top, with
  * each word after `--` added as one word, with the session's own input and
- * output. It exits with the command's exit code, and with `RUN_REFUSED` and a
- * sentence, running nothing, for a run it refuses.
+ * output, and with the session's environment, in which `TMPDIR` names the
+ * folder `tmp` of the run's folder. From the folder's making to its removal
+ * it keeps the signals `keptSignals` names. Once the command's process has
+ * ended, whatever ended it, it ends the turn, then removes the folder with
+ * all it holds, and exits with the command's exit code. It exits with
+ * `RUN_REFUSED` and a sentence, making no folder and running nothing, for a
+ * run it refuses, and with 1 and `heavyFolderNotMadeSays`, running nothing
+ * and asking for no turn, where the folder was not made.
  */
 export async function run(context: CommandContext, args: readonly string[]): Promise<CommandEnd> {
   const refused = (why: string): CommandEnd => ({ code: RUN_REFUSED, out: "", err: `${why.replace(/\n+$/u, "")}\n` });
@@ -159,15 +223,30 @@ export async function run(context: CommandContext, args: readonly string[]): Pro
   const line = commands[name];
   const names = Object.keys(commands);
   if (line === undefined) return refused(`The repository names no heavy command "${name}" under "Heavy commands" of ${root ?? ROOT}/config.json. It names ${names.length === 0 ? "none" : listed(names)}.`);
-  const turn = await inTurn(context, { folder: worktree, name, place: await turnPlace(worktree), alone: false });
-  // The launcher sets ELECTRON_RUN_AS_NODE for the Node it runs this script with (`pane-chain.ts`). The command runs in the session's environment, which a pane gives without it (`pty.ts#terminalEnv`), so an Electron program it starts runs as Electron.
-  const env: NodeJS.ProcessEnv = { ...context.env };
-  delete env.ELECTRON_RUN_AS_NODE;
-  let ran: { code: number; peakMemory: number | null } | undefined;
+  let folder: HeavyFolder;
   try {
-    ran = await runLine([line, ...words.map(shellQuote)].join(" "), worktree, env, context.memoryRead);
-    return { code: ran.code, out: "", err: "" };
+    folder = heavyFolder(context.gateFolderParent);
+  } catch (error) {
+    return { code: 1, out: "", err: `${heavyFolderNotMadeSays(name, error instanceof Error ? error.message : String(error))}\n` };
+  }
+  const kept = keptSignals(context.signalTarget, folder);
+  try {
+    const turn = await inTurn(context, { folder: worktree, name, place: await turnPlace(worktree), alone: false });
+    // The launcher sets ELECTRON_RUN_AS_NODE for the Node it runs this script with (`pane-chain.ts`). The command runs in the session's environment, which a pane gives without it (`pty.ts#terminalEnv`), so an Electron program it starts runs as Electron, and with the run's folder's `TMPDIR` in place of the session's.
+    const env: NodeJS.ProcessEnv = { ...context.env, ...folder.variables };
+    delete env.ELECTRON_RUN_AS_NODE;
+    let ran: { code: number; peakMemory: number | null } | undefined;
+    try {
+      // A signal that came while the command waited has removed the folder and ends the runner, which runs nothing then.
+      const left = kept.left();
+      if (left !== null) return { code: 128 + constants.signals[left], out: "", err: "" };
+      ran = await runLine([line, ...words.map(shellQuote)].join(" "), worktree, env, context.memoryRead, kept.started);
+      return { code: ran.code, out: "", err: "" };
+    } finally {
+      await turn.end(ran === undefined ? undefined : { exitCode: ran.code, peakMemory: ran.peakMemory });
+    }
   } finally {
-    await turn.end(ran === undefined ? undefined : { exitCode: ran.code, peakMemory: ran.peakMemory });
+    await folder.remove();
+    kept.off();
   }
 }

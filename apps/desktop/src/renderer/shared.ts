@@ -167,7 +167,7 @@ export function withCode(className: string, text: string, tag = "span"): HTMLEle
   return element;
 }
 
-/** The nodes of a text of the inspection sheet's form: its words as text, and each run between backticks in a `code` element with no backtick shown (./view/inspection, `codeParts`). */
+/** The nodes of a text of the inspection sheet's form: its words as text, and each code span, of a fence of one backtick or more, in a `code` element without its fence (./view/inspection, `codeParts`). */
 export function codeNodes(text: string): (string | HTMLElement)[] {
   return codeParts(text).map(({ text: said, code }) => {
     if (!code) return said;
