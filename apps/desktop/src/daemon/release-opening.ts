@@ -18,6 +18,7 @@ import { DESTINATION_LABELS, ROUTE_OPTIONS, isRouteChoice, mergesInto } from "..
 import { dayOf } from "./chain/routing";
 import { fenced } from "./issue-record";
 import { proposalRefusal, proposalSentences } from "./release-opening-proposal";
+import { CONFIG_FILE, VERSION_FILES_KEY } from "./version-files";
 
 /** What an opening's press names, as a client's `openRelease` carries it. */
 export type OpeningInput = Pick<OpenRelease, "version" | "issues" | "versionMove" | "order" | "route" | "releaseMerge" | "words" | "proposal">;
@@ -165,9 +166,9 @@ function routeWords(release: Release): string {
  * cut from, or that the branch already stood, that the version is the number
  * the release is planned to take (`plannedSays`, #1672's H5), the picked
  * issues in their order, that the pull request of the issue named for the
- * version's move is the release's first and moves the version as the
- * repository's documents give the move, which names no number the version
- * moves to, the sentences of the proposal the release keeps
+ * version's move is the release's first and moves the version as
+ * `VERSION_MOVE` states, which names no number the version moves to, the
+ * sentences of the proposal the release keeps
  * (`release-opening-proposal.ts#proposalSentences`, issue #1677), none where
  * it keeps none, and the three answers with their words.
  */
@@ -178,7 +179,7 @@ export function openingParagraph(release: Release): string {
     `On ${dayOf(release.openedAt)} ${cut}.`,
     plannedSays(release.version),
     `The issues run in this order: ${release.issues.map(issueOf).join(", ")}.`,
-    `The pull request of ${issueOf(release.versionMove)} is the release's first, and moves the version as the repository's documents give the move.`,
+    `The pull request of ${issueOf(release.versionMove)} is the release's first, and moves the version ${VERSION_MOVE}.`,
     ...proposalSentences(release),
     `Route: ${routeWords(release)}.`,
     `The merge of each cleared work item into ${release.branch}: "${release.answers.workItemMerges.words}".`,
@@ -209,8 +210,7 @@ export function takenDescription(text: string, version: string): string {
  * with its words and its day, and that the second grants the work item
  * nothing (A6). The routing of the issue the release names for the version's
  * move says, last, that its pull request is the release's first and moves
- * the version as the repository's documents give the move
- * (`versionMoveSays`).
+ * the version as `VERSION_MOVE` states (`versionMoveSays`).
  */
 export function routingSays(release: Release, issue: number): string {
   const { workItemMerges, releaseMerge } = release.answers;
@@ -223,9 +223,23 @@ export function routingSays(release: Release, issue: number): string {
   ].join(" ");
 }
 
-/** What the work item of the issue a release names for the version's move is told, in its routing and in its frame stage's prompt (`frame/design.md` H5 and H6 of #919, #1672's H5 and P3): its pull request is the first of the release planned as `version`, and moves the repository's version as the repository's documents give the move, which names no number the version moves to. */
+/**
+ * How the release's first pull request moves the version, as its routing,
+ * its frame stage's prompt and the milestone's paragraph say it (#1698's
+ * `frame/design.md` H6): in each file the key `Version files` of the records
+ * root's `config.json` names at the release branch, to the marker
+ * `<X>.<Y>.<Z+1>-next`, where `v<X>.<Y>.<Z>` is the newest release tag on
+ * the remote, a version older than each number after that tag, which the
+ * settle's commit moves (`version-files.ts#owes`), and as the
+ * repository's documents give the move where the key names no file. It
+ * names no number, since the opening reads no tag and the release takes its
+ * number at its close.
+ */
+export const VERSION_MOVE = `in each file the key \`${VERSION_FILES_KEY}\` of \`${CONFIG_FILE}\` names at the release branch to the marker \`<X>.<Y>.<Z+1>-next\`, where \`v<X>.<Y>.<Z>\` is the newest release tag on the remote, or as the repository's documents give the move where the key names no file`;
+
+/** What the work item of the issue a release names for the version's move is told, in its routing and in its frame stage's prompt (`frame/design.md` H5 and H6 of #919, #1672's H5 and P3): its pull request is the first of the release planned as `version`, and moves the repository's version as `VERSION_MOVE` states, which names no number the version moves to (#1698's H6). */
 export function versionMoveSays(version: string): string {
-  return `This work item's pull request is the first of the release planned as ${version}, and moves the repository's version as the repository's documents give the move.`;
+  return `This work item's pull request is the first of the release planned as ${version}, and moves the repository's version ${VERSION_MOVE}.`;
 }
 
 /**

@@ -55,8 +55,11 @@ const SETTLE_MS = 65 * 60_000;
 /** The token the case's client says hello with. */
 const TOKEN = "s".repeat(64);
 
-/** The release's version, a label of the run's own: the settle reads a release's directories from its branch's tip and the tags, and its version only names the settle's branch, its commit and its sentences. */
-const VERSION = "0.0.0";
+/** The release's version, a number of the run's own: the settle reads a release's directories from its branch's tip and the tags, names the settle's branch, its commit and its sentences by it, and moves each file the checkout's key `Version files` names to it (#1698), which it refuses where the file names a version no older, so the number stands above any version the checkout can name. */
+const VERSION = "999.0.0";
+
+/** The subjects the settle's commit takes on the judgment's commit, as `release-settle.ts#settleSubject` gives them: the checkout's version files name an older version, so the commit moves them, with or without a removal. */
+const SETTLE_SUBJECTS = [`${SETTLE_SUBJECT} and move the version to ${VERSION}`, `chore: move the version to ${VERSION}`];
 const BRANCH = `release/v${VERSION}`;
 
 /** The person's environment, without the variables the suite's launcher sets for its own git, so the daemon's git commits with the person's identity. */
@@ -129,7 +132,7 @@ describe.skipIf(!SETTLE_RUN)("a release's settle that a settler judges, on the p
         const branch = settleBranch(VERSION, tip);
         const settled = git(bare, "for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`).trim();
         const subjectOf = (commit: string): string => git(bare, "log", "-1", "--format=%s", commit).trim();
-        const judged = settled === "" ? null : subjectOf(settled) === SETTLE_SUBJECT ? git(bare, "rev-parse", `${settled}^`).trim() : settled;
+        const judged = settled === "" ? null : SETTLE_SUBJECTS.includes(subjectOf(settled)) ? git(bare, "rev-parse", `${settled}^`).trim() : settled;
         const paths = judged === null || judged === tip ? [] : git(bare, "diff", "--name-only", "--no-renames", "-z", tip, judged).split("\0").filter((path) => path !== "");
         const atJudged = judged === null ? null : await readJudgmentTip(repo, judged, BRANCH);
         const memos = atTip.directories.flatMap(({ directory, memo }) => (memo === null ? [] : [{ directory, atTip: memo.is, atJudged: atJudged?.directories.find((each) => each.directory === directory)?.memo?.is ?? null }]));
@@ -146,11 +149,10 @@ describe.skipIf(!SETTLE_RUN)("a release's settle that a settler judges, on the p
         expect(paths.length).toBeGreaterThan(0);
         expect(judgmentPaths({ changed: paths, policyRoot: atTip.policyRoot, directories: atTip.directories }).leaves).toEqual([]);
         expect(git(bare, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", commit).trim()).toBe(`${judgmentSubject(VERSION)}\nno work item`);
-        // H4: the branch is the judgment's commit, or the removal's commit on it.
-        if (settled !== commit) {
-          expect(git(bare, "rev-list", "--parents", "-n", "1", settled).trim()).toBe(`${settled} ${commit}`);
-          expect(subjectOf(settled)).toBe(SETTLE_SUBJECT);
-        }
+        // H4: the branch is the settle's commit on the judgment's commit, which moves the checkout's version to the release's number (#1698).
+        expect(git(bare, "rev-list", "--parents", "-n", "1", settled).trim()).toBe(`${settled} ${commit}`);
+        expect(SETTLE_SUBJECTS).toContain(subjectOf(settled));
+        expect((JSON.parse(git(bare, "show", `${settled}:apps/desktop/package.json`)) as { version: string }).version).toBe(VERSION);
         // A5: each memo the settler was handed reads as rows or as none at the judgment's commit.
         for (const memo of memos) expect(["rows", "none"], memo.directory).toContain(memo.atJudged);
         // H5: one pull request, whose body opens as every settle's, says who merges it, and holds the settler's account.

@@ -405,7 +405,7 @@ describe("a release opened from a milestone's issues", () => {
     expect((await c.message("inbox", (m) => m.releases?.[0]?.state === "open")).releases?.[0]?.proposal).toEqual(proposal);
     expect(gh.description()).toContain(
       [
-        "The pull request of #8 is the release's first, and moves the version as the repository's documents give the move.",
+        "The pull request of #8 is the release's first, and moves the version in each file the key `Version files` of `agentory/config.json` names at the release branch to the marker `<X>.<Y>.<Z+1>-next`, where `v<X>.<Y>.<Z>` is the newest release tag on the remote, or as the repository's documents give the move where the key names no file.",
         "Owlery's orchestrator proposed the number 0.8.0: Two features since the last release.",
         "The release takes the proposed number.",
         "It proposed the tracks in this order: Track 1: #7. Track 2: #8.",

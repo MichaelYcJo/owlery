@@ -250,7 +250,7 @@ export interface SettledReading {
   root: string | null;
   /** The newest release tag reachable from the commit, or null where none is. */
   since: string | null;
-  /** Each directory of the release under `<root>/threads/` at the commit that no row keeps, in the order git lists them. The commit reads settled where none stands. */
+  /** Each directory of the release under `<root>/threads/` at the commit that no row keeps, in the order git lists them. The commit's records read settled where none stands, and the close also reads the version files there (`release-close.ts#closeOwed`, #1698's `frame/design.md` H5). */
   unsettled: UnsettledDirectory[];
 }
 
@@ -391,8 +391,10 @@ export async function readCommit(folder: string, revision: string, released = tr
 }
 
 /**
- * Whether the release the commit holds is settled (issue #1107, `frame/design.md`
- * H2), read from git's objects alone through `readCommit`: no directory stands
+ * Whether the records of the release the commit holds are settled (issue
+ * #1107, `frame/design.md` H2), the part of settled that is no version file
+ * (#1698's `frame/design.md` H5, `release-close.ts#closeOwed`), read from
+ * git's objects alone through `readCommit`: no directory stands
  * under the records root's `threads/` at the commit that the newest release
  * tag reachable from the commit does not hold, other than a directory a
  * settle keeps, one whose `decisions.md` holds a row of `rowsOf` or whose

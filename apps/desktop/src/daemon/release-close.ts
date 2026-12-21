@@ -3,7 +3,10 @@
 // whether a close is owed and what holds it, the title and the body of the
 // release's pull request into the default branch, whether Owlery merges that
 // pull request and what the merge waits for, the name and the message of its
-// tag, and the sentences of a close that waits. The daemon's subject that
+// tag, and the sentences of a close that waits. A commit of the release's
+// branch reads settled only where each file the key `Version files` names
+// there holds the release's number, so the close tags no tree that names
+// another version (#1698's `frame/design.md` H5). The daemon's subject that
 // runs a close (`daemon-release-close.ts`) reads the facts these take, and
 // does what they decide.
 import { INSPECTION_CHECK, type PullRequest } from "../shared/protocol-github";
@@ -12,6 +15,7 @@ import type { MergeMethod, MergeReads } from "./chain/pull-request";
 import { joinedWithAnd } from "./daemon-text";
 import { changesStandSays } from "./merge-reviews";
 import type { UnsettledDirectory } from "./settle";
+import type { VersionMove, VersionOwed } from "./version-files";
 
 /** A work item of a release as the close reads it: its issue's number and its branch where it holds them, whether it is archived, and its stored pull request. */
 export interface CloseWorkItem {
@@ -27,13 +31,21 @@ export interface OpenPullRequest {
   title: string;
 }
 
-/** What a close is owed from: the release's branch, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, and the directories its tip holds that its settle removes (`settle.ts#readSettledAt`). */
+/** What a close is owed from: the release's branch, the release's number, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, the directories its tip holds that its settle removes (`settle.ts#readSettledAt`), and what the version files owe at that tip against the number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5). */
 export interface CloseFacts {
   branch: string;
+  number: string;
   workItems: readonly CloseWorkItem[];
   openPullRequests: readonly OpenPullRequest[];
   unsettled: readonly UnsettledDirectory[];
+  version: VersionOwed;
 }
+
+/** What the version files owe at a commit where it holds the close: a move owed, or a refusal of the key or of a file. */
+type VersionHolds = Extract<VersionOwed, { is: "moves" | "refused" }>;
+
+/** Whether what the version files owe at a commit holds the close: a move owed or a refusal, and not where no file is named or every named file holds the number. */
+const versionHolds = (version: VersionOwed): version is VersionHolds => version.is === "moves" || version.is === "refused";
 
 /** Whether a close is owed, or the one sentence of what holds it. */
 export type CloseOwed = { owed: true } | { owed: false; says: string };
@@ -54,12 +66,15 @@ function holding({ pullRequest }: CloseWorkItem): string {
  * Whether the release's close is owed (`frame/design.md` *Scope* item 1):
  * at least one work item of the release is not archived, each that is not
  * archived holds a pull request that reads `merged`, no pull request into the
- * release's branch is open, and no directory stands at the branch's tip that
- * its settle removes. Where it is not, the sentence says what holds it, and
- * says the first of these that does not hold, in that order: the work, the
- * open pull requests, the settle. An archived work item holds nothing.
+ * release's branch is open, no directory stands at the branch's tip that
+ * its settle removes, and the version files there owe no move and no
+ * refusal against the release's number (#1698's `frame/design.md` H5, C1).
+ * Where it is not, the sentence says what holds it, and says the first of
+ * these that does not hold, in that order: the work, the open pull requests,
+ * the settle, the version (`closeSays.versionWaits`). An archived work item
+ * holds nothing.
  */
-export function closeOwed({ branch, workItems, openPullRequests, unsettled }: CloseFacts): CloseOwed {
+export function closeOwed({ branch, number, workItems, openPullRequests, unsettled, version }: CloseFacts): CloseOwed {
   const live = workItems.filter((item) => !item.archived);
   if (live.length === 0) return { owed: false, says: "No work item of this release is left that is not archived, so there is nothing to close." };
   const waiting = live.filter((item) => item.pullRequest?.state !== "merged");
@@ -69,6 +84,7 @@ export function closeOwed({ branch, workItems, openPullRequests, unsettled }: Cl
     const stands = unsettled.map(({ directory, why }) => (why === null ? directory : `${directory} (${why})`));
     return { owed: false, says: `Waits for the settle of the release: ${joinedWithAnd(stands)} stand${unsettled.length === 1 ? "s" : ""} on \`${branch}\`, and the settle removes them.` };
   }
+  if (versionHolds(version)) return { owed: false, says: closeSays.versionWaits(version, number, branch) };
   return { owed: true };
 }
 
@@ -197,8 +213,12 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * item 3, A5): it merges into the release's default branch, it is no draft,
  * no newest run of a check GitHub lists at its head failed or still runs, a
  * neutral or a skipped one letting the merge go, with the check
- * `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), and
- * its head holds no directory its settle removes (`unsettled`, H2). A head
+ * `INSPECTION_CHECK` concluded `SUCCESS` among them (#918's H2, G8), its
+ * head holds no directory its settle removes (`unsettled`, H2), and the
+ * version files at its head owe no move and no refusal against the release's
+ * number `number` (`version`, #1698's `frame/design.md` H5, C2,
+ * `closeSays.versionHeld`), so its head reads settled as the close reads
+ * the release branch's tip (`closeOwed`). A head
  * whose `INSPECTION_CHECK` reads `passed` and that is still not inspected,
  * as where `github.ts#viewPullRequestUpdated` could not read a status's
  * description, holds with the sentence that Owlery could not read whether
@@ -217,7 +237,7 @@ export type CloseMergeOwed = { owed: true; method: MergeMethod } | { owed: false
  * (`closeSays.changesHeld`), since a release has no work item's view; a
  * read of the reviews that failed holds with the read's own sentence.
  */
-export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }: { defaultBranch: string; pullRequest: ClosePullRequest; unsettled: readonly UnsettledDirectory[]; reads: MergeReads | null }): CloseMergeOwed {
+export function closeMergeOwed({ defaultBranch, number, pullRequest, unsettled, version, reads }: { defaultBranch: string; number: string; pullRequest: ClosePullRequest; unsettled: readonly UnsettledDirectory[]; version: VersionOwed; reads: MergeReads | null }): CloseMergeOwed {
   const held = (says: string): { owed: false; says: string } => ({ owed: false, says });
   const named = `the release's pull request #${String(pullRequest.number)}`;
   if (pullRequest.base !== defaultBranch) return held(`Owlery merges ${named} only into ${defaultBranch}, the release's default branch, and it merges into ${pullRequest.base}.`);
@@ -230,6 +250,7 @@ export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }:
     return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the head of ${named}, so Owlery does not merge it.`);
   }
   if (unsettled.length > 0) return held(`The head of ${named} holds ${joinedWithAnd(unsettled.map(({ directory }) => directory))}, which the settle removes, so Owlery does not merge it.`);
+  if (versionHolds(version)) return held(closeSays.versionHeld(version, number, pullRequest.number));
   if (reads === null) return { owed: "read" };
   if (reads.reviews.holds) return held(reads.reviews.changes.length > 0 ? closeSays.changesHeld(pullRequest.number, reads.reviews.changes) : reads.reviews.why);
   if (reads.method.method === null) return held(reads.method.why);
@@ -238,8 +259,21 @@ export function closeMergeOwed({ defaultBranch, pullRequest, unsettled, reads }:
   return { owed: true, method: reads.method.method };
 }
 
-/** The sentences of a close that waits after its pull request opened or stopped (A8, A9, A11, and #1436's A1 and A4). */
+/** Each file of `moves` with the version it names, as the sentences of a version that does not hold the number name them. */
+const namesOf = (moves: readonly VersionMove[]): string => joinedWithAnd(moves.map(({ path, version }) => `\`${path}\` names \`${version}\``));
+
+/** The sentences of a close that waits after its pull request opened or stopped (A8, A9, A11, and #1436's A1 and A4), and of one that waits for the version (#1698's `frame/design.md` H5). */
 export const closeSays = {
+  /** The tip of the release's branch `branch` holds a file of the key `Version files` that names an older version than the release's number `number`, each named with its version, or the key or a file there does not read, with the refusal's own sentence (`version-files.ts#versionOwed`), so the close opens no pull request; a change into `branch` that mends it lets the close go on (C1). */
+  versionWaits: (version: VersionHolds, number: string, branch: string): string =>
+    version.is === "moves"
+      ? `Waits for the version on \`${branch}\` to be the release's number \`${number}\`: ${namesOf(version.moves)}, and a change into \`${branch}\` that moves ${version.moves.length === 1 ? "it" : "each"} to \`${number}\` lets the close go on.`
+      : `Waits for the version on \`${branch}\` to read: ${version.says}. A change into \`${branch}\` that mends it lets the close go on.`,
+  /** The head of the release's pull request `pull` names another version than the release's number `number` in a file of the key `Version files`, or the key or a file there does not read, so Owlery does not merge it (C2). */
+  versionHeld: (version: VersionHolds, number: string, pull: number): string =>
+    version.is === "moves"
+      ? `The head of the release's pull request #${String(pull)} names another version than the release's number \`${number}\`: ${namesOf(version.moves)}, so Owlery does not merge it.`
+      : `The version at the head of the release's pull request #${String(pull)} does not read, so Owlery does not merge it: ${version.says}.`,
   /** Owlery's merge of the release's pull request holds while the requests for changes of `authors` stand, oldest first (`merge-reviews.ts#changesStandSays`), and the person's own merge on GitHub goes over them. */
   changesHeld: (number: number, authors: readonly (string | null)[]): string => `Owlery holds the merge of the release's pull request #${String(number)} ${changesStandSays(authors)}, and your own merge of the pull request on GitHub goes over ${authors.length > 1 ? "them" : "it"}.`,
   /** The person kept the merge, and the pull request is open. */

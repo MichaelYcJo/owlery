@@ -82,10 +82,12 @@ describe("what a release's work item is told", () => {
     );
   });
 
-  it("tells the work item of the issue named for the version's move alone, last, that its pull request is the release's first and moves the version as the repository's documents give the move, and names no number the version moves to (H5, H6; #1672's P2, P3 and H5)", () => {
+  it("tells the work item of the issue named for the version's move alone, last, that its pull request is the release's first and moves the version in each file of the key `Version files` to the marker after the newest release tag, or as the repository's documents give the move where the key names no file, and names no number the version moves to (H5, H6; #1672's P2, P3 and H5; #1698's H6, O1)", () => {
     expect(routingSays(answered, 917)).toBe(`${routingSays(answered, 919)} ${versionMoveSays("0.8.0")}`);
-    expect(versionMoveSays("0.8.0")).toBe("This work item's pull request is the first of the release planned as 0.8.0, and moves the repository's version as the repository's documents give the move.");
+    expect(versionMoveSays("0.8.0")).toBe("This work item's pull request is the first of the release planned as 0.8.0, and moves the repository's version in each file the key `Version files` of `agentory/config.json` names at the release branch to the marker `<X>.<Y>.<Z+1>-next`, where `v<X>.<Y>.<Z>` is the newest release tag on the remote, or as the repository's documents give the move where the key names no file.");
     for (const said of [routingSays(answered, 917), openingParagraph(RELEASE)]) expect(said).not.toMatch(/moves the (repository's )?version to/u);
+    // The sentence names the marker as a rule from the newest tag, and no number the version moves to.
+    expect(versionMoveSays("0.8.0").replace("planned as 0.8.0", "")).not.toMatch(/[0-9]+\.[0-9]+\.[0-9]+/u);
   });
 
   /** The paragraph's sentence that the order is one more source of the `build-after:` block and no prerequisite alone (A2). */
@@ -261,14 +263,14 @@ describe("the answers a release keeps", () => {
 });
 
 describe("the milestone's paragraph", () => {
-  it("names the day, the branch cut from the default branch at its commit, that the number is a planned one that names the milestone alone, the issues in their order, that the pull request of the version's move is the release's first and moves the version as the repository's documents give the move, and the three answers with their words (H4; #1672's P1)", () => {
+  it("names the day, the branch cut from the default branch at its commit, that the number is a planned one that names the milestone alone, the issues in their order, that the pull request of the version's move is the release's first and moves the version to the marker after the newest release tag in each file of the key `Version files`, or as the repository's documents give the move, and the three answers with their words (H4; #1672's P1; #1698's H6, O1)", () => {
     expect(openingParagraph(RELEASE)).toBe(
       [
         "Owlery opened release 0.8.0 from these issues.",
         "On 2026-12-15 the branch release/next was cut from main at 7914d1658.",
         "The number 0.8.0 is the one the release is planned to take: it names the milestone alone, and the release takes its number at its close.",
         "The issues run in this order: #919, #917, #147.",
-        "The pull request of #917 is the release's first, and moves the version as the repository's documents give the move.",
+        "The pull request of #917 is the release's first, and moves the version in each file the key `Version files` of `agentory/config.json` names at the release branch to the marker `<X>.<Y>.<Z+1>-next`, where `v<X>.<Y>.<Z>` is the newest release tag on the remote, or as the repository's documents give the move where the key names no file.",
         "Route: Whole Owl Chain, Merge into release/next.",
         'The merge of each cleared work item into release/next: "Merge each into release/next".',
         'Who merges the release into main and tags it: "I merge it and tag it".',
