@@ -94,18 +94,18 @@ describe("the turn of a base, which one work item holds at a time (H4)", () => {
 });
 
 /** What the end of a pull request stage that ended well read of a work item that takes the free turn: each case changes one of these. */
-const staged = (more: Partial<StageReads> = {}): StageReads => ({ merge: "Owlery", destination: "open the pull request", chosen: true, pullRequest: "open", remote: true, ahead: false, ...more });
+const staged = (more: Partial<StageReads> = {}): StageReads => ({ merge: "Owlery", destination: "open the pull request", remote: true, ahead: false, ...more });
 
 describe("the turn a work item takes at the end of its pull request stage that ended well (#1081 H2)", () => {
-  it("is taken where the stage left the pull request open, Owlery owes the merge, the stored base is a remote's branch and no other work item holds the turn, the holder's own among them (A1, A7, A10)", () => {
+  it("is taken where the routing gives Owlery the merge, the stored base is a remote's branch and no other work item holds the turn, the holder's own among them (A1, A7, A10)", () => {
     expect(takesAtStage(staged())).toBe(true);
   });
 
-  it("is taken by none whose pull request is not open, or that finds another work item holding the turn (A5, A7)", () => {
-    expect([staged({ pullRequest: "merged" }), staged({ pullRequest: "closed" }), staged({ pullRequest: null }), staged({ ahead: true })].map(takesAtStage)).toEqual([false, false, false, false]);
+  it("is taken by none that finds another work item holding the turn (A5, A7)", () => {
+    expect(takesAtStage(staged({ ahead: true }))).toBe(false);
   });
 
-  it("is taken by none whose routing or whose stored route does not give Owlery the merge, whose routing does not read, or whose stored base is none or a branch of the clone (A14)", () => {
-    expect([staged({ merge: "the person" }), staged({ destination: "stop before the pull request" }), staged({ merge: null, destination: null }), staged({ chosen: false }), staged({ remote: false })].map(takesAtStage)).toEqual([false, false, false, false, false]);
+  it("is taken by none whose routing does not give Owlery the merge or does not read, or whose stored base is none or a branch of the clone (A14)", () => {
+    expect([staged({ merge: "the person" }), staged({ destination: "stop before the pull request" }), staged({ merge: null, destination: null }), staged({ remote: false })].map(takesAtStage)).toEqual([false, false, false, false]);
   });
 });

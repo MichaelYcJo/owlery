@@ -138,18 +138,19 @@ export class BringUpSubject {
    * the work item the turn of the base of the pull request the store then
    * holds, as GitHub names it, the work item takes it, so no other work item
    * of that base is brought up while that pull request waits on its checks
-   * (H2 of #1081). The store is read for that pull request and the person's
-   * choice, and the work item's stored base is read as
-   * `worktree-bases.ts#baseRef` reads it. A work item that takes none frees
-   * no turn it holds.
+   * (H2 of #1081). The store is read for that pull request, and the work
+   * item's stored base is read as `worktree-bases.ts#baseRef` reads it. A
+   * turn the store shows the work item freeing, as where the person's choice
+   * does not give Owlery its merge or its pull request is not open, is free
+   * at the next read of it (`base-bring-up.ts#turnFreed`). A work item that
+   * takes none frees no turn it holds.
    */
   async onStage({ repository, item }: { repository: Pick<StoredRepository, "folder">; item: Pick<StoredWorkItem, "id" | "baseBranch"> }, stage: Pick<StageReads, "merge" | "destination">): Promise<void> {
     const stored = item.baseBranch;
     const ref = stored === null ? null : await baseRef(repository.folder, stored);
-    const now = this.workItem(item.id);
-    const base = now?.pullRequest?.base;
-    if (now === undefined || base === undefined) return;
-    const reads: StageReads = { ...stage, chosen: mergeChosen(now), pullRequest: now.pullRequest?.state ?? null, remote: ref !== null && ref !== `refs/heads/${stored ?? ""}`, ahead: this.ahead(repository.folder, base, item.id) !== null };
+    const base = this.workItem(item.id)?.pullRequest?.base;
+    if (base === undefined) return;
+    const reads: StageReads = { ...stage, remote: ref !== null && ref !== `refs/heads/${stored ?? ""}`, ahead: this.ahead(repository.folder, base, item.id) !== null };
     if (takesAtStage(reads)) this.turns.take(repository.folder, base, item.id);
   }
 

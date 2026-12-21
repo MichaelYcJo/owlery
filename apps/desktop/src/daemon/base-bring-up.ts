@@ -115,36 +115,32 @@ export function turnFreed(holder: TurnHolder): boolean {
  * of #1081), since a stage that failed takes no turn: `merge` and
  * `destination`, the `Merge` and `Destination` rows of the work item's
  * `routing.md` at the head the stage sent, or null where the routing does not
- * read; `chosen`, whether the person's choice in the window gives Owlery the
- * merge (`pull-request-watch.ts#mergeChosen`); `pullRequest`, the state of
- * the pull request the store then holds, or null where it holds none;
- * `remote`, whether the work item's stored base is a remote's branch, as
+ * read; `remote`, whether the work item's stored base is a remote's branch, as
  * `worktree-bases.ts#baseRef` reads it; and `ahead`, whether another work
- * item holds the turn of that pull request's base, which the store does not
- * show it freed (`turnFreed`).
+ * item holds the turn of the base of the pull request the stage stored, which
+ * the store does not show it freed (`turnFreed`).
  */
 export interface StageReads {
   merge: string | null;
   destination: string | null;
-  chosen: boolean;
-  pullRequest: PullRequest["state"] | null;
   remote: boolean;
   ahead: boolean;
 }
 
 /**
  * Whether a work item takes the turn of its pull request's base at the end of
- * its pull request stage that ended well (H2 of #1081): the stage left the
- * pull request open, whether it opened it or pushed to it; Owlery owes the
- * work item's merge, since its routing answers `Merge` with `Owlery` and
- * `Destination` with `open the pull request` and the person's choice gives
- * Owlery the merge; its stored base is a remote's branch; and no other work
- * item holds the turn. A holder that takes it again holds it still, so the
- * turn of a work item brought up, whose stage pushes the merged head, stays
- * one turn.
+ * its pull request stage that ended well (H2 of #1081): its routing answers
+ * `Merge` with `Owlery` and `Destination` with `open the pull request`, its
+ * stored base is a remote's branch, and no other work item holds the turn. A
+ * holder that takes it again holds it still, so the turn of a work item
+ * brought up, whose stage pushes the merged head, stays one turn. What the
+ * store holds of the work item, whether the person's choice gives Owlery its
+ * merge and whether its pull request is open among it, is `turnFreed`'s,
+ * which every read of a turn judges first: a work item the store shows
+ * freeing a turn holds none, whenever it took it.
  */
 export function takesAtStage(reads: StageReads): boolean {
-  return reads.merge === "Owlery" && reads.destination === OPEN_PULL_REQUEST && reads.chosen && reads.pullRequest === "open" && reads.remote && !reads.ahead;
+  return reads.merge === "Owlery" && reads.destination === OPEN_PULL_REQUEST && reads.remote && !reads.ahead;
 }
 
 /**

@@ -251,7 +251,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(started).toEqual([]);
   });
 
-  it("takes the turn at the end of a pull request stage that left the pull request open for a work item whose merge Owlery owes and whose stored base is a remote's branch, and none where the routing or the person's choice does not give Owlery the merge, the stored base is none or the clone's, the stored pull request is not open, or another holds the turn; a holder's own stage keeps it (#1081 H2, A1, A5, A7, A14)", async () => {
+  it("takes the turn at the end of a pull request stage that left the pull request open for a work item whose merge Owlery owes and whose stored base is a remote's branch, and holds none where the routing or the person's choice does not give Owlery the merge, the stored base is none or the clone's, the stored pull request is not open, or another holds the turn; a holder's own stage keeps it (#1081 H2, A1, A5, A7, A14)", async () => {
     const w = await opened();
     const { bringUp, stored, onTip } = subject();
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
@@ -272,7 +272,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     await staged(5);
     rests(6, { pullRequest: null });
     await staged(6);
-    // None of them took the turn, so a work item that waits on the tip is brought up.
+    // None of them holds the turn, so a work item that waits on the tip is brought up.
     expect((await onTip(w, STORED_BASE, w.at, 9)).merges).toBe(true);
     stored.delete(9);
     rests(7);
