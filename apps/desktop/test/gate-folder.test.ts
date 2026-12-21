@@ -1,13 +1,15 @@
 // layer: logic
-// The folder of one run of a check's command (`src/daemon/gate-folder.ts`):
-// where it stands, what it holds and hands the command, and its removal. The
-// runs of the daemon's chain and of the chain command that make it stand in
-// `chain-gate.test.ts` and `chain-command-stages.test.ts`.
+// The folder of one run of a check's command and of a heavy command
+// (`src/daemon/gate-folder.ts`): where it stands, what it holds and hands
+// the command, and its removal. The runs of the daemon's chain and of the
+// chain command that make a check's run's folder stand in
+// `chain-gate.test.ts` and `chain-command-stages.test.ts`, and the runner's
+// runs that make a heavy command's in `heavy-run-command.test.ts`.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GATE_FOLDER_PARENT, GATE_FOLDER_PREFIX, GATE_NOTES_VARIABLE, gateFolder } from "../src/daemon/gate-folder";
+import { GATE_FOLDER_PARENT, GATE_FOLDER_PREFIX, GATE_NOTES_VARIABLE, HEAVY_FOLDER_PREFIX, gateFolder, heavyFolder } from "../src/daemon/gate-folder";
 import { removeFolder } from "./remove-folder";
 
 const cleanups: (() => void)[] = [];
@@ -72,6 +74,36 @@ describe("the folder of a check's run", () => {
     const parent = join(folder(), "a-file");
     writeFileSync(parent, "");
     expect(() => gateFolder(parent)).toThrow(new RegExp(`^the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*/a-file/owlery-gate-${String(process.pid)}-XXXXXX'$`, "u"));
+  });
+
+  it("is made for a heavy command's run as a check's run's is, under `/tmp` by its real path as `owlery-heavy-`, the id of the process that made it, a hyphen and six characters, holding an empty folder `tmp`, both readable by the user alone, and hands the command `TMPDIR` alone (H2 of #1620)", async () => {
+    const run = heavyFolder();
+    // The cleanup reads none of the unit, so a break of its removal leaves nothing under `/tmp`.
+    cleanups.push(() => rmSync(run.folder, { recursive: true, force: true }));
+    expect(HEAVY_FOLDER_PREFIX).toBe("owlery-heavy-");
+    expect(run.folder).toMatch(new RegExp(`^${realpathSync("/tmp")}/owlery-heavy-${String(process.pid)}-[A-Za-z0-9]{6}$`, "u"));
+    expect(run.variables).toEqual({ TMPDIR: join(run.folder, "tmp") });
+    expect([readdirSync(run.folder), readdirSync(join(run.folder, "tmp"))]).toEqual([["tmp"], []]);
+    expect([statSync(run.folder).mode & 0o777, statSync(join(run.folder, "tmp")).mode & 0o777]).toEqual([0o700, 0o700]);
+    writeFileSync(join(run.variables.TMPDIR, "left"), "left\n");
+    await run.remove();
+    expect(existsSync(run.folder)).toBe(false);
+  });
+
+  it("logs a removal of a heavy command's run's folder that failed, naming the folder, and is not made where its parent is a file (H2, S10 and S11 of #1620)", async () => {
+    const run = heavyFolder(folder());
+    const locked = join(run.variables.TMPDIR, "locked");
+    mkdirSync(locked);
+    writeFileSync(join(locked, "file"), "");
+    chmodSync(locked, 0o500);
+    cleanups.push(() => chmodSync(locked, 0o700));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
+    await expect(run.remove()).resolves.toBeUndefined();
+    expect(logged.mock.calls.map((call) => String(call[0]))).toEqual([expect.stringMatching(new RegExp(`^the folder of a heavy command's run, ${run.folder}, was not removed: `, "u"))]);
+    const parent = join(folder(), "a-file");
+    writeFileSync(parent, "");
+    expect(() => heavyFolder(parent)).toThrow(new RegExp(`^the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*/a-file/owlery-heavy-${String(process.pid)}-XXXXXX'$`, "u"));
   });
 
   it("is not made, and leaves nothing, where its folder `tmp` cannot be made in it (S5)", () => {

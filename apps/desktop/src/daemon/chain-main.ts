@@ -9,17 +9,27 @@
 // reaches the error output at once. The process's handlers of an interrupt,
 // `SIGTERM` and `SIGHUP` stand while a run of `gate` holds a folder
 // (`chain-command-signals.ts#signalEnds`), and the command ends by the signal
-// once what the run holds has ended; while none does, a signal ends the
+// once what the run holds has ended. They stand too while `run` holds its
+// heavy command's folder, which keeps them as its own rule states
+// (`chain-command-own-ends.ts#run`). While neither does, a signal ends the
 // command by the system's default action.
 import { dirname, join } from "node:path";
 import { chainCommand } from "./chain-command";
-import { signalEnds } from "./chain-command-signals";
+import { type SignalTarget, signalEnds } from "./chain-command-signals";
 
 /** The version `package.json` holds, which the build writes in place of this name (build.mjs). */
 declare const OWLERY_VERSION: string;
 
 /** Writes one line to the error output at once. */
 const say = (line: string): void => void process.stderr.write(`${line}\n`);
+
+/** The process, as the signal ends of `gate` and the runner's kept signals read it. */
+const signalTarget: SignalTarget = {
+  on: (signal, listener) => process.on(signal, listener),
+  off: (signal, listener) => process.off(signal, listener),
+  // The signal is sent once what the error output holds has been written, since a write to a pipe on macOS ends later than its call.
+  raise: (signal) => process.stderr.write("", () => process.kill(process.pid, signal)),
+};
 
 chainCommand(process.argv.slice(2), {
   cwd: process.cwd(),
@@ -28,15 +38,8 @@ chainCommand(process.argv.slice(2), {
   version: OWLERY_VERSION,
   now: Date.now,
   say,
-  signals: signalEnds(
-    {
-      on: (signal, listener) => process.on(signal, listener),
-      off: (signal, listener) => process.off(signal, listener),
-      // The signal is sent once what the error output holds has been written, since a write to a pipe on macOS ends later than its call.
-      raise: (signal) => process.stderr.write("", () => process.kill(process.pid, signal)),
-    },
-    say,
-  ),
+  signals: signalEnds(signalTarget, say),
+  signalTarget,
   input: async () => {
     const chunks: Buffer[] = [];
     for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
