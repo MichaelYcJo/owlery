@@ -53,3 +53,38 @@ Verdict: undecided question: #1699's Done when item 2 says the frame "writes the
 ```
 
 Answered 2026-12-21 by the orchestrator: the work item's `user-flow.md` meets the item, as the frame decided before the build and the tree gives it. `frame/design.md` G11 (`executed`, `ls docs` at `0f12e4ff3`) found that `docs/user-flow.md` does not stand and the policy root holds no document of user flows, and that #1677, whose issue asked for the flow in the same words, wrote it into its work item's `user-flow.md` (`git show f6f08a16b --stat`); *User flow* says the drawing "stands for the `docs/user-flow.md` the issue names (G11)", and `frame/questions.md` lists it among the judgments the tree answered. The issue's body was written by an earlier orchestrator session (it ends with the line of Claude Code), so the path is that session's naming of the record, and no word of the owner's chose a document of the policy root.
+
+The rows below are the second run's, at `3355a91ac` against `a53717871`, the base `release/next` resolved again through `origin/release/next`. The block above stands on the first run's audit, and this run read its question with the answer below it, the gate's record, and the commits after `652b87d83`, as `agents/inspector.md` *The inspection covers HEAD, and a re-run audits what came after* gives. No listed commit touches `trail/rounds/`, the listing exited 0, and HEAD descends from `652b87d83`, so this run does not audit as a first run does. It ran no case and made no clone.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The branch's own commits after `652b87d83` touch only the work item's records | the prompt's account of `4cffe7e61`, `667818362` and `3355a91ac` | `git -C <root> log --ignore-submodules=none --no-merges --name-only 652b87d83..HEAD ^a53717871`, and `git -C <root> log --merges --oneline 652b87d83..HEAD` | holds, executed: exit 0; `4cffe7e61` touches `inspection.md` and `trail/gate.md`, `667818362` touches `gaps.md` and `user-flow.md`, `3355a91ac` touches `inspection.md`, each under `agentory/threads/<item>/`; no merge follows `652b87d83`. No claim of the first run's rows has its coordinate in these paths, so none is re-run |
+| The gate's newest run stands at a commit only the work item's records follow | `trail/gate.md`, the last `aicd` block, `run: 652b87d83 against a53717871` | `agentory/config.json` holds no `Test runner` key; the prompt names no PID, so the record was read at once; then the log of the row above, with `652b87d83` as `<named>` and `3355a91ac` as `<audited>` | holds, executed and read: the run passed at `652b87d83`, an ancestor of HEAD, and only paths under `agentory/threads/<item>/` follow it. The block holds no `on-base:` and no `on-base-by-hand:` line |
+| No line of `trail/gate.md` names a file `failing in one run of two` | `trail/gate.md` | read | holds, read: none stands, so `skills/verify/one-run-of-two.md` was not opened |
+| Round-1#2's close, which the newest block confirms, still holds | the newest block's `confirms: round-1#2`; `trail/rounds/round-1.md` finding 2, `verdict: fixed fb4dde643` | the listing of the first row: no listed commit touches `trail/rounds/round-1.md` or the paths of `fb4dde643` (`apps/desktop/src/renderer/view/release.ts`, `apps/desktop/test/view-release.test.ts`) | holds, executed: the first run's rows of the close stand, and the block below names it again |
+| The chain check owes no confirmation of a close at HEAD | `skills/code-review/scripts/chain_check.py#CONFIRMATION_OWED` | `python3 skills/code-review/scripts/chain_check.py --baseline a53717871 --root <root> --inspecting`, from the plugin's root | holds, executed: exit 0, no line in the words of `CONFIRMATION_OWED`. It printed that the inspection is behind HEAD (`667818362`) and not cleared (the undecided block), which this run answers, and two lines on `frame/design.md:170` and `:180`, whose `to` repeats a passage of `docs/design.md` and `docs/architecture.md`, a reading reported and not used to block |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| *Done when* 2: the flow is written into `docs/user-flow.md`, the newest block's question, with the answer below it | the answer of 2026-12-21; `frame/design.md:29` (G11) and `:94` (*User flow*); `frame/questions.md:13`; `ls <root>/docs` at HEAD; `git -C <root> show f6f08a16b --stat`; `gh issue view 1699` and `gh issue view 1677` | holds, read and executed: the answer, read as the owner's, takes the work item's `user-flow.md` as what the item asks. Each fact it names stands at HEAD: `docs/` holds no document of user flows; G11 and *User flow* say the work item's drawing stands for the path the issue names; `frame/questions.md:13` lists where the flow is written among the judgments the tree answered; `f6f08a16b`, #1677's merge, wrote its flow into its work item's `user-flow.md`; #1699's body ends with the line of Claude Code. The work item's `user-flow.md` stands at HEAD. `changelog.md` holds no other statement of the fact |
+| The rest of the issue's decisions and *Done when* items | the first run's rows above | holds, read: only the work item's records changed after `652b87d83`, so the diff outside the work item's directory that those rows read is the diff at HEAD |
+| `changelog.md`, each sentence the commits after `652b87d83` add or rewrite | `git -C <root> diff --ignore-submodules=none 652b87d83..HEAD -- agentory/threads/<item>/` | holds, executed: the diff does not touch `changelog.md` |
+| `user-flow.md`, the node `given` that `667818362` rewrote, against the tree and the issue | `apps/desktop/src/renderer/view/release.ts:164-166` (`numberSays`) | holds, read: the node now names the orchestrator's proposal beside the person's number where the close had taken one, and the sentence that Owlery asked the orchestrator for none where the word came before the step, as the code's two returns after a word draw them. The first run's note on `user-flow.md:15` no longer stands |
+
+## Notes
+
+| Record | What HEAD or the issue gives |
+|---|---|
+| `inspection.md`, the answer of 2026-12-21: "#1677, whose issue asked for the flow in the same words" | #1677's *Done when* names "`user-flow.md` states the window's flow", without `docs/`, where #1699's names `docs/user-flow.md`. The answer's reading of the item does not rest on the two wordings being the same: G11, *User flow* and the policy root's files at HEAD carry it |
+
+`gaps.md:17`, which `667818362` rewrote, now names `56e3ec775` for `user-flow.md` and `fb4dde643` for the full stop, each after the record of round 1 (`e4f454d90`), so the first run's note on it no longer stands.
+
+```aicd
+target: 3355a91ac against a53717871
+confirms: round-1#2
+Verdict: cleared
+```
