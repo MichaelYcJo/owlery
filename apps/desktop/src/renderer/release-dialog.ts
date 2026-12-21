@@ -31,7 +31,7 @@ import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
 import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
-import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, type RowWord, HAND_OVER, OPENED, RELEASE_ROUTES, TAKE_NUMBER, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsHeld, wordsUnanswered, wordTyped, wordUnsent } from "./view/release";
+import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, type RowWord, HAND_OVER, OPENED, RELEASE_ROUTES, TAKE_NUMBER, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "./view/release";
 import { askedIssues, asked, connectionClosed, picksChanged, pickLine, proposalFailed, proposalSays, proposalTaken, proposePress, withdrawn } from "./view/release-proposal";
 
 export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
@@ -98,8 +98,7 @@ export function showRelease(): void {
   // A plan says what the release takes as the remote and GitHub stood when the daemon read them. Where a release the daemon keeps appeared or moved since the last draw, by a press of this dialog, by another window's or by a daemon that ended, the plan held is dropped and asked again, and an answer still on its way is let go (`askPlan`), so neither a row's "Continue with this setup" nor the press of the dialog runs a plan read before the move. What the daemon read of an open release's milestone, and the failure of its latest read (#1238, H1), change at each read and move no release, so they are left out of the comparison and a read drops no plan.
   const releases = JSON.stringify(held.releases.map(({ milestoneIssues: _reading, milestoneFailure: _failure, ...release }) => release));
   if (releases !== dialog.releases) {
-    // A release that no longer takes the word, as one whose word the daemon took and answered with these lists alone, lets go of its field and its press (#1699's R3).
-    dialog = { ...wordsHeld(dialog, held.releases), releases, plan: null };
+    dialog = { ...dialog, releases, plan: null };
     askPlan();
   }
   // A redraw makes each row anew, so the field of a word the keyboard's focus is in takes the focus and the selection back once drawn, and the person's typing goes on in it.
@@ -302,7 +301,7 @@ function drawWord(item: HTMLLIElement, row: { id: number; version: string }, wor
   item.append(refusal);
 }
 
-/** Sends the person's word on the number of the release of `row`, with the field's text (`wordOf`), or says under the field why it sends none. The lists that answer a word the daemon took end the press (`wordsHeld`), and its refusal is `takeReleaseRefusal`'s. */
+/** Sends the person's word on the number of the release of `row`, with the field's text (`wordOf`), or says under the field why it sends none. The lists that answer a word the daemon took draw the row with no field, since the release takes no word then (`protocol-release.ts#takesWord`), and its refusal is `takeReleaseRefusal`'s. */
 function pressWord(row: { id: number; version: string }): void {
   const word = wordOf(dialog, row);
   if ("refusal" in word) {

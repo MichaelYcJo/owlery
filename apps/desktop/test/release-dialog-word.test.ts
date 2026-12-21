@@ -22,6 +22,7 @@ import { TAKE_NUMBER, WORD_HINTS } from "../src/renderer/view/release";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 
@@ -87,6 +88,7 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
         },
       },
     );
+    await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
     await app.until(`document.querySelector('#repositories section[data-repository="1"]')`, "the repository's row");
   }, 120_000);
 
@@ -117,12 +119,19 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
     expect(await value<string>(`document.getElementById("release-word-1").value`)).toBe("0.8.0");
     expect(await value<boolean>(`document.getElementById("release-word-press-1").disabled`)).toBe(false);
     expect(kept()).toMatchObject({ version: "1.0.0", numberTaken: { word: null } });
-    // Another number, with white space at its ends, is taken: the lists that answer it draw the row with no field, and the close, read again, goes on from its wait.
+    // Another number, with white space at its ends, typed in the field the keyboard is in, keeps the keyboard and the place typed in across a redraw of the dialog.
+    await app.click("#release-word-1");
     await type("release-word-1", " 0.10.0 ");
-    await app.click("#release-word-press-1");
+    await value(`document.getElementById("release-word-1").setSelectionRange(3, 3)`);
+    await type("release-version", "0.11.0");
+    expect(await value<[string, number, number]>(`[document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd]`)).toEqual(["release-word-1", 3, 3]);
+    // Return in the field sends the word, and not the dialog's press that opens a release, so no refusal of an opening stands. The lists that answer the word draw the row with no field, and the close, read again, goes on from its wait.
+    await app.key("#release-word-1", KEYS.Enter);
     await app.until(`document.getElementById("release-word-1") === null && ${sentence}.textContent.includes("The release takes 0.10.0, planned as 0.9.0, the number you gave; the orchestrator proposed 1.0.0 on these grounds: ")`, "the row of the number the person gave, with no field");
     expect(kept()).toMatchObject({ version: "0.10.0", numberTaken: { planned: "0.9.0", proposed: "1.0.0", grounds: GROUNDS } });
     expect(typeof kept()?.numberTaken?.word).toBe("number");
+    expect(await value<string>(`document.getElementById("release-error").textContent`)).toBe("");
+    expect(await value<boolean>(`document.getElementById("release-dialog").open`)).toBe(true);
     await app.until(`!${sentence}.textContent.includes("The close waits for your word")`, "the close's sentence that no longer waits for the word");
     // The stand-in noted the close's reads of the pull requests into the release's branch, and no call that changes anything on GitHub.
     const noted = readFileSync(calls, "utf8").split("\n").filter((line) => line !== "");

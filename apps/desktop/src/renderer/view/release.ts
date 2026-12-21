@@ -351,12 +351,6 @@ export function wordRefused(dialog: ReleaseDialog, refusal: { requestId: number;
   return withWord(dialog, release, { asking: null, refusal: refusal.unknown === true ? RELEASE_WORD_OLDER_SAYS : refusal.message });
 }
 
-/** The dialog with what it held of each release's word kept only for a release of `releases` that still takes the word, so a word the daemon took, which it answers with the lists alone, ends its press and its field (R3). */
-export function wordsHeld(dialog: ReleaseDialog, releases: readonly ListedRelease[]): ReleaseDialog {
-  const taking = new Set(releases.filter(takesWord).map((release) => release.id));
-  return { ...dialog, words: new Map([...dialog.words].filter(([id]) => taking.has(id))) };
-}
-
 /** The dialog once the window's connection to the daemon closed: each press of a word is on again, since no answer to it comes, and the field keeps its text. */
 export function wordsUnanswered(dialog: ReleaseDialog): ReleaseDialog {
   return { ...dialog, words: new Map([...dialog.words].map(([id, held]) => [id, { ...held, asking: null }])) };

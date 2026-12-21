@@ -15,7 +15,7 @@ import type { DraftRelease, ListedIssue } from "../src/shared/protocol-github";
 import { type ListedRelease, type Milestone, type ReleasePlan, type TakenNumber, grantingWords, releaseMergeOf, releaseMergeWords } from "../src/shared/protocol-release";
 import { DESTINATION_LABELS } from "../src/shared/protocol-route";
 import { codeParts } from "../src/renderer/view/inspection";
-import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, RELEASE_WORD_OLDER_SAYS, TAKE_NUMBER, WORD_EMPTY, WORD_HINTS, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, numberSays, openingOf, planSays, refusedList, releaseIssues, releaseRows, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsHeld, wordsUnanswered, wordTyped, wordUnsent } from "../src/renderer/view/release";
+import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, RELEASE_WORD_OLDER_SAYS, TAKE_NUMBER, WORD_EMPTY, WORD_HINTS, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, numberSays, openingOf, planSays, refusedList, releaseIssues, releaseRows, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "../src/renderer/view/release";
 
 const REPO = "/work/project";
 const PLAN: ReleasePlan = { type: "releasePlan", requestId: 3, version: "0.8.0", branch: "release/v0.8.0", milestoneTitle: "release: 0.8.0", remote: "origin", defaultBranch: "main", mergeOffered: true, branchStands: false, milestoneStands: false, setupCommand: "pnpm install", includes: true };
@@ -329,7 +329,7 @@ describe("the repository's releases", () => {
       expect(TAKE_NUMBER).toBe("Take this number");
     });
 
-    it("sends the release and the field's text without its white space at either end, or the release's number where nothing was typed, holds the press off until the daemon answers, sends nothing for an empty field, and lets the press go once the lists no longer offer the word (R3)", () => {
+    it("sends the release and the field's text without its white space at either end, or the release's number where nothing was typed, holds the press off until the daemon answers, sends nothing for an empty field, and draws no field once the lists say the daemon took the word (R3)", () => {
       const row = { id: 1, version: "0.9.0" };
       expect(wordOf(OPENED, row)).toEqual({ release: 1, version: "0.9.0" });
       const typed = wordTyped(OPENED, 1, " 0.10.0\n");
@@ -342,10 +342,8 @@ describe("the repository's releases", () => {
       expect(wordUnsent(asked, 1, "")).toBe(asked);
       const waiting = release(1, { state: "open", version: "0.9.0", numberTaken: taken() });
       expect(releaseRows([waiting], REPO, asked)[0]?.word).toMatchObject({ value: " 0.10.0\n", off: true });
-      // The lists that answer a word the daemon took no longer offer the word, so the dialog lets go of the field; a release that still takes it keeps it.
-      expect(wordsHeld(asked, [waiting]).words.get(1)).toEqual(asked.words.get(1));
-      expect(wordsHeld(asked, [{ ...waiting, version: "0.10.0", numberTaken: taken({ word: 9 }) }]).words.size).toBe(0);
-      expect(wordsHeld(asked, []).words.size).toBe(0);
+      // The lists that answer a word the daemon took draw the row with no field, whatever the dialog holds of the press.
+      expect(releaseRows([{ ...waiting, version: "0.10.0", numberTaken: taken({ word: 9 }) }], REPO, asked)[0]?.word).toBeNull();
       expect(wordsUnanswered(asked).words.get(1)).toEqual({ typed: " 0.10.0\n", asking: null, refusal: null });
     });
 
