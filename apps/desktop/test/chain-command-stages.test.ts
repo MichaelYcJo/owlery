@@ -514,7 +514,7 @@ describe("the chain command", () => {
     expect(existsSync(join(on.folder, "stood"))).toBe(false);
   });
 
-  it("runs the broad gate's command with `TMPDIR` the folder `tmp` of a folder of the run's own under `/tmp`, and `OWLERY_GATE_NOTES` the file `notes.md` of that folder, so a child the command's program left running names the run's folder in its arguments, and the folder no longer stands once the command has recorded the pass (S2 and S6 of #604)", async () => {
+  it("runs the broad gate's command with `TMPDIR` the folder `tmp` of a folder of the run's own under `/tmp`, and `OWLERY_GATE_NOTES` the file `notes.md` of that folder, so a child the command's program left running names the run's folder in its arguments, the committed record names that child, read with the machine's `ps`, directly above the run block, and the folder no longer stands once the command has recorded the pass (S2 and S6 of #604, S9 of #602)", async () => {
     const out = outside();
     const on = await commandOn(cleanups, { gate: leavingCommand(out) });
     await on.said(["start"]);
@@ -527,6 +527,8 @@ describe("the chain command", () => {
     expect(left.notes).toBe(join(dirname(left.tmp), "notes.md"));
     expect(alive(left.child)).toBe(true);
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
+    const named = `Once its command had ended, the run below left 1 process running: \`/bin/sh ${left.tmp}/left.sh ${out}\` (pid ${String(left.child)}, running for `.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 

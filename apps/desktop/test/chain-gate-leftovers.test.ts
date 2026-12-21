@@ -8,7 +8,7 @@
 // gate runs the command a case gives, and no case starts an agent. The child
 // a program leaves in a group of its own stands in `chain-gate.test.ts`, and
 // which processes of a listing are a run's in `gate-leftovers.test.ts`.
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ import type { Chain } from "../src/shared/protocol-chain";
 import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
-import { endChild } from "./left-child";
+import { LEFT_PROGRAM, LEFT_TIMES, escaped, leaves, leftNamed, leftPid } from "./left-processes";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { world } from "./worlds";
@@ -41,24 +41,8 @@ function outside(): string {
 }
 const env = (more: Record<string, string> = {}): Record<string, string> => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", ...more });
 
-/** The program of a process a command leaves: it marks that it runs, then waits while the folder it is given stands, and forks nothing, so no child of its own joins the group. */
-const PROGRAM = `open F, ">$ARGV[0]/$ARGV[1].on"; sleep 1 while -d $ARGV[0]`;
-
-/** A command that leaves a Perl process named `name`, with the arguments `more` after its name, in the group of the command's shell, where it names no folder of the run; it writes the process's id into `$OUT/<name>.pid` and ends once the process runs. */
-const leaves = (name: string, more = ""): string => `/usr/bin/perl -e '${PROGRAM}' "$OUT" ${name}${more} >/dev/null 2>&1 & echo $! > "$OUT/${name}.pid"; while [ ! -e "$OUT/${name}.on" ]; do sleep 0.01; done`;
-
-/** A text with each character a pattern reads as more escaped. */
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-/** The id `leaves` wrote for the process `name`, which the case's cleanup ends. */
-function pidOf(out: string, name: string): string {
-  const pid = readFileSync(join(out, `${name}.pid`), "utf8").trim();
-  cleanups.push(() => endChild(Number(pid)));
-  return pid;
-}
-/** The age and the CPU time `ps` prints, and the end of the item. */
-const TIMES = "[0-9:-]+, [0-9:.]+ of CPU\\)";
-/** The pattern of the process a command `leaves` left, as a paragraph and a clause name it. */
-const named = (out: string, name: string): string => `${escaped(`\`/usr/bin/perl -e ${PROGRAM} ${out} ${name}\` (pid ${pidOf(out, name)}, running for `)}${TIMES}`;
+/** The pattern of the process a command `leaves` left in `out`, as a paragraph and a clause name it. */
+const named = (out: string, name: string): string => leftNamed(cleanups, out, name);
 
 const kinds = (chain: Chain): [string, string][] => chain.stages.map(({ kind, state }) => [kind, state]);
 
@@ -72,7 +56,7 @@ describe("the processes a run of the broad gate left", () => {
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
     // The machine's `ps` writes a line break and a tab as escapes, and the record holds no backtick of the arguments.
-    const item = `${escaped(`\`/usr/bin/perl -e ${PROGRAM} ${out} odd 'a' ''' l1`)}[^\`\\t\\n]*l2[^\`\\t\\n]*t <!--\` \\(pid ${pidOf(out, "odd")}, running for ${TIMES}`;
+    const item = `${escaped(`\`/usr/bin/perl -e ${LEFT_PROGRAM} ${out} odd 'a' ''' l1`)}[^\`\\t\\n]*l2[^\`\\t\\n]*t <!--\` \\(pid ${leftPid(cleanups, out, "odd")}, running for ${LEFT_TIMES}`;
     expect(record).toMatch(new RegExp(`\\n\\nOnce its command had ended, the run below left 1 process running: ${item}\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
   });
 
