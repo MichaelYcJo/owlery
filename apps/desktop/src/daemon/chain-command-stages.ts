@@ -484,9 +484,12 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * output (`gate-folders-left.ts#removeLeftFolders`). While the command runs,
  * an interrupt, `SIGTERM` or `SIGHUP` that the context's signals catch
  * (`chain-command-signals.ts#signalEnds`) ends the command's process group
- * as a stop does and removes the folder, the run is refused with the
- * signal's sentence and commits nothing, and the chain command then ends by
- * that signal. The daemon is told nothing of the folder. A pass
+ * as a stop does and removes the folder, says the signal on the error
+ * output (`chain-command-signals.ts#signalEndSays`), commits nothing, and
+ * the chain command then ends by that signal. The signal is raised once the
+ * stop and the removal have ended, and nothing waits for the run's own
+ * refusal, so that refusal's sentence reaches the error output only where
+ * it comes first. The daemon is told nothing of the folder. A pass
  * commits one run block, with a line `check: <name>` where the check is not
  * the broad gate, below the sentence of the earlier run where there was one
  * and below the text the passing run left in its notes file. Before the
