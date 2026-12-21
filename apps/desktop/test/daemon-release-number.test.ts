@@ -118,6 +118,18 @@ describe("the number a release takes at its close", () => {
     }
   });
 
+  it("begins no judgment while a pull request is open into the release's branch, and judges the number once it closed (N2)", async () => {
+    const w = await settling();
+    w.set(PULLS, `${WORK}\n${LATER}\n`);
+    const adapter = answering();
+    const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
+    const held = await run.release((release) => release.close?.says === WAITS_FOR_LATER);
+    expect([held.numberTaken, adapter.starts]).toEqual([null, []]);
+    w.closePull(1002, false);
+    expect(await run.release((release) => release.version === "0.9.0")).toMatchObject({ numberTaken: { planned: "0.8.0", grounds: GROUNDS } });
+    expect(adapter.starts).toHaveLength(1);
+  });
+
   it("begins no session and keeps no number where a read before the session fails, keeps the close's sentence with git's words, and judges at the next read that holds (N10)", async () => {
     const w = await settling({ release: { ...RELEASE, defaultBranch: "trunk" } });
     const adapter = answering();
