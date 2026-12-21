@@ -481,7 +481,8 @@ describe("the person's word on a release's number", () => {
     expect([gh.calls(), w.remoteAt(settleBranch("0.9.0", w.tip)), w.opened(BRANCH), run.latest()?.close?.says]).toEqual([[], "", [], WAITS_FOR_WORD("0.9.0")]);
     // The window sends the field's text without its white space at either end, and the daemon reads it so too.
     give(run.c, 11, " 1.0.0 ");
-    const settled = await run.release((release) => release.close?.says === SETTLE_WAITS);
+    // A read under way at the word renamed nothing at its start, and settles under the word, so the rename comes at that read or the next one.
+    const settled = await run.release((release) => release.close?.says === SETTLE_WAITS && release.milestone?.title === "release: 1.0.0");
     expect(settled).toMatchObject({ version: "1.0.0", milestone: { title: "release: 1.0.0" }, numberTaken: { planned: "0.8.0", proposed: "0.9.0", grounds: GROUNDS, says: null, word: NOW, milestoneSays: null } });
     expect(gh.description()).toBe(`On 2026-12-16 Owlery renamed this milestone from "release: 0.8.0": the release takes 1.0.0 at its close, the number the person gave. The orchestrator proposed 0.9.0, on the grounds: \`${GROUNDS.replace(/\.$/u, "")}\`.`);
     expect([w.remoteAt(settleBranch("1.0.0", w.tip)) !== "", w.remoteAt(settleBranch("0.9.0", w.tip))]).toEqual([true, ""]);
