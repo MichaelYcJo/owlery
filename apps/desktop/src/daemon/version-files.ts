@@ -107,7 +107,7 @@ function versionSpan(text: string): { start: number; end: number } | null {
     if (char === '"') {
       let end = at + 1;
       while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
-      if (depth === 1 && key) {
+      if (key) {
         key = false;
         if (JSON.parse(text.slice(at, end + 1)) === "version") {
           let value = end + 1;

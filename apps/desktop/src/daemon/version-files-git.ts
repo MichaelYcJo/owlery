@@ -50,7 +50,7 @@ export async function versionFilesAt(worktree: string, commit: string): Promise<
 export async function fileAt(worktree: string, commit: string, path: string): Promise<FileAt> {
   const listed = (await gitOut(worktree, ["ls-tree", "-z", "--full-tree", commit, "--", path])).toString("utf8");
   const entry = /^(\d+) (\w+) ([0-9a-f]+)\t/u.exec(listed);
-  if (entry === null || listed.slice(entry[0].length).split("\0")[0] !== path) return { is: "absent" };
+  if (entry === null) return { is: "absent" };
   const [, mode = "", type = "", hash = ""] = entry;
   if (type === "tree") return { is: "other", what: "directory" };
   if (type === "commit") return { is: "other", what: "submodule" };
