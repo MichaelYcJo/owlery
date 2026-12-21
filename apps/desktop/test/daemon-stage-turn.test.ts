@@ -220,7 +220,8 @@ describe("the turn a delegated work item takes at the end of its pull request st
     s.gh.set(`view-fails-${String(s.a.id)}`);
     s.passes(s.w);
     s.readAll();
-    await s.c.until(() => s.merged(s.w));
-    expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
+    // The other's read either brings it up or holds it behind the work item that took the turn.
+    const read = await s.c.until(() => s.merged(s.w) ?? (s.c.workItem(s.w.id)?.pullRequest?.held === BEHIND ? BEHIND : undefined));
+    expect(read).toEqual([s.at.c, s.moved]);
   });
 });
