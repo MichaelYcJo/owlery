@@ -31,7 +31,7 @@ export const SUITE_READERS = {
   "docs/aicd.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
   "docs/aicd.ko.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs and the listing the daemon reads, and its `README.md` for the marker it opens with.
-  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts"],
+  "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/version-files.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   // The table of the pull request check's titles, in both editions, which holds a row for each title the list of accepted inspectors gives and the title of a hotfix branch, and the names of the files of a worktree's setup and of the variables of its ports.
   "README.md": ["apps/desktop/test/pr-check-hotfix.test.ts", "apps/desktop/test/pr-check-post.test.ts", "apps/desktop/test/worktree-ports.test.ts"],
@@ -79,7 +79,7 @@ export const PATH_READERS = {
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects. The listing reads from its text the entries it bundles.
   "apps/desktop/build.mjs": ["apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts"],
   // The version and the pins a case compares with what a build or a setup wrote, the scripts that start the launcher, and the copy the run's app folder holds.
-  "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts"],
+  "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts", "apps/desktop/test/version-files.test.ts"],
   // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
   "apps/desktop/role-bundle": [
     "apps/desktop/test/chain-command-run.ts",
@@ -108,7 +108,7 @@ export const PATH_READERS = {
   // A case reads every module of the window's page and the page itself.
   "apps/desktop/src/renderer": ["apps/desktop/test/themes.test.ts"],
   // A case compares Owlery's own workflow with the one a setup writes.
-  ".github/workflows/owlery-inspection.yml": ["apps/desktop/test/records-place-workflow-text.test.ts"],
+  ".github/workflows/owlery-inspection.yml": ["apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/version-files.test.ts"],
   // A case reads the install's bound in the workflow, and a case hands its path to the listing of the test files that read given paths.
   ".github/workflows/check.yml": ["apps/desktop/test/check-workflow-reader.ts", "apps/desktop/test/check-workflow-result.test.ts", "apps/desktop/test/check-workflow.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   // Paths a case hands the listing of the test files that read given paths, whose answer for each it holds.
