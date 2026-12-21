@@ -20,14 +20,18 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
-import type { ReleaseNumberSubject } from "../src/daemon/daemon-release-number";
+import { ReleaseNumberSubject, type ReleaseNumberUses } from "../src/daemon/daemon-release-number";
+import type { HeadlessSession } from "../src/daemon/daemon-role-sessions";
+import type { GitHubCli } from "../src/daemon/github";
+import type { ReleaseGit } from "../src/daemon/release-close-github";
 import { NUMBER_SAYS } from "../src/daemon/release-number";
-import { RELEASES_FILE } from "../src/daemon/releases";
+import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { told } from "./daemon-role-sessions-cases";
 import { BRANCH, F, NOW, RELEASE, WORK, named, pullLine, settling } from "./release-settle-world";
 import { git } from "./repositories";
+import { until } from "./waits";
 
 /** The grounds of the answer the fake orchestrator gives. */
 const GROUNDS = "A person gains a new step in the release's close.";
@@ -139,6 +143,8 @@ describe("the number a release takes at its close", () => {
     // The other release's close was read while the session works, and the release's own reads kept the sentence and began no session.
     await run.release((release) => release.id === 2 && typeof release.close?.says === "string");
     expect(adapter.starts).toHaveLength(1);
+    // The judgment is given the versions of the repository's other releases, and not the release's own (N5).
+    expect(adapter.starts[0]?.prompt).toContain("- The other releases Owlery holds for the repository that are not closed: `0.7.5`. A number of one of these does not read.");
     const saidOf = (id: number): string[] => [...new Set(run.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? (m.releases ?? []).filter((release) => release.id === id).flatMap((release) => release.close?.says ?? []) : [])))];
     expect(saidOf(1)).toEqual([NUMBER_SAYS.proposing("0.8.0")]);
     answer();
@@ -184,6 +190,8 @@ describe("the number a release takes at its close", () => {
     const w = await settling();
     const adapter = answering();
     const run = await w.start({ roleAdapter: adapter, releaseNumber: true, releaseClose: false });
+    git(w.repo, "tag", "v0.7.0", "main");
+    git(w.repo, "push", "--quiet", "origin", "v0.7.0");
     const store = readFileSync(join(w.base, "run", RELEASES_FILE), "utf8");
     const refs = git(w.remote, "for-each-ref");
     const numbers = (run.d as unknown as { parts: { releaseNumber: ReleaseNumberSubject | null } }).parts.releaseNumber;
@@ -191,8 +199,9 @@ describe("the number a release takes at its close", () => {
     // A pull request merged into `main` whose merge commit `main`'s tip holds, as each one GitHub lists into the default branch.
     w.set("pulls-main", `${JSON.stringify({ number: 1000, title: "feat: earlier work", body: "", state: "closed", merged_at: "2026-12-14T10:00:00Z", merge_commit_sha: w.remoteAt("main"), repository: "owner/project" })}\n`);
     const judged = await numbers?.judgeApart(apart);
-    expect(judged).toMatchObject({ changes: 1, lastTag: null, taken: { version: "0.9.0", grounds: GROUNDS }, says: null, session: { state: "finished" } });
-    expect(await numbers?.judgeApart({ ...apart, branch: "main" })).toEqual({ changes: 0, lastTag: null, taken: null, says: NUMBER_SAYS.noChange("0.8.0"), session: null });
+    expect(judged).toMatchObject({ changes: 1, lastTag: "v0.7.0", taken: { version: "0.9.0", grounds: GROUNDS }, says: null, session: { state: "finished" } });
+    expect(adapter.starts[0]?.prompt).toContain("- The last release's tag on the remote: `v0.7.0`.");
+    expect(await numbers?.judgeApart({ ...apart, branch: "main" })).toEqual({ changes: 0, lastTag: "v0.7.0", taken: null, says: NUMBER_SAYS.noChange("0.8.0"), session: null });
     expect(adapter.starts).toHaveLength(1);
     expect(readFileSync(join(w.base, "run", RELEASES_FILE), "utf8")).toBe(store);
     expect(git(w.remote, "for-each-ref")).toBe(refs);
@@ -210,5 +219,22 @@ describe("the number a release takes at its close", () => {
     expect(adapter.starts).toHaveLength(1);
     expect(w.remoteAt(settleBranch("0.9.0", w.tip))).not.toBe("");
     expect(run.latest()).toMatchObject({ version: "0.9.0", numberTaken: held.numberTaken });
+  });
+
+  it("sends every client the lists once the release took the number its session gave, and asks for the close's read again, called on its own with stand-ins for the store's neighbours and the session (H1, N4)", async () => {
+    const store = new ReleaseStore(undefined, () => NOW);
+    store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
+    store.set(1, { state: "open" });
+    let sent = 0;
+    const reread: number[] = [];
+    const session = { info: { state: "finished", answer: answerOf("0.9.0"), error: null, stopped: null }, ended: Promise.resolve(), started: Promise.resolve({}) } as unknown as HeadlessSession;
+    const uses = { store: { repositories: () => [] }, releases: store, roleSessions: { beginForRepository: () => session, stopHeadless: () => undefined }, broadcastInbox: () => (sent += 1), reread: (id: number) => reread.push(id) } as unknown as ReleaseNumberUses;
+    const subject = new ReleaseNumberSubject({ now: () => NOW }, uses);
+    const repoGit: ReleaseGit = (args) => Promise.resolve(args[0] === "rev-parse" ? "a".repeat(40) : "");
+    const facts = { workItems: [{ issue: 7, branch: "feat/work", archived: false, pullRequest: { number: 1001, state: "merged" as const } }], openPullRequests: [], merged: [{ number: 1001, title: "feat: the work", body: "", mergeCommit: null }], tip: "b".repeat(40) };
+    expect(await subject.step(1, { folder: "/nowhere", cli: {} as GitHubCli, git: repoGit }, facts)).toBe(NUMBER_SAYS.proposing("0.8.0"));
+    await until(() => (reread.length > 0 ? true : undefined), "the read of the close asked again");
+    expect([sent, reread, store.release(1)?.version]).toEqual([1, [1], "0.9.0"]);
+    await subject.close();
   });
 });
