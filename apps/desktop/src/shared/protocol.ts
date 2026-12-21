@@ -45,7 +45,7 @@ import type { OpenPullRequest, PullRequestOpened } from "./protocol-open-pull-re
 import type { ComposeReleaseNote, DraftReleasePublished, PublishDraftRelease, ReleaseNoteComposed } from "./protocol-publish-draft";
 import type { ProposeRelease, ReleaseProposal, WithdrawProposal } from "./protocol-release-proposal";
 import type { BaseFetch, RecordsPlan, Repository } from "./protocol-repository";
-import type { AnswerReleaseMerge, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan, TakeOnIssues } from "./protocol-release";
+import type { AnswerReleaseMerge, AnswerReleaseNumber, ContinueRelease, ListMilestoneIssues, ListMilestones, ListedRelease, MilestoneIssues, Milestones, OpenRelease, PlanRelease, ReleaseOpened, ReleasePlan, TakeOnIssues } from "./protocol-release";
 import type { RouteChoice } from "./protocol-route";
 import type { SettlePlan } from "./protocol-settle";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
@@ -188,13 +188,14 @@ export type ClientMessage =
   | { type: "stopGate"; requestId: number; workItemId: number }
   // A person's press of "Open pull request" in a work item's view (H4 of #64, `daemon/daemon-open-pull-request.ts`). The daemon reads the work item's inspection at its branch's head and the base's hotfix prefix again, and opens the pull request at a cleared head, or on a hotfix branch without one, or ties the branch's one open pull request, through the person's `gh`. It answers with `pullRequestOpened` once the pull request is stored with the work item, and with an `error` that holds its sentence where `pull-request-offer.ts#pullRequestOffer` offers nothing or a refusal, where the work item is archived, being deleted or lost its folder, where its daemon's chain runs or a pane's stage stands, and where git or `gh` refused. A daemon of an earlier build answers with an `error` that carries `unknown`.
   | OpenPullRequest
-  // The dialog "Open a release" of a repository (#919, `protocol-release.ts`): the reads of its open milestones and of a milestone's open issues, the plan of an opening, the press that opens a release, the press that continues an opening that stopped, the answer again on who merges a release that asks it (#1107), and the press that hands over issues of an open release's milestone (#1238) (`daemon/daemon-releases.ts`). A daemon of an earlier build answers each with an `error` that carries `unknown: true`.
+  // The dialog "Open a release" of a repository (#919, `protocol-release.ts`): the reads of its open milestones and of a milestone's open issues, the plan of an opening, the press that opens a release, the press that continues an opening that stopped, the answer again on who merges a release that asks it (#1107), and the press that hands over issues of an open release's milestone (#1238) (`daemon/daemon-releases.ts`), and the person's word on a release's number (#1699, `daemon/daemon-release-number.ts`). A daemon of an earlier build answers each with an `error` that carries `unknown: true`.
   | ListMilestones
   | ListMilestoneIssues
   | PlanRelease
   | OpenRelease
   | ContinueRelease
   | AnswerReleaseMerge
+  | AnswerReleaseNumber
   | TakeOnIssues
   // The dialog that publishes a draft release from the inbox (#1259, `protocol-publish-draft.ts`, `daemon/daemon-publish-draft.ts`). A `composeReleaseNote` has the daemon read the repository's releases again through the person's `gh`, fetch the draft's tag from the remote that names the repository where the clone lacks it, and answer with a `releaseNoteComposed` holding the note composed from the release's changelog fragments (`daemon/release-note.ts`) and the note the draft holds on GitHub, read by the tag. A `publishDraftRelease` carries that note back; it has the daemon read the releases and that note again and publish the draft with `gh release edit <tag> --draft=false` and `--latest` or `--latest=false`, the note on its standard input, and answer with a `draftReleasePublished`, then read the repository's drafts at once. Each is refused with an `error` holding its sentence, nothing composed and nothing published, where the daemon keeps no repository of that id, `gh` stands nowhere, the read of the releases fails, the person's permission does not push, GitHub holds no release of the tag, or the release of the tag is no draft; a `publishDraftRelease` is refused too where the note GitHub holds of the release is no longer the one it carries; a refusal of GitHub's publish holds the first line `gh` printed. The presses of one repository run one at a time. A daemon of an earlier build answers each with an `error` that carries `unknown: true`.
   | ComposeReleaseNote
