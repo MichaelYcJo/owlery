@@ -45,10 +45,12 @@ export async function versionFilesAt(worktree: string, commit: string): Promise<
 /**
  * What the commit holds at `path`, from `git ls-tree` over the whole tree:
  * a file with its mode and its text, nothing, a directory, a link or a
- * submodule. It throws git's first line where git fails.
+ * submodule. The path goes to git as `:(literal)` and itself, so a path that
+ * opens with `:` names no magic of git's pathspecs and is matched as written
+ * (H1). It throws git's first line where git fails.
  */
 export async function fileAt(worktree: string, commit: string, path: string): Promise<FileAt> {
-  const listed = (await gitOut(worktree, ["ls-tree", "-z", "--full-tree", commit, "--", path])).toString("utf8");
+  const listed = (await gitOut(worktree, ["ls-tree", "-z", "--full-tree", commit, "--", `:(literal)${path}`])).toString("utf8");
   const entry = /^(\d+) (\w+) ([0-9a-f]+)\t/u.exec(listed);
   if (entry === null) return { is: "absent" };
   const [, mode = "", type = "", hash = ""] = entry;

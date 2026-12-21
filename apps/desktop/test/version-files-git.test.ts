@@ -49,6 +49,9 @@ describe("the version files read at a commit (#1698, V2)", () => {
     expect(await fileAt(repo, head, "vendor")).toEqual({ is: "other", what: "submodule" });
     expect(await fileAt(repo, head, "MISSING")).toEqual({ is: "absent" });
     expect(await fileAt(repo, head, "VERSION/inside")).toEqual({ is: "absent" });
+    // A path that opens with `:` is a path, and no pathspec of git's: it names no file `VERSION` (round-1#1).
+    expect(await fileAt(repo, head, ":/VERSION")).toEqual({ is: "absent" });
+    expect(await fileAt(repo, head, ":(top)VERSION")).toEqual({ is: "absent" });
     await expect(fileAt(repo, "no-such-commit", "VERSION")).rejects.toThrow(/./u);
     // The path is from the repository's top whichever folder git runs in.
     expect(await fileAt(join(repo, "tool"), head, "VERSION")).toEqual({ is: "file", mode: "100644", text: "0.15.1-next\n" });
