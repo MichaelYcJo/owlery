@@ -261,12 +261,13 @@ of the gate by a command, and nothing broad is run in the gate's place
 (rule 2).
 
 **A note above a run block of `trail/gate.md` is read against the diff.**
-Text stands above a passing run's block in three cases: the note Owlery
+Text stands above a passing run's block in four cases: the note Owlery
 writes where the crafter's pass on the check's newest failure rejected that
 failure, which names the failure record; the sentence Owlery writes where an
-earlier run failed while the machine was over its load; and the notes the
+earlier run failed while the machine was over its load; the notes the
 run's command left, such as a case the gate passed over after it failed once
-and passed alone. The notes you read are the text each check
+and passed alone; and the paragraph Owlery writes of the processes a run
+left once its command had ended. The notes you read are the text each check
 of the work item's inspector module wrote at its newest run. The checks are
 the broad gate and each check your prompt names beside it. A check's newest
 run wrote the text between that check's newest run block and the run block
@@ -285,7 +286,12 @@ which opens `The run at`, names no file the gate passed over: it is the run's
 account of what it did not run, since a skipped file runs only under its
 script and every later gate skips it too. It is a row and no reason, whatever
 the diff reaches. Owlery's sentence about an earlier run names no
-file, so it is a row and no reason by itself. Owlery's note of a rejected
+file, so it is a row and no reason by itself. Owlery's paragraph of the
+processes a run left, which opens `Once its command had ended`, names no
+file the gate passed over: it names each process by its command line, its
+id, its age and its CPU time, or says the processes were not read, and no
+command line tells which case of the diff started the process. It is a row
+and no reason, whatever the diff reaches. Owlery's note of a rejected
 failure says the check failed alone and then passed on a tree that record
 still holds: read the `answer:` of the record's close against the diff. It
 is a `withheld` reason, naming the record, where the diff changes what that

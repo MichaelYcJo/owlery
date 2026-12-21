@@ -527,7 +527,7 @@ describe("the broad gate of a work item's chain", () => {
     expect(existsSync(join(out, "stood"))).toBe(false);
   });
 
-  it("runs the command with `TMPDIR` the folder `tmp` of a folder of the run's own under `/tmp`, and `OWLERY_GATE_NOTES` the file `notes.md` of that folder, so a child the command's program left running names the run's folder in its arguments, and the folder no longer stands once the stage has ended (S1 and S6 of #604)", async () => {
+  it("runs the command with `TMPDIR` the folder `tmp` of a folder of the run's own under `/tmp`, and `OWLERY_GATE_NOTES` the file `notes.md` of that folder, so a child the command's program left running names the run's folder in its arguments, the committed record names that child, read with the machine's `ps`, directly above the run block, and the folder no longer stands once the stage has ended (S1 and S6 of #604, S1 of #602)", async () => {
     const out = outside();
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: leavingCommand(out), gateEnv: env(), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
@@ -539,6 +539,8 @@ describe("the broad gate of a work item's chain", () => {
     expect(left.notes).toBe(join(dirname(left.tmp), "notes.md"));
     expect(alive(left.child)).toBe(true);
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
+    const named = `Once its command had ended, the run below left 1 process running: \`/bin/sh ${left.tmp}/left.sh ${out}\` (pid ${String(left.child)}, running for `.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    expect(git(a.worktree, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 
@@ -549,7 +551,7 @@ describe("the broad gate of a work item's chain", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: 'touch "$OUT/gate.ran"', gateEnv: env({ OUT: out }), gateFolderParent: parent, roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     expect(await c.startChain(a.id)).toBe("done");
-    expect((await c.chain(a.id, "stopped")).says).toMatch(/^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*\/a-file\/owlery-gate-XXXXXX'\.$/u);
+    expect((await c.chain(a.id, "stopped")).says).toMatch(new RegExp(`^The broad gate did not run: the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*/a-file/owlery-gate-${String(process.pid)}-XXXXXX'\\.$`, "u"));
     expect(existsSync(join(out, "gate.ran"))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
   });

@@ -90,13 +90,16 @@ export async function gateOwed(place: Place, standing: Standing, base: ChainBase
  * note of a failure its check's pass rejected where `note` gives one
  * (`gate-stage.ts#rejectedNoteSays`), below the sentence of an earlier
  * run that failed while the machine was over its load where `earlier` gives
- * one, and below the notes the run's command left where `notes` gives them
- * (`gate-folder.ts#gateFolder`), and commits it. It throws a
+ * one, with below it the paragraph of the processes that earlier run left
+ * where `earlierLeft` gives one, below the notes the run's command left where
+ * `notes` gives them (`gate-folder.ts#gateFolder`), and below the paragraph of
+ * the processes this run left where `left` gives one
+ * (`gate-leftovers.ts#leftParagraph`), and commits it. It throws a
  * `ChainStop`, with nothing committed, where the head moved during the run,
  * where the command left a change outside the work item's directory, and
  * where the reader refuses a line of the notes, with the reader's sentence.
  */
-export async function recordGate(place: Place, run: { head: string; base: string; check: string; note?: string | null; earlier?: string | null; notes?: string | null }, inTurn: InTurn = AT_ONCE): Promise<void> {
+export async function recordGate(place: Place, run: { head: string; base: string; check: string; note?: string | null; earlier?: string | null; earlierLeft?: string | null; notes?: string | null; left?: string | null }, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, directory } = place;
   const file = join(directory, GATE_FILE);
   await headStood(worktree, run.head);
@@ -104,8 +107,8 @@ export async function recordGate(place: Place, run: { head: string; base: string
   if (left !== null) throw new ChainStop(`after the run ${left}`);
   // The record's text is built on the file as the head holds it, so no line the worktree alone holds is committed with the run.
   const stood = await fileAt(worktree, run.head, relative(worktree, file));
-  const above = [run.note ?? null, run.earlier ?? null].filter((text): text is string => text !== null).join("\n\n");
-  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), { head: run.head, base: run.base, check: run.check === BROAD_GATE_CHECK.name ? null : run.check }, above === "" ? null : above, run.notes ?? null)) }, inTurn);
+  const above = [run.note ?? null, run.earlier ?? null, run.earlierLeft ?? null].filter((text): text is string => text !== null).join("\n\n");
+  await commitRecords(place, [file], GATE_SUBJECT, { write: () => writeRecordFile(worktree, file, gateText(stood, basename(directory), { head: run.head, base: run.base, check: run.check === BROAD_GATE_CHECK.name ? null : run.check }, above === "" ? null : above, run.notes ?? null, run.left ?? null)) }, inTurn);
 }
 
 /** Throws a `ChainStop` where the worktree's head is no longer `head`, the commit a run of a check ran on. */

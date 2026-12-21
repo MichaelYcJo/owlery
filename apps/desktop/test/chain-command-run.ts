@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chainCommand } from "../src/daemon/chain-command";
 import type { CommandEnd } from "../src/daemon/chain-command-here";
+import type { SignalEnds } from "../src/daemon/chain-command-signals";
 import { MARKER } from "../src/shared/protocol-repository";
 import { SKELETON_NAMES, SKELETONS, type SkeletonName } from "../src/shared/protocol-skeletons";
 import { clean, givenRound, givenInspection, runSection } from "./chain-roles";
@@ -89,10 +90,12 @@ export function commandWorld(gate = "true", bound: number | null = WORLD_BOUND):
  * `main` as the base, and `env` adds to it or replaces of it.
  * `roundsCeiling` is the round the command stops at, its own ceiling where
  * none is given, `bundleDir` the role bundle beside the command, the
- * tree's where none is given, and `gateFolderParent` the folder each run of
- * a check makes its folder in, `/tmp` where none is given.
+ * tree's where none is given, `gateFolderParent` the folder each run of
+ * a check makes its folder in, `/tmp` where none is given, and `signals`
+ * what a signal sent to the command ends while a run of `gate` holds a
+ * folder, none where none is given.
  */
-export async function commandOn(cleanups: Cleanups, options: { env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string; gateLimitMs?: number; gateFolderParent?: string } & ({ gate?: string; world?: undefined } | { gate?: undefined; world: { copy(cleanups: Cleanups): Promise<CommandWorld> } }) = {}) {
+export async function commandOn(cleanups: Cleanups, options: { env?: Record<string, string | undefined>; roundsCeiling?: number; bundleDir?: string; gateLimitMs?: number; gateFolderParent?: string; signals?: SignalEnds } & ({ gate?: string; world?: undefined } | { gate?: undefined; world: { copy(cleanups: Cleanups): Promise<CommandWorld> } }) = {}) {
   let made: CommandWorld;
   if (options.world === undefined) {
     made = commandWorld(options.gate);
@@ -104,7 +107,7 @@ export async function commandOn(cleanups: Cleanups, options: { env?: Record<stri
   const told: string[] = [];
   /** Runs the command in the repository. `input` is what its input holds, which `ask` alone reads, `cwd` another folder to run it in, and `bundleDir` the role bundle beside it, which a call that passes `null` runs beside none. */
   const run = (args: string[], env: Record<string, string | undefined> = {}, input = "", cwd = repo, bundleDir: string | null = options.bundleDir ?? BUNDLE): Promise<CommandEnd> =>
-    chainCommand(args, { cwd, env: { PATH: process.env.PATH, HOME: folder, OWLERY_RUN_DIR: runDir, OWLERY_BASE: "main", ...options.env, ...env }, bundleDir: bundleDir ?? undefined, version: VERSION, now: () => NOW, roundsCeiling: options.roundsCeiling, gateLimitMs: options.gateLimitMs, gateFolderParent: options.gateFolderParent, input: () => Promise.resolve(input), say: (line) => told.push(line) });
+    chainCommand(args, { cwd, env: { PATH: process.env.PATH, HOME: folder, OWLERY_RUN_DIR: runDir, OWLERY_BASE: "main", ...options.env, ...env }, bundleDir: bundleDir ?? undefined, version: VERSION, now: () => NOW, roundsCeiling: options.roundsCeiling, gateLimitMs: options.gateLimitMs, gateFolderParent: options.gateFolderParent, signals: options.signals, input: () => Promise.resolve(input), say: (line) => told.push(line) });
   /** What a subcommand printed as its JSON object. It throws the command's sentence where it was refused. */
   const said = async <T = Owed>(args: string[], env?: Record<string, string | undefined>): Promise<T> => {
     const end = await run(args, env);
