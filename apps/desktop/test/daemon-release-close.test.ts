@@ -315,6 +315,19 @@ describe("the daemon's close of a release", () => {
     expect(git(w.remote, "show", "refs/tags/v0.8.0:VERSION")).toBe("0.8.0\n");
   });
 
+  it("asks no merge where the version file at the head GitHub names for the release's pull request does not hold the release's number, though the branch's tip holds it, and says which file names what (#1698's C2)", async () => {
+    // GitHub names the head of a branch that still names the marker, as where the pull request's head is not the tip the close read.
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { version: "0.8.0", everyMs: 200, before: (gh) => gh.set("branch-80", "release/stale") });
+    git(w.repo, "switch", "--quiet", "-c", "release/stale", "release/v0.8.0");
+    writeFileSync(join(w.repo, "VERSION"), "0.7.1-next\n");
+    git(w.repo, "commit", "--quiet", "-am", "chore: the marker");
+    git(w.repo, "push", "--quiet", "origin", "release/stale");
+    git(w.repo, "switch", "--quiet", "main");
+    const held = await w.release("0.8.0", (release) => release.close?.says?.startsWith("The head of") === true);
+    expect(held.close?.says).toBe("The head of the release's pull request #80 names another version than the release's number `0.8.0`: `VERSION` names `0.7.1-next`, so Owlery does not merge it.");
+    expect(w.gh.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("api graphql"))).toEqual([]);
+  });
+
   it("merges and tags a release whose kept answer carries the words of releases 0.9.0 and 0.10.0, as it does under the words now shown (#1395, A14)", async () => {
     const earlier = releaseOf(1, "0.8.0", "owlery");
     const stored = { ...earlier, answers: { ...earlier.answers, releaseMerge: { by: "owlery" as const, words: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them", at: NOW } } };
