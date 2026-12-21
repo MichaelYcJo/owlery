@@ -315,6 +315,25 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     await staged(8);
     expect(await onTip(w, STORED_BASE, w.at, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
   });
+
+  it("holds the turn a work item took at its stage through the bring-up that hands its merge git cannot make to the crafter, and frees it where the pass made no merge, so the next that waits is brought up (#1081 H2, #920's A1 and A9)", async () => {
+    const w = await opened();
+    const { bringUp, stored, started, onTip } = subject(() => null, (id) => id === 7);
+    const conflicted = baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    stored.set(7, { ...holding(7), chain: { state: "rested", says: "", stages: [], since: NOW }, pullRequest: { state: "open", base: BASE } as PullRequest });
+    await bringUp.onStage({ repository: { folder: w.made.repo }, item: { id: 7, baseBranch: STORED_BASE } }, { merge: "Owlery", destination: "open the pull request" });
+    // While its checks run, another that git can merge the base into waits behind it.
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+    // Its checks passed, and its head conflicts with the base: the read frees the turn and the bring-up takes it back for the crafter's pass.
+    bringUp.onRead(7, { given: true, cleared: true, checks: "passed" });
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: true, held: TIP });
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+    // The pass made no merge, so the head and the base's commit stand: the read carries the conflict's sentence and frees the turn.
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: true, held: TIP });
+    expect(started).toEqual([[7, { name: STORED_BASE, commit: conflicted }], [10, { name: STORED_BASE, commit: conflicted }]]);
+  });
 });
 
 describe("the bring-up of a delegated work item's branch to its base", () => {
