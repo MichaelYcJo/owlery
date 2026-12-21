@@ -42,12 +42,17 @@ function plainEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("OWLERY_") && !name.startsWith("VITEST") && name !== "NODE_ENV" && name !== "TEST"));
 }
 
+/** The real paths of the person's shared temporary folder, in which a case of a tree leaves nothing. */
+const SHARED_REAL = [realpathSync(SHARED), realpathSync("/tmp")];
+
 /**
  * A tree whose configuration takes its one test file, whose case writes the
  * folders under its temporary folder whose names begin `owlery-suite-`, each
  * with what it holds, into `<out>/seen.json`, and runs `leavingCommand(out)`,
- * so a child it leaves runs while `out` stands. The child is ended at the
- * case's end. It gives the tree.
+ * so a child it leaves runs while `out` stands. Where its temporary folder is
+ * the person's shared one, as under a launcher that hands it on, the case
+ * writes only `<out>/tmp.json` and leaves nothing there. The child is ended
+ * at the case's end. It gives the tree.
  */
 function leavingTree(out: string): string {
   const tree = folder();
@@ -59,11 +64,13 @@ function leavingTree(out: string): string {
     join(tree, "leaves.test.mjs"),
     [
       'import { execSync } from "node:child_process";',
-      'import { readdirSync, writeFileSync } from "node:fs";',
+      'import { readdirSync, realpathSync, writeFileSync } from "node:fs";',
       'import { tmpdir } from "node:os";',
       'import { join } from "node:path";',
       'import { it } from "vitest";',
       `it("leaves a child", () => {`,
+      `  writeFileSync(${JSON.stringify(join(out, "tmp.json"))}, JSON.stringify(tmpdir()));`,
+      `  if (${JSON.stringify(SHARED_REAL)}.includes(realpathSync(tmpdir()))) return;`,
       `  writeFileSync(${JSON.stringify(join(out, "seen.json"))}, JSON.stringify(${seen}));`,
       `  execSync(${JSON.stringify(leavingCommand(out))});`,
       "});",
@@ -74,6 +81,11 @@ function leavingTree(out: string): string {
     if (existsSync(join(out, "left.json"))) endChild(leftIn(out).child);
   });
   return tree;
+}
+
+/** The temporary folder the case of the tree written for `out` was given. */
+function tmpOf(out: string): string {
+  return JSON.parse(readFileSync(join(out, "tmp.json"), "utf8")) as string;
 }
 
 /** Starts the launcher on the tree's one file with `TMPDIR` set to `tmp`, and the mark of a held turn, so it takes no turn, and gives its exit code. */
@@ -91,8 +103,9 @@ describe("the folder of a launcher's run", () => {
   it("is, where the launcher was handed the person's shared folder, a folder of its own under `/tmp` whose `tmp` its cases make their files in, named in the arguments of a child a case left, and gone once the launcher has exited (H1, S1, S7)", async () => {
     const out = folder();
     expect(await launch(leavingTree(out), SHARED)).toBe(0);
+    expect(tmpOf(out)).toMatch(RUN_TMP);
     const left = leftIn(out);
-    expect(left.tmp).toMatch(RUN_TMP);
+    expect(left.tmp).toBe(tmpOf(out));
     // The socket path of `hooks.test.ts`, `<tmp>/owlery-hooks-XXXXXX/hooks.sock`, is 67 bytes under it, within the 103 macOS's `nc` reaches.
     expect(Buffer.byteLength(join(left.tmp, "owlery-hooks-XXXXXX", "hooks.sock"))).toBe(67);
     expect(commandLine(left.child)).toContain(`${dirname(left.tmp)}/`);
@@ -116,7 +129,7 @@ describe("the folder of a launcher's run", () => {
     const outs = [folder(), folder()];
     const trees = outs.map((out) => leavingTree(out));
     expect(await Promise.all(trees.map((tree) => launch(tree, SHARED)))).toEqual([0, 0]);
-    const tmps = outs.map((out) => leftIn(out).tmp);
+    const tmps = outs.map((out) => tmpOf(out));
     expect(tmps).toEqual([expect.stringMatching(RUN_TMP), expect.stringMatching(RUN_TMP)]);
     expect(dirname(tmps[0] ?? "")).not.toBe(dirname(tmps[1] ?? ""));
   }, 120_000);
@@ -148,6 +161,6 @@ describe("a launcher whose run's folder cannot be made", () => {
       ({ stderr }) => ({ code: 0, stderr }),
       (error: { code?: number; stderr?: string }) => ({ code: error.code, stderr: error.stderr ?? "" }),
     );
-    expect([ran.code, ran.stderr, connections, existsSync(join(out, "seen.json"))]).toEqual([1, `The launcher ran nothing and took no slot of the machine, since the run's folder was not made in ${file}: ENOTDIR: not a directory, mkdtemp '${file}/owlery-suite-XXXXXX'.\n`, 0, false]);
+    expect([ran.code, ran.stderr, connections, existsSync(join(out, "tmp.json"))]).toEqual([1, `The launcher ran nothing and took no slot of the machine, since the run's folder was not made in ${file}: ENOTDIR: not a directory, mkdtemp '${file}/owlery-suite-XXXXXX'.\n`, 0, false]);
   }, 120_000);
 });
