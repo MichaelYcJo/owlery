@@ -1,5 +1,11 @@
 # Plan: 1797830000-the-number-cases-run-out-their-waits-on-the-hosted-runner
 
+## Phases
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | N6 and N4 of `apps/desktop/test/daemon-release-number.test.ts` make the session's end before the session begins, and N13 holds its session until a read of the close has listed the pull requests after #1002 opened. | In `apps/desktop`: `pnpm run typecheck`; `node scripts/test-in-electron.mjs test/daemon-release-number.test.ts`, at speed and with `OWLERY_TEST_SLOW=1`; the probe that delays the fake adapter's start, red at the base and green with the change. The run on GitHub's hosted macOS runner is a later act: the `unit` jobs of `.github/workflows/check.yml` run only on a pull request into `main`, so the orchestrator runs the failed jobs of release 0.15.0's pull request #1750 again once this work item has merged into `release/next`, and the file passes there. | `81186bebc` |
+
 ## Judgments of the run
 
 | Date | Judgment | Grounds | Judged against |
