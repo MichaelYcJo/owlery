@@ -52,6 +52,12 @@ The assertion that no second session began should count the sessions the daemon 
 
 The fix pass also owes the statements of this fact in the records: the N4 sentences of `changelog.md:5` and `changelog.md:1`, and row 2 of `frame/plan.md` *Judgments of the run*, which lists what the search found. Each case is shown red as these probes showed it, with the adapter's start delayed, under contract rule 15.
 
+```aicd
+verdict: fixed eeadfcc2e
+answer: The paste-ready fix was read against N4 and A7/A13 and applied: each case waits for the fake adapter's start (`adapter.starts.length > 0`) after the sentence that the session works, and counts the sessions begun as the distinct ids of the `headless` messages the daemon told the client (`told` from `daemon-role-sessions-cases.ts`, now imported by `daemon-release-settle-judgment.test.ts`) before it asserts the adapter's one start. The records that stated the search's reach were rewritten: row 2 of `frame/plan.md` *Judgments of the run* names this round's search of `adapter.starts` and the cases it found, phase 1's Delivers cell names both cases, and `changelog.md` gains the bullet of the start read once it came and says N4 had the same form without saying it failed. Shown red, then green, under a fake adapter whose start comes 1.5 s late: executed `node scripts/test-in-electron.mjs test/test_tmp_n4_late_start.test.ts test/test_tmp_a7_late_start.test.ts --reporter=verbose` in `apps/desktop`, the round's probes with A7's fixed form added, where N4 and A7 as the head held them failed and N4 with the wait for the start and A7 fixed passed; executed `pnpm run typecheck`, exit 0; executed `node scripts/test-in-electron.mjs test/daemon-release-number.test.ts test/daemon-release-settle-judgment.test.ts`, at speed and with `OWLERY_TEST_SLOW=1`, `Tests  28 passed (28)` each. The probes were removed from the tree after the run.
+location: `apps/desktop/test/daemon-release-number.test.ts:183`, `apps/desktop/test/daemon-release-number.test.ts:188`, `apps/desktop/test/daemon-release-settle-judgment.test.ts:282`, `apps/desktop/test/daemon-release-settle-judgment.test.ts:290`
+```
+
 ### 2. The later act the plan and the memo give the hosted run can be read as a re-run of the failed run, which tests the commit before the change
 
 ```aicd
@@ -71,6 +77,12 @@ The run on GitHub's hosted macOS runner is a later act: the `unit` jobs of `.git
 gaps.md, ## Not verified, the second row's answerer cell:
 
 a later act, phase 1: the orchestrator's read of the `unit` jobs of the run of `check` on release 0.15.0's pull request #1750 at the head that holds this work item's merge, the jobs of `.github/workflows/check.yml` that run only on a pull request into `main`
+```
+
+```aicd
+verdict: fixed eeadfcc2e
+answer: The paste-ready text was applied as written: phase 1's *Verified by* cell in `frame/plan.md` and the second row of `gaps.md` now give the hosted run to the orchestrator's read of the `unit` jobs of the run of `check` on #1750 at the head that holds this work item's merge, and the cell says a re-run of an earlier run's failed jobs runs that run's commit. The memo's row also names `daemon-release-settle-judgment.test.ts`, whose case finding 1 changed.
+location: `agentory/threads/1797830000-the-number-cases-run-out-their-waits-on-the-hosted-runner/frame/plan.md:7`, `agentory/threads/1797830000-the-number-cases-run-out-their-waits-on-the-hosted-runner/gaps.md:8`
 ```
 
 ## Confirmations
