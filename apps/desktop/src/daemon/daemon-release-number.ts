@@ -1,5 +1,6 @@
 // The daemon's steps of a release's number at its close (issue #1673,
-// `frame/design.md` *Scope* item 2, N1, N4, N6, N9 to N14, H1, H4 and H5):
+// `frame/design.md` *Scope* item 2, N1, N4, N6, N9 to N14, M1 to M5, H1, H4
+// and H5):
 // where a release that reads `open` owes the judgment of its number
 // (`release-number.ts#numberOwed`), the close's read of the release
 // (`daemon-release-close.ts#ReleaseCloseSubject`) calls `step` before it reads
@@ -16,12 +17,18 @@
 // keeps its planned one with a sentence (`releases.ts#ReleaseStore.takeNumber`),
 // every client is sent the lists, and the release's close is read again. A
 // set with no change and a session the role sessions refuse to begin keep
-// the planned number in the same read, and the close goes on there.
+// the planned number in the same read, and the close goes on there. Where the
+// release took another number than its planned one, each read of its close,
+// open or closing, first calls `rename`, which renames its milestone on
+// GitHub to the number taken, with a line of why in its description, until
+// the rename holds or finds a title a person gave, and holds nothing of the
+// close where it fails.
 //
 // It runs one judgment at a time for a release, and keeps nothing of one the
 // daemon's close or the repository's removal cut, so the next daemon judges
-// the release again. It writes nothing to GitHub and to the repository but
-// what a fetch writes of the remote's branches. The root (`daemon.ts#Daemon`)
+// the release again. It writes nothing to GitHub but the rename of a
+// milestone, and nothing to the repository but what a fetch writes of the
+// remote's branches. The root (`daemon.ts#Daemon`)
 // builds it where its option turns it on (`ReleaseNumberOptions`), and the
 // daemon's entry (`main.ts`) turns it on. `judgeApart` judges the number of a
 // release no store holds and keeps nothing, which the run on the real path
@@ -31,8 +38,9 @@ import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { GitHubCli } from "./github";
 import type { CloseFacts, MergedPullRequest } from "./release-close";
+import { CLOSE_AGAIN, readMilestone, renameMilestone } from "./milestones";
 import { type ReleaseGit, fetchTip, readPullRequestsInto, releaseGit, unreleasedOf } from "./release-close-github";
-import { NUMBER_SAYS, type NumberTaken, closeChangesOf, closeNumberOf, numberOwed, numberPrompt } from "./release-number";
+import { NUMBER_SAYS, type NumberTaken, closeChangesOf, closeNumberOf, numberOwed, numberPrompt, renameOwed, renamedDescription } from "./release-number";
 import { type Change, lastTagOf } from "./release-proposal";
 import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
@@ -50,7 +58,7 @@ export interface ReleaseNumberUses {
   /** The repositories, each with its main checkout's folder. */
   store: Pick<RepositoryStore, "repositories">;
   /** The releases, which the opening's subject holds (`daemon-releases.ts#ReleasesSubject.releases`). */
-  releases: Pick<ReleaseStore, "releases" | "release" | "takeNumber">;
+  releases: Pick<ReleaseStore, "releases" | "release" | "takeNumber" | "keepMilestone">;
   /** The environment the person's git and `gh` run with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
@@ -183,6 +191,40 @@ export class ReleaseNumberSubject {
     await Promise.race([begun.session.ended, firedOf(this.closing.signal)]);
     const outcome = await this.outcome(release.version, begun.session, given);
     return { ...counted, taken: "taken" in outcome ? outcome.taken : null, says: "says" in outcome ? outcome.says : null, session: begun.session.info };
+  }
+
+  /**
+   * The rename of the release's milestone in a read of its close, where the
+   * release took another number than its planned one and keeps its
+   * milestone under the planned number's title
+   * (`release-number.ts#renameOwed`, M1 to M5): it reads the milestone by its
+   * number through the close's `gh`, and where GitHub holds it under that
+   * title, renames it `release: <version>` and gives its description the line
+   * of M2, in one call (`milestones.ts#renameMilestone`), and the release
+   * keeps the title GitHub answered with and no sentence; where GitHub holds
+   * another title, it changes nothing on GitHub and the release keeps that
+   * title (M4). A read or a change that fails, or that GitHub refuses, leaves
+   * the title as the release keeps it with the sentence of M5, so the next
+   * read tries again, and the close goes on in the same read. A call the
+   * daemon's close ended keeps nothing. Every client is sent the lists where
+   * the release changed.
+   */
+  async rename(releaseId: number, cli: GitHubCli): Promise<void> {
+    const release = this.uses.releases.release(releaseId);
+    if (release === undefined) return;
+    const owed = renameOwed(release);
+    if (owed === null) return;
+    let title: string = owed.from;
+    let says: string | null = null;
+    try {
+      const read = await readMilestone(cli, owed.milestone, CLOSE_AGAIN);
+      title = read.title === owed.from ? (await renameMilestone(cli, owed.milestone, owed.to, renamedDescription(read.description, owed, (this.options.now ?? Date.now)()))).title : read.title;
+    } catch (error) {
+      if (this.closing.signal.aborted || cli.ended?.aborted === true) return;
+      says = NUMBER_SAYS.milestoneKept(owed, wordsOf(error));
+    }
+    const before = release.numberTaken?.says ?? null;
+    if (this.uses.releases.keepMilestone(releaseId, title, says) && (title !== owed.from || says !== before)) this.uses.broadcastInbox();
   }
 
   /** Stops the session of each judgment of the repository under way, at its removal, as a request stops one, and keeps nothing of it (N12). */

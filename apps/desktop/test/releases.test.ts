@@ -272,6 +272,22 @@ describe("the releases the daemon keeps", () => {
       expect(readFileSync(join(runDir, RELEASES_FILE), "utf8")).toBe(before);
     });
 
+    it("keeps the title GitHub holds of the milestone and the sentence of the number taken of a release that reads open or closing, holds a milestone and took a number, writes them with each other field as the file held it, and changes no other release (M1, M4, M5)", () => {
+      const milestone = { number: 33, title: "release: 0.8.0", url: "u", made: true, description: null, dueOn: "2027-01-01" };
+      const taken = { ...ADDED, version: "0.9.0", milestone, numberTaken: { ...TAKEN, later: 1 } };
+      const runDir = runFolder();
+      writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 9, releases: [{ ...taken, state: "open" }, { ...taken, id: 2, state: "closing" }, { ...taken, id: 3, state: "closed" }, { ...taken, id: 4, state: "open", numberTaken: null }, { ...taken, id: 5, state: "open", milestone: null }] }));
+      const store = new ReleaseStore(runDir, () => PRESS);
+      expect(store.keepMilestone(1, "release: 0.8.0", "kept")).toBe(true);
+      expect(store.keepMilestone(2, "release: 0.9.0", null)).toBe(true);
+      for (const id of [3, 4, 5, 9]) expect(store.keepMilestone(id, "release: 0.9.0", "x"), String(id)).toBe(false);
+      const [first, second, ...rest] = fileOf(runDir).releases;
+      expect(first).toEqual({ ...taken, state: "open", numberTaken: { ...TAKEN, later: 1, says: "kept" } });
+      expect(second).toEqual({ ...taken, id: 2, state: "closing", milestone: { ...milestone, title: "release: 0.9.0" } });
+      expect(rest).toEqual([{ ...taken, id: 3, state: "closed" }, { ...taken, id: 4, state: "open", numberTaken: null }, { ...taken, id: 5, state: "open", milestone: null }]);
+      expect(new ReleaseStore(runDir).release(2)).toMatchObject({ milestone: { title: "release: 0.9.0" }, numberTaken: { says: null } });
+    });
+
     it("reads an entry with no number taken, as an earlier build wrote it, and one whose number taken is not of H1's form as a release that took none, sets no file aside, and writes the field back as it stood (E1)", () => {
       const { numberTaken: _numberTaken, ...earlier } = { ...ADDED, state: "open" };
       expect(releaseOf(earlier)?.numberTaken).toBeNull();

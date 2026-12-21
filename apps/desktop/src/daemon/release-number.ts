@@ -1,16 +1,19 @@
 // The decisions of a release's number at its close (issue #1673,
 // `frame/design.md` *Scope* item 1): whether the number is owed (N1 to N3),
 // the set of changes the orchestrator's judgment is given (H3), the
-// judgment's prompt (N5), the reading of its answer (H2, N7, N8), and the
-// sentence of each number the release keeps as planned (N7, N9). The
-// judgment is the release's proposal of `release-proposal.ts`, asked a
+// judgment's prompt (N5), the reading of its answer (H2, N7, N8), the
+// sentence of each number the release keeps as planned (N7, N9), whether the
+// release's milestone owes its rename and what the rename writes (M1 to M5),
+// and the paragraph the body of the release's pull request gains (B1, B2).
+// The judgment is the release's proposal of `release-proposal.ts`, asked a
 // second time at the close, for the number alone, so this module composes
 // that module's parts.
 //
 // This module reads no git, no `gh`, no store and no session.
-import type { Release } from "../shared/protocol-release";
+import { type Release, releaseMilestoneTitle } from "../shared/protocol-release";
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { StagePrompt } from "./chain/prompts";
+import { dayOf } from "./chain/routing";
 import { listedWords } from "./chain/says";
 import { type Kind, PROPOSED_NUMBER_BLOCK, type Spec } from "./record-blocks";
 import { type CloseFacts, type MergedPullRequest, closeOwed } from "./release-close";
@@ -150,4 +153,61 @@ export const NUMBER_SAYS = {
     if (!started) return `The orchestrator's session did not start, ${kept}${words}.`;
     return `The orchestrator's session failed, ${kept}${words}.`;
   },
+  /** The release's milestone keeps its planned number's title, since a read or the change of the rename failed or GitHub refused it, with the call's words, and each read of the close tries the rename again (M5). */
+  milestoneKept: (rename: Pick<MilestoneRename, "from" | "to">, words: string): string => `The release's milestone keeps its title "${rename.from}", since Owlery could not rename it "${rename.to}", and each read of the close tries again: ${clause(words)}.`,
 } as const;
+
+/** The rename of a release's milestone that its close owes (M1): the milestone's number, the title it bears, the title it takes, the number the release takes and the grounds the release keeps. */
+export interface MilestoneRename {
+  milestone: number;
+  from: string;
+  to: string;
+  version: string;
+  grounds: string | null;
+}
+
+/**
+ * The rename of the release's milestone that its close owes, or null where
+ * it owes none (M1, M3, M4): the release reads `open` or `closing`, it took
+ * a number other than its planned one, and the title it keeps of its
+ * milestone is the planned number's, `release: <planned>`. A release that
+ * kept its planned number owes none (M3), and so does one whose kept title
+ * is any other, as after a rename that held or after a read that found the
+ * title a person gave (M4), so no later read asks again.
+ */
+export function renameOwed(release: Pick<Release, "state" | "version" | "milestone" | "numberTaken">): MilestoneRename | null {
+  const { milestone, numberTaken } = release;
+  if (release.state !== "open" && release.state !== "closing") return null;
+  if (milestone === null || numberTaken === null || numberTaken.planned === release.version) return null;
+  const from = releaseMilestoneTitle(numberTaken.planned);
+  if (milestone.title !== from) return null;
+  return { milestone: milestone.number, from, to: releaseMilestoneTitle(release.version), version: release.version, grounds: numberTaken.grounds };
+}
+
+/** The one line a renamed milestone's description gains (M2): the day of the daemon's clock `at`, the title the milestone bore, that the release takes its number at its close, and the grounds where the release keeps any. */
+export function renameLine(rename: Omit<MilestoneRename, "milestone">, at: number): string {
+  const grounds = rename.grounds === null ? "" : ` The orchestrator's grounds: ${clause(rename.grounds)}.`;
+  return `On ${dayOf(at)} Owlery renamed this milestone from "${rename.from}": the release takes ${rename.version} at its close.${grounds}`;
+}
+
+/** The description a renamed milestone takes (M2): the one GitHub held at the read, without the white space at its end, then a blank line and the line of `renameLine`. An empty description takes the line alone, with no blank line before it. */
+export function renamedDescription(description: string, rename: Omit<MilestoneRename, "milestone">, at: number): string {
+  const kept = description.trimEnd();
+  return [...(kept === "" ? [] : [kept]), renameLine(rename, at)].join("\n\n");
+}
+
+/**
+ * The paragraph the body of the release's pull request gains after its
+ * first one, or null where the release took no number (B1 to B3): a release
+ * that took another number than its planned one names both and the grounds
+ * (B1), one whose judgment gave its planned number says it keeps it, with
+ * the grounds (B2), and one kept as planned with no answer read gives the
+ * sentence it keeps of why (N7, N9).
+ */
+export function numberParagraph(release: Pick<Release, "version" | "numberTaken">): string | null {
+  const taken = release.numberTaken;
+  if (taken === null) return null;
+  if (taken.grounds === null) return taken.says;
+  if (taken.planned === release.version) return `The release keeps its planned number ${taken.planned} at its close, on the orchestrator's grounds: ${clause(taken.grounds)}.`;
+  return `The release was planned as ${taken.planned} and takes ${release.version} at its close, on the orchestrator's grounds: ${clause(taken.grounds)}.`;
+}

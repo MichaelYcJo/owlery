@@ -280,6 +280,29 @@ export class ReleaseStore {
     return true;
   }
 
+  /**
+   * Keeps what a read of the release's milestone after its number was taken
+   * found, and writes the file (issue #1673, `frame/design.md` H1, M1, M4 and
+   * M5): the title of its milestone becomes `title`, the one GitHub holds
+   * after the rename or at the read, and the sentence of its `numberTaken`
+   * becomes `says`, each other field of both as the file held it. It does so
+   * for a release that reads `open` or `closing`, holds a milestone and took
+   * a number, and answers whether it held one, changing nothing otherwise.
+   */
+  keepMilestone(id: number, title: string, says: string | null): boolean {
+    const entry = this.closable(id);
+    if (entry === undefined || entry.release.milestone === null || entry.release.numberTaken === null) return false;
+    const milestone = isRecord(entry.raw.milestone) ? entry.raw.milestone : {};
+    const taken = isRecord(entry.raw.numberTaken) ? entry.raw.numberTaken : {};
+    const raw = { ...entry.raw, milestone: { ...milestone, title }, numberTaken: { ...taken, says } };
+    const release = releaseOf(raw);
+    if (release === null || release.numberTaken === null) throw new Error(`the milestone of release ${String(id)} leaves no release of the file's form`);
+    entry.raw = raw;
+    entry.release = release;
+    this.write();
+    return true;
+  }
+
   /** Sets the person's answer again on who merges the release into the default branch and tags it, and writes the file, for a release that reads `open` or `closing`. It answers as `setClose` answers. */
   answerReleaseMerge(id: number, answer: Answer): boolean {
     const entry = this.closable(id);

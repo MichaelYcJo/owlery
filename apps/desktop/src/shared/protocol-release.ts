@@ -37,7 +37,7 @@ export interface ReleaseAnswers {
   releaseMerge: Answer;
 }
 
-/** The milestone a release took or made on GitHub: its number, its title, its address, whether the daemon made it, and, for a milestone the opening took as it stood, the description a person wrote on it, as the opening read it before adding its paragraph (`daemon/release-opening.ts#takenDescription`, #1250), or null for a milestone the daemon made and for a release an earlier build kept without it. */
+/** The milestone a release took or made on GitHub: its number, its title, which is the one GitHub held at the close's last rename or read of it once the release took another number than its planned one (`daemon/daemon-release-number.ts#ReleaseNumberSubject.rename`, #1673's H1), its address, whether the daemon made it, and, for a milestone the opening took as it stood, the description a person wrote on it, as the opening read it before adding its paragraph (`daemon/release-opening.ts#takenDescription`, #1250), or null for a milestone the daemon made and for a release an earlier build kept without it. */
 export interface ReleaseMilestone {
   number: number;
   title: string;
@@ -125,7 +125,8 @@ export interface Release {
  * H1): `planned`, the version it held before the step; `grounds`, the one
  * line of grounds of the orchestrator's answer, or null where the release
  * kept its planned number with no answer read; `says`, one sentence a person
- * reads of why the release kept its planned number, or null; and `at`, the
+ * reads of why the release kept its planned number, or of why its milestone
+ * kept the planned number's title (M5), or null; and `at`, the
  * daemon's clock at the step, in milliseconds. From the step on, the
  * release's `version` is the number it took, which is `planned` where the
  * release kept it.
