@@ -37,7 +37,7 @@ export interface ReleaseAnswers {
   releaseMerge: Answer;
 }
 
-/** The milestone a release took or made on GitHub: its number, its title, its address, whether the daemon made it, and, for a milestone the opening took as it stood, the description a person wrote on it, as the opening read it before adding its paragraph (`daemon/release-opening.ts#takenDescription`, #1250), or null for a milestone the daemon made and for a release an earlier build kept without it. */
+/** The milestone a release took or made on GitHub: its number, its title, which is the one GitHub held at the close's last rename or read of it once the release took another number than its planned one (`daemon/daemon-release-number.ts#ReleaseNumberSubject.rename`, #1673's H1), its address, whether the daemon made it, and, for a milestone the opening took as it stood, the description a person wrote on it, as the opening read it before adding its paragraph (`daemon/release-opening.ts#takenDescription`, #1250), or null for a milestone the daemon made and for a release an earlier build kept without it. */
 export interface ReleaseMilestone {
   number: number;
   title: string;
@@ -71,9 +71,12 @@ export interface ReleaseClose {
 
 /**
  * A release as the daemon keeps it (`frame/design.md` H1 of #919): its id,
- * which only rises; its repository's id in `repositories.json`; the number
- * the person typed, the one the release is planned to take, which names its
- * milestone alone (`isReleaseVersion`, #1672's H2); its branch, the
+ * which only rises; its repository's id in `repositories.json`; its number
+ * (`isReleaseVersion`): the planned one the person typed at the opening,
+ * which names its milestone alone (#1672's H2), until its close takes the
+ * release's own number (`numberTaken`, #1673's H1), and that number from
+ * then on, which the settle's branch, the title of the release's pull
+ * request and its tag carry; its branch, the
  * integration branch for a release this build opens (`INTEGRATION_BRANCH`)
  * and `release/v<version>` for one an earlier build opened, which keeps it;
  * the remote's name; the default branch's name at the opening; the commit the
@@ -87,7 +90,10 @@ export interface ReleaseClose {
  * or null until the daemon first reads it, as a file that holds none reads;
  * and the daemon's proposal its press carried, as the press carried it, or
  * null where the press carried none, as a file that holds none, or one that
- * does not read, reads (issue #1677, `frame/design.md` H2).
+ * does not read, reads (issue #1677, `frame/design.md` H2); and the number
+ * its close took (`TakenNumber`), or null until the close took one, as a
+ * file that holds none, or one that does not read, reads (issue #1673,
+ * `frame/design.md` H1).
  * No field names the work items of a release: which release a work item
  * belongs to is read from its base branch and the time it was made
  * (`release-members.ts#releaseOfWorkItem`, #1672's H3).
@@ -111,6 +117,25 @@ export interface Release {
   openedAt: number;
   close: ReleaseClose | null;
   proposal: Proposal | null;
+  numberTaken: TakenNumber | null;
+}
+
+/**
+ * The number a release took at its close (issue #1673, `frame/design.md`
+ * H1): `planned`, the version it held before the step; `grounds`, the one
+ * line of grounds of the orchestrator's answer, or null where the release
+ * kept its planned number with no answer read; `says`, one sentence a person
+ * reads of why the release kept its planned number, or of why its milestone
+ * kept the planned number's title (M5), or null; and `at`, the
+ * daemon's clock at the step, in milliseconds. From the step on, the
+ * release's `version` is the number it took, which is `planned` where the
+ * release kept it.
+ */
+export interface TakenNumber {
+  planned: string;
+  grounds: string | null;
+  says: string | null;
+  at: number;
 }
 
 /** An issue of a release's milestone as the daemon read it from GitHub (#1238, `frame/design.md` H1): its number, its title and its address. */

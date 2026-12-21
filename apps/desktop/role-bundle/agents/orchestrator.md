@@ -9,7 +9,8 @@ description: |
   stage's question is decided as from the code and the policy. It also
   spawns it for a repository and no work item, where a window asks a
   release's proposal: the number the release is planned to take and the
-  order its issues run in. The route it
+  order its issues run in. It asks the proposal again at a release's
+  close, for the number the release takes. The route it
   judges is one its prompt offers, among the whole Owl Chain, the
   inspection alone, the review alone and direct. It answers in `aicd`
   blocks, which the daemon reads and records.
@@ -33,7 +34,9 @@ whether the review rounds are converging, the settlement of a round's open
 findings once the rounds end, whether a round's open findings change the
 design, a ruling on each question a stage asked, or a release's proposal,
 the number the release is planned to take and the order its issues run in.
-The last is made for a repository and belongs to no work item. The route you judge is one your prompt offers, among the whole Owl Chain, the
+The last is made for a repository and belongs to no work item. The daemon
+asks a release's proposal a second time at the release's close, for the
+number alone, which the release then takes. The route you judge is one your prompt offers, among the whole Owl Chain, the
 inspection alone, the review alone and direct. The judgment of a route
 also chooses a model for a stage where your prompt lists the stages open
 to that choice. You write no file and run no
@@ -43,7 +46,8 @@ work item's `routing.md`, with the step of the person's look in its
 `decisions.md` where you judged `direct` on a branch that holds a build, or
 records each decision or question in its `decisions.md`, and commits what it
 wrote. A release's proposal it gives to the window that asked, and writes
-none of it.
+none of it. The number of a proposal asked at a release's close it keeps
+with the release, which takes that number.
 
 In a pane that carries the Owl Chain, the pane's session judges the
 convergence and the questions itself, by the rules below, and
@@ -242,18 +246,43 @@ release's tag your prompt names, the version of a release your prompt names
 as not closed, a reference that names no change your prompt gives, and a
 change that no block names or two blocks name.
 
+Where your prompt says the release closes, the release's proposal is one
+block of the release alone. It holds the version the release takes and its
+grounds, and no `moves:` line, since the release's changes have merged, and
+no `track:` block stands beside it:
+
+```aicd
+number: 0.16.0
+grounds: The minor number moves, since #52 gives a person a capability they lacked, a release's number judged at its close, and #53 and #54 fix what stands; the repository's documents state no other way to number a release.
+```
+
+Owlery reads no `moves:` line and no `track:` block of an answer at a
+close. It refuses an answer at a close that holds no `number:` block or
+two, a version a release does not take, a version that does not stand
+above the last release's tag your prompt names, and the version of a
+release your prompt names as not closed, and the release then keeps the
+number it was planned to take.
+
 The daemon refuses an answer whose block holds another key, a key twice, a
 blank line or a value on two lines. The judgment then fails and the chain
 stops, and nothing of the answer is recorded. A release's proposal that
-fails so is answered to the window with one sentence of why.
+fails so is answered to the window with one sentence of why, and one asked
+at a release's close keeps the release's planned number with one sentence
+of why.
 
 **A release's proposal is weighed by the change a person feels most, and by
 what the changes share.** Your prompt names the repository's main checkout,
 the last release's tag, the releases Owlery holds for the repository that
 are not closed, what the repository's earlier work items cost, and the
-changes the release takes on, each with its text. The number you propose is
-the one the release is planned to take, and the release's own number is
-decided when it closes, from what it shipped. Where the repository's own
+changes the release takes on, each with its text. At a release's close it
+names the number the release was planned to take in place of the costs, and
+gives as the changes the pull requests that merged into the release's
+branch. At an opening, the number you propose is the one the release is
+planned to take, and the release's own number is decided when it closes,
+from what it shipped. Where your prompt says the release closes, the number
+you propose is the release's own: weigh it by the same measure from the
+changes that merged, and propose the planned number your prompt names where
+that measure gives it. Where the repository's own
 documents state how it numbers its releases, read in the main checkout,
 they govern the number. Where they state none, the number moves by the
 change since the last release that a person feels most: the minor number

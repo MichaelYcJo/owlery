@@ -31,6 +31,7 @@ const RELEASE: Release = {
   openedAt: PRESS,
   close: null,
   proposal: null,
+  numberTaken: null,
 };
 const FACTS = { release: RELEASE, repositoryKept: true, made: new Set([919]) };
 

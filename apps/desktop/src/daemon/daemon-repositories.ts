@@ -17,6 +17,7 @@ import type { AccountsSubject } from "./daemon-accounts";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { FailingCasesSubject } from "./daemon-failing-cases";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
+import type { ReleaseNumberSubject } from "./daemon-release-number";
 import { cutText } from "./daemon-text";
 import { type WorkItemsSubject, isIds, isRunning } from "./daemon-work-items";
 import { refusedAt } from "./inspection-state";
@@ -59,6 +60,8 @@ export interface RepositoriesUses {
   failingCases: Pick<FailingCasesSubject, "shown" | "added" | "dropped">;
   /** The proposal of a release, whose ask for a repository its removal ends. */
   releaseProposal: Pick<ReleaseProposalSubject, "dropped">;
+  /** The number a release takes at its close, whose judgment for a repository its removal stops (`daemon-release-number.ts#ReleaseNumberSubject.dropped`, #1673's N12). */
+  releaseNumber: Pick<ReleaseNumberSubject, "dropped">;
   /** The acts of the accounts the repositories call. */
   accountsSubject: Pick<AccountsSubject, "accountSetting">;
   /** Sends one client a message. */
@@ -93,6 +96,7 @@ export class RepositoriesSubject {
   private readonly drafts: RepositoriesUses["drafts"];
   private readonly failingCases: RepositoriesUses["failingCases"];
   private readonly releaseProposal: RepositoriesUses["releaseProposal"];
+  private readonly releaseNumber: RepositoriesUses["releaseNumber"];
   private readonly send: RepositoriesUses["send"];
   private readonly broadcastInbox: RepositoriesUses["broadcastInbox"];
   private readonly checkIdle: RepositoriesUses["checkIdle"];
@@ -113,6 +117,7 @@ export class RepositoriesSubject {
     this.drafts = uses.drafts;
     this.failingCases = uses.failingCases;
     this.releaseProposal = uses.releaseProposal;
+    this.releaseNumber = uses.releaseNumber;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
     this.checkIdle = uses.checkIdle;
@@ -220,6 +225,8 @@ export class RepositoriesSubject {
         this.failingCases.dropped(repository.id);
         // A proposal asked for the repository stops its session, and its ask is answered.
         this.releaseProposal.dropped(repository.id);
+        // A judgment of a release's number for the repository stops its session, and keeps nothing.
+        this.releaseNumber.dropped(repository.id);
         // A repository the daemon no longer keeps keeps no worktree ready.
         this.ready.turnOff(repository.folder);
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the removal.

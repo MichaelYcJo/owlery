@@ -7,8 +7,10 @@
 // an issue stands in, the make of the
 // release's milestone, the read of a milestone by its number and the change
 // of its description, which a take-on of an open release's issues makes too
-// (#1238, H5), and the setting of a milestone on an issue, which is the one
-// write Owlery makes to an issue.
+// (#1238, H5), the rename of a milestone with its description, which a
+// release's close makes where the release took another number than its
+// planned one (#1673, M1), and the setting of a milestone on an issue,
+// which is the one write Owlery makes to an issue.
 // Each runs through the person's `gh` in the repository's main checkout,
 // where `gh api` fills `{owner}` and `{repo}` from its remotes, as one call
 // of `github-search.ts#callGh`, so a failure is the one sentence that call
@@ -157,6 +159,14 @@ export async function readMilestone(cli: GitHubCli, milestone: number, again: st
 /** Sets the description of the milestone of that number, and gives the milestone as GitHub answered. `again` is what the person does after `gh auth login`: continue the opening of the release where none is named. */
 export async function describeMilestone(cli: GitHubCli, milestone: number, description: string, again = "continue the release"): Promise<ReadMilestone> {
   return oneOf(await callGh(cli, ["api", `${MILESTONES_ENDPOINT}/${String(milestone)}`, "-X", "PATCH", "-f", `description=${description}`], ask("add to the milestone's description", again)));
+}
+
+/** What the person does after `gh auth login` where a call of a release's close failed on it: the close reads the release again at its next read. */
+export const CLOSE_AGAIN = "wait for the close's next read";
+
+/** Renames the milestone of that number and sets its description, in one call, and gives the milestone as GitHub answered, which a release's close makes where the release took another number than its planned one (#1673, `frame/design.md` M1). */
+export async function renameMilestone(cli: GitHubCli, milestone: number, title: string, description: string): Promise<ReadMilestone> {
+  return oneOf(await callGh(cli, ["api", `${MILESTONES_ENDPOINT}/${String(milestone)}`, "-X", "PATCH", "-f", `title=${title}`, "-f", `description=${description}`], ask("rename the release's milestone", CLOSE_AGAIN)));
 }
 
 /** The number of the milestone `gh issue view --json milestone` printed for an issue, or null where the issue stands in none. It throws, with a sentence, where the text is no such answer. */

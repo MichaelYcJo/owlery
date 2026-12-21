@@ -51,6 +51,7 @@ const releaseOf = (id: number, version: string, milestone: number | null, more: 
   openedAt: NOW,
   close: null,
   proposal: null,
+  numberTaken: null,
   ...more,
 });
 

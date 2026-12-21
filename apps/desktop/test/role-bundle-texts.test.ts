@@ -20,6 +20,7 @@ import { settlementOf } from "../src/daemon/chain/settlement";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
 import { FOLD_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK } from "../src/daemon/record-blocks";
+import { closeNumberOf } from "../src/daemon/release-number";
 import { proposalOf } from "../src/daemon/release-proposal";
 import { ROOT_MARKERS } from "../src/shared/protocol-repository";
 import { loadWorkflow, stageFor } from "../src/daemon/workflow";
@@ -724,7 +725,7 @@ describe("the role bundle", () => {
       "A release's proposal is one block of the release and one block for each change your prompt gives.",
       "Owlery refuses an answer that holds no `number:` block or two, a version a release does not take, a version that does not stand above the last release's tag your prompt names, the version of a release your prompt names as not closed, a reference that names no change your prompt gives, and a change that no block names or two blocks name.",
       "**A release's proposal is weighed by the change a person feels most, and by what the changes share.**",
-      "The number you propose is the one the release is planned to take, and the release's own number is decided when it closes, from what it shipped.",
+      "At an opening, the number you propose is the one the release is planned to take, and the release's own number is decided when it closes, from what it shipped.",
       "Where the repository's own documents state how it numbers its releases, read in the main checkout, they govern the number.",
       "the minor number for a new workflow or capability, and the patch number for fixes and polish. A move of the major number is never proposed.",
       "Changes that stand on each other or change the same part run in one track, in the order they stand on each other, and changes that share nothing run in tracks beside each other.",
@@ -734,13 +735,36 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
     expect([...PROPOSED_NUMBER_BLOCK.keys.keys()]).toEqual(["number:", "grounds:", "moves:"]);
     expect([...PROPOSED_TRACK_BLOCK.keys.keys()]).toEqual(["track:", "issue:", "grounds:"]);
-    // The example of the form reads as the daemon's reader of an opening takes it.
-    const example = [...definition.matchAll(/```aicd\n(?:number|track):[\s\S]*?\n```/gu)].map(([block]) => block).join("\n");
+    // The example of the form reads as the daemon's reader of an opening takes it. The release's block at a close holds no `moves:` line, and the case below reads it.
+    const example = [...definition.matchAll(/```aicd\n(?:number|track):[\s\S]*?\n```/gu)]
+      .map(([block]) => block)
+      .filter((block) => block.startsWith("```aicd\ntrack:") || block.includes("\nmoves: "))
+      .join("\n");
     const placed = (number: number): { number: number; grounds: string } => ({ number, grounds: expect.stringMatching(/^It /u) as string });
     expect(proposalOf(example, { changes: ["#41", "#42", "#43"].map((reference) => ({ reference })), lastTag: "v0.14.0", held: [] })).toEqual({
       proposal: { version: "0.15.0", versionGrounds: expect.stringContaining("The minor number moves") as string, tracks: [{ issues: [placed(41), placed(43)] }, { issues: [placed(42)] }], versionMove: 41 },
     });
-    expect(read("README.md").replace(/\s+/gu, " ")).toContain("and a release's proposal, the number the release is planned to take and the order its issues run in, which the daemon alone asks, for a repository and no work item, where a window asks it.");
+    expect(read("README.md").replace(/\s+/gu, " ")).toContain("and a release's proposal, the number the release is planned to take and the order its issues run in, which the daemon alone asks, for a repository and no work item, where a window asks it, and again at the release's close, for the number the release takes.");
+  });
+
+  it("holds that the daemon asks a release's proposal at a close too, the form of the block at a close, whose example reads as the daemon's reader of a close takes it, and the rule of the number at a close (#1673, D2)", () => {
+    const definition = read("agents/orchestrator.md");
+    const flat = definition.replace(/\s+/gu, " ");
+    for (const said of [
+      "It asks the proposal again at a release's close, for the number the release takes.",
+      "The daemon asks a release's proposal a second time at the release's close, for the number alone, which the release then takes.",
+      "The number of a proposal asked at a release's close it keeps with the release, which takes that number.",
+      "Where your prompt says the release closes, the release's proposal is one block of the release alone. It holds the version the release takes and its grounds, and no `moves:` line, since the release's changes have merged, and no `track:` block stands beside it:",
+      "Owlery reads no `moves:` line and no `track:` block of an answer at a close. It refuses an answer at a close that holds no `number:` block or two, a version a release does not take, a version that does not stand above the last release's tag your prompt names, and the version of a release your prompt names as not closed, and the release then keeps the number it was planned to take.",
+      "and one asked at a release's close keeps the release's planned number with one sentence of why.",
+      "At a release's close it names the number the release was planned to take in place of the costs, and gives as the changes the pull requests that merged into the release's branch.",
+      "Where your prompt says the release closes, the number you propose is the release's own: weigh it by the same measure from the changes that merged, and propose the planned number your prompt names where that measure gives it.",
+      "Your prompt asks one of six judgments",
+    ])
+      expect(flat, said).toContain(said);
+    const atClose = [...definition.matchAll(/```aicd\nnumber:[\s\S]*?\n```/gu)].map(([found]) => found).filter((found) => !found.includes("\nmoves: "));
+    expect(atClose).toHaveLength(1);
+    expect(closeNumberOf(atClose.join("\n"), { lastTag: "v0.15.0", held: [] })).toEqual({ read: { version: "0.16.0", grounds: expect.stringContaining("The minor number moves") as string } });
   });
 
   it("holds the orchestrator's rule of the settlement and its form, whose example reads as the daemon's reader takes it, and the inspector's rule that a finding carried to the person is no ground for `undecided` (#538 scenario 11)", () => {

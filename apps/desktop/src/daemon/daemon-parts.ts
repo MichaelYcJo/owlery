@@ -44,6 +44,7 @@ import type { ReleasesSubject } from "./daemon-releases";
 import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
+import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { ReadsSubject } from "./daemon-reads";
 import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { DiffsSubject } from "./daemon-diffs";
@@ -162,6 +163,8 @@ export interface DaemonParts {
   bringUp: BringUpSubject;
   /** Each release's close: its pull request into the default branch, its merge where the person gave it and its tag. */
   releaseClose: ReleaseCloseSubject;
+  /** The number a release takes at its close: the orchestrator's judgment of it from the pull requests that merged, which the close's read begins and waits for, or null in a daemon whose options do not turn it on (`daemon-release-number.ts`, #1673's H4). */
+  releaseNumber: ReleaseNumberSubject | null;
   /** The press of "Merge" in a work item's view: the person's own merge of its pull request. */
   mergePullRequest: MergePullRequestSubject;
   /** A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`). */

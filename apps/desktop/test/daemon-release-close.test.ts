@@ -163,6 +163,7 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
   openedAt: NOW,
   close: null,
   proposal: null,
+  numberTaken: null,
   ...more,
 });
 

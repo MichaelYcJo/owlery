@@ -47,6 +47,7 @@ const RELEASE: Release = {
   openedAt: PRESS,
   close: null,
   proposal: null,
+  numberTaken: null,
 };
 
 describe("the names a version gives", () => {

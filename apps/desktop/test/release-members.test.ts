@@ -33,6 +33,7 @@ const release = (id: number, openedAt: number, more: Partial<Release> = {}): Rel
   openedAt,
   close: null,
   proposal: null,
+  numberTaken: null,
   ...more,
 });
 

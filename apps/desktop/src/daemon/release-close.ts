@@ -159,7 +159,9 @@ export function codeSpan(text: string): string {
 
 /**
  * The body of the release's pull request (`frame/design.md` H3): the
- * paragraph that says who opened it and what it merges, the heading
+ * paragraph that says who opened it and what it merges, the paragraph
+ * `number` of the number the release took at its close where it took one
+ * (`release-number.ts#numberParagraph`, #1673's B1 to B3), the heading
  * `## Pull requests of the release` and a line `- #<number> <title>` for each
  * pull request given, the release's own of those merged into its branch
  * (`release-close-github.ts#unreleasedOf`, #1672's H4), in the order they
@@ -169,8 +171,9 @@ export function codeSpan(text: string): string {
  * each issue those pull requests' descriptions close (`closingIssues`). The
  * heading of the list stands only where a pull request is given.
  */
-export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly Pick<MergedPullRequest, "number" | "title" | "body">[]): string {
+export function pullRequestBody(release: Pick<Release, "version" | "branch" | "defaultBranch">, repository: string, merged: readonly Pick<MergedPullRequest, "number" | "title" | "body">[], number: string | null = null): string {
   const lines = [`Owlery opened this pull request to close release ${release.version}, merging \`${release.branch}\` into \`${release.defaultBranch}\`.`];
+  if (number !== null) lines.push("", number);
   if (merged.length > 0) lines.push("", "## Pull requests of the release", "", ...merged.map(({ number, title }) => `- #${String(number)} ${codeSpan(title)}`));
   const closes = [...new Set(merged.flatMap(({ body }) => closingIssues(body, repository)))].sort((a, b) => a - b);
   if (closes.length > 0) lines.push("", "## Issues it closes", "", ...closes.map((issue) => `Closes #${String(issue)}`));

@@ -1,0 +1,59 @@
+# Phase 1: 1797779327-the-daemons-close-takes-the-number-at-the-cut
+
+## What this phase found
+
+**The frame holds for this phase, read against HEAD `34858a9b5`.** It was judged against `skills/implement/SKILL.md` *The frame is judged before it is built to*. No correction row stands in `frame/plan.md` *Judgments of the run*. One statement dated to `c1e9fbace` no longer describes the close at HEAD, and phase 2 builds on the difference. `frame/design.md` G1 says that no step of the close starts a session. At HEAD, `apps/desktop/src/daemon/daemon-release-close.ts#openClose` starts the settler's judgment of #1633 through `startSettle`, and that call comes before `closeOwed`. N1 has the number taken before the settle is read, so phase 2 places its step before that call.
+
+**Choice taken from the `left to the build` row on how the reader takes a block with no `moves:` line.** The build took the release's form with that line optional. `apps/desktop/src/daemon/release-number.ts#CLOSE_NUMBER_BLOCK` is `PROPOSED_NUMBER_BLOCK` of `apps/desktop/src/daemon/record-blocks.ts`, with its `moves:` line held at most once, and with the refusal of a `number:` value worded for a close. A block that holds one `moves:` line reads (N8), and a block that holds two is refused. The grounds are that the shapes of the block's lines keep one home (`skills/core/SKILL.md` *The rule a mechanism is kept against*, a fact has one source), and that `record-blocks.ts` already stands at 822 lines, past the guide of 800 in `scripts/file-sizes.mjs`. The row names no reader of the choice.
+
+**Choice taken from the `left to the build` row on the test file of the definition's new text.** The case of D2 stands in `apps/desktop/test/role-bundle-texts.test.ts`, beside the case of the opening's proposal, as `skills/implement/SKILL.md` *A new test starts from its group* asks. The phase's first commit placed it in `apps/desktop/test/release-number.test.ts`, which had to be named as a new reader of `apps/desktop/role-bundle` in `scripts/suite-reads.mjs`. `node apps/desktop/scripts/tests-reading.mjs scripts/suite-reads.mjs` printed all 643 test files, so that one line put the whole suite into the set of every later run that changes the list. The second commit moved the case and took the line back out. `node scripts/file-sizes-notice.mjs --grew origin/release/next` names the file at 858 lines, past the guide of 800, against 834 at the merge base, and under the limit of 1,000. The proofer judges whether it still holds one subject.
+
+**Choice taken from the `left to the build` row on the words.** The words of each sentence and prompt line are the build's: `NUMBER_SAYS`, `TEXT_LEFT_OUT`, the lines of `numberPrompt`, and the name a cut description is given in its sentence, "the pull request's description".
+
+**Decision on what the close shares with the opening.** The checks of the version in `apps/desktop/src/daemon/release-proposal.ts#numberOf` moved into `versionOfAnswer`, which takes the kind of block. `numberOf` calls it and then checks the `moves:` line, and `release-number.ts#closeNumberOf` calls it with `CLOSE_NUMBER_BLOCK`. So the list of N7 is the list of A4 without the `moves:` check, kept in one place. The prompt's line of the last tag moved into `lastTagShown` for the same reason. `bodyGiven` takes the name of what it cuts, and the opening's sentence stays "the issue's body". The decision was judged against `skills/core/SKILL.md` *The rule a mechanism is kept against* and against `frame/design.md` *Scope* item 6, where the judgment at a close is the release's proposal asked a second time.
+
+**What phase 2 needs.**
+
+- `numberOwed(release, taken, facts)` takes whether the release took a number as a boolean, since the field `numberTaken` of H1 is phase 2's. Phase 2 passes `release.numberTaken !== null`.
+- `numberOwed` reads the work and the open pull requests through `release-close.ts#closeOwed` with no unsettled directory, so it holds the close's own rule for them and reads no settle.
+- `numberPrompt`'s `held` is the versions of the repository's other releases that are not closed. The caller leaves the release itself out of it.
+- `closeChangesOf` takes the pull requests that `release-close-github.ts#unreleasedOf` gives. At HEAD, `openClose` computes that list only where it opens the release's pull request, after it fetches the default branch's tip, so phase 2 makes that read before `startSettle`.
+- `closeNumberOf` gives `{ read: { version, grounds } }` or `{ why }`, and `NUMBER_SAYS.unread(planned, why)` gives the sentence of a number kept as planned. `NUMBER_SAYS.sessionEnded(info, started, planned)` takes what `release-proposal.ts#sessionEndSays` takes, with the planned number, and keeps the session's error where it has one, a stop at a request included (N9).
+
+**Mutation claims.** The cases of `apps/desktop/test/release-number.test.ts` hold a module the change adds, so they were shown red by breaking each of its units. The run broke `release-number.ts#numberOwed` (the check of `taken`, the check of the state, the call of `closeOwed`), `#closeChangesOf` (the bound, the name of the description, the labels, the state), `#numberPrompt` (the tag's line, the planned number, the other releases, the changes, the count), `#CLOSE_NUMBER_BLOCK` (the count of `moves:`, the wording of `number:`), `#closeNumberOf` (its kind), and `#NUMBER_SAYS` (the error's words, the limit, the request, the start, an empty set's sentence):
+
+```
+agentic mutate src/daemon/release-number.ts --cwd <root>/apps/desktop --tests "node scripts/test-in-electron.mjs test/release-number.test.ts --bail 1" --out <scratch>/mutants-release-number --replace 'if (release.state !== "open" || taken) return false;' 'if (release.state !== "open") return false;' --replace 'if (release.state !== "open" || taken) return false;' 'if (taken) return false;' --replace '  return closeOwed({' '  return true || closeOwed({' --replace 'text: at < PROPOSAL_ISSUES ?' 'text: at <= PROPOSAL_ISSUES ?' --replace 'bodyGiven(body, "the pull request'"'"'s description")' 'bodyGiven(body)' --replace '    labels: [],' '    labels: ["merged"],' --replace '    state: "merged",' '    state: "open",' --replace '    lastTagShown(given.lastTag),' '    "",' --replace 'given at its opening: \`${given.planned}\`.`,' 'given at its opening.`,' --replace '    given.held.length === 0' '    given.held.length !== 0' --replace '    ...changesShown(given.changes),' '' --replace 'given.changes.length === 1 ? "one change"' 'given.changes.length === 2 ? "one change"' --replace 'many: "at most one" } : spec' 'many: "one" } : spec' --replace '{ ...spec, says: "it is the version the release takes at its close, one word" }' 'spec' --replace 'versionOfAnswer(answer, CLOSE_NUMBER_BLOCK, given)' 'versionOfAnswer(answer, PROPOSED_NUMBER_BLOCK, given)' --replace 'info.error === null ? ""' 'info.error !== null ? ""' --replace 'if (info.stopped === "limit")' 'if (info.stopped === "never")' --replace 'if (info.stopped === "request")' 'if (info.stopped === "never")' --replace '    if (!started) return' '    if (started) return' --replace 'Owlery asked the orchestrator for no number' 'Owlery asked for no number'
+agentic mutate: 20 mutants, 20 red, 0 SURVIVED, 0 with no verdict (23.5s)
+```
+
+The run below broke the seams the change touches in `apps/desktop/src/daemon/release-proposal.ts`. These are the default name in `#bodyGiven` and the name it writes, the call of `#lastTagShown` in `#proposalPrompt`, the call of `#versionOfAnswer` in `#numberOf` and its `moves:` check, and the check of a held version and the kind in `#versionOfAnswer`. The cases ran under `apps/desktop/test/release-proposal.test.ts`, `apps/desktop/test/release-number.test.ts` and `apps/desktop/test/role-bundle-texts.test.ts`, the modules on both sides of each seam:
+
+```
+agentic mutate src/daemon/release-proposal.ts --cwd <root>/apps/desktop --tests "node scripts/test-in-electron.mjs test/release-proposal.test.ts test/release-number.test.ts test/role-bundle-texts.test.ts" --out <scratch>/mutants-release-proposal --replace 'holder = "the issue'"'"'s body"' 'holder = "the text"' --replace 'bytes: ${holder} holds' 'bytes: the issue'"'"'s body holds' --replace '    lastTagShown(given.lastTag),' '    "",' --replace '  if ("why" in number) return number;
+  const { version, grounds, block } = number.read;' '  if ("why" in number) return { why: "x" };
+  const { version, grounds, block } = number.read;' --replace 'if (!given.references.includes(moves))' 'if (false)' --replace 'if (given.held.includes(version)) return' 'if (false) return' --replace 'const blocks = blocksIn(answer, kind, "its release'"'"'s block");' 'const blocks = blocksIn(answer, PROPOSED_NUMBER_BLOCK, "its release'"'"'s block");'
+agentic mutate: 7 mutants, 7 red, 0 SURVIVED, 0 with no verdict (9.3s)
+```
+
+The run below broke the definition's new text in `apps/desktop/role-bundle/agents/orchestrator.md`, after the case of D2 moved, under `apps/desktop/test/role-bundle-texts.test.ts`. Its first mutant adds a `moves:` line to the example at a close, which breaks the seam of the case "holds the orchestrator's judgment of a release's proposal", whose reading of the opening's example now leaves the block at a close out. That case and the case of D2 both went red:
+
+```
+agentic mutate role-bundle/agents/orchestrator.md --cwd <root>/apps/desktop --tests "node scripts/test-in-electron.mjs test/role-bundle-texts.test.ts" --out <scratch>/mutants-orchestrator-2 --replace 'number: 0.16.0
+grounds: The minor' 'number: 0.16.0
+moves: #52
+grounds: The minor' --replace 'number: 0.16.0' 'number: 0.15.0' --replace 'It asks the proposal again at a release'"'"'s
+  close, for the number the release takes. ' '' --replace 'Where your prompt says the release closes, the number
+you propose is the release'"'"'s own' 'Where your prompt says the release closes, the number
+you propose is planned' --replace 'Owlery reads no `moves:` line and no `track:` block of an answer at a
+close. ' ''
+agentic mutate: 5 mutants, 5 red, 0 SURVIVED, 0 with no verdict (6.8s)
+```
+
+**The runs of the phase boundary.** `<scratch>` is the crafter's scratch directory outside the repository. Each command ran in `apps/desktop` at `c9281035e`.
+
+- `pnpm run typecheck` exited 0.
+- `node apps/desktop/scripts/tests-reading.mjs <the phase's changed paths>`, run from the repository's top over the six paths `git diff --name-only 34858a9b5 c9281035e` printed, printed 250 test files. Of these, 70 open with `// layer: app` and 180 do not.
+- `node scripts/test-in-electron.mjs $(cat <scratch>/suite-files.txt)` over the 180 printed `Test Files  1 failed | 179 passed (180)` and exited 1. The file that failed is `test/daemon-work-items-archive-panes.test.ts`, in its case that "archives a work item whose pane runs only where the archive names the pane", at `expected '\r\n[process exited with code 0]\r\n' to contain 'printed before the archive'`. The case replays a pane's output and reads none of the paths the phase changed but through the daemon's imports. `node scripts/test-in-electron.mjs test/daemon-work-items-archive-panes.test.ts` then printed `Test Files  1 passed (1)` and exited 0, so the file failed in one run of two. It was not chased.
+- `OWLERY_BACKGROUND=1 pnpm run test:app` printed `Test Files  59 passed | 11 skipped (70)` and exited 0. The run skipped these 11 files whole: `test/role-session.test.ts`, `test/screenshots.test.ts`, `test/pane-session.test.ts`, `test/editor-typed.test.ts`, `test/role-session-settle.test.ts`, `test/role-session-merge.test.ts`, `test/role-session-proposal-dialog.test.ts`, `test/role-session-proposal.test.ts`, `test/editor-measurement.test.ts`, `test/launch.test.ts` and `test/memory.test.ts`.
+- The `Fast checks` key: `agentory/config.json` declares none, so nothing ran for it.

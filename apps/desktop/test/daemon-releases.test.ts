@@ -224,7 +224,7 @@ describe("a release opened from a milestone's issues", () => {
     let clock = NOW - DAY;
     const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW - 2 * DAY);
     // Release 0.7.0 was opened on the integration branch, which release 0.8.0 opens on too, named 8 for the version's move, and has closed.
-    const earlier: Release = { id: 1, repositoryId: 1, version: "0.7.0", branch: "release/next", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7, 8], versionMove: 8, order: "", answers, request: null, state: "closed", stopped: null, openedAt: NOW - 2 * DAY, close: null, proposal: null };
+    const earlier: Release = { id: 1, repositoryId: 1, version: "0.7.0", branch: "release/next", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7, 8], versionMove: 8, order: "", answers, request: null, state: "closed", stopped: null, openedAt: NOW - 2 * DAY, close: null, proposal: null, numberTaken: null };
     const { repo, c } = await releasing({ roleAdapter: adapter, now: () => clock }, [earlier]);
     git(repo, "push", "--quiet", "origin", "main:refs/heads/release/next");
     git(repo, "fetch", "--quiet", "origin");
@@ -469,7 +469,7 @@ describe("a release opened from a milestone's issues", () => {
 
   it("opens a release on release/next once each release kept on it is closed, taking the branch as it stands, and a release an earlier build opened on release/v<version> whose opening stopped is listed, holds back no opening, names its own branch in the plan and continues on it (#1672's O8 and O9)", async () => {
     const answers = answersOf({ route: { route: "whole", destination: "pull-request" }, releaseMerge: "person", words: { workItemMerges: "Open each pull request", releaseMerge: "I merge it and tag it" } }, NOW - 2 * 86_400_000);
-    const base = { repositoryId: 1, remote: "origin", defaultBranch: "main", cutFrom: null, order: "", answers, request: null, openedAt: NOW - 2 * 86_400_000, close: null, proposal: null } as const;
+    const base = { repositoryId: 1, remote: "origin", defaultBranch: "main", cutFrom: null, order: "", answers, request: null, openedAt: NOW - 2 * 86_400_000, close: null, proposal: null, numberTaken: null } as const;
     const closed: Release = { ...base, id: 1, version: "0.7.0", branch: "release/next", milestone: null, issues: [8], versionMove: 8, state: "closed", stopped: null };
     const earlier: Release = { ...base, id: 2, version: "0.6.1", branch: "release/v0.6.1", milestone: { number: 40, title: "release: 0.6.1", url: "https://github.com/owner/project/milestone/40", made: true, description: null }, issues: [7], versionMove: 7, state: "opening", stopped: { step: "push", says: DAEMON_ENDED } };
     const { repo, remote, c } = await releasing({}, [closed, earlier]);
@@ -525,7 +525,7 @@ describe("a release opened from a milestone's issues", () => {
     mkdirSync(runDir);
     writeStore(runDir, made.repo, []);
     const earlier = { by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet", at: 0 } as const;
-    const answersRelease: Release = { id: 0, repositoryId: 1, version: "", branch: "", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null, proposal: null };
+    const answersRelease: Release = { id: 0, repositoryId: 1, version: "", branch: "", remote: "origin", defaultBranch: "main", cutFrom: null, milestone: null, issues: [7], versionMove: 7, order: "", answers: { route: { route: "whole", destination: "pull-request" }, workItemMerges: { by: "person", words: "Open each pull request", at: 0 }, releaseMerge: earlier }, request: null, state: "open", stopped: null, openedAt: 0, close: null, proposal: null, numberTaken: null };
     const kept = (id: number, state: string, releaseMerge: Release["answers"]["releaseMerge"]): Release => ({ ...answersRelease, id, version: `0.${String(id)}.0`, branch: `release/v0.${String(id)}.0`, state, answers: { ...answersRelease.answers, releaseMerge } });
     const granted = { by: "owlery" as const, words: releaseMergeWords("owlery", "main"), at: 0 };
     writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 6, releases: [kept(1, "open", earlier), kept(2, "closing", earlier), kept(3, "open", granted), kept(4, "closed", earlier), kept(5, "open", { ...granted, words: "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them" })] }));
