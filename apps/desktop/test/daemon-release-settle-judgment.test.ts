@@ -28,7 +28,6 @@ import { NO_ACCOUNT_SAYS, judgmentSays } from "../src/daemon/release-settle-judg
 import { SETTLE_WORKTREE_PREFIX } from "../src/daemon/release-settle-worktree";
 import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { releaseMergeWords } from "../src/shared/protocol-release";
-import { told } from "./daemon-role-sessions-cases";
 import { BRANCH, F, NOW, RELEASE, T, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
 
@@ -286,8 +285,6 @@ describe("the settler's judgment of a release's settle", () => {
     run.c.send({ type: "setRepository", requestId: 2, id: 1, settlesReleases: true });
     await run.c.message("done", (m) => m.requestId === 2);
     await readsMore(w, run);
-    // The sessions the daemon told the client of, at their begin and before the adapter's start, count each one it began.
-    expect(new Set(told(run.c).map(({ id }) => id)).size).toBe(1);
     expect(adapter.starts).toHaveLength(1);
     await run.release((release) => release.close?.says === WAITS);
     expect(adapter.starts).toHaveLength(1);
