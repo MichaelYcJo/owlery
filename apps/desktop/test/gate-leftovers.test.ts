@@ -23,7 +23,8 @@ const left = (pid: number, command = `/bin/sleep ${String(pid)}`): Leftover => (
 describe("the processes of a reading", () => {
   it("reads each line `/bin/ps` prints with the arguments the module gives it, and leaves out a line that does not read as a process", () => {
     expect(PROCESSES_ARGS).toEqual(["-axww", "-o", "pid=,pgid=,stat=,etime=,time=,command="]);
-    const text = ["  501   500 S        01:02   0:00.03 /bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x", "  77     77 Ss   1-02:03:04  12:00.00 /usr/sbin/a daemon", "no process here", "", "  9   9 Z  00:01 0:00.00"].join("\n");
+    // A command line's spaces at its ends are no part of it.
+    const text = ["  501   500 S        01:02   0:00.03 /bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x", "  77     77 Ss   1-02:03:04  12:00.00  /usr/sbin/a daemon  ", "no process here", "", "  9   9 Z  00:01 0:00.00"].join("\n");
     expect(processesOf(text)).toEqual([
       { pid: 501, group: 500, state: "S", age: "01:02", cpu: "0:00.03", command: "/bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x" },
       { pid: 77, group: 77, state: "Ss", age: "1-02:03:04", cpu: "12:00.00", command: "/usr/sbin/a daemon" },
@@ -55,8 +56,10 @@ describe("the leftovers of a run", () => {
       listed(504, { command: `/usr/bin/tail -f ${FOLDER}` }),
       listed(505, { command: `/usr/bin/a --dir=/tmp/owlery-gate-AbC123 --other` }),
       listed(506, { command: `/usr/bin/a ${FOLDER}\tnext` }),
+      // The folder's path after a longer name that begins with it.
+      listed(507, { command: "/usr/bin/a /tmp/owlery-gate-AbC123x /tmp/owlery-gate-AbC123/tmp/b" }),
     ];
-    expect(leftoversOf(processes, RUN).map(({ pid }) => pid)).toEqual([501, 502, 503, 504, 505, 506]);
+    expect(leftoversOf(processes, RUN).map(({ pid }) => pid)).toEqual([501, 502, 503, 504, 505, 506, 507]);
     expect(leftoversOf(processes, RUN)[0]).toEqual({ pid: 501, command: "/bin/sleep 501", age: "00:05", cpu: "0:00.01" });
   });
 
