@@ -461,6 +461,7 @@ describe("a terminal pane's basics in the built app", () => {
       ["Fix passes", "Opus", choices, false],
       ["Inspection", "Opus", choices, false],
       ["Judgments between rounds", "Opus", choices, false],
+      ["Release settles", "Opus", choices, false],
     ]);
     expect(await app.evaluate<string>(`document.getElementById("app-settings-stages-says").textContent`)).toBe("Each stage runs on the model set here, and on the Owl Chain's own, Opus, where none is set. A lowest and a highest keep a stage between them, and the orchestrator chooses inside them with no question. A work item's routing can still choose any model for any of its stages.");
     // A choice enables "Use the default" beside it at once, and a Save keeps it in the daemon and closes the dialog.
@@ -480,6 +481,7 @@ describe("a terminal pane's basics in the built app", () => {
       ["Fix passes", "Opus", false],
       ["Inspection", "Opus", false],
       ["Judgments between rounds", "Opus", false],
+      ["Release settles", "Opus", false],
     ]);
     await app.click('#app-settings-stages [data-stage="round"] button');
     expect((await stageRows())[2]).toEqual(["Review rounds", "Opus", choices, false]);

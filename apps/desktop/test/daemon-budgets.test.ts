@@ -74,7 +74,7 @@ describe("the budgets of the daemon", () => {
     c.send({ type: "setBudgets", requestId: 4, budgets: { stages: { build: { tokens: null, usd: 0 } }, workItem: { tokens: null, usd: null } } });
     c.send({ type: "setBudgets", requestId: 5, budgets: "x" });
     expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('The "Tokens" budget of "Each work item" takes a whole number of tokens from 1, and 1.5 is not one.');
-    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('There is no stage "gate" to hold a budget: the stages are frame, build, round, fix-pass, inspection and judgment.');
+    expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('There is no stage "gate" to hold a budget: the stages are frame, build, round, fix-pass, inspection, judgment and settle.');
     expect((await c.message("error", (m) => m.requestId === 4)).message).toBe('The "Dollars" budget of "Builds" takes an amount of dollars above 0 with at most two decimals, and 0 is not one.');
     expect((await c.message("error", (m) => m.requestId === 5)).message).toBe("The budgets are an object of stages and workItem.");
     expect(JSON.parse(readFileSync(join(runDir, "budgets.json"), "utf8"))).toEqual({ stages: { round: { tokens: 400000, usd: null } }, workItem: { tokens: null, usd: 20 } });

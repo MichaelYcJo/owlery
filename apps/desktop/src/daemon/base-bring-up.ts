@@ -1,12 +1,14 @@
 // What a delegated merge held on its base's tip owes (`frame/design.md` H2 of
 // #683), from values alone: whether the daemon merges the base into the work
 // item's branch now, or which sentence the pull request carries in `held`;
-// and the turn of each base (H4), which one work item holds at a time, and
-// when its holder has freed it. The daemon's subject that reads the values and
-// acts on the answer is `daemon-bring-up.ts`; the test of the merge is
+// and the turn of each base (H4), which one work item holds at a time, whether
+// a work item takes it at the end of its pull request stage (H2 of #1081),
+// and when its holder has freed it. The daemon's subject that reads the values
+// and acts on the answer is `daemon-bring-up.ts`; the test of the merge is
 // `merge-tree.ts`.
 import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
+import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import type { MergeTest } from "./merge-tree";
 
 /**
@@ -18,7 +20,9 @@ import type { MergeTest } from "./merge-tree";
  * holds a commit the branch's head lacks; and `test`, what the test of the
  * merge of that commit into the head answered (`merge-tree.ts#testMerge`), or
  * null where the daemon did not ask it, since one of the others already
- * answers.
+ * answers; and `hands`, whether the work item's chain hands a merge git
+ * cannot make to its crafter (`daemon-merge-pass.ts#handsMergeAt`), read only
+ * where the test found a conflict, and false otherwise.
  */
 export interface TipReads {
   base: string;
@@ -27,6 +31,7 @@ export interface TipReads {
   fetchFailed: string | null;
   lacks: boolean;
   test: MergeTest | null;
+  hands: boolean;
 }
 
 /** What a merge held on the base's tip owes: the merge of the base into the branch, or none; and the sentence the pull request carries in `held` meanwhile. */
@@ -108,11 +113,46 @@ export function turnFreed(holder: TurnHolder): boolean {
 }
 
 /**
+ * What the daemon read at the end of a work item's pull request stage at
+ * `cleared` that ended well (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`, H2
+ * of #1081), since a stage that failed takes no turn: `merge` and
+ * `destination`, the `Merge` and `Destination` rows of the work item's
+ * `routing.md` at the head the stage sent, or null where the routing does not
+ * read; `remote`, whether the work item's stored base is a remote's branch, as
+ * `worktree-bases.ts#baseRef` reads it; and `ahead`, whether another work
+ * item holds the turn of the base of the pull request the stage stored, which
+ * the store does not show it freed (`turnFreed`).
+ */
+export interface StageReads {
+  merge: string | null;
+  destination: string | null;
+  remote: boolean;
+  ahead: boolean;
+}
+
+/**
+ * Whether a work item takes the turn of its pull request's base at the end of
+ * its pull request stage that ended well (H2 of #1081): its routing answers
+ * `Merge` with `Owlery` and `Destination` with `open the pull request`, its
+ * stored base is a remote's branch, and no other work item holds the turn. A
+ * holder that takes it again holds it still, so the turn of a work item
+ * brought up, whose stage pushes the merged head, stays one turn. What the
+ * store holds of the work item, whether the person's choice gives Owlery its
+ * merge and whether its pull request is open among it, is `turnFreed`'s,
+ * which every read of a turn judges first: a work item the store shows
+ * freeing a turn holds none, whenever it took it.
+ */
+export function takesAtStage(reads: StageReads): boolean {
+  return reads.merge === "Owlery" && reads.destination === OPEN_PULL_REQUEST && reads.remote && !reads.ahead;
+}
+
+/**
  * The turns of the bring-up of branches to their bases (H4): for each base,
  * as GitHub names it, of each repository, by its folder, the one work item
  * that holds it, if any. They are kept in memory alone, so a daemon that
- * starts again holds no turn (A14). Who takes a turn, and when it is freed,
- * is the caller's (`daemon-bring-up.ts#BringUpSubject`, `turnFreed`).
+ * starts again holds no turn (A14, and A9 of #1081). Who takes a turn, and
+ * when it is freed, is the caller's (`daemon-bring-up.ts#BringUpSubject`,
+ * `takesAtStage`, `turnFreed`).
  */
 export class BaseTurns {
   // The work item that holds each turn, by the repository's folder and the base.
@@ -141,7 +181,10 @@ export class BaseTurns {
 
 /**
  * What a merge held on the base's tip owes, the first case that holds in the
- * order of H2: git cannot merge the base, with the paths in conflict; the test
+ * order of H2: git cannot merge the base, with the paths in conflict, where
+ * the work item's chain hands no such merge over, and otherwise the merge,
+ * which the chain leaves under way for the crafter's pass on it (#920), with
+ * the tip's sentence until it is made; the test
  * gave no answer; the base is a local branch, or its fetch failed, each after
  * the tip's sentence; the clone's ref of the base holds no commit the head
  * lacks, with the tip's sentence alone; and otherwise the merge, with the
@@ -150,7 +193,7 @@ export class BaseTurns {
  */
 export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
-  if (test?.merges === false) return { merges: false, held: conflictSays(base, test.paths) };
+  if (test?.merges === false) return reads.hands ? { merges: true, held: tipSays } : { merges: false, held: conflictSays(base, test.paths) };
   if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };
   if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}` };
   if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}` };

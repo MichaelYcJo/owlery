@@ -1,0 +1,123 @@
+// The reads of a commit of a release's branch that the settle's judgment needs
+// (issue #1633, `frame/design.md` *Scope* item 3, H2 and A16), from git's
+// objects alone, with no working tree: the release's directories at the
+// commit in the order their work merged, whether each holds a
+// `frame/design.md`, how each `gaps.md` reads, and the policy root. What the
+// judgment decides from them stands in `release-settle-judgment.ts`.
+import { ROUTING_FILE } from "./decision-record";
+import { git } from "./records-place";
+import { DESIGN_FILE, type JudgmentTip } from "./release-settle-judgment";
+import { readCommit } from "./settle";
+import { declaredAt } from "./settle-removal";
+
+/** The key of the records root's `config.json` that names the policy root. */
+export const POLICY_KEY = "Policy root";
+/** The policy root where `config.json` names none. */
+export const POLICY_DEFAULT = "docs";
+
+/** What git prints for those arguments in the folder; throws with git's words where it exits other than 0. */
+async function gitOut(folder: string, args: string[]): Promise<string> {
+  const ran = await git(folder, args);
+  if (ran.code !== 0) throw new Error(ran.stderr.trim() || `git ${args.join(" ")} failed`);
+  return ran.stdout;
+}
+
+/**
+ * The policy root a records root's `config.json` names, as the pull request
+ * check reads it (`pr-check/lib/config.py#policy_root`): the value of
+ * `Policy root` without a leading `./` or a trailing `/`, and `docs` where the
+ * text is null, is no JSON object, holds no such key, or holds one that is no
+ * string, is empty, is absolute, or holds a part `..` or `.`, which name no
+ * directory under the repository's top.
+ */
+export function policyRootOf(config: string | null): string {
+  let value: unknown = null;
+  try {
+    const parsed: unknown = config === null ? null : JSON.parse(config);
+    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) value = (parsed as Record<string, unknown>)[POLICY_KEY];
+  } catch {
+    return POLICY_DEFAULT;
+  }
+  if (typeof value !== "string") return POLICY_DEFAULT;
+  let path = value.trim().replace(/\\/gu, "/");
+  while (path.startsWith("./")) path = path.slice(2);
+  path = path.replace(/\/+$/u, "");
+  const parts = path.split("/");
+  if (path === "" || path.startsWith("/") || parts.includes("..") || parts.includes(".")) return POLICY_DEFAULT;
+  return path;
+}
+
+/** The entry git's tree holds at that path of the commit: its mode and its object, or null where none stands. */
+async function entryAt(folder: string, commit: string, path: string): Promise<{ mode: string; object: string } | null> {
+  const match = /^([0-7]{6}) [a-z]+ ([0-9a-f]+)\t/u.exec((await gitOut(folder, ["ls-tree", "-z", commit, "--", path])).split("\0")[0] ?? "");
+  return match === null ? null : { mode: match[1] as string, object: match[2] as string };
+}
+
+/** The policy root at the commit (`policyRootOf` of the records root's `config.json` there), or null where the commit holds no directory at its path. A `config.json` that is no file of the commit reads as none. */
+async function policyRootAt(folder: string, commit: string, root: string): Promise<string | null> {
+  const config = await entryAt(folder, commit, `${root}/config.json`);
+  const text = config === null || !["100644", "100755"].includes(config.mode) ? null : await gitOut(folder, ["cat-file", "blob", config.object]);
+  const path = policyRootOf(text);
+  return (await entryAt(folder, commit, path))?.mode === "040000" ? path : null;
+}
+
+/** Each directory under `threads` at the commit that holds a file `frame/design.md`. */
+async function designsAt(folder: string, commit: string, threads: string): Promise<Set<string>> {
+  const designs = new Set<string>();
+  for (const entry of (await gitOut(folder, ["ls-tree", "-r", "-z", commit, "--", `${threads}/`])).split("\0")) {
+    const match = /^(100644|100755) [a-z]+ [0-9a-f]+\t(.*)$/su.exec(entry);
+    if (match === null) continue;
+    const parts = (match[2] as string).slice(threads.length + 1).split("/");
+    if (parts.length === 3 && `${parts[1] ?? ""}/${parts[2] ?? ""}` === DESIGN_FILE) designs.add(`${threads}/${parts[0] ?? ""}`);
+  }
+  return designs;
+}
+
+/**
+ * Each directory under `threads`, in the order the commits that added its
+ * `routing.md` stand on the commit's first-parent line, oldest first: a
+ * work item squashed into the release's branch is placed by its squash, and
+ * one merged by a merge commit by that merge, since a merge's change is read
+ * against its first parent. A commit that removes one `routing.md` and adds
+ * a like one adds it, read with no detection of renames. `since`, the newest
+ * release tag, bounds the read, so a directory added again since the tag is
+ * placed by that add.
+ */
+async function mergeOrder(folder: string, commit: string, threads: string, since: string | null): Promise<Map<string, number>> {
+  const printed = await gitOut(folder, ["log", "--reverse", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--diff-filter=A", "--name-only", "--format=", "-z", since === null ? commit : `${since}..${commit}`, "--", `${threads}/`]);
+  const order = new Map<string, number>();
+  for (const path of printed.split(/[\0\n]/u)) {
+    const parts = path.startsWith(`${threads}/`) ? path.slice(threads.length + 1).split("/") : [];
+    const directory = `${threads}/${parts[0] ?? ""}`;
+    if (parts.length === 2 && parts[1] === ROUTING_FILE && !order.has(directory)) order.set(directory, order.size);
+  }
+  return order;
+}
+
+/**
+ * What the commit `revision` of the release's branch `branch` holds that the
+ * settle's judgment reads, from git's objects alone (`frame/design.md`
+ * *User scenarios & acceptance*, the paragraph above the table): the
+ * commit's full id; the policy root, where the commit holds it as a
+ * directory; and the release's directories there, the directories under the
+ * records root's `threads/` that the newest release tag reachable from the
+ * commit does not hold and whose `routing.md` does not declare `branch`,
+ * each with whether it holds a `frame/design.md`, how its `gaps.md` reads
+ * and why the settle's reader cannot read it (`settle.ts#readCommit`), in the
+ * order their work merged (`mergeOrder`), a directory whose `routing.md` no
+ * commit of that line added last, in text order. Where the commit holds no
+ * records root, it holds no policy root and no directory. Throws with git's
+ * words where git cannot read the commit. It writes nothing.
+ */
+export async function readJudgmentTip(folder: string, revision: string, branch: string): Promise<JudgmentTip> {
+  const reading = await readCommit(folder, revision, false);
+  if (reading.root === null) return { commit: reading.commit, policyRoot: null, directories: [] };
+  const threads = `${reading.root}/threads`;
+  const [declared, designs, order, policyRoot] = await Promise.all([declaredAt(folder, reading.commit, threads), designsAt(folder, reading.commit, threads), mergeOrder(folder, reading.commit, threads, reading.since), policyRootAt(folder, reading.commit, reading.root)]);
+  const placed = (directory: string): number => order.get(directory) ?? order.size;
+  const directories = reading.directories
+    .filter(({ directory }) => declared.get(directory) !== branch)
+    .map(({ directory, memo, unread }) => ({ directory, design: designs.has(directory), memo, unread }))
+    .sort((a, b) => placed(a.directory) - placed(b.directory) || (a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0));
+  return { commit: reading.commit, policyRoot, directories };
+}

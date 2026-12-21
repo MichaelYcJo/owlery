@@ -9,9 +9,9 @@
 // batch or in the work item's view. A write takes the file's text and returns
 // the new text: it changes what its function names and leaves every other
 // line as it is, and it writes through the lines of the record's writes.
-import { ROLE_STAGES } from "../shared/protocol-roles";
+import { CHAIN_STAGES } from "../shared/protocol-roles";
 import type { RouteJudgment, RoutedModel } from "../shared/protocol-route";
-import { MODEL_CHOICES, type ModelChoice, type ModelRecommendation, type StageName, isModelChoice, isStageName } from "../shared/stage-models";
+import { MODEL_CHOICES, type ModelChoice, type ModelRecommendation, type StageName, isChainStageName, isModelChoice } from "../shared/stage-models";
 import { LINES_WITH_ENDS, LINE_END, oneLine, rewritten } from "./decision-record-text";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 import { ROUTE_BLOCK, assemble, field, read, type Block } from "./record-blocks";
@@ -61,9 +61,9 @@ export type ModelsRow = { reads: true; choice: ReadonlyMap<StageName, ModelChoic
 /** The refusal of a `Models` row that does not read, whose message is the sentence that names the row and the part it could not read. */
 export class ModelsRowRefusal extends Error {}
 
-/** The sentence that refuses a `Models` row, naming the part it could not read. The stages are those of `ROLE_STAGES` and the models those of `MODEL_CHOICES`. */
+/** The sentence that refuses a `Models` row, naming the part it could not read. The stages are those of `CHAIN_STAGES` and the models those of `MODEL_CHOICES`. */
 function modelsRowSays(part: string): string {
-  const stages = ROLE_STAGES.map(({ stage }) => stage);
+  const stages = CHAIN_STAGES.map(({ stage }) => stage);
   const or = (items: readonly string[]): string => `${items.slice(0, -1).join(", ")} or ${items.at(-1) ?? ""}`;
   return `The routing's row \`${MODELS_LABEL}\` does not read: ${part}. It names each stage as \`<stage>: <model>\`, joined by \`, \`, with a stage of ${or(stages)} and a model of ${or(MODEL_CHOICES)}.`;
 }
@@ -71,7 +71,7 @@ function modelsRowSays(part: string): string {
 /**
  * The choice a `Models` row's value holds, or none for null, where no row
  * stands: each part `<stage>: <model>`, joined by `, `, with a stage of
- * `ROLE_STAGES` named once and a model of `MODEL_CHOICES`, in any order.
+ * `CHAIN_STAGES` named once and a model of `MODEL_CHOICES`, in any order.
  * Anything else is refused, naming the first part that does not read.
  */
 export function modelsOf(value: string | null): ModelsRow {
@@ -82,7 +82,7 @@ export function modelsOf(value: string | null): ModelsRow {
     const at = part.indexOf(": ");
     const stage = at < 0 ? "" : part.slice(0, at);
     const model = at < 0 ? "" : part.slice(at + 2);
-    if (!isStageName(stage) || !isModelChoice(model)) return { reads: false, says: modelsRowSays(`\`${part}\``) };
+    if (!isChainStageName(stage) || !isModelChoice(model)) return { reads: false, says: modelsRowSays(`\`${part}\``) };
     if (choice.has(stage)) return { reads: false, says: modelsRowSays(`\`${part}\` names ${stage} a second time`) };
     choice.set(stage, model);
   }
@@ -95,9 +95,9 @@ export function chosenModels(row: ModelsRow): ReadonlyMap<StageName, ModelChoice
   return row.choice;
 }
 
-/** The value of a `Models` row that writes a choice: each stage it holds, in the order of `ROLE_STAGES`, as `<stage>: <model>`, joined by `, `. */
+/** The value of a `Models` row that writes a choice: each stage it holds, in the order of `CHAIN_STAGES`, as `<stage>: <model>`, joined by `, `. */
 export function modelsValue(choice: ReadonlyMap<StageName, ModelChoice>): string {
-  return ROLE_STAGES.flatMap(({ stage }) => {
+  return CHAIN_STAGES.flatMap(({ stage }) => {
     const model = choice.get(stage);
     return model === undefined ? [] : [`${stage}: ${model}`];
   }).join(", ");
@@ -214,7 +214,7 @@ export function routeApplies(text: string): AppliesLine[] {
 /**
  * The stages the routing's `Models` row names, as a work item's view shows
  * them (`shared/protocol-route.ts#RoutedModel`): each in the order of
- * `ROLE_STAGES`, with its model and, where an `applies:` line of the judged
+ * `CHAIN_STAGES`, with its model and, where an `applies:` line of the judged
  * `route` block names the stage and the row's model (`routeApplies`), its
  * grounds and the model it was brought from where that is a choice. Null
  * where no `Models` row stands, where it does not read, and where the text
@@ -224,7 +224,7 @@ export function routedModelsOf(text: string): RoutedModel[] | null {
   const models = routeRows(text)?.models;
   if (models === undefined || !models.reads || models.choice.size === 0) return null;
   const applies = routeApplies(text);
-  return ROLE_STAGES.flatMap(({ stage }) => {
+  return CHAIN_STAGES.flatMap(({ stage }) => {
     const model = models.choice.get(stage);
     if (model === undefined) return [];
     const line = applies.find((each) => each.stage === stage && each.model === model);
@@ -458,7 +458,7 @@ export function withRoute(given: string, route: RouteChange, day: string): strin
 function withoutAppliedModels(text: string, rows: RouteRows): string {
   const { models } = rows;
   if (!models.reads) return text;
-  const applied = routeApplies(text).filter(({ stage, model }) => isStageName(stage) && models.choice.get(stage) === model);
+  const applied = routeApplies(text).filter(({ stage, model }) => isChainStageName(stage) && models.choice.get(stage) === model);
   if (applied.length === 0) return text;
   const left = new Map([...models.choice].filter(([stage]) => !applied.some((line) => line.stage === stage)));
   return withModels(text, left);
@@ -466,7 +466,7 @@ function withoutAppliedModels(text: string, rows: RouteRows): string {
 
 /**
  * The text of a `routing.md` with its `Models` row holding the choice given,
- * in the order of `ROLE_STAGES`: where one row stands, its second cell is
+ * in the order of `CHAIN_STAGES`: where one row stands, its second cell is
  * replaced, and the cell's own spaces and the rest of the line stay; where
  * none stands, the row is written on the line before the `Branch` row, with
  * that line's end; where the label is written twice, every such row goes and

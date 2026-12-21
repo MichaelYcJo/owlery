@@ -17,8 +17,8 @@
 // the daemon's state.
 import type { LeftStep } from "../shared/protocol-decisions";
 import type { QuestionSets } from "../shared/protocol-roles";
-import { ROLE_STAGES } from "../shared/protocol-roles";
-import { isStageName } from "../shared/stage-models";
+import { CHAIN_STAGES } from "../shared/protocol-roles";
+import { isChainStageName } from "../shared/stage-models";
 import { gfmLines, stripped } from "./markdown-walk";
 import { BATCH_BLOCK, DECISION_BLOCK, QUESTION_BLOCK, STEP_BLOCK, assemble, field, listed, read, type Block, type Kind } from "./record-blocks";
 
@@ -121,7 +121,7 @@ const BATCH_HELD_ONE = "the record holds a question asked in the batch, so this 
  * `batch: none` block after the first, and a `batch: none` block in a record
  * that holds a question of the batch, above it or below it; and, at its
  * `sets:` line, a question that sets the model of a stage that is none of
- * `ROLE_STAGES`.
+ * `CHAIN_STAGES`.
  */
 function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; why: string; block: number | null }[]; notices: { line: number; why: string }[] } {
   const got = read(text, KINDS);
@@ -133,8 +133,8 @@ function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; wh
   for (const block of got.blocks) {
     const sets = block.kind === QUESTION_BLOCK ? field(block, "sets:") : undefined;
     const stage = sets?.groups.stage;
-    if (sets !== undefined && stage !== undefined && !isStageName(stage)) {
-      refusals.push({ line: sets.line, why: `\`sets: ${sets.value}\` names no stage: a question that sets a model names one of ${listed(ROLE_STAGES.map((pair) => pair.stage), "or")}`, block: block.line });
+    if (sets !== undefined && stage !== undefined && !isChainStageName(stage)) {
+      refusals.push({ line: sets.line, why: `\`sets: ${sets.value}\` names no stage: a question that sets a model names one of ${listed(CHAIN_STAGES.map((pair) => pair.stage), "or")}`, block: block.line });
       continue;
     }
     if (block.kind === BATCH_BLOCK) {

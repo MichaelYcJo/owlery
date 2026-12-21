@@ -19,7 +19,9 @@
 # of the repository's open issues with two issues, the list of the ones
 # assigned to the person with the first of them, the search of the open issues
 # for any words with one more open issue that neither list holds, and the read
-# of each of the two by its number, which the "New work item" form asks for.
+# of each of the two by its number, which the "New work item" form asks for
+# and a release's proposal asks for with the body too, which it answers with
+# none, so the proposal reads each body as empty.
 # For the dialog of a repository's shared workflows it answers the search of
 # the repositories that carry the mark with three, the source at
 # https://github.com/team-flows/review-kit first, the search of code for that
@@ -56,7 +58,10 @@
 # merge waits for it. For the dialog
 # "Open a release" it answers the read of the
 # repository's milestones, open or all, with one open milestone, whose issues
-# the list of the repository's open issues gives. Each call's arguments are noted on one line
+# the list of the repository's open issues gives, and the daemon's read of the
+# issues of an open release's milestone (#1238) with two open issues and two
+# closed ones, whatever milestone it names. It answers the close's read of the
+# pull requests into a release's branch with none. Each call's arguments are noted on one line
 # of `sample-gh.calls` in the daemon's run folder, so the run reads that every
 # call came here and was a read. A call that is none of these exits 97: the
 # run starts no chain, so nothing opens or edits a pull request, nothing
@@ -140,9 +145,17 @@ case "$1 $2" in
   "api repos/{owner}/{repo}/compare/"*)
     printf '{"behind_by":0}\n'
     ;;
+  "api repos/{owner}/{repo}/pulls?base="*)
+    # The close of an open release lists the pull requests merged into its branch before it fetches the branch, and none was.
+    ;;
   "api repos/{owner}/{repo}/milestones?"*)
     # The dialog "Open a release" lists the open milestones, and its plan reads every milestone for the release's title, which none bears.
     printf '[{"number":3,"title":"Goal: sharing","description":"Share a work item with a teammate.","open_issues":2,"state":"open","html_url":"https://github.com/owner/project/milestone/3"}]\n'
+    ;;
+  "api repos/{owner}/{repo}/issues?milestone="*)
+    # The daemon follows the milestone of the scene's open release, which no work item of the release was made from an issue of.
+    entry() { printf '{"number":%s,"title":"%s","html_url":"https://github.com/owner/project/issues/%s","state":"%s"}' "$1" "$2" "$1" "$3"; }
+    printf '[%s,%s,%s,%s]\n' "$(entry 44 "Name the export's columns in its first row" open)" "$(entry 45 "Keep the last day's rows in the export" open)" "$(entry 36 "Read the history from the archive" closed)" "$(entry 39 "Sort the history by day" closed)"
     ;;
   "api graphql")
     case "$*" in
@@ -179,7 +192,7 @@ case "$1 $2" in
     printf '{"data":{"repository":{"nameWithOwner":"owner/project","viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"isPrerelease":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
     ;;
   *)
-    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the reads of the failure of the check records and the reads of the delegated merge alone" >&2
+    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the read of a milestone's issues, the read of the pull requests into a branch, the reads of the failure of the check records and the reads of the delegated merge alone" >&2
     exit 97
     ;;
 esac

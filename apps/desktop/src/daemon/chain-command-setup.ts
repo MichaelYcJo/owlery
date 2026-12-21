@@ -263,7 +263,7 @@ export async function start(context: CommandContext, args: readonly string[]): P
 }
 
 /**
- * Prints each pair of `ROLE_STAGES` with the model in force and its rung
+ * Prints each pair of `CHAIN_STAGES` the work item's workflow runs with the model in force and its rung
  * (`stage-models.ts#modelFor`), with the work item's `Models` row at the
  * head where one stands, the person's default and range from
  * `stage-models.json` and `stage-ranges.json` of the run folder and the

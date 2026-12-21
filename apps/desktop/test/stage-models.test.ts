@@ -14,7 +14,7 @@ import { STAGE_MODELS_FILE, StageModelsStore, modelFor, modelRecord, stageModels
 import { loadWorkflow } from "../src/daemon/workflow";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
-import { MODEL_CHOICES, type StageModels, chosenOf, settingsRows } from "../src/shared/stage-models";
+import { AFTER_BATCH, MODEL_CHOICES, type StageModels, chosenOf, settingsRows } from "../src/shared/stage-models";
 import { ownPath } from "./own-repository";
 
 const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
@@ -41,7 +41,7 @@ describe("the person's default model of each stage", () => {
 
   it("reads a key for each stage that holds a choice, and reads a key that names no stage, and a value that is no choice, as no default for that stage (scenario 2)", () => {
     const runDir = runFolder();
-    writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet", review: "opus", inspection: "gpt", judgment: 4 }));
+    writeFileSync(join(runDir, STAGE_MODELS_FILE), JSON.stringify({ round: "sonnet", review: "opus", inspection: "gpt", judgment: 4, settle: "haiku" }));
     expect(read(new StageModelsStore(runDir))).toEqual([
       ["frame", null],
       ["build", null],
@@ -49,6 +49,8 @@ describe("the person's default model of each stage", () => {
       ["fix-pass", null],
       ["inspection", null],
       ["judgment", null],
+      // A release's settle is a stage a person sets a model for, as each stage (#1633, A17).
+      ["settle", "haiku"],
     ]);
   });
 
@@ -80,6 +82,7 @@ describe("the person's default model of each stage", () => {
       ["fix-pass", null],
       ["inspection", "fable"],
       ["judgment", null],
+      ["settle", null],
     ]);
   });
 
@@ -107,9 +110,11 @@ describe("the person's default model of each stage", () => {
         { pair: { role: "crafter", stage: "fix-pass" }, personal: null, workflow: "opus", lowest: null, highest: null },
         { pair: { role: "inspector", stage: "inspection" }, personal: null, workflow: "opus", lowest: null, highest: null },
         { pair: { role: "orchestrator", stage: "judgment" }, personal: null, workflow: "opus", lowest: null, highest: null },
+        // The settle's model is the bundle's settle stage's, which no skeleton holds (#1633, A17).
+        { pair: { role: "settler", stage: "settle" }, personal: null, workflow: "opus", lowest: null, highest: null },
       ],
     });
-    expect(stageModelsOf(store, null, () => null).stages.map(({ workflow }) => workflow)).toEqual([null, null, null, null, null, null]);
+    expect(stageModelsOf(store, null, () => null).stages.map(({ workflow }) => workflow)).toEqual([null, null, null, null, null, null, null]);
   });
 
   it("lists every stage given a workflow of a skeleton that holds fewer, with no model for a stage that skeleton does not run, and throws for none (acceptance row 7)", () => {
@@ -117,7 +122,10 @@ describe("the person's default model of each stage", () => {
     const alone = { ...owlChain, skeleton: "inspection-alone" as const, stages: Object.fromEntries(Object.entries(owlChain.stages).filter(([key]) => key !== "proofer at round" && key !== "crafter at fix-pass")) };
     const listed = stageModelsOf(new StageModelsStore(undefined), alone, () => null).stages;
     expect(listed.map(({ pair }) => pair.stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
-    expect(listed.map(({ pair, workflow }) => [pair.stage, workflow])).toEqual([["frame", "opus"], ["build", "opus"], ["round", null], ["fix-pass", null], ["inspection", "opus"], ["judgment", "opus"]]);
+    expect(listed.map(({ pair, workflow }) => [pair.stage, workflow])).toEqual([["frame", "opus"], ["build", "opus"], ["round", null], ["fix-pass", null], ["inspection", "opus"], ["judgment", "opus"], ["settle", "opus"]]);
+    // A repository's own workflow holds no settle's stage, and lists the settle with no model.
+    const { settle: _settle, ...own } = owlChain;
+    expect(stageModelsOf(new StageModelsStore(undefined), own, () => null).stages.at(-1)).toEqual({ pair: { role: "settler", stage: "settle" }, personal: null, workflow: null, lowest: null, highest: null });
   });
 });
 
@@ -161,9 +169,11 @@ describe("the stages in force", () => {
     expect(stages.map(({ stage }) => stage)).toEqual(["frame", "build", "inspection", "judgment"]);
     expect(stages.find(({ stage }) => stage === "build")).toMatchObject({ model: "opus", from: "routing" });
     expect(stages.filter(({ stage }) => stage !== "build")).toEqual(stagesInForce(alone, new Map(), () => null, () => null).filter(({ stage }) => stage !== "build"));
-    // The Owl Chain's skeleton, and no workflow read, list every stage as before.
-    expect(stagesInForce(owlChain, routed, () => null, () => null).map(({ stage }) => stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
-    expect(stagesInForce(null, new Map(), () => null, () => null).map(({ stage }) => stage)).toEqual(ROLE_STAGES.map(({ stage }) => stage));
+    // The Owl Chain's skeleton, and no workflow read, list every stage of a work item's chain as before, and no release's settle, which runs in no work item (#1633).
+    const chain = ["frame", "build", "round", "fix-pass", "inspection", "judgment"];
+    expect(stagesInForce(owlChain, routed, () => null, () => null).map(({ stage }) => stage)).toEqual(chain);
+    expect(stagesInForce(null, new Map(), () => null, () => null).map(({ stage }) => stage)).toEqual(chain);
+    expect(AFTER_BATCH.map(({ stage }) => stage)).toEqual(chain.slice(1));
   });
 
   it("are each stage's model in the workflow the work item runs, with the workflow's rung, the inspection's among them, as the judgment of a route left to the orchestrator is given them (acceptance row 12 of #347, row 11 of #348)", () => {
@@ -259,7 +269,7 @@ describe("the Settings dialog's rows of the stages", () => {
   });
 
   it("names each stage, offers the four choices, stands on the person's default or the workflow's model, and has `Use the default` move it to the workflow's (the words of scenario 10)", () => {
-    const { rows, says } = settingsRows(models([null, null, "sonnet", null, null, null], ["opus", "opus", "opus", "opus", "opus", "opus"]));
+    const { rows, says } = settingsRows(models([null, null, "sonnet", null, null, null, null], ["opus", "opus", "opus", "opus", "opus", "opus", "opus"]));
     expect(rows.map(({ label, value, defaultValue, followsDefault }) => [label, value, defaultValue, followsDefault])).toEqual([
       ["Frames", "opus", "opus", true],
       ["Builds", "opus", "opus", true],
@@ -267,6 +277,7 @@ describe("the Settings dialog's rows of the stages", () => {
       ["Fix passes", "opus", "opus", true],
       ["Inspection", "opus", "opus", true],
       ["Judgments between rounds", "opus", "opus", true],
+      ["Release settles", "opus", "opus", true],
     ]);
     for (const row of rows) expect(row.options.map(({ label }) => label), row.label).toEqual(["Fable", "Opus", "Sonnet", "Haiku"]);
     expect(rows[0]?.options.map(({ value }) => value)).toEqual(["fable", "opus", "sonnet", "haiku"]);
@@ -275,8 +286,8 @@ describe("the Settings dialog's rows of the stages", () => {
   });
 
   it("offers first, where the workflow's model is none of the choices, the model's name as the file states it, or Claude Code's default where the file names none, and then names no model in the sentence", () => {
-    const { rows, says } = settingsRows(models([null, null, null, "haiku", null, null], ["opus", "opus", "claude-opus-5-5", null, "opus", "opus"]));
-    expect(rows.map(({ options }) => options[0]?.label)).toEqual(["Fable", "Fable", "claude-opus-5-5", "Claude Code's default", "Fable", "Fable"]);
+    const { rows, says } = settingsRows(models([null, null, null, "haiku", null, null, null], ["opus", "opus", "claude-opus-5-5", null, "opus", "opus", "opus"]));
+    expect(rows.map(({ options }) => options[0]?.label)).toEqual(["Fable", "Fable", "claude-opus-5-5", "Claude Code's default", "Fable", "Fable", "Fable"]);
     expect(rows.map(({ value, defaultValue }) => [value, defaultValue])).toEqual([
       ["opus", "opus"],
       ["opus", "opus"],
@@ -284,14 +295,15 @@ describe("the Settings dialog's rows of the stages", () => {
       ["haiku", ""],
       ["opus", "opus"],
       ["opus", "opus"],
+      ["opus", "opus"],
     ]);
     expect(says).toBe("Each stage runs on the model set here, and on the Owl Chain's own where none is set. A work item's routing can choose another model for any of its stages.");
     // Two stages whose workflows name two choices name none either.
-    expect(settingsRows(models([], ["opus", "opus", "opus", "sonnet", "opus", "opus"])).says).toBe(says);
+    expect(settingsRows(models([], ["opus", "opus", "opus", "sonnet", "opus", "opus", "opus"])).says).toBe(says);
   });
 
   it("holds each row's range and the workflow's model where the daemon sends ranges, and says in the sentence what a range does; holds no range where the daemon sends none, as one of an earlier build does (scenario 6 of #699)", () => {
-    const shipped = models([null, null, "sonnet", null, null, null], ["opus", "opus", "opus", "opus", "opus", "claude-opus-5-5"]);
+    const shipped = models([null, null, "sonnet", null, null, null, null], ["opus", "opus", "opus", "opus", "opus", "claude-opus-5-5", "opus"]);
     const { rows, says } = settingsRows(ranged(shipped));
     expect(rows.map(({ stage, range, workflow }) => [stage, range, workflow])).toEqual([
       ["frame", { lowest: null, highest: null }, "opus"],
@@ -300,12 +312,13 @@ describe("the Settings dialog's rows of the stages", () => {
       ["fix-pass", { lowest: null, highest: null }, "opus"],
       ["inspection", { lowest: null, highest: null }, "opus"],
       ["judgment", { lowest: null, highest: null }, "claude-opus-5-5"],
+      ["settle", { lowest: null, highest: null }, "opus"],
     ]);
     expect(says).toBe("Each stage runs on the model set here, and on the Owl Chain's own where none is set. A lowest and a highest keep a stage between them, and the orchestrator chooses inside them with no question. A work item's routing can still choose any model for any of its stages.");
     // A stage sent with one end alone holds a range open on the other side.
     expect(settingsRows({ stages: [{ ...shipped.stages[0]!, highest: "opus" }] }).rows[0]?.range).toEqual({ lowest: null, highest: "opus" });
     const earlier = settingsRows(shipped);
-    expect(earlier.rows.map(({ range }) => range)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+    expect(earlier.rows.map(({ range }) => range)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
     expect(earlier.says).toBe("Each stage runs on the model set here, and on the Owl Chain's own where none is set. A work item's routing can choose another model for any of its stages.");
   });
 

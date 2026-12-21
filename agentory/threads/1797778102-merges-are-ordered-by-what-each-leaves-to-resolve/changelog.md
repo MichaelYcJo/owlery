@@ -1,0 +1,9 @@
+# Changelog: merges are ordered by what each leaves to resolve
+
+Issue #684: where several cleared pull requests whose merge Owlery is given went into one base, nothing said in which order to merge them, and a work item whose change conflicts with two others, merged first, left each of them a merge of the base by hand, where merged last it left one, its own.
+
+- **A pull request held on its base's tip says the order of merges that leaves the fewest merges by hand.** Under the pull request, after the sentence that says why it waits, Owlery names the work items in that order, how many merges of the base by hand it leaves, each work item it leaves one with the paths in conflict, and how many the order the work items were made in would leave where that is more. The sentence is absent where fewer than two such pull requests go into the base, or where no order leaves a merge by hand.
+- **The order puts first the largest set of the pull requests of which no two conflict.** Owlery asks git whether the base's commit merges into each head and whether each two heads merge into each other, with the test that writes no ref, no index and no file of a worktree. Of several largest sets it takes the one that holds the work item made first, and a pull request into whose head git cannot merge the base stands among those left a merge by hand in every order.
+- **Owlery asks git each test once while the heads stand.** It keeps each answer in memory while both commits are heads it lists or the base's commit, so a read at the same heads asks git nothing. Where git gives a test no answer, Owlery lists no order, says so with git's line, and asks again at the next read.
+- **The order changes no turn.** Owlery still brings up to the base's tip the work item made first among those that wait.
+- **The documents say it.** `docs/architecture.md` *Code runs the order, the orchestrator judges* states the rule, with its Korean edition.

@@ -82,6 +82,7 @@ describe("the built app's role bundle", () => {
       ["agents/proofer.md", "opus"],
       ["agents/inspector.md", "opus"],
       ["agents/orchestrator.md", "opus"],
+      ["agents/settler.md", "opus"],
     ]);
     for (const file of files) {
       const model = modelled.get(file);

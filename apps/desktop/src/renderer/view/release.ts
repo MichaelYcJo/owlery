@@ -6,10 +6,19 @@
 // milestones and the issues of the one shown, the picks in their order, what
 // the daemon's plan says an opening of the version takes, the choices of the
 // three answers with their words, and the press's message, or why the press
-// sends none. Like every module of this folder, it draws nothing.
+// sends none, with the proposal it carries (#1677, ./release-proposal). Of
+// #1238 (`frame/design.md` S1, S2, S9 and W1 to W5), it also says what an open
+// release's row names of its milestone's issues as the daemon last read them,
+// which open issue no work item of the release was made from, so the row
+// offers "Hand over" beside it, what each work item of a hand-over copies and
+// runs as its setup, and the message of the press of "Hand over". Like every
+// module of this folder, it draws nothing.
 import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
-import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
+import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
+import type { WorkItem } from "../../shared/protocol-work-item";
+import { releaseOfWorkItem } from "../../shared/release-members";
+import { NO_PROPOSAL, type ProposalPart, carried } from "./release-proposal";
 
 /** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */
 export const RELEASE_DRAFT_SAYS = "Its build waits as a draft on GitHub, to be published.";
@@ -39,9 +48,12 @@ export type ReleaseMerger = "person" | "owlery";
  * What the dialog holds: the repository's milestones, the one shown, the
  * issues of each milestone it was shown, the picks in their order, the
  * version typed with the plan the daemon gave for it, the releases the
- * daemon keeps as the dialog last drew them, the issue whose pull request
- * moves the version, the order for the milestone's description, and the
- * three answers.
+ * daemon keeps as the dialog last drew them, without what the daemon read of
+ * each one's milestone (#1238, H1), the issue whose pull request
+ * moves the version, the order for the milestone's description, the three
+ * answers, the plan whose setup a hand-over of an open release's issue
+ * runs, or nothing before the daemon answered it (#1238, W1), and the part of
+ * the daemon's proposal (./release-proposal).
  */
 export interface ReleaseDialog {
   milestones: Asked<Milestone>;
@@ -56,10 +68,12 @@ export interface ReleaseDialog {
   route: ReleaseRoute;
   destination: DestinationChoice;
   releaseMerge: ReleaseMerger;
+  setup: ReleasePlan | { error: string } | null;
+  proposal: ProposalPart;
 }
 
 /** What the dialog holds when it opens, before the daemon answers anything. */
-export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, releases: "[]", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person" };
+export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, releases: "[]", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person", setup: null, proposal: NO_PROPOSAL };
 
 /** The words of each step of an opening, as the sentence of where one stopped names it. */
 const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of the default branch", push: "the push of the release branch", milestone: "the milestone", issues: "the move of the issues into the milestone", "hand-over": "the hand-over of the issues" };
@@ -140,6 +154,80 @@ export function releaseRows(releases: readonly ListedRelease[], repo: string, di
       const plan = asked ? planOf(dialog) : null;
       return { ...row, says: `${head}: stopped at ${STEP_WORDS[release.stopped.step]}. ${release.stopped.says.replace(/[.]?$/u, ".")}`, continues: true, planned: asked ? planSays(dialog) : "", sends: plan !== null && !("error" in plan) };
     });
+}
+
+/** An open issue of an open release's milestone as the release's row names it (#1238, `frame/design.md` S1 and S2): its number, what the row says of it, and whether no work item of the release was made from it, so the row offers "Hand over" beside it. */
+export interface MilestoneLine {
+  number: number;
+  says: string;
+  handsOver: boolean;
+}
+
+/** What an open release's row names of its milestone's issues: a line for each open issue, by rising number, and the sentences after the lines. */
+export interface ReleaseIssues {
+  lines: MilestoneLine[];
+  says: string[];
+}
+
+/** The label of the press that hands an open issue of a release's milestone over (#1238, W2). */
+export const HAND_OVER = "Hand over";
+
+/** What a release's row reads of each work item the window lists, the archived among them, to tell whether an issue was handed over: its repository's id, its base branch, the daemon's clock at its creation and its issue. */
+export interface MadeFrom {
+  repoId: WorkItem["repoId"];
+  baseBranch: WorkItem["baseBranch"];
+  createdAt: WorkItem["createdAt"];
+  issue?: WorkItem["issue"];
+}
+
+/**
+ * What the row of an open release names of its milestone's issues, from what
+ * the daemon last read of the milestone (#1238, `frame/design.md` H1, S1, S2,
+ * S9, W4 and W5): each open issue by its number and its title, said with no
+ * work item of the release where none of `made` was made from it, which the
+ * row offers "Hand over" beside; then the closed issues by their numbers,
+ * that the milestone holds no issue where the reading names none, that more
+ * may stand on GitHub where the reading is cut, and the sentence of the
+ * latest read where it failed, after the issues of the last reading or alone.
+ * A work item of the release is one the rule of a release's work items
+ * gives to it over `releases`, every release the daemon keeps
+ * (`../../shared/release-members.ts#releaseOfWorkItem`, #1672's H3), as the
+ * daemon's refusal of a hand-over reads it, so a work item an earlier release
+ * on the same branch holds leaves its issue to be handed over again. Nothing
+ * for a release that does not read `open` (W6) or that carries neither a
+ * reading nor a failure (W5), so its row reads as it did before #1238.
+ */
+export function releaseIssues(release: ListedRelease, releases: readonly ListedRelease[], made: readonly MadeFrom[]): ReleaseIssues | null {
+  if (release.state !== "open") return null;
+  const { milestoneIssues: reading, milestoneFailure: failure } = release;
+  if (reading === undefined && failure === undefined) return null;
+  const handed = new Set(made.filter((item) => releaseOfWorkItem(releases, item.repoId, item)?.id === release.id).flatMap((item) => (item.issue ? [item.issue.number] : [])));
+  const lines = (reading?.open ?? []).map(({ number, title }) => {
+    const handsOver = !handed.has(number);
+    return { number, says: `#${String(number)} ${title}${handsOver ? ", with no work item of the release" : ""}`, handsOver };
+  });
+  const closed = reading?.closed ?? [];
+  const says = [
+    closed.length === 0 ? null : `The milestone's closed issues: ${closed.map(({ number }) => `#${String(number)}`).join(", ")}.`,
+    reading !== undefined && lines.length === 0 && closed.length === 0 ? "The milestone holds no issue." : null,
+    reading?.cut === true ? "The milestone may hold more issues on GitHub than the row names." : null,
+    failure === undefined ? null : `The latest read of the milestone failed: ${failure.replace(/[.]?$/u, ".")}`,
+  ].filter((sentence) => sentence !== null);
+  return { lines, says };
+}
+
+/** What each work item of a hand-over copies and runs as its setup, from the plan the dialog asked (#1238, W1): that the dialog asks while the daemon has not answered, the plan's refusal, or the copy of the ignored files and the setup command, each where the plan names it. */
+export function handOverSays(setup: ReleaseDialog["setup"]): string {
+  if (setup === null) return "Asking what a hand-over's work item runs…";
+  if ("error" in setup) return setup.error;
+  const copies = setup.includes ? "copies the ignored files .worktreeinclude names from the main checkout" : "copies no ignored file";
+  return setup.setupCommand === null ? `A hand-over's work item ${copies} and runs no setup command.` : `A hand-over's work item ${copies}, then runs: ${setup.setupCommand.trim()}`;
+}
+
+/** The message of a press of "Hand over" for one issue of the release of that id, but its type and its request: the issue, and the setup command the row showed (W2). Or nothing while the dialog holds no plan of the setup, or one the daemon refused, so no setup runs that the row did not show (W1). */
+export function takeOnOf(dialog: ReleaseDialog, release: number, issue: number): Omit<TakeOnIssues, "type" | "requestId"> | null {
+  const { setup } = dialog;
+  return setup === null || "error" in setup ? null : { release, issues: [issue], setupCommand: setup.setupCommand };
 }
 
 /** The count of open issues as a milestone's entry in the menu says it. */
@@ -246,7 +334,8 @@ export function mergerOptions(dialog: ReleaseDialog): { value: ReleaseMerger; la
  * picks in their order, the issue that moves the version, the order, the
  * route with the destination the dialog offers, who merges the release, the
  * words of the two answers as the dialog shows them, and the setup command
- * the plan showed. Or the sentence of why the press sends nothing: no
+ * the plan showed, and the proposal shown as it arrived, where the dialog
+ * holds one (./release-proposal, `carried`). Or the sentence of why the press sends nothing: no
  * version, no pick, or no plan of the version yet, so no setup runs that the
  * dialog did not show. The daemon refuses the rest of what does not open a
  * release.
@@ -262,5 +351,5 @@ export function openingOf(dialog: ReleaseDialog, repo: string): Omit<OpenRelease
   const versionMove = versionMoveOf(dialog.picks, dialog.versionMove) ?? 0;
   const workItemMerges = destinationOptions(dialog).find((option) => option.value === destination)?.label ?? "";
   const releaseMerge = mergerOptions(dialog).find((option) => option.value === dialog.releaseMerge)?.label ?? "";
-  return { repo, version, issues: dialog.picks.map((pick) => pick.number), versionMove, order: dialog.order, route: { route: dialog.route, destination }, releaseMerge: dialog.releaseMerge, words: { workItemMerges, releaseMerge }, setupCommand: plan.setupCommand };
+  return { repo, version, issues: dialog.picks.map((pick) => pick.number), versionMove, order: dialog.order, route: { route: dialog.route, destination }, releaseMerge: dialog.releaseMerge, words: { workItemMerges, releaseMerge }, setupCommand: plan.setupCommand, ...carried(dialog.proposal) };
 }

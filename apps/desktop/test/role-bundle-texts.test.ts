@@ -59,7 +59,7 @@ describe("the role bundle", () => {
   });
 
   it("holds the definition of each role a session can be launched as, and every document the adapter appends for its stage", () => {
-    expect(ROLE_STAGES.map(({ role }) => role)).toEqual(["framer", "crafter", "proofer", "crafter", "inspector", "orchestrator"]);
+    expect(ROLE_STAGES.map(({ role }) => role)).toEqual(["framer", "crafter", "proofer", "crafter", "inspector", "orchestrator", "settler"]);
     const workflow = loadWorkflow(BUNDLE);
     for (const pair of ROLE_STAGES) {
       expect(frontmatterOf(read(`agents/${pair.role}.md`)), pair.role).toContain(`name: ${pair.role}\n`);
@@ -380,7 +380,7 @@ describe("the role bundle", () => {
     for (const file of ["skills/agent-contract/SKILL.md", "skills/implement/SKILL.md"]) expect(read(file).replace(/\s+/gu, " "), file).toContain("the marker the opening paragraph of `skills/core/SKILL.md` states");
   });
 
-  it("reads true in both launches: it holds `skills/inspection/SKILL.md` for a pane's session, the three judging definitions name the four tools that read, search and run a command and the framer's those and the two that write a file, no document of a role says that the daemon alone writes a record, the contract's rule 2 sends a heavy command through `OWLERY_RUN`, each role works in the worktree its prompt names and not in the folder its session starts in, a pane's session merges no other work item's branch before its squash merge and is told that `owed` refuses a branch that did (scenario 8 of #457), and every text names the chain the Owl Chain", () => {
+  it("reads true in both launches: it holds `skills/inspection/SKILL.md` for a pane's session, the three judging definitions name the four tools that read, search and run a command and the framer's and the settler's those and the two that write a file, no document of a role says that the daemon alone writes a record, the contract's rule 2 sends a heavy command through `OWLERY_RUN`, each role works in the worktree its prompt names and not in the folder its session starts in, a pane's session merges no other work item's branch before its squash merge and is told that `owed` refuses a branch that did (scenario 8 of #457), and every text names the chain the Owl Chain", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const skill = read("skills/inspection/SKILL.md");
     expect(frontmatterOf(skill)).toContain("name: inspection\n");
@@ -424,10 +424,10 @@ describe("the role bundle", () => {
     expect(skill).toContain(`\`${NO_DEFAULT}\``);
     expect(flat("skills/inspection/SKILL.md")).toContain("Where the work item's `routing.md` answers `Automation` `yes`, the run does not stop for a question");
 
-    // A judging role holds the tools a role session of the daemon is launched with, the framer those and the two that write a file, and the crafter's definition names none.
+    // A judging role holds the tools a role session of the daemon is launched with, the framer and the settler those and the two that write a file, and the crafter's definition names none.
     for (const pair of ROLE_STAGES) {
       const tools = /^tools: (.*)$/mu.exec(frontmatterOf(read(`agents/${pair.role}.md`)))?.[1];
-      expect(tools, pair.role).toBe(pair.role === "crafter" ? undefined : pair.role === "framer" ? "Read, Glob, Grep, Bash, Edit, Write" : "Read, Glob, Grep, Bash");
+      expect(tools, pair.role).toBe(pair.role === "crafter" ? undefined : pair.role === "framer" || pair.role === "settler" ? "Read, Glob, Grep, Bash, Edit, Write" : "Read, Glob, Grep, Bash");
       if (pair.role !== "crafter") expect(toolsOf(pair).join(", "), pair.role).toBe(tools);
     }
 
@@ -476,6 +476,16 @@ describe("the role bundle", () => {
       "**The step `ceiling` is no question, and takes no default.** Under `Automation` `yes` the run stops there as well, and waits for the person's word.",
     ])
       expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session, in *The loop*, to run `drops` once every conflict of a merge is staged and before it commits the merge, to restore each run it did not mean to drop and run it again, and to write in the merge commit's message where each run left went or that it was dropped on purpose and why (A12 of #825)", () => {
+    const loop = /^## The loop\n([\s\S]*?)^## /mu.exec(read("skills/inspection/SKILL.md"))?.[1]?.replace(/\s+/gu, " ") ?? "";
+    for (const said of [
+      "**A merge you resolved names what it dropped before you commit it.** Once every conflict of a merge is staged, and before you commit the merge, run `drops` in the worktree.",
+      "Restore each run you did not mean to drop, stage each edit the merge is to hold, those of the paths `unstaged` names among them, and run `drops` again.",
+      "Then write in the merge commit's message, for each run left, where its lines went, or that you dropped them on purpose and why.",
+    ])
+      expect(loop, said).toContain(said);
   });
 
   it("tells a pane's session what the step `reviewed` means: the route takes no inspection, so the loop ends there, after a round that left nothing open or, at round 0, with no review round, a judged direct leaves the person's look as the step the view lists, and a pull request opens only where the person asks for one in this run, which then fails the check under the route's title (issue #372, scenario 12 of #453)", () => {
@@ -562,6 +572,7 @@ describe("the role bundle", () => {
       ["crafter", "opus"],
       ["inspector", "opus"],
       ["orchestrator", "opus"],
+      ["settler", "opus"],
     ]);
   });
 
@@ -814,10 +825,10 @@ describe("the role bundle", () => {
     expect(crafter).toContain("In a role session of the daemon your scratch directory of rule 17 is the scratch folder your prompt names.");
   });
 
-  it("holds no script, no library and no drawing: every file under the four taken folders is a document, and the files beside them are the manifest, the licence, the notice, the record of the taken texts, the one file of the hook and the Owl Chain's two files", () => {
+  it("holds no script, no library and no drawing: every file under the four taken folders is a document, and the files beside them are the manifest, the licence, the notice, the record of the taken texts, the one file of the hook, the Owl Chain's two files and the settle's stage", () => {
     const taken = filesOf(BUNDLE).filter((file) => /^(agents|skills|docs|templates)\//.test(file));
     expect(taken.filter((file) => !file.endsWith(".md"))).toEqual([]);
-    expect(filesOf(BUNDLE).filter((file) => !taken.includes(file))).toEqual([".claude-plugin/plugin.json", "LICENSE", "README.md", "hooks/hooks.json", "inspectors/owl-chain.json", "taken.json", "workflows/owl-chain.json"]);
+    expect(filesOf(BUNDLE).filter((file) => !taken.includes(file))).toEqual([".claude-plugin/plugin.json", "LICENSE", "README.md", "hooks/hooks.json", "inspectors/owl-chain.json", "stages/settle.json", "taken.json", "workflows/owl-chain.json"]);
     expect(filesOf(BUNDLE).filter((file) => /^(lib|bin|scripts)\//.test(file))).toEqual([]);
   });
 });

@@ -15,6 +15,7 @@ import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
 import type { MergeAfter } from "../round-commits";
+import { type MergeDropped, droppedLines } from "./merge-drops-lines";
 import type { WorkflowChanged } from "../workflow-choice";
 import type { CheckChange } from "../gate-checks";
 import type { FindingChain } from "./finding-chains";
@@ -117,12 +118,21 @@ export const FAILURES_LINE = "The failures of a check that a crafter's pass clos
 export const FAILURES_READ =
   "Each record names the check, the commit it failed alone on and the code its command exited with, and its close block is the crafter's answer, with each failing case it named on a `case:` line. What the run printed stands in no commit. Read each fix against its failure: whether it answers the cases its close names, and whether it took a case out, skipped it, or weakened the check or its input. No `confirms:` line names a failure, so raise a finding of your own where a close does not hold.";
 
+/** What opens a round prompt's line of the records of the merges of the base the work item's crafter resolved, which no round has read, which the line then names, each between backticks. */
+export const MERGES_LINE = "The merges of the base the work item's crafter resolved, which no round has read:";
+
+/** What a round prompt's line of the merge records says after it names them: what each record holds, and what the round reads each account against. */
+export const MERGES_READ =
+  "Each record names the base, the commit merged, the branch's head it was merged into, the merge commit and each path git left in conflict, and its account block is the crafter's: for each path, what of each side its resolution keeps, then each case it added where the two works meet, or the reason none holds there. Read each account against the merge's resolution in the diff: whether each side's behaviour holds at each path, whether each case it names can fail, and whether a `no-case:` reason holds. No `confirms:` line names a merge, so raise a finding of your own where an account does not hold.";
+
 /**
  * A round's prompt: the round's number, the work item's worktree, the work
  * item's directory, the heading and the `target:` line its record carries,
  * the paths of the earlier round records, the path of the record of
  * decisions where one stands, the inspection the round follows where
- * `lapsed` names one, the paths the reviewed commits changed, the
+ * `lapsed` names one, the paths the reviewed commits changed, the merges
+ * among them (`mergesLines`) and the runs of lines a merge dropped where
+ * `dropped` names any, the
  * files of the work item's workflow the branch changed where `changed` names
  * any (`workflowChangedLines`), and the diff, cut at `PROMPT_DIFF_CHARS`
  * characters with a line that says so. Every path but the worktree's is from
@@ -154,11 +164,26 @@ export const FAILURES_READ =
  * to a failed check, which the round reads for whether the fix answers the
  * cases the close names and whether it took a case out or weakened the
  * check (`FAILURES_LINE`). Absent or empty gives no line.
+ *
+ * `dropped` is each merge the round reads for the runs of lines it dropped,
+ * with what it dropped and its message (`build-stages.ts#roundStage`). The
+ * prompt names, after the merges, each run of each merge that dropped one,
+ * under that merge's message, and asks the proofer to judge where each went
+ * (`merge-drops-lines.ts#droppedLines`). Absent, empty, or merges that
+ * dropped nothing give no line.
+ *
+ * `merged` is the records of the merges of the base the work item's crafter
+ * resolved that the round reads, those the last round record's target does
+ * not hold (`standing.ts#mergeRecordsSince`). The prompt names them after the
+ * failures, and says what each record holds and that the round reads each
+ * account against the merge's resolution, which the diff holds
+ * (`MERGES_LINE`). Absent or empty gives no line.
  */
-export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[] }): StagePrompt {
+export function roundPrompt(given: { round: number; worktree: string; directory: string; target: string; earlier: readonly number[]; decisions: boolean; paths: readonly string[]; diff: string; merges?: readonly MergeAfter[]; dropped?: readonly MergeDropped[]; changed?: WorkflowChanged | null; lapsed?: LapsedRun | null; batches?: readonly string[]; failures?: readonly string[]; merged?: readonly string[] }): StagePrompt {
   const lapsed = given.lapsed ?? null;
   const batches = given.batches ?? [];
   const failures = given.failures ?? [];
+  const merged = given.merged ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const rounds = `${given.directory}/trail/rounds`;
   const shown = [
@@ -172,6 +197,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     ...(lapsed === null ? [] : [`- The inspection this round follows: run ${String(lapsed.run)} of \`${given.directory}/${INSPECTION_FILE}\` cleared \`${lapsed.commit}\`, and these commits after it changed more than the work item's closing records, which lapsed that inspection:`, ...lapsed.commits.map(({ commit, subject }) => `  - \`${commit}\` ${subject}`)]),
     ...(batches.length === 0 ? [] : [batchesLine("no round has", batches, " as you read the closes of a round record, and raise a finding of your own where one does not hold")]),
     ...(failures.length === 0 ? [] : [`- ${FAILURES_LINE} ${failures.map((path) => `\`${path}\``).join(", ")}. ${FAILURES_READ}`]),
+    ...(merged.length === 0 ? [] : [`- ${MERGES_LINE} ${merged.map((path) => `\`${path}\``).join(", ")}. ${MERGES_READ}`]),
     "",
     `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${rounds}/${roundFile(given.round)}\` and commits it. Write no file of that worktree: read its files.`,
     "",
@@ -179,6 +205,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     ...given.paths.map((path) => `- \`${path}\``),
     "",
     ...mergesLines(given.merges ?? []),
+    ...droppedLines(given.dropped ?? []),
     ...workflowChangedLines(given.changed ?? null),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
@@ -513,12 +540,15 @@ export function issueRecordPath(directory: string): string {
  * its directory where its branch's head holds one, and whether that head
  * holds `frame/design.md`, with its issue's number where that directory's
  * `issue.md` names one, and ends that paragraph with
- * `TAKES_NO_UNMERGED_WORK`, where it names none too. Then it asks for the
+ * `TAKES_NO_UNMERGED_WORK`, where it names none too. For each work item of a
+ * release, the paragraph of the release's order and issues follows
+ * (`release`, `release-opening.ts#releaseOrderSays`, #1250), and a work item
+ * of no release is given none. Then it asks for the
  * block of the plan's prerequisites (`prerequisites-record.ts`). Every path but the worktree's is from the top of
  * the worktree the prompt names (`openingLine`). The stage is given no diff:
  * the branch holds no build.
  */
-export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null }): StagePrompt {
+export function framePrompt(given: { worktree: string; directory: string; head: string; base: string; frame: string; issue: string | null; name: string; drafts: readonly string[]; others: readonly { branch: string; directory: string | null; framed: boolean; issue: number | null }[]; versionMove?: string | null; release?: string | null }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
     openingLine(`The frame of the work item \`${workItem}\``, given.worktree),
@@ -548,6 +578,7 @@ export function framePrompt(given: { worktree: string; directory: string; head: 
           TAKES_NO_UNMERGED_WORK,
         ]),
     "",
+    ...(given.release === undefined || given.release === null ? [] : [given.release, ""]),
     `Name in the \`${BUILD_AFTER}\` block of \`${given.frame}/${PLAN_FILE}\` the issue of each work item whose pull request has to merge into the base before this work item's build can start, or write \`${BUILD_AFTER} none\`, as your definition states. Owlery starts no build of this work item before each issue it names has merged, and refuses the frame where the block does not read.`,
     "",
   ].join("\n");

@@ -1,7 +1,8 @@
 // The reads of a worktree the order stands on: the base a chain reads the
 // branch against, a branch that took another work item's commit, and the
 // standing the records give at the branch's head (`standingOf`), which
-// `step.ts#stepOwed` reads.
+// `step.ts#stepOwed` reads, and the records a verifying round's prompt names
+// beside it (`mergeRecordsSince`).
 import { join, posix, relative } from "node:path";
 import type { TakenWork } from "../../shared/protocol-chain";
 import { RECORD_FILE, ROUTING_FILE } from "../decision-record";
@@ -22,7 +23,7 @@ import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
 import { settlementStands, settlementsOf } from "./settlement";
-import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, roundFile, roundNumber } from "./record-names";
+import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, MERGES_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, mergeNumber, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
 import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
 import { ChainStop, firstRefusal } from "./says";
@@ -273,6 +274,11 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
   const unread = firstRefusal(gate, gateFile);
   if (unread !== null) throw new ChainStop(unread);
+  // A block with an `on-base:` or `on-base-by-hand:` line, which the plugin's gate writes, records a run that failed in the files it names, and no step of Owlery's takes a failed run as a check's newest pass: where a check's newest run is one, the person decides.
+  for (const check of new Set(gate.runs.map((run) => run.check))) {
+    const failed = newestRunOf(gate.runs, check);
+    if (failed?.failedAtBase != null) throw new ChainStop(`${check === null ? "the broad gate's newest run" : `the newest run of the check ${check}`} in ${gateFile}, at line ${String(failed.line)}, failed on ${failed.commit} in ${failed.failedAtBase}, which its block records as failing at the base too; Owlery takes no such run as a pass, so the person decides whether the check runs again`);
+  }
   // A block that names a check on its `check:` line is a run of another check of the module, so the broad gate's newest run is the newest block with none.
   const newest = newestRunOf(gate.runs, null);
   // A run that names a commit the repository does not hold is no run of this branch, and the gate is owed.
@@ -492,6 +498,31 @@ async function batchRecords(worktree: string, commit: string, item: string): Pro
 export async function batchesSince(worktree: string, head: string, item: string, since: string | null): Promise<string[]> {
   const held = since === null ? new Set<string>() : new Set((await batchRecords(worktree, since, item)).map(({ path }) => path));
   return (await batchRecords(worktree, head, item)).map(({ path }) => path).filter((path) => !held.has(path));
+}
+
+/** The merge records that the commit `commit` holds in the folder `trail/merges/` of the work item's directory `item`, from the worktree's top, the lowest number first. A file whose name is no merge record's is left out. */
+async function mergeRecords(worktree: string, commit: string, item: string): Promise<string[]> {
+  const numbered = (await filesAt(worktree, commit, join(item, MERGES_FOLDER))).flatMap((path) => {
+    const merge = mergeNumber(path.slice(path.lastIndexOf("/") + 1));
+    return merge === null ? [] : [{ merge, path }];
+  });
+  return numbered.sort((a, b) => a.merge - b.merge).map(({ path }) => path);
+}
+
+/**
+ * The records of the merges of the base the work item's crafter resolved
+ * (`merge-record.ts`) that the commit `head` holds in the folder
+ * `trail/merges/` of the work item's directory `item` and the commit `since`
+ * does not, from the worktree's top, the lowest number first, and every
+ * record `head` holds where `since` is null. A file whose name is no merge
+ * record's is not read. A verifying round's prompt reads it from the last
+ * round record's target (`build-stages.ts#roundStage`): the merge commit owes
+ * that round (`round-commits.ts#owingRound`), and the record is what the
+ * round reads the resolution against.
+ */
+export async function mergeRecordsSince(worktree: string, head: string, item: string, since: string | null): Promise<string[]> {
+  const held = new Set(since === null ? [] : await mergeRecords(worktree, since, item));
+  return (await mergeRecords(worktree, head, item)).filter((path) => !held.has(path));
 }
 
 /**
