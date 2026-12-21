@@ -1,0 +1,137 @@
+// The hand-over of a merge of the base that git cannot finish to the work
+// item's crafter, in the daemon's chain (#920, `frame/design.md` *Scope* item
+// 4): whether the chain hands a merge over at a head (`handsMergeAt`), which
+// the bring-up of a branch to its base reads before it starts the chain on a
+// conflict (`daemon-bring-up.ts#BringUpSubject.onTip`), and the pass itself
+// once the chain's run left the merge under way in the worktree
+// (`runMergePass`): the crafter's session as a stage of the kind `fix-pass`
+// under the last round's number, the judgment of the branch once it ended,
+// however it ended, and the commit of the merge record for a merge it made
+// (`merge-pass-stages.ts`). The chain's run
+// (`daemon-chain-run.ts#ChainRunSubject.runChain`) calls the pass, and the
+// order owes the verifying round after it from the merge commit
+// (`chain/standing.ts#standingOf`). Nothing here pushes, and nothing here
+// stores a stage: the chain's stage subject does
+// (`daemon-chain-stage.ts#ChainStageSubject.runStage`).
+import { join, relative } from "node:path";
+import type { SkeletonName } from "../shared/protocol-skeletons";
+import type { Ask } from "./chain/answers";
+import { handsOver } from "./chain/failed-gate";
+import { ChainStop, StageStopped } from "./chain/says";
+import { type Standing, failedPass } from "./chain/step";
+import { fileAt } from "./commit-reads";
+import type { ChainStageSubject } from "./daemon-chain-stage";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
+import { failurePassRound } from "./gate-failure-stages";
+import { type HandedMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
+import type { Held } from "./repositories";
+import { routeRows } from "./routing-declaration";
+import type { TakenBase } from "./take-base";
+import { UsageHeld } from "./usage-hold";
+import { gitIn } from "./worktree-git";
+import { underWay } from "./worktree-stands";
+
+/**
+ * Whether the daemon's chain hands a merge of the base that git cannot make
+ * to the work item's crafter at the head given, as it hands a failed check
+ * over (`chain/failed-gate.ts#handsOver`): the route of the work item's
+ * `routing.md` at that head takes review rounds, and the skeleton of its
+ * workflow at that head, which `skeletonAt` reads
+ * (`daemon-chain-stage.ts#ChainStageSubject.skeletonAt`), holds a stage of the
+ * kind `fix-pass`. The daemon's chain settles, so only those two are read.
+ * False where the work item has no directory or no branch, where its routing
+ * does not read at the head, and where its workflow does not read.
+ */
+export async function handsMergeAt(item: Pick<Held["item"], "worktree" | "branch">, head: string, skeletonAt: (worktree: string, directory: string | null, head: string) => Promise<SkeletonName>): Promise<boolean> {
+  const directory = item.branch === null ? null : workItemDirectory(item.worktree, item.branch);
+  if (directory === null) return false;
+  try {
+    const rows = routeRows((await fileAt(item.worktree, head, join(relative(item.worktree, directory), ROUTING_FILE))) ?? "");
+    if (rows === null) return false;
+    return handsOver({ settles: true, skeleton: await skeletonAt(item.worktree, directory, head) }, rows);
+  } catch {
+    return false;
+  }
+}
+
+/** What the pass takes of the chain's stage subject and of the chain's run, each by name. */
+export interface MergePassUses {
+  runStage: ChainStageSubject["runStage"];
+  placeOf: ChainStageSubject["placeOf"];
+  turnOf: ChainStageSubject["turnOf"];
+  /** Whether the daemon closed, which leaves a merge under way for the next daemon to take back (`daemon-chain-start.ts#ChainStartSubject.beginChain`). */
+  isClosed: () => boolean;
+  /** The orchestrator's ruling on the questions the pass's answer asks, under the round the pass ran under (`daemon-chain-run.ts#ChainRunSubject.runRuling`). */
+  ruling: (round: number, asks: Ask[]) => Promise<void>;
+}
+
+/** A stop's sentence with the judgment of the branch after it, where one was made: the stop's own words, a semicolon, and the judgment's sentence. */
+function withJudgment(said: string, judgment: Exclude<MergeJudgment, { case: "made" }> | null): string {
+  return judgment === null ? said : `${said.replace(/\.+$/u, "")}; ${judgment.says}.`;
+}
+
+/**
+ * Runs the crafter's pass on the merge of `base` that the chain's run left
+ * under way in the work item's worktree, on the head `onto` it was merged
+ * into (`take-base.ts#mergeBase`): the stage of the kind `fix-pass` under the
+ * newest round's number (`gate-failure-stages.ts#failurePassRound`), with the
+ * sentence `merge-pass-stages.ts#mergePassSays`, handed the prompt
+ * `merge-pass-stages.ts#mergeStage` writes, with the sentence the newest
+ * pass of that round failed with (`chain/step.ts#failedPass`). Once the
+ * session ended well, the branch is judged with its answer
+ * (`merge-pass-stages.ts#afterMergePass`): a merge made has its record
+ * written and committed with the trailer that names the session
+ * (`merge-pass-stages.ts#recordMerge`), and then the orchestrator rules on
+ * the questions the answer asks; every other case fails the stage with the
+ * judgment's sentence, so the chain stops. Where the session did not end
+ * well, or the stage never began its session, the branch is judged with no
+ * answer, which takes a merge still under way back, and the stage's stop
+ * carries the judgment's sentence after its own; a stage the usage limit
+ * holds, or ended at, rests the chain on that hold as any stage does, after
+ * the same judgment. Where the prompt could not be written, a merge still
+ * under way is taken back too. Where the daemon closed, nothing is judged
+ * and nothing taken back: the next daemon takes back the merge its
+ * hand-over left under way before it starts the chain.
+ */
+export async function runMergePass(held: Held, directory: string, standing: Standing, base: TakenBase, onto: string, uses: MergePassUses): Promise<void> {
+  const { item } = held;
+  const place = uses.placeOf(item, directory);
+  const round = failurePassRound(standing);
+  let merge: HandedMerge | null = null;
+  let judged = false;
+  try {
+    const staged = await mergeStage(place, base, onto, failedPass(item.chain?.stages ?? [], round));
+    const handed = staged.merge;
+    merge = handed;
+    const { asks } = await uses.runStage(
+      item.id,
+      "fix-pass",
+      round,
+      { role: "crafter", stage: "fix-pass" },
+      item.worktree,
+      staged.prompt,
+      async (answer, refused, named, left) => {
+        judged = true;
+        const judgment = await afterMergePass(place, handed, answer);
+        if (judgment.case !== "made") throw new ChainStop(judgment.says);
+        return recordMerge({ ...place, left }, handed, { merged: judgment.merged, account: judgment.account, answer, builtBy: named?.id ?? null, refused }, uses.turnOf(item));
+      },
+      mergePassSays(base),
+    );
+    if (asks.length > 0) await uses.ruling(round, asks);
+  } catch (error) {
+    if (judged || uses.isClosed()) throw error;
+    let judgment: Exclude<MergeJudgment, { case: "made" }> | null = null;
+    if (merge === null) {
+      // The prompt was not written, so no session ran: a merge still under way is the chain's, and is taken back.
+      if ((await underWay(item.worktree).catch(() => null)) === "a merge") await gitIn(item.worktree, ["merge", "--abort"]);
+    } else {
+      const after = await afterMergePass(place, merge, "");
+      // A session that ended with no answer gives no account, so a merge it made is judged `no account`, and no record is written for it.
+      judgment = after.case === "made" ? null : after;
+    }
+    if (error instanceof UsageHeld) throw error;
+    const said = error instanceof Error ? error.message : String(error);
+    throw error instanceof StageStopped ? new StageStopped(withJudgment(said, judgment)) : new ChainStop(withJudgment(said, judgment));
+  }
+}

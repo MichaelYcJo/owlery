@@ -9,7 +9,7 @@ import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ROLE_STAGES } from "../src/shared/protocol-roles";
+import { ROLE_STAGES, SETTLER } from "../src/shared/protocol-roles";
 import { OWL_CHAIN_SKELETON as SKELETON } from "../src/shared/protocol-skeletons";
 import { OWL_CHAIN, checksForm, holdsStage, loadWorkflow, stageFor, withModel, writeDefinitionModels } from "../src/daemon/workflow";
 import { ownPath } from "./own-repository";
@@ -42,7 +42,7 @@ function rewrite(bundle: string, file: string, change: (json: Record<string, unk
 const stage = (json: Record<string, unknown>, kind: string, changed: object): Record<string, unknown> => ({ ...json, stages: { ...(json.stages as object), [kind]: { ...((json.stages as Record<string, object>)[kind] ?? {}), ...changed } } });
 
 describe("the Owl Chain's workflow", () => {
-  it("reads from the bundle's two files each pair of the protocol as a stage: its agent's definition and the agent's name, the documents its launch carries after the two of every role, its provider, and its model, every stage on opus, the shipped default (scenario 1); and the module's one check and record", () => {
+  it("reads from the bundle's two files and its settle's stage each pair of the protocol as a stage: its agent's definition and the agent's name, the documents its launch carries after the two of every role, its provider, and its model, every stage on opus, the shipped default (scenario 1); and the module's one check and record", () => {
     const workflow = loadWorkflow(BUNDLE);
     expect([workflow.workflow, workflow.skeleton, workflow.inspector]).toEqual([OWL_CHAIN, SKELETON, OWL_CHAIN]);
     expect([OWL_CHAIN, SKELETON]).toEqual(["owl-chain", "rounds-then-inspection"]);
@@ -54,7 +54,10 @@ describe("the Owl Chain's workflow", () => {
       { pair: { role: "crafter", stage: "fix-pass" }, agent: "agents/crafter.md", agentName: "crafter", documents: ["skills/implement/SKILL.md", "skills/implement/fix-pass.md"], provider: "claude", model: "opus" },
       { pair: { role: "inspector", stage: "inspection" }, agent: "agents/inspector.md", agentName: "inspector", documents: [], provider: "claude", model: "opus" },
       { pair: { role: "orchestrator", stage: "judgment" }, agent: "agents/orchestrator.md", agentName: "orchestrator", documents: ["docs/forms/the-round-record.md"], provider: "claude", model: "opus" },
+      // The settle's stage stands in a file of its own, and no skeleton runs it (#1633, H1).
+      { pair: { role: "settler", stage: "settle" }, agent: "agents/settler.md", agentName: "settler", documents: ["docs/forms/the-rule-changes.md", "skills/implement/SKILL.md"], provider: "claude", model: "opus" },
     ]);
+    expect(ROLE_STAGES.filter((pair) => holdsStage(workflow, pair)).map(({ stage }) => stage)).toEqual(["frame", "build", "round", "fix-pass", "inspection", "judgment"]);
     expect(workflow.checks).toEqual([{ name: "broad gate", command: { config: "Broad gate" } }]);
     expect(workflow.record).toBe("templates/records/sdd-inspection.md");
   });
@@ -189,6 +192,24 @@ describe("the Owl Chain's workflow", () => {
     for (const [value, says] of cases) expect(() => checksForm(at, value), JSON.stringify(value)).toThrow(says);
   });
 
+  it("refuses a settle's stage that does not hold to a stage's form, a role other than the settler or another role's definition, or that it cannot read, naming the file and the key; and gives no settle's stage of a workflow that holds none, as a repository's own does not (#1633, H1)", () => {
+    const SETTLE = join("stages", "settle.json");
+    const other = bundleCopy();
+    rewrite(other, SETTLE, (json) => ({ ...json, role: "crafter" }));
+    expect(() => loadWorkflow(other)).toThrow(`The stage file ${join(other, SETTLE)} is refused at \`role\`: it names "crafter", and the role bundle runs the stage settle as the settler.`);
+    const borrowed = bundleCopy();
+    rewrite(borrowed, SETTLE, (json) => ({ ...json, agent: "agents/crafter.md" }));
+    expect(() => loadWorkflow(borrowed)).toThrow(`The stage file ${join(borrowed, SETTLE)} is refused at \`agent\`: agents/crafter.md is the definition of the crafter, and the stage settle runs as the settler`);
+    const more = bundleCopy();
+    rewrite(more, SETTLE, (json) => ({ ...json, skeleton: "rounds-then-inspection" }));
+    expect(() => loadWorkflow(more)).toThrow(`The stage file ${join(more, SETTLE)} is refused at \`skeleton\`: it is no key of a stage.`);
+    const gone = bundleCopy();
+    rmSync(join(gone, SETTLE));
+    expect(() => loadWorkflow(gone)).toThrow(`The stage file ${join(gone, SETTLE)} cannot be read: `);
+    const { settle: _settle, ...own } = loadWorkflow(BUNDLE);
+    expect(() => stageFor(own, SETTLER)).toThrow("The workflow owl-chain holds no stage settle: a release's settle runs the role bundle's own.");
+  });
+
   it("refuses a file it cannot read or that holds no JSON, naming the file", () => {
     const gone = bundleCopy();
     rmSync(join(gone, WORKFLOW));
@@ -203,7 +224,7 @@ describe("the build's model of a stage in its agent's definition", () => {
   it("writes into the frontmatter of each stage's definition that names a model the line `model:` with that model, as the frontmatter's last line: every stage of the Owl Chain names opus, so every definition ends its frontmatter with it (scenario 1)", () => {
     const bundle = bundleCopy();
     const before = Object.fromEntries(ROLE_STAGES.map(({ role }) => [role, readFileSync(join(bundle, "agents", `${role}.md`), "utf8")]));
-    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/crafter.md", "agents/proofer.md", "agents/orchestrator.md", "agents/inspector.md"]);
+    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/crafter.md", "agents/proofer.md", "agents/orchestrator.md", "agents/inspector.md", "agents/settler.md"]);
     for (const { role } of ROLE_STAGES) {
       const text = before[role] ?? "";
       const end = text.indexOf("\n---\n", 4);
@@ -216,7 +237,7 @@ describe("the build's model of a stage in its agent's definition", () => {
     rewrite(bundle, WORKFLOW, (json) => stage(stage(stage(stage(json, "round", { model: "sonnet" }), "build", { model: null }), "fix-pass", { model: null }), "judgment", { model: null }));
     rewrite(bundle, MODULE, (json) => ({ ...json, stage: { ...(json.stage as object), model: null } }));
     const inspector = readFileSync(join(bundle, "agents", "inspector.md"), "utf8");
-    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/proofer.md"]);
+    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/proofer.md", "agents/settler.md"]);
     expect(readFileSync(join(bundle, "agents", "proofer.md"), "utf8")).toContain("\ntools: Read, Glob, Grep, Bash\nmodel: sonnet\n---\n");
     expect(readFileSync(join(bundle, "agents", "inspector.md"), "utf8")).toBe(inspector);
   });
@@ -231,7 +252,7 @@ describe("the build's model of a stage in its agent's definition", () => {
     const bundle = bundleCopy();
     const crafter = readFileSync(join(bundle, "agents", "crafter.md"), "utf8");
     rewrite(bundle, WORKFLOW, (json) => stage(stage(json, "build", { model: "opus" }), "fix-pass", { model: "opus" }));
-    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/crafter.md", "agents/proofer.md", "agents/orchestrator.md", "agents/inspector.md"]);
+    expect(writeDefinitionModels(bundle)).toEqual(["agents/framer.md", "agents/crafter.md", "agents/proofer.md", "agents/orchestrator.md", "agents/inspector.md", "agents/settler.md"]);
     const end = crafter.indexOf("\n---\n", 4);
     expect(readFileSync(join(bundle, "agents", "crafter.md"), "utf8")).toBe(`${crafter.slice(0, end)}\nmodel: opus${crafter.slice(end)}`);
     for (const [build, fix, says] of [

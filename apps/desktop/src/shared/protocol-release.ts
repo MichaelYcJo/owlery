@@ -1,9 +1,11 @@
 // A release of a repository, as the daemon keeps it in `releases.json` of
 // its run folder (`daemon/releases.ts`) and its clients read it, the
 // messages of the dialog "Open a release" (issue #919, `frame/design.md` H1
-// and H3), and the names a version gives the release's branch and its
-// milestone (`docs/roadmap.md` *Releases and the tracker*).
+// and H3), the integration branch a release opens on (issue #1672, H1), and
+// the names a release's planned number gives its milestone and its tag
+// (`docs/roadmap.md` *Releases and the tracker*).
 import type { ListedIssue } from "./protocol-github";
+import type { Proposal } from "./protocol-release-proposal";
 import type { RouteChoice } from "./protocol-route";
 
 /** The states a release is given: `opening` from the press until its last step held, `open` after it, `closing` from the moment its close opens or takes the pull request into the default branch, and `closed` once that pull request has merged and the remote holds the release's tag on the merge commit. Nothing moves a release back (issue #1107, `frame/design.md` H1). */
@@ -35,12 +37,13 @@ export interface ReleaseAnswers {
   releaseMerge: Answer;
 }
 
-/** The milestone a release took or made on GitHub: its number, its title, its address, and whether the daemon made it. */
+/** The milestone a release took or made on GitHub: its number, its title, which is the one GitHub held at the close's last rename or read of it once the release took another number than its planned one (`daemon/daemon-release-number.ts#ReleaseNumberSubject.rename`, #1673's H1), its address, whether the daemon made it, and, for a milestone the opening took as it stood, the description a person wrote on it, as the opening read it before adding its paragraph (`daemon/release-opening.ts#takenDescription`, #1250), or null for a milestone the daemon made and for a release an earlier build kept without it. */
 export interface ReleaseMilestone {
   number: number;
   title: string;
   url: string;
   made: boolean;
+  description: string | null;
 }
 
 /** Why an opening stopped: the step that did not hold, and one sentence of why. */
@@ -68,9 +71,15 @@ export interface ReleaseClose {
 
 /**
  * A release as the daemon keeps it (`frame/design.md` H1 of #919): its id,
- * which only rises; its repository's id in `repositories.json`; the version
- * the person typed (`isReleaseVersion`); its branch (`releaseBranch`); the
- * remote's name; the default branch's name at the opening; the commit the
+ * which only rises; its repository's id in `repositories.json`; its number
+ * (`isReleaseVersion`): the planned one the person typed at the opening,
+ * which names its milestone alone (#1672's H2), until its close takes the
+ * release's own number (`numberTaken`, #1673's H1), and that number from
+ * then on, which the settle's branch, the title of the release's pull
+ * request and its tag carry; its branch, the
+ * integration branch for a release this build opens (`INTEGRATION_BRANCH`)
+ * and `release/v<version>` for one an earlier build opened, which keeps it;
+ * the remote's name; the default branch's name at the opening; the commit the
  * branch was cut from, or null where the branch already stood or before the
  * push held; the milestone, or null until that step held; the picked issues'
  * numbers in the person's order; the one of them whose pull request moves
@@ -78,10 +87,16 @@ export interface ReleaseClose {
  * the answers; the hand-over's request, or null until the hand-over; its
  * state, one of `RELEASE_STATES` or a state a later build gave it; why its
  * opening stopped, or null; the daemon's clock at the press; and its close,
- * or null until the daemon first reads it, as a file that holds none reads.
- * The work
- * items of a release are the repository's work items whose base branch,
- * without a remote's name, is its branch, and no field names them.
+ * or null until the daemon first reads it, as a file that holds none reads;
+ * and the daemon's proposal its press carried, as the press carried it, or
+ * null where the press carried none, as a file that holds none, or one that
+ * does not read, reads (issue #1677, `frame/design.md` H2); and the number
+ * its close took (`TakenNumber`), or null until the close took one, as a
+ * file that holds none, or one that does not read, reads (issue #1673,
+ * `frame/design.md` H1).
+ * No field names the work items of a release: which release a work item
+ * belongs to is read from its base branch and the time it was made
+ * (`release-members.ts#releaseOfWorkItem`, #1672's H3).
  */
 export interface Release {
   id: number;
@@ -101,10 +116,57 @@ export interface Release {
   stopped: OpeningStop | null;
   openedAt: number;
   close: ReleaseClose | null;
+  proposal: Proposal | null;
+  numberTaken: TakenNumber | null;
 }
 
-/** A release as the messages `ready` and `inbox` carry it: as the daemon keeps it, with its repository's folder, or null where the daemon keeps no repository of its `repositoryId`, a release that then offers no control. */
-export type ListedRelease = Release & { repo: string | null };
+/**
+ * The number a release took at its close (issue #1673, `frame/design.md`
+ * H1): `planned`, the version it held before the step; `grounds`, the one
+ * line of grounds of the orchestrator's answer, or null where the release
+ * kept its planned number with no answer read; `says`, one sentence a person
+ * reads of why the release kept its planned number, or of why its milestone
+ * kept the planned number's title (M5), or null; and `at`, the
+ * daemon's clock at the step, in milliseconds. From the step on, the
+ * release's `version` is the number it took, which is `planned` where the
+ * release kept it.
+ */
+export interface TakenNumber {
+  planned: string;
+  grounds: string | null;
+  says: string | null;
+  at: number;
+}
+
+/** An issue of a release's milestone as the daemon read it from GitHub (#1238, `frame/design.md` H1): its number, its title and its address. */
+export interface MilestoneIssue {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** What the last read of a release's milestone that succeeded gave (#1238, `frame/design.md` H1 and H2): its open issues and its closed ones, each by rising number, whether the answer held as many entries as the read asks for, so that more may stand on GitHub, and the daemon's clock at that read in milliseconds. */
+export interface MilestoneReading {
+  open: MilestoneIssue[];
+  closed: MilestoneIssue[];
+  cut: boolean;
+  readAt: number;
+}
+
+/**
+ * A release as the messages `ready` and `inbox` carry it: as the daemon keeps
+ * it, with its repository's folder, or null where the daemon keeps no
+ * repository of its `repositoryId`, a release that then offers no control.
+ * While a window is connected the daemon reads the milestone of each release
+ * that reads `open` and holds one (`daemon/daemon-release-milestones.ts`), and
+ * the release carries what it read (#1238, `frame/design.md` H1):
+ * `milestoneIssues`, the last read that succeeded, and `milestoneFailure`,
+ * the one sentence of the latest read where it failed, with no full stop at
+ * its end. Both are absent before the first read of the release ends, for a
+ * release the daemon does not read, and from a daemon whose options do not
+ * turn the read on or of an earlier build. Neither is kept in `releases.json`.
+ */
+export type ListedRelease = Release & { repo: string | null; milestoneIssues?: MilestoneReading; milestoneFailure?: string };
 
 /** A milestone of a repository as the dialog lists it: its number, its title, its description, which is empty where GitHub holds none, its count of open issues, and its address. */
 export interface Milestone {
@@ -155,7 +217,7 @@ export interface PlanRelease {
   version: string;
 }
 
-/** The daemon's answer: the version, the branch and the milestone's title it gives, the remote and the default branch, whether a merge of each work item into the branch is offered, whether the branch and the milestone already stand, and the setup as a creation's plan gives it. */
+/** The daemon's answer: the version, the branch the opening takes, which is the integration branch but where a release of that version whose opening stopped keeps another, the milestone's title the version gives, the remote and the default branch, whether a merge of each work item into the branch is offered, whether the branch and the milestone already stand, and the setup as a creation's plan gives it. */
 export interface ReleasePlan {
   type: "releasePlan";
   requestId: number;
@@ -171,7 +233,7 @@ export interface ReleasePlan {
   includes: boolean;
 }
 
-/** A person's press that opens a release: the version, the picked issues in their order, the one whose pull request moves the version, the order for the milestone's description, the route, who merges the release, the words of the two answers as the dialog showed them, and the setup command as the dialog showed it, as a creation names it. */
+/** A person's press that opens a release: the version, the picked issues in their order, the one whose pull request moves the version, the order for the milestone's description, the route, who merges the release, the words of the two answers as the dialog showed them, the setup command as the dialog showed it, as a creation names it, and the daemon's proposal the dialog holds, as it arrived whatever the person changed since, or none (issue #1677, `frame/design.md` H1). A window of an earlier build sends no proposal, and a daemon of an earlier build reads past one. */
 export interface OpenRelease {
   type: "openRelease";
   requestId: number;
@@ -184,6 +246,7 @@ export interface OpenRelease {
   releaseMerge: "person" | "owlery";
   words: { workItemMerges: string; releaseMerge: string };
   setupCommand?: string | null;
+  proposal?: Proposal | null;
 }
 
 /**
@@ -212,6 +275,24 @@ export interface ContinueRelease {
   setupCommand?: string | null;
 }
 
+/**
+ * A person's press that hands over issues of the milestone of the open
+ * release of that id (#1238, `frame/design.md` H4): the issues' numbers in
+ * the order they are handed over, and the setup command as the window showed
+ * it, as a creation names it. The daemon adds each issue's line to the
+ * milestone's description, hands the issues over from the release branch as
+ * one request and keeps them with the release, and answers with the lists and
+ * then `done`, or with an `error` that holds one sentence. A daemon of an
+ * earlier build answers with an `error` that carries `unknown`.
+ */
+export interface TakeOnIssues {
+  type: "takeOnIssues";
+  requestId: number;
+  release: number;
+  issues: number[];
+  setupCommand?: string | null;
+}
+
 /** The daemon's answer to an `openRelease` or a `continueRelease` once the release of that id reads `open`, after the lists that carry it. */
 export interface ReleaseOpened {
   type: "releaseOpened";
@@ -229,10 +310,13 @@ export function isReleaseVersion(text: string): boolean {
   return /^[0-9][A-Za-z0-9.-]*$/u.test(text) && !text.includes("..") && !/[.-]$/u.test(text) && !text.endsWith(".lock");
 }
 
-/** The branch a release of the version is built on: `release/v<version>`. */
-export function releaseBranch(version: string): string {
-  return `release/v${version}`;
-}
+/**
+ * The integration branch a release opens on, in every repository: its name
+ * carries no number, so releases follow each other on it (issue #1672,
+ * `frame/design.md` H1). The opening cuts it from the remote's default
+ * branch where the remote holds none, and takes it as it stands otherwise.
+ */
+export const INTEGRATION_BRANCH = "release/next";
 
 /** The tag a release of the version is tagged with, which the remote holds once the release was made: `v<version>`. */
 export function releaseTag(version: string): string {
@@ -287,11 +371,12 @@ export function releaseMilestoneTitle(version: string): string {
 }
 
 /**
- * Whether a work item whose base branch is `baseBranch` is a work item of the
- * release built on `branch` (`frame/design.md` H2): its base branch, read
- * without a remote's name, is the release's branch. A base that names the
- * branch itself, as a local branch, is one too, and a work item with no base
- * branch is none.
+ * Whether the base branch `baseBranch` names the branch `branch`: read
+ * without a remote's name, it is that branch, and a base that names the
+ * branch itself, as a local branch, does too. A null base names none. It is
+ * one condition of a work item's release, whose rule reads the time the work
+ * item was made as well (`release-members.ts#releaseOfWorkItem`, #1672's
+ * H3), since releases follow each other on one branch.
  */
 export function ofRelease(baseBranch: string | null, branch: string): boolean {
   return baseBranch !== null && (baseBranch === branch || baseBranch.slice(baseBranch.indexOf("/") + 1) === branch);

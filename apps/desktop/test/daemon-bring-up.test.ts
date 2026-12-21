@@ -5,40 +5,44 @@
 // base's tip, the daemon fetches the base, a remote's branch, from a bare
 // remote, tests the merge of its commit into the branch's head with real git,
 // and stores what that owes on the pull request, writing nothing to the
-// branch where git cannot merge it (A4); where git can, the work item's chain
+// branch where git cannot merge it and the chain hands no such merge to the
+// crafter, as on the inspection's route alone (A4, #920's A6); where git can, the work item's chain
 // merges the base in one commit of its own, runs the broad gate where the
 // merge brought a path of its input, and pushes the merged head (A1, A2), and
 // a merge that does not go through is not tried again at the same head and
 // commit (A7). One work item of a base is brought up at a time, the one made
 // first, and the others wait until its pull request merged, a check of its
 // head failed or its gate failed (A8, A11, A12), on a world of two work items
-// and a stand-in for `gh` of their own. What the subject owes, called on the
+// and a stand-in for `gh` of their own; a conflict whose merge the chain hands
+// to the crafter takes the turn as a merge git can make (#920's A9), and a
+// merge handed over on the route that takes review rounds stands in
+// `daemon-merge-pass.test.ts`. What the subject owes, called on the
 // world's clone with no daemon, stands here too: the base gained nothing the
 // head lacks, gained a commit git can merge, could not be fetched, or is a
-// branch of the clone, and another work item holds the base's turn.
+// branch of the clone, and another work item holds the base's turn; and
+// which work item takes the base's turn at the end of its pull request stage
+// (#1081's H2), whose cases through a daemon stand in
+// `daemon-stage-turn.test.ts`.
 // Every daemon runs on the fake adapter with the suite's stand-in for `gh`
 // (`chain-run.ts#ghStandIn`), so no case reaches GitHub and none starts an
 // agent or a pane. What each answer of the test owes, and its sentence,
 // stands in `base-bring-up.test.ts`, and the test itself in
 // `merge-tree.test.ts`.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { behindSays, conflictSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { chainStoppedSays } from "../src/daemon/chain/says";
-import { Daemon } from "../src/daemon/daemon";
 import { type BringUpUses, BringUpSubject } from "../src/daemon/daemon-bring-up";
 import { type TakenBase, mergeBase } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
-import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
+import { BASE, GATE_INPUT, STORED_BASE, TIP, baseMoved, broughtCleared, routingOf, turnGh, urlOf } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
-import { clean, roles } from "./chain-roles";
-import { GATE_GIVEN, NO_REVIEWS, NO_WRITING, PULL_REQUEST_URL, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
-import { type Cleanups, NOW, VERSION, head, status } from "./chain-work-item";
-import { removeFolder } from "./remove-folder";
-import { git, writeStore } from "./repositories";
+import { PULL_REQUEST_URL, client, standing } from "./chain-run";
+import { type Cleanups, NOW, head, status } from "./chain-work-item";
+import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
 
@@ -50,76 +54,8 @@ afterEach(async () => {
 const TITLES = ["Brought work"];
 /** The titles of the world of two work items of one base, the turn's. */
 const TWO = ["Brought work", "Waiting work"];
-/** The work item's base as the clone names it, a branch of its remote `origin`, and as GitHub names it. */
-const STORED_BASE = "origin/release/x";
-const BASE = "release/x";
-/** The input of the world's broad gate, as `Check inputs` names it: a path the base brings under it owes the gate at the merged head, and any other none. */
-const GATE_INPUT = "gated/";
-
-/**
- * A work item for each title, whose base is `origin/release/x`, a branch of
- * the bare remote `origin` that the clone has fetched, whose stored route is
- * the inspection alone with the merge into it, and whose chain the daemon's
- * own chain ran on the fake adapter: it cleared, wrote `Merge` `Owlery` into its routing, and
- * stopped at the pull request stage, which found no `gh`, so nothing was
- * pushed. The broad gate's command is `GATE_GIVEN`, which a case gives on its
- * copy, and its input is `GATE_INPUT`. The run folder then holds the store as
- * it was before the chain.
- */
-async function broughtCleared(titles: string[]): Promise<StandingWorld> {
-  const built = await standingWorld(titles, { gate: GATE_GIVEN, keys: { "Check inputs": { "Broad gate": [GATE_INPUT] } } });
-  const ends: Cleanups = [];
-  try {
-    git(built.made.repo, "push", "--quiet", "origin", `main:refs/heads/${BASE}`);
-    git(built.made.repo, "fetch", "--quiet", "origin");
-    rmSync(join(built.runDir, "work-items.json"), { force: true });
-    writeStore(built.runDir, built.made.repo, built.workItems);
-    const file = join(built.runDir, "repositories.json");
-    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-    store.repositories[0]!.workItems = store.repositories[0]!.workItems.map((item) => ({ ...item, baseBranch: STORED_BASE, route: { route: "inspection", destination: "merge", answeredAt: NOW } }));
-    writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-    const d = new Daemon({ token: TOKEN, paneKinds: PANE_KINDS, roleAdapter: roles({ proofer: clean }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "sleep 30"], env: {} }), runDir: built.runDir, worktreesRoot: built.made.root, now: () => NOW, version: VERSION, gateEnv: { PATH: "/bin" } });
-    const port = await d.listen(0);
-    ends.push(() => d.close());
-    const c = await client({ url: `ws://127.0.0.1:${String(port)}`, d }, ends);
-    await c.message("ready");
-    for (const { id } of built.workItems) {
-      if ((await c.startChain(id)) !== "done") throw new Error(`The chain of work item ${String(id)} did not start.`);
-      const says = (await c.chain(id, "stopped")).says;
-      if (!says.startsWith("The pull request stage failed: no gh stands on the PATH")) throw new Error(`The chain stopped with "${says}", and the world's chain stops at the pull request stage.`);
-    }
-    for (const end of ends.splice(0).reverse()) await end();
-    for (const { worktree } of built.workItems) if (!git(worktree, "show", `HEAD:${routingOf(worktree)}`).includes("| Merge | Owlery |")) throw new Error(`The routing of ${worktree} does not delegate the merge.`);
-    for (const name of readdirSync(built.runDir)) removeFolder(join(built.runDir, name));
-    writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
-    return built;
-  } catch (error) {
-    for (const end of ends.splice(0).reverse()) await end();
-    removeFolder(built.base);
-    throw error;
-  }
-}
-
-/** The path of the work item's `routing.md` at the worktree's head, from the worktree's top. */
-function routingOf(worktree: string): string {
-  return git(worktree, "ls-tree", "-r", "--name-only", "HEAD", "--", "agentory/threads").split("\n").find((path) => path.endsWith("/routing.md")) ?? "";
-}
 
 const broughtWork = world(() => broughtCleared(TITLES));
-
-/** Moves the remote's `release/x` by a commit that writes the files given, made in a clone of the remote of its own for each move, and gives the commit. The work item's clone does not fetch it. */
-function baseMoved(made: { base: string }, remote: string, files: Record<string, string>): string {
-  const mover = join(made.base, `mover-${String(readdirSync(made.base).filter((name) => name.startsWith("mover-")).length + 1)}`);
-  git(made.base, "clone", "--quiet", "--branch", BASE, remote, mover);
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(mover, path)), { recursive: true });
-    writeFileSync(join(mover, path), text);
-  }
-  git(mover, "add", "--", ...Object.keys(files));
-  git(mover, "commit", "--quiet", "-m", "feat: land another work (#2)");
-  git(mover, "push", "--quiet", "origin", BASE);
-  return head(mover);
-}
 
 /**
  * The world's work item on a copy, with no daemon running: the store holds an
@@ -151,9 +87,6 @@ function lacksOne(gh: Awaited<ReturnType<typeof opened>>["gh"], at: string): voi
   gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: at, body: "" }]) });
 }
 
-/** The tip's sentence for a head that lacks one commit of `release/x`. */
-const TIP = "The pull request's head lacks 1 commit of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.";
-
 /** The parents, the subject and the body of the commit given, as `git log` prints them, a line each. */
 const commitLines = (worktree: string, commit: string): string[] => git(worktree, "log", "-1", "--format=%P%n%s%n%b", commit).trim().split("\n");
 
@@ -173,11 +106,20 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
    * refusal `refuses` gives for the work item, where it gives one, and which reads each work item a turn's
    * holder names from `stored`, by its id: one whose chain runs, whose pull
    * request is open and whose merge the person chose, as `holding` gives it.
+   * Whether a work item's chain hands a merge git cannot make to its crafter
+   * is what `hands` gives for its id, and each ask of it is noted in `asked`.
+   * Its listing of the merges into a base says nothing, which
+   * `daemon-merge-leaves.test.ts` holds.
    */
-  const subject = (refuses: (workItemId: number) => string | null = () => null) => {
+  const subject = (refuses: (workItemId: number) => string | null = () => null, hands: (workItemId: number) => boolean = () => false) => {
     const started: [number, TakenBase][] = [];
+    const asked: [number, string][] = [];
     const stored = new Map<number, Stored>();
     const bringUp = new BringUpSubject({
+      hands: (workItemId, at) => {
+        asked.push([workItemId, at]);
+        return Promise.resolve(hands(workItemId));
+      },
       fetches: new BaseFetches(),
       start: (workItemId, base) => {
         const refusal = refuses(workItemId);
@@ -187,10 +129,11 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
         return Promise.resolve();
       },
       workItem: (workItemId) => stored.get(workItemId),
+      listing: () => Promise.resolve(null),
     });
     /** What the bring-up owes for the work item of the copy at the head given, the branch's head at the copy's start where none is given, under the id given, the copy's work item's where none is: a second id stands for a second work item of the base on the same branch. */
     const onTip = (w: Awaited<ReturnType<typeof opened>>, baseBranch: string | null = STORED_BASE, at = w.at, id = w.a.id) => bringUp.onTip({ repository: { folder: w.made.repo }, item: { id, baseBranch, worktree: w.a.worktree } }, at, BASE, TIP);
-    return { bringUp, started, stored, onTip };
+    return { bringUp, started, asked, stored, onTip };
   };
   /** What the store holds of a work item, as the bring-up reads it for a base's turn. */
   type Stored = NonNullable<ReturnType<BringUpUses["workItem"]>>;
@@ -238,7 +181,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: true, held: TIP });
   });
 
-  it("frees the turn of a holder the store shows archived, deleted or with its chain stopped, whose merge the person no longer chose, or into which git cannot merge the base, and gives each turn to the next that waits (A12)", async () => {
+  it("frees the turn of a holder the store shows archived, deleted or with its chain stopped, whose merge the person no longer chose, or into which git cannot merge the base where its chain hands no such merge over, and gives each turn to the next that waits (A12)", async () => {
     const w = await opened();
     const { stored, started, onTip } = subject((id) => (id === 7 ? "refused" : null));
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
@@ -307,6 +250,27 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w)).toEqual({ merges: false, held: refusal });
   });
 
+  it("starts the chain of a work item into which git cannot merge the base where its chain hands the merge to the crafter, asking that only of a conflict, takes the base's turn so another waits behind it, and at the same head and commit starts nothing again and carries the conflict's sentence (#920's A1, A7, A9)", async () => {
+    const w = await opened();
+    const { asked, started, onTip } = subject(() => null, (id) => id === w.a.id);
+    const moved = baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    expect(await onTip(w)).toEqual({ merges: true, held: TIP });
+    expect(asked).toEqual([]);
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    const conflicted = baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    // The work item's head lacks the commits since `moved` and conflicts with them at a head of its own, which the first start did not try.
+    writeFileSync(join(w.a.worktree, "more.txt"), "More work\n");
+    git(w.a.worktree, "add", "more.txt");
+    git(w.a.worktree, "commit", "--quiet", "-m", "feat: more work");
+    const moreAt = head(w.a.worktree);
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: true, held: TIP });
+    expect(asked).toEqual([[w.a.id, moreAt]]);
+    // A second work item of the base, at a head git can merge the base into, waits behind the first.
+    expect(await onTip(w, STORED_BASE, main, 2)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(w.a.id)}`)}` });
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(started).toEqual([[w.a.id, { name: STORED_BASE, commit: moved }], [w.a.id, { name: STORED_BASE, commit: conflicted }]]);
+  });
+
   it("says, after the tip's sentence, that the fetch of the base failed with git's reason, and that a base of the clone is not moved, and tests nothing (A6)", async () => {
     const w = await opened();
     const { started, onTip } = subject();
@@ -318,10 +282,62 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w, "local-base")).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}` });
     expect(started).toEqual([]);
   });
+
+  it("takes the turn at the end of a pull request stage that left the pull request open for a work item whose merge Owlery owes and whose stored base is a remote's branch, and holds none where the routing or the person's choice does not give Owlery the merge, the stored base is none or the clone's, the stored pull request is not open, or another holds the turn; a holder's own stage keeps it (#1081 H2, A1, A5, A7, A14)", async () => {
+    const w = await opened();
+    const { bringUp, stored, onTip } = subject();
+    baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    git(w.made.repo, "branch", "local-base", "main");
+    /** The store holds the work item of the id given resting with its pull request open into `release/x`, as after its stage, and `more` changes it. */
+    const rests = (id: number, more: Partial<Stored> = {}): void => void stored.set(id, { ...holding(id), chain: { state: "rested", says: "", stages: [], since: NOW }, pullRequest: { state: "open", base: BASE } as PullRequest, ...more });
+    /** The end of the stage of the work item of the id given, with its stored base and its routing's `Merge` row as given. */
+    const staged = (id: number, baseBranch: string | null = STORED_BASE, merge = "Owlery") => bringUp.onStage({ repository: { folder: w.made.repo }, item: { id, baseBranch } }, { merge, destination: "open the pull request" });
+    rests(1);
+    await staged(1, STORED_BASE, "the person");
+    rests(2, { route: { route: "inspection", destination: "pull-request", answeredAt: NOW } });
+    await staged(2);
+    rests(3);
+    await staged(3, "local-base");
+    rests(4);
+    await staged(4, null);
+    rests(5, { pullRequest: { state: "merged", base: BASE } as PullRequest });
+    await staged(5);
+    rests(6, { pullRequest: null });
+    await staged(6);
+    // None of them holds the turn, so a work item that waits on the tip is brought up.
+    expect((await onTip(w, STORED_BASE, w.at, 9)).merges).toBe(true);
+    stored.delete(9);
+    rests(7);
+    await staged(7);
+    // The holder's own stage again, and another's stage while it holds the turn.
+    await staged(7);
+    rests(8);
+    await staged(8);
+    expect(await onTip(w, STORED_BASE, w.at, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+  });
+
+  it("holds the turn a work item took at its stage through the bring-up that hands its merge git cannot make to the crafter, and frees it where the pass made no merge, so the next that waits is brought up (#1081 H2, #920's A1 and A9)", async () => {
+    const w = await opened();
+    const { bringUp, stored, started, onTip } = subject(() => null, (id) => id === 7);
+    const conflicted = baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    stored.set(7, { ...holding(7), chain: { state: "rested", says: "", stages: [], since: NOW }, pullRequest: { state: "open", base: BASE } as PullRequest });
+    await bringUp.onStage({ repository: { folder: w.made.repo }, item: { id: 7, baseBranch: STORED_BASE } }, { merge: "Owlery", destination: "open the pull request" });
+    // While its checks run, another that git can merge the base into waits behind it.
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+    // Its checks passed, and its head conflicts with the base: the read frees the turn and the bring-up takes it back for the crafter's pass.
+    bringUp.onRead(7, { given: true, cleared: true, checks: "passed" });
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: true, held: TIP });
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+    // The pass made no merge, so the head and the base's commit stand: the read carries the conflict's sentence and frees the turn.
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: true, held: TIP });
+    expect(started).toEqual([[7, { name: STORED_BASE, commit: conflicted }], [10, { name: STORED_BASE, commit: conflicted }]]);
+  });
 });
 
 describe("the bring-up of a delegated work item's branch to its base", () => {
-  it("fetches the base, names the base and each path in conflict where git cannot merge it into the branch alone, and merges nothing: the branch, its worktree and the pull request on GitHub stand as they did, and no merge is asked of GitHub (A4)", async () => {
+  it("fetches the base, names the base and each path in conflict where git cannot merge it into the branch alone and the work item's route takes no review round, so its chain hands no merge to the crafter, and merges nothing: the branch, its worktree and the pull request on GitHub stand as they did, no chain starts and no merge is asked of GitHub (A4, #920's A6)", async () => {
     const stood = await opened();
     const { a, at } = stood;
     const before = status(a.worktree);
@@ -332,7 +348,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const held = await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined);
     expect(held).toBe(conflictSays(BASE, ["feature.txt"]));
     expect(git(stood.made.repo, "rev-parse", `refs/remotes/${STORED_BASE}`).trim()).toBe(moved);
-    expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim()))]).toEqual([at, before, false]);
+    expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), c.workItem(a.id)?.chain ?? null]).toEqual([at, before, false, null]);
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([]);
   });
 
@@ -464,63 +480,6 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
 
 describe("the turn of a base among the delegated work items that wait on its tip", () => {
   const twoWork = world(() => broughtCleared(TWO));
-  /** The address of the pull request of this number, which the turn's stand-in for `gh` answers for. */
-  const urlOf = (number: number): string => `https://github.com/owner/project/pull/${String(number)}`;
-
-  /**
-   * A stand-in for the person's `gh`, in a folder of its own under `base`,
-   * that notes each call with the name of the folder it runs in, and answers
-   * for each of the world's pull requests by the number its address ends
-   * with, or, for `pr list`, by the number the file `pr-<the folder's name>`
-   * holds. `pr view` gives it open into `release/x`, at the head the remote
-   * `origin` holds for the branch checked out where it runs, its check
-   * `inspection` passed, or failed while `failing-<number>` stands; and
-   * merged once `pr merge` of it went through. `pr merge` pushes the head
-   * where it runs to the remote's `release/x`, as GitHub's merge moves its
-   * base, and notes `merged <number>`. GitHub's comparison counts the commits
-   * of the remote's `release/x` that the head lacks, or one where the clone
-   * holds no such commit yet. A workflow run of the head of the pull request
-   * of the folder where it runs is in progress while `running-<number>`
-   * stands, and none stands otherwise. No rule, review or written word
-   * stands, `repo view` names merge as the person's default, and a failed
-   * check holds no output.
-   */
-  function turnGh(base: string) {
-    const folder = join(base, "turn-gh");
-    const gh = join(folder, "gh");
-    mkdirSync(folder);
-    standIn(
-      gh,
-      [
-        `d='${folder}'`,
-        'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
-        'h=$(git ls-remote origin "refs/heads/$(git symbolic-ref --short HEAD)" | cut -f1)',
-        'case "$1 $2" in',
-        '  "repo view") echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"MERGE"}\' ;;',
-        '  "pr view") n=${3##*/}; s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; c=SUCCESS; [ ! -e "$d/failing-$n" ] || c=FAILURE',
-        `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"${BASE}","mergedAt":null,"statusCheckRollup":[{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"%s","detailsUrl":null,"workflowName":"inspection"}]}\\n' "$n" "$3" "$s" "$h" "$c" ;;`,
-        '  "pr list") n=$(cat "$d/pr-$(basename "$PWD")"); printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","headRefOid":"%s","body":"","isCrossRepository":false}]\\n\' "$n" "$n" "$h" ;;',
-        '  "pr edit") ;;',
-        `  "pr merge") n=\${3##*/}; git push --quiet origin "HEAD:refs/heads/${BASE}" || exit 1; touch "$d/merged-$n"; printf 'merged %s\\n' "$n" >> "$d/calls" ;;`,
-        '  "run view") ;;',
-        `  "api graphql") case "$*" in *reviewThreads*) echo '${NO_WRITING}' ;; *"query MergeReviews("*) echo '${NO_REVIEWS}' ;; *) echo '{"data":{"repository":{"viewerPermission":"READ","releases":{"nodes":[]}}}}' ;; esac ;;`,
-        '  "api "*) case "$2" in',
-        "    */rules/branches/*) echo '[]' ;;",
-        '    */actions/runs*) if [ -e "$d/running-$(cat "$d/pr-$(basename "$PWD")")" ]; then echo \'{"total_count":1,"workflow_runs":[{"id":9,"workflow_id":3,"event":"pull_request","name":"check","status":"in_progress","conclusion":null,"run_started_at":"2026-12-16T10:00:00Z"}]}\'; else echo \'{"total_count":0,"workflow_runs":[]}\'; fi ;;',
-        "    */check-runs*) echo '{\"total_count\":0,\"check_runs\":[]}' ;;",
-        "    */annotations*) echo '[]' ;;",
-        "    */status*) echo '{\"state\":\"pending\",\"statuses\":[]}' ;;",
-        `    */compare/*) s=\${2##*...}; t=$(git ls-remote origin "refs/heads/${BASE}" | cut -f1); if git cat-file -e "$t^{commit}" 2>/dev/null; then b=$(git rev-list --count "$s..$t"); else b=1; fi; printf '{"behind_by":%s}\\n' "$b" ;;`,
-        "    *) exit 97 ;;",
-        "  esac ;;",
-        "  *) exit 97 ;;",
-        "esac",
-      ].join("\n"),
-    );
-    const calls = (): string[] => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
-    return { gh: [gh] as [string], calls, set: (name: string): void => writeFileSync(join(folder, name), "") };
-  }
-
   /**
    * The world's two work items on a copy, each branch pushed to the remote
    * and each storing an open pull request into `release/x` numbered by its

@@ -34,7 +34,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { CLOSING_MEMO_FILE, memoKeeps, readClosingMemo } from "./closing-memo";
+import { CLOSING_MEMO_FILE, type MemoReading, memoKeeps, readClosingMemo } from "./closing-memo";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
 import { ROOT } from "../shared/protocol-repository";
@@ -273,6 +273,8 @@ export interface DirectoryAt {
   rows: KeptRow[];
   /** Why its `gaps.md` keeps it, as `closing-memo.ts#memoKeeps` gives it: each open row, in the memo's order, or each reason the memo does not read, is of the form before this one or holds no block; none where it is a link, its memo is unread, it holds no memo, or its memo reads with no open row. */
   gaps: string[];
+  /** How its `gaps.md` reads (`closing-memo.ts#readClosingMemo`), which the settle's judgment hands the settler; null where it is a link, holds no memo, or its memo is a link or a file git cannot read, which `unread` then names. */
+  memo: MemoReading | null;
 }
 
 /** What `readCommit` reads of a commit. */
@@ -314,7 +316,7 @@ export async function readCommit(folder: string, revision: string, released = tr
   const from = newestTag(folder, commit);
   const reading = (directories: DirectoryAt[]): CommitReading => ({ commit, root: ROOT, since: from, directories });
   const place = entryAt(folder, commit, threads);
-  if (place?.mode === "120000") return reading([{ directory: threads, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [], gaps: [] }]);
+  if (place?.mode === "120000") return reading([{ directory: threads, unread: `${threads} is a link, and the settle reads work items' directories only where one stands`, rows: [], gaps: [], memo: null }]);
   const before = new Set(from === null ? [] : git(folder, "ls-tree", "-z", "--name-only", from, `${threads}/`).split("\0").filter((path) => path !== ""));
   const head = headOf(folder, threads, commit);
   const entries: { mode: string; directory: string; id: string }[] = [];
@@ -369,7 +371,7 @@ export async function readCommit(folder: string, revision: string, released = tr
   const directories: DirectoryAt[] = [];
   for (const { mode, directory, id } of entries) {
     if (mode === "120000") {
-      directories.push({ directory, unread: `${directory} is a link, and the settle reads a work item's directory only where one stands`, rows: [], gaps: [] });
+      directories.push({ directory, unread: `${directory} is a link, and the settle reads a work item's directory only where one stands`, rows: [], gaps: [], memo: null });
       continue;
     }
     const unread: string[] = [];
@@ -381,8 +383,9 @@ export async function readCommit(folder: string, revision: string, released = tr
       return null;
     };
     const record = textOf(RECORD_FILE, head.records.get(id), "a record");
-    const memo = textOf(CLOSING_MEMO_FILE, head.memos.get(id), "a closing memo");
-    directories.push({ directory, unread: unread.length === 0 ? null : unread.join("; "), rows: record === null ? [] : rowsOf(readDecisionRecord(record)), gaps: memo === null ? [] : memoKeeps(readClosingMemo(memo)) });
+    const memoText = textOf(CLOSING_MEMO_FILE, head.memos.get(id), "a closing memo");
+    const memo = memoText === null ? null : readClosingMemo(memoText);
+    directories.push({ directory, unread: unread.length === 0 ? null : unread.join("; "), rows: record === null ? [] : rowsOf(readDecisionRecord(record)), gaps: memo === null ? [] : memoKeeps(memo), memo });
   }
   return reading(directories);
 }

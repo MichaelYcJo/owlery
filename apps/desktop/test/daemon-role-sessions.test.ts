@@ -79,7 +79,7 @@ describe("headless sessions", () => {
 
     c.send({ type: "setStageModel", requestId: 2, stage: "gate", model: "opus" });
     c.send({ type: "setStageModel", requestId: 3, stage: "round", model: "gpt" });
-    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, build, round, fix-pass, inspection and judgment.');
+    expect((await c.message("error", (m) => m.requestId === 2)).message).toBe('There is no stage "gate": the stages are frame, build, round, fix-pass, inspection, judgment and settle.');
     expect((await c.message("error", (m) => m.requestId === 3)).message).toBe('A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.');
     c.send({ type: "setStageModel", requestId: 4, stage: "round", model: null });
     await c.message("done", (m) => m.requestId === 4);
@@ -218,7 +218,7 @@ describe("headless sessions", () => {
     expect(seen.started).toEqual([expect.objectContaining({ prompt: withScratch("Where am I?", seen.started[0]?.scratch ?? ""), cwd: workItem.worktree, role: PROOFER })]);
   });
 
-  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer and an inspector a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
+  it("gives each role's session the places its commands write and are refused, as real paths: a crafter the worktree, the git folder less its hooks and config, and a new scratch folder of its own, a framer, a proofer, an inspector and a settler a new scratch folder of their own alone, each under the run folder, named by the session's id, empty and readable by the person alone, and refused the worktree and the repository's git folder, and the orchestrator no place, refused the same two, and every role no file of the run folder to read but its scratch folder (scenarios 1 to 4 of #127, scenario 4 of #310)", async () => {
     // The run folder is reached through a link the case makes, so its path is not its real one, whatever `TMPDIR` the suite runs with.
     const runs = realpathSync(mkdtempSync(join(tmpdir(), "owlery-scratch-run-")));
     cleanups.push(() => removeFolder(runs));
@@ -250,22 +250,26 @@ describe("headless sessions", () => {
     const proofers = byPair.get("proofer at round")?.scratch ?? "";
     const crafters = byPair.get("crafter at fix-pass")?.scratch ?? "";
     const inspectors = byPair.get("inspector at inspection")?.scratch ?? "";
-    expect([dirname(framers), dirname(builders), dirname(proofers), dirname(crafters), dirname(inspectors)]).toEqual([scratches, scratches, scratches, scratches, scratches]);
+    const settlers = byPair.get("settler at settle")?.scratch ?? "";
+    expect([dirname(framers), dirname(builders), dirname(proofers), dirname(crafters), dirname(inspectors), dirname(settlers)]).toEqual([scratches, scratches, scratches, scratches, scratches, scratches]);
     expect(basename(framers)).toMatch(/^1-[A-Za-z0-9]{6}$/u);
     expect(basename(builders)).toMatch(/^2-[A-Za-z0-9]{6}$/u);
     expect(basename(proofers)).toMatch(/^3-[A-Za-z0-9]{6}$/u);
     expect(basename(crafters)).toMatch(/^4-[A-Za-z0-9]{6}$/u);
     expect(basename(inspectors)).toMatch(/^5-[A-Za-z0-9]{6}$/u);
+    expect(basename(settlers)).toMatch(/^7-[A-Za-z0-9]{6}$/u);
     expect(byPair.get("framer at frame")).toEqual({ prompt: withScratch("Q", framers), cwd: workItem.worktree, role: { role: "framer", stage: "frame" }, commands: { write: [framers], refuse: [worktree, common], unread }, scratch: framers });
     expect(byPair.get("crafter at build")).toEqual({ prompt: withScratch("Q", builders, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "build" }, commands: { write: [worktree, common, builders], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: builders });
     expect(byPair.get("proofer at round")).toEqual({ prompt: withScratch("Q", proofers), cwd: workItem.worktree, role: PROOFER, commands: { write: [proofers], refuse: [worktree, common], unread }, scratch: proofers });
     expect(byPair.get("crafter at fix-pass")).toEqual({ prompt: withScratch("Q", crafters, "worktree"), cwd: workItem.worktree, role: { role: "crafter", stage: "fix-pass" }, commands: { write: [worktree, common, crafters], refuse: [join(common, "hooks"), join(common, "config")], unread }, scratch: crafters });
     expect(byPair.get("inspector at inspection")).toEqual({ prompt: withScratch("Q", inspectors), cwd: workItem.worktree, role: { role: "inspector", stage: "inspection" }, commands: { write: [inspectors], refuse: [worktree, common], unread }, scratch: inspectors });
     expect(byPair.get("orchestrator at judgment")).toEqual({ prompt: "Q", cwd: workItem.worktree, role: { role: "orchestrator", stage: "judgment" }, commands: { write: [], refuse: [worktree, common], unread } });
+    // The settler edits the documents through its tools, and its commands write in its scratch folder alone.
+    expect(byPair.get("settler at settle")).toEqual({ prompt: withScratch("Q", settlers), cwd: workItem.worktree, role: { role: "settler", stage: "settle" }, commands: { write: [settlers], refuse: [worktree, common], unread }, scratch: settlers });
     // A scratch folder for each session that writes in one, and for none other, each empty; the earlier daemon's is left as it was.
-    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(builders), basename(proofers), basename(crafters), basename(inspectors)].sort());
+    expect(readdirSync(scratches).sort()).toEqual(["1-before", basename(framers), basename(builders), basename(proofers), basename(crafters), basename(inspectors), basename(settlers)].sort());
     expect(readFileSync(join(scratches, "1-before", "clone.txt"), "utf8")).toBe("left");
-    for (const folder of [framers, builders, proofers, crafters, inspectors]) {
+    for (const folder of [framers, builders, proofers, crafters, inspectors, settlers]) {
       expect(readdirSync(folder)).toEqual([]);
       expect(statSync(folder).mode & 0o777).toBe(0o700);
     }
@@ -363,6 +367,7 @@ describe("headless sessions", () => {
       { role: "crafter", stage: "fix-pass" },
       { role: "inspector", stage: "inspection" },
       { role: "orchestrator", stage: "judgment" },
+      { role: "settler", stage: "settle" },
     ]);
     for (const pair of ROLE_STAGES) expect((await d.startRoleSession(workItem.id, "Q", pair)).role).toEqual(pair);
     // Each run starts once git has named the repository's folder its commands write in or are refused, so the runs start in no set order.

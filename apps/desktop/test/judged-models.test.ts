@@ -34,6 +34,8 @@ describe("the stages open to the judgment's choice", () => {
       { stage: "fix-pass", range: null },
       { stage: "judgment", range: { lowest: null, highest: "opus" } },
     ]);
+    // A release's settle runs in no work item, so no range of it opens a choice (#1633).
+    expect(stagesOpen(rangesOf({ settle: { lowest: "sonnet", highest: "opus" } }), null).map(({ stage }) => stage)).not.toContain("settle");
     // A frame's range of one model leaves the frame out, as no range does.
     expect(stagesOpen(rangesOf({ frame: { lowest: null, highest: "haiku" } }), null).map(({ stage }) => stage)).not.toContain("frame");
   });
@@ -50,7 +52,7 @@ describe("the stages open to the judgment's choice", () => {
     const open = [{ stage: "frame", range: { lowest: "sonnet", highest: null } }, { stage: "round", range: null }];
     expect(openStagesOf(JSON.parse(JSON.stringify(open)))).toEqual(open);
     expect(openStagesOf([])).toEqual([]);
-    for (const value of [null, {}, "round", [{ stage: "gate", range: null }], [{ stage: "round" }], [{ stage: "round", range: { lowest: "gpt" } }], [{ stage: "round", range: { lowest: "opus", highest: "sonnet" } }]]) expect(openStagesOf(value), JSON.stringify(value)).toBeNull();
+    for (const value of [null, {}, "round", [{ stage: "gate", range: null }], [{ stage: "settle", range: null }], [{ stage: "round" }], [{ stage: "round", range: { lowest: "gpt" } }], [{ stage: "round", range: { lowest: "opus", highest: "sonnet" } }]]) expect(openStagesOf(value), JSON.stringify(value)).toBeNull();
   });
 });
 

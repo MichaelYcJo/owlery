@@ -141,6 +141,14 @@ describe("the release's pull request and its tag", () => {
     expect([codeSpan("a `b` c"), codeSpan("``x`` y"), codeSpan("`starts"), codeSpan("ends`")]).toEqual(["``a `b` c``", "``` ``x`` y ```", "`` `starts ``", "`` ends` ``"]);
   });
 
+  it("places the paragraph of the number the release took after its first paragraph, and none where it is given none (#1673's B1, B3)", () => {
+    const number = "The release was planned as 0.7.1 and takes 0.8.0 at its close, on the orchestrator's grounds: a new dialog.";
+    expect(pullRequestBody(release, "owner/project", [{ number: 1, title: "docs: a note", body: "" }], number)).toBe(
+      `Owlery opened this pull request to close release 0.8.0, merging \`release/v0.8.0\` into \`main\`.\n\n${number}\n\n## Pull requests of the release\n\n- #1 \`docs: a note\``,
+    );
+    expect(pullRequestBody(release, "owner/project", [], null)).toBe(pullRequestBody(release, "owner/project", []));
+  });
+
   it("names the tag v<version> and gives it the message Release <version> (H4)", () => {
     expect(releaseTagOf("0.8.0")).toEqual({ name: "v0.8.0", message: "Release 0.8.0" });
   });

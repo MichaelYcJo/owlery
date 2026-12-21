@@ -34,6 +34,8 @@ import type { PrerequisitesSubject } from "./daemon-prerequisites";
 import { type ChainStartSubject, baseReads } from "./daemon-chain-start";
 import type { GatePass, GateSubject } from "./daemon-gate";
 import { failurePassRound, failurePassSays, failureStage, recordFailure } from "./gate-failure-stages";
+import { handsOver } from "./chain/failed-gate";
+import { runMergePass } from "./daemon-merge-pass";
 import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ReadsSubject } from "./daemon-reads";
@@ -268,7 +270,12 @@ export class ChainRunSubject {
    * step again at the head the merge made. A run whose start named a base to
    * take (`takes`, `daemon-chain-start.ts#ChainStartSubject.startBringUp`)
    * merges it the same way where its first step read is `cleared`, and drops it
-   * at any other first step. Before each step, while a session of the
+   * at any other first step; where git stops that merge in conflict and the
+   * chain hands a merge over (`chain/failed-gate.ts#handsOver`), the merge
+   * stays under way and the crafter's pass on it runs
+   * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
+   * verifying round, and a pass that made no merge stops the chain, or rests
+   * it until the limit resets where a usage limit held or ended the pass. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
@@ -381,9 +388,11 @@ export class ChainRunSubject {
           released = true;
           this.chainStart.startRequest(act.starts);
         }
-        // The work the build is built after has merged and the branch does not hold it, or the start named a base to take: that base is merged in, and the next turn reads the step at the head the merge made.
+        // The work the build is built after has merged and the branch does not hold it, or the start named a base to take: that base is merged in, and the next turn reads the step at the head the merge made. A conflict in the merge the start named goes to the crafter's pass where the chain hands a merge over, as it hands a failed check over (`daemon-merge-pass.ts`).
         if (act.is === "takes base") {
-          await this.turnOf(held.item)(() => mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds()));
+          const hands = act.hands && handsOver({ settles: true, skeleton }, standing);
+          const onto = await this.turnOf(held.item)(() => mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back"));
+          if (onto !== null) await runMergePass(held, directory, standing, act.base, onto, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, isClosed: () => this.closed, ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
           first = false;
           continue;
         }
@@ -510,15 +519,15 @@ export class ChainRunSubject {
    * item's base branch (`stages-before-build.ts#frameStage`,
    * `stages-before-build.ts#workItemsBeside`, which the run hands the
    * store's work items, the directory's read and git's read of a file), and
-   * the release the work item belongs to, whose version's move the prompt
-   * names where the work item's issue makes it. Once the session has ended, the daemon reads the three files of the
+   * the release the work item belongs to where it has not closed (`daemon-releases.ts#ReleasesSubject.releaseOf`), as the daemon keeps it at this stage, whose order, issues and the description of a milestone it took as it stood the prompt
+   * carries and whose version's move it names where the work item's issue makes it. Once the session has ended, the daemon reads the three files of the
    * frame and commits them (`stages-before-build.ts#recordFrame`), and where
    * one check does not hold it commits nothing and the stage fails with a
    * sentence that says which, the files left as the next stage's draft.
    */
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
-    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item.baseBranch));
+    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item));
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
     await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
   }
@@ -548,8 +557,9 @@ export class ChainRunSubject {
 
   /**
    * Runs a review round: a fresh proofer session whose prompt carries the
-   * round's target, the paths the reviewed commits changed and their diff
-   * (`chain/prompts.ts#roundPrompt`). Its answer is its round record: the
+   * round's target, the paths the reviewed commits changed and their diff,
+   * and the runs of lines each merge among them dropped, with its message
+   * (`chain/prompts.ts#roundPrompt`, `build-stages.ts#roundStage`). Its answer is its round record: the
    * daemon takes it from the answer (`chain/answers.ts#roundRecordOf`), writes
    * it unchanged to `trail/rounds/round-<N>.md` and commits it, where the
    * worktree's head is still the round's target and the worktree holds no

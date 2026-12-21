@@ -5,7 +5,7 @@
 // from. The orchestrator's prompts stand in `chain-orchestrator.test.ts`.
 import { describe, expect, it } from "vitest";
 import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { commentsPassSubject, commentsSubject, failurePassSubject, failureSubject, isRecordSubject } from "../src/daemon/chain/record-names";
+import { commentsPassSubject, commentsSubject, failurePassSubject, failureSubject, isRecordSubject, mergePassSubject } from "../src/daemon/chain/record-names";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
@@ -186,6 +186,19 @@ describe("a stage's prompt", () => {
     expect(plain).not.toContain("- The version:");
   });
 
+  it("gives each frame stage of a release's work item the release's paragraph before the ask for the build-after: block, whatever its issue, and a work item of no release the prompt as it stood (#1250 A1, A3, A6)", () => {
+    const given = { worktree: WORKTREE, directory: DIRECTORY, head: HEAD, base: "origin/release/v0.8.0", frame: `${DIRECTORY}/frame`, issue: `${DIRECTORY}/issue.md`, name: "Cleared work", drafts: [], others: [] };
+    const paragraph = "This work item is one of release 0.8.0's.\nThe release's issues, in the release's order: #7, #8.";
+    const ask = `Name in the \`build-after:\` block of \`${DIRECTORY}/frame/plan.md\``;
+    const plain = framePrompt(given).shown;
+    expect(framePrompt({ ...given, release: null }).shown).toBe(plain);
+    expect(plain).not.toContain("release 0.8.0");
+    for (const more of [{}, { issue: null }, { versionMove: "This pull request moves the version." }]) {
+      const before = framePrompt({ ...given, ...more }).shown;
+      expect(framePrompt({ ...given, ...more, release: paragraph }).shown, JSON.stringify(more)).toBe(before.replace(`\n\n${ask}`, `\n\n${paragraph}\n\n${ask}`));
+    }
+  });
+
   it("names the frame stage in a chain's sentences without its round, and says where a chain rests once the frame is committed", () => {
     expect(stageName("frame", 0)).toBe("The frame stage");
     expect(stoppedSays("frame", 0, "the frame stage left no frame/plan.md")).toBe("The frame stage failed: the frame stage left no frame/plan.md.");
@@ -287,10 +300,11 @@ describe("a stage's prompt", () => {
       commentsPassSubject(3),
       failurePassSubject(12),
       failureSubject(12),
+      mergePassSubject(12),
     ];
     expect([commentsSubject(3), commentsPassSubject(3), failurePassSubject(12), failureSubject(12)]).toEqual(["chore: record the person's line comments, batch 3", "chore: record the fix pass of line comments, batch 3", "chore: record the fix pass of failure 12 of a check", "chore: record failure 12 of a check"]);
     for (const subject of own) expect(isRecordSubject(subject), subject).toBe(true);
-    for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers", "chore: record the fix pass of failure 1", "chore: record failure 1", "chore: record the failure 1 of a check"]) expect(isRecordSubject(subject), subject).toBe(false);
+    for (const subject of ["feat: build part 1", "chore: skip the rounds", "chore: record phase 2 of the build by hand", "chore: record review round", "Chore: record the person's answers", "chore: record the fix pass of failure 1", "chore: record failure 1", "chore: record the failure 1 of a check", "chore: record merge 1", "chore: record merge one of the base"]) expect(isRecordSubject(subject), subject).toBe(false);
   });
 
   it("says of a branch that took another work item's commit the commit that took it, or that the branch holds it where it stands on the branch's line, its work item and how the branch is rebuilt, each commit cut to 7 characters (scenario 4 of #457)", () => {

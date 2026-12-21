@@ -41,8 +41,10 @@ import type { ArchiveSubject } from "./daemon-archive";
 import type { CreationSubject } from "./daemon-creation";
 import type { ReadyKeeper } from "./ready-worktree";
 import type { ReleasesSubject } from "./daemon-releases";
+import type { ReleaseMilestonesSubject } from "./daemon-release-milestones";
 import type { ReleaseProposalSubject } from "./daemon-release-proposal";
 import type { ReleaseCloseSubject } from "./daemon-release-close";
+import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { ReadsSubject } from "./daemon-reads";
 import type { LedgerExportSubject } from "./daemon-ledger-export";
 import type { DiffsSubject } from "./daemon-diffs";
@@ -140,6 +142,8 @@ export interface DaemonParts {
   creation: CreationSubject;
   /** The releases: the dialog that opens one from a milestone's issues, its opening's steps, and the releases the lists carry, kept in `releases.json` of the run folder. */
   releases: ReleasesSubject;
+  /** The follow of each open release's milestone: when the daemon reads its issues through the person's `gh` while a client is connected, and what it holds of what it read. */
+  releaseMilestones: ReleaseMilestonesSubject;
   /** The proposal of a release: a window's ask, the reads it takes, the orchestrator's session of no work item and the answer, which the close ends and waits for. */
   releaseProposal: ReleaseProposalSubject;
   /** The reads from outside: the read from git of each work item's new commits and of its branch, with its record, the branch such a read gives a work item with no branch yet, and the records a client reads at a work item's head for its inspection sheet. */
@@ -159,6 +163,8 @@ export interface DaemonParts {
   bringUp: BringUpSubject;
   /** Each release's close: its pull request into the default branch, its merge where the person gave it and its tag. */
   releaseClose: ReleaseCloseSubject;
+  /** The number a release takes at its close: the orchestrator's judgment of it from the pull requests that merged, which the close's read begins and waits for, or null in a daemon whose options do not turn it on (`daemon-release-number.ts`, #1673's H4). */
+  releaseNumber: ReleaseNumberSubject | null;
   /** The press of "Merge" in a work item's view: the person's own merge of its pull request. */
   mergePullRequest: MergePullRequestSubject;
   /** A person's press that opens a work item's pull request (`daemon-open-pull-request.ts`). */

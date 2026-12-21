@@ -17,6 +17,8 @@ import type { WordTries } from "./word-tries";
 import type { DraftsOptions } from "./daemon-drafts";
 import type { FailingCasesOptions } from "./daemon-failing-cases";
 import type { ReleaseCloseOptions } from "./daemon-release-close";
+import type { ReleaseMilestonesOptions } from "./daemon-release-milestones";
+import type { ReleaseNumberOptions } from "./daemon-release-number";
 import type { BranchReading } from "./daemon-work-items";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
@@ -31,7 +33,7 @@ import { wireChanges } from "./daemon-wiring-changes";
 import { wirePullRequest } from "./daemon-wiring-pull-request";
 import { wireChain } from "./daemon-wiring-chain";
 import { wireClients } from "./daemon-wiring-clients";
-export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, ReleaseCloseOptions {
+export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, ReleaseCloseOptions, ReleaseMilestonesOptions, ReleaseNumberOptions {
   token: string;
   /** The kinds of pane a client may open, as `ready` offers them. */
   paneKinds: readonly PaneKindInfo[];
@@ -336,7 +338,9 @@ export class Daemon {
    * `du` it ends (`machine.ts#MachineReader`), and the reads of the records
    * of a ledger's export (`daemon-ledger-export.ts#LedgerExportSubject`), and
    * the reads of an ask for a release's proposal, which it ends
-   * (`daemon-release-proposal.ts#ReleaseProposalSubject.close`). A
+   * (`daemon-release-proposal.ts#ReleaseProposalSubject.close`), and the
+   * waits of the judgments of a release's number, which keep nothing
+   * (`daemon-release-number.ts#ReleaseNumberSubject.close`). A
    * turn of the watch, a fetch, a step of the queue, a measure or an
    * export's read of a further work item whose turn comes after the close
    * starts nothing. It waits `commitCloseWaitMs` for the person's words being
@@ -383,7 +387,7 @@ export class Daemon {
     // The fetches under way are ended now, and the close waits for their git to exit.
     const fetched = this.parts.fetches.close();
     const sourcesRead = this.sources.close();
-    const githubAsked = Promise.all([this.parts.sharedGitHub.close(), this.parts.drafts.close(), this.parts.failingCases.close(), this.parts.releases.close(), this.parts.releaseClose.close()]);
+    const githubAsked = Promise.all([this.parts.sharedGitHub.close(), this.parts.drafts.close(), this.parts.failingCases.close(), this.parts.releases.close(), this.parts.releaseClose.close(), this.parts.releaseNumber?.close(), this.parts.releaseMilestones.close()]);
     // A press of "Merge" under way is ended with its calls of gh, and stores nothing.
     const merging = this.parts.mergePullRequest.close();
     // A press that composes a draft's note or publishes it is ended with its git and its calls of gh.

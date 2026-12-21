@@ -256,9 +256,11 @@ describe("the batch of a work item's record", () => {
     expect(readDecisionRecord(asked).refusals).toEqual([{ line: lineOf(asked, "asked: outset"), why: "`asked: outset` does not read whole as `asked: <value>`: it reads `batch`, for a question asked in the batch at the outset" }]);
     const sets = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", "sets: models round", "option: `Opus`", "state: open")}`;
     expect(readDecisionRecord(sets).refusals).toEqual([{ line: lineOf(sets, "sets: models round"), why: "`sets: models round` does not read whole as `sets: <value>`: it reads `route`, for a question whose answer rewrites the work item's route, or `model <stage>`, for one whose answer sets the model a stage runs on" }]);
-    // A stage the shape takes and `ROLE_STAGES` does not hold is refused at the line, and the question is not read.
-    const gate = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", "sets: model gate", "option: `Opus`", "state: open")}`;
-    expect(readDecisionRecord(gate)).toMatchObject({ questions: [], refusals: [{ line: lineOf(gate, "sets: model gate"), why: "`sets: model gate` names no stage: a question that sets a model names one of `frame`, `build`, `round`, `fix-pass`, `inspection` or `judgment`" }] });
+    // A stage the shape takes and `CHAIN_STAGES` does not hold is refused at the line, and the question is not read: a release's settle, which runs in no work item, among them (#1633).
+    for (const stage of ["gate", "settle"]) {
+      const named = `${ROUTE}${block("question: 7", "asks: X?", "grounds: Y.", "asked: batch", `sets: model ${stage}`, "option: `Opus`", "state: open")}`;
+      expect(readDecisionRecord(named), stage).toMatchObject({ questions: [], refusals: [{ line: lineOf(named, `sets: model ${stage}`), why: `\`sets: model ${stage}\` names no stage: a question that sets a model names one of \`frame\`, \`build\`, \`round\`, \`fix-pass\`, \`inspection\` or \`judgment\`` }] });
+    }
     const some = `${ROUTE}${block("batch: some", "grounds: Y.")}`;
     expect(readDecisionRecord(some)).toMatchObject({ noBatch: null, refusals: [{ line: lineOf(some, "batch: some"), why: "`batch: some` does not read whole as `batch: <value>`: it reads `none`: the batch held no question for the person" }] });
   });

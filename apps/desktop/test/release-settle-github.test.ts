@@ -1,9 +1,9 @@
 // layer: process
 // The reach of a release's settle to git and GitHub
 // (`src/daemon/release-settle-github.ts`, #239, `frame/design.md` H2, H3, H4,
-// A4, A8, A10, A14 and A15, and #1107's H2 and A3): the settle's commit made
-// from git's objects with an index of its own, its push as the settle's
-// branch, never by force, a branch of that name taken or left, whether a pull
+// A4, A8, A10, A14 and A15, #1107's H2 and A3, and #1633's H4 and A12): the
+// settle's commit made from git's objects with an index of its own, on the
+// tip or on a settler's judgment's commit, its push as the settle's branch, never by force, a branch of that name taken or left, whether a pull
 // request's head is the settle's commit of the tip, and the settle's pull
 // request found and opened, against a bare remote, with a stand-in for the person's `gh` of this
 // file. No case reaches GitHub. The names and the words stand in
@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubCli } from "../src/daemon/github";
-import { findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleHead, settlePullRequestOf } from "../src/daemon/release-settle-github";
+import { type JudgmentShape, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleBranch, readSettleHead, settlePullRequestOf } from "../src/daemon/release-settle-github";
 import { SETTLE_SUBJECT, readRemoval } from "../src/daemon/settle-removal";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -116,7 +116,7 @@ describe("the settle's commit and its branch", () => {
     git(w.repo, "push", "--quiet", "origin", `${w.tip}:refs/heads/old/refs/heads/${SETTLE}`);
     const before = w.clone();
     const end = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES });
-    expect(end).toEqual({ stands: "pushed", commit: w.remoteAt(SETTLE) });
+    expect(end).toEqual({ stands: "pushed", commit: w.remoteAt(SETTLE), judged: null });
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", end.commit).trim()).toBe(`${end.commit} ${w.tip}`);
     expect(git(w.remote, "diff", "--name-status", "--no-renames", w.tip, end.commit).trim().split("\n")).toEqual(["D\tagentory/threads/1-x/frame/design.md", "D\tagentory/threads/2-x/trail/phases/phase-1.md", "D\tagentory/threads/4-[x]/frame/design.md"]);
     expect(git(w.remote, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", end.commit).trim()).toBe(`${SETTLE_SUBJECT}\nno work item`);
@@ -130,7 +130,7 @@ describe("the settle's commit and its branch", () => {
     // Another daemon's commit of the same tree and parent, with words of its own, stands on the branch.
     const theirs = git(w.repo, "commit-tree", `${first.commit}^{tree}`, "-p", w.tip, "-m", "another daemon's settle").trim();
     git(w.repo, "push", "--quiet", "--force", "origin", `${theirs}:refs/heads/${SETTLE}`);
-    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES })).toEqual({ stands: "taken", commit: theirs });
+    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES })).toEqual({ stands: "taken", commit: theirs, judged: null });
     expect(w.remoteAt(SETTLE)).toBe(theirs);
   });
 
@@ -138,7 +138,7 @@ describe("the settle's commit and its branch", () => {
     const w = await settled();
     // The tip itself, which the settle's commit would move forward from.
     git(w.repo, "push", "--quiet", "origin", `${w.tip}:refs/heads/${SETTLE}`);
-    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES })).toEqual({ stands: "other", commit: w.tip });
+    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: REMOVES })).toEqual({ stands: "other", commit: w.tip, judged: null });
     expect(w.remoteAt(SETTLE)).toBe(w.tip);
     // With no directory to remove the settle's tree is the tip's, and a commit of it is another commit where its parents are not the tip alone; with the directories to remove, a commit of the tip's tree on the tip is another commit too.
     const parent = git(w.repo, "rev-parse", `${w.tip}~1`).trim();
@@ -149,7 +149,7 @@ describe("the settle's commit and its branch", () => {
     ] as const) {
       const commit = git(w.repo, "commit-tree", `${w.tip}^{tree}`, ...parents, "-m", name).trim();
       git(w.repo, "push", "--quiet", "origin", `${commit}:refs/heads/settle/v0.8.0-${name}`);
-      expect(await pushSettle(w.reach, { remote: "origin", branch: `settle/v0.8.0-${name}`, tip: w.tip, removes })).toEqual({ stands: "other", commit });
+      expect(await pushSettle(w.reach, { remote: "origin", branch: `settle/v0.8.0-${name}`, tip: w.tip, removes })).toEqual({ stands: "other", commit, judged: null });
       expect(w.remoteAt(`settle/v0.8.0-${name}`)).toBe(commit);
     }
   });
@@ -160,10 +160,71 @@ describe("the settle's commit and its branch", () => {
     git(w.repo, "push", "--quiet", "origin", `${theirs}:refs/other/settle`);
     // The clone's pre-push hook stands in for the other daemon: it puts its own settle on the remote's branch first, so the push is refused.
     const hook = standIn(join(w.repo, ".git/hooks/pre-push"), `git --git-dir='${w.remote}' update-ref refs/heads/${SETTLE} ${theirs}\n`);
-    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: [] })).toEqual({ stands: "taken", commit: theirs });
+    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: [] })).toEqual({ stands: "taken", commit: theirs, judged: null });
     writeFileSync(`${hook}.body`, "echo the hook refuses the push >&2\nexit 1\n");
     await expect(pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-next", tip: w.tip, removes: REMOVES })).rejects.toThrow("git push to origin failed: the hook refuses the push");
     expect(w.remoteAt("settle/v0.8.0-next")).toBe("");
+  });
+});
+
+/** A commit on `parent` that writes each file `files` names with its text, or removes it where the text is null, made in a worktree of the case's own that it removes after. */
+function commitOn(w: { base: string; repo: string }, parent: string, files: Record<string, string | null>): string {
+  const folder = join(w.base, `on-${parent.slice(0, 7)}`);
+  git(w.repo, "worktree", "add", "--quiet", "--detach", folder, parent);
+  for (const [path, text] of Object.entries(files)) {
+    if (text === null) git(folder, "rm", "--quiet", "-r", "--", `:(literal)${path}`);
+    else write(folder, path, text);
+  }
+  git(folder, "add", "--all");
+  git(folder, "commit", "--quiet", "-m", "a commit on the tip");
+  const commit = git(folder, "rev-parse", "HEAD").trim();
+  git(w.repo, "worktree", "remove", "--force", folder);
+  return commit;
+}
+
+describe("a settle's branch that holds a settler's judgment (#1633's H4, A12)", () => {
+  /** What the judgment's commit takes in the world: a path under `docs/` and a `gaps.md` at the top of a work item's directory, and the removal of each commit read with no branch of its own. */
+  const shape = (w: { repo: string }): JudgmentShape => ({ takes: (paths) => paths.every((path) => path.startsWith("docs/") || /^agentory\/threads\/[^/]+\/gaps\.md$/u.test(path)), removesAt: async (commit) => (await readRemoval(w.repo, commit, null)).removes });
+  const MEMO = `${T}/3-y/gaps.md`;
+
+  it("pushes the removal's commit on a judgment's commit, or the judgment's commit itself where the removal removes nothing there, and takes either, and the removal's commit on the tip, as a settle of the tip", async () => {
+    const w = await settled();
+    const judged = commitOn(w, w.tip, { "docs/a.md": "# A\n", [MEMO]: "a memo\n" });
+    const at = await readRemoval(w.repo, judged, null);
+    const end = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: at.removes, judged, judgment: shape(w) });
+    expect(end).toEqual({ stands: "pushed", commit: w.remoteAt(SETTLE), judged });
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", end.commit).trim()).toBe(`${end.commit} ${judged}`);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", judged, end.commit).trim().split("\n")).toEqual(["D\tagentory/threads/1-x/frame/design.md", "D\tagentory/threads/2-x/trail/phases/phase-1.md", "D\tagentory/threads/4-[x]/frame/design.md"]);
+    expect(await readSettleBranch(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, shape: shape(w) })).toEqual({ stands: "taken", commit: end.commit, judged });
+    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip: w.tip, removes: at.removes, judged, judgment: shape(w) })).toEqual({ stands: "taken", commit: end.commit, judged });
+    // Where the removal removes nothing at the judgment's commit, the branch holds that commit alone.
+    expect(await pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-alone", tip: w.tip, removes: [], judged, judgment: shape(w) })).toEqual({ stands: "pushed", commit: judged, judged });
+    expect(await readSettleBranch(w.reach, { remote: "origin", branch: "settle/v0.8.0-alone", tip: w.tip, shape: shape(w) })).toEqual({ stands: "taken", commit: judged, judged });
+    // The removal's commit on the tip still reads as the settle, and holds no judgment.
+    const plain = await pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-plain", tip: w.tip, removes: REMOVES, judgment: shape(w) });
+    expect(plain).toEqual({ stands: "pushed", commit: w.remoteAt("settle/v0.8.0-plain"), judged: null });
+    expect(await readSettleBranch(w.reach, { remote: "origin", branch: "settle/v0.8.0-plain", tip: w.tip, shape: shape(w) })).toEqual({ stands: "taken", commit: plain.commit, judged: null });
+    expect(await readSettleBranch(w.reach, { remote: "origin", branch: "settle/v0.8.0-none", tip: w.tip, shape: shape(w) })).toBeNull();
+  });
+
+  it("reads as another commit one on the tip whose diff holds a path the judgment's commit does not take or none, one that removes other directories than the removal at its parent, and one whose parent is no judgment's commit on the tip, a judgment's commit on another's among them", async () => {
+    const w = await settled();
+    const judged = commitOn(w, w.tip, { [MEMO]: "a memo\n" });
+    const parent = git(w.repo, "rev-parse", `${w.tip}~1`).trim();
+    const outside = commitOn(w, w.tip, { "docs/a.md": "# A\n", "work.txt": "changed\n" });
+    const cases: [string, string][] = [
+      ["outside", outside],
+      ["empty", git(w.repo, "commit-tree", `${w.tip}^{tree}`, "-p", w.tip, "-m", "no change").trim()],
+      ["fewer", commitOn(w, judged, { [`${T}/1-x`]: null })],
+      ["more", commitOn(w, judged, { [`${T}/1-x`]: null, [`${T}/2-x`]: null, [`${T}/4-[x]`]: null, [`${T}/3-y`]: null })],
+      ["beside", commitOn(w, parent, { "docs/a.md": "# A\n" })],
+      ["after", commitOn(w, outside, { [`${T}/1-x`]: null, [`${T}/2-x`]: null, [`${T}/4-[x]`]: null })],
+      ["under", commitOn(w, commitOn(w, judged, { "docs/b.md": "# B\n" }), { [`${T}/1-x`]: null, [`${T}/2-x`]: null, [`${T}/4-[x]`]: null })],
+    ];
+    for (const [name, commit] of cases) {
+      git(w.repo, "push", "--quiet", "origin", `${commit}:refs/heads/settle/v0.8.0-${name}`);
+      expect(await readSettleBranch(w.reach, { remote: "origin", branch: `settle/v0.8.0-${name}`, tip: w.tip, shape: shape(w) }), name).toEqual({ stands: "other", commit, judged: null });
+    }
   });
 });
 
