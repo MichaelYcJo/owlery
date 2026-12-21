@@ -90,8 +90,10 @@ stands, say what was asked.
    `## Rule changes` and `## Removes`; of `frame/plan.md`, the rows of
    *Phases*; the rows of `frame/questions.md`; a keep file of the frame;
    `changelog.md`, which the pull request's body carries; `decisions.md`,
-   which the body quotes and the settle reads; the
-   rows of `gaps.md` `## Not verified`; and the rows of `routing.md`. Read
+   which the body quotes and the settle reads; the open
+   rows of `gaps.md` `## Not verified`, a closed row being read by the rule
+   that opens **A row of the memo that no round read** alone; and the rows
+   of `routing.md`. Read
    each that stands against the audited commit and the issue, and give
    each a row of your section's second table. A sentence of one is a
    `withheld` reason, naming its coordinate and the fact the audited
@@ -304,6 +306,30 @@ A block of another check below the note answers nothing. A check writes a
 new block only after the branch changed that check's input, by the work's
 fix or by a merge of the base that fixed the case's cause.
 
+**A row of the memo that no round read** is read by you for whether its item
+was answered or left the memo unanswered. The memo is the work item's
+`gaps.md`, and a row of it is an `aicd` block that opens
+`unverified: <id>`. Where your prompt names this paragraph, each line that
+names it lists rows of one kind by their ids. Read each row it lists, and
+give each a row of your section's first table.
+
+- A row named as closed: read the record its `closure:` names, or, where it
+  names a command, what the closure says the run showed and the case or the
+  code that command runs. You run no such command. Where the command or the
+  record does not show the row's item, it is a `withheld` reason, naming the
+  row's id and what the run or the record does show.
+- A row named as one that stands no more: it is a `withheld` reason naming
+  the row's id. An item leaves the memo's open rows by a close, and no check
+  refuses a block that was deleted.
+- A row named as one whose item changed: read its `item:` line against the
+  same row's line in the memo at the commit the last round record's
+  `target:` names. Where the line no longer names something it named there,
+  it is a `withheld` reason, naming the row's id and what it left out. Where
+  it names as much or more, it gives no reason.
+
+A row no line of your prompt names was read by a round as it stands. You do
+not read it again, an open row aside, which step 3 has you read.
+
 **`cleared` is earned by the audit, not by the absence of a finding.** It is
 written only after each claim of step 2 was read against the tree and each
 outgoing record step 3 lists was read against the tree and the issue, each
@@ -345,9 +371,10 @@ record:
 - each sentence those commits added or rewrote in an outgoing record,
   read as step 3 reads one, and each claim of step 2 whose coordinate
   they touched;
-- each finding and each commit your prompt names for step 3, and each
-  note the rule *A note above a run block of `trail/gate.md` is read
-  against the diff* has you read, read as those give.
+- each finding and each commit your prompt names for step 3, each row the
+  rule that opens **A row of the memo that no round read** has you read,
+  and each note the rule *A note above a run block of `trail/gate.md` is
+  read against the diff* has you read, read as those give.
 
 Stand on the earlier run's section for the rest, and name that run in a
 row of your section's first table. An earlier section whose tables hold no

@@ -40,6 +40,8 @@ import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { configTextOf } from "./records-place";
+import { CLOSING_MEMO_FILE } from "./closing-memo";
+import { type MemoUnread, memoUnread } from "./memo-unread";
 import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, holdsNotes, inspectionText, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
@@ -162,7 +164,8 @@ export async function recordFailed(place: Place, failure: Failure, inTurn: InTur
  * (`inspection-records.ts#holdsNotes`), the last round
  * record's findings fixed in the records alone and the commits after its
  * target that change a path outside the work item's directory
- * (`roundsUnread`), which the inspector's definition tells it to
+ * (`roundsUnread`), and the rows of the closing memo no round read
+ * (`memoRowsUnread`), which the inspector's definition tells it to
  * read. Where the route takes no review round, it names the batches of the
  * person's line comments no cleared inspection read (`batchesCleared`).
  * `carried` is the questions the orchestrator carried to the person, given
@@ -185,8 +188,9 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   // Each check of the module writes its own blocks and notes, so the notes are read per check, a block of the broad gate naming no check.
   const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "", standing.checks.map(({ name }) => (name === BROAD_GATE_CHECK.name ? null : name)));
   const lastRound = await roundsUnread(worktree, standing, step.commit);
+  const memo = await memoRowsUnread(worktree, standing, step.commit);
   const batches = standing.review === "straight to the PR" ? await batchesCleared(worktree, standing, step.commit) : [];
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound, batches });
+  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound, memo, batches });
   return { prompt, target };
 }
 
@@ -221,6 +225,13 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
   const recordsOnly = last.findings.flatMap(({ number }) => (standing.recordsOnly.includes(number) ? [`round-${String(last.round)}#${String(number)}`] : []));
   const unread = await commitsOutside(worktree, last.target.commit, inspected, await sharedCommit(worktree, standing.head, standing.base), standing.directory);
   return { target: last.target.commit, recordsOnly, unread };
+}
+
+/** The rows of the closing memo no round read, from the memo as the inspected commit and the last round record's target hold it (`memo-unread.ts#memoUnread`). */
+async function memoRowsUnread(worktree: string, standing: Standing, inspected: string): Promise<MemoUnread> {
+  const memoAt = (commit: string): Promise<string | null> => fileAt(worktree, commit, join(standing.directory, CLOSING_MEMO_FILE));
+  const last = standing.rounds.at(-1);
+  return memoUnread(await memoAt(inspected), last === undefined ? null : { memo: await memoAt(last.target.commit) });
 }
 
 /**

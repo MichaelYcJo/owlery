@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FIX_CLASS_SECTION, NOTE_RULE_LEAD, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
 import { sectionOf } from "../src/daemon/inspection-records";
+import { MEMO_RULE_LEAD } from "../src/daemon/memo-unread";
 import { FINDING_BLOCK } from "../src/daemon/record-blocks";
 import { ownPath } from "./own-repository";
 
@@ -180,10 +181,23 @@ describe("the role bundle", () => {
     ]) expect(definition, named).toContain(named);
   });
 
+  it("tells the inspector what a row of the memo no round read is and how it reads each kind its prompt names: a closed row whose command or record does not show its item, a row that stands no more, and a changed row whose item names less than at the last round's target are each a `withheld` reason naming the row's id, a changed row that names as much is none, and a row no line names is not read again, an open one aside; and has a run after a `withheld` verdict read them too (S9 of #1793)", () => {
+    const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
+    for (const named of [
+      `${MEMO_RULE_LEAD} is read by you for whether its item was answered or left the memo unanswered.`,
+      "Where your prompt names this paragraph, each line that names it lists rows of one kind by their ids. Read each row it lists, and give each a row of your section's first table.",
+      "Where the command or the record does not show the row's item, it is a `withheld` reason, naming the row's id and what the run or the record does show.",
+      "- A row named as one that stands no more: it is a `withheld` reason naming the row's id. An item leaves the memo's open rows by a close, and no check refuses a block that was deleted.",
+      "read its `item:` line against the same row's line in the memo at the commit the last round record's `target:` names. Where the line no longer names something it named there, it is a `withheld` reason, naming the row's id and what it left out. Where it names as much or more, it gives no reason.",
+      "A row no line of your prompt names was read by a round as it stands. You do not read it again, an open row aside, which step 3 has you read.",
+      `- each finding and each commit your prompt names for step 3, each row the rule that opens ${MEMO_RULE_LEAD} has you read, and each note`,
+    ]) expect(definition, named).toContain(named);
+  });
+
   it("tells the inspector to read the outgoing records against the audited commit and the issue by what their reader would do, the frame's other sections against the issue alone, and every other sentence of the records as a claim it compares with nothing; a records-only fix's sentences in the outgoing records against the audited commit, a confirmed close's answer against the fix pass's class sections, and each commit no round read against the issue, the frame and the two judged clauses (S5 and S6 of #700's third work item, S7 of #1179)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
-      "3. **The outgoing records against the tree and the issue.** The outgoing records are the records of the work item that a program, the settle or a person outside the run reads after your verdict: of `frame/design.md`, `## Rule changes` and `## Removes`; of `frame/plan.md`, the rows of *Phases*; the rows of `frame/questions.md`; a keep file of the frame; `changelog.md`, which the pull request's body carries; `decisions.md`, which the body quotes and the settle reads; the rows of `gaps.md` `## Not verified`; and the rows of `routing.md`.",
+      "3. **The outgoing records against the tree and the issue.** The outgoing records are the records of the work item that a program, the settle or a person outside the run reads after your verdict: of `frame/design.md`, `## Rule changes` and `## Removes`; of `frame/plan.md`, the rows of *Phases*; the rows of `frame/questions.md`; a keep file of the frame; `changelog.md`, which the pull request's body carries; `decisions.md`, which the body quotes and the settle reads; the open rows of `gaps.md` `## Not verified`, a closed row being read by the rule that opens **A row of the memo that no round read** alone; and the rows of `routing.md`.",
       "A sentence of one is a `withheld` reason, naming its coordinate and the fact the audited commit or the issue gives, where the commit or the issue contradicts it and its reader, acting on it, would settle, merge, publish, run or answer wrongly.",
       "Every other sentence of the records, in the frame's other sections, the phase records, the round records and the prose of `gaps.md`, is a claim that tells you which claim step 2 reads against the tree or which *Done when* item of the issue to read against the tree. Compare none of them with another or with the audited commit, and write no row and no reason on one.",
       "Read the frame's other sections against the issue alone.",
