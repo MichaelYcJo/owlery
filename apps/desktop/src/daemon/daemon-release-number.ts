@@ -201,7 +201,8 @@ export class ReleaseNumberSubject {
    * number through the close's `gh`, and where GitHub holds it under that
    * title, renames it `release: <version>` and gives its description the line
    * of M2, in one call (`milestones.ts#renameMilestone`), and the release
-   * keeps the title GitHub answered with and no sentence; where GitHub holds
+   * keeps the title GitHub answered with and no sentence of the milestone's;
+   * where GitHub holds
    * another title, it changes nothing on GitHub and the release keeps that
    * title (M4). A read or a change that fails, or that GitHub refuses, leaves
    * the title as the release keeps it with the sentence of M5, so the next
@@ -224,7 +225,7 @@ export class ReleaseNumberSubject {
       if (this.closing.signal.aborted) return;
       says = NUMBER_SAYS.milestoneKept(owed, wordsOf(error));
     }
-    const before = release.numberTaken?.says ?? null;
+    const before = release.numberTaken?.milestoneSays ?? null;
     if (this.uses.releases.keepMilestone(releaseId, title, says) && (title !== owed.from || says !== before)) this.uses.broadcastInbox();
   }
 

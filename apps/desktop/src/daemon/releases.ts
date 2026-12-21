@@ -70,16 +70,33 @@ export function releaseOf(entry: unknown): Release | null {
     openedAt,
     close: closeOf(close),
     proposal: proposalRead(proposal),
-    numberTaken: numberTakenOf(numberTaken),
+    numberTaken: numberTakenOf(numberTaken, version),
   };
 }
 
-/** The number an entry of the file says the release took at its close, or null where it holds none or one that is not of H1's form of #1673: a planned number of the form of a version, grounds and a sentence each a text or null, and a time. */
-function numberTakenOf(value: unknown): TakenNumber | null {
+/**
+ * The number an entry of the file says the release took at its close, or
+ * null where it holds none or one that is not of H1's form of #1673: a
+ * planned number of the form of a version, grounds and a sentence each a text
+ * or null, and a time. The fields of issue #1699's H1 read as absent where
+ * the entry holds none or one that does not read (E1), and an absent one
+ * reads as it does for an entry of an earlier build: `proposed` is the
+ * release's `version` where the grounds are a text and null otherwise, `word`
+ * and `milestoneSays` are null. The entry's `says` reads as it stands.
+ */
+function numberTakenOf(value: unknown, version: string): TakenNumber | null {
   if (!isRecord(value)) return null;
-  const { planned, grounds, says, at } = value;
+  const { planned, grounds, says, at, proposed, word, milestoneSays } = value;
   if (typeof planned !== "string" || !isReleaseVersion(planned) || !isTextOrNull(grounds) || !isTextOrNull(says) || typeof at !== "number") return null;
-  return { planned, grounds, says, at };
+  return {
+    planned,
+    proposed: proposed === null || typeof proposed === "string" ? proposed : typeof grounds === "string" ? version : null,
+    grounds,
+    says,
+    word: typeof word === "number" ? word : null,
+    milestoneSays: typeof milestoneSays === "string" ? milestoneSays : null,
+    at,
+  };
 }
 
 /** The close an entry of the file holds, or null where it holds none or one that does not read as H1's form: a close is read again by the daemon, so a field of it that does not read costs one read and not the file. */
@@ -264,16 +281,46 @@ export class ReleaseStore {
    * Keeps the number the release takes at its close, and writes the file
    * (issue #1673, `frame/design.md` H1): its `version` becomes `version`, and
    * its `numberTaken` holds `taken`, whose `planned` is the version the
-   * release held, for a release that reads `open` and has taken no number,
-   * since a release takes its number once (N13). It answers whether it kept
-   * them, and changes nothing otherwise.
+   * release held, with `proposed` the `version` where the grounds are a text
+   * and null otherwise, and no word and no sentence of the milestone, for a
+   * release that reads `open` and has taken no number, since a release takes
+   * its number once (N13). It answers whether it kept them, and changes
+   * nothing otherwise.
    */
-  takeNumber(id: number, version: string, taken: Omit<TakenNumber, "planned">): boolean {
+  takeNumber(id: number, version: string, taken: Pick<TakenNumber, "grounds" | "says" | "at">): boolean {
     const entry = this.entries.find(({ release }) => release.id === id);
     if (entry === undefined || entry.release.state !== "open" || entry.release.numberTaken !== null) return false;
-    const raw = { ...entry.raw, version, numberTaken: { planned: entry.release.version, grounds: taken.grounds, says: taken.says, at: taken.at } };
+    const raw = { ...entry.raw, version, numberTaken: { planned: entry.release.version, proposed: taken.grounds === null ? null : version, grounds: taken.grounds, says: taken.says, word: null, milestoneSays: null, at: taken.at } };
     const release = releaseOf(raw);
     if (release === null || release.numberTaken === null) throw new Error(`the number of release ${String(id)} leaves no release of the file's form`);
+    entry.raw = raw;
+    entry.release = release;
+    this.write();
+    return true;
+  }
+
+  /**
+   * Keeps the person's word on the release's number, and writes the file
+   * (issue #1699, `frame/design.md` H1, W3 and W4): its `version` becomes
+   * `version`, and its `numberTaken` holds `word` as the time of the word,
+   * for a release that reads `open` and whose `numberTaken` holds no word,
+   * since a release takes one word. Where the release holds a number taken,
+   * its `planned`, `grounds`, `says` and `milestoneSays` stay as the file
+   * held them, and `proposed` is written as it reads. Where it holds none, the number it holds is the
+   * planned one, with no proposal, no grounds and no sentence, and `at` is
+   * the time of the word. It answers whether it kept the word, and changes
+   * nothing otherwise. Whether the release takes the word is the daemon's
+   * judgment (`protocol-release.ts#takesWord`).
+   */
+  giveWord(id: number, version: string, at: number): boolean {
+    const entry = this.entries.find(({ release }) => release.id === id);
+    if (entry === undefined || entry.release.state !== "open" || (entry.release.numberTaken !== null && entry.release.numberTaken.word !== null)) return false;
+    // The proposal is written out, since an entry of an earlier build holds none and reads it as the `version`, which the word changes.
+    const held = entry.release.numberTaken;
+    const kept = held === null ? { planned: entry.release.version, proposed: null, grounds: null, says: null, milestoneSays: null, at } : { ...(isRecord(entry.raw.numberTaken) ? entry.raw.numberTaken : {}), proposed: held.proposed };
+    const raw = { ...entry.raw, version, numberTaken: { ...kept, word: at } };
+    const release = releaseOf(raw);
+    if (release === null || release.numberTaken === null) throw new Error(`the word on the number of release ${String(id)} leaves no release of the file's form`);
     entry.raw = raw;
     entry.release = release;
     this.write();
@@ -284,8 +331,9 @@ export class ReleaseStore {
    * Keeps what a read of the release's milestone after its number was taken
    * found, and writes the file (issue #1673, `frame/design.md` H1, M1, M4 and
    * M5): the title of its milestone becomes `title`, the one GitHub holds
-   * after the rename or at the read, and the sentence of its `numberTaken`
-   * becomes `says`, each other field of both as the file held it. It does so
+   * after the rename or at the read, and the `milestoneSays` of its
+   * `numberTaken` becomes `says`, each other field of both as the file held
+   * it, `numberTaken.says` among them (issue #1699's W11). It does so
    * for a release that reads `open` or `closing`, holds a milestone and took
    * a number, and answers whether it held one, changing nothing otherwise.
    */
@@ -294,7 +342,7 @@ export class ReleaseStore {
     if (entry === undefined || entry.release.milestone === null || entry.release.numberTaken === null) return false;
     const milestone = isRecord(entry.raw.milestone) ? entry.raw.milestone : {};
     const taken = isRecord(entry.raw.numberTaken) ? entry.raw.numberTaken : {};
-    const raw = { ...entry.raw, milestone: { ...milestone, title }, numberTaken: { ...taken, says } };
+    const raw = { ...entry.raw, milestone: { ...milestone, title }, numberTaken: { ...taken, milestoneSays: says } };
     const release = releaseOf(raw);
     if (release === null || release.numberTaken === null) throw new Error(`the milestone of release ${String(id)} leaves no release of the file's form`);
     entry.raw = raw;

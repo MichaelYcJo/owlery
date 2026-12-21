@@ -5,12 +5,16 @@
 // sentence of each number the release keeps as planned (N7, N9), whether the
 // release's milestone owes its rename and what the rename writes (M1 to M5),
 // and the paragraph the body of the release's pull request gains (B1, B2).
+// The person's word on the number (issue #1699, `frame/design.md` *Scope*
+// item 3) adds why a word is refused (W6), that no rename is owed while the
+// release waits for the word (W10), the line a renamed milestone's
+// description gains after a word (W10), and the paragraph after a word (B1).
 // The judgment is the release's proposal of `release-proposal.ts`, asked a
 // second time at the close, for the number alone, so this module composes
 // that module's parts.
 //
 // This module reads no git, no `gh`, no store and no session.
-import { type Release, releaseMilestoneTitle } from "../shared/protocol-release";
+import { type Release, type TakenNumber, isReleaseVersion, releaseMilestoneTitle, releaseTag, takesWord, waitsForWord } from "../shared/protocol-release";
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { StagePrompt } from "./chain/prompts";
 import { dayOf } from "./chain/routing";
@@ -157,37 +161,53 @@ export const NUMBER_SAYS = {
   milestoneKept: (rename: Pick<MilestoneRename, "from" | "to">, words: string): string => `The release's milestone keeps its title "${rename.from}", since Owlery could not rename it "${rename.to}", and each read of the close tries again: ${clause(words)}.`,
 } as const;
 
-/** The rename of a release's milestone that its close owes (M1): the milestone's number, the title it bears, the title it takes, the number the release takes and the grounds the release keeps. */
+/** The rename of a release's milestone that its close owes (M1): the milestone's number, the title it bears, the title it takes, the number the release takes, the number the orchestrator proposed and the grounds the release keeps of it, and whether the number is one the person gave (issue #1699's W10). */
 export interface MilestoneRename {
   milestone: number;
   from: string;
   to: string;
   version: string;
+  proposed: string | null;
   grounds: string | null;
+  word: boolean;
 }
 
 /**
  * The rename of the release's milestone that its close owes, or null where
- * it owes none (M1, M3, M4): the release reads `open` or `closing`, it took
- * a number other than its planned one, and the title it keeps of its
- * milestone is the planned number's, `release: <planned>`. A release that
- * kept its planned number owes none (M3), and so does one whose kept title
- * is any other, as after a rename that held or after a read that found the
- * title a person gave (M4), so no later read asks again.
+ * it owes none (M1, M3, M4, and issue #1699's W10): the release reads `open`
+ * or `closing`, it took a number other than its planned one, and the title
+ * it keeps of its milestone is the planned number's, `release: <planned>`. A
+ * release that kept its planned number owes none (M3), and so does one whose
+ * kept title is any other, as after a rename that held or after a read that
+ * found the title a person gave (M4), so no later read asks again. A release
+ * that waits for the person's word owes none either
+ * (`protocol-release.ts#waitsForWord`): a title renamed to the orchestrator's
+ * number before the word would read as one a person gave after the word
+ * gave another number.
  */
-export function renameOwed(release: Pick<Release, "state" | "version" | "milestone" | "numberTaken">): MilestoneRename | null {
+export function renameOwed(release: Pick<Release, "state" | "version" | "milestone" | "numberTaken" | "answers" | "defaultBranch">): MilestoneRename | null {
   const { milestone, numberTaken } = release;
   if (release.state !== "open" && release.state !== "closing") return null;
-  if (milestone === null || numberTaken === null || numberTaken.planned === release.version) return null;
+  if (milestone === null || numberTaken === null || numberTaken.planned === release.version || waitsForWord(release)) return null;
   const from = releaseMilestoneTitle(numberTaken.planned);
   if (milestone.title !== from) return null;
-  return { milestone: milestone.number, from, to: releaseMilestoneTitle(release.version), version: release.version, grounds: numberTaken.grounds };
+  return { milestone: milestone.number, from, to: releaseMilestoneTitle(release.version), version: release.version, proposed: numberTaken.proposed, grounds: numberTaken.grounds, word: numberTaken.word !== null };
 }
 
-/** The one line a renamed milestone's description gains (M2): the day of the daemon's clock `at`, the title the milestone bore, that the release takes its number at its close, and the grounds where the release keeps any, as a code span, since an agent wrote them (round 1's finding 1). */
+/**
+ * The one line a renamed milestone's description gains (M2, and issue
+ * #1699's W10): the day of the daemon's clock `at`, the title the milestone
+ * bore, that the release takes its number at its close, which is the number
+ * the person gave where the person gave it, and the grounds where the
+ * release keeps any, as a code span, since an agent wrote them (round 1's
+ * finding 1). After a word that gave another number than the orchestrator
+ * proposed, the grounds are named as those of the number the orchestrator
+ * proposed.
+ */
 export function renameLine(rename: Omit<MilestoneRename, "milestone">, at: number): string {
-  const grounds = rename.grounds === null ? "" : ` The orchestrator's grounds: ${codeSpan(clause(rename.grounds))}.`;
-  return `On ${dayOf(at)} Owlery renamed this milestone from "${rename.from}": the release takes ${rename.version} at its close.${grounds}`;
+  const apart = rename.word && rename.proposed !== null && rename.proposed !== rename.version;
+  const grounds = rename.grounds === null ? "" : apart ? ` The orchestrator proposed ${String(rename.proposed)}, on the grounds: ${codeSpan(clause(rename.grounds))}.` : ` The orchestrator's grounds: ${codeSpan(clause(rename.grounds))}.`;
+  return `On ${dayOf(at)} Owlery renamed this milestone from "${rename.from}": the release takes ${rename.version} at its close${rename.word ? ", the number the person gave" : ""}.${grounds}`;
 }
 
 /** The description a renamed milestone takes (M2): the one GitHub held at the read, without the white space at its end, then a blank line and the line of `renameLine`. An empty description takes the line alone, with no blank line before it. */
@@ -205,12 +225,75 @@ export function renamedDescription(description: string, rename: Omit<MilestoneRe
  * sentence it keeps of why (N7, N9). The grounds are a line an agent wrote,
  * so they stand as a code span (`release-close.ts#codeSpan`), as the body
  * writes each pull request's title, and GitHub reads no closing keyword,
- * reference or mention in them (round 1's finding 1).
+ * reference or mention in them (round 1's finding 1). A release that took
+ * the person's word gives the paragraph of `wordParagraph` in place of
+ * those (issue #1699's B1).
  */
 export function numberParagraph(release: Pick<Release, "version" | "numberTaken">): string | null {
   const taken = release.numberTaken;
   if (taken === null) return null;
+  if (taken.word !== null) return wordParagraph(release.version, taken);
   if (taken.grounds === null) return taken.says;
   if (taken.planned === release.version) return `The release keeps its planned number ${taken.planned} at its close, on the orchestrator's grounds: ${codeSpan(clause(taken.grounds))}.`;
   return `The release was planned as ${taken.planned} and takes ${release.version} at its close, on the orchestrator's grounds: ${codeSpan(clause(taken.grounds))}.`;
+}
+
+/** The paragraph of a release that took a person's word (issue #1699's B1): the planned number and the number the person gave, then the number the orchestrator proposed with its grounds, or the sentence of why it proposed none, or that it was asked for none where the person gave the number before the step. */
+function wordParagraph(version: string, taken: TakenNumber): string {
+  const first = taken.planned === version ? `The release keeps its planned number ${taken.planned} at its close, the number the person gave.` : `The release was planned as ${taken.planned} and takes ${version} at its close, the number the person gave.`;
+  if (taken.proposed !== null && taken.grounds !== null) return `${first} The orchestrator proposed ${taken.proposed}, on the grounds: ${codeSpan(clause(taken.grounds))}.`;
+  return `${first} ${taken.says ?? WORD_SAYS.beforeStep}`;
+}
+
+/** The sentences of the word apart from a refusal: why the orchestrator proposed no number where the person gave the number before the step, so Owlery asked it for none (issue #1699's B1, W4). */
+export const WORD_SAYS = {
+  beforeStep: "The person gave the number before the close read it, so Owlery asked the orchestrator for none.",
+} as const;
+
+/** What a read of the remote's tags gave: the tags, or why the read failed, in git's words (W6). */
+export type TagsRead = { tags: readonly string[] } | { why: string };
+
+/** The sentences with which the daemon refuses a person's word on a release's number (issue #1699's W6), each one sentence a person reads as it is. */
+export const WORD_REFUSED = {
+  noRelease: "Owlery keeps no such release, so it takes no word on its number.",
+  turnedOff: "This Owlery does not take a release's number at its close, so it takes no word on it.",
+  state: (version: string, state: string): string => `The release ${version} reads ${state}, and only a release that reads open takes a word on its number.`,
+  delegated: (version: string): string => `The release ${version} took its number, and Owlery merges and tags it, so it takes no word on its number: the person handed its close over.`,
+  taken: (version: string): string => `The release ${version} took the person's word on its number already, and takes one word.`,
+  notVersion: (word: string): string => `${codeSpan(word)} is no number a release can be opened for: it starts with a digit, holds only ASCII letters, digits, "." and "-", holds no "..", and ends with neither ".", "-" nor ".lock".`,
+  held: (word: string): string => `${codeSpan(word)} is the number of another release of this repository that Owlery holds and that is not closed.`,
+  tagged: (word: string): string => `The remote already holds the tag ${releaseTag(word)}, so the release cannot be tagged ${releaseTag(word)}.`,
+  unread: (why: string): string => `Owlery could not read the remote's tags, so it takes no word: ${clause(why)}.`,
+} as const;
+
+/**
+ * Why the daemon refuses the person's word `word` on a release's number
+ * before it reads the remote's tags (issue #1699's W6), or null where none of
+ * these holds, in this order: the daemon keeps no release of that id
+ * (`release` undefined); its options do not turn the number on (`option`);
+ * the release does not take the word (`protocol-release.ts#takesWord`),
+ * which is a state other than `open`, one with Owlery's merge whose step has
+ * run, or one that took a word; the text is no version a release can be
+ * opened for (`isReleaseVersion`); or it is the version of another release of
+ * the repository the daemon keeps that is not closed (`held`, which lists
+ * those other releases' versions and so leaves out the release itself, whose
+ * own number a word may repeat).
+ */
+export function wordRefusal(given: { release: Pick<Release, "version" | "state" | "numberTaken" | "answers" | "defaultBranch"> | undefined; option: boolean; word: string; held: readonly string[] }): string | null {
+  const { release, option, word, held } = given;
+  if (release === undefined) return WORD_REFUSED.noRelease;
+  if (!option) return WORD_REFUSED.turnedOff;
+  if (!takesWord(release)) {
+    if (release.state !== "open") return WORD_REFUSED.state(release.version, release.state);
+    return release.numberTaken !== null && release.numberTaken.word !== null ? WORD_REFUSED.taken(release.version) : WORD_REFUSED.delegated(release.version);
+  }
+  if (!isReleaseVersion(word)) return WORD_REFUSED.notVersion(word);
+  if (held.includes(word)) return WORD_REFUSED.held(word);
+  return null;
+}
+
+/** Why the daemon refuses the word `word` after it read the remote's tags (W6): the remote holds the tag `v<word>`, or the read failed, in which case nothing of the word is kept. Null where the read gave the tags and none is the release's. */
+export function tagsRefusal(word: string, read: TagsRead): string | null {
+  if ("why" in read) return WORD_REFUSED.unread(read.why);
+  return read.tags.includes(releaseTag(word)) ? WORD_REFUSED.tagged(word) : null;
 }

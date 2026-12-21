@@ -43,6 +43,8 @@ const GROUNDS = "A person gains a new step in the release's close.";
 const answerOf = (version: string): string => ["The release adds a step.", [`${F}aicd`, `number: ${version}`, `grounds: ${GROUNDS}`, F].join("\n")].join("\n\n");
 /** A fake whose orchestrator answers with release 0.9.0, each event `delayMs` after the one before. */
 const answering = (more: FakeAdapterOptions = {}) => fakeAdapter({ pieces: () => [answerOf("0.9.0")], ...more });
+/** A release whose merge the person kept, whose close took the number 0.9.0 with the orchestrator's grounds and which the person gave that number for as well, so it waits for no word (issue #1699's H3): the cases of its milestone's rename hold the close at the settle's wait, which a release whose merge Owlery has does not stay at. */
+const GIVEN = (planned: string, version: string): Release => ({ ...RELEASE, version, milestone: MILESTONE, numberTaken: { planned, proposed: version, grounds: GROUNDS, says: null, word: NOW, milestoneSays: null, at: NOW } });
 /** A fake whose sessions hold until they are stopped. */
 const holding = () => fakeAdapter({ delayMs: 60_000 });
 /** The release `RELEASE` with Owlery to merge it into `main` and tag it. */
@@ -361,21 +363,22 @@ describe("the release's milestone and the body of its pull request once the rele
   });
 
   it("holds nothing of the close where the rename fails, keeps the planned number's title with the sentence of why, sends the lists where a later read fails for another reason, and renames at a later read, which clears the sentence (M5)", async () => {
-    const w = await settling({ release: { ...RELEASE, milestone: MILESTONE } });
+    const w = await settling({ release: GIVEN("0.8.0", "0.9.0") });
     const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
     const MISSING = "gh: Not Found (HTTP 404)";
     gh.fail("rename", REFUSED, MISSING);
     const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
     const keeps = (words: string): string => NUMBER_SAYS.milestoneKept({ from: "release: 0.8.0", to: "release: 0.9.0" }, `gh ${READ} exited with code 1: ${words}`);
-    const failed = await run.release((release) => release.numberTaken?.says === keeps(REFUSED));
+    const failed = await run.release((release) => release.numberTaken?.milestoneSays === keeps(REFUSED));
     expect(failed).toMatchObject({ version: "0.9.0", milestone: { title: "release: 0.8.0" } });
     // The close went on in the read the rename failed in, before the read that renamed.
-    await run.release((release) => release.numberTaken?.says === keeps(REFUSED) && release.close?.says === SETTLE_WAITS);
+    await run.release((release) => release.numberTaken?.milestoneSays === keeps(REFUSED) && release.close?.says === SETTLE_WAITS);
     // The next read's close keeps the sentence it kept, so the lists carry the rename's new sentence from the rename alone.
-    await run.release((release) => release.numberTaken?.says === keeps(MISSING) && release.close?.says === SETTLE_WAITS);
+    await run.release((release) => release.numberTaken?.milestoneSays === keeps(MISSING) && release.close?.says === SETTLE_WAITS);
     const renamed = await run.release((release) => release.milestone?.title === "release: 0.9.0");
-    expect(renamed.numberTaken?.says).toBeNull();
-    expect(gh.calls()).toEqual([READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`]);
+    expect(renamed.numberTaken?.milestoneSays).toBeNull();
+    const given = LINE.replace("at its close.", "at its close, the number the person gave.");
+    expect(gh.calls()).toEqual([READ, `${RENAME}${given}`, READ, `${RENAME}${given}`, READ, `${RENAME}${given}`]);
   });
 
   it("sends every client the lists where a rename changed the title or the sentence the release keeps, and not where a failure says what it said, called on its own with stand-ins for the store's neighbours (M1, M5)", async () => {
@@ -383,7 +386,7 @@ describe("the release's milestone and the body of its pull request once the rele
     const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
     const store = new ReleaseStore(undefined, () => NOW);
     for (const id of [1, 2]) {
-      store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
+      store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: OWLERY.answers, proposal: null });
       store.set(id, { state: "open", milestone: MILESTONE });
       store.takeNumber(id, "0.9.0", { grounds: GROUNDS, says: null, at: NOW });
     }
@@ -398,12 +401,12 @@ describe("the release's milestone and the body of its pull request once the rele
       sends.push(sent);
     }
     expect(sends).toEqual([1, 1, 2, 3]);
-    expect(store.releases().map(({ milestone, numberTaken }) => [milestone?.title, numberTaken?.says])).toEqual([["release: 0.9.0", null], ["release: 0.9.0", null]]);
+    expect(store.releases().map(({ milestone, numberTaken }) => [milestone?.title, numberTaken?.milestoneSays])).toEqual([["release: 0.9.0", null], ["release: 0.9.0", null]]);
     await subject.close();
   });
 
   it("holds the read of the close while the rename runs, keeps nothing of a rename the daemon's close ended, and the next daemon renames the milestone (M5)", async () => {
-    const w = await settling({ release: { ...RELEASE, milestone: MILESTONE } });
+    const w = await settling({ release: { ...OWLERY, milestone: MILESTONE } });
     const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
     gh.hold("read");
     const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
@@ -413,24 +416,24 @@ describe("the release's milestone and the body of its pull request once the rele
     await pause(200 * 5, "the read that renames lists nothing more while the rename waits");
     expect(w.reads()).toBe(reads);
     await run.d.close();
-    expect(kept(w).map(({ version, milestone, numberTaken }) => [version, milestone?.title, numberTaken?.says])).toEqual([["0.9.0", "release: 0.8.0", null]]);
+    expect(kept(w).map(({ version, milestone, numberTaken }) => [version, milestone?.title, numberTaken?.milestoneSays])).toEqual([["0.9.0", "release: 0.8.0", null]]);
     rmSync(join(w.base, "milestone-gh", "hold-read"));
     const next = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
-    expect(await next.release((release) => release.milestone?.title === "release: 0.9.0")).toMatchObject({ numberTaken: { says: null } });
+    expect(await next.release((release) => release.milestone?.title === "release: 0.9.0")).toMatchObject({ numberTaken: { milestoneSays: null } });
   });
 
   it("makes no call of the milestone where the release took its planned number, and changes nothing on GitHub where the milestone bears a title a person gave, which the release keeps, and no later read asks again (M3, M4)", async () => {
-    for (const [given, adapter, title] of [
-      ["planned", fakeAdapter({ pieces: () => [answerOf("0.8.0")] }), "release: 0.8.0"],
-      ["person's", answering(), "Goal: the close"],
+    for (const [given, release, title] of [
+      ["planned", GIVEN("0.8.0", "0.8.0"), "release: 0.8.0"],
+      ["person's", GIVEN("0.8.0", "0.9.0"), "Goal: the close"],
     ] as const) {
-      const w = await settling({ release: { ...RELEASE, milestone: MILESTONE } });
+      const w = await settling({ release });
       const gh = milestoneGh(w, { title, description: "" });
-      const run = await w.start({ roleAdapter: adapter, releaseNumber: true, gh: gh.gh });
+      const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
       const settled = await run.release((release) => release.close?.says === SETTLE_WAITS && release.milestone?.title === title);
       const reads = w.reads();
       await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
-      expect(settled.numberTaken?.says, given).toBeNull();
+      expect(settled.numberTaken?.milestoneSays, given).toBeNull();
       expect(gh.calls(), given).toEqual(given === "planned" ? [] : [READ]);
       expect(kept(w)[0]?.milestone?.title, given).toBe(title);
       await run.d.close();
