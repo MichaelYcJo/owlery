@@ -307,6 +307,7 @@ describe("the repository's releases", () => {
       const renamed = 'The release\'s milestone keeps its title "release: 0.8.0", since Owlery could not rename it "release: 0.9.0", and each read of the close tries again: gh: Not Found (HTTP 404).';
       expect(numberSays({ version: "0.9.0", numberTaken: taken({ milestoneSays: renamed }) })).toBe(`The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: ${SHOWN}. ${renamed}`);
       expect(numberSays({ version: "0.8.0", numberTaken: { ...kept, says: null, milestoneSays: renamed } })).toBe(renamed);
+      expect(numberSays({ version: "0.8.5", numberTaken: { ...kept, says: null } })).toBe("The release takes 0.8.5, planned as 0.8.0.");
       expect(numberSays({ version: "0.8.0", numberTaken: null })).toBe("");
       // The row says it after its close, in an open, a closing and a closed release alike, and the grounds read back as one code span.
       const close = { pullRequest: null, mergeCommit: null, tagged: false, says: "The close waits.", readAt: 0 };

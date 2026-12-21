@@ -157,13 +157,15 @@ export function numberSays(release: { version: string; numberTaken: ListedReleas
   if (taken === null) return "";
   const { version } = release;
   const head = `The release takes ${version}${taken.planned === version ? "" : `, planned as ${taken.planned}`}`;
-  const proposal = taken.proposed === null ? null : `${taken.proposed}${taken.grounds === null ? "" : ` on these grounds: ${asCode(taken.grounds)}`}`;
+  const grounds = taken.grounds === null ? "" : ` on these grounds: ${asCode(taken.grounds)}`;
   const first = ((): string | null => {
+    // After the person's word the release's number is theirs, and the orchestrator's proposal stands beside it.
     if (taken.word !== null) {
-      if (proposal !== null) return `${head}, the number you gave; the orchestrator proposed ${proposal}.`;
+      if (taken.proposed !== null) return `${head}, the number you gave; the orchestrator proposed ${taken.proposed}${grounds}.`;
       return taken.says === null ? `${head}, the number you gave, so Owlery asked the orchestrator for none.` : `${head}, the number you gave.`;
     }
-    if (proposal !== null) return taken.proposed === version ? `${head}, the number the orchestrator proposed${taken.grounds === null ? "" : ` on these grounds: ${asCode(taken.grounds)}`}.` : `${head}; the orchestrator proposed ${proposal}.`;
+    // Before a word the release's number is the one the step took: the orchestrator's where it proposed one.
+    if (taken.proposed !== null) return `${head}, the number the orchestrator proposed${grounds}.`;
     return taken.planned === version ? null : `${head}.`;
   })();
   return [first, taken.says, taken.milestoneSays].filter((sentence) => sentence !== null).join(" ");
