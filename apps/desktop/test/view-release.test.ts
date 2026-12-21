@@ -6,12 +6,16 @@
 // the milestone shown, the plan of the version typed, the answers with their
 // words, and the press's message or why it sends none; and, of #1238, what an
 // open release's row names of its milestone's issues, which of them it offers
-// "Hand over" for, what a hand-over's work item runs, and that press's message.
+// "Hand over" for, what a hand-over's work item runs, and that press's message;
+// and, of #1699 (R1 to R4), what a release's row names of the number it took,
+// the field of the person's word on it with its hint, the press's message,
+// and the refusal the row shows.
 import { describe, expect, it } from "vitest";
 import type { DraftRelease, ListedIssue } from "../src/shared/protocol-github";
-import { type ListedRelease, type Milestone, type ReleasePlan, grantingWords, releaseMergeOf, releaseMergeWords } from "../src/shared/protocol-release";
+import { type ListedRelease, type Milestone, type ReleasePlan, type TakenNumber, grantingWords, releaseMergeOf, releaseMergeWords } from "../src/shared/protocol-release";
 import { DESTINATION_LABELS } from "../src/shared/protocol-route";
-import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planSays, refusedList, releaseIssues, releaseRows, takeOnOf, toggled, versionMoveOf } from "../src/renderer/view/release";
+import { codeParts } from "../src/renderer/view/inspection";
+import { type ReleaseDialog, OPENED, RELEASE_DRAFT_SAYS, RELEASE_MERGE_ASKED, RELEASE_OLDER_SAYS, RELEASE_ROUTES, RELEASE_WORD_OLDER_SAYS, TAKE_NUMBER, WORD_EMPTY, WORD_HINTS, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, numberSays, openingOf, planSays, refusedList, releaseIssues, releaseRows, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "../src/renderer/view/release";
 
 const REPO = "/work/project";
 const PLAN: ReleasePlan = { type: "releasePlan", requestId: 3, version: "0.8.0", branch: "release/v0.8.0", milestoneTitle: "release: 0.8.0", remote: "origin", defaultBranch: "main", mergeOffered: true, branchStands: false, milestoneStands: false, setupCommand: "pnpm install", includes: true };
@@ -131,9 +135,11 @@ describe("the repository's releases", () => {
 
   it("lists the repository's releases alone: an open one, one opening now, one stopped with its step and its sentence, which offers Continue, and one a later build kept, which offers nothing (A9, A14)", () => {
     const rows = releaseRows([release(1, { state: "open" }), release(2, {}), release(3, { stopped: { step: "milestone", says: "gh: Validation Failed (HTTP 422)" } }), release(4, { state: "paused" }), release(5, { repo: "/work/other" }), release(6, { repo: null })], REPO);
-    const unasked = { planned: "", sends: false, asks: [], draft: null };
+    const unasked = { planned: "", sends: false, asks: [], draft: null, word: null };
+    // An open release whose number is not taken yet offers the field of the person's word on it (#1699's R2).
+    const offered = { value: "0.1.0", hint: WORD_HINTS.beforeStep, off: false, refusal: "" };
     expect(rows).toEqual([
-      { id: 1, version: "0.1.0", says: "Release 0.1.0, on release/v0.1.0: open.", continues: false, ...unasked },
+      { id: 1, version: "0.1.0", says: "Release 0.1.0, on release/v0.1.0: open.", continues: false, ...unasked, word: offered },
       { id: 2, version: "0.2.0", says: "Release 0.2.0, on release/v0.2.0: opening now.", continues: false, ...unasked },
       { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: stopped at the milestone. gh: Validation Failed (HTTP 422).", continues: true, ...unasked },
       { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: kept by a later build of Owlery as paused, so this window offers nothing for it.", continues: false, ...unasked },
@@ -147,9 +153,9 @@ describe("the repository's releases", () => {
     const personMerges = "The release's pull request #80 waits for your merge into `main`, then for the tag `v0.2.0` on its merge commit.";
     const merge = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
     const rows = releaseRows([release(1, { state: "open", close: { ...close, says: waits } }), release(2, { state: "closing", close: { ...close, pullRequest: { number: 80, url: "https://github.com/owner/project/pull/80" }, says: personMerges } }), release(3, { state: "closed", close: { ...close, pullRequest: { number: 81, url: "https://github.com/owner/project/pull/81" }, mergeCommit: merge, tagged: true } }), release(4, { state: "closing", close: { ...close, pullRequest: { number: 82, url: "https://github.com/owner/project/pull/82" } } })], REPO);
-    const none = { continues: false, planned: "", sends: false, asks: [], draft: null };
+    const none = { continues: false, planned: "", sends: false, asks: [], draft: null, word: null };
     expect(rows).toEqual([
-      { id: 1, version: "0.1.0", says: `Release 0.1.0, on release/v0.1.0: open. ${waits}`, ...none },
+      { id: 1, version: "0.1.0", says: `Release 0.1.0, on release/v0.1.0: open. ${waits}`, ...none, word: { value: "0.1.0", hint: WORD_HINTS.beforeStep, off: false, refusal: "" } },
       { id: 2, version: "0.2.0", says: `Release 0.2.0, on release/v0.2.0: closing through its pull request #80. ${personMerges}`, ...none },
       { id: 3, version: "0.3.0", says: "Release 0.3.0, on release/v0.3.0: closed, tagged `v0.3.0` on the merge commit `4b825dc`.", ...none },
       { id: 4, version: "0.4.0", says: "Release 0.4.0, on release/v0.4.0: closing through its pull request #82.", ...none },
@@ -275,6 +281,86 @@ describe("the repository's releases", () => {
       expect(takeOnOf({ ...OPENED, setup: { error: "no remote" } }, 1, 11)).toBeNull();
       expect(takeOnOf({ ...OPENED, setup: PLAN }, 1, 11)).toEqual({ release: 1, issues: [11], setupCommand: "pnpm install" });
       expect(takeOnOf({ ...OPENED, setup: { ...PLAN, setupCommand: null } }, 2, 12)).toEqual({ release: 2, issues: [12], setupCommand: null });
+    });
+  });
+
+  describe("the number a release took and the person's word on it (#1699)", () => {
+    const GROUNDS = "`feat:` #12 adds the dialog's row";
+    const SHOWN = "`` `feat:` #12 adds the dialog's row ``";
+    const KEPT = "The orchestrator's answer gives no number, so the release keeps its planned number 0.8.0: ``take `0.8.0` ``.";
+    const taken = (more: Partial<TakenNumber> = {}): TakenNumber => ({ planned: "0.8.0", proposed: "0.9.0", grounds: GROUNDS, says: null, word: null, milestoneSays: null, at: 0, ...more });
+    const owlery = { route: { route: "whole" as const, destination: "pull-request" as const }, workItemMerges: { by: "person" as const, words: "w", at: 0 }, releaseMerge: { by: "owlery" as const, words: releaseMergeWords("owlery", "main"), at: 0 } };
+
+    it("says after the close the number the release takes, the planned number where it is another, the number the person gave, and the orchestrator's proposal with its grounds as code, or the daemon's sentence of why it proposed none, and the sentence of a rename that failed; and nothing for a release that holds no taken number (R1)", () => {
+      expect(numberSays({ version: "0.9.0", numberTaken: taken() })).toBe(`The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: ${SHOWN}.`);
+      expect(numberSays({ version: "0.9.0", numberTaken: taken({ planned: "0.9.0" }) })).toBe(`The release takes 0.9.0, the number the orchestrator proposed on these grounds: ${SHOWN}.`);
+      expect(numberSays({ version: "0.9.0", numberTaken: taken({ grounds: null }) })).toBe("The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed.");
+      expect(numberSays({ version: "0.9.0", numberTaken: taken({ grounds: "It moves." }) })).toBe("The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: `It moves`.");
+      expect(numberSays({ version: "0.10.0", numberTaken: taken({ word: 5 }) })).toBe(`The release takes 0.10.0, planned as 0.8.0, the number you gave; the orchestrator proposed 0.9.0 on these grounds: ${SHOWN}.`);
+      // A release kept as planned with the daemon's sentence of why says that sentence alone, and after the person's word the number they gave before it.
+      const kept = taken({ proposed: null, grounds: null, says: KEPT });
+      expect(numberSays({ version: "0.8.0", numberTaken: kept })).toBe(KEPT);
+      expect(numberSays({ version: "0.8.1", numberTaken: { ...kept, word: 5 } })).toBe(`The release takes 0.8.1, planned as 0.8.0, the number you gave. ${KEPT}`);
+      // A word given before the close's step: no grounds and no sentence of the daemon's.
+      const early = taken({ proposed: null, grounds: null, word: 5 });
+      expect(numberSays({ version: "0.8.0", numberTaken: early })).toBe("The release takes 0.8.0, the number you gave, so Owlery asked the orchestrator for none.");
+      expect(numberSays({ version: "0.8.2", numberTaken: early })).toBe("The release takes 0.8.2, planned as 0.8.0, the number you gave, so Owlery asked the orchestrator for none.");
+      const renamed = 'The release\'s milestone keeps its title "release: 0.8.0", since Owlery could not rename it "release: 0.9.0", and each read of the close tries again: gh: Not Found (HTTP 404).';
+      expect(numberSays({ version: "0.9.0", numberTaken: taken({ milestoneSays: renamed }) })).toBe(`The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: ${SHOWN}. ${renamed}`);
+      expect(numberSays({ version: "0.8.0", numberTaken: { ...kept, says: null, milestoneSays: renamed } })).toBe(renamed);
+      expect(numberSays({ version: "0.8.5", numberTaken: { ...kept, says: null } })).toBe("The release takes 0.8.5, planned as 0.8.0.");
+      expect(numberSays({ version: "0.8.0", numberTaken: null })).toBe("");
+      // The row says it after its close, in an open, a closing and a closed release alike, and the grounds read back as one code span.
+      const close = { pullRequest: null, mergeCommit: null, tagged: false, says: "The close waits.", readAt: 0 };
+      const rows = releaseRows([release(1, { state: "open", version: "0.9.0", numberTaken: taken(), close }), release(2, { state: "closing", version: "0.9.0", numberTaken: taken(), close }), release(3, { state: "closed", version: "0.9.0", numberTaken: taken(), close: { ...close, says: null, tagged: true } })], REPO);
+      const says = numberSays({ version: "0.9.0", numberTaken: taken() });
+      expect(rows.map((row) => row.says)).toEqual([`Release 0.9.0, on release/v0.1.0: open. The close waits. ${says}`, `Release 0.9.0, on release/v0.2.0: closing. The close waits. ${says}`, `Release 0.9.0, on release/v0.3.0: closed, tagged \`v0.9.0\`. ${says}`]);
+      expect(codeParts(says).filter((part) => part.code)).toEqual([{ text: GROUNDS, code: true }]);
+      expect(releaseRows([release(4, { state: "paused", version: "0.9.0", numberTaken: taken() })], REPO)[0]?.says).toBe(`Release 0.9.0, on release/v0.4.0: kept by a later build of Owlery as paused, so this window offers nothing for it. ${says}`);
+    });
+
+    it("offers the field of the word, holding the release's number, with the hint before the close's step on an open release that took no number, and the hint of the wait where the close waits; and no field on a release that does not take the word (R2, H3, H4)", () => {
+      const field = (more: Partial<ListedRelease>, dialog = OPENED) => releaseRows([release(1, { state: "open", version: "0.9.0", ...more })], REPO, dialog)[0]?.word;
+      expect(field({})).toEqual({ value: "0.9.0", hint: WORD_HINTS.beforeStep, off: false, refusal: "" });
+      expect(field({ numberTaken: taken() })).toEqual({ value: "0.9.0", hint: WORD_HINTS.waits, off: false, refusal: "" });
+      expect(field({ answers: owlery })).toEqual({ value: "0.9.0", hint: WORD_HINTS.beforeStep, off: false, refusal: "" });
+      expect(field({ answers: owlery, numberTaken: taken() })).toBeNull();
+      expect(field({ numberTaken: taken({ word: 5 }) })).toBeNull();
+      for (const state of ["opening", "closing", "closed", "paused"]) expect(field({ state })).toBeNull();
+      expect(field({ numberTaken: taken() }, wordTyped(OPENED, 1, "1.0.0"))?.value).toBe("1.0.0");
+      expect(field({ numberTaken: taken() }, wordTyped(OPENED, 2, "1.0.0"))?.value).toBe("0.9.0");
+      expect(TAKE_NUMBER).toBe("Take this number");
+    });
+
+    it("sends the release and the field's text without its white space at either end, or the release's number where nothing was typed, holds the press off until the daemon answers, sends nothing for an empty field, and draws no field once the lists say the daemon took the word (R3)", () => {
+      const row = { id: 1, version: "0.9.0" };
+      expect(wordOf(OPENED, row)).toEqual({ release: 1, version: "0.9.0" });
+      const typed = wordTyped(OPENED, 1, " 0.10.0\n");
+      expect(wordOf(typed, row)).toEqual({ release: 1, version: "0.10.0" });
+      expect(wordOf(wordTyped(OPENED, 1, "  "), row)).toEqual({ refusal: WORD_EMPTY });
+      expect(wordUnsent(wordTyped(OPENED, 1, ""), 1, WORD_EMPTY).words.get(1)).toEqual({ typed: "", asking: null, refusal: WORD_EMPTY });
+      const asked = wordAsked(wordUnsent(typed, 1, WORD_EMPTY), 1, 40);
+      expect(asked.words.get(1)).toEqual({ typed: " 0.10.0\n", asking: 40, refusal: null });
+      expect(wordOf(asked, row)).toEqual({ refusal: "" });
+      expect(wordUnsent(asked, 1, "")).toBe(asked);
+      const waiting = release(1, { state: "open", version: "0.9.0", numberTaken: taken() });
+      expect(releaseRows([waiting], REPO, asked)[0]?.word).toMatchObject({ value: " 0.10.0\n", off: true });
+      // The lists that answer a word the daemon took draw the row with no field, whatever the dialog holds of the press.
+      expect(releaseRows([{ ...waiting, version: "0.10.0", numberTaken: taken({ word: 9 }) }], REPO, asked)[0]?.word).toBeNull();
+      expect(wordsUnanswered(asked).words.get(1)).toEqual({ typed: " 0.10.0\n", asking: null, refusal: null });
+    });
+
+    it("says the daemon's refusal of the press under the field, with the window's own sentence where the daemon does not know the word, keeps the person's text and lets the press go, and takes no refusal of another request (R4)", () => {
+      const asked = wordAsked(wordTyped(OPENED, 1, "0.8.0"), 1, 40);
+      const refused = wordRefused(asked, { requestId: 40, message: "The remote already holds the tag v0.8.0, so the release cannot be tagged v0.8.0." });
+      expect(refused?.words.get(1)).toEqual({ typed: "0.8.0", asking: null, refusal: "The remote already holds the tag v0.8.0, so the release cannot be tagged v0.8.0." });
+      expect(wordRefused(asked, { requestId: 40, message: "unknown message type answerReleaseNumber", unknown: true })?.words.get(1)?.refusal).toBe(RELEASE_WORD_OLDER_SAYS);
+      expect(RELEASE_WORD_OLDER_SAYS).toContain("earlier build");
+      expect(RELEASE_WORD_OLDER_SAYS).toContain('"Restart Daemon…"');
+      expect(wordRefused(asked, { requestId: 41, message: "no" })).toBeNull();
+      expect(wordRefused(OPENED, { requestId: 40, message: "no" })).toBeNull();
+      const waiting = release(1, { state: "open", version: "0.9.0", numberTaken: taken() });
+      expect(releaseRows([waiting], REPO, refused ?? OPENED)[0]?.word).toEqual({ value: "0.8.0", hint: WORD_HINTS.waits, off: false, refusal: "The remote already holds the tag v0.8.0, so the release cannot be tagged v0.8.0." });
     });
   });
 });

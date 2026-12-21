@@ -15,8 +15,11 @@
 // that reads `open` first has the release take its number
 // (`daemon-release-number.ts#ReleaseNumberSubject.step`, issue #1673), before
 // it reads the settle, and the close waits while the orchestrator judges it;
-// and a read of a release that took another number than its planned one,
-// open or closing, first renames its milestone on GitHub
+// where the person kept the release's merge, the close then waits for the
+// person's word on the number (`protocol-release.ts#waitsForWord`, issue
+// #1699's W1), before the settle and the release's pull request; and a read
+// of a release that took another number than its planned one and waits for
+// no such word, open or closing, first renames its milestone on GitHub
 // (`daemon-release-number.ts#ReleaseNumberSubject.rename`), which holds
 // nothing of the close where it fails.
 // The close's steps run no settle: where the repository's
@@ -39,7 +42,7 @@
 // The daemon's close ends each git and `gh` under way, starts no step after
 // it, and waits for the read under way (`close`).
 import { join } from "node:path";
-import { type Release, releaseMergeOf } from "../shared/protocol-release";
+import { type Release, releaseMergeOf, waitsForWord } from "../shared/protocol-release";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
@@ -49,7 +52,7 @@ import { SettleJudgments } from "./daemon-release-settle-judgment";
 import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
-import { numberParagraph } from "./release-number";
+import { NUMBER_SAYS, numberParagraph } from "./release-number";
 import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease, unreleasedOf } from "./release-close-github";
 import { membersOf } from "../shared/release-members";
 import { delegatedMerge } from "./release-merge";
@@ -60,7 +63,7 @@ import { readSettledAt } from "./settle";
 import { versionAt } from "./version-files-git";
 import { worktreesRoot } from "./worktrees";
 
-/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about seven times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1). Of those seven, one is the read of the release's pull request's commit statuses, which its view asks where GitHub lists the status `inspection` as `success` at the head, to read that status's description (`github.ts#viewPullRequestUpdated`, #1640). While the settle's pull request of a release is open and Owlery holds the release's merge, a read asks two more, the settle's pull request found and read, one more for the settle's head's commit statuses where GitHub lists `inspection` there as `success`, as it does wherever the settle's merge reaches its turn, and, where the settle's merge is owed on every other condition, the five reads of its merge's turn, its reviews on one page (#1107's H3). While a release that took another number than its planned one keeps its milestone under the planned number's title, a read asks two more, the milestone read and renamed, until the rename holds (`daemon-release-number.ts#ReleaseNumberSubject.rename`, #1673's M1 and M5). So a closing release whose settle's merge waits on a read of the turn and whose rename fails at its change asks thirteen at a read. A release read every two minutes then asks under 400 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). The read at which an open release begins the judgment of its number asks GitHub's API nothing more: it fetches the default branch and lists the remote's tags through git (`daemon-release-number.ts`, #1673). */
+/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about seven times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1). Of those seven, one is the read of the release's pull request's commit statuses, which its view asks where GitHub lists the status `inspection` as `success` at the head, to read that status's description (`github.ts#viewPullRequestUpdated`, #1640). While the settle's pull request of a release is open and Owlery holds the release's merge, a read asks two more, the settle's pull request found and read, one more for the settle's head's commit statuses where GitHub lists `inspection` there as `success`, as it does wherever the settle's merge reaches its turn, and, where the settle's merge is owed on every other condition, the five reads of its merge's turn, its reviews on one page (#1107's H3). While a release that took another number than its planned one, and waits for no word of the person's on it, keeps its milestone under the planned number's title, a read asks two more, the milestone read and renamed, until the rename holds (`daemon-release-number.ts#ReleaseNumberSubject.rename`, #1673's M1 and M5). So a closing release whose settle's merge waits on a read of the turn and whose rename fails at its change asks thirteen at a read. A release read every two minutes then asks under 400 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). The read at which an open release begins the judgment of its number asks GitHub's API nothing more: it fetches the default branch and lists the remote's tags through git (`daemon-release-number.ts`, #1673). */
 export const RELEASE_CLOSE_EVERY_MS = 2 * 60_000;
 
 /** The options of the daemon the close reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -215,7 +218,8 @@ export class ReleaseCloseSubject {
    * Reads one release's close and keeps what it found: where the daemon's
    * options turn the number on, the release's milestone is first renamed
    * where its rename is owed (`daemon-release-number.ts#ReleaseNumberSubject.rename`,
-   * #1673's M1), which keeps its own sentence where it fails; then a release that reads
+   * #1673's M1), which it is not while the release waits for the person's
+   * word on its number (#1699's W10), and which keeps its own sentence where it fails; then a release that reads
    * `open` is read for its close (`openClose`), and one that reads `closing`
    * for its pull request (`followClose`), in the same read where the first
    * moved it to `closing`. A call that fails keeps its sentence with the
@@ -234,7 +238,7 @@ export class ReleaseCloseSubject {
       const reach: Reach = { folder: repository.folder, cli, git: releaseGit(repository.folder, cli), settles: repository.settlesReleases === true };
       // A judgment of the release's tip is made once while the daemon lives, and the setting turned off and on again lets the tip be judged again (#1633's A7).
       if (!reach.settles) this.judgments.forget(release.id);
-      // A release that took another number than its planned one renames its milestone first, and a rename that fails holds nothing of the close (#1673's M1, M5).
+      // A release that took another number than its planned one and waits for no word on it renames its milestone first, and a rename that fails holds nothing of the close (#1673's M1, M5, #1699's W10).
       if (this.uses.numbers !== null) await this.uses.numbers.rename(release.id, cli);
       const opened = release.state === "open" ? await this.openClose(release, reach) : release;
       if (opened !== null) await this.followClose(opened, reach);
@@ -249,8 +253,9 @@ export class ReleaseCloseSubject {
    * branch on GitHub and its branch's tip as a fetch of its remote reads it,
    * read settled or not at that commit (`settle.ts#readSettledAt`), with what
    * the version files owe there against the release's version, the number it
-   * took (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5 and
-   * C4), which the settle reads too. Where the
+   * took or the number the person's word gave, read only once no wait for
+   * that word holds (`version-files-git.ts#versionAt`, #1698's
+   * `frame/design.md` H5 and C4), which the settle reads too. Where the
    * release reads `open` and the daemon's options turn the number on, it
    * first hands those facts to the step of the release's number
    * (`daemon-release-number.ts#ReleaseNumberSubject.step`), and where that
@@ -258,7 +263,9 @@ export class ReleaseCloseSubject {
    * release keeps it and the close waits; otherwise it goes on with the
    * release as the store then holds it, whose version is the number it took,
    * a judgment that ended while this read waited on git or GitHub among
-   * them. Where the
+   * them. Where that release waits for the person's word on its number
+   * (`protocol-release.ts#waitsForWord`, #1699's W1), it keeps the sentence
+   * of that wait and the close waits, whatever the step gave. Where the
    * repository's setting has the daemon start the settle of its releases, it
    * reads the release's settle from those facts
    * (`daemon-release-settle.ts#startSettle`), and where the settle keeps a
@@ -304,7 +311,12 @@ export class ReleaseCloseSubject {
     }
     // The release as the store holds it after the step: a judgment that ended while this read waited on git or GitHub took its number, which the settle's branch and the release's pull request carry.
     const release = this.uses.releases.release(asRead.id) ?? asRead;
-    // The version files are read against the number the release holds after the step, which the settle moves them to and the close waits for (#1698's C4).
+    // A release whose merge the person kept waits after its number, whatever the step gave, for the person's word on it, before the settle and its pull request, and its milestone is not renamed meanwhile (#1699's W1).
+    if (numbers !== null && waitsForWord(release)) {
+      this.keep(release.id, { says: NUMBER_SAYS.waitsForWord(release.version) });
+      return null;
+    }
+    // The version files are read against the number the release holds after the step and after the person's word, which the settle moves them to and the close waits for (#1698's C4).
     const [{ unsettled }, version] = await Promise.all([readSettledAt(folder, tip), versionAt(folder, tip, release.version)]);
     if (settles) {
       const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, version, personMerges }, this.judgments);

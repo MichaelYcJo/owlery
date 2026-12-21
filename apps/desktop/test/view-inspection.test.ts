@@ -1,6 +1,6 @@
 // layer: logic
 import { describe, expect, it } from "vitest";
-import { backKey, backShown, codeParts, DIRECT_ROUTE_LINE, hasBack, markedBy, noStageSays, opensToBack, recordCutSays, REVIEW_ROUTE_LINE, stageFacts, untakenSays } from "../src/renderer/view/inspection";
+import { asCode, backKey, backShown, codeParts,DIRECT_ROUTE_LINE, hasBack, markedBy, noStageSays, opensToBack, recordCutSays, REVIEW_ROUTE_LINE, stageFacts, untakenSays } from "../src/renderer/view/inspection";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { inboxGroups, inboxLine, workItemEntries } from "../src/renderer/view/line";
 import { lapseNotifications } from "../src/renderer/view/notifications";
@@ -254,6 +254,38 @@ describe("the inspection sheet in a work item's view", () => {
     expect(codeParts("Open")).toEqual([{ text: "Open", code: false }]);
     expect(codeParts("a ` b")).toEqual([{ text: "a ` b", code: false }]);
     expect(codeParts("")).toEqual([]);
+  });
+
+  it("reads a fence of two or three backticks up to the next run of as many, so a backtick inside shows as written, takes one space off each end where both ends hold one, and leaves a run no run of its length closes as written (#1699's C1)", () => {
+    expect(codeParts("kept: ``take `0.9.0` now``.")).toEqual([
+      { text: "kept: ", code: false },
+      { text: "take `0.9.0` now", code: true },
+      { text: ".", code: false },
+    ]);
+    expect(codeParts("``` a `` b ``` and `c`")).toEqual([
+      { text: "a `` b", code: true },
+      { text: " and ", code: false },
+      { text: "c", code: true },
+    ]);
+    expect(codeParts("`` `x` ``")).toEqual([{ text: "`x`", code: true }]);
+    expect(codeParts("`  `")).toEqual([{ text: "  ", code: true }]);
+    expect(codeParts("`` `x")).toEqual([{ text: "`` `x", code: false }]);
+    expect(codeParts("(``x``)")).toEqual([
+      { text: "(", code: false },
+      { text: "x", code: true },
+      { text: ")", code: false },
+    ]);
+    expect(codeParts("a `` b `c` d")).toEqual([
+      { text: "a `` b ", code: false },
+      { text: "c", code: true },
+      { text: " d", code: false },
+    ]);
+  });
+
+  it("writes a text as one code span that the reader reads back whole, a backtick at either end and a space at both among them (#1699's R1)", () => {
+    for (const text of ["two features merged", "`feat!:` broke the protocol", "ends with `", " both ends ", "a ``` b"]) expect(codeParts(asCode(text))).toEqual([{ text, code: true }]);
+    expect(asCode("two")).toBe("`two`");
+    expect(asCode("a ` b")).toBe("``a ` b``");
   });
 
   it("shows Reading the records. in the back's place until the records and the ledger have both answered, the refusal where either was refused, and the back composed from both", () => {

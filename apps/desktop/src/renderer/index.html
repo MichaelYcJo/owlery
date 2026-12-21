@@ -1002,7 +1002,7 @@
       #adoptions-dialog .shared .why { font-size: var(--size-second); color: var(--ink); }
       #adoptions-dialog .shared .offer { margin-top: var(--space-2); }
       #adoptions-dialog .shared .failed { font-size: var(--size-second); color: var(--state-failed); }
-      /* The dialog "Open a release" (./release-dialog.ts): its releases, the issues of the milestone shown and the picks, each a row with its control at its end. A run of a release's sentence between backticks is code in the fixed-width face, as the inspection sheet's is. */
+      /* The dialog "Open a release" (./release-dialog.ts): its releases, the issues of the milestone shown and the picks, each a row with its control at its end. A code span of a release's sentence, in a fence of one backtick or more, is code in the fixed-width face, as the inspection sheet's is. */
       #release-dialog { width: min(720px, 92vw); }
       #release-dialog ul, #release-dialog ol { margin: 0 0 var(--space-4); padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; }
       #release-dialog li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; box-shadow: var(--line-edge); overflow-wrap: anywhere; }
@@ -1017,6 +1017,11 @@
       #release-releases li.issues { flex-wrap: wrap; }
       #release-releases li.issues > span, #release-releases li.issues > ul, #release-releases li.issues > p { flex: 1 1 100%; margin: 0; }
       #release-dialog #release-releases li.issues > ul { max-height: none; overflow: visible; padding-inline-start: var(--space-4); }
+      /* A release that takes the person's word on its number (#1699): its sentence on a line of its own, under it the field holding the number with "Take this number" at its end, then the field's hint, and a refusal of the press under the hint, each as wide as the row. */
+      #release-releases li.word { flex-wrap: wrap; }
+      #release-releases li.word > span, #release-releases li.word > p { flex: 1 1 100%; margin: 0; }
+      #release-releases li.word > .row { margin-top: var(--space-1); }
+      #release-releases li.word > .field-hint { margin-top: var(--space-1); }
       /* The proposal's part (#1677): the press after the picks, its sentence under it in the form of a field's hint, and under each picked issue's title its track and grounds in the same form. */
       #release-dialog .row.propose { margin: 0 0 var(--space-4); }
       #release-proposal-says { margin-top: 0; }
@@ -1951,7 +1956,7 @@
         </div>
       </form>
     </dialog>
-    <!-- The dialog "Open a release" of a repository (./release-dialog.ts): its releases, each that stopped with "Continue" and each open one with its milestone's issues and "Hand over" (#1238), the milestones and the issues of the one shown, the picks in their order, the number the release is planned to take with the plan of it, and the three answers. -->
+    <!-- The dialog "Open a release" of a repository (./release-dialog.ts): its releases, each that stopped with "Continue", each open one with its milestone's issues and "Hand over" (#1238), and each that takes the person's word on its number with its field and "Take this number" (#1699), the milestones and the issues of the one shown, the picks in their order, the number the release is planned to take with the plan of it, and the three answers. -->
     <dialog id="release-dialog">
       <form id="release-form">
         <h2 id="release-head" class="head"></h2>

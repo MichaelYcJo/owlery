@@ -1,7 +1,7 @@
 // The app a run of the suite builds and starts: a folder of the run's own,
 // which the launcher `scripts/test-in-electron.mjs` names in `RUN_APP` inside
-// the folder it makes for the run in the system's temporary folder, and
-// removes when the run ends. The project `app`'s global setup
+// the folder it makes for the run, under `/tmp` or in the temporary folder it
+// was handed (`scripts/suite-folder.mjs`), and removes when the run ends. The project `app`'s global setup
 // (`app-build.ts`) makes it whole once a run, before the first built-app
 // file: a copy of `apps/desktop/package.json`, a link `node_modules` to
 // `apps/desktop/node_modules`, and the build in `dist/`, so the app starts from
