@@ -38,7 +38,7 @@ import type { MergeTurns } from "./merge-turns";
 import { startSettle } from "./daemon-release-settle";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
 import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease, unreleasedOf } from "./release-close-github";
-import { membersOf } from "./release-members";
+import { membersOf } from "../shared/release-members";
 import { delegatedMerge } from "./release-merge";
 import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
@@ -146,7 +146,7 @@ export class ReleaseCloseSubject {
       .join(",");
   }
 
-  /** The work items of the release (`release-members.ts#membersOf`, #1672's H3), the archived among them, and none an earlier release on the same branch holds. */
+  /** The work items of the release (`../shared/release-members.ts#membersOf`, #1672's H3), the archived among them, and none an earlier release on the same branch holds. */
   private workItemsOf(release: Release): ReturnType<RepositoryStore["workItems"]> {
     return membersOf(release, this.uses.releases.releases(), this.uses.store.workItems());
   }

@@ -43,7 +43,7 @@ import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, runProcess, whyFailed } from "./github";
 import { readIssueRecord, ISSUE_FILE } from "./issue-record";
 import { describeMilestone, issueMilestone, listMilestoneIssues, listMilestones, makeMilestone, milestoneTitled, readMilestone, setIssueMilestone } from "./milestones";
-import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "./release-members";
+import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../shared/release-members";
 import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, standingRefusal, stoppedRefusal, takenDescription } from "./release-opening";
 import { describedWithTakeOn, outsideRefusal, takeOnRefusal } from "./release-take-on";
 import { ReleaseStore, releasesSetAsideNotice } from "./releases";
@@ -152,7 +152,7 @@ export class ReleasesSubject {
 
   /**
    * The release a work item of the repository `repositoryId` belongs to
-   * (`release-members.ts#releaseOfWorkItem`, #1672's H3), as the frame
+   * (`../shared/release-members.ts#releaseOfWorkItem`, #1672's H3), as the frame
    * stage's prompt reads it (#919's H6, #1250), or null where it belongs to
    * none or to one that reads `closed`. On a branch releases share, a work
    * item made after a release closed and before the next one opens is that
@@ -469,7 +469,7 @@ export class ReleasesSubject {
 
   /**
    * The issues that have a work item of the release
-   * (`release-members.ts#membersOf`, #1672's H3), by the issue its `issue.md`
+   * (`../shared/release-members.ts#membersOf`, #1672's H3), by the issue its `issue.md`
    * names, with the request it was handed over in. A work item an earlier
    * release on the same branch holds is not this release's, so its issue is
    * handed over again.

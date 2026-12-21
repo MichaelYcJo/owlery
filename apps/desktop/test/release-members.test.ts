@@ -1,12 +1,12 @@
 // layer: logic
-// Which release a work item belongs to (`src/daemon/release-members.ts`,
+// Which release a work item belongs to (`src/shared/release-members.ts`,
 // #1672's `frame/design.md` H3, scenarios M1 to M3 and M5): the release of
 // its repository on its base branch that opened last at or before the work
 // item was made, where releases follow each other on one branch. The readers
 // of the rule, the hand-over, the frame stage's prompt and the close, stand
 // in `daemon-releases.test.ts` and `daemon-release-close.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../src/daemon/release-members";
+import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../src/shared/release-members";
 import type { Release } from "../src/shared/protocol-release";
 
 /** The 2026-12-21 09:00 of the machine's clock, and a day of it. */

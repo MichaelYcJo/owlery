@@ -90,7 +90,7 @@ export interface ReleaseClose {
  * does not read, reads (issue #1677, `frame/design.md` H2).
  * No field names the work items of a release: which release a work item
  * belongs to is read from its base branch and the time it was made
- * (`daemon/release-members.ts#releaseOfWorkItem`, #1672's H3).
+ * (`release-members.ts#releaseOfWorkItem`, #1672's H3).
  */
 export interface Release {
   id: number;
@@ -350,7 +350,7 @@ export function releaseMilestoneTitle(version: string): string {
  * without a remote's name, it is that branch, and a base that names the
  * branch itself, as a local branch, does too. A null base names none. It is
  * one condition of a work item's release, whose rule reads the time the work
- * item was made as well (`daemon/release-members.ts#releaseOfWorkItem`, #1672's
+ * item was made as well (`release-members.ts#releaseOfWorkItem`, #1672's
  * H3), since releases follow each other on one branch.
  */
 export function ofRelease(baseBranch: string | null, branch: string): boolean {

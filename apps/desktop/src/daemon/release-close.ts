@@ -27,7 +27,7 @@ export interface OpenPullRequest {
   title: string;
 }
 
-/** What a close is owed from: the release's branch, the work items of the release (`release-members.ts#membersOf`), the pull requests open into that branch, and the directories its tip holds that its settle removes (`settle.ts#readSettledAt`). */
+/** What a close is owed from: the release's branch, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, and the directories its tip holds that its settle removes (`settle.ts#readSettledAt`). */
 export interface CloseFacts {
   branch: string;
   workItems: readonly CloseWorkItem[];
