@@ -33,7 +33,8 @@ function entriesRead(rollup: readonly unknown[], name: string, runs: RunnerRuns)
     return { entry, run: at?.run, of: at === null ? undefined : runs.get(at.job), began: startedAt(entry as Record<string, unknown>) };
   });
   if (named.some(({ run, of }) => run !== undefined && of === undefined)) return named.map(({ entry }) => entry);
-  return named.filter((one) => one.run === undefined || !named.some((other) => other.run !== undefined && other.run !== one.run && other.of === one.of && other.began > one.began)).map(({ entry }) => entry);
+  // An entry that names no run has no workflow and event either, so it is equal to none that names one.
+  return named.filter((one) => !named.some((other) => other.run !== one.run && other.of === one.of && other.began > one.began)).map(({ entry }) => entry);
 }
 
 /** The state one entry of the check gives: a check run's by its `status` and `conclusion`, a cancelled job that no runner took and whose rerun the watch still waits for (`waits`) being `pending`; a commit status's by its `state`; and `failed` for every value not named here, and for an entry that is neither. */
@@ -45,7 +46,7 @@ function stateOf(entry: unknown, waits: (entry: unknown) => boolean): Exclude<Te
   if (entry.conclusion === "SUCCESS") return "passed";
   if (entry.conclusion === "NEUTRAL") return "neutral";
   if (entry.conclusion === "SKIPPED") return "skipped";
-  return entry.conclusion === "CANCELLED" && waits(entry) ? "pending" : "failed";
+  return waits(entry) ? "pending" : "failed";
 }
 
 /**
