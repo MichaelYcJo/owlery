@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The broad gate over the tree phases 1 to 4 leave: the whole desktop suite and the repository-wide checks, of which each phase ran the files that read the paths it changed, the typecheck and no other | the broad run: the orchestrator's broad run after the build and the review rounds |
+| closed The broad gate over the tree phases 1 to 4 leave: the whole desktop suite and the repository-wide checks, of which each phase ran the files that read the paths it changed, the typecheck and no other | recorded in `trail/gate.md`: answered by the work item's broad gate, the run at 652b87d83 against a53717871, which ran the typecheck and every test file and passed |
 
 ## Not done
 

@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| The test files that read phase 1's change and that phase 1 did not run: `node apps/desktop/scripts/tests-reading.mjs scripts/suite-reads.mjs` printed 647 files at `3a9d9af3b`, the whole suite, since `apps/desktop/test/own-repository.ts` imports that module, and `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/run-app.ts` printed 93; phase 1 ran 19 of them and one built-app file (`trail/phases/phase-1.md`) | the broad run: the broad run, which runs every test file at this work item's first gate |
-| The test files that read phase 2's change and that phase 2 did not run: `node apps/desktop/scripts/tests-reading.mjs` printed 239 files for its changed paths at `9a4f21c0e`, and phase 2 ran 14 of them (`trail/phases/phase-2.md`) | the broad run |
+| closed The test files that read phase 1's change and that phase 1 did not run: `node apps/desktop/scripts/tests-reading.mjs scripts/suite-reads.mjs` printed 647 files at `3a9d9af3b`, the whole suite, since `apps/desktop/test/own-repository.ts` imports that module, and `node apps/desktop/scripts/tests-reading.mjs apps/desktop/test/run-app.ts` printed 93; phase 1 ran 19 of them and one built-app file (`trail/phases/phase-1.md`) | recorded in `trail/gate.md`: answered by the work item's broad gate: the run at 13e42113a ran every test file and failed in heavy-run-command.test.ts, which the change held; the run at 128bebf11 passed, and the run at 76636803a after the merge of the base ran 371 files and passed |
+| closed The test files that read phase 2's change and that phase 2 did not run: `node apps/desktop/scripts/tests-reading.mjs` printed 239 files for its changed paths at `9a4f21c0e`, and phase 2 ran 14 of them (`trail/phases/phase-2.md`) | recorded in `trail/gate.md`: answered by the work item's broad gate, the run at 76636803a against 1a4d116b6, which ran the 371 test files that read the change since its last run and passed |
 
 ## Not done
 

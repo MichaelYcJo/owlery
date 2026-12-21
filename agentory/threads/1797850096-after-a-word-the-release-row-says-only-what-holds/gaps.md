@@ -4,8 +4,8 @@
 
 | Item | Who must answer |
 |---|---|
-| The full suite and the repository-wide lint after phase 1, which this phase did not run: it ran the test files that read its paths, the typecheck of `apps/desktop` and `node scripts/documents-check.mjs` | the broad run: the orchestrator's broad run |
-| The full suite and the repository-wide lint after phase 2, which this phase did not run: it ran the 225 test files that read its paths, the typecheck of apps/desktop, the screenshot run and node scripts/documents-check.mjs | the broad run: the orchestrator's broad run |
+| closed The full suite and the repository-wide lint after phase 1, which this phase did not run: it ran the test files that read its paths, the typecheck of `apps/desktop` and `node scripts/documents-check.mjs` | recorded in `trail/gate.md`: answered by the work item's broad gate, the run at b8222a07d against ca04fcbbf, which ran the typecheck and every test file and passed |
+| closed The full suite and the repository-wide lint after phase 2, which this phase did not run: it ran the 225 test files that read its paths, the typecheck of apps/desktop, the screenshot run and node scripts/documents-check.mjs | recorded in `trail/gate.md`: answered by the work item's broad gate, the run at b8222a07d, which ran every test file and passed, and the run at 1e2f38608, which ran the 78 files that read the change since and passed |
 
 ## Not done
 
