@@ -21,7 +21,8 @@
 // number (issue #1699's W1, W3 to W7, W9 and W10) is taken where the close
 // waits for it or before the step, stops a judgment under way, is refused
 // with one sentence where it cannot be taken, and outlives the daemon's end
-// as a wait. Every daemon runs on the fake adapter, on a
+// as a wait. The version files are read against the number taken (#1698's
+// `frame/design.md` C4). Every daemon runs on the fake adapter, on a
 // copy of the world of `release-settle-world.ts`, whose stand-in for `gh`
 // answers as GitHub would, so no case reaches GitHub or starts an agent.
 // What the number decides stands in `release-number.test.ts`, and what the
@@ -39,7 +40,7 @@ import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { told } from "./daemon-role-sessions-cases";
-import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling } from "./release-settle-world";
+import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -101,8 +102,9 @@ describe("the number a release takes at its close", () => {
     expect(git(w.remote, "tag", "--list")).toBe("v0.9.0\n");
   });
 
-  it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one (N6)", async () => {
+  it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one, and reads the version files against it, so the settle moves a file that names the planned number (N6, #1698's C4)", async () => {
     const w = await settling({ release: OWLERY });
+    const tip = versionTip(w, "0.8.0");
     // A `gh` that holds each list of the pull requests into a branch while `hold` stands, and notes in `held` that one was held, then answers as the world's.
     const folder = join(w.base, "held-gh");
     mkdirSync(folder);
@@ -121,8 +123,12 @@ describe("the number a release takes at its close", () => {
     rmSync(join(folder, "hold"));
     // Owlery has the release's merge, so the read that waited on GitHub goes on from the number to the settle and the close (issue #1699's W2).
     await run.release((release) => release.state === "closed");
-    expect(w.remoteAt(settleBranch("0.9.0", w.tip))).not.toBe("");
-    expect(w.remoteAt(w.settle)).toBe("");
+    expect(w.remoteAt(settleBranch("0.9.0", tip))).not.toBe("");
+    expect(w.remoteAt(settleBranch("0.8.0", tip))).toBe("");
+    // The version files name the planned number, which the settle's commit moves to the number taken, and the tag's tree names it.
+    expect(git(w.remote, "show", `${w.remoteAt(settleBranch("0.9.0", tip))}:VERSION`)).toBe("0.9.0\n");
+    expect(git(w.remote, "show", `${w.remoteAt(settleBranch("0.9.0", tip))}:app/package.json`)).toContain('"version": "0.9.0"');
+    expect(git(w.remote, "show", "refs/tags/v0.9.0:VERSION")).toBe("0.9.0\n");
   });
 
   it("keeps the planned number with its sentence and goes on with the close in the same read where the set holds no change or the role sessions refuse to begin the session, which begins no session, to the person's word, which changes nothing but the word where it repeats the number and lets the close go on to the settle (N9, W1, W3)", async () => {

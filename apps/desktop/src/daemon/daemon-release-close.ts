@@ -27,7 +27,8 @@
 // (`daemon-release-settle.ts#startSettle`, issue #239) and merges the
 // settle's pull request where the person gave Owlery the release's merge
 // (#1107's `frame/design.md` H3), and the close goes on once the release's
-// branch reads settled, whoever settled it. What it found
+// branch reads settled, whoever settled it, each file the key `Version files`
+// names there holding the release's number among it (#1698's H5). What it found
 // is kept in the release's close
 // (`releases.ts#ReleaseStore.setClose`), and every client is sent the lists
 // where that changed.
@@ -59,6 +60,7 @@ import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readSettledAt } from "./settle";
+import { versionAt } from "./version-files-git";
 import { worktreesRoot } from "./worktrees";
 
 /** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about seven times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1). Of those seven, one is the read of the release's pull request's commit statuses, which its view asks where GitHub lists the status `inspection` as `success` at the head, to read that status's description (`github.ts#viewPullRequestUpdated`, #1640). While the settle's pull request of a release is open and Owlery holds the release's merge, a read asks two more, the settle's pull request found and read, one more for the settle's head's commit statuses where GitHub lists `inspection` there as `success`, as it does wherever the settle's merge reaches its turn, and, where the settle's merge is owed on every other condition, the five reads of its merge's turn, its reviews on one page (#1107's H3). While a release that took another number than its planned one, and waits for no word of the person's on it, keeps its milestone under the planned number's title, a read asks two more, the milestone read and renamed, until the rename holds (`daemon-release-number.ts#ReleaseNumberSubject.rename`, #1673's M1 and M5). So a closing release whose settle's merge waits on a read of the turn and whose rename fails at its change asks thirteen at a read. A release read every two minutes then asks under 400 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). The read at which an open release begins the judgment of its number asks GitHub's API nothing more: it fetches the default branch and lists the remote's tags through git (`daemon-release-number.ts`, #1673). */
@@ -249,7 +251,11 @@ export class ReleaseCloseSubject {
    * Reads whether a release owes its close (`release-close.ts#closeOwed`)
    * from its work items as the store holds them, the pull requests into its
    * branch on GitHub and its branch's tip as a fetch of its remote reads it,
-   * read settled or not at that commit (`settle.ts#readSettledAt`). Where the
+   * read settled or not at that commit (`settle.ts#readSettledAt`), with what
+   * the version files owe there against the release's version, the number it
+   * took or the number the person's word gave, read only once no wait for
+   * that word holds (`version-files-git.ts#versionAt`, #1698's
+   * `frame/design.md` H5 and C4), which the settle reads too. Where the
    * release reads `open` and the daemon's options turn the number on, it
    * first hands those facts to the step of the release's number
    * (`daemon-release-number.ts#ReleaseNumberSubject.step`), and where that
@@ -310,16 +316,17 @@ export class ReleaseCloseSubject {
       this.keep(release.id, { says: NUMBER_SAYS.waitsForWord(release.version) });
       return null;
     }
-    const { unsettled } = await readSettledAt(folder, tip);
+    // The version files are read against the number the release holds after the step and after the person's word, which the settle moves them to and the close waits for (#1698's C4).
+    const [{ unsettled }, version] = await Promise.all([readSettledAt(folder, tip), versionAt(folder, tip, release.version)]);
     if (settles) {
-      const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges }, this.judgments);
+      const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, version, personMerges }, this.judgments);
       if (says !== null) {
         this.keep(release.id, { says });
         return null;
       }
     }
     if (personMerges !== null) return release;
-    const owed = closeOwed({ branch: release.branch, workItems, openPullRequests: pulls.open, unsettled });
+    const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests: pulls.open, unsettled, version });
     if (!owed.owed) {
       this.keep(release.id, { says: owed.says });
       return null;
@@ -392,7 +399,9 @@ export class ReleaseCloseSubject {
    * into the branch that came after the release's pull request opened holds
    * the merge, and that read fetches the release's branch, so the clone holds
    * the head; it reads the head settled or not
-   * (`settle.ts#readSettledAt`), and, where the merge is owed on every other
+   * (`settle.ts#readSettledAt`), with what the version files owe at the head
+   * against the release's number (`version-files-git.ts#versionAt`, #1698's
+   * C2), and, where the merge is owed on every other
    * condition, merges it through `release-merge.ts#delegatedMerge` (#1107's
    * H1): in its turn of the merges into the pull request's base it reads the
    * repository's merge methods, every review of the pull request
@@ -412,7 +421,8 @@ export class ReleaseCloseSubject {
   private async merge(release: Release, viewed: Viewed, reach: Reach): Promise<Viewed | null> {
     const { folder, cli } = reach;
     if ((await this.openClose(release, reach)) === null) return null;
-    const given = { defaultBranch: release.defaultBranch, pullRequest: viewed, unsettled: (await readSettledAt(folder, viewed.head)).unsettled };
+    const [{ unsettled }, version] = await Promise.all([readSettledAt(folder, viewed.head), versionAt(folder, viewed.head, release.version)]);
+    const given = { defaultBranch: release.defaultBranch, number: release.version, pullRequest: viewed, unsettled, version };
     const first = closeMergeOwed({ ...given, reads: null });
     if (first.owed === false) {
       this.keep(release.id, { says: first.says });

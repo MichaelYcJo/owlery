@@ -5,16 +5,31 @@
 // #1633's A1 and A10):
 // whether a read of the close reads the settle and what the settle then does,
 // whether Owlery merges its pull request, the settle's branch, the title and
-// the body of its pull request, and its sentences. Their reach to git and
+// the body of its pull request, its commit's subject, and its sentences, with
+// what the version files owe at the tip (#1698's `frame/design.md` H4, S1,
+// S2, S4 and S5). Their reach to git and
 // GitHub stands in `release-settle-github.test.ts`, and the daemon's steps in
 // `daemon-release-settle.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { MergeReads } from "../src/daemon/chain/pull-request";
 import type { ClosePullRequest, CloseWorkItem } from "../src/daemon/release-close";
 import type { SettleKept } from "../src/shared/protocol-settle";
-import { settleBody, settleBranch, settleMergeOwed, settleRead, settleSays, settleStep, settleTitle } from "../src/daemon/release-settle";
+import { movesOf, settleBody, settleBranch, settleMergeOwed, settleRead, settleSays, settleStep, settleSubject, settleTitle } from "../src/daemon/release-settle";
+import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
+import type { VersionMove, VersionOwed } from "../src/daemon/version-files";
 
 const TIP = "0123456789abcdef0123456789abcdef01234567";
+/** What the version files owe at a tip where the records root names none (#1698's `frame/design.md` S5). */
+const NO_FILE: VersionOwed = { is: "none" };
+/** Two files that name the marker before release 0.12.0, which the settle's commit moves (#1698's H4). */
+const MOVES: VersionMove[] = [
+  { path: "apps/x/package.json", version: "0.11.1-next", mode: "100644", text: '{ "version": "0.12.0" }\n' },
+  { path: "VERSION", version: "0.11.0", mode: "100755", text: "0.12.0\n" },
+];
+/** What the version files owe where a move is owed, and where one of them names a version that is not older, as `version-files.ts#versionOwed` gives each. */
+const MOVE: VersionOwed = { is: "moves", moves: MOVES };
+const REFUSED_SAYS = "`VERSION` names the version `1.0.0`, which is not older than the release's number `0.12.0`, and Owlery moves no version that is not older";
+const REFUSED: VersionOwed = { is: "refused", says: REFUSED_SAYS };
 
 /** A work item of the release whose pull request reads as given, or none, archived where said. */
 const item = (state: "open" | "merged" | "closed" | null, archived = false): CloseWorkItem => ({ issue: 7, branch: "feat/x", archived, pullRequest: state === null ? null : { number: 11, state } });
@@ -22,12 +37,22 @@ const UNSETTLED = [{ directory: "agentory/threads/1-x", why: null }];
 
 describe("whether a read of the close reads the settle", () => {
   it("reads it once each work item that is not archived merged and the tip holds a directory the close waits for, and an archived one holds nothing (A4)", () => {
-    expect(settleRead({ workItems: [item("merged"), item(null, true), item("open", true)], unsettled: UNSETTLED })).toBe(true);
+    expect(settleRead({ version: NO_FILE, workItems: [item("merged"), item(null, true), item("open", true)], unsettled: UNSETTLED })).toBe(true);
   });
 
   it("does not read it while a work item has not merged, where none is left that is not archived, or where the tip reads settled (A5, A6)", () => {
-    for (const workItems of [[item("merged"), item("open")], [item("merged"), item("closed")], [item("merged"), item(null)], [item("merged", true)], []]) expect(settleRead({ workItems, unsettled: UNSETTLED })).toBe(false);
-    expect(settleRead({ workItems: [item("merged")], unsettled: [] })).toBe(false);
+    for (const workItems of [[item("merged"), item("open")], [item("merged"), item("closed")], [item("merged"), item(null)], [item("merged", true)], []]) expect(settleRead({ version: NO_FILE, workItems, unsettled: UNSETTLED })).toBe(false);
+    expect(settleRead({ version: NO_FILE, workItems: [item("merged")], unsettled: [] })).toBe(false);
+  });
+
+  it("reads it where a move is owed or the version files refuse at the tip though the close waits for no directory, not where they name none or each holds the number, and not while the work has not merged (#1698's H4, S1, S4, S5)", () => {
+    for (const version of [MOVE, REFUSED]) {
+      expect(settleRead({ version, workItems: [item("merged")], unsettled: [] }), version.is).toBe(true);
+      expect(settleRead({ version, workItems: [item("merged"), item("open")], unsettled: [] }), version.is).toBe(false);
+    }
+    for (const version of [NO_FILE, { is: "holds" } as const]) expect(settleRead({ version, workItems: [item("merged")], unsettled: [] }), version.is).toBe(false);
+    expect(movesOf(MOVE)).toEqual(MOVES);
+    for (const version of [NO_FILE, { is: "holds" } as const, REFUSED]) expect(movesOf(version), version.is).toEqual([]);
   });
 });
 
@@ -35,7 +60,7 @@ describe("what the settle does at a read of the close", () => {
   const BRANCH = "release/v0.12.0";
   const pull = (number: number, state: "open" | "merged" | "closed") => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state });
   const open = (...numbers: number[]) => numbers.map((number) => ({ number, title: `pull ${String(number)}` }));
-  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = [], personMerges: string | null = null, owlery = false, judge = false, judged = false) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept, personMerges, owlery, judge, judged });
+  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = [], personMerges: string | null = null, owlery = false, judge = false, judged = false, version: VersionOwed = NO_FILE) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept, personMerges, owlery, judge, judged, version });
   /** A directory the close waits for that the removal keeps, as the release's branch's own work. */
   const OWN: SettleKept = { directory: "agentory/threads/2-y", rows: [{ line: null, why: "its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work" }] };
 
@@ -95,6 +120,28 @@ describe("what the settle does at a read of the close", () => {
 
   it("stops where the settle's pull request of the tip was closed without a merge, and opens no other (A11)", () => {
     expect(step([], pull(91, "closed"))).toEqual({ does: "say", says: settleSays.closed(91) });
+  });
+
+  it("starts where a move is owed and the removal removes no directory, and stops or does nothing for the tip's settle closed or merged, as for a removal (#1698's H4, S1)", () => {
+    expect(step([], null, [], [], null, false, false, false, MOVE)).toEqual({ does: "start" });
+    expect(step([], pull(91, "closed"), [], [], null, false, false, false, MOVE)).toEqual({ does: "say", says: settleSays.closed(91) });
+    expect(step([], pull(91, "merged"), [], [], null, false, false, false, MOVE)).toEqual({ does: "nothing" });
+    expect(step([], pull(91, "open"), [], [], null, true, false, false, MOVE)).toEqual({ does: "merge", found: pull(91, "open") });
+    // Every named file holding the number owes no move, so the removal that removes nothing does nothing.
+    expect(step([], null, [], [], null, false, false, false, { is: "holds" })).toEqual({ does: "nothing" });
+  });
+
+  it("says that the settle keeps each directory the close waits for where the removal removes none, though a move is owed, since the close waits for them after any settle (#1698's H4, A7)", () => {
+    expect(step([], null, [], [OWN], null, false, false, false, MOVE)).toEqual({ does: "say", says: settleSays.keeps([OWN]) });
+  });
+
+  it("stops with the version files' sentence where they refuse at the tip, before a settler's judgment, Owlery's merge and the person's of an open pull request of the tip's settle, and does nothing while another pull request is open into the branch (#1698's H4, S4)", () => {
+    const stopped = { does: "say", says: settleSays.stopped(REFUSED_SAYS, BRANCH) };
+    expect(step([], null, undefined, [], null, false, false, false, REFUSED)).toEqual(stopped);
+    expect(step([], null, [], [OWN], null, false, false, false, REFUSED)).toEqual(stopped);
+    expect(step([], null, undefined, [], null, false, true, false, REFUSED)).toEqual(stopped);
+    for (const owlery of [true, false]) expect(step([], pull(91, "open"), undefined, [], null, owlery, false, false, REFUSED), String(owlery)).toEqual(stopped);
+    expect(step(open(85), null, undefined, [], null, false, true, false, REFUSED)).toEqual({ does: "nothing" });
   });
 });
 
@@ -156,6 +203,12 @@ describe("the settle's sentences", () => {
     expect(settleSays.closed(91)).toBe("The settle's pull request #91 was closed without a merge, so the settle stopped: reopen it to settle the release, or settle the records by hand.");
     expect(settleSays.other("settle/v0.12.0-0123456", "origin", "fedcba9876543210", TIP)).toBe("The branch `settle/v0.12.0-0123456` stands on the remote origin at fedcba9, which is no settle of the tip 0123456, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.");
     expect(settleSays.failed("0.12.0", "gh pr list exited with code 1: HTTP 502: Bad Gateway.")).toBe("Owlery could not start the settle of release 0.12.0, and tries again at the next read: gh pr list exited with code 1: HTTP 502: Bad Gateway.");
+  });
+
+  it("say that the settle stopped and pushed nothing with the version files' own sentence, and that a change into the release's branch that mends it lets it go on (#1698's H4, S4)", () => {
+    expect(settleSays.stopped(REFUSED_SAYS, "release/v0.12.0")).toBe(
+      "The settle of the release stopped before it pushed anything: `VERSION` names the version `1.0.0`, which is not older than the release's number `0.12.0`, and Owlery moves no version that is not older. Owlery reads the key `Version files` and the files it names again at each read of the close, so a change into `release/v0.12.0` that mends it lets the settle go on.",
+    );
   });
 
   it("say that the settle keeps each directory the close waits for, each with the reasons the removal keeps it, so it starts none (A7)", () => {
@@ -231,5 +284,39 @@ describe("the settle's pull request's body", () => {
 
   it("holds no heading of the directories it keeps where it keeps none", () => {
     expect(settleBody({ version: "0.12.0", branch: "release/v0.12.0" }, ["agentory/threads/1-x"], [])).not.toContain("## Directories it keeps");
+  });
+
+  it("names each file whose version the commit moves, with the version it named and the number, before the directories, and says the commit writes the number, beside a removal or alone (#1698's H4, S1, S2)", () => {
+    const release = { version: "0.12.0", branch: "release/v0.12.0" };
+    const opening = "Owlery opened this pull request to settle release 0.12.0: the repository's setting \"Settle a release once its work has merged\" is on, and each work item of the release has merged into `release/v0.12.0`.";
+    const moved = ["## Files whose version it moves", "", "- `apps/x/package.json`: from `0.11.1-next` to `0.12.0`", "- `VERSION`: from `0.11.0` to `0.12.0`"];
+    expect(settleBody(release, ["agentory/threads/1-x"], [{ directory: "agentory/threads/3-y", rows: [{ line: null, why: "agentory/threads/3-y is a link" }] }], MOVES)).toBe(
+      [
+        opening,
+        "",
+        "Its one commit removes the work records Owlery's settle reader does not keep, and writes the release's number 0.12.0 into each file below that names an older version. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.",
+        "",
+        ...moved,
+        "",
+        "## Directories it removes",
+        "",
+        "- `agentory/threads/1-x`",
+        "",
+        "## Directories it keeps",
+        "",
+        "- `agentory/threads/3-y`",
+        "  - `agentory/threads/3-y is a link`",
+      ].join("\n"),
+    );
+    expect(settleBody(release, [], [], MOVES)).toBe([opening, "", "Its one commit writes the release's number 0.12.0 into each file below, which names an older version, and removes no work record. It writes no rule change into the policy documents.", "", ...moved].join("\n"));
+  });
+});
+
+describe("the settle's commit's subject", () => {
+  it("is the removal's where the commit moves no version, and names the version it moves to beside a removal or alone (#1698's H4, S5)", () => {
+    expect(settleSubject("0.12.0", { removes: ["agentory/threads/1-x"], moves: [] })).toBe(SETTLE_SUBJECT);
+    expect(settleSubject("0.12.0", { removes: [], moves: [] })).toBe(SETTLE_SUBJECT);
+    expect(settleSubject("0.12.0", { removes: ["agentory/threads/1-x"], moves: MOVES })).toBe("chore: settle the released work records and move the version to 0.12.0");
+    expect(settleSubject("0.12.0", { removes: [], moves: MOVES })).toBe("chore: move the version to 0.12.0");
   });
 });
