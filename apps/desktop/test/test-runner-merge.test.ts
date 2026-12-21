@@ -16,9 +16,9 @@ import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
 import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { delegated, repoView, viewAt } from "./chain-delegated";
 import { clean, roles } from "./chain-roles";
-import { client, stageWorld, standing } from "./chain-run";
+import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, commitAll, head, write } from "./chain-work-item";
-import { git } from "./repositories";
+import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -90,6 +90,28 @@ describe("a merge where the base names the check that runs the suite", () => {
     baseNames(stood.made.repo, "release/x", null);
     await c.until(() => (stood.gh.calls().some(([group, call]) => group === "pr" && call === "merge") ? true : undefined));
     await c.until(() => (stored() != null && !("testRunner" in stored()!) ? true : undefined));
+  });
+
+  it("stores the check's state with a pull request the look finds, as one a pane's session opened, and merges it at that read where the check passed (#1795, H3)", async () => {
+    // The chain clears with no gh on its PATH, so the daemon stores no pull request.
+    const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean }), gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
+    const a = stood.workItems[0]!;
+    baseNames(stood.made.repo, "release/x", "suite");
+    const first = await client(await stood.start(), cleanups);
+    await first.message("ready");
+    expect(await first.startChain(a.id)).toBe("done");
+    await first.chain(a.id, "stopped");
+    first.socket.close();
+    git(a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    stood.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(a), isCrossRepository: false }]) });
+    stood.gh.answer("repo", repoView("SQUASH"));
+    stood.gh.answer("view", viewAt(head(a.worktree), { statusCheckRollup: [inspection, suite("SUCCESS")] }));
+    // The watch reads again only after a minute, so what is stored is the look's own read.
+    const { d, url } = await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
+    const c = await client({ url, d }, cleanups);
+    await c.message("ready");
+    expect((await c.until(() => c.workItem(a.id)?.pullRequest ?? undefined)).testRunner).toEqual({ name: "suite", state: "passed" });
+    expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toHaveLength(1);
   });
 
   it("stores the check's state with the pull request a person's press opens, and a press of Merge that reads another head keeps no state of the head before it (#1795, H3)", async () => {
