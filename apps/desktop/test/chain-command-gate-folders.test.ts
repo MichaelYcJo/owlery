@@ -69,10 +69,11 @@ describe("the run folders of the chain command's gate", () => {
   it("ends the gate's command and removes the run's folder at an interrupt, `SIGTERM` or `SIGHUP` its context catches while the command runs, refuses the run with the signal's sentence and commits nothing, a command that takes the signal and exits with 0 among them, and then ends by the same signal (S8)", async () => {
     for (const signal of END_SIGNALS) {
       const listeners = new Map<EndSignal, () => void>();
-      const raised: EndSignal[] = [];
+      // Each signal raised, with what the place for runs' folders held when it was raised.
+      const raised: [EndSignal, string[]][] = [];
       const said: string[] = [];
-      const signals = signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: (each) => void raised.push(each) }, (line) => said.push(line));
       const parent = place();
+      const signals = signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: (each) => void raised.push([each, readdirSync(parent)]) }, (line) => said.push(line));
       const on = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; trap 'exit 0' TERM; echo $$ > "$HOME/shell"; while [ -d "$HOME" ]; do sleep 0.05; done`, gateFolderParent: parent, signals });
       await owesGate(on);
       const before = head(on.repo);
@@ -83,7 +84,7 @@ describe("the run folders of the chain command's gate", () => {
       listeners.get(signal)?.();
       expect(await ran).toEqual({ code: 1, out: "", err: `${gateStoppedSays(BROAD_GATE, `the chain command got ${signal}, which ended the command`)}\n` });
       await until(() => (raised.length > 0 ? true : undefined), "the signal raised again", { read: () => raised });
-      expect([raised, said]).toEqual([[signal], [signalEndSays(signal)]]);
+      expect([raised, said]).toEqual([[[signal, []]], [signalEndSays(signal)]]);
       expect(alive(pid)).toBe(false);
       expect(existsSync(dirname(read(join(on.folder, "tmp")).trim()))).toBe(false);
       expect(readdirSync(parent)).toEqual([]);
