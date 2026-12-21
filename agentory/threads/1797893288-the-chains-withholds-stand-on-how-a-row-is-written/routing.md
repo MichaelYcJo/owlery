@@ -12,7 +12,7 @@ Answered 2026-12-22 by the person for how far this run goes and for the framer's
 
 ## Why this way
 
-The owner's words that hand this work over, of 2026-12-22, verbatim: "#1793, #1795, #1792 framer까지만 진행하자 fable이지?". They stop the run once the frame is drawn, so `Destination` reads `stop before the pull request`, and no build starts on them. The question on the mode and the one on the merge were not put, because no answer to either changes the frame. They are put when the owner starts the build, and this file is rewritten then. Until then no `Automation` row and no `Merge` row stands here.
+The owner's words that hand this work over, of 2026-12-22, verbatim: "#1793, #1795, #1792 framer까지만 진행하자 fable이지?". They stop the run once the frame is drawn, so `Destination` reads `stop before the pull request`. On the same day the owner added "다음 step 하나씩만 더 진행하자", while the frame's fold was under way; the orchestrator reads it as that fold for this work item, because the build waits for #1522 (`frame/plan.md` *Overlap with the release*). The question on the mode and the one on the merge were not put, because no answer to either changes the frame. They are put when the owner starts the build, and this file is rewritten then. Until then no `Automation` row and no `Merge` row stands here.
 
 The framer runs on Fable: the owner's message names it, and the issue's comment of 2026-12-21T22:46Z records it with its reason. Records written in a new form are hard to take back, and the records written before it must still read.
 
