@@ -143,8 +143,9 @@ describe("the words that name the leftovers", () => {
     expect(text.split("\n").some((line) => line.startsWith("The gate at ") || line.startsWith("The run at"))).toBe(false);
   });
 
-  it("name a command line with the home folder written `~` where `/` follows it, before the cut, and leave a folder whose name begins with the home folder's name, and the home folder as a whole argument, as they stand; the paragraph and the clause write the home folder of the process that writes them so (round-1#1)", () => {
-    expect(leftItems([left(1, "/Users/x/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x")], "/Users/x")).toBe("`~/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x` (pid 1, running for 00:05, 0:00.01 of CPU)");
+  it("name a command line with the home folder, with any `/` at its end taken off, written `~` wherever no letter, digit, `.`, `_` or `-` follows it, before the cut, and leave a folder whose name begins with the home folder's name as it stands; the paragraph and the clause write the home folder of the process that writes them so (round-1#1, round-2#1)", () => {
+    expect(leftItems([left(1, "/Users/x/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x.bak /Users/x-old /Users/x")], "/Users/x")).toBe("`~/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x.bak /Users/x-old ~` (pid 1, running for 00:05, 0:00.01 of CPU)");
+    expect(leftItems([left(1, "/usr/bin/find /Users/x -name a --path=/Users/x:/bin '/Users/x'")], "/Users/x/")).toBe("`/usr/bin/find ~ -name a --path=~:/bin '~'` (pid 1, running for 00:05, 0:00.01 of CPU)");
     // The home folder is written `~` before the cut, so the cut counts the characters the record holds.
     const long = `/Users/x/${"a".repeat(300)}`;
     expect(leftItems([left(1, long)], "/Users/x")).toBe(`\`~/${"a".repeat(198)}…\` (pid 1, running for 00:05, 0:00.01 of CPU)`);
@@ -152,5 +153,6 @@ describe("the words that name the leftovers", () => {
     const mine = left(1, `${homedir()}/.owlery/worktrees/r/b/run.sh`);
     expect(leftParagraph({ left: [mine] }, "below")).toContain("`~/.owlery/worktrees/r/b/run.sh` (pid 1, ");
     expect(withLeftClause("the command exited with code 3", { left: [mine] })).toContain("`~/.owlery/worktrees/r/b/run.sh` (pid 1, ");
+    expect(leftParagraph({ left: [left(1, `/usr/bin/find ${homedir()} -name a`)] }, "below")).not.toContain(homedir());
   });
 });

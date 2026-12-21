@@ -137,17 +137,20 @@ function leftCount(left: readonly Leftover[]): string {
  * The leftovers as a paragraph and a clause name them: the first
  * `LEFTOVERS_NAMED`, each by its command line in a span of code, its id, its
  * age and its CPU time, separated by `; `, and the count of the rest. The
- * command line has the home folder `home` written `~` wherever `/` follows
- * it, so a record names no person's folder (as `failing-cases.ts#lineOf`
- * writes a message), and a folder whose name only begins with the home
- * folder's name, or the home folder as a whole argument, stands as it is;
- * it is then made `plain` and cut to `COMMAND_CHARS` characters with `…`
- * after a cut. `home` is the home folder of the process that writes the
- * record where none is given, and an empty `home`, or `/`, changes nothing.
+ * command line has the home folder `home`, with any `/` at its end taken
+ * off, written `~` wherever no letter, digit, `.`, `_` or `-` follows it, so
+ * a record names no person's folder (as `failing-cases.ts#lineOf` writes a
+ * message), and a folder whose name only begins with the home folder's name
+ * stands as it is; it is then made `plain` and cut to `COMMAND_CHARS`
+ * characters with `…` after a cut. `home` is the home folder of the process
+ * that writes the record where none is given, and an empty `home`, or `/`,
+ * changes nothing.
  */
 export function leftItems(left: readonly Leftover[], home: string = homedir()): string {
+  const bare = home.replace(/\/+$/u, "");
+  const homeAt = bare === "" ? null : new RegExp(`${bare.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\p{N}._-])`, "gu");
   const items = left.slice(0, LEFTOVERS_NAMED).map(({ pid, command, age, cpu }) => {
-    const named = home === "" || home === "/" ? command : command.split(`${home}/`).join("~/");
+    const named = homeAt === null ? command : command.replace(homeAt, "~");
     const chars = [...plain(named)];
     const text = chars.length > COMMAND_CHARS ? `${chars.slice(0, COMMAND_CHARS).join("")}…` : chars.join("");
     return `\`${text}\` (pid ${String(pid)}, running for ${age}, ${cpu} of CPU)`;
