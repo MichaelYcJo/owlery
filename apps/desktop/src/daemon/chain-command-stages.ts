@@ -27,7 +27,9 @@ import { type StagePrompt, promptText } from "./chain/prompts";
 import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
+import { removeLeftFolders } from "./gate-folders-left";
 import { type Leftovers, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
+import type { SignalHold } from "./chain-command-signals";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
@@ -477,7 +479,18 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * `notes.md` in `OWLERY_GATE_NOTES` and its folder `tmp` in `TMPDIR`, and
  * the folder is removed with all it holds once the run ends, whatever ended
  * it. A folder that cannot be made is refused before the command starts,
- * with why. The daemon is told nothing of the folder. Once each run's
+ * with why. Each making of a folder begins the removal of the folders
+ * earlier runs left in the same place, which nothing waits for and which
+ * says each folder it removed, and each it could not remove, on the error
+ * output (`gate-folders-left.ts#removeLeftFolders`). While the command runs,
+ * an interrupt, `SIGTERM` or `SIGHUP` that the context's signals catch
+ * (`chain-command-signals.ts#signalEnds`) ends the command's process group
+ * as a stop does and removes the folder, says the signal on the error
+ * output (`chain-command-signals.ts#signalEndSays`), commits nothing, and
+ * the chain command then ends by that signal. The signal is raised once the
+ * stop and the removal have ended, and nothing waits for the run's own
+ * refusal, so that refusal's sentence reaches the error output only where
+ * it comes first. The daemon is told nothing of the folder. Once each run's
  * command has ended, and before its folder is removed, it reads the
  * machine's processes once and lists each the run left, one still in the
  * group the command's shell led or one whose arguments name the run's
@@ -553,6 +566,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   let ran: Ran | null = null;
   let told = false;
   let folder: GateFolder | undefined;
+  let held: SignalHold | undefined;
   let noted: string | null;
   let left: Leftovers;
   try {
@@ -562,7 +576,13 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     } catch (error) {
       throw new Refusal(gateNotRunSays(error instanceof Error ? error.message : String(error), check));
     }
+    void removeLeftFolders(context.gateFolderParent, context.say);
+    const made = folder;
     const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), ...folder.variables } });
+    held = context.signals?.hold(async () => {
+      await started.stop();
+      await made.remove();
+    });
     const memory = watchMemory(started.pid);
     const limit = setTimeout(() => {
       late = true;
@@ -576,9 +596,12 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     // What the command left still running is read once, before the run's folder is removed, and a command that did not start left nothing.
     left = await runLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder });
   } finally {
+    held?.release();
     await folder?.remove();
     if (!told) await turn.end();
   }
+  const signal = held?.signal() ?? null;
+  if (signal !== null) throw new Refusal(gateStoppedSays(check, `the chain command got ${signal}, which ended the command`));
   const { failure, again } = gateOutcome({ end, stop: late ? GATE_LIMIT_SAYS : null, first: !alone, over: ran?.over === true, commit: run.head, load: turn.load, cores: ran?.cores ?? null, beside: ran?.beside ?? 0 });
   // A run that failed names what it left in its failure, which the refusal and the sentence of two failed runs carry.
   return { run, failure: failure === null ? null : withLeftClause(failure, left), output: end.output, notes: noted, again, left };

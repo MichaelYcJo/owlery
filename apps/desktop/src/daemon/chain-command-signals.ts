@@ -1,0 +1,91 @@
+// The chain command's end at a signal a process can catch: an interrupt,
+// `SIGTERM` or `SIGHUP`. While a run of `gate` holds a folder
+// (`chain-command-stages.ts#gate`), such a signal ends what the run holds,
+// the command's process group as a stop ends it and then the run's folder,
+// and then ends the chain command by the same signal. While no run holds
+// one, the command sets no handler, so a signal ends it by the system's
+// default action. The entry (`chain-main.ts`) sets the handlers on the
+// process, and `gate` holds what a signal ends through the command's context
+// (`chain-command-here.ts#CommandContext.signals`), so a case drives a
+// signal with no real one
+// (docs/architecture.md, "Code runs the order, the orchestrator judges").
+
+/** The signals the chain command catches while a run holds what one ends. */
+export const END_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/** One of `END_SIGNALS`. */
+export type EndSignal = (typeof END_SIGNALS)[number];
+
+/** Where the signals come from and how the command ends by one: the process, in the entry. */
+export interface SignalTarget {
+  on(signal: EndSignal, listener: () => void): void;
+  off(signal: EndSignal, listener: () => void): void;
+  /** Ends the command by the signal, as the system's default action does, once every handler is off. */
+  raise(signal: EndSignal): void;
+}
+
+/** What a run holds until it releases it. */
+export interface SignalHold {
+  /** The signal that ended what the run holds, or null while none came. */
+  signal(): EndSignal | null;
+  /** Ends the hold. The last hold released takes the handlers off. */
+  release(): void;
+}
+
+/** What a signal ends while a run holds it. */
+export interface SignalEnds {
+  /** Holds `end` until the hold is released: a signal that comes meanwhile runs it, and ends the command by that signal once every held `end` has settled. */
+  hold(end: () => Promise<void>): SignalHold;
+}
+
+/** The line the chain command says once a signal came while a run held what it ends. */
+export function signalEndSays(signal: EndSignal): string {
+  return `The chain command got ${signal} while a check's command ran: it ends that command's processes and removes the run's folder, and then ends by ${signal}.`;
+}
+
+/**
+ * The signal ends of the chain command over `target`. The handlers stand
+ * from the first hold to the release of the last one. At the first signal
+ * they come off, so a second signal while the first one's ends run ends the
+ * command at once by the system's default action, and what that leaves goes
+ * at a later removal (`gate-folders-left.ts#removeLeftFolders`). The first
+ * signal marks each hold with it, says `signalEndSays` through `say`, runs
+ * every held end, and once they have settled raises the signal.
+ */
+export function signalEnds(target: SignalTarget, say: (line: string) => void): SignalEnds {
+  const holds = new Set<{ end: () => Promise<void>; signal: EndSignal | null }>();
+  const listeners = new Map<EndSignal, () => void>();
+  let caught: EndSignal | null = null;
+  const off = (): void => {
+    for (const [signal, listener] of listeners) target.off(signal, listener);
+    listeners.clear();
+  };
+  const ending = (signal: EndSignal): void => {
+    caught = signal;
+    off();
+    const held = [...holds];
+    for (const hold of held) hold.signal = signal;
+    say(signalEndSays(signal));
+    void Promise.allSettled(held.map((hold) => hold.end())).then(() => target.raise(signal));
+  };
+  return {
+    hold(end) {
+      const hold = { end, signal: null as EndSignal | null };
+      holds.add(hold);
+      if (caught === null && listeners.size === 0) {
+        for (const signal of END_SIGNALS) {
+          const listener = (): void => ending(signal);
+          listeners.set(signal, listener);
+          target.on(signal, listener);
+        }
+      }
+      return {
+        signal: () => hold.signal,
+        release: () => {
+          holds.delete(hold);
+          if (holds.size === 0) off();
+        },
+      };
+    },
+  };
+}
