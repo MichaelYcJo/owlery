@@ -4,7 +4,10 @@
 // each with what its close says (#1107, A14), the open one with the issues
 // of its milestone and "Hand over" on each open one (#1238), and that dialog
 // while it asks for the proposal of the release's number and order, with a
-// proposal shown and with a proposal that failed (#1677, A15), apart
+// proposal shown and with a proposal that failed (#1677, A15), and that
+// dialog scrolled to the open release whose close waits for the person's word
+// on its number and to the one that kept its planned number with the
+// sentence of why (#1699, V1), apart
 // from ./screenshots-views.ts, which stands near its limit of lines. The
 // stand-in for `gh` (fixtures/sample-gh/gh) lists the repository's open
 // milestones and a milestone's open issues, reads each picked issue for a
@@ -20,14 +23,15 @@
 // pushed or written.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TAKE_NUMBER, WORD_HINTS } from "../src/renderer/view/release";
 import { PROPOSAL_ASKING, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
 import { app, listed, made } from "./screenshots-app";
-import { CLAUDE_CONFIG, FAIL_PROPOSAL, HOLD_PROPOSAL } from "./screenshots-scene";
+import { CLAUDE_CONFIG, FAIL_PROPOSAL, HOLD_PROPOSAL, KEPT_RELEASE, WAITING_RELEASE } from "./screenshots-scene";
 import { git } from "./repositories";
 import { until } from "./waits";
 
 /** The views this file draws. */
-type ReleaseView = "release" | "release-proposal-asked" | "release-proposal" | "release-proposal-failed";
+type ReleaseView = "release" | "release-number" | "release-number-kept" | "release-proposal-asked" | "release-proposal" | "release-proposal-failed";
 
 /** The version the view `release` types, and the folders of the remotes the views give the scene repository, under the scene's folder. */
 const RELEASE_VERSION = "0.4.0";
@@ -43,7 +47,15 @@ const PROPOSED_LINES = ["Track 1: The export adds the feature that moves the ver
 const PROPOSAL_FAILED = "The orchestrator's session failed, so Owlery proposes nothing: the model was overloaded and gave no answer.";
 
 /** How the text of the rows of the stored releases starts once each read of a close kept its sentence, which shows no backtick, since the dialog draws each run between backticks as code: the closed one's tag and merge commit, the closing one's pull request and the wait for the person's merge, and the open one's failed fetch. */
-const RELEASE_ROWS = ["Release 0.1.0, on release/v0.1.0: closed, tagged v0.1.0 on the merge commit 4b825dc.", "Release 0.2.0, on release/v0.2.0: closing through its pull request #12. The release's pull request #12 waits for your merge into main", "Release 0.2.1, on release/v0.2.1: open. Owlery could not read the close of release 0.2.1", "Release 0.3.0, on release/v0.3.0: closed, tagged v0.3.0 on the merge commit e3b0c44. Its build waits as a draft on GitHub, to be published."];
+const RELEASE_ROWS = ["Release 0.1.0, on release/v0.1.0: closed, tagged v0.1.0 on the merge commit 4b825dc.", "Release 0.2.0, on release/v0.2.0: closing through its pull request #12. The release's pull request #12 waits for your merge into main", `Release ${WAITING_RELEASE.version}, on release/v${WAITING_RELEASE.planned}: open. Owlery could not read the close of release ${WAITING_RELEASE.version}`, `Release ${KEPT_RELEASE.version}, on release/v${KEPT_RELEASE.version}: open. Owlery could not read the close of release ${KEPT_RELEASE.version}`, "Release 0.2.1, on release/v0.2.1: open. Owlery could not read the close of release 0.2.1", "Release 0.3.0, on release/v0.3.0: closed, tagged v0.3.0 on the merge commit e3b0c44. Its build waits as a draft on GitHub, to be published."];
+
+/** What the rows of the two releases that took their number say of it, after what their close says (#1699's R1): the sentence of the number the orchestrator proposed with its grounds, which the dialog draws as code with the backticks inside the grounds as written, and the daemon's sentence of why the orchestrator gave no number, with the line it quotes. */
+const WAITING_SAYS = `The release takes ${WAITING_RELEASE.version}, planned as ${WAITING_RELEASE.planned}, the number the orchestrator proposed on these grounds: ${WAITING_RELEASE.grounds}.`;
+const KEPT_SAYS = `The orchestrator's answer gives no number, so the release keeps its planned number ${KEPT_RELEASE.version}: ${KEPT_RELEASE.why}.`;
+
+/** The ids of the two releases the scene stores that took their number, which the ids of their word's field and press end with (`SCENE_RELEASES`). */
+const WAITING_RELEASE_ID = 3;
+const KEPT_RELEASE_ID = 4;
 
 /** A file of the scene's config folder that the stand-in for the CLI reads. */
 const configFile = (name: string): string => join(made.base, CLAUDE_CONFIG, name);
@@ -115,6 +127,13 @@ async function proposalShown(): Promise<void> {
   );
 }
 
+/** The rows of the releases the dialog lists, as the text of each one's sentence, in the daemon's order. */
+const ROW_SENTENCES = `[...document.querySelectorAll("#release-releases > li > span.sentence")].map((span) => span.textContent)`;
+
+/** Scrolls the dialog to the head of its releases' list and the list to its row at `index`, from 0, so the shot shows that row with the closed ones before it. */
+const toRow = (index: number): Promise<unknown> =>
+  app.evaluate(`(() => { document.getElementById("release-head").scrollIntoView({ block: "start" }); const list = document.getElementById("release-releases"); list.scrollTop = list.children[${String(index)}].offsetTop - list.offsetTop; })()`);
+
 /** Scrolls the dialog to the picks, so the part of the proposal and the fields it fills stand in sight under them. */
 const toPicks = (): Promise<unknown> => app.evaluate(`document.getElementById("release-picks").previousElementSibling.scrollIntoView({ block: "start" })`);
 
@@ -130,14 +149,33 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         await app.evaluate(`(() => { const field = document.getElementById("release-version"); field.value = ${JSON.stringify(RELEASE_VERSION)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
         await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/next on origin from main.") && document.querySelectorAll("#release-picks li").length === 2`, "the plan of the version, with both issues picked");
         // The releases' rows, once each read of the closing and the open release's close has kept its sentence.
-        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases > li > span")].map((span) => span.textContent); return rows.length === 4 && ${JSON.stringify(RELEASE_ROWS)}.every((start, index) => rows[index].startsWith(start)); })()`, "the releases' rows with what each close says");
-        // Only the closed release whose tag a draft names offers the press that opens the draft, and "Publish…" after it: the closed 0.1.0 holds no button, the closing 0.2.0 holds the two of its merge answer, and the open 0.2.1 holds "Hand over" on each of its milestone's two open issues, which sends once its row says what a hand-over's work item runs (#1238).
-        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases > li")]; return rows.length === 4 && rows.map((row) => row.querySelectorAll("button:not([disabled])").length).join() === "0,2,2,2" && rows[2].lastElementChild.textContent.startsWith("A hand-over's work item"); })()`, "the two presses of the closed release's draft, and Hand over on the open release's two issues");
-        const press = await app.evaluate<string>(`(() => { const button = document.querySelector("#release-releases > li:nth-child(4) button"); return [button.textContent, button.className, button.title].join("|"); })()`);
+        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases > li > span.sentence")].map((span) => span.textContent); return rows.length === ${String(RELEASE_ROWS.length)} && ${JSON.stringify(RELEASE_ROWS)}.every((start, index) => rows[index].startsWith(start)); })()`, "the releases' rows with what each close says");
+        // Only the closed release whose tag a draft names offers the press that opens the draft, and "Publish…" after it, which is the closed 0.3.0, the last row: the closed 0.1.0 holds no button, the closing 0.2.0 holds the two of its merge answer, the open 0.4.1, whose close waits for the word, holds "Take this number" alone, the open 0.3.2, whose merge Owlery holds, holds none, and the open 0.2.1, whose number is not taken yet, holds "Take this number" of the person's word on it (#1699) and "Hand over" on each of its milestone's two open issues, which sends once its row says what a hand-over's work item runs (#1238).
+        await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases > li")]; return rows.length === ${String(RELEASE_ROWS.length)} && rows.map((row) => row.querySelectorAll("button:not([disabled])").length).join() === "0,2,1,0,3,2" && rows[4].lastElementChild.textContent.startsWith("A hand-over's work item"); })()`, "the two presses of the closed release's draft, and Hand over on the open release's two issues");
+        const press = await app.evaluate<string>(`(() => { const button = document.querySelector("#release-releases > li:nth-child(6) button"); return [button.textContent, button.className, button.title].join("|"); })()`);
         if (press !== "Open the draft|quiet|Opens the draft on GitHub, where it is edited and published") throw new Error(`The closed release's press reads ${press}`);
         await app.evaluate(`document.getElementById("release-head").scrollIntoView({ block: "start" })`);
         // The releases' list scrolls to the open release's row, so the shot shows its milestone's issues with "Hand over", the closed ones and the setup a hand-over runs, and the closed release's draft under it (#1238).
-        await app.evaluate(`(() => { const list = document.getElementById("release-releases"); list.scrollTop = list.children[2].offsetTop - list.offsetTop; })()`);
+        await app.evaluate(`(() => { const list = document.getElementById("release-releases"); list.scrollTop = list.children[4].offsetTop - list.offsetTop; })()`);
+      },
+      "release-number": async () => {
+        // The dialog scrolled to the open release whose close waits for the person's word: its row says the number the orchestrator proposed with its grounds, and offers the field of the number, the press and the hint of the wait. Nothing is pressed.
+        await opened(inbox, REMOTE_FOLDER);
+        const id = String(WAITING_RELEASE_ID);
+        await app.until(
+          `(() => { const sentences = ${ROW_SENTENCES}; const field = document.getElementById("release-word-${id}"); const press = document.getElementById("release-word-press-${id}"); const hint = document.getElementById("release-word-hint-${id}"); return sentences.length === ${String(RELEASE_ROWS.length)} && sentences[2].startsWith(${JSON.stringify(RELEASE_ROWS[2])}) && sentences[2].endsWith(${JSON.stringify(WAITING_SAYS)}) && field !== null && field.value === ${JSON.stringify(WAITING_RELEASE.version)} && press.textContent === ${JSON.stringify(TAKE_NUMBER)} && !press.disabled && hint.textContent === ${JSON.stringify(WORD_HINTS.waits)} && document.getElementById("release-word-refusal-${id}").hidden; })()`,
+          "the open release's row with the number it took and its grounds, the field of the word, its press and the hint of the wait",
+        );
+        await toRow(2);
+      },
+      "release-number-kept": async () => {
+        // The dialog scrolled to the open release that kept its planned number: its row says the daemon's sentence of why the orchestrator gave none, with the line it quotes as code, and offers no field, since Owlery holds the release's merge.
+        await opened(inbox, REMOTE_FOLDER);
+        await app.until(
+          `(() => { const sentences = ${ROW_SENTENCES}; return sentences.length === ${String(RELEASE_ROWS.length)} && sentences[3].startsWith(${JSON.stringify(RELEASE_ROWS[3])}) && sentences[3].endsWith(${JSON.stringify(KEPT_SAYS)}) && document.querySelector('#release-releases input[data-word="${String(KEPT_RELEASE_ID)}"]') === null && document.getElementById("release-word-${String(KEPT_RELEASE_ID)}") === null; })()`,
+          "the open release's row with the sentence of why it kept its planned number, and no field of the word",
+        );
+        await toRow(3);
       },
       "release-proposal-asked": async () => {
         // The dialog with both issues picked, once its press asked and the stand-in for the CLI holds the proposal's session.
@@ -169,6 +207,8 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
     },
     leave: {
       release: closed,
+      "release-number": closed,
+      "release-number-kept": closed,
       "release-proposal-asked": async () => {
         // The shot showed the ask only where the dialog still asks once it was taken, with the session held: an answer that came between the show's waits and the shot would leave the dialog showing a proposal.
         const still = await app.evaluate<string>(`[document.getElementById("release-propose").textContent, document.getElementById("release-proposal-says").textContent].join("|")`);

@@ -182,7 +182,8 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await app.until(`${lines}.length === 4 && ${offered} === 2`, "the release's open issues, with Hand over on the two no work item was made from");
     expect(await value<string[]>(`${lines}.map((line) => [line.querySelector("span").textContent, line.querySelectorAll("button").length].join("|"))`)).toEqual(["#7 Issue 7|0", "#8 Issue 8|0", "#9 Issue 9, with no work item of the release|1", "#10 Issue 10, with no work item of the release|1"]);
     const setup = `A hand-over's work item copies no ignored file, then runs: echo \`basename "$PWD"\` >> '${setups}'`;
-    expect(await value<string[]>(`[...document.querySelectorAll("#release-releases > li > p")].map((sentence) => sentence.textContent)`)).toEqual(["The milestone's closed issues: #5.", setup]);
+    // The row's sentences after the issues, apart from the hint of the person's word on the release's number, which the open release offers too (#1699).
+    expect(await value<string[]>(`[...document.querySelectorAll("#release-releases > li > p:not([id^='release-word-'])")].map((sentence) => sentence.textContent)`)).toEqual(["The milestone's closed issues: #5.", setup]);
     // While the press of #9 waits on its read of the issue's milestone, no "Hand over" sends; ended there, the press is refused, and the refusal stands above the dialog's foot.
     gh.hold("milestone", true);
     await handOver(9);
@@ -213,7 +214,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
 
   it("keeps the plan of the version typed when a read of the open release's milestone fails, and when one reads another issue, since a read moves no release (round 1's finding 1)", async () => {
     const plan = `document.getElementById("release-plan").textContent`;
-    const says = `[...document.querySelectorAll("#release-releases > li > p")].map((sentence) => sentence.textContent)`;
+    const says = `[...document.querySelectorAll("#release-releases > li > p:not([id^='release-word-'])")].map((sentence) => sentence.textContent)`;
     const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
     // The plan reads the milestone of the version by its title through `milestones.ts#milestoneTitled`, the one call of the case that lists the milestones in every state, so a plan the dialog drops and asks again adds one such call, whenever the drop lands.
     const planReads = (): number => gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/milestones?state=all")).length;
@@ -334,12 +335,13 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     await app.click(`#repositories section[data-repository="1"] .repository-menu`);
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
-    await app.until(`document.querySelectorAll("#release-releases li.asks button").length === 2`, "the release's row with the two answers");
-    expect(await app.evaluate<string>(`document.querySelector("#release-releases li span").textContent`)).toContain(RELEASE_MERGE_ASKED);
+    await app.until(`document.querySelectorAll("#release-releases li.asks > button").length === 2`, "the release's row with the two answers");
+    expect(await app.evaluate<string>(`document.querySelector("#release-releases li > span.sentence").textContent`)).toContain(RELEASE_MERGE_ASKED);
     const words = releaseMergeWords("person", "main");
-    expect(await app.evaluate<string[]>(`[...document.querySelectorAll("#release-releases li.asks button")].map((button) => button.textContent)`)).toEqual([words, releaseMergeWords("owlery", "main")]);
-    await app.click(`#release-releases li.asks button`);
-    await app.until(`document.querySelectorAll("#release-releases li button").length === 0 && !document.querySelector("#release-releases li span").textContent.includes(${JSON.stringify(RELEASE_MERGE_ASKED)})`, "the release's row once its answer was kept");
+    expect(await app.evaluate<string[]>(`[...document.querySelectorAll("#release-releases li.asks > button")].map((button) => button.textContent)`)).toEqual([words, releaseMergeWords("owlery", "main")]);
+    await app.click(`#release-releases li.asks > button`);
+    // The open release, whose number is not taken yet, still offers "Take this number" of the person's word on it (#1699), and no answer.
+    await app.until(`document.querySelectorAll("#release-releases li > button").length === 0 && !document.querySelector("#release-releases li > span.sentence").textContent.includes(${JSON.stringify(RELEASE_MERGE_ASKED)})`, "the release's row once its answer was kept");
     const kept = JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")) as { releases: Release[] };
     expect(kept.releases[0]?.answers.releaseMerge).toMatchObject({ by: "person", words });
     await app.click("#release-cancel");
@@ -350,11 +352,11 @@ describe("a release that asks again who merges it, in the built app (#1107, roun
     await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
     await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
     await app.until(`document.querySelectorAll("#release-releases li").length === 3`, "the three releases' rows");
-    const row = `document.querySelectorAll("#release-releases li span")[1]`;
+    const row = `document.querySelectorAll("#release-releases li > span.sentence")[1]`;
     expect(await app.evaluate<string>(`${row}.textContent`)).toBe("Release 0.7.0, on release/v0.7.0: closed, tagged v0.7.0 on the merge commit 4b825dc.");
     // The release kept with the words of releases 0.9.0 and 0.10.0 asks nothing and carries no asked sentence (#1395).
     expect(await app.evaluate<string>(`document.querySelectorAll("#release-releases li")[2].textContent`)).not.toContain(RELEASE_MERGE_ASKED);
-    expect(await app.evaluate<number>(`document.querySelectorAll("#release-releases li")[2].querySelectorAll("button").length`)).toBe(0);
+    expect(await app.evaluate<number>(`document.querySelectorAll("#release-releases li")[2].querySelectorAll(":scope > button").length`)).toBe(0);
     expect(await app.evaluate<string[]>(`[...${row}.querySelectorAll("code")].map((code) => code.textContent)`)).toEqual(["v0.7.0", "4b825dc"]);
     expect(await app.evaluate<string>(`getComputedStyle(${row}.querySelector("code")).fontFamily`)).toBe(await app.evaluate<string>(`getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim()`));
     await app.click("#release-cancel");
