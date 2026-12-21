@@ -5,7 +5,7 @@
 | Review | through the review chain |
 | Destination | open the pull request |
 | Planning | none |
-| Implementation | crafter |
+| Implementation | the session |
 | Automation | yes |
 | Merge | the orchestrator |
 | Branch | test/1751-the-number-cases-run-out-their-waits-on-the-hosted-runner |
@@ -18,7 +18,7 @@ The owner's words that run this release, as typed: on 2026-12-20 "ㅇㅇ 병합�
 
 - **The issue:** #1751: test: two cases of a release's number at its close run out their waits on the hosted macOS runner
 - **Planning: none**, since the work is one test file's waits and what they wait on, found by the release's pull request; the crafter names what produces the symptom before it changes anything, as `CLAUDE.md` *Framing and research* asks of a fix of a symptom.
-- **Implementation: a crafter**, and **Review: the review chain**, since the cause may stand in the daemon's close.
+- **Implementation: the session**, and **Review: the review chain**, since the cause may stand in the daemon's close. A crafter was spawned first to diagnose; it named the cause, measured it, and built nothing, since a crafter builds a phase of a frame and this work item holds none (`agents/crafter.md` *Order of work*, step 4), so the orchestrator builds the change, which is three cases' waits in one file.
 - **Destination: a pull request into `release/next`**, **Automation: yes**, and **Merge: the orchestrator**, on the words above. It merges inside release 0.15.0's freeze, since the release's pull request #1750 cannot merge while its `unit` job fails on this file.
 - **Branch:** cut from `origin/release/next` at `6de507e1c` on 2026-12-21.
 

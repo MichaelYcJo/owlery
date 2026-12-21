@@ -94,8 +94,10 @@ describe("the number a release takes at its close", () => {
     const folder = join(w.base, "held-gh");
     mkdirSync(folder);
     standIn(join(folder, "gh"), [`d='${folder}'`, 'case "$1 $2" in "api repos/{owner}/{repo}/pulls?"*) if [ -e "$d/hold" ]; then touch "$d/held"; while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done; fi ;; esac', `exec '${join(w.folder, "gh")}' "$@"`].join("\n"));
+    // The session's end is made before the session begins, so a call of `answer` ends it whether or not the fake has reached its `work` yet: the daemon begins the adapter only after its own reads of git (`daemon-role-sessions.ts#startHeadless`), which a slow machine stretches past a read of the close (#1751).
     let answer: () => void = () => undefined;
-    const adapter = answering({ work: () => new Promise<void>((resolve) => (answer = resolve)) });
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const adapter = answering({ work: () => answered });
     const run = await w.start({ roleAdapter: adapter, releaseNumber: true, gh: [join(folder, "gh")] });
     await run.release((release) => release.close?.says === NUMBER_SAYS.proposing("0.8.0"));
     writeFileSync(join(folder, "hold"), "");
@@ -168,11 +170,13 @@ describe("the number a release takes at its close", () => {
   });
 
   it("begins no second session at the reads of the release while its judgment runs, keeps its sentence, reads another release's close beside it, and reads the release again once the session ended with no wait for the interval (N4)", async () => {
+    // The session's end is made before the session begins, as in N6 (#1751).
     let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
     const w = await settling();
     const OTHER: Release = { ...RELEASE, id: 2, version: "0.7.5", branch: "release/other" };
     writeFileSync(join(w.base, "run", RELEASES_FILE), JSON.stringify({ nextReleaseId: 3, releases: [RELEASE, OTHER] }), { mode: 0o600 });
-    const adapter = answering({ work: () => new Promise<void>((resolve) => (answer = resolve)) });
+    const adapter = answering({ work: () => answered });
     const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
     await run.release((release) => release.id === 1 && release.close?.says === NUMBER_SAYS.proposing("0.8.0"));
     const reads = w.reads();
@@ -250,7 +254,14 @@ describe("the number a release takes at its close", () => {
 
   it("takes the answer of a judgment during which a pull request opened into the branch, then holds the close for it, and takes no second number once it merged (N13, N14)", async () => {
     const w = await settling();
-    const adapter = answering({ work: () => w.set(PULLS, `${WORK}\n${LATER}\n`) });
+    // The pull request opens while the session works, and the session ends only once a read of the close has listed the pull requests after it opened: a read that listed them before, and reaches its step once the session has ended, opens the settle without it, as any read does that lists before a pull request opens (#1751). The reads of a release run one at a time (`daemon-release-close.ts#queue`), so the read that lists after the opening is the one the case reads.
+    const adapter = answering({
+      work: async () => {
+        w.set(PULLS, `${WORK}\n${LATER}\n`);
+        const reads = w.reads();
+        await until(() => (w.reads() > reads ? true : undefined), "a read of the close that lists the pull requests after #1002 opened");
+      },
+    });
     const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
     const held = await run.release((release) => release.close?.says === WAITS_FOR_LATER);
     expect(held).toMatchObject({ version: "0.9.0", numberTaken: { planned: "0.8.0", grounds: GROUNDS } });
