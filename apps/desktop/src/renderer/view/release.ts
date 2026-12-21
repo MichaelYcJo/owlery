@@ -11,13 +11,18 @@
 // release's row names of its milestone's issues as the daemon last read them,
 // which open issue no work item of the release was made from, so the row
 // offers "Hand over" beside it, what each work item of a hand-over copies and
-// runs as its setup, and the message of the press of "Hand over". Like every
+// runs as its setup, and the message of the press of "Hand over". Of #1699
+// (`frame/design.md` R1 to R4), it also says what a release's row names of
+// the number the release took, the field of the person's word on that number
+// on a row whose release takes the word, with its hint and the refusal of its
+// press, and the message of the press of "Take this number". Like every
 // module of this folder, it draws nothing.
 import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
-import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
+import { type AnswerReleaseNumber, type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, releaseMergeOf, releaseMergeWords, releaseTag, takesWord, waitsForWord } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { releaseOfWorkItem } from "../../shared/release-members";
+import { asCode } from "./inspection";
 import { NO_PROPOSAL, type ProposalPart, carried } from "./release-proposal";
 
 /** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */
@@ -52,8 +57,10 @@ export type ReleaseMerger = "person" | "owlery";
  * each one's milestone (#1238, H1), the issue whose pull request
  * moves the version, the order for the milestone's description, the three
  * answers, the plan whose setup a hand-over of an open release's issue
- * runs, or nothing before the daemon answered it (#1238, W1), and the part of
- * the daemon's proposal (./release-proposal).
+ * runs, or nothing before the daemon answered it (#1238, W1), the part of
+ * the daemon's proposal (./release-proposal), and what each release's row
+ * holds of the person's word on the release's number (`WordField`, issue
+ * #1699), by the release's id.
  */
 export interface ReleaseDialog {
   milestones: Asked<Milestone>;
@@ -70,10 +77,18 @@ export interface ReleaseDialog {
   releaseMerge: ReleaseMerger;
   setup: ReleasePlan | { error: string } | null;
   proposal: ProposalPart;
+  words: ReadonlyMap<number, WordField>;
+}
+
+/** What a release's row holds of the person's word on the release's number (issue #1699, R3 and R4): the text typed in its field, or null where the person typed nothing, so the field holds the release's version; the request of its press while the daemon has not answered it, or null; and the sentence of its press the daemon refused last, or null. */
+export interface WordField {
+  typed: string | null;
+  asking: number | null;
+  refusal: string | null;
 }
 
 /** What the dialog holds when it opens, before the daemon answers anything. */
-export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, releases: "[]", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person", setup: null, proposal: NO_PROPOSAL };
+export const OPENED: ReleaseDialog = { milestones: { state: "asked" }, shown: null, issues: new Map(), picks: [], version: "", plan: null, releases: "[]", versionMove: null, order: "", route: "whole", destination: "pull-request", releaseMerge: "person", setup: null, proposal: NO_PROPOSAL, words: new Map() };
 
 /** The words of each step of an opening, as the sentence of where one stopped names it. */
 const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of the default branch", push: "the push of the release branch", milestone: "the milestone", issues: "the move of the issues into the milestone", "hand-over": "the hand-over of the issues" };
@@ -85,8 +100,10 @@ const STEP_WORDS: Readonly<Record<OpeningStep, string>> = { fetch: "the fetch of
  * empty where the dialog holds another version, whether the plan answered,
  * so the control sends the setup command the row shows (`frame/design.md`
  * A9 of #919), and the answers it offers on who merges the release and tags
- * it, where its kept answer asks one again (#1107), and none otherwise, and
- * the address of the draft its build waits as on GitHub, or null (#1261).
+ * it, where its kept answer asks one again (#1107), and none otherwise, the
+ * address of the draft its build waits as on GitHub, or null (#1261), and the
+ * field of the person's word on its number where the release takes the word
+ * (`RowWord`, issue #1699's R2), or null.
  */
 export interface ReleaseRow {
   id: number;
@@ -97,7 +114,70 @@ export interface ReleaseRow {
   sends: boolean;
   asks: { value: ReleaseMerger; label: string }[];
   draft: string | null;
+  word: RowWord | null;
 }
+
+/** The field of a row that takes the person's word on the release's number (issue #1699, R2 to R4): the text it holds, the sentence under it in the form of a field's hint, whether its press is off, while the daemon has not answered it, and the sentence of the press the daemon refused last, empty where none stands. */
+export interface RowWord {
+  value: string;
+  hint: string;
+  off: boolean;
+  refusal: string;
+}
+
+/** The label of the press that gives the person's word on a release's number (issue #1699's H4). */
+export const TAKE_NUMBER = "Take this number";
+
+/** The hints under the field of the word (R2): before the close's step, and while the close waits for the word. */
+export const WORD_HINTS = {
+  beforeStep: "Owlery takes the number you give here at the release's close, and asks the orchestrator for none.",
+  waits: "The close waits for your word on the number, and goes on with the number you take here.",
+} as const;
+
+/** What the row says in place of the daemon's refusal where the daemon does not know the word: one of an earlier build (R4). */
+export const RELEASE_WORD_OLDER_SAYS = `Owlery's background process is from an earlier build and takes no word on a release's number. Choose "Restart Daemon…" from the menu to replace it.`;
+
+/** What the row says where the person presses with the field empty, which sends nothing. */
+export const WORD_EMPTY = "Type the release's number.";
+
+/**
+ * What a release's row says of the number it took (issue #1699's R1), after
+ * what its close says, or nothing where it holds no `numberTaken`: one
+ * sentence that names the number it takes, the planned number where that is
+ * another, the number the person gave where they gave one, and the number the
+ * orchestrator proposed with its grounds as code; where the orchestrator
+ * proposed none, the daemon's sentence of why after it, or, for a word given
+ * before the close asked, that Owlery asked the orchestrator for none; and
+ * the daemon's sentence of a rename of the milestone that failed last.
+ * Where the release took its planned number with no word and no proposal,
+ * the daemon's sentences stand alone.
+ */
+export function numberSays(release: { version: string; numberTaken: ListedRelease["numberTaken"] }): string {
+  const taken = release.numberTaken;
+  if (taken === null) return "";
+  const { version } = release;
+  const head = `The release takes ${version}${taken.planned === version ? "" : `, planned as ${taken.planned}`}`;
+  const proposal = taken.proposed === null ? null : `${taken.proposed}${taken.grounds === null ? "" : ` on these grounds: ${asCode(taken.grounds)}`}`;
+  const first = ((): string | null => {
+    if (taken.word !== null) {
+      if (proposal !== null) return `${head}, the number you gave; the orchestrator proposed ${proposal}.`;
+      return taken.says === null ? `${head}, the number you gave, so Owlery asked the orchestrator for none.` : `${head}, the number you gave.`;
+    }
+    if (proposal !== null) return taken.proposed === version ? `${head}, the number the orchestrator proposed${taken.grounds === null ? "" : ` on these grounds: ${asCode(taken.grounds)}`}.` : `${head}; the orchestrator proposed ${proposal}.`;
+    return taken.planned === version ? null : `${head}.`;
+  })();
+  return [first, taken.says, taken.milestoneSays].filter((sentence) => sentence !== null).join(" ");
+}
+
+/** The field of the person's word in the row of `release` (R2 to R4), from what the dialog holds of it, or null where the release does not take the word (`protocol-release.ts#takesWord`). */
+function rowWord(release: ListedRelease, dialog: ReleaseDialog): RowWord | null {
+  if (!takesWord(release)) return null;
+  const held = dialog.words.get(release.id);
+  return { value: held?.typed ?? release.version, hint: waitsForWord(release) ? WORD_HINTS.waits : WORD_HINTS.beforeStep, off: (held?.asking ?? null) !== null, refusal: held?.refusal ?? "" };
+}
+
+/** A sentence after another, where it is not empty. */
+const after = (says: string, more: string): string => (more === "" ? says : `${says} ${more}`);
 
 /** What a release row says of its close (#1107, `frame/design.md` A14): of an open release, the close's sentence where one stands; of a closing one, its pull request's number and what the close waits for; of a closed one, its tag and its merge commit's first seven characters, each between backticks, which the dialog draws in the fixed-width face. */
 function closeSays(release: ListedRelease): string {
@@ -131,24 +211,29 @@ export const RELEASE_MERGE_ASKED = "You gave Owlery this release's merge under w
  * them, name also says that its build waits as a draft, and holds the address
  * of the first such draft, the newest, which its press opens (#1261); no other
  * state does, and where `drafts` is absent or names no such tag the row says
- * nothing of a draft.
+ * nothing of a draft. A release that holds a `numberTaken`, in any state, says
+ * after its close what it took (`numberSays`, issue #1699's R1), and one that
+ * takes the person's word on its number offers the field of the word
+ * (`RowWord`, R2), which holds what the dialog holds of it.
  */
 export function releaseRows(releases: readonly ListedRelease[], repo: string, dialog: ReleaseDialog = OPENED, drafts: readonly DraftRelease[] = []): ReleaseRow[] {
   return releases
     .filter((release) => release.repo === repo)
     .map((release) => {
       const head = `Release ${release.version}, on ${release.branch}`;
-      const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false, asks: [], draft: null };
+      const row = { id: release.id, version: release.version, continues: false, planned: "", sends: false, asks: [], draft: null, word: rowWord(release, dialog) };
+      // What the close says, then what the release says of the number it took (issue #1699's R1).
+      const close = (): string => after(`${head}: ${closeSays(release)}`, numberSays(release));
       if (release.state === "open" || release.state === "closing") {
-        if (releaseMergeOf(release) !== "asked") return { ...row, says: `${head}: ${closeSays(release)}` };
-        return { ...row, says: `${head}: ${closeSays(release)} ${RELEASE_MERGE_ASKED}`, asks: mergerOptionsInto(release.defaultBranch) };
+        if (releaseMergeOf(release) !== "asked") return { ...row, says: close() };
+        return { ...row, says: `${close()} ${RELEASE_MERGE_ASKED}`, asks: mergerOptionsInto(release.defaultBranch) };
       }
       if (release.state === "closed") {
         const waiting = drafts.find((draft) => draft.tag === releaseTag(release.version));
-        if (waiting === undefined) return { ...row, says: `${head}: ${closeSays(release)}` };
-        return { ...row, says: `${head}: ${closeSays(release)} ${RELEASE_DRAFT_SAYS}`, draft: waiting.url };
+        if (waiting === undefined) return { ...row, says: close() };
+        return { ...row, says: `${close()} ${RELEASE_DRAFT_SAYS}`, draft: waiting.url };
       }
-      if (release.state !== "opening") return { ...row, says: `${head}: kept by a later build of Owlery as ${release.state}, so this window offers nothing for it.` };
+      if (release.state !== "opening") return { ...row, says: after(`${head}: kept by a later build of Owlery as ${release.state}, so this window offers nothing for it.`, numberSays(release)) };
       if (release.stopped === null) return { ...row, says: `${head}: opening now.` };
       const asked = dialog.version.trim() === release.version;
       const plan = asked ? planOf(dialog) : null;
@@ -228,6 +313,53 @@ export function handOverSays(setup: ReleaseDialog["setup"]): string {
 export function takeOnOf(dialog: ReleaseDialog, release: number, issue: number): Omit<TakeOnIssues, "type" | "requestId"> | null {
   const { setup } = dialog;
   return setup === null || "error" in setup ? null : { release, issues: [issue], setupCommand: setup.setupCommand };
+}
+
+/** The dialog with the word of the release of that id changed by `change`, from what it held of it or from an empty field. */
+function withWord(dialog: ReleaseDialog, release: number, change: Partial<WordField>): ReleaseDialog {
+  const held = dialog.words.get(release) ?? { typed: null, asking: null, refusal: null };
+  return { ...dialog, words: new Map([...dialog.words, [release, { ...held, ...change }]]) };
+}
+
+/** The dialog once the person typed `text` in the field of the word of the release of that id (R3). */
+export function wordTyped(dialog: ReleaseDialog, release: number, text: string): ReleaseDialog {
+  return withWord(dialog, release, { typed: text });
+}
+
+/** The message of a press of "Take this number" in the row of `row`, but its type and its request: the release's id and the field's text without its white space at either end (H2, R3). Or the sentence of why it sends none: the field is empty, or a press of it waits for the daemon's answer, which says nothing. */
+export function wordOf(dialog: ReleaseDialog, row: { id: number; version: string }): Omit<AnswerReleaseNumber, "type" | "requestId"> | { refusal: string } {
+  const held = dialog.words.get(row.id);
+  if ((held?.asking ?? null) !== null) return { refusal: "" };
+  const version = (held?.typed ?? row.version).trim();
+  return version === "" ? { refusal: WORD_EMPTY } : { release: row.id, version };
+}
+
+/** The dialog once the press of the word of the release of that id sent the request `requestId`: its press is off, and its last refusal is gone (R3). */
+export function wordAsked(dialog: ReleaseDialog, release: number, requestId: number): ReleaseDialog {
+  return withWord(dialog, release, { asking: requestId, refusal: null });
+}
+
+/** The dialog once a press sent nothing, with the sentence of why under the field (`wordOf`). */
+export function wordUnsent(dialog: ReleaseDialog, release: number, refusal: string): ReleaseDialog {
+  return refusal === "" ? dialog : withWord(dialog, release, { refusal });
+}
+
+/** The dialog once the daemon refused the press of the word whose request it names: the row says the daemon's sentence under the field, or the window's own where the daemon does not know the word, its press is on again, and the field keeps the person's text (R4). Or null where no press of a word waits on that request. */
+export function wordRefused(dialog: ReleaseDialog, refusal: { requestId: number; message: string; unknown?: true }): ReleaseDialog | null {
+  const release = [...dialog.words].find(([, held]) => held.asking === refusal.requestId)?.[0];
+  if (release === undefined) return null;
+  return withWord(dialog, release, { asking: null, refusal: refusal.unknown === true ? RELEASE_WORD_OLDER_SAYS : refusal.message });
+}
+
+/** The dialog with what it held of each release's word kept only for a release of `releases` that still takes the word, so a word the daemon took, which it answers with the lists alone, ends its press and its field (R3). */
+export function wordsHeld(dialog: ReleaseDialog, releases: readonly ListedRelease[]): ReleaseDialog {
+  const taking = new Set(releases.filter(takesWord).map((release) => release.id));
+  return { ...dialog, words: new Map([...dialog.words].filter(([id]) => taking.has(id))) };
+}
+
+/** The dialog once the window's connection to the daemon closed: each press of a word is on again, since no answer to it comes, and the field keeps its text. */
+export function wordsUnanswered(dialog: ReleaseDialog): ReleaseDialog {
+  return { ...dialog, words: new Map([...dialog.words].map(([id, held]) => [id, { ...held, asking: null }])) };
 }
 
 /** The count of open issues as a milestone's entry in the menu says it. */
