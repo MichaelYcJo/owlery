@@ -57,6 +57,9 @@ describe("the person's shared temporary folder", () => {
     expect(sharedTemporary(join(own, "deeper"), "darwin", asked.userTemp)).toBe(false);
     const none = userTempGiving(null);
     expect([sharedTemporary(own, "darwin", none.userTemp), sharedTemporary("/tmp", "darwin", none.userTemp)]).toEqual([false, true]);
+    // A `TMPDIR` that does not stand is not the person's own folder where that folder does not stand either.
+    const gone = userTempGiving(join(own, "also-gone"));
+    expect(sharedTemporary(join(own, "gone"), "darwin", gone.userTemp)).toBe(false);
   });
 
   it("is named on macOS by what `getconf DARWIN_USER_TEMP_DIR` prints, and by none where it exits with a code other than 0 or prints nothing (S6)", () => {
