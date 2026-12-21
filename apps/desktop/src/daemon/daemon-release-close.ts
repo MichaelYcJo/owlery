@@ -30,7 +30,7 @@
 // The daemon's close ends each git and `gh` under way, starts no step after
 // it, and waits for the read under way (`close`).
 import { join } from "node:path";
-import { type Release, ofRelease, releaseMergeOf } from "../shared/protocol-release";
+import { type Release, releaseMergeOf } from "../shared/protocol-release";
 import { workItemDirectory } from "./decision-record";
 import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
@@ -39,7 +39,8 @@ import { startSettle } from "./daemon-release-settle";
 import { SettleJudgments } from "./daemon-release-settle-judgment";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
-import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease } from "./release-close-github";
+import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease, unreleasedOf } from "./release-close-github";
+import { membersOf } from "../shared/release-members";
 import { delegatedMerge } from "./release-merge";
 import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
@@ -156,9 +157,9 @@ export class ReleaseCloseSubject {
       .join(",");
   }
 
-  /** The work items of the release (`protocol-release.ts#ofRelease`), the archived among them. */
+  /** The work items of the release (`../shared/release-members.ts#membersOf`, #1672's H3), the archived among them, and none an earlier release on the same branch holds. */
   private workItemsOf(release: Release): ReturnType<RepositoryStore["workItems"]> {
-    return this.uses.store.workItems().filter(({ repository, item }) => repository.id === release.repositoryId && ofRelease(item.baseBranch, release.branch));
+    return membersOf(release, this.uses.releases.releases(), this.uses.store.workItems());
   }
 
   /** Arranges the next timed read, where none is arranged. The timer holds neither the daemon nor the Mac. */
@@ -230,12 +231,18 @@ export class ReleaseCloseSubject {
    * sentence and the close waits. Where the
    * close is owed and the release reads `open`, it takes the release's pull
    * request from this repository's branch into the default branch, an open
-   * or a merged one, and none from another repository's fork of the branch's
-   * name (`release-close-github.ts#releasePullRequestOf`), or opens it with
-   * the title and the body of `release-close.ts`, and moves the release to
-   * `closing` with it. A release that reads `closing` is read again before
-   * its merge (`merge`), since work may have come to its branch after its
-   * pull request opened. With `personMerges`, the sentence that the
+   * one or a merged one whose head commit is the branch's tip, whatever
+   * method merged it, and none from another repository's fork of the
+   * branch's name (`release-close-github.ts#findReleasePullRequest`, #1672's
+   * H4), or fetches the default branch and opens it with the title and the
+   * body of `release-close.ts`, the body listing the pull requests merged
+   * into the branch whose merge commit the branch's tip holds and the default
+   * branch's tip does not (`release-close-github.ts#unreleasedOf`), and moves
+   * the release to `closing` with it. It reads the pull requests into the
+   * branch before it fetches the branch's tip, so that tip holds the merge of
+   * each the list names merged. A release that reads `closing` is read again
+   * before its merge (`merge`), since work may have come to its branch after
+   * its pull request opened. With `personMerges`, the sentence that the
    * release's pull request waits for the person's merge, as `followClose`
    * reads a `closing` release whose merge the person kept, it reads the
    * release's settle alone, hands the settle that sentence, and never reads
@@ -244,8 +251,9 @@ export class ReleaseCloseSubject {
    * close waits.
    */
   private async openClose(release: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
-    const tip = await fetchTip(git, release.remote, release.branch);
+    // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close.
     const pulls = await readPullRequestsInto(cli, release.branch);
+    const tip = await fetchTip(git, release.remote, release.branch);
     const workItems: CloseWorkItem[] = this.workItemsOf(release).map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
@@ -267,7 +275,13 @@ export class ReleaseCloseSubject {
       return null;
     }
     if (release.state !== "open") return release;
-    const found = (await findReleasePullRequest(cli, release.branch, release.defaultBranch)) ?? (await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, pulls.repository ?? "", pulls.merged) }));
+    let found = await findReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, tip });
+    if (found === null) {
+      // The default branch's tip: the body lists the pull requests whose merge commit the release branch's tip holds and that tip does not (#1672's H4).
+      const base = await fetchTip(git, release.remote, release.defaultBranch);
+      const own = await unreleasedOf(git, { base, tip }, pulls.merged);
+      found = await openReleasePullRequest(cli, { branch: release.branch, base: release.defaultBranch, title: pullRequestTitle(release.version), body: pullRequestBody(release, pulls.repository ?? "", own) });
+    }
     this.keep(release.id, { pullRequest: { number: found.number, url: found.url }, says: null }, "closing");
     return this.uses.releases.release(release.id) ?? null;
   }

@@ -110,7 +110,7 @@ async function closed(): Promise<void> {
 async function proposalShown(): Promise<void> {
   const says = `The orchestrator proposes ${PROPOSED_VERSION}, and the last release was tagged ${LAST_TAG}: `;
   await app.until(
-    `document.getElementById("release-version").value === ${JSON.stringify(PROPOSED_VERSION)} && document.getElementById("release-order").value === ${JSON.stringify(PROPOSED_ORDER)} && document.getElementById("release-version-move").value === "43" && document.getElementById("release-proposal-says").textContent.startsWith(${JSON.stringify(says)}) && document.getElementById("release-plan").textContent.startsWith("Cuts release/v${PROPOSED_VERSION} on origin from main.") && [...document.querySelectorAll("#release-picks li p.grounds")].map((line) => line.textContent).join("|") === ${JSON.stringify(PROPOSED_LINES.join("|"))}`,
+    `document.getElementById("release-version").value === ${JSON.stringify(PROPOSED_VERSION)} && document.getElementById("release-order").value === ${JSON.stringify(PROPOSED_ORDER)} && document.getElementById("release-version-move").value === "43" && document.getElementById("release-proposal-says").textContent.startsWith(${JSON.stringify(says)}) && document.getElementById("release-plan").textContent.startsWith("Cuts release/next on origin from main.") && [...document.querySelectorAll("#release-picks li p.grounds")].map((line) => line.textContent).join("|") === ${JSON.stringify(PROPOSED_LINES.join("|"))}`,
     "the dialog with the proposal in its fields, its sentence and each picked issue's track and grounds",
   );
 }
@@ -128,7 +128,7 @@ export function releaseViews(inbox: () => Promise<void>): { show: Record<Release
         // The dialog opened from the scene repository's menu, with the first milestone's two issues picked and the version typed, once the plan says what the release takes.
         await opened(inbox, REMOTE_FOLDER);
         await app.evaluate(`(() => { const field = document.getElementById("release-version"); field.value = ${JSON.stringify(RELEASE_VERSION)}; field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-        await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/v${RELEASE_VERSION} on origin from main.") && document.querySelectorAll("#release-picks li").length === 2`, "the plan of the version, with both issues picked");
+        await app.until(`document.getElementById("release-plan").textContent.startsWith("Cuts release/next on origin from main.") && document.querySelectorAll("#release-picks li").length === 2`, "the plan of the version, with both issues picked");
         // The releases' rows, once each read of the closing and the open release's close has kept its sentence.
         await app.until(`(() => { const rows = [...document.querySelectorAll("#release-releases > li > span")].map((span) => span.textContent); return rows.length === 4 && ${JSON.stringify(RELEASE_ROWS)}.every((start, index) => rows[index].startsWith(start)); })()`, "the releases' rows with what each close says");
         // Only the closed release whose tag a draft names offers the press that opens the draft, and "Publish…" after it: the closed 0.1.0 holds no button, the closing 0.2.0 holds the two of its merge answer, and the open 0.2.1 holds "Hand over" on each of its milestone's two open issues, which sends once its row says what a hand-over's work item runs (#1238).

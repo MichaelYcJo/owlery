@@ -519,7 +519,7 @@ export class ChainRunSubject {
    * item's base branch (`stages-before-build.ts#frameStage`,
    * `stages-before-build.ts#workItemsBeside`, which the run hands the
    * store's work items, the directory's read and git's read of a file), and
-   * the release the work item belongs to, as the daemon keeps it at this stage, whose order, issues and the description of a milestone it took as it stood the prompt
+   * the release the work item belongs to where it has not closed (`daemon-releases.ts#ReleasesSubject.releaseOf`), as the daemon keeps it at this stage, whose order, issues and the description of a milestone it took as it stood the prompt
    * carries and whose version's move it names where the work item's issue makes it. Once the session has ended, the daemon reads the three files of the
    * frame and commits them (`stages-before-build.ts#recordFrame`), and where
    * one check does not hold it commits nothing and the stage fails with a
@@ -527,7 +527,7 @@ export class ChainRunSubject {
    */
   private async runFrame({ item, repository }: Held, directory: string, standing: Standing): Promise<void> {
     const place = this.placeOf(item, directory);
-    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item.baseBranch));
+    const prompt = await frameStage(place, standing, await workItemsBeside(item, repository.folder, { workItems: () => this.store.workItems(), directory: workItemDirectory, fileAt }), item.title, this.releases.releaseOf(repository.id, item));
     const skeleton = await this.skeletonAt(item.worktree, directory, standing.head);
     await this.runStage(item.id, "frame", 0, { role: "framer", stage: "frame" }, item.worktree, prompt, (_answer, refused, _named, left) => recordFrame({ ...place, left }, standing, refused, this.turnOf(item), null, skeleton));
   }

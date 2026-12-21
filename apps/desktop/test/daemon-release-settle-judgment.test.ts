@@ -139,9 +139,9 @@ describe("the settler's judgment of a release's settle", () => {
     expect(git(w.remote, "log", "-1", "--format=%s", settled).trim()).toBe(SETTLE_SUBJECT);
     expect(w.body(branch).trimEnd()).toBe(
       [
-        "Owlery opened this pull request to settle release 0.8.0: the repository's setting \"Settle a release once its work has merged\" is on, and each work item of the release has merged into `release/v0.8.0`.",
+        "Owlery opened this pull request to settle release 0.8.0: the repository's setting \"Settle a release once its work has merged\" is on, and each work item of the release has merged into `release/next`.",
         "",
-        "A settler's session wrote the release's rule changes into the policy documents and decided the open rows of its closing memos before the removal, in this pull request's first commit. No party has read what the settler wrote, so Owlery does not merge this pull request, whatever the release's answer on its merge: you read it and merge it into `release/v0.8.0`.",
+        "A settler's session wrote the release's rule changes into the policy documents and decided the open rows of its closing memos before the removal, in this pull request's first commit. No party has read what the settler wrote, so Owlery does not merge this pull request, whatever the release's answer on its merge: you read it and merge it into `release/next`.",
         "",
         "## What the settler wrote and decided",
         "",

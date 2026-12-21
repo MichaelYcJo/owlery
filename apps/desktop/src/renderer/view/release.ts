@@ -14,9 +14,10 @@
 // runs as its setup, and the message of the press of "Hand over". Like every
 // module of this folder, it draws nothing.
 import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
-import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, ofRelease, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
+import { type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, releaseMergeOf, releaseMergeWords, releaseTag } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import type { WorkItem } from "../../shared/protocol-work-item";
+import { releaseOfWorkItem } from "../../shared/release-members";
 import { NO_PROPOSAL, type ProposalPart, carried } from "./release-proposal";
 
 /** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */
@@ -171,10 +172,11 @@ export interface ReleaseIssues {
 /** The label of the press that hands an open issue of a release's milestone over (#1238, W2). */
 export const HAND_OVER = "Hand over";
 
-/** What a release's row reads of each work item the window lists, the archived among them, to tell whether an issue was handed over: its repository's id, its base branch and its issue. */
+/** What a release's row reads of each work item the window lists, the archived among them, to tell whether an issue was handed over: its repository's id, its base branch, the daemon's clock at its creation and its issue. */
 export interface MadeFrom {
   repoId: WorkItem["repoId"];
   baseBranch: WorkItem["baseBranch"];
+  createdAt: WorkItem["createdAt"];
   issue?: WorkItem["issue"];
 }
 
@@ -187,17 +189,19 @@ export interface MadeFrom {
  * that the milestone holds no issue where the reading names none, that more
  * may stand on GitHub where the reading is cut, and the sentence of the
  * latest read where it failed, after the issues of the last reading or alone.
- * A work item of the release is one of the release's repository whose base
- * branch, without a remote's name, is the release's branch
- * (`protocol-release.ts#ofRelease`). Nothing for a release that does not read
- * `open` (W6) or that carries neither a reading nor a failure (W5), so its
- * row reads as it did before #1238.
+ * A work item of the release is one the rule of a release's work items
+ * gives to it over `releases`, every release the daemon keeps
+ * (`../../shared/release-members.ts#releaseOfWorkItem`, #1672's H3), as the
+ * daemon's refusal of a hand-over reads it, so a work item an earlier release
+ * on the same branch holds leaves its issue to be handed over again. Nothing
+ * for a release that does not read `open` (W6) or that carries neither a
+ * reading nor a failure (W5), so its row reads as it did before #1238.
  */
-export function releaseIssues(release: ListedRelease, made: readonly MadeFrom[]): ReleaseIssues | null {
+export function releaseIssues(release: ListedRelease, releases: readonly ListedRelease[], made: readonly MadeFrom[]): ReleaseIssues | null {
   if (release.state !== "open") return null;
   const { milestoneIssues: reading, milestoneFailure: failure } = release;
   if (reading === undefined && failure === undefined) return null;
-  const handed = new Set(made.filter((item) => item.repoId === release.repositoryId && ofRelease(item.baseBranch, release.branch)).flatMap((item) => (item.issue ? [item.issue.number] : [])));
+  const handed = new Set(made.filter((item) => releaseOfWorkItem(releases, item.repoId, item)?.id === release.id).flatMap((item) => (item.issue ? [item.issue.number] : [])));
   const lines = (reading?.open ?? []).map(({ number, title }) => {
     const handsOver = !handed.has(number);
     return { number, says: `#${String(number)} ${title}${handsOver ? ", with no work item of the release" : ""}`, handsOver };

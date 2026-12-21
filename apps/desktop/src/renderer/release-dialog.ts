@@ -153,7 +153,7 @@ export function showRelease(): void {
       }
       // An open release whose milestone the daemon read names its issues under its sentence (#1238). Where a line offers "Hand over", the plan of the release's version is asked once at this opening, for the setup a hand-over runs, which the row shows before a press sends (W1).
       const release = held.releases.find((kept) => kept.id === row.id);
-      const issues = release === undefined ? null : releaseIssues(release, [...held.workItems, ...held.archived]);
+      const issues = release === undefined ? null : releaseIssues(release, held.releases, [...held.workItems, ...held.archived]);
       if (issues !== null) {
         if (setupRequest === undefined && issues.lines.some((line) => line.handsOver)) askSetup(row.version);
         drawIssues(item, row, issues);
