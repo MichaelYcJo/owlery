@@ -270,6 +270,11 @@ describe("the inspection sheet in a work item's view", () => {
     expect(codeParts("`` `x` ``")).toEqual([{ text: "`x`", code: true }]);
     expect(codeParts("`  `")).toEqual([{ text: "  ", code: true }]);
     expect(codeParts("`` `x")).toEqual([{ text: "`` `x", code: false }]);
+    expect(codeParts("(``x``)")).toEqual([
+      { text: "(", code: false },
+      { text: "x", code: true },
+      { text: ")", code: false },
+    ]);
     expect(codeParts("a `` b `c` d")).toEqual([
       { text: "a `` b ", code: false },
       { text: "c", code: true },
