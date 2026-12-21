@@ -227,6 +227,12 @@ describe("the processes a run of the broad gate left", () => {
     await close;
     const entries = readFileSync(join(closed.runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { stage: { role: string | null; stage: string }; state: string; stopped: string | null });
     expect(entries.filter(({ stage }) => stage.role === null)).toMatchObject([{ state: "failed", stopped: "daemon" }]);
+    // A daemon that closed stores nothing of the chain, so the stage stays stored as working.
+    const stored = (JSON.parse(readFileSync(join(closed.runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: Chain }[] }[] }).repositories[0]?.workItems[0]?.chain;
+    expect(stored && kinds(stored)).toEqual([
+      ["round", "finished"],
+      ["gate", "working"],
+    ]);
     expect(newest(b.worktree)).toBe("chore: record review round 1");
   });
 });
