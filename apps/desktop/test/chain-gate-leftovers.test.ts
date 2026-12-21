@@ -148,9 +148,13 @@ describe("the processes a run of the broad gate left", () => {
     expect(waiting).toMatch(again);
     (await other.turn)?.end();
     await c.until(() => (existsSync(join(out, "second.on")) ? true : undefined));
-    const running = c.workItem(a.id)?.chain;
-    expect(running?.stages.at(-1)).toMatchObject({ kind: "gate", state: "working" });
-    expect(running?.says).toBe(waiting);
+    // The stage that waited is replaced by the one that runs, which holds no `waits`, so the sentence read is the one the daemon gives while the command runs.
+    const running = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain && chain.stages.at(-1)?.gate?.waits !== true ? chain : undefined;
+    });
+    expect(running.stages.at(-1)).toMatchObject({ kind: "gate", state: "working" });
+    expect(running.says).toBe(waiting);
     writeFileSync(join(out, "go2"), "");
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
