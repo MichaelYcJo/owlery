@@ -6,8 +6,9 @@
 // (`daemon-release-proposal.ts`), the last release's tag among a remote's
 // refs (A11) and the sentence of each proposal it makes none of (A10, A12,
 // A13). The judgment's input is a set of changes and reads no dialog, so a caller with
-// another set, as a judgment at a release's cut, calls `changesShown` and
-// `numberOf` as they stand.
+// another set, as the judgment of a release's number at its close
+// (`release-number.ts`, issue #1673), calls `changesShown`, `lastTagShown`
+// and `versionOfAnswer` as they stand.
 //
 // This module reads no git, no `gh`, no store and no session.
 import { isReleaseVersion } from "../shared/protocol-release";
@@ -68,13 +69,14 @@ export function issueReference(number: number): string {
 }
 
 /**
- * The text the judgment is given of an issue's body (A2): the body whole
- * where it holds `BODY_BYTES` bytes or fewer, and otherwise its part up to
- * the last line end inside that bound, or, where no line end stands inside
- * it, its whole characters inside it, followed by one sentence that says the
- * body was cut.
+ * The text the judgment is given of an issue's body (A2), or of another
+ * text, which `holder` names as the sentence names it: the text whole where
+ * it holds `BODY_BYTES` bytes or fewer, and otherwise its part up to the last
+ * line end inside that bound, or, where no line end stands inside it, its
+ * whole characters inside it, followed by one sentence that says the text
+ * was cut.
  */
-export function bodyGiven(body: string): string {
+export function bodyGiven(body: string, holder = "the issue's body"): string {
   const bytes = Buffer.byteLength(body, "utf8");
   if (bytes <= BODY_BYTES) return body;
   const head = Buffer.from(body, "utf8").subarray(0, BODY_BYTES);
@@ -89,7 +91,7 @@ export function bodyGiven(body: string): string {
       kept += character;
     }
   }
-  return `${kept}\n\n(Owlery cut this text at the last ${end >= 0 ? "line end" : "whole character"} inside its first ${String(BODY_BYTES)} bytes: the issue's body holds ${String(bytes)} bytes.)`;
+  return `${kept}\n\n(Owlery cut this text at the last ${end >= 0 ? "line end" : "whole character"} inside its first ${String(BODY_BYTES)} bytes: ${holder} holds ${String(bytes)} bytes.)`;
 }
 
 /** The set of changes of an opening (H1, A2): one change for each issue, in the ask's order, its body cut as `bodyGiven` cuts it. No comment of an issue is given. */
@@ -111,6 +113,11 @@ export function changesShown(changes: readonly Change[]): string[] {
   ]);
 }
 
+/** The prompt's line of the last release's tag, or the sentence that no release was tagged where the remote holds none. */
+export function lastTagShown(lastTag: string | null): string {
+  return lastTag === null ? "- The last release's tag: none. No tag of the remote reads as a release's version, so no release was tagged." : `- The last release's tag on the remote: \`${lastTag}\`.`;
+}
+
 /**
  * The prompt of a release's proposal (A3): its first line names the main
  * checkout and says the judgment is a release's proposal that belongs to no
@@ -124,7 +131,7 @@ export function proposalPrompt(given: { checkout: string; changes: readonly Chan
   const shown = [
     `The proposal of a release of the repository whose main checkout is \`${given.checkout}\`: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
     "",
-    given.lastTag === null ? "- The last release's tag: none. No tag of the remote reads as a release's version, so no release was tagged." : `- The last release's tag on the remote: \`${given.lastTag}\`.`,
+    lastTagShown(given.lastTag),
     given.held.length === 0
       ? "- The releases Owlery holds for the repository that are not closed: none. Owlery holds no other release of it."
       : `- The releases Owlery holds for the repository that are not closed: ${listedWords(given.held.map((version) => `\`${version}\``))}. A proposal of one of these numbers does not read.`,
@@ -184,18 +191,17 @@ function blocksIn(answer: string, kind: Kind, what: string): Block[] | string {
 }
 
 /**
- * The number of the answer's one `number:` block (H2, A4), read against the
- * references of the changes the judgment was given, the last release's tag
- * or null, and the versions of the releases the daemon holds that are not
+ * The version of the answer's one block of the kind `kind`, which opens with
+ * `number:`, with its grounds and the block, read against the last release's
+ * tag or null and the versions of the releases the daemon holds that are not
  * closed. It gives why, for the first it meets of: no such block or more
  * than one; a block the reader refuses; a version a release does not take
  * (`protocol-release.ts#isReleaseVersion`); where the last tag reads as a
  * version, a version that is no three whole numbers or that does not stand
- * above it; a version of a held release; a `moves:` line that names no
- * change.
+ * above it; a version of a held release.
  */
-export function numberOf(answer: string, given: { references: readonly string[]; lastTag: string | null; held: readonly string[] }): Reading<ProposedNumber> {
-  const blocks = blocksIn(answer, PROPOSED_NUMBER_BLOCK, "its release's block");
+export function versionOfAnswer(answer: string, kind: Kind, given: { lastTag: string | null; held: readonly string[] }): Reading<{ version: string; grounds: string; block: Block }> {
+  const blocks = blocksIn(answer, kind, "its release's block");
   if (typeof blocks === "string") return { why: blocks };
   const [block] = blocks;
   if (block === undefined) return { why: "it holds no release's number: no `aicd` block of it opens with `number:`" };
@@ -209,9 +215,23 @@ export function numberOf(answer: string, given: { references: readonly string[];
     if (!above(proposed, last)) return { why: `it proposes \`${version}\`, which does not stand above the last release's tag \`${given.lastTag ?? ""}\`` };
   }
   if (given.held.includes(version)) return { why: `it proposes \`${version}\`, the version of a release Owlery holds that is not closed` };
+  return { read: { version, grounds: field(block, "grounds:")?.value ?? "", block } };
+}
+
+/**
+ * The number of an opening's answer (H2, A4): the version of its one
+ * `number:` block as `versionOfAnswer` reads it, read also against the
+ * references of the changes the judgment was given. It gives why where
+ * `versionOfAnswer` does, and otherwise where the `moves:` line names no
+ * change.
+ */
+export function numberOf(answer: string, given: { references: readonly string[]; lastTag: string | null; held: readonly string[] }): Reading<ProposedNumber> {
+  const number = versionOfAnswer(answer, PROPOSED_NUMBER_BLOCK, given);
+  if ("why" in number) return number;
+  const { version, grounds, block } = number.read;
   const moves = field(block, "moves:")?.value ?? "";
   if (!given.references.includes(moves)) return { why: `its \`moves:\` line names \`${moves}\`, which is no change it was given` };
-  return { read: { version, grounds: field(block, "grounds:")?.value ?? "", moves } };
+  return { read: { version, grounds, moves } };
 }
 
 /**

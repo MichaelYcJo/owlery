@@ -86,6 +86,7 @@ export const PATH_READERS = {
     "apps/desktop/test/claude-adapter-cases.ts",
     "apps/desktop/test/daemon-role-sessions-cases.ts",
     "apps/desktop/test/daemon-word-questions.test.ts",
+    "apps/desktop/test/release-number.test.ts",
     "apps/desktop/test/role-bundle.test.ts",
     "apps/desktop/test/role-bundle-app.test.ts",
     "apps/desktop/test/role-bundle-frame.test.ts",
