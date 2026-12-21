@@ -347,7 +347,7 @@ describe("the releases the daemon keeps", () => {
     it("reads the fields of issue #1699's H1 of an entry that holds none as an earlier build wrote it, and a field that does not read as absent, and keeps the number taken (E1)", () => {
       const { proposed: _proposed, word: _word, milestoneSays: _milestoneSays, ...earlier } = TAKEN;
       const read = (taken: unknown, version = "0.9.0") => releaseOf({ ...ADDED, state: "open", version, numberTaken: taken })?.numberTaken;
-      // The proposal reads as the version where the grounds are a text, and as none otherwise; `says` reads as it stands, a rename's sentence an earlier build wrote there among it.
+      // The proposal reads as the version where the grounds are a text, and as none otherwise; `says` beside null grounds reads as it stands, and a rename's sentence that release 0.15.0 wrote beside grounds reads as `milestoneSays` (issue #1777's A4).
       expect(read(earlier)).toEqual({ ...TAKEN, proposed: "0.9.0", earlier: true });
       expect(read({ ...earlier, grounds: null, says: "The release's milestone keeps its title." }, "0.8.0")).toEqual({ ...TAKEN, planned: "0.8.0", proposed: null, grounds: null, says: "The release's milestone keeps its title.", earlier: true });
       for (const bad of [{ proposed: 9 }, { proposed: undefined }]) expect(read({ ...TAKEN, ...bad }), JSON.stringify(bad)).toEqual(TAKEN);

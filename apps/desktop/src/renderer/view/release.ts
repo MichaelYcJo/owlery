@@ -18,7 +18,7 @@
 // press, and the message of the press of "Take this number". Like every
 // module of this folder, it draws nothing.
 import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
-import { type AnswerReleaseNumber, type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, releaseMergeOf, releaseMergeWords, releaseTag, takesWord, waitsForWord } from "../../shared/protocol-release";
+import { type AnswerReleaseNumber, type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, type TakenNumber, releaseMergeOf, releaseMergeWords, releaseTag, takesWord, waitsForWord } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { releaseOfWorkItem } from "../../shared/release-members";
@@ -159,8 +159,11 @@ export const WORD_EMPTY = "Type the release's number.";
  * the daemon's sentences stand alone.
  */
 export function numberSays(release: { version: string; numberTaken: ListedRelease["numberTaken"] }): string {
-  const taken = release.numberTaken;
-  if (taken === null) return "";
+  // Read with every key but the four release 0.15.0 lists optional, since a daemon of that build sends no more.
+  const held: (Partial<TakenNumber> & { planned: string; grounds: string | null; says: string | null; at: number }) | null = release.numberTaken;
+  if (held === null) return "";
+  // A daemon of release 0.15.0, which a window of this build attaches to until it is replaced, lists no `proposed`, `word` or `milestoneSays`; each reads as this build's store reads an entry of that build (`daemon/releases.ts#numberTakenOf`).
+  const taken = { ...held, proposed: "proposed" in held ? held.proposed : typeof held.grounds === "string" ? release.version : null, word: "word" in held ? held.word : null, milestoneSays: "milestoneSays" in held ? held.milestoneSays : null };
   const { version } = release;
   const head = `The release takes ${version}${taken.planned === version ? "" : `, planned as ${taken.planned}`}`;
   // The grounds go into the code span without the full stops at their end, as the daemon's `clause` writes them, so the sentence ends with one stop.

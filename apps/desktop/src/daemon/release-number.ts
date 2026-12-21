@@ -160,7 +160,7 @@ export const NUMBER_SAYS = {
   },
   /** The release's milestone keeps its planned number's title, since a read or the change of the rename failed or GitHub refused it, with the call's words, and each read of the close tries the rename again (M5). */
   milestoneKept: (rename: Pick<MilestoneRename, "from" | "to">, words: string): string => `The release's milestone keeps its title "${rename.from}", since Owlery could not rename it "${rename.to}", and each read of the close tries again: ${clause(words)}.`,
-  /** The close of a release whose merge the person kept waits after its number for the person's word on it (`protocol-release.ts#waitsForWord`, issue #1699's W1), whatever the step gave. */
+  /** The close of a release that waits for the person's word after its number (`protocol-release.ts#waitsForWord`, issue #1699's W1 and issue #1777's H3) waits for it, whatever the step gave. */
   waitsForWord: (version: string): string => `The close waits for your word on the release's number in the dialog "Open a release": take ${version} or give another number there, and the close goes on with it.`,
 } as const;
 

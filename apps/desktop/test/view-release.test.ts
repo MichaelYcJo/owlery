@@ -314,6 +314,9 @@ describe("the repository's releases", () => {
       expect(numberSays({ version: "0.8.0", numberTaken: { ...kept, says: null, milestoneSays: renamed } })).toBe(renamed);
       expect(numberSays({ version: "0.8.5", numberTaken: { ...kept, says: null } })).toBe("The release takes 0.8.5, planned as 0.8.0.");
       expect(numberSays({ version: "0.8.0", numberTaken: null })).toBe("");
+      // A daemon of release 0.15.0 lists the number it took with no `proposed`, `word` or `milestoneSays`.
+      const zero15 = { planned: "0.8.0", grounds: "It moves", says: null, at: 0 } as unknown as TakenNumber;
+      expect(numberSays({ version: "0.9.0", numberTaken: zero15 })).toBe("The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: `It moves`.");
       // The row says it after its close, in an open, a closing and a closed release alike, and the grounds read back as one code span.
       const close = { pullRequest: null, mergeCommit: null, tagged: false, says: "The close waits.", readAt: 0 };
       const rows = releaseRows([release(1, { state: "open", version: "0.9.0", numberTaken: taken(), close }), release(2, { state: "closing", version: "0.9.0", numberTaken: taken(), close }), release(3, { state: "closed", version: "0.9.0", numberTaken: taken(), close: { ...close, says: null, tagged: true } })], REPO);
