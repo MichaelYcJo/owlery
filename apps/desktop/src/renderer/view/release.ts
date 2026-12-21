@@ -157,7 +157,8 @@ export function numberSays(release: { version: string; numberTaken: ListedReleas
   if (taken === null) return "";
   const { version } = release;
   const head = `The release takes ${version}${taken.planned === version ? "" : `, planned as ${taken.planned}`}`;
-  const grounds = taken.grounds === null ? "" : ` on these grounds: ${asCode(taken.grounds)}`;
+  // The grounds go into the code span without the full stops at their end, as the daemon's `clause` writes them, so the sentence ends with one stop.
+  const grounds = taken.grounds === null ? "" : ` on these grounds: ${asCode(taken.grounds.replace(/\.+$/u, ""))}`;
   const first = ((): string | null => {
     // After the person's word the release's number is theirs, and the orchestrator's proposal stands beside it.
     if (taken.word !== null) {

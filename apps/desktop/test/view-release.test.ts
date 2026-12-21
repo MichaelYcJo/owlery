@@ -295,6 +295,7 @@ describe("the repository's releases", () => {
       expect(numberSays({ version: "0.9.0", numberTaken: taken() })).toBe(`The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: ${SHOWN}.`);
       expect(numberSays({ version: "0.9.0", numberTaken: taken({ planned: "0.9.0" }) })).toBe(`The release takes 0.9.0, the number the orchestrator proposed on these grounds: ${SHOWN}.`);
       expect(numberSays({ version: "0.9.0", numberTaken: taken({ grounds: null }) })).toBe("The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed.");
+      expect(numberSays({ version: "0.9.0", numberTaken: taken({ grounds: "It moves." }) })).toBe("The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: `It moves`.");
       expect(numberSays({ version: "0.10.0", numberTaken: taken({ word: 5 }) })).toBe(`The release takes 0.10.0, planned as 0.8.0, the number you gave; the orchestrator proposed 0.9.0 on these grounds: ${SHOWN}.`);
       // A release kept as planned with the daemon's sentence of why says that sentence alone, and after the person's word the number they gave before it.
       const kept = taken({ proposed: null, grounds: null, says: KEPT });
