@@ -232,9 +232,10 @@ export class GateSubject {
    * run's failure names them in a clause (`gate-leftovers.ts#leftParagraph`,
    * `gate-leftovers.ts#withLeftClause`). It ends none of them, and a run the
    * daemon's close ended lists nothing. The run is held as running while the
-   * processes are read, so a stop or the daemon's close that comes then fails
-   * the stage, commits nothing and runs nothing once more
-   * (`gate-stage.ts#stopRead`). The folder is removed
+   * processes are read, so a stop or the daemon's close that comes then
+   * commits nothing and runs nothing once more: a stop fails the stage
+   * (`gate-stage.ts#stopRead`), and a close ends the chain as a close does
+   * below, the stage stored as working. The folder is removed
    * with all it holds once the run ends, whatever ended it, before the stage
    * gives its result; a run the daemon's close ended removes it after its
    * command has ended, and the close does not wait for that removal, so a

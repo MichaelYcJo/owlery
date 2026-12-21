@@ -202,7 +202,7 @@ describe("the processes a run of the broad gate left", () => {
     };
   }
 
-  it("start no run again and commit nothing where a stopGate or the daemon's close comes while the processes at a failed first run's end are read: the stop fails the stage with a sentence that says so (A11)", async () => {
+  it("start no run again and commit nothing where a stopGate or the daemon's close comes while the processes at a failed first run's end are read: the stop fails the stage with a sentence that says so, and the close leaves it stored as working (A11)", async () => {
     const held = heldReading();
     const stood = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env(), gateFolderParent: runsIn(outside()), readProcesses: held.read, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
     const { c } = stood;
