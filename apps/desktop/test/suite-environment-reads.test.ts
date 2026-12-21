@@ -8,7 +8,7 @@
 // stand in `apps/desktop/test/suite-environment.test.ts`.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAND_IN, suiteEnvironment } from "../scripts/test-in-electron.mjs";
 
@@ -91,9 +91,11 @@ describe("the run's app folder", () => {
     expect(suiteEnvironment({}, "linux", () => null, linked).OWLERY_TEST_APP).toBe(join(home, "app"));
   });
 
-  it("is what this run's environment names, under the system's temporary folder and outside the repository", () => {
+  it("is what this run's environment names, `app` in the run's folder, which holds this run's temporary folder `tmp` where the launcher was handed the person's shared one and stands inside the temporary folder it was handed otherwise, and outside the repository", () => {
     const named = process.env.OWLERY_TEST_APP ?? "";
-    expect([named.startsWith(`${realpathSync(tmpdir())}/`), named.endsWith("/app"), named.includes("/apps/desktop/")]).toEqual([true, true, false]);
+    const run = dirname(named);
+    const temporary = realpathSync(tmpdir());
+    expect([basename(named), basename(run), temporary === join(run, "tmp") || dirname(run) === temporary, named.includes("/apps/desktop/")]).toEqual(["app", expect.stringMatching(/^owlery-suite-[A-Za-z0-9]{6}$/u), true, false]);
   });
 });
 
