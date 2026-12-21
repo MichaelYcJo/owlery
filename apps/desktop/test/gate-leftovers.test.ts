@@ -165,30 +165,35 @@ describe("the leftovers of earlier runs", () => {
   /** A process with parent 1 whose arguments name `command`. */
   const orphan = (pid: number, command: string, more: Partial<MachineProcess> = {}): MachineProcess => listed(pid, { parent: 1, command, ...more });
 
-  it("are the processes with parent 1 whose arguments name a path inside a run's folder in the folder that holds the run's, by its real path or with its leading `/private` taken off, and each process that descends from one whatever its arguments, the one that used the most of a core first and the lower id first between two equal (Scope item 1, H1)", () => {
+  it("are the processes with parent 1 whose arguments name a path inside a run's folder, a check's or a heavy command's, in the folder that holds the run's, by its real path or with its leading `/private` taken off, and each process that descends from one whatever its arguments, the one that used the most of a core first and the lower id first between two equal (Scope item 1, H1)", () => {
     const processes = [
       orphan(801, "/bin/sh /private/tmp/owlery-gate-123-aaaaaa/tmp/spin.sh", { percent: 50 }),
       orphan(802, "/usr/bin/perl /tmp/owlery-gate-x/tmp/a", { percent: 99.5 }),
       listed(803, { parent: 802, command: "/bin/sleep 9" }),
       listed(804, { parent: 803, command: "/bin/cat", percent: 50 }),
       orphan(805, "/usr/bin/a --dir=/tmp/owlery-gate-y/tmp"),
+      // A heavy command's run the runner made, here a launcher run inside it: its folder counts beside a check's.
+      orphan(806, "/bin/sh /tmp/owlery-heavy-123-bbbbbb/tmp/owlery-suite-9/tmp/gh", { percent: 25 }),
     ];
     expect(earlierLeftoversOf(processes, RUN)).toEqual([
       { pid: 802, percent: 99.5 },
       { pid: 801, percent: 50 },
       { pid: 804, percent: 50 },
+      { pid: 806, percent: 25 },
       { pid: 803, percent: 0 },
       { pid: 805, percent: 0 },
     ]);
   });
 
-  it("leave out a process whose parent is not 1 and that descends from no leftover, one that names a folder under another parent or of another prefix, one that names a run's folder itself and no path inside it, one with parent 1 that names no run's folder, one that has exited, and what the run that just failed left, with what descends from it (A7)", () => {
+  it("leave out a process whose parent is not 1 and that descends from no leftover, one that names a folder under another parent or of another prefix, the launcher's `owlery-suite-` among them, one that names a run's folder itself and no path inside it, one with parent 1 that names no run's folder, one that has exited, and what the run that just failed left, with what descends from it (A7)", () => {
     const processes = [
       // A run beside: its process still has its parent.
       listed(901, { command: "/bin/sh /tmp/owlery-gate-q/tmp/a" }),
       orphan(902, "/bin/sh /var/tmp/owlery-gate-q/a"),
       orphan(903, "/bin/sh /private/var/folders/x/owlery-gate-q/a"),
       orphan(904, "/bin/sh /tmp/owlery-gatex/a /tmp/owlery-other/b"),
+      // A launcher run handed the shared temporary folder, whose folder's name is the Owlery repository's suite's own.
+      orphan(913, "/bin/sh /tmp/owlery-suite-77-cccccc/tmp/a /private/tmp/owlery-heavyx/a"),
       orphan(905, "/usr/libexec/a daemon"),
       orphan(912, "/usr/bin/tail -f /tmp/owlery-gate-q /tmp/owlery-gate-r"),
       orphan(906, "/bin/sh /tmp/owlery-gate-q/a", { state: "Z" }),

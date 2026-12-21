@@ -3,9 +3,9 @@
 // process that run left once its command had ended, with the words that name
 // them in the record of a run that passed and in the failure of a run that
 // failed; and, where that run runs once more for the machine's load, the
-// processes earlier runs left, with the CPU they use, which the sentences of
-// the run again name (`chain/says.ts#gateAgainSays`, `#earlierRunSays`,
-// `#twiceFailedWhy`). The daemon's chain and the chain command's `gate` in a
+// processes earlier runs of a check or of a heavy command left, with the CPU
+// they use, which the sentences of the run again name
+// (`chain/says.ts#gateAgainSays`, `#earlierRunSays`, `#twiceFailedWhy`). The daemon's chain and the chain command's `gate` in a
 // pane call it at the end of each run (`daemon-gate.ts#GateSubject.runGate`,
 // `chain-command-stages.ts#gate`). It ends no process: it names them, so a
 // process a gate left is named at the run that left it, and a load that
@@ -15,7 +15,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { listed } from "./chain/says";
-import { GATE_FOLDER_PREFIX } from "./gate-folder";
+import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "./gate-folder";
 
 /** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the parent's id, the group, the state, the age, the CPU time and the share of a core used, and the whole command line last. */
 export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,command="];
@@ -145,9 +145,10 @@ function pathsOf(path: string): string[] {
   return path.startsWith("/private/") ? [path, path.slice("/private".length)] : [path];
 }
 
-/** Whether a command line names a path inside a run's folder directly in `parent`: `parent`, `/`, a name that opens with `GATE_FOLDER_PREFIX` and holds no `/` and no white space, then `/`, where no letter, digit, `.`, `_`, `~`, `-` or `/` stands before `parent`, since a folder of a longer path that ends with `parent`'s name is under another parent. */
+/** Whether a command line names a path inside a run's folder directly in `parent`: `parent`, `/`, a name that opens with `GATE_FOLDER_PREFIX`, a check's run's (`gate-folder.ts#gateFolder`), or `HEAVY_FOLDER_PREFIX`, a heavy command's run the runner made (`gate-folder.ts#heavyFolder`), and holds no `/` and no white space, then `/`, where no letter, digit, `.`, `_`, `~`, `-` or `/` stands before `parent`, since a folder of a longer path that ends with `parent`'s name is under another parent. */
 function namesRunFolderIn(command: string, parent: string): boolean {
-  const inside = new RegExp(`(?<![\\p{L}\\p{N}._~/-])${parent.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/${GATE_FOLDER_PREFIX}[^/\\s]*/`, "u");
+  // The prefixes hold letters and `-` alone, so they stand in the pattern as they are.
+  const inside = new RegExp(`(?<![\\p{L}\\p{N}._~/-])${parent.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/(?:${GATE_FOLDER_PREFIX}|${HEAVY_FOLDER_PREFIX})[^/\\s]*/`, "u");
   return inside.test(command);
 }
 
@@ -155,8 +156,8 @@ function namesRunFolderIn(command: string, parent: string): boolean {
  * The leftovers of earlier runs among the processes of a reading made at the
  * end of a run: each process that has not exited, one in the state `Z`
  * having exited, whose parent is process 1 and whose command line names a
- * run's folder in the folder that holds this run's (`run.folder`, its real
- * path), by that folder's path or by that path with its leading `/private`
+ * path inside a run's folder, a check's or a heavy command's, in the folder
+ * that holds this run's (`run.folder`, its real path), by that folder's path or by that path with its leading `/private`
  * taken off (`namesRunFolderIn`), and each process that has not exited and
  * descends from such a process, whatever its command line; less the
  * leftovers of this run (`leftoversOf`), which its own words name. They are
