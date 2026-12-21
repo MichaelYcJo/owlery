@@ -161,14 +161,17 @@ export interface Rest {
  * the turn reads the records again; the pull request stage, after which the chain rests at the end of its
  * route with the stage's sentence, or `says` where the stage gives none; or
  * the stage of the step. `starts` is the request whose other work items
- * start before the act, or null, and `unchanged` whether the inspector
- * module's unchanged guard is read before the stage.
+ * start before the act, or null, `hands` whether a merge of the base git
+ * cannot make is left under way for the crafter's pass where the chain hands
+ * one over (`daemon-merge-pass.ts`), which only the merge the run's start
+ * named is, and `unchanged` whether the inspector module's unchanged guard is
+ * read before the stage.
  */
 export type Act =
   | Rest
   | { is: "judges"; step: Extract<Step, { is: "route" }> }
   | { is: "writes batch" }
-  | { is: "takes base"; base: TakenBase; starts: number | null }
+  | { is: "takes base"; base: TakenBase; starts: number | null; hands: boolean }
   | { is: "pull request"; step: Extract<Step, { is: "cleared" }>; says: string; starts: number | null }
   | { is: "runs"; step: StagedStep; starts: number | null; unchanged: boolean };
 
@@ -215,7 +218,8 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  * where it opens no pull request. The step `cleared` of a run whose start
  * named a base to take (`ActGiven.takes`) then owes the merge of that base
  * into the branch, with no start of the request's others, which the turn
- * after the merge reads. The step `route` owes the judgment
+ * after the merge reads, and which a conflict hands to the crafter's pass
+ * where the chain hands a merge over (`Act`'s `hands`). The step `route` owes the judgment
  * (`judgedAct` decides after it). The steps that build, a build, the pass of
  * the person's line comments, a round, a fix pass, the gate, the inspection
  * and `cleared`, then read whether the batch of a work item of a request is
@@ -229,7 +233,7 @@ const BUILDS = new Set<Step["is"]>(["build", "comments", "round", "fix-pass", "g
  * where it holds, owing no start of the request's others, which the run's end
  * asks for, and owes the merge of the base where it passes and the head does
  * not hold the work it waited for, with the start of the request's others
- * before it; no other step reads it. Then `cleared` owes the pull
+ * before it, which a conflict takes back; no other step reads it. Then `cleared` owes the pull
  * request stage and the rest at the end of the route with its sentence or
  * `chain/says.ts#clearedSays`; `reviewed` the rest at the end of the route
  * with `chain/says.ts#reviewedSays`; `framed` and `unplanned` their rests;
@@ -241,7 +245,7 @@ export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Pro
   if (given.alone === "route" && step.is !== "route") return { is: "rests", state: "rested", says: ROUTE_NOT_OWED_SAYS };
   if (given.alone === "pull request" && step.is !== "cleared") return { is: "rests", state: "rested", says: PULL_REQUEST_NOT_OWED_SAYS };
   if (step.is !== "reviewed" && step.is !== "framed" && step.is !== "unplanned") await reads.accepted();
-  if (step.is === "cleared" && given.takes !== null) return { is: "takes base", base: given.takes, starts: null };
+  if (step.is === "cleared" && given.takes !== null) return { is: "takes base", base: given.takes, starts: null, hands: true };
   if (step.is === "route") return { is: "judges", step };
   let starts: number | null = null;
   if (BUILDS.has(step.is)) {
@@ -251,7 +255,7 @@ export async function stepAct(step: Step, given: ActGiven, reads: ActReads): Pro
     if (!given.released) starts = given.request;
     const after = step.is === "build" ? await reads.builtAfter() : null;
     if (after?.is === "waits") return { is: "rests", state: "rested", says: after.says, marks: { waits: "prerequisites" } };
-    if (after?.is === "takes") return { is: "takes base", base: after.base, starts };
+    if (after?.is === "takes") return { is: "takes base", base: after.base, starts, hands: false };
   }
   if (step.is === "cleared") return { is: "pull request", step, says: clearedSays(step.round, step.at), starts };
   if (step.is === "reviewed") return { is: "rests", state: "rested", says: reviewedSays(step.round), marks: { atEnd: true } };

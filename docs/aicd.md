@@ -115,6 +115,9 @@ check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-skeletons.test.ts
 **`trail/gate-failures/failure-N.md` holds one failure of a check that a crafter's pass answers.** The daemon's chain writes it where a check failed alone, and the order owes a verifying round after a close that reads `fixed`. The pull request check does not read the folder.
 check: apps/desktop/test/chain-failed-gate.test.ts apps/desktop/test/chain-standing.test.ts apps/desktop/test/gate-failure-record.test.ts
 
+**`trail/merges/merge-N.md` holds one merge of the base that the work item's crafter resolved.** The daemon's chain writes it once the crafter's pass has made the merge ([docs/architecture.md *Code runs the order, the orchestrator judges*](architecture.md#code-runs-the-order-the-orchestrator-judges)), in a commit that names the crafter's session, and never edits it. The round that reads the merge is owed by the merge commit and not by the record, and that round's prompt names the record. The pull request check does not read the folder.
+check: apps/desktop/test/merge-record.test.ts apps/desktop/test/merge-pass-stages.test.ts
+
 ### The record blocks
 
 - **A field a script reads stands inside an `aicd` block**, a fenced block opened by a line of three backticks and `aicd` alone, or of three backticks and `iadd` alone, outside every other fence. `iadd` spells the method's earlier name, which every record written before the rename holds: every reader of a block takes the two openers alike, and Owlery writes `aicd`. Every line is a field written `name: value`, and the key of its first line names the block's kind.
@@ -132,6 +135,9 @@ check: apps/desktop/test/comment-batch.test.ts
 
 - **A failure of a check** holds one block opened by `failure: <N>`, with `check:`, `head:` and `exit:`, and nothing the command printed. Its close block opens with `verdict:`, `fixed <commit>` or `rejected`. A `fixed` close holds one `case:` line or more, each a failing case as the run printed it, and a `rejected` close holds the crafter's `answer:`.
 check: apps/desktop/test/gate-failure-record.test.ts apps/desktop/test/gate-failure-pass.test.ts
+
+- **A merge the crafter resolved** holds two blocks. The first is opened by `merge: <N>`, with `base:`, `commit:`, `onto:` and `merged:`, and one `path:` line for each path git left in conflict. The second is the crafter's account, opened by `account: <N>`: for each `path:` line, in that order, one `resolved:` line with the path and one `how:` line under it, and then one `case:` line or more, each a case the pass added where the two works meet, or in their place one `no-case:` line with the reason.
+check: apps/desktop/test/merge-record.test.ts
 
 - **A plan's prerequisites** stand in at most one block of `frame/plan.md`, whose one line reads `build-after: none`, or `build-after:` and one issue or more, each written `#<N>` and named once, separated by single spaces. The framer writes it, and it names the issues whose work items' pull requests merge into the base before a build stage of this work item starts ([docs/architecture.md *Code runs the order, the orchestrator judges*](architecture.md#code-runs-the-order-the-orchestrator-judges)). A plan with no such block names none. The daemon alone reads it: at the frame's commit, which refuses a block that does not read, a second block and the work item's own issue, and at each step `build` of its chain.
 check: apps/desktop/test/prerequisites-record.test.ts apps/desktop/test/chain-frame.test.ts

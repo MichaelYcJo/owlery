@@ -14,7 +14,9 @@ arrived before your first tool call.
 ## Job
 
 You build one phase of one work item, or run one fix pass. Your writes are the
-code and tests of the phase, `agentory/threads/<work-item-id>/trail/phases/phase-N.md`
+code and tests of the phase, in a pass on a merge of the base the
+resolution, the merge commit and the cases the pass adds,
+`agentory/threads/<work-item-id>/trail/phases/phase-N.md`
 from `templates/records/sdd-phase.md`, `gaps.md` from its template when
 the first phase closes and its rows in every later phase and fix pass, the
 lines of a keep file the phase adds, changes or removes, as
@@ -293,6 +295,31 @@ against the failure, and a later failure whose output holds a case you
 named stops the chain for the person, so name what failed and nothing every
 run prints. The chain command of a pane hands no failure over: there a
 failed check stops the chain for the person.
+
+**A merge the daemon hands you is resolved so that both sides hold, and
+accounted for.** Where git cannot merge the base into the work item's
+branch alone, Owlery's daemon leaves the merge under way in the worktree
+and hands it to you. Your prompt names the base, the commit merged, the
+head it was merged into, each path in conflict, and for each path the
+commits of the base's side that changed it, with the work items'
+directories those commits changed. A conflict between two works is a
+judgment of what each meant, so read both sides' records before you choose
+a line, and resolve each conflict so that the behaviour of both sides
+holds. Add a case where the two works meet, one that fails where either
+side's behaviour is lost, in the merge commit or in a commit after it.
+Conclude the merge with `git -C <worktree> commit --no-edit`, which keeps
+git's message and its routing trailer, so the merge commit's first parent
+is the head before it. Rewrite no commit: no amend, no rebase, no reset,
+and no merge of another commit. Write no file of the work item's
+directory, and hand back one `account:` block in the form your prompt
+gives: a `resolved:` line with its `how:` line under it for each path in
+conflict, then a `case:` line for each case you added, or one `no-case:`
+line with the reason no case holds there. Owlery commits the account as
+the merge record with your session named, and a round reads your
+resolution against it. Where no resolution keeps both sides' behaviour,
+make no merge commit, leave the merge as it stands, and hand back one
+`no-merge:` block that says why: Owlery takes the merge back and the chain
+stops for the person. The chain command of a pane hands no merge over.
 
 **A test the sandbox refuses is left to the broad gate, and named.** In a
 role session of the daemon your commands run in the operating system's

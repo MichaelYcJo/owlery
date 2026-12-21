@@ -8,6 +8,7 @@
 import type { Wiring } from "./daemon-parts";
 import { BringUpSubject } from "./daemon-bring-up";
 import { MergeLeavesSubject } from "./daemon-merge-leaves";
+import { handsMergeAt } from "./daemon-merge-pass";
 import { PullRequestSubject } from "./daemon-pull-request";
 import { ReleaseCloseSubject } from "./daemon-release-close";
 import { MergePullRequestSubject } from "./daemon-merge-pull-request";
@@ -17,7 +18,16 @@ import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 export function wirePullRequest(root: Wiring): void {
   const { options, parts } = root;
   const mergeLeaves = new MergeLeavesSubject({ workItems: () => parts.store.workItems(), reading: (id) => root.branches.get(id), inspectionOf: (item, head) => parts.reads.inspectionOf(item, head) });
-  parts.bringUp = new BringUpSubject({ fetches: parts.fetches, start: (workItemId, base) => parts.chainStart.startBringUp(workItemId, base), workItem: (workItemId) => parts.store.workItem(workItemId)?.item, listing: (folder, base, commit) => mergeLeaves.says(folder, base, commit) });
+  parts.bringUp = new BringUpSubject({
+    fetches: parts.fetches,
+    start: (workItemId, base) => parts.chainStart.startBringUp(workItemId, base),
+    workItem: (workItemId) => parts.store.workItem(workItemId)?.item,
+    hands: async (workItemId, head) => {
+      const item = parts.store.workItem(workItemId)?.item;
+      return item !== undefined && handsMergeAt(item, head, (worktree, directory, at) => parts.chainStage.skeletonAt(worktree, directory, at));
+    },
+    listing: (folder, base, commit) => mergeLeaves.says(folder, base, commit),
+  });
   parts.pullRequest = new PullRequestSubject(options, {
     store: parts.store,
     ledger: parts.ledger,

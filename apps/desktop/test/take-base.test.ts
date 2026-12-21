@@ -3,14 +3,15 @@
 // merged (`src/daemon/take-base.ts`, #917 Scope item 7): the fetch that brings
 // a remote's base up before the hold reads it, and the merge of the base into
 // the branch in one commit of its own, which a conflict takes back (scenarios
-// P4, P14, P15 and P16). Each case runs git in a temporary clone whose remote
+// P4, P14, P15 and P16), or leaves under way for the crafter's pass on it,
+// which a later start reads as Owlery's and takes back (#920's A1, A8). Each case runs git in a temporary clone whose remote
 // is a folder of the machine, with the clone's own folder on a branch of the
 // work in place of a work item's worktree.
-import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChainStop } from "../src/daemon/chain/says";
-import { baseHoldsRead, fetchForHold, mergeBase } from "../src/daemon/take-base";
+import { baseHoldsRead, fetchForHold, handedUnderWay, mergeBase, takeBackHanded } from "../src/daemon/take-base";
 import { BaseFetches } from "../src/daemon/worktree-bases";
 import { commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -107,6 +108,25 @@ describe("the merge of the base into the work item's branch", () => {
     await expect(merging).rejects.toThrow(ChainStop);
     await expect(merging).rejects.toThrow("Owlery took back its merge of `origin/main` into the branch, which stopped in conflict at `README.md`, so the branch stands as it did before; a start of the chain tries the merge again");
     expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD"))]).toEqual([before, "", false]);
+  });
+
+  it("leaves a merge that stops in conflict under way where it is asked to, with each path as git marked it, gives the head before it, and a later read knows that merge as its own by its message, and takes it back (#920's A1, A8)", async () => {
+    const made = working();
+    writeFileSync(join(made.repo, "README.md"), "the branch's own\n");
+    git(made.repo, "commit", "--quiet", "-am", "feat: change the readme");
+    const before = commitOf(made.repo, "HEAD");
+    const read = landed(made, "README.md", "the base's own\n");
+    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])).toBe(false);
+    expect(await mergeBase(made.repo, "feat/second", { name: "origin/main", commit: read }, [TRAILER], {}, "leaves")).toBe(before);
+    expect([commitOf(made.repo, "HEAD"), git(made.repo, "diff", "--name-only", "--diff-filter=U").trim(), commitOf(made.repo, "MERGE_HEAD")]).toEqual([before, "README.md", read]);
+    // A merge of another base, or with other trailers, is no merge Owlery left.
+    expect([await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER]), await handedUnderWay(made.repo, "feat/second", "origin/other", [TRAILER]), await handedUnderWay(made.repo, "feat/second", "origin/main", ["IADD-Routing: 1795388700-other-work"])]).toEqual([true, false, false]);
+    const message = readFileSync(join(made.repo, ".git", "MERGE_MSG"), "utf8");
+    expect(await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])).toBe(true);
+    expect([commitOf(made.repo, "HEAD"), git(made.repo, "status", "--porcelain"), existsSync(join(made.repo, ".git", "MERGE_HEAD")), await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([before, "", false, false]);
+    // A message left with no merge under way is no merge to take back.
+    writeFileSync(join(made.repo, ".git", "MERGE_MSG"), message);
+    expect([await handedUnderWay(made.repo, "feat/second", "origin/main", [TRAILER]), await takeBackHanded(made.repo, "feat/second", "origin/main", [TRAILER])]).toEqual([false, false]);
   });
 
   it("gives a merge as made where its commit stands once the bounds ended git, as in a hook that runs after the merge, and leaves no merge noted as under way beside it", async () => {

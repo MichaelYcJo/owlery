@@ -18,7 +18,9 @@ import type { MergeTest } from "./merge-tree";
  * holds a commit the branch's head lacks; and `test`, what the test of the
  * merge of that commit into the head answered (`merge-tree.ts#testMerge`), or
  * null where the daemon did not ask it, since one of the others already
- * answers.
+ * answers; and `hands`, whether the work item's chain hands a merge git
+ * cannot make to its crafter (`daemon-merge-pass.ts#handsMergeAt`), read only
+ * where the test found a conflict, and false otherwise.
  */
 export interface TipReads {
   base: string;
@@ -27,6 +29,7 @@ export interface TipReads {
   fetchFailed: string | null;
   lacks: boolean;
   test: MergeTest | null;
+  hands: boolean;
 }
 
 /** What a merge held on the base's tip owes: the merge of the base into the branch, or none; and the sentence the pull request carries in `held` meanwhile. */
@@ -141,7 +144,10 @@ export class BaseTurns {
 
 /**
  * What a merge held on the base's tip owes, the first case that holds in the
- * order of H2: git cannot merge the base, with the paths in conflict; the test
+ * order of H2: git cannot merge the base, with the paths in conflict, where
+ * the work item's chain hands no such merge over, and otherwise the merge,
+ * which the chain leaves under way for the crafter's pass on it (#920), with
+ * the tip's sentence until it is made; the test
  * gave no answer; the base is a local branch, or its fetch failed, each after
  * the tip's sentence; the clone's ref of the base holds no commit the head
  * lacks, with the tip's sentence alone; and otherwise the merge, with the
@@ -150,7 +156,7 @@ export class BaseTurns {
  */
 export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
-  if (test?.merges === false) return { merges: false, held: conflictSays(base, test.paths) };
+  if (test?.merges === false) return reads.hands ? { merges: true, held: tipSays } : { merges: false, held: conflictSays(base, test.paths) };
   if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };
   if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}` };
   if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}` };
