@@ -120,26 +120,29 @@ describe("the suite's git", () => {
 });
 
 describe("the run's app folder", () => {
-  it("stands in the run's folder under the system's temporary folder while vitest runs, and is gone once the launcher ends, at vitest's own end, an interrupt, a SIGTERM and a SIGHUP", async () => {
-    // A stand-in for vitest that sets its trap first, since the case signals it once it has named its app folder, then makes the app folder it was given as the project `app`'s global setup makes it, names it, and runs until it is let go or signalled.
-    const dist = electronStandIn(["trap 'exit 7' INT TERM HUP", 'echo $$ > "$OUT/pid"', 'mkdir -p "$OWLERY_TEST_APP/dist" && : > "$OWLERY_TEST_APP/dist/main.js"', 'printf \'%s\' "$OWLERY_TEST_APP" > "$OUT/app.partial" && mv "$OUT/app.partial" "$OUT/app"', 'while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done'].join("\n"));
+  it("stands in the run's folder, under `/tmp` where the launcher was handed the person's shared temporary folder and inside the folder it was handed otherwise, while vitest runs, and is gone with what the cases left in their temporary folder there once the launcher ends, at vitest's own end, an interrupt, a SIGTERM and a SIGHUP (S3 of #1620)", async () => {
+    // A stand-in for vitest that sets its trap first, since the case signals it once it has named its app folder, then leaves a file in its temporary folder, makes the app folder it was given as the project `app`'s global setup makes it, names it, and runs until it is let go or signalled.
+    const dist = electronStandIn(["trap 'exit 7' INT TERM HUP", 'echo $$ > "$OUT/pid"', ': > "$TMPDIR/left"', 'mkdir -p "$OWLERY_TEST_APP/dist" && : > "$OWLERY_TEST_APP/dist/main.js"', 'printf \'%s\' "$OWLERY_TEST_APP" > "$OUT/app.partial" && mv "$OUT/app.partial" "$OUT/app"', 'while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done'].join("\n"));
     const launcher = ownPath("apps/desktop/scripts/test-in-electron.mjs", __filename);
-    for (const end of ["its own end", "SIGINT", "SIGTERM", "SIGHUP"] as const) {
-      const out = folder();
-      const temporary = folder();
-      // The run's mark of a held turn stands in this case's environment, so the launcher takes no slot.
-      const child = spawn(process.execPath, [launcher, "none"], { env: { ...process.env, ELECTRON_OVERRIDE_DIST_PATH: dist, ELECTRON_RUN_AS_NODE: "1", TMPDIR: temporary, OUT: out }, stdio: "ignore" });
-      // A launcher a failed case left is killed, and its stand-in ends once `$OUT` is gone.
-      cleanups.push(() => void child.kill("SIGKILL"));
-      const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
-      const app = await until(() => (existsSync(join(out, "app")) ? readFileSync(join(out, "app"), "utf8") : undefined), "the app folder the stand-in for vitest was given");
-      expect([end, dirname(dirname(app)) === temporary, basename(app), existsSync(join(app, "dist", "main.js"))]).toEqual([end, true, "app", true]);
-      if (end === "its own end") writeFileSync(join(out, "go"), "");
-      // An interrupt from the terminal reaches the launcher and vitest at once, and the launcher waits for vitest.
-      else if (end === "SIGINT") for (const pid of [child.pid as number, Number(readFileSync(join(out, "pid"), "utf8"))]) process.kill(pid, "SIGINT");
-      else child.kill(end);
-      expect([end, await exited, existsSync(app), readdirSync(temporary)]).toEqual([end, end === "its own end" ? 0 : 7, false, []]);
-    }
+    for (const handed of [true, false])
+      for (const end of ["its own end", "SIGINT", "SIGTERM", "SIGHUP"] as const) {
+        const out = folder();
+        const temporary = folder();
+        // The run's mark of a held turn stands in this case's environment, so the launcher takes no slot. `/tmp` is the shared folder by its name.
+        const child = spawn(process.execPath, [launcher, "none"], { env: { ...process.env, ELECTRON_OVERRIDE_DIST_PATH: dist, ELECTRON_RUN_AS_NODE: "1", TMPDIR: handed ? temporary : "/tmp", OUT: out }, stdio: "ignore" });
+        // A launcher a failed case left is killed, and its stand-in ends once `$OUT` is gone.
+        cleanups.push(() => void child.kill("SIGKILL"));
+        const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+        const app = await until(() => (existsSync(join(out, "app")) ? readFileSync(join(out, "app"), "utf8") : undefined), "the app folder the stand-in for vitest was given");
+        const run = dirname(app);
+        expect([handed, end, dirname(run) === (handed ? temporary : realpathSync("/tmp")), basename(app), existsSync(join(app, "dist", "main.js")), existsSync(join(handed ? temporary : join(run, "tmp"), "left"))]).toEqual([handed, end, true, "app", true, true]);
+        if (end === "its own end") writeFileSync(join(out, "go"), "");
+        // An interrupt from the terminal reaches the launcher and vitest at once, and the launcher waits for vitest.
+        else if (end === "SIGINT") for (const pid of [child.pid as number, Number(readFileSync(join(out, "pid"), "utf8"))]) process.kill(pid, "SIGINT");
+        else child.kill(end);
+        // A folder handed to the launcher is not the launcher's, so what a case left there stays.
+        expect([handed, end, await exited, existsSync(run), readdirSync(temporary)]).toEqual([handed, end, end === "its own end" ? 0 : 7, false, handed ? ["left"] : []]);
+      }
   });
 });
 
