@@ -14,7 +14,9 @@
 // release takes its number once; and a release that took another number
 // than its planned one renames its milestone, at a later read where the
 // rename failed, and the body of its pull request names both numbers (M1 to
-// M5, B1). Every daemon runs on the fake adapter, on a
+// M5, B1), where the release does not wait for the person's word on its
+// number (issue #1699's W10): a release whose merge Owlery has, or one that
+// took the word, which `GIVEN` stands for. Every daemon runs on the fake adapter, on a
 // copy of the world of `release-settle-world.ts`, whose stand-in for `gh`
 // answers as GitHub would, so no case reaches GitHub or starts an agent.
 // What the number decides stands in `release-number.test.ts`, and what the

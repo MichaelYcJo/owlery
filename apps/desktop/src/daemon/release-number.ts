@@ -134,7 +134,7 @@ export function closeNumberOf(answer: string, given: { lastTag: string | null; h
 /** A clause as the end of a sentence takes it: without the full stops at its end. */
 const clause = (text: string): string => text.replace(/\.+$/u, "");
 
-/** The sentence the close of a release keeps while the orchestrator judges its number (N1, N4), and the sentences of a release kept as planned at its close (N7, N9), each one sentence a person reads as it is. */
+/** The sentence the close of a release keeps while the orchestrator judges its number (N1, N4), the sentences of a release kept as planned at its close (N7, N9), which the release keeps in `numberTaken.says`, and the sentence of its milestone that kept its title (M5), which it keeps in `numberTaken.milestoneSays`, each one sentence a person reads as it is. */
 export const NUMBER_SAYS = {
   /** The judgment of the release's number runs, so the close waits for it (N1, N4). */
   proposing: (planned: string): string => `The orchestrator is proposing the release's number from the pull requests that merged into its branch, and the close waits for its answer: the release was planned as ${planned}.`,
