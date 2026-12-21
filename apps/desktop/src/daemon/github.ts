@@ -58,6 +58,7 @@ import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
+import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
 import { readUnplaced } from "./unplaced-checks";
 
 /** How long one call of `gh`, and the push, may run before the daemon ends it, where the options name no time. */
@@ -414,7 +415,9 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * is a draft, its checks, what GitHub says of its merge where `gh` sent
  * it (`mergeStateOf`), the verdict of the check `INSPECTION_CHECK` where
  * GitHub lists a commit status or a check run of that name
- * (`inspectionCheckIn`), and the id of its merge commit where it reads
+ * (`inspectionCheckIn`), the state of the check the read was asked for as the
+ * one that runs the repository's suite (`test-runner-check.ts#testRunnerCheckOf`),
+ * and the id of its merge commit where it reads
  * `merged` and `gh` sent one; and `inspected`, which they do not store:
  * whether that verdict, read by its name alone (`inspectedIn`) among all
  * GitHub lists on the head and not only the kept ones, passed, which
@@ -424,7 +427,7 @@ export async function editPullRequest(cli: GitHubCli, url: string, bodyFile: str
  * line's mark and judged nothing; and a status of that name whose
  * description Owlery could not read leaves the head not inspected too.
  */
-export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState" | "inspectionCheck" | "mergeCommit"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
+export type Viewed = Pick<PullRequest, "number" | "url" | "state" | "head" | "checks" | "list" | "listCount" | "mergeState" | "inspectionCheck" | "testRunner" | "mergeCommit"> & Required<Pick<PullRequest, "base" | "draft">> & { inspected: boolean };
 
 const STATES: Record<string, PullRequest["state"]> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 
@@ -444,8 +447,8 @@ export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: un
 const isMergeState = (value: unknown): value is MergeState => isRecord(value) && MERGEABLE.includes(value.mergeable as MergeState["mergeable"]) && MERGE_STATUSES.includes(value.status as MergeState["status"]);
 
 /** Reads a pull request by its address, through `gh pr view` (`viewPullRequestUpdated`). It throws where the call fails or its answer does not read. */
-export async function viewPullRequest(cli: GitHubCli, url: string): Promise<Viewed> {
-  return (await viewPullRequestUpdated(cli, url)).viewed;
+export async function viewPullRequest(cli: GitHubCli, url: string, runner: string | null = null): Promise<Viewed> {
+  return (await viewPullRequestUpdated(cli, url, runner)).viewed;
 }
 
 /**
@@ -463,8 +466,11 @@ export async function viewPullRequest(cli: GitHubCli, url: string): Promise<View
  * its description, which `gh` does not print, is read from the head's
  * combined statuses (`check-output.ts#statusesOf`) and set on that entry, and
  * where that read fails or lists no such status, the head is not inspected.
+ * `runner` is the check the work item's base names in `Test runner`
+ * (`test-runner.ts#namedCheck`), whose state at the head this read gives it
+ * then holds, or null where it names none or the caller stores no state of it.
  */
-export async function viewPullRequestUpdated(cli: GitHubCli, url: string): Promise<{ viewed: Viewed; updatedAt: string | null }> {
+export async function viewPullRequestUpdated(cli: GitHubCli, url: string, runner: string | null = null): Promise<{ viewed: Viewed; updatedAt: string | null }> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
@@ -486,9 +492,10 @@ export async function viewPullRequestUpdated(cli: GitHubCli, url: string): Promi
   // A description Owlery could not read leaves the head not inspected, since the status may hold a result that judged nothing.
   const inspected = described && inspectedIn(rollup);
   const inspectionCheck = inspectionCheckIn(rollup);
+  const testRunner = runner === null ? undefined : testRunnerCheckOf(rollup, runner, await readRunnerRuns((args) => ghCall(cli, "api", "graphql", args), url, value.headRefOid, rollup, runner), unplaced);
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
-  const viewed: Viewed = { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events, unplaced), ...(mergeState === undefined ? {} : { mergeState }), ...(inspectionCheck === undefined ? {} : { inspectionCheck }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
+  const viewed: Viewed = { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events, unplaced), ...(mergeState === undefined ? {} : { mergeState }), ...(inspectionCheck === undefined ? {} : { inspectionCheck }), ...(testRunner === undefined ? {} : { testRunner }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
   return { viewed, updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null };
 }
 
@@ -833,13 +840,14 @@ export function isPullRequest(value: unknown): value is PullRequest {
     (value.mergeState === undefined || isMergeState(value.mergeState)) &&
     (value.failedChecks === undefined || (Array.isArray(value.failedChecks) && value.failedChecks.every(isFailedCheck))) &&
     (value.inspectionCheck === undefined || isInspectionCheck(value.inspectionCheck)) &&
+    (value.testRunner === undefined || isTestRunnerCheck(value.testRunner)) &&
     (value.mergeCommit === undefined || typeof value.mergeCommit === "string") &&
     (value.comments === undefined || (Array.isArray(value.comments) && value.comments.every(isCommentEvent)))
   );
 }
 
-/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK` and the merge commit only where they stand, as a store of an earlier build holds none of them. */
+/** Only the fields of a pull request, each check with its start where it holds one, each failed-check event and each comment event a copy, and why the body was not rewritten, the base, the draft, why Owlery holds its merge, whose request for changes holds it, what GitHub says of the merge, the events, the newest run of `INSPECTION_CHECK`, the check that runs the suite and the merge commit only where they stand, as a store of an earlier build holds none of them. */
 export function pullRequestOf(value: PullRequest): PullRequest {
-  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, failedChecks, inspectionCheck, mergeCommit, comments } = value;
-  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
+  const { number, url, state, head, pushed, checks, list, listCount, readAt, failure, rewriteFailure, base, draft, held, changesHold, mergeState, failedChecks, inspectionCheck, testRunner, mergeCommit, comments } = value;
+  return { number, url, state, head, pushed, checks, list: list.map(({ name, state: checked, link, startedAt }) => ({ name, state: checked, link, ...(typeof startedAt === "string" ? { startedAt } : {}) })), listCount, readAt, failure, ...(typeof rewriteFailure === "string" ? { rewriteFailure } : {}), ...(base === undefined ? {} : { base }), ...(draft === undefined ? {} : { draft }), ...(typeof held === "string" ? { held } : {}), ...(changesHold === undefined || changesHold.length === 0 ? {} : { changesHold: [...changesHold] }), ...(mergeState === undefined ? {} : { mergeState: { mergeable: mergeState.mergeable, status: mergeState.status } }), ...(failedChecks === undefined ? {} : { failedChecks: failedChecks.map(failedCheckOf) }), ...(inspectionCheck === undefined ? {} : { inspectionCheck: { state: inspectionCheck.state, link: inspectionCheck.link } }), ...(testRunner === undefined ? {} : { testRunner: { name: testRunner.name, state: testRunner.state } }), ...(mergeCommit === undefined ? {} : { mergeCommit }), ...(comments === undefined ? {} : { comments: comments.map(commentEventOf) }) };
 }

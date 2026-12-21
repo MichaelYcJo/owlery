@@ -4,11 +4,13 @@
 import type { Inspection } from "../../shared/protocol-chain";
 import { INSPECTION_CHECK, type PullRequest } from "../../shared/protocol-github";
 import { matchesBranch, mergesInto } from "../../shared/protocol-route";
+import { testRunnerHeldSays } from "../../shared/test-runner-says";
 import type { BaseTip } from "../base-tip";
 import type { HeadRuns } from "../head-runs";
 import type { MergeMethodRead } from "../merge-method";
 import type { MergeReviews } from "../merge-reviews";
 import type { RouteRows } from "../routing-declaration";
+import type { BaseTestRunner } from "../test-runner";
 import { bodyUnwrittenSays, heavyUnreadSays } from "./says";
 
 /** The `Destination` answer of a `routing.md` that sends the work to a pull request, as `pr-check/lib/routing.py#OPEN_PR` spells it. */
@@ -84,7 +86,12 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * branch's head the daemon read; the inspection is cleared there; the head is
  * `pushed`, the commit Owlery last sent with the pull request's body, so
  * the body carries that inspection (`bodyUnwrittenSays`, judged before the
- * checks); and every
+ * checks); the check the work item's base names in `Test runner`, where it
+ * names one (`testRunner`), passed at that head, the pull request's state of
+ * another check, or none, reading as that check absent, and a base git could
+ * not read holding the merge, since it may name one
+ * (`test-runner.ts#baseTestRunner`), both judged before the other checks so
+ * the sentence names that check; and every
  * newest run of every check GitHub lists passed, concluded neutral or was skipped, with
  * `INSPECTION_CHECK` concluded `SUCCESS` among them, since a `NEUTRAL` or a
  * `SKIPPED` one, and a commit status of that name whose description is the
@@ -123,11 +130,13 @@ export function mergeOwed(given: {
   destination: string | null;
   chosen: boolean;
   chosenBase: string | null;
-  pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list" | "inspectionCheck"> & { base: string; draft: boolean; inspected: boolean };
+  pullRequest: Pick<PullRequest, "state" | "head" | "checks" | "list" | "inspectionCheck" | "testRunner"> & { base: string; draft: boolean; inspected: boolean };
   head: string;
   /** The stored pull request's `pushed`, after the read's rewrite of the body. */
   pushed: string;
   inspection: Inspection | null;
+  /** What the work item's base says under `Test runner`, at the read that gave the pull request. */
+  testRunner: BaseTestRunner;
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
   unread: { heavy: number; steps: number };
@@ -149,6 +158,12 @@ export function mergeOwed(given: {
   if (pullRequest.head !== given.head) return held(`The pull request's head ${pullRequest.head.slice(0, 7)} is not the branch's head ${given.head.slice(0, 7)}, so Owlery does not merge it.`);
   if (given.inspection?.state !== "cleared") return held("No inspection is cleared at the pull request's head, so Owlery does not merge it.");
   if (pullRequest.head !== given.pushed) return held(bodyUnwrittenSays);
+  if (given.testRunner.is === "unreadable") return held(given.testRunner.says);
+  if (given.testRunner.is === "named") {
+    const { name } = given.testRunner;
+    const state = pullRequest.testRunner?.name === name ? pullRequest.testRunner.state : "absent";
+    if (state !== "passed") return held(testRunnerHeldSays(name, state));
+  }
   if (pullRequest.checks === "pending") return held("A check on the pull request's head still runs, and Owlery merges once Owlery's inspection has passed and no other check has failed or is still running, so a check GitHub skipped lets the merge go.");
   const failed = pullRequest.list.find((check) => check.state === "failed");
   if (pullRequest.checks === "failed") return held(`The check ${failed?.name ?? "of the pull request"} failed on the pull request's head, so Owlery does not merge it.`);

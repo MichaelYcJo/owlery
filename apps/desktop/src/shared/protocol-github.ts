@@ -35,6 +35,21 @@ export interface InspectionCheck {
   link: string | null;
 }
 
+/**
+ * The check a repository names in the key `Test runner` of the records
+ * root's `config.json`, the one that runs its suite, as the work item's base
+ * holds the key, and what the last read of a pull request found of it at the
+ * head that read gave (`daemon/test-runner-check.ts#testRunnerCheckOf`):
+ * `absent` where GitHub lists no check of that name, `failed` where one
+ * failed, was cancelled or timed out, `pending` where one has not ended,
+ * `neutral` and `skipped` where one ended so, and `passed` where every one of
+ * that name passed, the one state that lets a merge of Owlery's through.
+ */
+export interface TestRunnerCheck {
+  name: string;
+  state: "absent" | "failed" | "pending" | "neutral" | "skipped" | "passed";
+}
+
 /** A release of a repository whose GitHub Release waits as a draft, as the daemon read it through the person's `gh`: the release's title as GitHub gives it, which may be empty, its tag, the address of its page, where the person reads, edits and publishes it, and when GitHub made it, in ISO 8601. */
 export interface DraftRelease {
   name: string;
@@ -120,6 +135,8 @@ export interface PullRequest {
   failedChecks?: FailedCheck[];
   /** What the last read that succeeded found of the newest run of the check `INSPECTION_CHECK` at the head (`InspectionCheck`), which each store of a successful read writes with the read's other facts, and a read that failed keeps. It is absent where that read listed no check run and no status context of that name, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no reading of the check. */
   inspectionCheck?: InspectionCheck;
+  /** The check the work item's base names as the one that runs the repository's suite, and its state at `head` (`TestRunnerCheck`), as the last read that succeeded found both; a read that failed keeps it. It is absent where the base names no check, where git could not read the base, and after the read a press of "Merge" makes until the watch reads the pull request again; a daemon of an earlier build and a store it wrote hold none. A client reads its absence as no hold of its own. */
+  testRunner?: TestRunnerCheck;
   /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
   mergeCommit?: string;
   /** One event for each review, comment on the diff and comment of the conversation that a login other than the person's own wrote, as the last comments read that succeeded gave them, oldest first (`daemon/comment-events.ts#commentsAfter`). It carries no text, which a client asks for with `readPullRequestComments`. It is absent where no such event stands, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no event. */

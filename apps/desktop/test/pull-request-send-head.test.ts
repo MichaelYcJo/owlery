@@ -72,7 +72,7 @@ async function cleared() {
   const send = async (baseBranch = "main", follows: string | null = null): Promise<string> => {
     const at = head(repo);
     try {
-      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, baseBranch, baseCommit: main, title: "Cleared work", bodyFile: join(base, "body.md"), body: () => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }) });
+      await sendHead({ cli, worktree: repo, branch: BRANCH, head: at, from: main, follows, baseBranch, baseCommit: main, title: "Cleared work", testRunner: null, bodyFile: join(base, "body.md"), body: () => clearedBody(repo, join(repo, DIRECTORY), at, { entries: [], unread: 0 }) });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }

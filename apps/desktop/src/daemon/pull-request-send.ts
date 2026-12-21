@@ -25,7 +25,7 @@ import { refuseUnlinked } from "./shot-links";
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, the file the body is written to, and what composes the body, asked once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, the check the work item's base names in `Test runner`, whose state the last read gives (`github.ts#viewPullRequest`), or null where it names none (`testRunner`), the file the body is written to, and what composes the body, asked once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
@@ -36,6 +36,7 @@ export interface Sending {
   baseBranch: string | null;
   baseCommit: string | null;
   title: string;
+  testRunner: string | null;
   bodyFile: string;
   body: () => Promise<SendBody>;
 }
@@ -148,7 +149,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
     if (body.under === "cleared") await replaceSections(cli, worktree, head, open, body, sending.bodyFile);
     url = open.url;
   }
-  const { inspected: _, ...viewed } = await viewPullRequest(cli, url);
+  const { inspected: _, ...viewed } = await viewPullRequest(cli, url, sending.testRunner);
   return { viewed, opened: open === undefined };
 }
 

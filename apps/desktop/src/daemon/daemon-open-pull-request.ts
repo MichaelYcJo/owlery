@@ -23,6 +23,7 @@ import type { ReadsSubject } from "./daemon-reads";
 import type { BranchReading, WorkItemsSubject } from "./daemon-work-items";
 import { workItemDirectory } from "./decision-record";
 import { PR_POLL_MS } from "./github";
+import { baseTestRunner, namedCheck } from "./test-runner";
 import { basePrefix } from "./hotfix-prefix";
 import type { Ledger } from "./ledger";
 import { pressPlan, pressSays, pressTurn, sendFailedSays } from "./pull-request-press";
@@ -168,7 +169,7 @@ export class OpenPullRequestSubject {
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: namedCheck(await baseTestRunner(item)), bodyFile: file.file, body });
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
       throw new Error(sendFailedSays(error));
