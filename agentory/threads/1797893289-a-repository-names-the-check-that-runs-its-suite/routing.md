@@ -18,4 +18,4 @@ The framer runs on Fable: the owner's message names it, and the issue's comment 
 
 `Implementation` and `Review` follow the same comment, which names a crafter, a proofer and an inspector, each on Opus.
 
-The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The order of the milestone's description, read on 2026-12-22, puts this work item after #1791, since both change `agents/crafter.md` and `skills/implement/SKILL.md` of the role bundle. The frame is drawn before #1791 is built, and its build waits for that merge.
+The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The order of the milestone's description, read on 2026-12-22, puts this work item after #1791, since both change `agents/crafter.md` and `skills/implement/SKILL.md` of the role bundle. The frame is drawn before #1791 is built, and `frame/plan.md` *Overlap with the release* says which phases of the build wait for it and for the release's other items.

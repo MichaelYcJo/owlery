@@ -37,7 +37,7 @@ A phase runs its test files from `apps/desktop` with `node scripts/test-in-elect
 
 The issue's second *Done when* item, the fast checks, is no phase here (`frame/design.md` *Out* item 1).
 
-**Where the work is cut.** Phases 1 and 2 merge on their own: with them alone a repository that names a check still takes the local run, and each merge Owlery makes also waits for the check, so nothing merges on less than it does today. Phases 3 to 5 then stand as a second pull request. Phase 4 never merges before phases 1 to 3, since it removes the local run that the hold of phase 1 and the arm of phase 3 replace.
+**Where the work is cut.** Phases 1 and 2 merge on their own: with them alone a repository that names a check still takes the local run, and each merge Owlery makes also waits for the check, so nothing merges on less than it does today. Phases 3 to 5 then stand as a second pull request, of which phase 3 may go with the first part, since it waits for no other item (*Overlap with the release*). Phase 4 never merges before phases 1 to 3, since it removes the local run that the hold of phase 1 and the arm of phase 3 replace.
 
 ## Overlap with the release
 
@@ -45,15 +45,15 @@ Read on 2026-12-22: the issues #1522, #1632, #1790, #1791, #1792, #1793 and #179
 
 | Work item | Where both change | Merges first | Grounds |
 |---|---|---|---|
-| #1522 with #1632 | #1522 moves this repository's records root to the AICD line, and the rename reaches the bundle's texts that *Scope* item 10 rewrites | #1522 with #1632 | The milestone orders it first, and this work then writes its sentences in the spellings the base holds |
-| #1793 | `apps/desktop/role-bundle/agents/inspector.md`, `skills/core/SKILL.md` and `skills/verify/SKILL.md` of the bundle, and the daemon's run of the gate and of the inspection. #1793 rewrites what the inspector withholds on and how it reads the gate's record; this work adds what the inspector does where no record stands | #1793 | It is a fix of withheld inspections and the smaller change. This work's sentence that an absent run is no ground for `withheld` is written into the rule #1793 leaves, and row 31's prompt line stands on its reading of a run's record |
-| #1790 | `apps/desktop/src/daemon/chain/step.ts`, where #1790 changes which round is owed and this work which check is owed; and the rule #1790 takes that a round and the inspector take the broad run's word for the build's green cases | #1790 | Under a name no broad run stands before the inspection, so this work writes, into the rule as #1790 leaves it, that the named check answers those cases |
-| #1792 | The spellings of a `gaps.md` row that defers the suite to the broad run, where #1792 takes them into the bundle's forms | #1792 | This work adds the named check as what answers such a row, in the form #1792 leaves |
-| #1791 | `apps/desktop/role-bundle/agents/crafter.md`: #1791 rewrites how a crafter opens its documents, and this work changes one sentence on who runs the broad gate | #1791 | The milestone orders it first, and this work's one sentence merges into either text |
-| #1794 | The inspection's stage: #1794 resumes the inspector's session at a run after a `withheld` verdict, and this work adds lines to the inspection's prompt | either | The two change different parts of the stage. #1794 lowers the cost that the row of *Alternatives considered* opening "Take `7255c0c2`" names, so the reading of `frame/design.md` *The reading that shows the change acted* is taken after both |
-| The issue the fast checks are filed as | None in code. Both add a key to the list of `docs/aicd.md` *The root and its configuration* | either | Each adds its own key to one sentence, and the later one merges the base |
+| #1522 with #1632 | Phase 5. #1522 moves this repository's records root to the AICD line, and the rename reaches the bundle's texts that *Scope* item 10 rewrites | #1522 with #1632 | The milestone orders it first, and this work then writes its sentences in the spellings the base holds |
+| #1793 | Phases 4 and 5. `apps/desktop/role-bundle/agents/inspector.md`, `skills/core/SKILL.md` and `skills/verify/SKILL.md` of the bundle, and the daemon's run of the gate and of the inspection. #1793 rewrites what the inspector withholds on and how it reads the gate's record; this work adds what the inspector does where no record stands | #1793 | It is a fix of withheld inspections and the smaller change. This work's sentence that an absent run is no ground for `withheld` is written into the rule #1793 leaves, and row 31's prompt line stands on its reading of a run's record |
+| #1790 | Phases 4 and 5. `apps/desktop/src/daemon/chain/step.ts`, where #1790 changes which round is owed and this work which check is owed; and the rule #1790 takes that a round and the inspector take the broad run's word for the build's green cases | #1790 | Under a name no broad run stands before the inspection, so this work writes, into the rule as #1790 leaves it, that the named check answers those cases |
+| #1792 | Phase 5. The spellings of a `gaps.md` row that defers the suite to the broad run, where #1792 takes them into the bundle's forms | #1792 | This work adds the named check as what answers such a row, in the form #1792 leaves |
+| #1791 | Phase 5. `apps/desktop/role-bundle/agents/crafter.md` and `skills/agent-contract/SKILL.md` of the bundle: #1791 rewrites how a crafter opens its documents and adds rules to the contract, and this work changes one sentence of each on who runs the broad gate and when | #1791 | The milestone orders it first, and this work's one sentence merges into either text |
+| #1794 | Phase 4. The inspection's stage: #1794 resumes the inspector's session at a run after a `withheld` verdict, and this work adds lines to the inspection's prompt | either | The two change different parts of the stage. #1794 lowers the cost that the row of *Alternatives considered* opening "Take `7255c0c2`" names, so the reading of `frame/design.md` *The reading that shows the change acted* is taken after both |
+| The issue the fast checks are filed as | Phase 2. None in code. Both add a key to the list of `docs/aicd.md` *The root and its configuration* | either | Each adds its own key to one sentence, and the later one merges the base |
 
-This work's build waits for each item above that merges first, and takes it by a merge of the base.
+Phases 1 to 3 wait for no item above: they change the merges, the window, the pull request check and `docs/aicd.md`, which none of those issues names. So the first part of *Where the work is cut* is built and merged without waiting. The build of phases 4 and 5 waits for each item whose row names the phase and that merges first, and takes it by a merge of the base.
 
 ## Operational impact
 
@@ -67,4 +67,4 @@ This work's build waits for each item above that merges first, and takes it by a
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| | | | |
+| 2026-12-22 | What did the reading of the frame against the issue propose? 4 proposals: 4 agree, 0 agree with a change, 0 reject | The frame as committed at `a14ba060e` | AgenticSeal's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
