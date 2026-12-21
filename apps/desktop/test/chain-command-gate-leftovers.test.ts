@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
-import { earlierRunSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { earlierRunSays, gateAgainSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
@@ -121,7 +122,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(head(twice.repo)).toBe(before);
   });
 
-  it("are named, where earlier runs left them, in the sentence above the run block of a run again that passed and in the refusal where both runs failed, each with how many, the cores and their ids, as the daemon's chain names them (A4)", async () => {
+  it("are named, where earlier runs left them, in the line said before the second run asks for its turn, in the sentence above the run block of a run again that passed and in the refusal where both runs failed, each with how many, the cores and their ids, as the daemon's chain names them (A4, Scope item 3)", async () => {
     const outPassed = outside();
     const passing = await toGate(`if [ -e "$OUT/first" ]; then exit 0; fi; touch "$OUT/first"; exit 3`, outPassed);
     const spun = await spinsLeft(cleanups, outPassed, runsOf(outPassed));
@@ -132,6 +133,9 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: "LEFT" })).replace("LEFT", () => spunNamed(spun));
     expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    /** The pattern of the line of the run again, which names the process `pid`. */
+    const againSaid = (pid: number): RegExp => new RegExp(`^${escaped(gateAgainSays(BROAD_GATE, "LEFT")).replace("LEFT", () => spunNamed(pid))}$`, "u");
+    expect(passing.told.filter((line) => againSaid(spun).test(line))).toHaveLength(1);
 
     const outFailed = outside();
     const failing = await toGate("echo the suite is red; exit 3", outFailed);
@@ -142,6 +146,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(refused.code).toBe(1);
     const why = escaped(twiceFailedWhy("the command exited with code 3", "the command exited with code 3", "LEFT")).replace("LEFT", () => spunNamed(left));
     expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
+    expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(head(failing.repo)).toBe(before);
   });
 });

@@ -20,7 +20,7 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ChainStop, gateAgainSays, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -495,10 +495,13 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * machine's processes once and lists each the run left, one still in the
  * group the command's shell led or one whose arguments name the run's
  * folder (`gate-leftovers.ts#runLeftovers`), and ends none of them. Where
- * the run runs once more, the sentence of the earlier run and the refusal
- * where both runs failed name, inside them, the processes earlier runs left
- * that the same reading found (`gate-leftovers.ts#earlierLeftoversOf`,
- * `#earlierLeftWords`). A pass
+ * the run runs once more, it says on the error output, before the second
+ * run asks for its turn, that the check runs once more, alone
+ * (`chain/says.ts#gateAgainSays`), as the daemon's chain says it while its
+ * second run waits and runs; that line, the sentence of the earlier run and
+ * the refusal where both runs failed name, inside them, the processes
+ * earlier runs left that the same reading found
+ * (`gate-leftovers.ts#earlierLeftoversOf`, `#earlierLeftWords`). A pass
  * commits one run block, with a line `check: <name>` where the check is not
  * the broad gate, below the sentence of the earlier run where there was one,
  * with the paragraph of the processes that run left below it, below the
@@ -536,6 +539,8 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   if (first.failure !== null) {
     if (first.again === null) throw new Refusal(`${gateStoppedSays(check, first.failure)}\n${first.output}`);
     earlier = { says: first.again.says, left: leftParagraph(first.left, "earlier") };
+    // The pane hears of the run again, with what earlier runs left, before the second run asks for its turn, as the daemon's chain says it in the window.
+    context.say(gateAgainSays(check, first.again.left));
     const second = await gateRun(context, at.worktree, place, standing, base, check, true);
     if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure, first.again.left))}\n${second.output}`);
     passed = second;

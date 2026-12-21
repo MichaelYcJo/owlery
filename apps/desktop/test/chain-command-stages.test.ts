@@ -12,13 +12,14 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ROUNDS_CEILING } from "../src/daemon/chain/step";
-import { earlierRunSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
+import { earlierRunSays, gateAgainSays, stoppedSays, twiceFailedWhy } from "../src/daemon/chain/says";
 import { earlierLeftWords } from "../src/daemon/gate-leftovers";
 import { routingText } from "../src/daemon/chain/routing";
 import { BUILD_IN_A_PANE, FRAME_IN_A_PANE, ceilingRefusesSays } from "../src/daemon/chain-command-stages";
 import { noDaemonSays, waitingSays } from "../src/daemon/chain-command-own-ends";
 import { USAGE } from "../src/daemon/chain-command-here";
 import { BROAD_GATE_NAME, MachineTurns } from "../src/daemon/machine-turns";
+import { BROAD_GATE } from "../src/shared/protocol-chain";
 import { inside } from "../src/daemon/hooks";
 import { type StageLine, TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { readDecisionRecord } from "../src/daemon/decision-record-text";
@@ -693,8 +694,8 @@ describe("the chain command", () => {
     // A command that asks while the first run runs takes the turn after it, and the second run waits for it to end and for nothing else.
     const other = turns.ask({ folder: once.folder, name: "test", place: "build" });
     writeFileSync(join(once.folder, "go"), "");
-    await until(() => (once.told.length > 0 ? true : undefined), "a stage line the gate's second run told", { read: () => once.told });
-    expect(once.told).toEqual([waitingSays(BROAD_GATE_NAME, 0)]);
+    await until(() => (once.told.length > 1 ? true : undefined), "the line of the run again and a stage line the gate's second run told", { read: () => once.told });
+    expect(once.told).toEqual([gateAgainSays(BROAD_GATE, none), waitingSays(BROAD_GATE_NAME, 0)]);
     expect(turns.queue().map(({ name, state }) => [name, state])).toEqual([
       ["test", "running"],
       [BROAD_GATE_NAME, "waiting"],
