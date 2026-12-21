@@ -165,13 +165,13 @@ describe("the leftovers of earlier runs", () => {
   /** A process with parent 1 whose arguments name `command`. */
   const orphan = (pid: number, command: string, more: Partial<MachineProcess> = {}): MachineProcess => listed(pid, { parent: 1, command, ...more });
 
-  it("are the processes with parent 1 whose arguments name a run's folder in the folder that holds the run's, or a path inside one, by its real path or with its leading `/private` taken off, and each process that descends from one whatever its arguments, the one that used the most of a core first and the lower id first between two equal (Scope item 1, H1)", () => {
+  it("are the processes with parent 1 whose arguments name a path inside a run's folder in the folder that holds the run's, by its real path or with its leading `/private` taken off, and each process that descends from one whatever its arguments, the one that used the most of a core first and the lower id first between two equal (Scope item 1, H1)", () => {
     const processes = [
       orphan(801, "/bin/sh /private/tmp/owlery-gate-123-aaaaaa/tmp/spin.sh", { percent: 50 }),
       orphan(802, "/usr/bin/perl /tmp/owlery-gate-x/tmp/a", { percent: 99.5 }),
       listed(803, { parent: 802, command: "/bin/sleep 9" }),
       listed(804, { parent: 803, command: "/bin/cat", percent: 50 }),
-      orphan(805, "/usr/bin/a --dir=/tmp/owlery-gate-y"),
+      orphan(805, "/usr/bin/a --dir=/tmp/owlery-gate-y/tmp"),
     ];
     expect(earlierLeftoversOf(processes, RUN)).toEqual([
       { pid: 802, percent: 99.5 },
@@ -182,7 +182,7 @@ describe("the leftovers of earlier runs", () => {
     ]);
   });
 
-  it("leave out a process whose parent is not 1 and that descends from no leftover, one that names a folder under another parent or of another prefix, one with parent 1 that names no run's folder, one that has exited, and what the run that just failed left, with what descends from it (A7)", () => {
+  it("leave out a process whose parent is not 1 and that descends from no leftover, one that names a folder under another parent or of another prefix, one that names a run's folder itself and no path inside it, one with parent 1 that names no run's folder, one that has exited, and what the run that just failed left, with what descends from it (A7)", () => {
     const processes = [
       // A run beside: its process still has its parent.
       listed(901, { command: "/bin/sh /tmp/owlery-gate-q/tmp/a" }),
@@ -190,6 +190,7 @@ describe("the leftovers of earlier runs", () => {
       orphan(903, "/bin/sh /private/var/folders/x/owlery-gate-q/a"),
       orphan(904, "/bin/sh /tmp/owlery-gatex/a /tmp/owlery-other/b"),
       orphan(905, "/usr/libexec/a daemon"),
+      orphan(912, "/usr/bin/tail -f /tmp/owlery-gate-q /tmp/owlery-gate-r"),
       orphan(906, "/bin/sh /tmp/owlery-gate-q/a", { state: "Z" }),
       orphan(907, "/bin/sh /tmp/owlery-gate-q/b"),
       listed(908, { parent: 907, state: "Z+" }),
@@ -199,6 +200,8 @@ describe("the leftovers of earlier runs", () => {
       listed(911, { parent: 909 }),
     ];
     expect(earlierLeftoversOf(processes, RUN)).toEqual([{ pid: 907, percent: 0 }]);
+    // A parent whose path holds characters a pattern reads as more is matched as the characters it holds.
+    expect(earlierLeftoversOf([orphan(1, "/bin/sh /x/aXb/owlery-gate-k/z"), orphan(2, "/bin/sh /x/a.b/owlery-gate-k/z")], { group: 9, folder: "/x/a.b/owlery-gate-1-q" }).map(({ pid }) => pid)).toEqual([2]);
   });
 
   it("are taken from the one reading at the run's end, and only where they are asked for, so a run that does not run once more reads nothing more; a reading that failed gives why, and a command that did not start reads nothing (A13, A6)", async () => {

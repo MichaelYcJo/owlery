@@ -145,13 +145,10 @@ function pathsOf(path: string): string[] {
   return path.startsWith("/private/") ? [path, path.slice("/private".length)] : [path];
 }
 
-/** Whether a command line names a run's folder directly in `parent`, by `parent` followed by `/` and `GATE_FOLDER_PREFIX`, or a path inside such a folder, where no letter, digit, `.`, `_`, `~`, `-` or `/` stands before `parent`: a folder of a longer path that ends with `parent`'s name is under another parent. */
+/** Whether a command line names a path inside a run's folder directly in `parent`: `parent`, `/`, a name that opens with `GATE_FOLDER_PREFIX` and holds no `/` and no white space, then `/`, where no letter, digit, `.`, `_`, `~`, `-` or `/` stands before `parent`, since a folder of a longer path that ends with `parent`'s name is under another parent. */
 function namesRunFolderIn(command: string, parent: string): boolean {
-  const opening = `${parent}/${GATE_FOLDER_PREFIX}`;
-  for (let at = command.indexOf(opening); at !== -1; at = command.indexOf(opening, at + 1)) {
-    if (at === 0 || !/[\p{L}\p{N}._~/-]/u.test(command.charAt(at - 1))) return true;
-  }
-  return false;
+  const inside = new RegExp(`(?<![\\p{L}\\p{N}._~/-])${parent.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/${GATE_FOLDER_PREFIX}[^/\\s]*/`, "u");
+  return inside.test(command);
 }
 
 /**
