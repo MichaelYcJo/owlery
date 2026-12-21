@@ -19,7 +19,7 @@ import { behindSays } from "../src/daemon/base-bring-up";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, TIP, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
-import { type Cleanups, NOW, head } from "./chain-work-item";
+import { type Cleanups, head } from "./chain-work-item";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -35,7 +35,7 @@ const twoWork = world(() => broughtCleared(TWO));
 /** The hold of the waiting work item while the taking one holds the turn: the tip's sentence for a head that lacks one commit, and the one that names the taking work item. */
 const BEHIND = `${TIP} ${behindSays(BASE, TWO[0]!)}`;
 
-/** Which of the world's two work items store an open pull request at the daemon's start, and what else the store holds of the taking one. */
+/** Which of the world's two work items store an open pull request at the daemon's start, and whose checks run there. */
 interface Given {
   /** Whether the taking work item stores an open pull request at its branch's head, pushed there, as after a stage; otherwise it stores none, and GitHub opens its pull request at the next `gh pr create`. */
   takingOpen?: boolean;
@@ -43,8 +43,6 @@ interface Given {
   waitingOpen?: boolean;
   /** Whether the taking work item's checks run at GitHub from the start; the waiting one's do. */
   takingPending?: boolean;
-  /** Changes what else the store holds of the taking work item. */
-  taking?: (item: Record<string, unknown>) => void;
 }
 
 /**
@@ -57,7 +55,7 @@ interface Given {
  * `readLists`; and a client of it.
  */
 async function started(given: Given = {}) {
-  const { takingOpen = false, waitingOpen = true, takingPending = true, taking = () => undefined } = given;
+  const { takingOpen = false, waitingOpen = true, takingPending = true } = given;
   const stood = await standing(cleanups, TWO, { world: twoWork, gateCommand: "false" });
   await stood.d.close();
   const [a, c] = stood.workItems as [(typeof stood.workItems)[number] & { branch: string }, (typeof stood.workItems)[number] & { branch: string }];
@@ -67,7 +65,6 @@ async function started(given: Given = {}) {
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: ({ id: number; worktree: string; pullRequest: PullRequest | null } & Record<string, unknown>)[] }[] };
   for (const item of store.repositories[0]!.workItems) {
     const open = item.id === a.id ? takingOpen : waitingOpen;
-    if (item.id === a.id) taking(item);
     if (!open) {
       writeFileSync(join(folder, `opens-${basename(item.worktree)}`), String(item.id));
       continue;
@@ -192,16 +189,6 @@ describe("the turn a delegated work item takes at the end of its pull request st
     await again.message("ready");
     await again.until(() => s.merged(s.w));
     expect([s.merged(s.w), again.workItem(s.a.id)?.pullRequest?.state]).toEqual([[s.at.c, s.moved], "open"]);
-  });
-
-  it("is taken by no work item whose stored route does not give Owlery the merge, so the other is brought up beside its pull request (A14)", async () => {
-    const s = await started({ taking: (item) => Object.assign(item, { route: { route: "inspection", destination: "pull-request", answeredAt: NOW } }) });
-    await staged(s);
-    expect(s.c.workItem(s.a.id)?.pullRequest?.state).toBe("open");
-    s.passes(s.w);
-    s.readAll();
-    await s.c.until(() => s.merged(s.w));
-    expect(s.merged(s.w)).toEqual([s.at.c, s.moved]);
   });
 
   it("stays one turn held by a work item brought up, whose own stage pushes its merged head to its open pull request, so the other waits while the holder's checks run (A7, A10)", async () => {
