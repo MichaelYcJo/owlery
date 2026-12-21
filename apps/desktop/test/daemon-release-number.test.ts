@@ -35,7 +35,7 @@ import { told } from "./daemon-role-sessions-cases";
 import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 
 /** The grounds of the answer the fake orchestrator gives. */
 const GROUNDS = "A person gains a new step in the release's close.";
@@ -388,12 +388,16 @@ describe("the release's milestone and the body of its pull request once the rele
     await subject.close();
   });
 
-  it("keeps nothing of a rename the daemon's close ended, and the next daemon renames the milestone (M5)", async () => {
+  it("holds the read of the close while the rename runs, keeps nothing of a rename the daemon's close ended, and the next daemon renames the milestone (M5)", async () => {
     const w = await settling({ release: { ...RELEASE, milestone: MILESTONE } });
     const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
     gh.hold("read");
     const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
     await run.c.until(() => (gh.held() ? true : undefined));
+    const reads = w.reads();
+    // A wait that measures time on purpose: the read waits for the rename, so it lists no pull request into the branch, nor does a later read, within five of the close's intervals.
+    await pause(200 * 5, "the read that renames lists nothing more while the rename waits");
+    expect(w.reads()).toBe(reads);
     await run.d.close();
     expect(kept(w).map(({ version, milestone, numberTaken }) => [version, milestone?.title, numberTaken?.says])).toEqual([["0.9.0", "release: 0.8.0", null]]);
     rmSync(join(w.base, "milestone-gh", "hold-read"));
