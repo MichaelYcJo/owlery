@@ -277,6 +277,8 @@ describe("the settler's judgment of a release's settle", () => {
     const adapter = settler(w.remote, { "docs/rules.md": "# Rules\n\nA rule the design stated.\n" }, 2_000);
     const run = await w.start({ roleAdapter: adapter });
     await run.release((release) => release.close?.says === judgmentSays.working("0.8.0", tip));
+    // The daemon starts the adapter only after the settle's worktree and its own reads of git, so the case reads the start once it came (#1751).
+    await run.c.until(() => (adapter.starts.length > 0 ? true : undefined));
     run.c.send({ type: "setRepository", requestId: 1, id: 1, settlesReleases: false });
     await run.c.message("done", (m) => m.requestId === 1);
     await readsMore(w, run);
