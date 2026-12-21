@@ -170,14 +170,14 @@ describe("the person's word on a release's number in the built app (#1699's F1)"
     await value(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
     const second = `document.querySelector("#release-releases > li:nth-child(2) > span.sentence")`;
     const third = `document.querySelector("#release-releases > li:nth-child(3) > span.sentence")`;
-    const waits = NUMBER_SAYS.waitsForWord("1.1.0");
-    await app.until(`${second}?.textContent.includes(${JSON.stringify(waits)}) && document.getElementById("release-word-2") !== null && ${third} !== null`, "the kept release's row with the wait and its field, and the third release's row");
+    await app.until(`document.getElementById("release-word-2")?.closest("li") === document.querySelector("#release-releases > li:nth-child(2)") && ${third} !== null && ${third}.textContent.includes("The release takes 1.2.0")`, "the kept release's row with its field, and the third release's row");
     // Before the word the daemon's sentence stands as it is, and the field's hint is the one before the step's.
     expect(await value<string>(`${second}.textContent`)).toContain(KEPT_SAYS);
     // The release of release 0.15.0 offers no field and no press, and its row does not wait for the word.
     expect(await value<boolean>(`document.getElementById("release-word-3") === null && document.getElementById("release-word-press-3") === null`)).toBe(true);
-    expect(await value<string>(`${third}.textContent`)).toContain("The release takes 1.2.0, planned as 1.1.5.");
+    expect(await value<string>(`${third}.textContent`)).toContain("The release takes 1.2.0, planned as 1.1.5, the number the orchestrator proposed on these grounds: ");
     expect(await value<string>(`${third}.textContent`)).not.toContain("The close waits for your word");
+    expect(await value<string>(`${second}.textContent`)).not.toContain("The release takes 1.1.5");
     await type("release-word-2", "1.1.5");
     await app.click("#release-word-press-2");
     const marked = `The release takes 1.1.5, planned as 1.1.0, the number you gave. Before your word this held: ${KEPT_SAYS}`;
