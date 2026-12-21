@@ -332,8 +332,7 @@ export class ReleaseNumberSubject {
 
   /**
    * Reads and keeps one word (`answerReleaseNumber`): the sentence of its
-   * refusal, or null where the word was kept or the daemon's close ended its
-   * read of the remote's tags, which keeps nothing.
+   * refusal, or null where the word was kept.
    */
   private async word(releaseId: number, word: string): Promise<string | null> {
     const refusal = (): string | null => {
@@ -343,18 +342,13 @@ export class ReleaseNumberSubject {
     const first = refusal();
     const release = this.uses.releases.release(releaseId);
     if (first !== null || release === undefined) return first;
+    // A read the daemon's close ended fails, so its word is refused, and the refusal is sent to no client.
     const read = await this.tagsOf(release, word);
-    if (this.closing.signal.aborted) return null;
     const refused = refusal() ?? tagsRefusal(word, read);
     if (refused !== null) return refused;
-    const judgment = this.judging.get(releaseId);
-    if (judgment !== undefined) {
-      // The word is the number the release takes, so the judgment's answer is not taken, and its session is stopped as a request stops one (W5).
-      judgment.cut = true;
-      this.judging.delete(releaseId);
-      const { session } = judgment;
-      if (session.info.state === "working" || session.info.state === "queued") void this.uses.roleSessions.stopHeadless(session, WORD_STOPS, "request");
-    }
+    // The word is the number the release takes, so the store takes none of the judgment's answer (`releases.ts#ReleaseStore.takeNumber`), and its session is stopped as a request stops one (W5).
+    const session = this.judging.get(releaseId)?.session;
+    if (session !== undefined && (session.info.state === "working" || session.info.state === "queued")) void this.uses.roleSessions.stopHeadless(session, WORD_STOPS, "request");
     // The store and the checks above are read in one turn of the loop, so nothing changed the release between them.
     this.uses.releases.giveWord(releaseId, word, (this.options.now ?? Date.now)());
     this.uses.broadcastInbox();

@@ -541,7 +541,7 @@ describe("the person's word on a release's number", () => {
     expect(kept(w)[1]).toMatchObject({ version: "0.7.5", numberTaken: null });
   });
 
-  it("keeps the wait across the daemon's end, read from releases.json alone, and keeps nothing of a word whose read of the tags the daemon's close ended, called on its own with stand-ins for the store's neighbours (W9)", async () => {
+  it("keeps the wait across the daemon's end, read from releases.json alone, and a daemon whose options do not turn the number on waits for no word (W9, W2)", async () => {
     const w = await settling();
     const run = await w.start({ roleAdapter: answering(), releaseNumber: true });
     await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.9.0"));
@@ -552,22 +552,91 @@ describe("the person's word on a release's number", () => {
     await next.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
     expect([next.latest()?.close?.says, adapter.starts, w.remoteAt(settleBranch("0.9.0", w.tip))]).toEqual([WAITS_FOR_WORD("0.9.0"), [], ""]);
     await next.d.close();
+    const off = await w.start({ roleAdapter: answering() });
+    expect(await off.release((release) => release.close?.says === SETTLE_WAITS)).toMatchObject({ version: "0.9.0", numberTaken: { word: null } });
+    expect(w.remoteAt(settleBranch("0.9.0", w.tip))).not.toBe("");
+  });
 
-    // The remote's upload-pack, which the read of the tags runs, notes that it ran and holds while `hold` stands.
-    const pack = join(w.base, "upload-pack");
-    standIn(pack, [`d='${w.base}'`, 'touch "$d/held"', 'while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done', 'exec git-upload-pack "$@"'].join("\n"));
-    git(w.repo, "config", "remote.origin.uploadpack", pack);
-    writeFileSync(join(w.base, "hold"), "");
+  it("keeps nothing of a word whose read of the tags the daemon's close ended, and answers it not, called on its own with stand-ins for the store's neighbours (W9)", async () => {
+    const a = wordApart(await settling());
+    a.hold();
+    a.word("0.9.0");
+    await a.held();
+    await a.subject.close();
+    a.go();
+    expect([a.store.release(1)?.version, a.store.release(1)?.numberTaken, a.sent]).toEqual(["0.8.0", null, []]);
+  });
+
+  it("judges the release again once the read of the tags ended, so a number the step took meanwhile for a release Owlery merges refuses the word, and refuses a word for a release whose repository it keeps none of, called on its own (W6)", async () => {
+    const a = wordApart(await settling(), OWLERY.answers);
+    a.hold();
+    a.word("0.9.5");
+    await a.held();
+    a.store.takeNumber(1, "0.9.0", { grounds: GROUNDS, says: null, at: NOW });
+    a.go();
+    expect(await a.answered()).toEqual({ type: "error", requestId: 1, message: WORD_REFUSED.delegated("0.9.0") });
+    expect(a.store.release(1)).toMatchObject({ version: "0.9.0", numberTaken: { word: null } });
+    await a.subject.close();
+    const none = wordApart(await settling(), RELEASE.answers, []);
+    none.word("0.9.5");
+    expect(await none.answered()).toEqual({ type: "error", requestId: 1, message: WORD_REFUSED.unread("Owlery keeps no repository of the release") });
+    await none.subject.close();
+  });
+
+  it("begins no session where the person's word was taken while the step read what its judgment is given, and gives null so the close goes on, called on its own (W4)", async () => {
     const store = new ReleaseStore(undefined, () => NOW);
     store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
     store.set(1, { state: "open" });
-    const sent: unknown[] = [];
-    const uses = { store: { repositories: () => [{ id: 1, folder: w.repo }] }, releases: store, commandEnvironment: () => Promise.resolve(environment()), githubCli: (env: Record<string, string>, folder: string): GitHubCli => ({ gh: ["gh"], env, cwd: folder, limitMs: 20_000 }), send: (_socket: unknown, message: unknown) => sent.push(message), broadcastInbox: () => sent.push("lists") } as unknown as ReleaseNumberUses;
+    let begun = 0;
+    const uses = { store: { repositories: () => [] }, releases: store, roleSessions: { beginForRepository: () => ((begun += 1), {} as HeadlessSession) }, broadcastInbox: () => undefined, reread: () => undefined } as unknown as ReleaseNumberUses;
     const subject = new ReleaseNumberSubject({ now: () => NOW }, uses);
-    subject.answerReleaseNumber({} as never, { type: "answerReleaseNumber", requestId: 1, release: 1, version: "0.9.0" });
-    await until(() => (existsSync(join(w.base, "held")) ? true : undefined), "the read of the remote's tags");
+    let go: () => void = () => undefined;
+    const going = new Promise<void>((resolve) => (go = resolve));
+    let reading = false;
+    const repoGit: ReleaseGit = async (args) => {
+      if (args[0] === "ls-remote") {
+        reading = true;
+        await going;
+      }
+      return args[0] === "rev-parse" ? "a".repeat(40) : "";
+    };
+    const facts = { workItems: [{ issue: 7, branch: "feat/work", archived: false, pullRequest: { number: 1001, state: "merged" as const } }], openPullRequests: [], merged: [{ number: 1001, title: "feat: the work", body: "", mergeCommit: null }], tip: "b".repeat(40) };
+    const step = subject.step(1, { folder: "/nowhere", cli: {} as GitHubCli, git: repoGit }, facts);
+    await until(() => (reading ? true : undefined), "the step's read of the remote's tags");
+    store.giveWord(1, "0.9.5", NOW);
+    go();
+    expect([await step, begun, store.release(1)?.version]).toEqual([null, 0, "0.9.5"]);
     await subject.close();
-    rmSync(join(w.base, "hold"));
-    expect([store.release(1)?.version, store.release(1)?.numberTaken, sent]).toEqual(["0.8.0", null, []]);
   });
 });
+
+/**
+ * The subject of the number on its own, in the world `w`'s main checkout,
+ * over a store that holds one open release with `answers` and no number,
+ * with stand-ins for its neighbours: `repositories`, the repositories it
+ * keeps; `word`, a word of request 1 on the release; `sent`, what it sent,
+ * the lists as "lists"; `answered`, the first message it sent. The remote's
+ * upload-pack, which a read of the tags runs, writes `held` and holds while
+ * `hold` stands, until `go`.
+ */
+function wordApart(w: Awaited<ReturnType<typeof settling>>, answers: Release["answers"] = RELEASE.answers, repositories = [{ id: 1, folder: w.repo }]) {
+  const pack = join(w.base, "upload-pack");
+  standIn(pack, [`d='${w.base}'`, 'touch "$d/held"', 'while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done', 'exec git upload-pack "$@"'].join("\n"));
+  git(w.repo, "config", "remote.origin.uploadpack", pack);
+  const store = new ReleaseStore(undefined, () => NOW);
+  store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers, proposal: null });
+  store.set(1, { state: "open" });
+  const sent: unknown[] = [];
+  const uses = { store: { repositories: () => repositories }, releases: store, commandEnvironment: () => Promise.resolve(environment()), githubCli: (env: Record<string, string>, folder: string): GitHubCli => ({ gh: ["gh"], env, cwd: folder, limitMs: 20_000 }), send: (_socket: unknown, message: unknown) => sent.push(message), broadcastInbox: () => sent.push("lists"), reread: () => undefined } as unknown as ReleaseNumberUses;
+  const subject = new ReleaseNumberSubject({ now: () => NOW }, uses);
+  return {
+    store,
+    subject,
+    sent,
+    word: (version: string) => subject.answerReleaseNumber({} as never, { type: "answerReleaseNumber", requestId: 1, release: 1, version }),
+    answered: () => until(() => sent[0], "the subject's answer to the word"),
+    hold: () => writeFileSync(join(w.base, "hold"), ""),
+    held: () => until(() => (existsSync(join(w.base, "held")) ? true : undefined), "the read of the remote's tags"),
+    go: () => rmSync(join(w.base, "hold")),
+  };
+}
