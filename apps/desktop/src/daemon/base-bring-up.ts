@@ -1,12 +1,14 @@
 // What a delegated merge held on its base's tip owes (`frame/design.md` H2 of
 // #683), from values alone: whether the daemon merges the base into the work
 // item's branch now, or which sentence the pull request carries in `held`;
-// and the turn of each base (H4), which one work item holds at a time, and
-// when its holder has freed it. The daemon's subject that reads the values and
-// acts on the answer is `daemon-bring-up.ts`; the test of the merge is
+// and the turn of each base (H4), which one work item holds at a time, whether
+// a work item takes it at the end of its pull request stage (H2 of #1081),
+// and when its holder has freed it. The daemon's subject that reads the values
+// and acts on the answer is `daemon-bring-up.ts`; the test of the merge is
 // `merge-tree.ts`.
 import type { Chain } from "../shared/protocol-chain";
 import type { PullRequest } from "../shared/protocol-github";
+import { OPEN_PULL_REQUEST } from "./chain/pull-request";
 import type { MergeTest } from "./merge-tree";
 
 /**
@@ -111,11 +113,46 @@ export function turnFreed(holder: TurnHolder): boolean {
 }
 
 /**
+ * What the daemon read at the end of a work item's pull request stage at
+ * `cleared` that ended well (`daemon-pull-request.ts#PullRequestSubject.runPullRequest`, H2
+ * of #1081), since a stage that failed takes no turn: `merge` and
+ * `destination`, the `Merge` and `Destination` rows of the work item's
+ * `routing.md` at the head the stage sent, or null where the routing does not
+ * read; `remote`, whether the work item's stored base is a remote's branch, as
+ * `worktree-bases.ts#baseRef` reads it; and `ahead`, whether another work
+ * item holds the turn of the base of the pull request the stage stored, which
+ * the store does not show it freed (`turnFreed`).
+ */
+export interface StageReads {
+  merge: string | null;
+  destination: string | null;
+  remote: boolean;
+  ahead: boolean;
+}
+
+/**
+ * Whether a work item takes the turn of its pull request's base at the end of
+ * its pull request stage that ended well (H2 of #1081): its routing answers
+ * `Merge` with `Owlery` and `Destination` with `open the pull request`, its
+ * stored base is a remote's branch, and no other work item holds the turn. A
+ * holder that takes it again holds it still, so the turn of a work item
+ * brought up, whose stage pushes the merged head, stays one turn. What the
+ * store holds of the work item, whether the person's choice gives Owlery its
+ * merge and whether its pull request is open among it, is `turnFreed`'s,
+ * which every read of a turn judges first: a work item the store shows
+ * freeing a turn holds none, whenever it took it.
+ */
+export function takesAtStage(reads: StageReads): boolean {
+  return reads.merge === "Owlery" && reads.destination === OPEN_PULL_REQUEST && reads.remote && !reads.ahead;
+}
+
+/**
  * The turns of the bring-up of branches to their bases (H4): for each base,
  * as GitHub names it, of each repository, by its folder, the one work item
  * that holds it, if any. They are kept in memory alone, so a daemon that
- * starts again holds no turn (A14). Who takes a turn, and when it is freed,
- * is the caller's (`daemon-bring-up.ts#BringUpSubject`, `turnFreed`).
+ * starts again holds no turn (A14, and A9 of #1081). Who takes a turn, and
+ * when it is freed, is the caller's (`daemon-bring-up.ts#BringUpSubject`,
+ * `takesAtStage`, `turnFreed`).
  */
 export class BaseTurns {
   // The work item that holds each turn, by the repository's folder and the base.

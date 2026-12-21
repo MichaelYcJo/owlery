@@ -112,8 +112,8 @@ export interface PullRequestUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** The acts of the reads the pull request calls. */
   inspectionOf: ReadsSubject["inspectionOf"];
-  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, and which each read of a merge tells what it found, for the turn of a base the work item holds (`daemon-bring-up.ts`). */
-  bringUp: Pick<BringUpSubject, "onTip" | "onRead">;
+  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which each read of a merge tells what it found, for the turn of a base the work item holds, and which the end of each pull request stage that ended well tells so, for the turn the work item takes there (`daemon-bring-up.ts`). */
+  bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onStage">;
 }
 
 /** The failed-check events a read owes a read of the output of, and the machine's clock they were judged at. */
@@ -265,14 +265,19 @@ export class PullRequestSubject {
    * with the chain's sentence, and the stored pull request is as it was. The
    * pull request it stores is the one it read with the events of the stored
    * one at the same address (`storeRead`). A
-   * daemon that closed meanwhile stores nothing.
+   * daemon that closed meanwhile stores nothing. A stage that ended well
+   * then tells the bring-up so, where a work item whose merge Owlery owes
+   * takes its base's turn once the stage left its pull request open
+   * (`daemon-bring-up.ts#BringUpSubject.onStage`); one that failed takes no
+   * turn.
    */
   async runPullRequest(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "cleared" }>, base: ChainBase): Promise<string | null> {
     const { item } = held;
     const { worktree, title } = item;
     const branch = chainBranch(item);
     const routing = await fileAt(worktree, standing.head, relative(worktree, join(directory, ROUTING_FILE)));
-    const destination = routeRows(routing ?? "")?.destination ?? null;
+    const rows = routeRows(routing ?? "");
+    const destination = rows?.destination ?? null;
     if (!pullRequestOwed(destination, item.pullRequest, standing.head)) {
       // An open pull request that already carries the head: the chain says that it is open.
       return destination === OPEN_PULL_REQUEST && item.pullRequest?.state === "open" ? pullRequestOpenSays(item.pullRequest.number) : null;
@@ -313,6 +318,8 @@ export class PullRequestSubject {
     const chain = this.store.workItem(item.id)?.item.chain;
     if (chain) this.chainSet(item.id, { ...chain, stages: chain.stages.map((stage) => (stage === working ? ended : stage)) });
     if (failure !== null) throw new StageStopped(stoppedSays("pull-request", step.round, failure));
+    // A work item whose merge Owlery owes takes its base's turn once the stage left its pull request open, so no other is brought up beside it while its checks run (H2 of #1081). A stage that failed takes none.
+    await this.bringUp.onStage(held, { merge: rows?.merge ?? null, destination });
     return says;
   }
 

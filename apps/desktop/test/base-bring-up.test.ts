@@ -8,11 +8,12 @@
 // where the chain hands a merge git cannot make to the crafter (#920's A1, A6).
 // The turn of each base (H4, A12 to A14) stands here too: the sentence of a
 // work item that waits behind the one that holds it, each way its holder
-// frees it, and the turns of two bases and of two repositories. The reads
-// behind the values, on real git through a daemon, stand in
-// `daemon-bring-up.test.ts`.
+// frees it, and the turns of two bases and of two repositories, and whether
+// a work item takes the turn at the end of its pull request stage (#1081's
+// H2). The reads behind the values, on real git through a daemon, stand in
+// `daemon-bring-up.test.ts` and `daemon-stage-turn.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BaseTurns, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, localBaseSays, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
+import { BaseTurns, type StageReads, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, localBaseSays, takesAtStage, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
 
 const TIP = "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.";
 
@@ -97,5 +98,22 @@ describe("the turn of a base, which one work item holds at a time (H4)", () => {
     turns.free(1);
     expect([turns.holder("/a", "release/x"), turns.holder("/b", "release/y"), turns.holds(1), turns.holds(2)]).toEqual([null, null, false, true]);
     expect([new BaseTurns().holder("/a", "release/y"), new BaseTurns().holds(2)]).toEqual([null, false]);
+  });
+});
+
+/** What the end of a pull request stage that ended well read of a work item that takes the free turn: each case changes one of these. */
+const staged = (more: Partial<StageReads> = {}): StageReads => ({ merge: "Owlery", destination: "open the pull request", remote: true, ahead: false, ...more });
+
+describe("the turn a work item takes at the end of its pull request stage that ended well (#1081 H2)", () => {
+  it("is taken where the routing gives Owlery the merge, the stored base is a remote's branch and no other work item holds the turn, the holder's own among them (A1, A7, A10)", () => {
+    expect(takesAtStage(staged())).toBe(true);
+  });
+
+  it("is taken by none that finds another work item holding the turn (A5, A7)", () => {
+    expect(takesAtStage(staged({ ahead: true }))).toBe(false);
+  });
+
+  it("is taken by none whose routing does not give Owlery the merge or does not read, or whose stored base is none or a branch of the clone (A14)", () => {
+    expect([staged({ merge: "the person" }), staged({ destination: "stop before the pull request" }), staged({ merge: null, destination: null }), staged({ remote: false })].map(takesAtStage)).toEqual([false, false, false, false]);
   });
 });

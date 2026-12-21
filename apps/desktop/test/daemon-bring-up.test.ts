@@ -19,7 +19,10 @@
 // `daemon-merge-pass.test.ts`. What the subject owes, called on the
 // world's clone with no daemon, stands here too: the base gained nothing the
 // head lacks, gained a commit git can merge, could not be fetched, or is a
-// branch of the clone, and another work item holds the base's turn.
+// branch of the clone, and another work item holds the base's turn; and
+// which work item takes the base's turn at the end of its pull request stage
+// (#1081's H2), whose cases through a daemon stand in
+// `daemon-stage-turn.test.ts`.
 // Every daemon runs on the fake adapter with the suite's stand-in for `gh`
 // (`chain-run.ts#ghStandIn`), so no case reaches GitHub and none starts an
 // agent or a pane. What each answer of the test owes, and its sentence,
@@ -278,6 +281,58 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     git(w.made.repo, "branch", "local-base", "main");
     expect(await onTip(w, "local-base")).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}` });
     expect(started).toEqual([]);
+  });
+
+  it("takes the turn at the end of a pull request stage that left the pull request open for a work item whose merge Owlery owes and whose stored base is a remote's branch, and holds none where the routing or the person's choice does not give Owlery the merge, the stored base is none or the clone's, the stored pull request is not open, or another holds the turn; a holder's own stage keeps it (#1081 H2, A1, A5, A7, A14)", async () => {
+    const w = await opened();
+    const { bringUp, stored, onTip } = subject();
+    baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    git(w.made.repo, "branch", "local-base", "main");
+    /** The store holds the work item of the id given resting with its pull request open into `release/x`, as after its stage, and `more` changes it. */
+    const rests = (id: number, more: Partial<Stored> = {}): void => void stored.set(id, { ...holding(id), chain: { state: "rested", says: "", stages: [], since: NOW }, pullRequest: { state: "open", base: BASE } as PullRequest, ...more });
+    /** The end of the stage of the work item of the id given, with its stored base and its routing's `Merge` row as given. */
+    const staged = (id: number, baseBranch: string | null = STORED_BASE, merge = "Owlery") => bringUp.onStage({ repository: { folder: w.made.repo }, item: { id, baseBranch } }, { merge, destination: "open the pull request" });
+    rests(1);
+    await staged(1, STORED_BASE, "the person");
+    rests(2, { route: { route: "inspection", destination: "pull-request", answeredAt: NOW } });
+    await staged(2);
+    rests(3);
+    await staged(3, "local-base");
+    rests(4);
+    await staged(4, null);
+    rests(5, { pullRequest: { state: "merged", base: BASE } as PullRequest });
+    await staged(5);
+    rests(6, { pullRequest: null });
+    await staged(6);
+    // None of them holds the turn, so a work item that waits on the tip is brought up.
+    expect((await onTip(w, STORED_BASE, w.at, 9)).merges).toBe(true);
+    stored.delete(9);
+    rests(7);
+    await staged(7);
+    // The holder's own stage again, and another's stage while it holds the turn.
+    await staged(7);
+    rests(8);
+    await staged(8);
+    expect(await onTip(w, STORED_BASE, w.at, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+  });
+
+  it("holds the turn a work item took at its stage through the bring-up that hands its merge git cannot make to the crafter, and frees it where the pass made no merge, so the next that waits is brought up (#1081 H2, #920's A1 and A9)", async () => {
+    const w = await opened();
+    const { bringUp, stored, started, onTip } = subject(() => null, (id) => id === 7);
+    const conflicted = baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    stored.set(7, { ...holding(7), chain: { state: "rested", says: "", stages: [], since: NOW }, pullRequest: { state: "open", base: BASE } as PullRequest });
+    await bringUp.onStage({ repository: { folder: w.made.repo }, item: { id: 7, baseBranch: STORED_BASE } }, { merge: "Owlery", destination: "open the pull request" });
+    // While its checks run, another that git can merge the base into waits behind it.
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+    // Its checks passed, and its head conflicts with the base: the read frees the turn and the bring-up takes it back for the crafter's pass.
+    bringUp.onRead(7, { given: true, cleared: true, checks: "passed" });
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: true, held: TIP });
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 7")}` });
+    // The pass made no merge, so the head and the base's commit stand: the read carries the conflict's sentence and frees the turn.
+    expect(await onTip(w, STORED_BASE, w.at, 7)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(await onTip(w, STORED_BASE, main, 10)).toEqual({ merges: true, held: TIP });
+    expect(started).toEqual([[7, { name: STORED_BASE, commit: conflicted }], [10, { name: STORED_BASE, commit: conflicted }]]);
   });
 });
 
