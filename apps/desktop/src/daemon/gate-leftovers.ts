@@ -5,8 +5,9 @@
 // failed; and, where that run runs once more for the machine's load, the
 // processes earlier runs of a check or of a heavy command left, with the CPU
 // they use, which the sentences of the run again name
-// (`chain/says.ts#gateAgainSays`, `#earlierRunSays`, `#twiceFailedWhy`). The daemon's chain and the chain command's `gate` in a
-// pane call it at the end of each run (`daemon-gate.ts#GateSubject.runGate`,
+// (`chain/says.ts#gateAgainSays`, `#earlierRunSays`, `#twiceFailedWhy`). The
+// daemon's chain and the chain command's `gate` in a pane call it at the end
+// of each run (`daemon-gate.ts#GateSubject.runGate`,
 // `chain-command-stages.ts#gate`). It ends no process: it names them, so a
 // process a gate left is named at the run that left it, and a load that
 // leftovers make is read for what it is (docs/architecture.md, "Code runs the
@@ -157,9 +158,10 @@ function namesRunFolderIn(command: string, parent: string): boolean {
  * end of a run: each process that has not exited, one in the state `Z`
  * having exited, whose parent is process 1 and whose command line names a
  * path inside a run's folder, a check's or a heavy command's, in the folder
- * that holds this run's (`run.folder`, its real path), by that folder's path or by that path with its leading `/private`
- * taken off (`namesRunFolderIn`), and each process that has not exited and
- * descends from such a process, whatever its command line; less the
+ * that holds this run's (`run.folder`, its real path), by that folder's path
+ * or by that path with its leading `/private` taken off (`namesRunFolderIn`),
+ * and each process that has not exited and descends from such a process,
+ * whatever its command line; less the
  * leftovers of this run (`leftoversOf`), which its own words name. They are
  * ordered by the share of a core each used, the most first, and by the lower
  * id between two equal.

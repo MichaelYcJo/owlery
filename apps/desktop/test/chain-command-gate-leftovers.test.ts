@@ -5,11 +5,13 @@
 // that reads them; the refusal of a run that failed, and of a pass whose
 // record was refused, names them; and a gate run again for the load names
 // the earlier run's below that run's sentence; and the processes earlier
-// runs left, which the sentence above a run again's block and the refusal
+// runs left, which the line the command says before its second run asks
+// for its turn, the sentence above a run again's block and the refusal
 // where both runs failed name (#603). Each command leaves a real process,
 // and a case starts a real spinning process with parent 1
-// (`left-processes.ts`), which the command reads with the machine's `ps`. Each case calls the subcommands in a temporary repository, in the
-// case's own process, and no case starts an agent. The child a program
+// (`left-processes.ts`), which the command reads with the machine's `ps`.
+// Each case calls the subcommands in a temporary repository, in the case's
+// own process, and no case starts an agent. The child a program
 // leaves in a group of its own stands in `chain-command-stages.test.ts`.
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
