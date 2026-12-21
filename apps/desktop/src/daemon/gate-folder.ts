@@ -5,7 +5,9 @@
 // outside every worktree, under `/tmp`, and holds the file the command may
 // leave its notes in and the folder its programs make their temporary files
 // in, so a process the run left names the run's folder in its arguments.
-// The caller removes it once the run has ended, however it ended. Starting
+// The caller removes it once the run has ended, however it ended, and one
+// whose maker ended before that removal goes at the removal of the folders
+// earlier runs left (`gate-folders-left.ts`). Starting
 // the command is `gate.ts#startGate`'s
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync } from "node:fs";
@@ -18,7 +20,7 @@ export const GATE_NOTES_VARIABLE = "OWLERY_GATE_NOTES";
 /** The folder each run's folder is made in where the caller names none. Its real path is shorter than the system's folder of temporary files on macOS, so a socket's path a program makes under the run's folder stays within the system's limit wherever it did before. */
 export const GATE_FOLDER_PARENT = "/tmp";
 
-/** How the name of each run's folder begins: the characters the system picks follow it. */
+/** How the name of each run's folder begins: the id of the process that made the folder, a hyphen and the characters the system picks follow it. */
 export const GATE_FOLDER_PREFIX = "owlery-gate-";
 
 /** The folder of one run of a check's command. */
@@ -35,10 +37,13 @@ export interface GateFolder {
 
 /**
  * Makes the folder of one run in `parent`, `GATE_FOLDER_PARENT` where none
- * is named: `GATE_FOLDER_PREFIX` followed by the characters the system
- * picks, readable by the user alone, holding an empty folder `tmp`, readable
- * by the user alone too. Each run has its own, so two runs on the machine
- * never share one, and a run that fails leaves nothing for the next to read.
+ * is named: `GATE_FOLDER_PREFIX`, this process's id, a hyphen and the
+ * characters the system picks, readable by the user alone, holding an empty
+ * folder `tmp`, readable by the user alone too. Each run has its own, so two
+ * runs on the machine never share one, and a run that fails leaves nothing
+ * for the next to read. The id names the folder's maker, so a removal of the
+ * folders earlier runs left tells one whose maker ended
+ * (`gate-folders-left.ts#removeLeftFolders`).
  * It throws an `Error` whose message is the second half of a sentence where
  * the folder was not made, and leaves no folder then.
  */
@@ -46,7 +51,7 @@ export function gateFolder(parent: string = GATE_FOLDER_PARENT): GateFolder {
   let made: string | undefined;
   let folder: string;
   try {
-    made = mkdtempSync(join(parent, GATE_FOLDER_PREFIX));
+    made = mkdtempSync(join(parent, `${GATE_FOLDER_PREFIX}${String(process.pid)}-`));
     folder = realpathSync(made);
     mkdirSync(join(folder, "tmp"), { mode: 0o700 });
   } catch (error) {
