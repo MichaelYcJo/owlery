@@ -75,3 +75,30 @@ No note.
 target: 62b72e5d6 against 9d3af9b45
 Verdict: withheld reason: (c) the orchestrator's repair at changelog.md:8 ends with "the daemon's close leaves the stage stored as working, as a close does at any point of a gate"; HEAD contradicts the clause "as a close does at any point of a gate": a failed run's stage is stored `failed` at apps/desktop/src/daemon/daemon-gate.ts:449-452 (gate-stage.ts:99) before gateRun returns, and a close that comes after that point and before the chain ends, while the failure record is committed (daemon-gate.ts:315-317) or before a second run starts (daemon-gate.ts:299, then :353), throws without touching that stage, which stays stored as `failed`; the rest of the line holds, and what is owed is the clause's wording, for a close during the reading alone or for a close while the run's stage is working, not the code. The earlier block's two reasons are settled at 62b72e5d6
 ```
+
+The audit below is the run at `a08b30782`, after the verdict block above. It read that block's reason, the gate's record and what came after `62b72e5d6`. `git -C <root> log --ignore-submodules=none --no-merges --name-only 62b72e5d6..HEAD ^<base>` exits 0 and lists `cf6dc4874`, which touches only `trail/gate.md` and `inspection.md`, and `a08b30782`, which touches only `changelog.md`. No path under `trail/rounds/` is listed, `git -C <root> log --merges 62b72e5d6..HEAD` lists no merge, and `git -C <root> diff --stat 62b72e5d6 HEAD -- . ':(exclude)agentory/threads/'` prints nothing, so the code and the cases stand as the run at `62b72e5d6` read and ran them. No claim's coordinate was touched, so no case was run again, and no clone was made.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Closes owed to the inspector after the last record | the records of the work item | `python3 skills/code-review/scripts/chain_check.py --baseline <base> --root <root> --inspecting` | executed: exit 0. It named no finding in the words of `CONFIRMATION_OWED`. It printed, as lines of the files this run writes, that the inspection stands behind HEAD since `a08b30782` touches `changelog.md`, and the earlier `withheld` verdict |
+| `a08b30782` is a fix no round read, held to the two judged clauses of `skills/implement/orchestration.md` *A small change* | `git -C <root> diff 62b72e5d6..HEAD -- agentory/threads/<item>/` | read | holds, read. It touches only `changelog.md` of the work item's records, so no case and no code stand under the first judged clause, and no message between processes, stored file or field a check reads changes under the second |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| The earlier block's reason (c): the clause `as a close does at any point of a gate` of `changelog.md:8` | `changelog.md:8` at HEAD. `daemon-gate.ts:411`, `:426-431`, `:433`, `:452`. `gate-stage.ts#stopRead`, `chain/says.ts:65`. `chain-gate-leftovers.test.ts:205`, `:234-239` | holds, read. The clause is gone, and the sentence now ends `the daemon's close that comes then leaves the stage stored as working`, of a close while the processes at a first run's end are read. The stage is stored as `working` at `:411` before the command runs. The reading is `:426`, and the close read after it at `:428-431` throws `ChainStop` before `stopRead` at `:433` and before the stage is replaced at `:452`, so it stays stored as `working`. A11 asserts that at `:234-239`, and the run at `62b72e5d6` showed it red with that guard removed, at code that HEAD holds unchanged. The sentence's other clauses read as the run at `62b72e5d6` found them: a stop at a request fails the stage through `stopRead` with `GATE_STOPPED_AFTER_END`, whose words the line quotes as `chain/says.ts:65` spells them. The other statements of the fact in `changelog.md`, found by `git -C <root> grep -n -F -e close -e working HEAD -- agentory/threads/<item>/changelog.md`, are this line alone. That search is a sample |
+| The decisions and *Done when* items of #603 | the first audit's rows above, and `a08b30782`'s diff | holds, read. `a08b30782` changes no path outside the work item's directory, so each row of the first table on the issue stands as it was read |
+| The gate's record | `trail/gate.md`, its newest `aicd` block `run: 62b72e5d6 against 9d3af9b45` | holds, executed. The prompt named no gate's PID, so the record was read at once, once, before this block was written. `git -C <root> log --ignore-submodules=none --no-merges --name-only 62b72e5d6..a08b30782 ^<base>` lists only `trail/gate.md`, `inspection.md` and `changelog.md` of the work item's directory. The block holds no `on-base:` and no `on-base-by-hand:` line, and `grep -n -e on-base -e 'one run of two'` over the file exits 1 |
+| The original | `agentory/parity.json` | holds, read. `git -C <root> ls-files agentory/parity.json` prints nothing, so no comparison with the original is owed |
+
+## Notes
+
+No note.
+
+```aicd
+target: a08b30782 against 9d3af9b45
+Verdict: cleared
+```
