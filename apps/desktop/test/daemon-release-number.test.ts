@@ -89,20 +89,9 @@ describe("the number a release takes at its close", () => {
     expect(git(w.remote, "tag", "--list")).toBe("v0.9.0\n");
   });
 
-  it("reads the version files against the number the judgment took and not the planned one, so the settle moves a file that names the planned number and the tag's tree names the number taken (#1698's C4)", async () => {
-    const w = await settling({ release: OWLERY });
-    const tip = versionTip(w, "0.8.0");
-    const run = await w.start({ roleAdapter: answering(), releaseNumber: true });
-    const closed = await run.release((release) => release.state === "closed");
-    expect(closed.version).toBe("0.9.0");
-    const settled = w.remoteAt(settleBranch("0.9.0", tip));
-    expect(git(w.remote, "diff", "--name-only", "--no-renames", tip, settled).trim().split("\n")).toContain("VERSION");
-    expect(git(w.remote, "show", "refs/tags/v0.9.0:VERSION")).toBe("0.9.0\n");
-    expect(git(w.remote, "show", "refs/tags/v0.9.0:app/package.json")).toContain('"version": "0.9.0"');
-  });
-
-  it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one (N6)", async () => {
+  it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one, and reads the version files against it, so the settle moves a file that names the planned number (N6, #1698's C4)", async () => {
     const w = await settling();
+    const tip = versionTip(w, "0.8.0");
     // A `gh` that holds each list of the pull requests into a branch while `hold` stands, and notes in `held` that one was held, then answers as the world's.
     const folder = join(w.base, "held-gh");
     mkdirSync(folder);
@@ -120,8 +109,11 @@ describe("the number a release takes at its close", () => {
     await run.release((release) => release.version === "0.9.0");
     rmSync(join(folder, "hold"));
     await run.release((release) => release.close?.says === SETTLE_WAITS);
-    expect(w.remoteAt(settleBranch("0.9.0", w.tip))).not.toBe("");
-    expect(w.remoteAt(w.settle)).toBe("");
+    expect(w.remoteAt(settleBranch("0.9.0", tip))).not.toBe("");
+    expect(w.remoteAt(settleBranch("0.8.0", tip))).toBe("");
+    // The version files name the planned number, which the settle's commit moves to the number taken.
+    expect(git(w.remote, "show", `${w.remoteAt(settleBranch("0.9.0", tip))}:VERSION`)).toBe("0.9.0\n");
+    expect(git(w.remote, "show", `${w.remoteAt(settleBranch("0.9.0", tip))}:app/package.json`)).toContain('"version": "0.9.0"');
   });
 
   it("keeps the planned number with its sentence and goes on with the close in the same read where the set holds no change or the role sessions refuse to begin the session, which begins no session (N9)", async () => {
