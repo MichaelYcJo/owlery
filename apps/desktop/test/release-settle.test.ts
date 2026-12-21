@@ -1,7 +1,8 @@
 // layer: logic
 // The decisions of a release's settle that read no git, no `gh` and no store
 // (`src/daemon/release-settle.ts`, #239, `frame/design.md` *Scope* items 3 and
-// 7, H2, H4, A4 to A7, A9 to A11 and A13, and #1107's H3 and A1 to A10):
+// 7, H2, H4, A4 to A7, A9 to A11 and A13, #1107's H3 and A1 to A10, and
+// #1633's A1 and A10):
 // whether a read of the close reads the settle and what the settle then does,
 // whether Owlery merges its pull request, the settle's branch, the title and
 // the body of its pull request, and its sentences. Their reach to git and
@@ -34,12 +35,20 @@ describe("what the settle does at a read of the close", () => {
   const BRANCH = "release/v0.12.0";
   const pull = (number: number, state: "open" | "merged" | "closed") => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, state });
   const open = (...numbers: number[]) => numbers.map((number) => ({ number, title: `pull ${String(number)}` }));
-  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = [], personMerges: string | null = null, owlery = false) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept, personMerges, owlery });
+  const step = (openPullRequests: ReturnType<typeof open>, found: ReturnType<typeof pull> | null, removes = ["agentory/threads/1-x"], kept: SettleKept[] = [], personMerges: string | null = null, owlery = false, judge = false, judged = false) => settleStep({ branch: BRANCH, openPullRequests, found, removes, kept, personMerges, owlery, judge, judged });
   /** A directory the close waits for that the removal keeps, as the release's branch's own work. */
   const OWN: SettleKept = { directory: "agentory/threads/2-y", rows: [{ line: null, why: "its routing.md declares the branch release/v0.12.0, the release's branch, so it is that branch's own work" }] };
 
   it("starts where no pull request is open into the branch, none of the tip's settle is listed and the removal removes a directory (A4, A10)", () => {
     expect(step([], null)).toEqual({ does: "start" });
+  });
+
+  it("judges where a settler's judgment is owed and no pull request of the tip's settle is listed, before the removal's removing nothing is read, and not while another pull request is open into the branch or where the tip's settle is listed (#1633's A1, A11)", () => {
+    for (const removes of [[], ["agentory/threads/1-x"]]) expect(step([], null, removes, [], null, false, true), String(removes.length)).toEqual({ does: "judge" });
+    expect(step(open(85), null, undefined, [], null, false, true)).toEqual({ does: "nothing" });
+    expect(step([], pull(91, "open"), undefined, [], null, false, true)).toEqual({ does: "say", says: settleSays.waits(91, BRANCH) });
+    expect(step([], pull(91, "closed"), undefined, [], null, false, true)).toEqual({ does: "say", says: settleSays.closed(91) });
+    expect(step([], pull(91, "merged"), undefined, [], null, false, true)).toEqual({ does: "nothing" });
   });
 
   it("waits for the person's merge where the settle's pull request of the tip is open, whether or not the list of open ones held it yet, and starts nothing again (A4, A9)", () => {
@@ -57,6 +66,14 @@ describe("what the settle does at a read of the close", () => {
   it("judges Owlery's merge of the settle's pull request of the tip where the release's answer gives Owlery the release's merge, and pushes and opens nothing again (#1107's A1, H3)", () => {
     expect(step(open(91), pull(91, "open"), undefined, [], null, true)).toEqual({ does: "merge", found: pull(91, "open") });
     expect(step([], pull(91, "open"), undefined, [], null, true)).toEqual({ does: "merge", found: pull(91, "open") });
+  });
+
+  it("does not judge Owlery's merge of the settle's pull request of the tip whose branch holds what a settler wrote, and says it waits for the person's merge, whatever the release's answer on its merge (#1633's A10)", () => {
+    const says = "Owlery opened the pull request #91 to settle the release, and a settler's session wrote into it, which no one has read, so Owlery does not merge it: it waits for your merge into `release/v0.12.0`, and the close goes on once you merged it.";
+    for (const owlery of [true, false]) expect(step([], pull(91, "open"), undefined, [], null, owlery, false, true), String(owlery)).toEqual({ does: "say", says });
+    expect(settleSays.judged(91, BRANCH)).toBe(says);
+    expect(step(open(85, 91), pull(91, "open"), undefined, [], null, true, false, true)).toEqual({ does: "nothing" });
+    expect(step([], pull(91, "merged"), undefined, [], null, true, false, true)).toEqual({ does: "nothing" });
   });
 
   it("says that the settle keeps each directory the close waits for where the removal removes none, a closed pull request of the tip's settle beside it or not, and nothing where it keeps none of them or the tip's settle merged (A7)", () => {

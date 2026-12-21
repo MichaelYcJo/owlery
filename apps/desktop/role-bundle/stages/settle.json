@@ -1,0 +1,1 @@
+{ "role": "settler", "agent": "agents/settler.md", "documents": ["docs/forms/the-rule-changes.md", "skills/implement/SKILL.md"], "provider": "claude", "model": "opus" }

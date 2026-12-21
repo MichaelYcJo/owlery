@@ -14,6 +14,7 @@ describe("the rows of the budgets", () => {
       { key: "fix-pass", label: "Fix passes" },
       { key: "inspection", label: "Inspection" },
       { key: "judgment", label: "Judgments between rounds" },
+      { key: "settle", label: "Release settles" },
       { key: "workItem", label: "Each work item" },
     ]);
   });

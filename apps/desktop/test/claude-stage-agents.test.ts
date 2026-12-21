@@ -42,7 +42,7 @@ describe("the bundle's stage agents", () => {
       expect(body, pair.stage).toContain(`stage \`${pair.stage}\``);
       for (const role of roles) expect(body.includes(` ${role} `), `${pair.stage} names ${role}`).toBe(false);
     }
-    // The grants as the tools a person can read: the framer and the crafter write, and no other pair does.
+    // The grants as the tools a person can read: the framer, the crafter and the settler write, and no other pair does.
     expect(ROLE_STAGES.map((pair) => [pair.stage, parts(stageAgentText(pair)).head.get("tools")])).toEqual([
       ["frame", "Read, Glob, Grep, Bash, Edit, Write"],
       ["build", "Read, Glob, Grep, Bash, Edit, Write"],
@@ -50,10 +50,11 @@ describe("the bundle's stage agents", () => {
       ["fix-pass", "Read, Glob, Grep, Bash, Edit, Write"],
       ["inspection", "Read, Glob, Grep, Bash"],
       ["judgment", "Read, Glob, Grep, Bash"],
+      ["settle", "Read, Glob, Grep, Bash, Edit, Write"],
     ]);
   });
 
-  it("is written into a bundle's `agents/` for each pair of the protocol and no other file, so a bundle the tree holds gains six files and keeps every other byte (acceptance rows 2 and 7)", () => {
+  it("is written into a bundle's `agents/` for each pair of the protocol and no other file, so a bundle the tree holds gains one file for each pair and keeps every other byte (acceptance rows 2 and 7)", () => {
     const folder = temporaryFolder();
     const bundle = join(folder, "bundle");
     cpSync(BUNDLE, bundle, { recursive: true });
@@ -73,7 +74,8 @@ describe("the bundle's stage agents", () => {
     cpSync(BUNDLE, bundle, { recursive: true });
     writeStageAgents(bundle);
     const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
-    for (const pair of ROLE_STAGES.filter(({ stage }) => stage !== "inspection")) {
+    // The inspection's stage stands in the module, and the settle's in the bundle's own file, so no workflow file names either.
+    for (const pair of ROLE_STAGES.filter(({ stage }) => stage !== "inspection" && stage !== "settle")) {
       const file = { ...owlChain, workflow: "mine", stages: { ...owlChain.stages, [pair.stage]: { ...owlChain.stages[pair.stage], agent: `agents/${stageAgentName(pair)}.md` } } };
       const held = new Map([["agentory/workflows/mine.json", { plain: true, bytes: 1, text: JSON.stringify(file) }]]);
       expect(() => repositoryWorkflowOf("mine", held, bundle, BUNDLE_MODULES), pair.stage).toThrow(WorkflowRefusal);
