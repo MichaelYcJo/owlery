@@ -240,9 +240,10 @@ export class ReleaseCloseSubject {
    * first hands those facts to the step of the release's number
    * (`daemon-release-number.ts#ReleaseNumberSubject.step`), and where that
    * step keeps a sentence, while the orchestrator judges the number, the
-   * release keeps it and the close waits. A number taken once the session
-   * ended is read at the read that follows, whose release then carries it
-   * as its version. Where the
+   * release keeps it and the close waits; otherwise it goes on with the
+   * release as the store then holds it, whose version is the number it took,
+   * a judgment that ended while this read waited on git or GitHub among
+   * them. Where the
    * repository's setting has the daemon start the settle of its releases, it
    * reads the release's settle from those facts
    * (`daemon-release-settle.ts#startSettle`), and where the settle keeps a
@@ -269,23 +270,25 @@ export class ReleaseCloseSubject {
    * no sentence. It gives the release as it then stands, or null where its
    * close waits.
    */
-  private async openClose(release: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
+  private async openClose(asRead: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
     // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close.
-    const pulls = await readPullRequestsInto(cli, release.branch);
-    const tip = await fetchTip(git, release.remote, release.branch);
-    const workItems: CloseWorkItem[] = this.workItemsOf(release).map(({ item }) => {
+    const pulls = await readPullRequestsInto(cli, asRead.branch);
+    const tip = await fetchTip(git, asRead.remote, asRead.branch);
+    const workItems: CloseWorkItem[] = this.workItemsOf(asRead).map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
       const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
     // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
-    const numbers = personMerges === null && release.state === "open" ? this.uses.numbers : null;
-    const judging = numbers === null ? null : await numbers.step(release.id, { folder, cli, git }, { workItems, openPullRequests: pulls.open, merged: pulls.merged, tip });
+    const numbers = personMerges === null && asRead.state === "open" ? this.uses.numbers : null;
+    const judging = numbers === null ? null : await numbers.step(asRead.id, { folder, cli, git }, { workItems, openPullRequests: pulls.open, merged: pulls.merged, tip });
     if (judging !== null) {
-      this.keep(release.id, { says: judging });
+      this.keep(asRead.id, { says: judging });
       return null;
     }
+    // The release as the store holds it after the step: a judgment that ended while this read waited on git or GitHub took its number, which the settle's branch and the release's pull request carry.
+    const release = this.uses.releases.release(asRead.id) ?? asRead;
     const { unsettled } = await readSettledAt(folder, tip);
     if (settles) {
       const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges }, this.judgments);

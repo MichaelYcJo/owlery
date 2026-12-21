@@ -16,7 +16,7 @@
 // answers as GitHub would, so no case reaches GitHub or starts an agent.
 // What the number decides stands in `release-number.test.ts`, and what the
 // store keeps in `releases.test.ts`.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type FakeAdapterOptions, fakeAdapter } from "../src/daemon/adapters/fake";
@@ -31,6 +31,7 @@ import { type Release, releaseMergeWords } from "../src/shared/protocol-release"
 import { told } from "./daemon-role-sessions-cases";
 import { BRANCH, F, NOW, RELEASE, WORK, named, pullLine, settling } from "./release-settle-world";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 /** The grounds of the answer the fake orchestrator gives. */
@@ -82,6 +83,27 @@ describe("the number a release takes at its close", () => {
     expect(readFileSync(join(w.folder, "title-92"), "utf8").trim()).toBe("Release 0.9.0");
     expect(git(w.remote, "rev-parse", "refs/tags/v0.9.0^{}").trim()).toBe(w.remoteAt("main"));
     expect(git(w.remote, "tag", "--list")).toBe("v0.9.0\n");
+  });
+
+  it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one (N6)", async () => {
+    const w = await settling();
+    // A `gh` that holds each list of the pull requests into a branch while `hold` stands, and notes in `held` that one was held, then answers as the world's.
+    const folder = join(w.base, "held-gh");
+    mkdirSync(folder);
+    standIn(join(folder, "gh"), [`d='${folder}'`, 'case "$1 $2" in "api repos/{owner}/{repo}/pulls?"*) if [ -e "$d/hold" ]; then touch "$d/held"; while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done; fi ;; esac', `exec '${join(w.folder, "gh")}' "$@"`].join("\n"));
+    let answer: () => void = () => undefined;
+    const adapter = answering({ work: () => new Promise<void>((resolve) => (answer = resolve)) });
+    const run = await w.start({ roleAdapter: adapter, releaseNumber: true, gh: [join(folder, "gh")] });
+    await run.release((release) => release.close?.says === NUMBER_SAYS.proposing("0.8.0"));
+    writeFileSync(join(folder, "hold"), "");
+    await run.c.until(() => (existsSync(join(folder, "held")) ? true : undefined));
+    // The session ends while a read of the release waits on its list of the pull requests, which began before the number was taken.
+    answer();
+    await run.release((release) => release.version === "0.9.0");
+    rmSync(join(folder, "hold"));
+    await run.release((release) => release.close?.says === SETTLE_WAITS);
+    expect(w.remoteAt(settleBranch("0.9.0", w.tip))).not.toBe("");
+    expect(w.remoteAt(w.settle)).toBe("");
   });
 
   it("keeps the planned number with its sentence and goes on with the close in the same read where the set holds no change or the role sessions refuse to begin the session, which begins no session (N9)", async () => {
