@@ -3,7 +3,9 @@
 // `daemon-merge-leaves.test.ts` start from: work items whose base is a
 // remote's branch, cleared by the daemon's own chain on the fake adapter,
 // the moves of that base on the remote, and a stand-in for the person's `gh`
-// that answers for each of their pull requests.
+// that answers for each of their pull requests. The world of a merge git
+// cannot finish (`merge-pass-world.ts`) takes its base's names and its moves
+// of that base.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Daemon } from "../src/daemon/daemon";

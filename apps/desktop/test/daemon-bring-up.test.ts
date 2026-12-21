@@ -5,14 +5,18 @@
 // base's tip, the daemon fetches the base, a remote's branch, from a bare
 // remote, tests the merge of its commit into the branch's head with real git,
 // and stores what that owes on the pull request, writing nothing to the
-// branch where git cannot merge it (A4); where git can, the work item's chain
+// branch where git cannot merge it and the chain hands no such merge to the
+// crafter, as on the inspection's route alone (A4, #920's A6); where git can, the work item's chain
 // merges the base in one commit of its own, runs the broad gate where the
 // merge brought a path of its input, and pushes the merged head (A1, A2), and
 // a merge that does not go through is not tried again at the same head and
 // commit (A7). One work item of a base is brought up at a time, the one made
 // first, and the others wait until its pull request merged, a check of its
 // head failed or its gate failed (A8, A11, A12), on a world of two work items
-// and a stand-in for `gh` of their own. What the subject owes, called on the
+// and a stand-in for `gh` of their own; a conflict whose merge the chain hands
+// to the crafter takes the turn as a merge git can make (#920's A9), and a
+// merge handed over on the route that takes review rounds stands in
+// `daemon-merge-pass.test.ts`. What the subject owes, called on the
 // world's clone with no daemon, stands here too: the base gained nothing the
 // head lacks, gained a commit git can merge, could not be fetched, or is a
 // branch of the clone, and another work item holds the base's turn.
@@ -99,13 +103,20 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
    * refusal `refuses` gives for the work item, where it gives one, and which reads each work item a turn's
    * holder names from `stored`, by its id: one whose chain runs, whose pull
    * request is open and whose merge the person chose, as `holding` gives it.
+   * Whether a work item's chain hands a merge git cannot make to its crafter
+   * is what `hands` gives for its id, and each ask of it is noted in `asked`.
    * Its listing of the merges into a base says nothing, which
    * `daemon-merge-leaves.test.ts` holds.
    */
-  const subject = (refuses: (workItemId: number) => string | null = () => null) => {
+  const subject = (refuses: (workItemId: number) => string | null = () => null, hands: (workItemId: number) => boolean = () => false) => {
     const started: [number, TakenBase][] = [];
+    const asked: [number, string][] = [];
     const stored = new Map<number, Stored>();
     const bringUp = new BringUpSubject({
+      hands: (workItemId, at) => {
+        asked.push([workItemId, at]);
+        return Promise.resolve(hands(workItemId));
+      },
       fetches: new BaseFetches(),
       start: (workItemId, base) => {
         const refusal = refuses(workItemId);
@@ -119,7 +130,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     });
     /** What the bring-up owes for the work item of the copy at the head given, the branch's head at the copy's start where none is given, under the id given, the copy's work item's where none is: a second id stands for a second work item of the base on the same branch. */
     const onTip = (w: Awaited<ReturnType<typeof opened>>, baseBranch: string | null = STORED_BASE, at = w.at, id = w.a.id) => bringUp.onTip({ repository: { folder: w.made.repo }, item: { id, baseBranch, worktree: w.a.worktree } }, at, BASE, TIP);
-    return { bringUp, started, stored, onTip };
+    return { bringUp, started, asked, stored, onTip };
   };
   /** What the store holds of a work item, as the bring-up reads it for a base's turn. */
   type Stored = NonNullable<ReturnType<BringUpUses["workItem"]>>;
@@ -167,7 +178,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w, STORED_BASE, w.at, 2)).toEqual({ merges: true, held: TIP });
   });
 
-  it("frees the turn of a holder the store shows archived, deleted or with its chain stopped, whose merge the person no longer chose, or into which git cannot merge the base, and gives each turn to the next that waits (A12)", async () => {
+  it("frees the turn of a holder the store shows archived, deleted or with its chain stopped, whose merge the person no longer chose, or into which git cannot merge the base where its chain hands no such merge over, and gives each turn to the next that waits (A12)", async () => {
     const w = await opened();
     const { stored, started, onTip } = subject((id) => (id === 7 ? "refused" : null));
     baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
@@ -236,6 +247,27 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
     expect(await onTip(w)).toEqual({ merges: false, held: refusal });
   });
 
+  it("starts the chain of a work item into which git cannot merge the base where its chain hands the merge to the crafter, asking that only of a conflict, takes the base's turn so another waits behind it, and at the same head and commit starts nothing again and carries the conflict's sentence (#920's A1, A7, A9)", async () => {
+    const w = await opened();
+    const { asked, started, onTip } = subject(() => null, (id) => id === w.a.id);
+    const moved = baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
+    expect(await onTip(w)).toEqual({ merges: true, held: TIP });
+    expect(asked).toEqual([]);
+    const main = git(w.a.worktree, "rev-parse", "main").trim();
+    const conflicted = baseMoved(w.made, w.remote, { "feature.txt": "Another greeting\n" });
+    // The work item's head lacks the commits since `moved` and conflicts with them at a head of its own, which the first start did not try.
+    writeFileSync(join(w.a.worktree, "more.txt"), "More work\n");
+    git(w.a.worktree, "add", "more.txt");
+    git(w.a.worktree, "commit", "--quiet", "-m", "feat: more work");
+    const moreAt = head(w.a.worktree);
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: true, held: TIP });
+    expect(asked).toEqual([[w.a.id, moreAt]]);
+    // A second work item of the base, at a head git can merge the base into, waits behind the first.
+    expect(await onTip(w, STORED_BASE, main, 2)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, `Work ${String(w.a.id)}`)}` });
+    expect(await onTip(w, STORED_BASE, moreAt)).toEqual({ merges: false, held: conflictSays(BASE, ["feature.txt"]) });
+    expect(started).toEqual([[w.a.id, { name: STORED_BASE, commit: moved }], [w.a.id, { name: STORED_BASE, commit: conflicted }]]);
+  });
+
   it("says, after the tip's sentence, that the fetch of the base failed with git's reason, and that a base of the clone is not moved, and tests nothing (A6)", async () => {
     const w = await opened();
     const { started, onTip } = subject();
@@ -250,7 +282,7 @@ describe("what the bring-up reads of the clone for a merge held on the base's ti
 });
 
 describe("the bring-up of a delegated work item's branch to its base", () => {
-  it("fetches the base, names the base and each path in conflict where git cannot merge it into the branch alone, and merges nothing: the branch, its worktree and the pull request on GitHub stand as they did, and no merge is asked of GitHub (A4)", async () => {
+  it("fetches the base, names the base and each path in conflict where git cannot merge it into the branch alone and the work item's route takes no review round, so its chain hands no merge to the crafter, and merges nothing: the branch, its worktree and the pull request on GitHub stand as they did, no chain starts and no merge is asked of GitHub (A4, #920's A6)", async () => {
     const stood = await opened();
     const { a, at } = stood;
     const before = status(a.worktree);
@@ -261,7 +293,7 @@ describe("the bring-up of a delegated work item's branch to its base", () => {
     const held = await c.until(() => c.workItem(a.id)?.pullRequest?.held ?? undefined);
     expect(held).toBe(conflictSays(BASE, ["feature.txt"]));
     expect(git(stood.made.repo, "rev-parse", `refs/remotes/${STORED_BASE}`).trim()).toBe(moved);
-    expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim()))]).toEqual([at, before, false]);
+    expect([head(a.worktree), status(a.worktree), existsSync(resolve(a.worktree, git(a.worktree, "rev-parse", "--git-path", "MERGE_HEAD").trim())), c.workItem(a.id)?.chain ?? null]).toEqual([at, before, false, null]);
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toEqual([]);
   });
 

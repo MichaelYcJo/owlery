@@ -54,20 +54,22 @@ const unstopped = (text: string): string => text.replace(/\.+$/u, "");
 /**
  * The listing's sentence (`frame/design.md` H2 of #684), which stands at the
  * end of `held` after the bring-up's: none where the listing leaves no merge
- * by hand; where a test gave no answer, that Owlery could not list the order
- * of merges into `base`, with the reason; and otherwise the order that
- * leaves the fewest merges of the base by hand, by the work items' titles,
- * how many it leaves, each work item it leaves one with each path in
- * conflict, and how many the order they were made in leaves, only where that
- * is more.
+ * git cannot make alone; where a test gave no answer, that Owlery could not
+ * list the order of merges into `base`, with the reason; and otherwise the
+ * order that leaves the fewest merges of the base git cannot make alone, by
+ * the work items' titles, how many it leaves, each work item it leaves one
+ * with each path in conflict, and how many the order they were made in
+ * leaves, only where that is more. It says whose such a merge is in no
+ * words: the bring-up hands it to the work item's crafter where the route
+ * takes review rounds (#920), and leaves it to the person otherwise.
  */
 export function listingSays(base: string, listing: Listing<Candidate>): string | null {
   if (listing.order === null) return `Owlery could not list the order of merges into ${base}, as git gave a test no answer: ${unstopped(listing.why)}.`;
   if (listing.leaves === 0) return null;
   const count = (merges: number): string => `${String(merges)} ${merges === 1 ? "merge" : "merges"}`;
   const byHand = listing.byHand.map(({ candidate, paths }) => (paths.length === 0 ? candidate.title : `${candidate.title} at ${paths.map((path) => `\`${path}\``).join(", ")}`)).join("; ");
-  const made = listing.madeOrderLeaves > listing.leaves ? ` Merged in the order they were made, they would leave ${count(listing.madeOrderLeaves)} by hand.` : "";
-  return `The order of merges into ${base} that leaves the fewest merges of the base by hand is ${listing.order.map(({ title }) => title).join(", ")}, which leaves ${count(listing.leaves)} by hand: ${byHand}.${made}`;
+  const made = listing.madeOrderLeaves > listing.leaves ? ` Merged in the order they were made, they would leave ${count(listing.madeOrderLeaves)} git cannot make alone.` : "";
+  return `The order of merges into ${base} that leaves the fewest merges of the base git cannot make alone is ${listing.order.map(({ title }) => title).join(", ")}, which leaves ${count(listing.leaves)} git cannot make alone: ${byHand}.${made}`;
 }
 
 export class MergeLeavesSubject<I extends LeavesItem> {

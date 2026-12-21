@@ -5,13 +5,14 @@
 // diff of the branch's own commits and each resolution with none of the
 // content the base alone brought; and the cleared inspection a later commit
 // lapsed, which the round's prompt names (`build-stages.ts#lapseOf`), with
-// the failure records of the work item's checks it names. Each
+// the failure records of the work item's checks and the records of the merges
+// the work item's crafter resolved that it names (#920's A4). Each
 // case runs git in a temporary repository.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { lapseOf, roundStage } from "../src/daemon/build-stages";
-import { FAILURES_LINE } from "../src/daemon/chain/prompts";
+import { FAILURES_LINE, MERGES_LINE, MERGES_READ } from "../src/daemon/chain/prompts";
 import { DROPS_OPEN } from "../src/daemon/chain/merge-drops-lines";
 import type { Standing, Step } from "../src/daemon/chain/step";
 import { mergesAfter, owingRound, roundChanges } from "../src/daemon/round-commits";
@@ -128,6 +129,21 @@ describe("a verifying round's prompt", () => {
     const failure = `${DIRECTORY}/trail/gate-failures/failure-1.md`;
     expect((await prompt(made.repo, made.target, [failure])).shown).toContain(`\n- ${FAILURES_LINE} \`${failure}\`. `);
     expect((await prompt(made.repo, made.target)).shown).not.toContain(FAILURES_LINE);
+  });
+
+  it("names each merge record the head holds and the last round's target does not, with what the round reads its account against, and none the target holds or whose name is no merge record's (#920's A4)", async () => {
+    const made = history((repo) => writeFileSync(join(repo, "shared.txt"), nine("one, on the branch", "nine, on the base")));
+    const record = `${DIRECTORY}/trail/merges/merge-1.md`;
+    mkdirSync(join(made.repo, DIRECTORY, "trail", "merges"), { recursive: true });
+    writeFileSync(join(made.repo, record), "# Merge 1: 1-x\n");
+    // Git lists `merge-10.md` before `merge-2.md`, and the prompt names the lowest number first.
+    for (const merge of [10, 2]) writeFileSync(join(made.repo, DIRECTORY, "trail", "merges", `merge-${String(merge)}.md`), `# Merge ${String(merge)}: 1-x\n`);
+    writeFileSync(join(made.repo, DIRECTORY, "trail", "merges", "notes.md"), "Not a record.\n");
+    git(made.repo, "add", "--all");
+    git(made.repo, "commit", "--quiet", "-m", "chore: record merge 1 of the base");
+    const recorded = commitOf(made.repo, "HEAD");
+    expect((await prompt(made.repo, made.target)).shown).toContain(`\n- ${MERGES_LINE} \`${record}\`, \`${DIRECTORY}/trail/merges/merge-2.md\`, \`${DIRECTORY}/trail/merges/merge-10.md\`. ${MERGES_READ}\n`);
+    expect((await prompt(made.repo, recorded)).shown).not.toContain(MERGES_LINE);
   });
 
   it("gives the prompt it gives today, the two trees' diff, where no merge stands among the commits", async () => {

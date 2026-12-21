@@ -4,8 +4,8 @@
 // in `src/daemon/daemon-bring-up.ts`, #684's *Scope* items 2 and 3): the
 // daemon runs on a repository with a bare remote, real git and a stand-in
 // for `gh`, and the `held` of each pull request that waits behind the first
-// ends with the order that leaves the fewest merges by hand (A1), which a
-// daemon started again lists again (A13). The subject, called on a
+// ends with the order that leaves the fewest merges git cannot make alone
+// (A1), which a daemon started again lists again (A13). The subject, called on a
 // repository of real git with no daemon, reads which work items are
 // candidates (A9), keeps the answers of git while their commits are heads
 // (A8), says nothing where nothing is left to resolve (A2, A7), and lists
@@ -39,7 +39,7 @@ afterEach(async () => {
 });
 
 /** The sentence of the three work items of `THREE`, where the first conflicts with the second at `x.txt` and with the third at `y.txt`. */
-const LISTED_THREE = "The order of merges into release/x that leaves the fewest merges of the base by hand is Second work, Third work, First work, which leaves 1 merge by hand: First work at `x.txt`, `y.txt`. Merged in the order they were made, they would leave 2 merges by hand.";
+const LISTED_THREE = "The order of merges into release/x that leaves the fewest merges of the base git cannot make alone is Second work, Third work, First work, which leaves 1 merge git cannot make alone: First work at `x.txt`, `y.txt`. Merged in the order they were made, they would leave 2 merges git cannot make alone.";
 
 describe("the order of the merges into a base, under the pull requests held on its tip", () => {
   const THREE = ["First work", "Second work", "Third work"];
@@ -48,7 +48,7 @@ describe("the order of the merges into a base, under the pull requests held on i
   const threeWork = world(() => broughtCleared(THREE, [{ "x.txt": "first\n", "y.txt": "first\n" }, { "x.txt": "second\n" }, { "y.txt": "third\n" }]));
   vi.resetConfig();
 
-  it("ends the hold of each pull request that waits behind the first with the order that leaves the fewest merges by hand, which a daemon started again lists again, asking git anew (A1, A13)", async () => {
+  it("ends the hold of each pull request that waits behind the first with the order that leaves the fewest merges git cannot make alone, which a daemon started again lists again, asking git anew (A1, A13)", async () => {
     const stood = await standing(cleanups, THREE, { world: threeWork, gateCommand: "false" });
     await stood.d.close();
     const [first, second, third] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number], (typeof stood.workItems)[number]];
@@ -206,14 +206,14 @@ describe("the listing's subject on a repository of real git", () => {
     // The second owes Owlery its merge by the routing the daemon last read, and is cleared at its head only by that reading; the thirteenth's reading is cleared at another head.
     const readings: Record<number, Pick<BranchReading, "head" | "inspection" | "route">> = { 2: { head: w.b, inspection: cleared(w.b), route: { route: "inspection", destination: "merge" } }, 13: { head: w.start, inspection: cleared(w.start), route: null } };
     const subject = leavesOf(w.repo, items, readings, { 2: null, 11: lapsed, 12: null, 13: null });
-    expect(await subject.says(w.repo, BASE, w.tip)).toBe("The order of merges into release/x that leaves the fewest merges of the base by hand is Work 1, Work 2, which leaves 1 merge by hand: Work 2 at `x.txt`.");
+    expect(await subject.says(w.repo, BASE, w.tip)).toBe("The order of merges into release/x that leaves the fewest merges of the base git cannot make alone is Work 1, Work 2, which leaves 1 merge git cannot make alone: Work 2 at `x.txt`.");
   });
 
   it("asks git each test of two commits once while both are heads or the base's commit of its newest listing, and asks again once a head moved (A8)", async () => {
     const w = await leaving.copy(cleanups);
     const noted = notingGit(w.base);
     const subject = leavesOf(w.repo, [candidateItem(1, "a"), candidateItem(2, "b")]);
-    const said = "The order of merges into release/x that leaves the fewest merges of the base by hand is Work 1, Work 2, which leaves 1 merge by hand: Work 2 at `x.txt`.";
+    const said = "The order of merges into release/x that leaves the fewest merges of the base git cannot make alone is Work 1, Work 2, which leaves 1 merge git cannot make alone: Work 2 at `x.txt`.";
     expect(await subject.says(w.repo, BASE, w.tip)).toBe(said);
     expect(noted.tests()).toEqual([`holds ${w.a} ${w.tip}`, `merges ${w.a} ${w.tip}`, `holds ${w.b} ${w.tip}`, `merges ${w.b} ${w.tip}`, `merges ${w.a} ${w.b}`]);
     expect(await subject.says(w.repo, BASE, w.tip)).toBe(said);
@@ -252,7 +252,7 @@ describe("the listing's sentence", () => {
   it("names a work item git named no path for by its title alone", () => {
     const one = { id: 1, title: "One", head: "1" };
     const other = { id: 2, title: "Other", head: "2" };
-    expect(listingSays(BASE, { order: [one, other], leaves: 1, byHand: [{ candidate: other, paths: [] }], madeOrderLeaves: 1 })).toBe("The order of merges into release/x that leaves the fewest merges of the base by hand is One, Other, which leaves 1 merge by hand: Other.");
+    expect(listingSays(BASE, { order: [one, other], leaves: 1, byHand: [{ candidate: other, paths: [] }], madeOrderLeaves: 1 })).toBe("The order of merges into release/x that leaves the fewest merges of the base git cannot make alone is One, Other, which leaves 1 merge git cannot make alone: Other.");
   });
 });
 
@@ -274,15 +274,17 @@ describe("where the bring-up adds the listing's sentence", () => {
     return { base: made.base, origin: made.origin, repo: made.repo, work, clash, moved };
   });
 
-  it("adds it after the sentence the bring-up gives in each case that read the base's commit, and in none where the base is the clone's or its fetch failed (A10)", async () => {
+  it("adds it after the sentence the bring-up gives in each case that read the base's commit, a conflict whose merge the chain hands to the crafter among them (#920), and in none where the base is the clone's or its fetch failed (A10)", async () => {
     const w = await cloned.copy(cleanups);
     const LISTED = "The order is listed.";
     const listed: [string, string, string][] = [];
     const started: [number, TakenBase][] = [];
     const refused = new Set([3]);
+    const handing = new Set([8]);
     const titles = new Map<number, string>();
     const bringUp = new BringUpSubject({
       fetches: new BaseFetches(),
+      hands: (workItemId) => Promise.resolve(handing.has(workItemId)),
       start: (workItemId, base) => {
         if (refused.has(workItemId)) return Promise.reject(new Error("The start is refused."));
         started.push([workItemId, base]);
@@ -302,11 +304,14 @@ describe("where the bring-up adds the listing's sentence", () => {
     expect(await onTip(1, w.work)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });
     expect(await onTip(2, w.work)).toEqual({ merges: false, held: `${TIP} ${behindSays(BASE, "Work 1")} ${LISTED}` });
     expect(await onTip(1, w.work)).toEqual({ merges: false, held: `${TIP} ${LISTED}` });
-    expect(listed).toEqual(Array.from({ length: 6 }, () => [w.repo, BASE, w.moved]));
+    // A conflict whose merge the chain hands to the crafter starts the chain, and once that start made no merge, carries the conflict's sentence.
+    expect(await onTip(8, w.clash)).toEqual({ merges: true, held: `${TIP} ${LISTED}` });
+    expect(await onTip(8, w.clash)).toEqual({ merges: false, held: `${conflictSays(BASE, ["other.txt"])} ${LISTED}` });
+    expect(listed).toEqual(Array.from({ length: 8 }, () => [w.repo, BASE, w.moved]));
     expect(await onTip(6, w.work, BASE)).toEqual({ merges: false, held: `${TIP} ${localBaseSays(BASE)}` });
     git(w.repo, "remote", "set-url", "origin", join(w.base, "gone"));
     const failed = await onTip(7, w.work);
     expect([failed.merges, failed.held.startsWith(`${TIP} Owlery merges nothing into the branch, since its fetch of ${BASE} failed: `), failed.held.endsWith(LISTED)]).toEqual([false, true, false]);
-    expect([listed.length, started]).toEqual([6, [[1, { name: `origin/${BASE}`, commit: w.moved }]]]);
+    expect([listed.length, started]).toEqual([8, [[1, { name: `origin/${BASE}`, commit: w.moved }], [8, { name: `origin/${BASE}`, commit: w.moved }]]]);
   });
 });

@@ -17,7 +17,7 @@ import { basename, join, posix, relative } from "node:path";
 import { type Ask, type StageRefusals, ROUND_PASS, asksOf, firstDifference, fixedCommitsHeld, passedRecord, roundRecordOf } from "./chain/answers";
 import { BUILT_BY_TRAILER, PHASE_FOUND, PHASES_FOLDER, PLAN_FILE, buildSubject, isRecordSubject, phaseFile, FRAME_FILES, FRAME_FOLDER, ROUNDS_FOLDER, commentsPassSubject, failurePassSubject, fixPassSubject, roundFile } from "./chain/record-names";
 import { buildPrompt, type StagePrompt, fixPassPrompt, type HeavyRuns, issueRecordPath, type LapsedRun, roundPrompt } from "./chain/prompts";
-import type { ChainBase } from "./chain/standing";
+import { type ChainBase, mergeRecordsSince } from "./chain/standing";
 import { ChainStop } from "./chain/says";
 import { atSecond, chainsOf } from "./chain/finding-chains";
 import { recurrencesOf } from "./chain/recurrences";
@@ -375,7 +375,9 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
  * (`lapseOf`), the batches of the person's line comments the last round
  * record's target does not hold (`Standing.batchesAfter`), and the failure
  * records of the work item's checks whose `fixed` close that target does not
- * hold (`Standing.failuresAfter`).
+ * hold (`Standing.failuresAfter`), and the records of the merges of the base
+ * the work item's crafter resolved that it does not hold
+ * (`chain/standing.ts#mergeRecordsSince`).
  */
 export async function roundStage(place: Place, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<StagePrompt> {
   const { worktree } = place;
@@ -386,7 +388,7 @@ export async function roundStage(place: Place, standing: Standing, step: Extract
   // Round 1 reads each merge the branch holds since it left its base for what it dropped, as its diff reads the branch from there, and a verifying round the merges after the last target (#825, row 14 of its plan's alternatives).
   const fork = step.from === null ? await sharedCommit(worktree, standing.head, base.reads) : null;
   const read = step.from !== null ? merges : fork === null ? [] : await mergesAfter(worktree, fork, standing.head, null);
-  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter });
+  return roundPrompt({ round: step.round, worktree, directory: standing.directory, target: step.target, earlier: standing.rounds.map(({ round }) => round), decisions: existsSync(join(place.directory, RECORD_FILE)), paths, diff: text, merges, dropped: await droppedBy(worktree, read), changed, lapsed: await lapseOf(worktree, standing), batches: standing.batchesAfter, failures: standing.failuresAfter, merged: await mergeRecordsSince(worktree, standing.head, standing.directory, step.from) });
 }
 
 /**

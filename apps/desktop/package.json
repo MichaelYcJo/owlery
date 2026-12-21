@@ -31,6 +31,7 @@
     "role:run:crafter": "OWLERY_ROLE_RUN=crafter node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:run:cut": "OWLERY_ROLE_RUN=cut node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
     "role:run:proofer": "OWLERY_ROLE_RUN=proofer node scripts/test-in-electron.mjs test/role-session.test.ts --reporter=default",
+    "role:run:merge": "OWLERY_ROLE_RUN=merge node scripts/test-in-electron.mjs test/role-session-merge.test.ts --reporter=default",
     "role:run:proposal": "OWLERY_ROLE_RUN=proposal node scripts/test-in-electron.mjs test/role-session-proposal.test.ts --reporter=default",
     "role:run:proposal-dialog": "OWLERY_ROLE_RUN=proposal-dialog node scripts/test-in-electron.mjs test/role-session-proposal-dialog.test.ts --reporter=default",
     "role:run:settle": "OWLERY_ROLE_RUN=settle node scripts/test-in-electron.mjs test/role-session-settle.test.ts --reporter=default",
