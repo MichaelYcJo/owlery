@@ -1,0 +1,21 @@
+# Routing: 1797893288-the-chains-withholds-stand-on-how-a-row-is-written
+
+| Axis | Answer |
+|---|---|
+| Review | through the review chain |
+| Destination | stop before the pull request |
+| Planning | framer |
+| Implementation | crafter |
+| Branch | fix/1792-most-withheld-inspections-stand-on-how-a-row-is-written |
+
+Answered 2026-12-22 by the person for how far this run goes and for the framer's model, and by the orchestrator for the other rows, before the first edit.
+
+## Why this way
+
+The owner's words that hand this work over, of 2026-12-22, verbatim: "#1793, #1795, #1792 framer까지만 진행하자 fable이지?". They stop the run once the frame is drawn, so `Destination` reads `stop before the pull request`, and no build starts on them. The question on the mode and the one on the merge were not put, because no answer to either changes the frame. They are put when the owner starts the build, and this file is rewritten then. Until then no `Automation` row and no `Merge` row stands here.
+
+The framer runs on Fable: the owner's message names it, and the issue's comment of 2026-12-21T22:46Z records it with its reason. Records written in a new form are hard to take back, and the records written before it must still read.
+
+`Implementation` and `Review` follow the same comment, which names a crafter, a proofer and an inspector, each on Opus.
+
+The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The order of the milestone's description, read on 2026-12-22, puts #1793 and #1790 after this work item, since both read the forms it rewrites.
