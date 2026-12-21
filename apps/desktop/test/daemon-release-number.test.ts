@@ -14,7 +14,8 @@
 // release takes its number once; and a release that took another number
 // than its planned one renames its milestone, at a later read where the
 // rename failed, and the body of its pull request names both numbers (M1 to
-// M5, B1). Every daemon runs on the fake adapter, on a
+// M5, B1); and the version files are read against the number taken (#1698's
+// `frame/design.md` C4). Every daemon runs on the fake adapter, on a
 // copy of the world of `release-settle-world.ts`, whose stand-in for `gh`
 // answers as GitHub would, so no case reaches GitHub or starts an agent.
 // What the number decides stands in `release-number.test.ts`, and what the
@@ -32,7 +33,7 @@ import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { told } from "./daemon-role-sessions-cases";
-import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling } from "./release-settle-world";
+import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling, versionTip } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -86,6 +87,18 @@ describe("the number a release takes at its close", () => {
     expect(readFileSync(join(w.folder, "title-92"), "utf8").trim()).toBe("Release 0.9.0");
     expect(git(w.remote, "rev-parse", "refs/tags/v0.9.0^{}").trim()).toBe(w.remoteAt("main"));
     expect(git(w.remote, "tag", "--list")).toBe("v0.9.0\n");
+  });
+
+  it("reads the version files against the number the judgment took and not the planned one, so the settle moves a file that names the planned number and the tag's tree names the number taken (#1698's C4)", async () => {
+    const w = await settling({ release: OWLERY });
+    const tip = versionTip(w, "0.8.0");
+    const run = await w.start({ roleAdapter: answering(), releaseNumber: true });
+    const closed = await run.release((release) => release.state === "closed");
+    expect(closed.version).toBe("0.9.0");
+    const settled = w.remoteAt(settleBranch("0.9.0", tip));
+    expect(git(w.remote, "diff", "--name-only", "--no-renames", tip, settled).trim().split("\n")).toContain("VERSION");
+    expect(git(w.remote, "show", "refs/tags/v0.9.0:VERSION")).toBe("0.9.0\n");
+    expect(git(w.remote, "show", "refs/tags/v0.9.0:app/package.json")).toContain('"version": "0.9.0"');
   });
 
   it("settles under the number a judgment took while the read that follows it waited on GitHub, and not under the planned one (N6)", async () => {

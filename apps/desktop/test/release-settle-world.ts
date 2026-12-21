@@ -170,6 +170,26 @@ export function settleGh(folder: string, remote: string): void {
   );
 }
 
+/**
+ * Pushes a tip of the release's branch whose `agentory/config.json` names
+ * `VERSION` and `app/package.json` under `Version files`, each naming
+ * `version`, and where `removes` says, that removes `1-a`, so the close waits
+ * for no directory there, and gives the remote's new tip (#1698's
+ * `frame/design.md` H4 and H5).
+ */
+export function versionTip(w: { repo: string; remote: string }, version: string, removes = false): string {
+  git(w.repo, "switch", "--quiet", BRANCH);
+  write(w.repo, "agentory/config.json", `${JSON.stringify({ "Version files": ["VERSION", "app/package.json"] }, null, 2)}\n`);
+  write(w.repo, "VERSION", `${version}\n`);
+  write(w.repo, "app/package.json", `{\n  "name": "app",\n  "version": "${version}"\n}\n`);
+  if (removes) git(w.repo, "rm", "--quiet", "-r", `${T}/1-a`);
+  git(w.repo, "add", "--all");
+  git(w.repo, "commit", "--quiet", "-m", `chore: the version ${version}`);
+  git(w.repo, "push", "--quiet", "origin", BRANCH);
+  git(w.repo, "switch", "--quiet", "main");
+  return git(w.remote, "rev-parse", `refs/heads/${BRANCH}`).trim();
+}
+
 /** The release of the store's form: open, opened from issue 7, with the person to merge it into `main` and tag it. */
 export const RELEASE: Release = {
   id: 1,

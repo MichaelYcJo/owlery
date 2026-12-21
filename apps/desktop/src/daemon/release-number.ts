@@ -25,13 +25,14 @@ import { type Change, PROPOSAL_ISSUES, type Reading, bodyGiven, changesShown, is
  * work and the pull requests into its branch as `release-close.ts#closeOwed`
  * reads them: one work item or more is not archived, each that is not
  * archived holds a pull request that reads merged, and no pull request is
- * open into the branch. The settle is not read, since the number is taken
- * before it starts. A release that reads `closing`, or a state this build
- * does not give, owes none.
+ * open into the branch. Neither the settle nor the version files are read
+ * (#1698's `frame/design.md` H5), since the number is taken before the
+ * settle starts and is the number they are read against. A release that
+ * reads `closing`, or a state this build does not give, owes none.
  */
 export function numberOwed(release: Pick<Release, "state" | "branch">, taken: boolean, facts: Pick<CloseFacts, "workItems" | "openPullRequests">): boolean {
   if (release.state !== "open" || taken) return false;
-  return closeOwed({ branch: release.branch, workItems: facts.workItems, openPullRequests: facts.openPullRequests, unsettled: [] }).owed;
+  return closeOwed({ branch: release.branch, number: "", workItems: facts.workItems, openPullRequests: facts.openPullRequests, unsettled: [], version: { is: "none" } }).owed;
 }
 
 /** The sentence that stands in place of the text of a change past the bound of the set (H3). */

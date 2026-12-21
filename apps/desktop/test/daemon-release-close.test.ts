@@ -10,7 +10,9 @@
 // merge commit, or waits for the person's merge and tag, and reads the
 // release `closed`; and, on a branch an earlier release closed from, the
 // close of the release's own work and pull request alone (#1672's C1, C5 and
-// M4, and round 2's finding 1). Every daemon runs on
+// M4, and round 2's finding 1); and, with the repository's setting off, the
+// close's wait while a version file at the release branch's tip does not hold
+// the release's number (#1698's `frame/design.md` C1). Every daemon runs on
 // the fake adapter, on a temporary repository whose remote is a bare
 // repository beside it, with a stand-in for the person's `gh` of this file
 // that merges on that remote as GitHub would, so no case reaches GitHub. What
@@ -180,9 +182,11 @@ const releaseOf = (id: number, version: string, by: "person" | "owlery", more: P
  * 80 for 0.8.0 and 90 for 0.9.0; and a daemon on the run folder that runs the
  * close, every `everyMs`, with a client. The watch reads an open pull request
  * of a work item every 200 ms. Where `staleTag` says, the remote holds the tag
- * `v0.8.0` on the first commit of `main`.
+ * `v0.8.0` on the first commit of `main`. Where `version` says, each
+ * release's branch also holds `agentory/config.json`, which names `VERSION`
+ * under `Version files`, and `VERSION`, which names `version` (#1698).
  */
-async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, staleTag = false, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; staleTag?: boolean; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
+async function closing(releases: readonly Release[], { unsettled = false, everyMs = 60_000, open = false, staleTag = false, version, before = () => undefined }: { unsettled?: boolean; everyMs?: number; open?: boolean; staleTag?: boolean; version?: string; before?: (gh: ReturnType<typeof closeGh>) => void } = {}) {
   const made = temporaryRepository();
   cleanups.push(made.remove);
   const remote = join(made.base, "remote.git");
@@ -198,6 +202,11 @@ async function closing(releases: readonly Release[], { unsettled = false, everyM
       mkdirSync(join(made.repo, "agentory", "threads", "1-a"), { recursive: true });
       writeFileSync(join(made.repo, "agentory", "README.md"), `${MARKER}\n`);
       writeFileSync(join(made.repo, "agentory", "threads", "1-a", "routing.md"), "# Routing\n");
+    }
+    if (version !== undefined) {
+      mkdirSync(join(made.repo, "agentory"), { recursive: true });
+      writeFileSync(join(made.repo, "agentory", "config.json"), `${JSON.stringify({ "Version files": ["VERSION"] })}\n`);
+      writeFileSync(join(made.repo, "VERSION"), `${version}\n`);
     }
     git(made.repo, "add", "--all");
     git(made.repo, "commit", "--quiet", "-m", `feat: the work of ${release.version}`);
@@ -287,6 +296,23 @@ describe("the daemon's close of a release", () => {
     const closed = await w.release("0.8.0", (release) => release.state === "closed");
     expect(closed.close).toEqual({ pullRequest: { number: 80, url: urlOf(80) }, mergeCommit: merge, tagged: true, says: null, readAt: NOW });
     expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge") || call.startsWith("merged") || call.startsWith("api graphql"))).toEqual([]);
+  });
+
+  it("waits with the sentence of the version and opens nothing while the version file at the tip does not hold the release's number, with the repository's setting off, and opens, merges and tags once a change into the branch moved it, so the tag's tree names the tag's version (#1698's C1, C3)", async () => {
+    const w = await closing([releaseOf(1, "0.8.0", "owlery")], { version: "0.7.1-next", everyMs: 200 });
+    const waits = await w.release("0.8.0", (release) => release.close?.says !== null && release.close?.says !== undefined);
+    expect(waits.state).toBe("open");
+    expect(waits.close?.says).toBe("Waits for the version on `release/v0.8.0` to be the release's number `0.8.0`: `VERSION` names `0.7.1-next`, and a change into `release/v0.8.0` that moves it to `0.8.0` lets the close go on.");
+    expect(w.gh.calls().filter((call) => call.startsWith("pr create") || call.startsWith("pr merge"))).toEqual([]);
+    // A change into the release's branch moves the version to the number, and the close goes on.
+    git(w.repo, "switch", "--quiet", "release/v0.8.0");
+    writeFileSync(join(w.repo, "VERSION"), "0.8.0\n");
+    git(w.repo, "commit", "--quiet", "-am", "chore: move the version to 0.8.0");
+    git(w.repo, "push", "--quiet", "origin", "release/v0.8.0");
+    git(w.repo, "switch", "--quiet", "main");
+    const closed = await w.release("0.8.0", (release) => release.state === "closed");
+    expect(closed.close?.mergeCommit).toBe(w.remoteAt("refs/heads/main"));
+    expect(git(w.remote, "show", "refs/tags/v0.8.0:VERSION")).toBe("0.8.0\n");
   });
 
   it("merges and tags a release whose kept answer carries the words of releases 0.9.0 and 0.10.0, as it does under the words now shown (#1395, A14)", async () => {

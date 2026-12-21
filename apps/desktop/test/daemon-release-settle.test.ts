@@ -21,7 +21,7 @@ import type { MergeTurns } from "../src/daemon/merge-turns";
 import { settleBranch, settleSays } from "../src/daemon/release-settle";
 import { stopsSays } from "../src/daemon/version-files";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
-import { BRANCH, NOW, RELEASE, SETTLE_TITLE, T, WORK, named, pullLine, reviewsOf, routing, settling, urlOf, write } from "./release-settle-world";
+import { BRANCH, NOW, RELEASE, SETTLE_TITLE, T, WORK, named, pullLine, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
 import { git } from "./repositories";
 import { pause } from "./waits";
 
@@ -238,25 +238,6 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(git(w.remote, "for-each-ref", "--format=%(refname)", "refs/heads/settle")).toBe(`refs/heads/${w.settle}\n`);
   });
 });
-
-/**
- * Pushes a tip of the release's branch whose `agentory/config.json` names
- * `VERSION` and `app/package.json` under `Version files`, each naming
- * `version`, and where `removes` says, that removes `1-a`, so the close waits
- * for no directory there, and gives the remote's new tip.
- */
-function versionTip(w: { repo: string; remote: string }, version: string, removes = false): string {
-  git(w.repo, "switch", "--quiet", BRANCH);
-  write(w.repo, "agentory/config.json", `${JSON.stringify({ "Version files": ["VERSION", "app/package.json"] }, null, 2)}\n`);
-  write(w.repo, "VERSION", `${version}\n`);
-  write(w.repo, "app/package.json", `{\n  "name": "app",\n  "version": "${version}"\n}\n`);
-  if (removes) git(w.repo, "rm", "--quiet", "-r", `${T}/1-a`);
-  git(w.repo, "add", "--all");
-  git(w.repo, "commit", "--quiet", "-m", `chore: the version ${version}`);
-  git(w.repo, "push", "--quiet", "origin", BRANCH);
-  git(w.repo, "switch", "--quiet", "main");
-  return git(w.remote, "rev-parse", `refs/heads/${BRANCH}`).trim();
-}
 
 describe("the settle that moves the version (#1698's `frame/design.md` H4)", () => {
   const WAITS = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/next`.";

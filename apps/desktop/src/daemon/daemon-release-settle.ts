@@ -14,11 +14,12 @@
 // merge (`mergeSettle`). Where a settler's judgment of the tip is owed
 // (#1633), it begins the judgment (`daemon-release-settle-judgment.ts`), and
 // once that ended well, reads the removal at the judgment's commit, pushes
-// the branch on it and opens the pull request (`judgeSettle`). At the commit
-// the settle's commit stands on, it reads what the repository's version files
-// owe against the release's number (`version-files-git.ts#versionAt`), which
-// the commit moves and which stops the settle where it cannot move (#1698's
-// `frame/design.md` H4). It keeps
+// the branch on it and opens the pull request (`judgeSettle`). What the
+// repository's version files owe against the release's number at the commit
+// the settle's commit stands on, which the commit moves and which stops the
+// settle where it cannot move (#1698's `frame/design.md` H4), the close's
+// read hands it for the tip, and it reads at a judgment's commit
+// (`version-files-git.ts#versionAt`). It keeps
 // nothing but what the judgments keep: each read finds the settle's branch
 // and its pull request again on the remote and on GitHub, so a daemon that
 // restarted, lost its releases or runs on another machine finds the same
@@ -38,12 +39,13 @@ import { type SettleRemoval, readRemoval } from "./settle-removal";
 import type { VersionMove, VersionOwed } from "./version-files";
 import { versionAt } from "./version-files-git";
 
-/** What the close's read of a release found, which the settle reads: the release's work items, the pull requests open into its branch, the directories its tip holds that the close waits for the settle to remove, that tip, and `personMerges`, the sentence that the release's pull request into the default branch waits for the person's merge where the read is the one before that merge, or null in the close's own read and in the one before Owlery's merge. */
+/** What the close's read of a release found, which the settle reads: the release's work items, the pull requests open into its branch, the directories its tip holds that the close waits for the settle to remove, that tip, what the version files owe at that tip against the release's number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H4 and H5), and `personMerges`, the sentence that the release's pull request into the default branch waits for the person's merge where the read is the one before that merge, or null in the close's own read and in the one before Owlery's merge. */
 export interface SettleFacts {
   workItems: readonly CloseWorkItem[];
   openPullRequests: readonly OpenPullRequest[];
   unsettled: readonly UnsettledDirectory[];
   tip: string;
+  version: VersionOwed;
   personMerges: string | null;
 }
 
@@ -60,10 +62,11 @@ export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "
  * keeps in the place of the close's, or null where the settle does nothing and
  * the close says what it says. Where the release's work has merged
  * (`release-settle.ts#workMerged`), it reads the release's directories and
- * the policy root at the tip (`release-settle-judgment-git.ts#readJudgmentTip`)
- * and what the version files owe there against the release's version, the
- * number it took (`version-files-git.ts#versionAt`, #1698's `frame/design.md`
- * H4), and where `release-settle-judgment.ts#judgmentRead` holds, it finds the
+ * the policy root at the tip (`release-settle-judgment-git.ts#readJudgmentTip`),
+ * which it judges with what the version files owe there against the
+ * release's version, the number it took, as the close's read hands it
+ * (`SettleFacts.version`, #1698's `frame/design.md` H4), and where
+ * `release-settle-judgment.ts#judgmentRead` holds, it finds the
  * settle's pull request of the tip from the settle's branch
  * (`release-settle.ts#settleBranch`) into the release's branch, and reads what
  * the removal removes at the tip with the release's branch as the branch whose
@@ -103,11 +106,10 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
   let found: SettlePullRequest | null;
   let removal: SettleRemoval;
   let judged: JudgedFacts;
-  let version: VersionOwed;
+  const { version } = facts;
   let holdsJudgment = false;
   try {
     atTip = await readJudgmentTip(reach.folder, facts.tip, release.branch);
-    version = await versionAt(reach.folder, facts.tip, release.version);
     if (!judgmentRead({ ...facts, directories: atTip.directories, version })) return null;
     [found, removal] = await Promise.all([findSettlePullRequest(reach.cli, branch, release.branch), readRemoval(reach.folder, facts.tip, { name: release.branch, of: "release" })]);
     judged = { release, reach, branch, atTip, removal, version, judgment: judgments.of(release.id) };
