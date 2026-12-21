@@ -71,6 +71,7 @@ apps/desktop/test/releases.test.ts:350:
 
 ```aicd
 verdict: fixed 3ee4d5acf
+location: `apps/desktop/src/daemon/daemon-release-number.ts:21-22`
 answer: The four places the finding names state the rule as the record gives it: `daemon-release-close.ts` header and its comment before `waitsForWord`, `release-number.ts#NUMBER_SAYS.waitsForWord`'s docstring, and `releases.test.ts`'s comment, all in d0c13128e, with each edit kept to the lines the finding names in `daemon-release-close.ts`. The finding's own search, run again after the last fix commit, printed `daemon-release-number.ts:22` (the header of the word's subject, "where the person kept the release's merge"), which I corrected in 3ee4d5acf, `daemon-release-number.ts:33` (already states H3) and `releases.ts:91` (true: it is the entry-form rule). `git grep -n "reads as it stands"` prints `releases.ts:91` (true) and `releases.test.ts:350` (now states A4). The search is a sample of the facts' spellings. Phase 1's record sentence "`daemon-release-close.ts` was not changed" stays as it reads, true of its own commit, and HEAD now holds the comment edit.
 ```
 
