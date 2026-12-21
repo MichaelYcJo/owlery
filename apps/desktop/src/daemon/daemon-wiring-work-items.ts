@@ -86,6 +86,7 @@ export function wireWorkItems(root: Wiring): void {
     drafts: parts.drafts,
     failingCases: parts.failingCases,
     releaseProposal: { dropped: (repositoryId) => parts.releaseProposal.dropped(repositoryId) },
+    releaseNumber: { dropped: (repositoryId) => parts.releaseNumber?.dropped(repositoryId) },
     store: parts.store,
     branches: root.branches,
     archiving: root.archiving,

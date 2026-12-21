@@ -139,6 +139,7 @@ const stoppedOpening = (id: number, version: string): Release => ({
   openedAt: 0,
   close: null,
   proposal: null,
+  numberTaken: null,
 });
 
 /** The entry of the ledger of a round of work item 3 of the repository at `repo`, on the branch `owlery/item-3`, which cost $0.50. */

@@ -11,7 +11,11 @@
 // `closed` once the pull request reads merged and the remote holds the tag on
 // its merge commit, whoever merged and tagged. Each step holds where it is
 // already done, so a read that a failure or the daemon's end cut goes on at
-// the next read. The close's steps run no settle: where the repository's
+// the next read. Where the daemon's options turn it on, a read of a release
+// that reads `open` first has the release take its number
+// (`daemon-release-number.ts#ReleaseNumberSubject.step`, issue #1673), before
+// it reads the settle, and the close waits while the orchestrator judges it.
+// The close's steps run no settle: where the repository's
 // setting asks for it, the same read starts the release's settle
 // (`daemon-release-settle.ts#startSettle`, issue #239) and merges the
 // settle's pull request where the person gave Owlery the release's merge
@@ -37,6 +41,7 @@ import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import type { MergeTurns } from "./merge-turns";
 import { startSettle } from "./daemon-release-settle";
 import { SettleJudgments } from "./daemon-release-settle-judgment";
+import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
 import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease, unreleasedOf } from "./release-close-github";
@@ -48,7 +53,7 @@ import { repositoryFileText } from "./repository-file";
 import { readSettledAt } from "./settle";
 import { worktreesRoot } from "./worktrees";
 
-/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about seven times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1). Of those seven, one is the read of the release's pull request's commit statuses, which its view asks where GitHub lists the status `inspection` as `success` at the head, to read that status's description (`github.ts#viewPullRequestUpdated`, #1640). While the settle's pull request of a release is open and Owlery holds the release's merge, a read asks two more, the settle's pull request found and read, one more for the settle's head's commit statuses where GitHub lists `inspection` there as `success`, as it does wherever the settle's merge reaches its turn, and, where the settle's merge is owed on every other condition, the five reads of its merge's turn, its reviews on one page (#1107's H3). So a closing release whose settle's merge waits on a read of the turn asks eleven at a read. A release read every two minutes then asks under 350 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). */
+/** How long the daemon waits between two timed reads of the releases' closes, where the options name no time. A read of an open release asks GitHub once for each page of its pull requests, and one of a closing release about seven times, and, where the merge is owed on every other condition, one more for each page of 100 of its pull request's reviews (#1436) and one more for its pull request's base read again (#1107's H1). Of those seven, one is the read of the release's pull request's commit statuses, which its view asks where GitHub lists the status `inspection` as `success` at the head, to read that status's description (`github.ts#viewPullRequestUpdated`, #1640). While the settle's pull request of a release is open and Owlery holds the release's merge, a read asks two more, the settle's pull request found and read, one more for the settle's head's commit statuses where GitHub lists `inspection` there as `success`, as it does wherever the settle's merge reaches its turn, and, where the settle's merge is owed on every other condition, the five reads of its merge's turn, its reviews on one page (#1107's H3). So a closing release whose settle's merge waits on a read of the turn asks eleven at a read. A release read every two minutes then asks under 350 of the person's 5,000 requests an hour (`frame/design.md` G13 of #1107, G10 of #1436). The read at which an open release begins the judgment of its number asks GitHub's API nothing more: it fetches the default branch and lists the remote's tags through git (`daemon-release-number.ts`, #1673). */
 export const RELEASE_CLOSE_EVERY_MS = 2 * 60_000;
 
 /** The options of the daemon the close reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -79,6 +84,8 @@ export interface ReleaseCloseUses {
   broadcastInbox: () => void;
   /** The role sessions' begin of a session of no work item, which a settler's judgment of a release's settle begins (`daemon-release-settle-judgment.ts`). */
   roleSessions: Pick<RoleSessionsSubject, "beginForRepository">;
+  /** The step of a release's number at its close (`daemon-release-number.ts#ReleaseNumberSubject.step`), or null in a daemon whose options do not turn it on (#1673's H4). */
+  numbers: Pick<ReleaseNumberSubject, "step"> | null;
 }
 
 /** What one read of a release's close reaches: the repository's folder, the person's `gh` and git there, and whether the repository's setting has the daemon start the settle of its releases (`repositories.ts#StoredRepository.settlesReleases`), as the store held it at the read's start. */
@@ -135,6 +142,11 @@ export class ReleaseCloseSubject {
       this.merges.set(release.id, now);
       if (before !== now) void this.queue(release.id);
     }
+  }
+
+  /** Reads the release's close again, after every read queued, with no wait for the timer: the number's subject calls it once a judgment of the release's number has ended (#1673's N4). */
+  reread(id: number): void {
+    if (this.on && this.started) void this.queue(id);
   }
 
   /** Ends each git and `gh` under way, starts none afterwards, stops the timer, and resolves once each read queued and each settler's judgment under way has ended (`daemon-release-settle-judgment.ts#SettleJudgments.close`). */
@@ -224,6 +236,12 @@ export class ReleaseCloseSubject {
    * from its work items as the store holds them, the pull requests into its
    * branch on GitHub and its branch's tip as a fetch of its remote reads it,
    * read settled or not at that commit (`settle.ts#readSettledAt`). Where the
+   * release reads `open` and the daemon's options turn the number on, it
+   * first hands those facts to the step of the release's number
+   * (`daemon-release-number.ts#ReleaseNumberSubject.step`), and where that
+   * step keeps a sentence, while the orchestrator judges the number, the
+   * release keeps it and the close waits; otherwise it goes on with the
+   * release as the step left it, whose version is the number it took. Where the
    * repository's setting has the daemon start the settle of its releases, it
    * reads the release's settle from those facts
    * (`daemon-release-settle.ts#startSettle`), and where the settle keeps a
@@ -250,16 +268,25 @@ export class ReleaseCloseSubject {
    * no sentence. It gives the release as it then stands, or null where its
    * close waits.
    */
-  private async openClose(release: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
+  private async openClose(asRead: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
     // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close.
-    const pulls = await readPullRequestsInto(cli, release.branch);
-    const tip = await fetchTip(git, release.remote, release.branch);
-    const workItems: CloseWorkItem[] = this.workItemsOf(release).map(({ item }) => {
+    const pulls = await readPullRequestsInto(cli, asRead.branch);
+    const tip = await fetchTip(git, asRead.remote, asRead.branch);
+    const workItems: CloseWorkItem[] = this.workItemsOf(asRead).map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
       const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
+    // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
+    const numbers = personMerges === null && asRead.state === "open" ? this.uses.numbers : null;
+    const judging = numbers === null ? null : await numbers.step(asRead.id, { folder, cli, git }, { workItems, openPullRequests: pulls.open, merged: pulls.merged, tip });
+    if (judging !== null) {
+      this.keep(asRead.id, { says: judging });
+      return null;
+    }
+    // The release as the step left it, its version the number it took.
+    const release = this.uses.releases.release(asRead.id) ?? asRead;
     const { unsettled } = await readSettledAt(folder, tip);
     if (settles) {
       const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, personMerges }, this.judgments);

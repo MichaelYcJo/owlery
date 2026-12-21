@@ -9,7 +9,7 @@
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { isRouteChoice } from "../shared/protocol-route";
-import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, INTEGRATION_BRANCH } from "../shared/protocol-release";
+import { type Answer, type CloseState, OPENING_STEPS, type OpeningStep, type OpeningStop, type Release, type ReleaseClose, type ReleaseMilestone, type TakenNumber, INTEGRATION_BRANCH, isReleaseVersion } from "../shared/protocol-release";
 import { proposalRead } from "./release-opening-proposal";
 import { type SetAside, keptPath, readJson } from "./repositories";
 import { writeWholeFile } from "./whole-file";
@@ -41,10 +41,10 @@ function isStop(value: unknown): value is OpeningStop {
   return isRecord(value) && OPENING_STEPS.some((step) => step === value.step) && typeof value.says === "string";
 }
 
-/** The release an entry of the file holds, every field of H1 read, the state whatever text it is, or null where an entry is not of that form. Its proposal is read by `release-opening-proposal.ts#proposalRead`, so an entry with none, or with one that does not read, is a release that keeps none, and not an entry of another form (issue #1677, `frame/design.md` A13). */
+/** The release an entry of the file holds, every field of H1 read, the state whatever text it is, or null where an entry is not of that form. Its proposal is read by `release-opening-proposal.ts#proposalRead`, so an entry with none, or with one that does not read, is a release that keeps none, and not an entry of another form (issue #1677, `frame/design.md` A13), and its number taken by `numberTakenOf` in the same way (issue #1673, `frame/design.md` E1). */
 export function releaseOf(entry: unknown): Release | null {
   if (!isRecord(entry)) return null;
-  const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt, close, proposal } = entry;
+  const { id, repositoryId, version, branch, remote, defaultBranch, cutFrom, milestone, issues, versionMove, order, answers, request, state, stopped, openedAt, close, proposal, numberTaken } = entry;
   if (!isWhole(id) || !isWhole(repositoryId) || typeof version !== "string" || typeof branch !== "string" || typeof remote !== "string" || typeof defaultBranch !== "string") return null;
   if (!isTextOrNull(cutFrom) || !(milestone === null || isMilestone(milestone))) return null;
   if (!Array.isArray(issues) || !issues.every(isWhole) || !isWhole(versionMove) || !issues.includes(versionMove)) return null;
@@ -70,7 +70,16 @@ export function releaseOf(entry: unknown): Release | null {
     openedAt,
     close: closeOf(close),
     proposal: proposalRead(proposal),
+    numberTaken: numberTakenOf(numberTaken),
   };
+}
+
+/** The number an entry of the file says the release took at its close, or null where it holds none or one that is not of H1's form of #1673: a planned number of the form of a version, grounds and a sentence each a text or null, and a time. */
+function numberTakenOf(value: unknown): TakenNumber | null {
+  if (!isRecord(value)) return null;
+  const { planned, grounds, says, at } = value;
+  if (typeof planned !== "string" || !isReleaseVersion(planned) || !isTextOrNull(grounds) || !isTextOrNull(says) || typeof at !== "number") return null;
+  return { planned, grounds, says, at };
 }
 
 /** The close an entry of the file holds, or null where it holds none or one that does not read as H1's form: a close is read again by the daemon, so a field of it that does not read costs one read and not the file. */
@@ -191,7 +200,7 @@ export class ReleaseStore {
 
   /** Adds a release under the next id, `opening` with no stop, its branch the integration branch (`INTEGRATION_BRANCH`, #1672's H1), nothing yet cut, taken or handed over, the proposal its press carried or null, and the daemon's clock as its press, writes the file, and answers the release. */
   add(fields: NewRelease): Release {
-    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: INTEGRATION_BRANCH, remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now(), close: null, proposal: fields.proposal } satisfies Release);
+    const held = releaseOf({ id: this.nextId, repositoryId: fields.repositoryId, version: fields.version, branch: INTEGRATION_BRANCH, remote: fields.remote, defaultBranch: fields.defaultBranch, cutFrom: null, milestone: null, issues: fields.issues, versionMove: fields.versionMove, order: fields.order, answers: fields.answers, request: null, state: "opening", stopped: null, openedAt: this.now(), close: null, proposal: fields.proposal, numberTaken: null } satisfies Release);
     if (held === null) throw new Error("a release is added with its issues, the one of them that moves the version, and the answers of the file's form");
     this.nextId += 1;
     this.entries.push({ raw: { ...held }, release: held, under: null });
@@ -245,6 +254,26 @@ export class ReleaseStore {
     const raw = { ...entry.raw, ...(state === undefined ? {} : { state }), close: { ...held, ...close } };
     const release = releaseOf(raw);
     if (release === null) throw new Error(`the close of release ${String(id)} leaves no release of the file's form`);
+    entry.raw = raw;
+    entry.release = release;
+    this.write();
+    return true;
+  }
+
+  /**
+   * Keeps the number the release takes at its close, and writes the file
+   * (issue #1673, `frame/design.md` H1): its `version` becomes `version`, and
+   * its `numberTaken` holds `taken`, whose `planned` is the version the
+   * release held, for a release that reads `open` and has taken no number,
+   * since a release takes its number once (N13). It answers whether it kept
+   * them, and changes nothing otherwise.
+   */
+  takeNumber(id: number, version: string, taken: Omit<TakenNumber, "planned">): boolean {
+    const entry = this.entries.find(({ release }) => release.id === id);
+    if (entry === undefined || entry.release.state !== "open" || entry.release.numberTaken !== null) return false;
+    const raw = { ...entry.raw, version, numberTaken: { planned: entry.release.version, grounds: taken.grounds, says: taken.says, at: taken.at } };
+    const release = releaseOf(raw);
+    if (release === null || release.numberTaken === null) throw new Error(`the number of release ${String(id)} leaves no release of the file's form`);
     entry.raw = raw;
     entry.release = release;
     this.write();

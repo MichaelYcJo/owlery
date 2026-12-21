@@ -127,8 +127,10 @@ export function closeNumberOf(answer: string, given: { lastTag: string | null; h
 /** A clause as the end of a sentence takes it: without the full stops at its end. */
 const clause = (text: string): string => text.replace(/\.+$/u, "");
 
-/** The sentences of a release kept as planned at its close (N7, N9), each one sentence a person reads as it is. */
+/** The sentence the close of a release keeps while the orchestrator judges its number (N1, N4), and the sentences of a release kept as planned at its close (N7, N9), each one sentence a person reads as it is. */
 export const NUMBER_SAYS = {
+  /** The judgment of the release's number runs, so the close waits for it (N1, N4). */
+  proposing: (planned: string): string => `The orchestrator is proposing the release's number from the pull requests that merged into its branch, and the close waits for its answer: the release was planned as ${planned}.`,
   /** The set held no change, so no session started (N9). */
   noChange: (planned: string): string => `No pull request of this release merged into its branch, so Owlery asked the orchestrator for no number, and the release keeps its planned number ${planned}.`,
   /** The answer gave no number, from why (`closeNumberOf`, N7). */

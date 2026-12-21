@@ -111,6 +111,8 @@ async function main(): Promise<void> {
     failingCases: true,
     // Each open release's close is read and run through the person's `gh` and git, whether or not a window is connected.
     releaseClose: true,
+    // At each open release's close, once its work has merged, one session of the orchestrator judges the release's number from the pull requests that merged, and the release takes it.
+    releaseNumber: true,
     // The issues of each open release's milestone are read through the person's `gh` while a window is connected, for the release's row in the dialog "Open a release".
     releaseMilestones: true,
     onIdle: () => void stop(0, "idle"),

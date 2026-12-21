@@ -52,6 +52,7 @@ const RELEASE: Release = {
   openedAt: PRESS,
   close: null,
   proposal: PROPOSAL,
+  numberTaken: null,
 };
 
 describe("the order's text of a proposal's tracks (H3)", () => {

@@ -127,6 +127,12 @@ describe("the reading of an answer at a close", () => {
   });
 });
 
+describe("the sentence of a close that waits for the judgment", () => {
+  it("says the orchestrator is proposing the release's number and the close waits, with the planned number (N1, N4)", () => {
+    expect(NUMBER_SAYS.proposing("0.15.0")).toBe("The orchestrator is proposing the release's number from the pull requests that merged into its branch, and the close waits for its answer: the release was planned as 0.15.0.");
+  });
+});
+
 describe("the sentences of a release kept as planned", () => {
   it("says a set with no change, which starts no session (N9)", () => {
     expect(NUMBER_SAYS.noChange("0.15.0")).toBe("No pull request of this release merged into its branch, so Owlery asked the orchestrator for no number, and the release keeps its planned number 0.15.0.");
