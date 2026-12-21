@@ -4,16 +4,14 @@
 // (N1 to N3), the set of changes the judgment is given (H3), its prompt
 // (N5), the reading of its answer (H2, N7, N8), and the sentence of each
 // number the release keeps as planned (N7, N9), each on values the case
-// gives; and the orchestrator's definition in the tree, whose example of the
-// release's block at a close the reader takes (D2). The opening's parts the
-// module composes are held in `release-proposal.test.ts`.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+// gives. The opening's parts the module composes are held in
+// `release-proposal.test.ts`, and the orchestrator's definition of the
+// judgment at a close, which the reader takes (D2), in
+// `role-bundle-texts.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { CloseWorkItem } from "../src/daemon/release-close";
 import { NUMBER_SAYS, TEXT_LEFT_OUT, closeChangesOf, closeNumberOf, numberOwed, numberPrompt } from "../src/daemon/release-number";
 import { BODY_BYTES, PROPOSAL_ISSUES, changesShown } from "../src/daemon/release-proposal";
-import { ownPath } from "./own-repository";
 
 const F = "```";
 const block = (...lines: string[]): string => [`${F}aicd`, ...lines, F].join("\n");
@@ -141,28 +139,5 @@ describe("the sentences of a release kept as planned", () => {
     expect(ended("the session was stopped at a request before it finished", "request")).toBe("The orchestrator's session was stopped before it answered, so the release keeps its planned number 0.15.0: the session was stopped at a request before it finished.");
     expect(ended("the session exited with code 1 and gave no result.", null)).toBe("The orchestrator's session failed, so the release keeps its planned number 0.15.0: the session exited with code 1 and gave no result.");
     expect(ended(null, null)).toBe("The orchestrator's session failed, so the release keeps its planned number 0.15.0.");
-  });
-});
-
-describe("the orchestrator's definition of a release's number at its close", () => {
-  const definition = readFileSync(join(ownPath("apps/desktop/role-bundle", __filename), "agents/orchestrator.md"), "utf8");
-
-  it("holds that the daemon asks a release's proposal at a close too, the form of the block at a close, and the rule of the number at a close, and its example reads as the daemon's reader of a close takes it (D2)", () => {
-    const flat = definition.replace(/\s+/gu, " ");
-    for (const said of [
-      "It asks the proposal again at a release's close, for the number the release takes.",
-      "The daemon asks a release's proposal a second time at the release's close, for the number alone, which the release then takes.",
-      "The number of a proposal asked at a release's close it keeps with the release, which takes that number.",
-      "Where your prompt says the release closes, the release's proposal is one block of the release alone. It holds the version the release takes and its grounds, and no `moves:` line, since the release's changes have merged, and no `track:` block stands beside it:",
-      "Owlery reads no `moves:` line and no `track:` block of an answer at a close. It refuses an answer at a close that holds no `number:` block or two, a version a release does not take, a version that does not stand above the last release's tag your prompt names, and the version of a release your prompt names as not closed, and the release then keeps the number it was planned to take.",
-      "and one asked at a release's close keeps the release's planned number with one sentence of why.",
-      "At a release's close it names the number the release was planned to take in place of the costs, and gives as the changes the pull requests that merged into the release's branch.",
-      "Where your prompt says the release closes, the number you propose is the release's own: weigh it by the same measure from the changes that merged, and propose the planned number your prompt names where that measure gives it.",
-      "Your prompt asks one of six judgments",
-    ])
-      expect(flat, said).toContain(said);
-    const atClose = [...definition.matchAll(/```aicd\nnumber:[\s\S]*?\n```/gu)].map(([found]) => found).filter((found) => !found.includes("\nmoves: "));
-    expect(atClose).toHaveLength(1);
-    expect(closeNumberOf(atClose.join("\n"), { lastTag: "v0.15.0", held: [] })).toEqual({ read: { version: "0.16.0", grounds: expect.stringContaining("The minor number moves") as string } });
   });
 });
