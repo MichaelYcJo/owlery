@@ -1,0 +1,21 @@
+# Routing: 1797894933-the-inspector-withholds-on-the-change-alone
+
+| Axis | Answer |
+|---|---|
+| Review | through the review chain |
+| Destination | stop before the pull request |
+| Planning | framer |
+| Implementation | crafter |
+| Branch | fix/1793-the-inspector-withholds-on-a-runs-records-as-on-the-change |
+
+Answered 2026-12-22 by the person for how far this run goes and for the framer's model, and by the orchestrator for the other rows, before the first edit.
+
+## Why this way
+
+The owner's words that hand this work over, verbatim, both of 2026-12-22: "#1793, #1795, #1792 framer까지만 진행하자 fable이지?", then "다음 step 하나씩만 더 진행하자". Both reach the frame for this work item and no build, so `Destination` reads `stop before the pull request`. The question on the mode and the one on the merge were not put, because no answer to either changes the frame. They are put when the owner starts the build, and this file is rewritten then. Until then no `Automation` row and no `Merge` row stands here.
+
+The framer runs on Fable: the owner's message names it, and the issue's comment of 2026-12-21T22:46Z records it with its reason. A line drawn wrong lets a defect merge under a cleared inspection, and no party reads the change after the inspector.
+
+`Implementation` and `Review` follow the same comment, which names a crafter, a proofer and an inspector, each on Opus.
+
+The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The frame was started once #1792's frame stood committed, because this work names kinds of the open rows that #1792 spells. Its build takes #1792's work by a merge of the base, once that work has merged.
