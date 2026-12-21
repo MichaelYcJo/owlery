@@ -1,0 +1,9 @@
+# Changelog: after a person's word on a release's number, the row and the body say only what holds, and a release whose number release 0.15.0 took settles under one number
+
+Issue #1777, a part of #1673: after a person gave a release another number, its row and the body of its pull request still said that the release keeps its planned number, and a release whose number release 0.15.0 took waited for a word that would have split its settle from its tag.
+
+- **After a word of another number, the daemon's sentence stands as what held before it.** Where the orchestrator proposed no number and the release was kept as planned, the row and the body give its sentence marked as what held before the person's word, and neither says the release keeps its planned number as a present fact. After a word of the planned number itself, the sentence stands as it did.
+- **A word given before the orchestrator answered says so.** The row and the body say that the person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers, whether the word came before the close's step or stopped a judgment under way.
+- **The hint before the step says what the press does.** It says that Owlery takes the number given there at the release's close in place of any number the orchestrator proposes, which holds while a judgment runs too.
+- **A release whose number release 0.15.0 took closes under that number, and takes no word.** The row offers no field, its close does not wait, and a word on it is refused with one sentence. The sentence of a rename that failed, which that build kept beside the grounds, reads as the milestone's sentence, and a rename that holds clears it.
+- **`docs/design.md` alone lists what the row names.** The paragraph of `docs/architecture.md` cites that row, and that paragraph and its Korean edition state the reading of a release of release 0.15.0.

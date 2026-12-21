@@ -337,22 +337,67 @@ describe("the releases the daemon keeps", () => {
       const runDir = runFolder();
       writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [{ ...ADDED, version: "0.9.0", state: "open", numberTaken: { ...earlierTaken, later: 1 } }] }));
       const store = new ReleaseStore(runDir, () => PRESS);
-      expect(store.release(1)?.numberTaken).toEqual({ ...TAKEN, proposed: "0.9.0" });
+      expect(store.release(1)?.numberTaken).toEqual({ ...TAKEN, proposed: "0.9.0", earlier: true });
       expect(store.giveWord(1, "0.10.0", PRESS + 5)).toBe(true);
       expect(store.release(1)).toMatchObject({ version: "0.10.0", numberTaken: { proposed: "0.9.0", word: PRESS + 5 } });
-      expect(fileOf(runDir).releases[0]?.numberTaken).toEqual({ ...earlierTaken, later: 1, proposed: "0.9.0", word: PRESS + 5 });
+      expect(store.release(1)?.numberTaken?.earlier).toBeUndefined();
+      expect(fileOf(runDir).releases[0]?.numberTaken).toEqual({ ...earlierTaken, later: 1, proposed: "0.9.0", milestoneSays: null, word: PRESS + 5 });
     });
 
     it("reads the fields of issue #1699's H1 of an entry that holds none as an earlier build wrote it, and a field that does not read as absent, and keeps the number taken (E1)", () => {
       const { proposed: _proposed, word: _word, milestoneSays: _milestoneSays, ...earlier } = TAKEN;
       const read = (taken: unknown, version = "0.9.0") => releaseOf({ ...ADDED, state: "open", version, numberTaken: taken })?.numberTaken;
-      // The proposal reads as the version where the grounds are a text, and as none otherwise; `says` reads as it stands, a rename's sentence an earlier build wrote there among it.
-      expect(read(earlier)).toEqual({ ...TAKEN, proposed: "0.9.0" });
-      expect(read({ ...earlier, grounds: null, says: "The release's milestone keeps its title." }, "0.8.0")).toEqual({ ...TAKEN, planned: "0.8.0", proposed: null, grounds: null, says: "The release's milestone keeps its title." });
+      // The proposal reads as the version where the grounds are a text, and as none otherwise; `says` beside null grounds reads as it stands, and a rename's sentence that release 0.15.0 wrote beside grounds reads as `milestoneSays` (issue #1777's A4).
+      expect(read(earlier)).toEqual({ ...TAKEN, proposed: "0.9.0", earlier: true });
+      expect(read({ ...earlier, grounds: null, says: "The release's milestone keeps its title." }, "0.8.0")).toEqual({ ...TAKEN, planned: "0.8.0", proposed: null, grounds: null, says: "The release's milestone keeps its title.", earlier: true });
       for (const bad of [{ proposed: 9 }, { proposed: undefined }]) expect(read({ ...TAKEN, ...bad }), JSON.stringify(bad)).toEqual(TAKEN);
       expect(read({ ...TAKEN, proposed: null })).toEqual({ ...TAKEN, proposed: null });
       for (const bad of [{ word: "now" }, { word: false }, { milestoneSays: 4 }, { proposed: {} }]) expect(read({ ...TAKEN, ...bad }), JSON.stringify(bad)).toEqual(TAKEN);
       expect(read({ ...TAKEN, word: PRESS, milestoneSays: "Kept." })).toEqual({ ...TAKEN, word: PRESS, milestoneSays: "Kept." });
+    });
+
+    it("reads an entry whose number taken holds no key `word` as one release 0.15.0 wrote, and an entry that holds the key, null or a time, as this build's (issue #1777's H1)", () => {
+      const { proposed: _proposed, word: _word, milestoneSays: _milestoneSays, ...zero15 } = TAKEN;
+      const read = (taken: unknown) => releaseOf({ ...ADDED, state: "open", version: "0.9.0", numberTaken: taken })?.numberTaken;
+      expect(read(zero15)?.earlier).toBe(true);
+      expect(read({ ...zero15, word: null })?.earlier).toBeUndefined();
+      expect(read({ ...zero15, word: PRESS })?.earlier).toBeUndefined();
+      // A key that does not read is a key held, so the entry stays one of this build's.
+      expect(read({ ...zero15, word: "now" })?.earlier).toBeUndefined();
+      expect(read(TAKEN)?.earlier).toBeUndefined();
+    });
+
+    it("reads the sentence of a rename that failed, which release 0.15.0 wrote as `says` beside grounds, as the milestone's, and reads `says` as it stands where the grounds are null or the entry holds the key `milestoneSays` (issue #1777's A4)", () => {
+      const { proposed: _proposed, word: _word, milestoneSays: _milestoneSays, ...zero15 } = TAKEN;
+      const read = (taken: unknown, version = "0.9.0") => releaseOf({ ...ADDED, state: "open", version, numberTaken: taken })?.numberTaken;
+      const SENTENCE = "The release's milestone keeps its title \"release: 0.8.0\", since Owlery could not rename it \"release: 0.9.0\", and each read of the close tries again: x.";
+      expect(read({ ...zero15, says: SENTENCE })).toMatchObject({ says: null, milestoneSays: SENTENCE, earlier: true });
+      expect(read({ ...zero15, says: null })).toMatchObject({ says: null, milestoneSays: null });
+      expect(read({ ...zero15, grounds: null, says: "The orchestrator's answer gives no number." }, "0.8.0")).toMatchObject({ says: "The orchestrator's answer gives no number.", milestoneSays: null });
+      expect(read({ ...zero15, says: SENTENCE, milestoneSays: null })).toMatchObject({ says: SENTENCE, milestoneSays: null });
+      expect(read({ ...TAKEN, says: SENTENCE })).toMatchObject({ says: SENTENCE, milestoneSays: null });
+    });
+
+    it("writes `says` and `milestoneSays` as it read them at each write over a number taken, keeps each other key as the file held it, and adds no key `word` to an entry of release 0.15.0 but at the word (issue #1777's A5, H2)", () => {
+      const { proposed: _proposed, word: _word, milestoneSays: _milestoneSays, ...zero15 } = TAKEN;
+      const SENTENCE = "The milestone keeps its title.";
+      const milestone = { number: 33, title: "release: 0.8.0", url: "u", made: true, description: null };
+      const runDir = runFolder();
+      const entry = { ...ADDED, version: "0.9.0", state: "open", milestone, numberTaken: { ...zero15, says: SENTENCE, later: 1 } };
+      writeFileSync(join(runDir, RELEASES_FILE), JSON.stringify({ nextReleaseId: 2, releases: [entry] }));
+      const store = new ReleaseStore(runDir, () => PRESS);
+      // The write of a rename that failed again writes the new sentence as the milestone's and `says` as null, with no key `word`.
+      expect(store.keepMilestone(1, "release: 0.8.0", "Again.")).toBe(true);
+      expect(fileOf(runDir).releases[0]?.numberTaken).toEqual({ ...zero15, says: null, milestoneSays: "Again.", later: 1 });
+      expect(store.release(1)?.numberTaken).toMatchObject({ says: null, milestoneSays: "Again.", earlier: true });
+      // A rename that holds clears the milestone's sentence, and the release holds neither sentence.
+      expect(store.keepMilestone(1, "release: 0.9.0", null)).toBe(true);
+      expect(fileOf(runDir).releases[0]?.numberTaken).toEqual({ ...zero15, says: null, milestoneSays: null, later: 1 });
+      expect(store.release(1)?.numberTaken).toMatchObject({ says: null, milestoneSays: null, earlier: true });
+      expect(new ReleaseStore(runDir).release(1)?.numberTaken).toMatchObject({ earlier: true });
+      // Only the word's write adds the key, and it writes `says` and `milestoneSays` as read.
+      expect(store.giveWord(1, "0.10.0", PRESS + 5)).toBe(true);
+      expect(fileOf(runDir).releases[0]?.numberTaken).toEqual({ ...zero15, says: null, milestoneSays: null, later: 1, proposed: "0.9.0", word: PRESS + 5 });
     });
 
     it("reads an entry with no number taken, as an earlier build wrote it, and one whose number taken is not of H1's form as a release that took none, sets no file aside, and writes the field back as it stood (E1)", () => {

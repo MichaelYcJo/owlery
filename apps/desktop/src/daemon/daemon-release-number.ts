@@ -19,7 +19,8 @@
 // set with no change and a session the role sessions refuse to begin keep
 // the planned number in the same read, and the close goes on there, as it
 // goes on after a number that reads: to the wait for the person's word where
-// the person kept the release's merge (issue #1699's W1). Where the
+// the release waits for it (`protocol-release.ts#waitsForWord`, issue #1699's
+// W1). Where the
 // release took another number than its planned one and does not wait for the
 // person's word on it (`protocol-release.ts#waitsForWord`, issue #1699), each
 // read of its close, open or closing, first calls `rename`, which renames its milestone on
@@ -31,7 +32,10 @@
 // remote's tags read through the person's git, stops a judgment under way,
 // becomes the release's number, and has the close read again; a release
 // whose merge the person kept waits for that word after its step
-// (`daemon-release-close.ts#ReleaseCloseSubject`, W1).
+// (`daemon-release-close.ts#ReleaseCloseSubject`, W1), and one whose number
+// the daemon of release 0.15.0 took does not, and takes no word, since that
+// build went on from the number to the settle in the same read (issue
+// #1777's H3 and A7, `protocol-release.ts#waitsForWord`).
 //
 // It runs one judgment at a time for a release, and keeps nothing of one the
 // daemon's close or the repository's removal cut, so the next daemon judges

@@ -15,7 +15,7 @@
 // `role-bundle-texts.test.ts`.
 import { describe, expect, it } from "vitest";
 import { type CloseWorkItem, closingIssues, codeSpan, pullRequestBody } from "../src/daemon/release-close";
-import { NUMBER_SAYS, TEXT_LEFT_OUT, WORD_REFUSED, WORD_SAYS, closeChangesOf, closeNumberOf, numberOwed, numberParagraph, numberPrompt, renameLine, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "../src/daemon/release-number";
+import { NUMBER_SAYS, TEXT_LEFT_OUT, WORD_REFUSED, closeChangesOf, closeNumberOf, numberOwed, numberParagraph, numberPrompt, renameLine, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "../src/daemon/release-number";
 import { type Release, type ReleaseAnswers, type TakenNumber, releaseMergeWords, takesWord, waitsForWord } from "../src/shared/protocol-release";
 import { BODY_BYTES, PROPOSAL_ISSUES, changesShown } from "../src/daemon/release-proposal";
 
@@ -256,9 +256,12 @@ describe("the paragraph of the number in the body of the release's pull request"
     expect(numberParagraph({ version: "0.10.0", numberTaken: given })).toBe("The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. The orchestrator proposed 0.9.0, on the grounds: `A person gains a new step`.");
     expect(numberParagraph({ version: "0.8.0", numberTaken: given })).toBe("The release keeps its planned number 0.8.0 at its close, the number the person gave. The orchestrator proposed 0.9.0, on the grounds: `A person gains a new step`.");
     const none = NUMBER_SAYS.noChange("0.8.0");
-    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null, says: none } })).toBe(`The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. ${none}`);
-    // A word given before the step asked the orchestrator for none, and says so.
-    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null } })).toBe(`The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. ${WORD_SAYS.beforeStep}`);
+    // The daemon's sentence says the release keeps its planned number, so where the person gave another number it stands marked as what held before the word, and where they gave the planned number it stands as it is (A1).
+    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null, says: none } })).toBe(`The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. Before the person's word this held: ${none}`);
+    expect(numberParagraph({ version: "0.8.0", numberTaken: { ...given, proposed: null, grounds: null, says: none } })).toBe(`The release keeps its planned number 0.8.0 at its close, the number the person gave. ${none}`);
+    // A word given before the orchestrator answered says that the release takes none of its numbers (A2).
+    expect(numberParagraph({ version: "0.10.0", numberTaken: { ...given, proposed: null, grounds: null } })).toBe("The release was planned as 0.8.0 and takes 0.10.0 at its close, the number the person gave. The person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
+    expect(numberParagraph({ version: "0.8.0", numberTaken: { ...given, proposed: null, grounds: null } })).toBe("The release keeps its planned number 0.8.0 at its close, the number the person gave. The person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
     const keyword = numberParagraph({ version: "0.10.0", numberTaken: { ...given, grounds: "#52 fixes #1673 for @someone" } });
     expect(closingIssues(pullRequestBody({ version: "0.10.0", branch: "release/next", defaultBranch: "main" }, "owner/project", [], keyword), "owner/project")).toEqual([]);
   });
@@ -278,6 +281,16 @@ describe("the rule of the person's word on a release's number and of the wait fo
     expect(waitsForWord({ ...base, numberTaken: { ...TAKEN_AT_STEP, word: WORD_AT } })).toBe(false);
     expect(waitsForWord({ ...base, numberTaken: null })).toBe(false);
     for (const state of ["opening", "closing", "closed", "settling"]) expect(waitsForWord({ ...base, state }), state).toBe(false);
+  });
+
+  it("waits for no word and takes none where the number is one release 0.15.0 took, whoever merges the release, and the rename its number owes is owed at once (issue #1777's H3, A6)", () => {
+    const zero15 = { ...base, version: "0.9.0", numberTaken: { ...TAKEN_AT_STEP, earlier: true as const } };
+    expect([waitsForWord(zero15), takesWord(zero15)]).toEqual([false, false]);
+    expect([waitsForWord({ ...zero15, answers: answersOf("owlery") }), takesWord({ ...zero15, answers: answersOf("owlery") })]).toEqual([false, false]);
+    const milestone = { number: 33, title: "release: 0.8.0", url: "https://github.com/owner/project/milestone/33", made: true, description: null };
+    expect(renameOwed({ ...zero15, milestone })).toMatchObject({ from: "release: 0.8.0", to: "release: 0.9.0", word: false });
+    // The same entry as this build writes it waits, which the mark alone tells apart.
+    expect([waitsForWord({ ...zero15, numberTaken: TAKEN_AT_STEP }), takesWord({ ...zero15, numberTaken: TAKEN_AT_STEP })]).toEqual([true, true]);
   });
 
   it("takes the word before the step whoever merges, and while it waits, and not after the word, nor where Owlery merges a release that took its number, nor in a state other than open (H3, W4, W6)", () => {
@@ -306,8 +319,18 @@ describe("why a word on a release's number is refused", () => {
     expect(wordRefusal({ ...given, release: { ...release, state: "closing" } })).toBe(WORD_REFUSED.state("0.9.0", "closing"));
     expect(wordRefusal({ ...given, release: { ...release, answers: answersOf("owlery") } })).toBe(WORD_REFUSED.delegated("0.9.0"));
     expect(wordRefusal({ ...given, release: { ...release, numberTaken: { ...TAKEN_AT_STEP, word: WORD_AT } } })).toBe(WORD_REFUSED.taken("0.9.0"));
-    const sentences = [WORD_REFUSED.noRelease, WORD_REFUSED.turnedOff, WORD_REFUSED.state("0.9.0", "closing"), WORD_REFUSED.delegated("0.9.0"), WORD_REFUSED.taken("0.9.0")];
+    const sentences = [WORD_REFUSED.noRelease, WORD_REFUSED.turnedOff, WORD_REFUSED.state("0.9.0", "closing"), WORD_REFUSED.delegated("0.9.0"), WORD_REFUSED.taken("0.9.0"), WORD_REFUSED.earlier("0.9.0")];
     expect(new Set(sentences).size).toBe(sentences.length);
+  });
+
+  it("refuses a word on a release whose number release 0.15.0 took with one sentence that says an earlier build took it and its close went on, whoever merges the release, and does not say the person handed the close over (issue #1777's A7)", () => {
+    const zero15 = { ...release, numberTaken: { ...TAKEN_AT_STEP, earlier: true as const } };
+    expect(wordRefusal({ ...given, release: zero15 })).toBe(WORD_REFUSED.earlier("0.9.0"));
+    expect(wordRefusal({ ...given, release: { ...zero15, answers: answersOf("owlery") } })).toBe(WORD_REFUSED.earlier("0.9.0"));
+    expect(WORD_REFUSED.earlier("0.9.0")).toBe("The release 0.9.0 took its number under an earlier build of Owlery, whose close went on from the number to the settle, so the number is the one its settle carries and the release takes no word on it.");
+    expect(WORD_REFUSED.earlier("0.9.0")).not.toContain("handed");
+    // A state other than open is refused for its state first.
+    expect(wordRefusal({ ...given, release: { ...zero15, state: "closing" } })).toBe(WORD_REFUSED.state("0.9.0", "closing"));
   });
 
   it("refuses a text that is no version a release can be opened for, and the version of another release that is not closed, naming the text as a code span (W6)", () => {

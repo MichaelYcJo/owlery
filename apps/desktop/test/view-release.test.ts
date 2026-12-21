@@ -300,16 +300,23 @@ describe("the repository's releases", () => {
       // A release kept as planned with the daemon's sentence of why says that sentence alone, and after the person's word the number they gave before it.
       const kept = taken({ proposed: null, grounds: null, says: KEPT });
       expect(numberSays({ version: "0.8.0", numberTaken: kept })).toBe(KEPT);
-      expect(numberSays({ version: "0.8.1", numberTaken: { ...kept, word: 5 } })).toBe(`The release takes 0.8.1, planned as 0.8.0, the number you gave. ${KEPT}`);
-      // A word given before the close's step: no grounds and no sentence of the daemon's.
+      // The sentence says the release keeps its planned number, so after a word of another number it stands marked as what held before it, and after a word of the planned number as it is (A1).
+      expect(numberSays({ version: "0.8.1", numberTaken: { ...kept, word: 5 } })).toBe(`The release takes 0.8.1, planned as 0.8.0, the number you gave. Before your word this held: ${KEPT}`);
+      expect(numberSays({ version: "0.8.0", numberTaken: { ...kept, word: 5 } })).toBe(`The release takes 0.8.0, the number you gave. ${KEPT}`);
+      // Before a word the sentence is the daemon's own, whatever the number the release takes.
+      expect(numberSays({ version: "0.8.1", numberTaken: kept })).toBe(`The release takes 0.8.1, planned as 0.8.0. ${KEPT}`);
+      // A word given before the orchestrator answered: no grounds and no sentence of the daemon's (A2).
       const early = taken({ proposed: null, grounds: null, word: 5 });
-      expect(numberSays({ version: "0.8.0", numberTaken: early })).toBe("The release takes 0.8.0, the number you gave, so Owlery asked the orchestrator for none.");
-      expect(numberSays({ version: "0.8.2", numberTaken: early })).toBe("The release takes 0.8.2, planned as 0.8.0, the number you gave, so Owlery asked the orchestrator for none.");
+      expect(numberSays({ version: "0.8.0", numberTaken: early })).toBe("The release takes 0.8.0, the number you gave before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
+      expect(numberSays({ version: "0.8.2", numberTaken: early })).toBe("The release takes 0.8.2, planned as 0.8.0, the number you gave before the orchestrator answered, so the release takes none of the orchestrator's numbers.");
       const renamed = 'The release\'s milestone keeps its title "release: 0.8.0", since Owlery could not rename it "release: 0.9.0", and each read of the close tries again: gh: Not Found (HTTP 404).';
       expect(numberSays({ version: "0.9.0", numberTaken: taken({ milestoneSays: renamed }) })).toBe(`The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: ${SHOWN}. ${renamed}`);
       expect(numberSays({ version: "0.8.0", numberTaken: { ...kept, says: null, milestoneSays: renamed } })).toBe(renamed);
       expect(numberSays({ version: "0.8.5", numberTaken: { ...kept, says: null } })).toBe("The release takes 0.8.5, planned as 0.8.0.");
       expect(numberSays({ version: "0.8.0", numberTaken: null })).toBe("");
+      // A daemon of release 0.15.0 lists the number it took with no `proposed`, `word` or `milestoneSays`.
+      const zero15 = { planned: "0.8.0", grounds: "It moves", says: null, at: 0 } as unknown as TakenNumber;
+      expect(numberSays({ version: "0.9.0", numberTaken: zero15 })).toBe("The release takes 0.9.0, planned as 0.8.0, the number the orchestrator proposed on these grounds: `It moves`.");
       // The row says it after its close, in an open, a closing and a closed release alike, and the grounds read back as one code span.
       const close = { pullRequest: null, mergeCommit: null, tagged: false, says: "The close waits.", readAt: 0 };
       const rows = releaseRows([release(1, { state: "open", version: "0.9.0", numberTaken: taken(), close }), release(2, { state: "closing", version: "0.9.0", numberTaken: taken(), close }), release(3, { state: "closed", version: "0.9.0", numberTaken: taken(), close: { ...close, says: null, tagged: true } })], REPO);
@@ -322,6 +329,8 @@ describe("the repository's releases", () => {
     it("offers the field of the word, holding the release's number, with the hint before the close's step on an open release that took no number, and the hint of the wait where the close waits; and no field on a release that does not take the word (R2, H3, H4)", () => {
       const field = (more: Partial<ListedRelease>, dialog = OPENED) => releaseRows([release(1, { state: "open", version: "0.9.0", ...more })], REPO, dialog)[0]?.word;
       expect(field({})).toEqual({ value: "0.9.0", hint: WORD_HINTS.beforeStep, off: false, refusal: "" });
+      // The hint before the step holds while a judgment runs too, so it promises the person's number in place of the orchestrator's and not that none is asked (issue #1777's A3).
+      expect(WORD_HINTS.beforeStep).toBe("Owlery takes the number you give here at the release's close, in place of any number the orchestrator proposes.");
       expect(field({ numberTaken: taken() })).toEqual({ value: "0.9.0", hint: WORD_HINTS.waits, off: false, refusal: "" });
       expect(field({ answers: owlery })).toEqual({ value: "0.9.0", hint: WORD_HINTS.beforeStep, off: false, refusal: "" });
       expect(field({ answers: owlery, numberTaken: taken() })).toBeNull();

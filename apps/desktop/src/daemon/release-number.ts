@@ -161,7 +161,7 @@ export const NUMBER_SAYS = {
   },
   /** The release's milestone keeps its planned number's title, since a read or the change of the rename failed or GitHub refused it, with the call's words, and each read of the close tries the rename again (M5). */
   milestoneKept: (rename: Pick<MilestoneRename, "from" | "to">, words: string): string => `The release's milestone keeps its title "${rename.from}", since Owlery could not rename it "${rename.to}", and each read of the close tries again: ${clause(words)}.`,
-  /** The close of a release whose merge the person kept waits after its number for the person's word on it (`protocol-release.ts#waitsForWord`, issue #1699's W1), whatever the step gave. */
+  /** The close of a release that waits for the person's word after its number (`protocol-release.ts#waitsForWord`, issue #1699's W1 and issue #1777's H3) waits for it, whatever the step gave. */
   waitsForWord: (version: string): string => `The close waits for your word on the release's number in the dialog "Open a release": take ${version} or give another number there, and the close goes on with it.`,
 } as const;
 
@@ -242,16 +242,27 @@ export function numberParagraph(release: Pick<Release, "version" | "numberTaken"
   return `The release was planned as ${taken.planned} and takes ${release.version} at its close, on the orchestrator's grounds: ${codeSpan(clause(taken.grounds))}.`;
 }
 
-/** The paragraph of a release that took a person's word (issue #1699's B1): the planned number and the number the person gave, then the number the orchestrator proposed with its grounds, or the sentence of why it proposed none, or that it was asked for none where the person gave the number before the step. */
+/**
+ * The paragraph of a release that took a person's word (issue #1699's B1,
+ * issue #1777's A1 and A2): the planned number and the number the person
+ * gave, then the number the orchestrator proposed with its grounds. Where it
+ * proposed none, the daemon's sentence of why follows as it stands where the
+ * person gave the planned number, and marked as what held before the word
+ * where they gave another, since that sentence says the release keeps its
+ * planned number. Where the person gave the number before the orchestrator
+ * answered, the store holds no sentence, and the paragraph says so.
+ */
 function wordParagraph(version: string, taken: TakenNumber): string {
   const first = taken.planned === version ? `The release keeps its planned number ${taken.planned} at its close, the number the person gave.` : `The release was planned as ${taken.planned} and takes ${version} at its close, the number the person gave.`;
   if (taken.proposed !== null && taken.grounds !== null) return `${first} The orchestrator proposed ${taken.proposed}, on the grounds: ${codeSpan(clause(taken.grounds))}.`;
-  return `${first} ${taken.says ?? WORD_SAYS.beforeStep}`;
+  if (taken.says === null) return `${first} ${WORD_SAYS.beforeAnswer}`;
+  return `${first} ${taken.planned === version ? taken.says : `${WORD_SAYS.heldBefore} ${taken.says}`}`;
 }
 
-/** The sentences of the word apart from a refusal: why the orchestrator proposed no number where the person gave the number before the step, so Owlery asked it for none (issue #1699's B1, W4). */
+/** The sentences of the word apart from a refusal: where the person gave the number before the orchestrator answered, whether before the close's step or while its judgment ran, which the store tells apart no more than the word's write does (issue #1777's A2), and the words that mark the daemon's sentence as what held before a word of another number (A1). */
 export const WORD_SAYS = {
-  beforeStep: "The person gave the number before the close read it, so Owlery asked the orchestrator for none.",
+  beforeAnswer: "The person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers.",
+  heldBefore: "Before the person's word this held:",
 } as const;
 
 /** What a read of the remote's tags gave: the tags, or why the read failed, in git's words (W6). */
@@ -264,6 +275,7 @@ export const WORD_REFUSED = {
   state: (version: string, state: string): string => `The release ${version} reads ${state}, and only a release that reads open takes a word on its number.`,
   delegated: (version: string): string => `The release ${version} took its number, and Owlery merges and tags it, so it takes no word on its number: the person handed its close over.`,
   taken: (version: string): string => `The release ${version} took the person's word on its number already, and takes one word.`,
+  earlier: (version: string): string => `The release ${version} took its number under an earlier build of Owlery, whose close went on from the number to the settle, so the number is the one its settle carries and the release takes no word on it.`,
   notVersion: (word: string): string => `${codeSpan(word)} is no number a release can be opened for: it starts with a digit, holds only ASCII letters, digits, "." and "-", holds no "..", and ends with neither ".", "-" nor ".lock".`,
   held: (word: string): string => `${codeSpan(word)} is the number of another release of this repository that Owlery holds and that is not closed.`,
   tagged: (word: string): string => `The remote already holds the tag ${releaseTag(word)}, so the release cannot be tagged ${releaseTag(word)}.`,
@@ -277,7 +289,8 @@ export const WORD_REFUSED = {
  * (`release` undefined); its options do not turn the number on (`option`);
  * the release does not take the word (`protocol-release.ts#takesWord`),
  * which is a state other than `open`, one with Owlery's merge whose step has
- * run, or one that took a word; the text is no version a release can be
+ * run, one whose number release 0.15.0 took (issue #1777's A7), or one that
+ * took a word; the text is no version a release can be
  * opened for (`isReleaseVersion`); or it is the version of another release of
  * the repository the daemon keeps that is not closed (`held`, which lists
  * those other releases' versions and so leaves out the release itself, whose
@@ -289,6 +302,7 @@ export function wordRefusal(given: { release: Pick<Release, "version" | "state" 
   if (!option) return WORD_REFUSED.turnedOff;
   if (!takesWord(release)) {
     if (release.state !== "open") return WORD_REFUSED.state(release.version, release.state);
+    if (release.numberTaken?.earlier === true) return WORD_REFUSED.earlier(release.version);
     return release.numberTaken !== null && release.numberTaken.word !== null ? WORD_REFUSED.taken(release.version) : WORD_REFUSED.delegated(release.version);
   }
   if (!isReleaseVersion(word)) return WORD_REFUSED.notVersion(word);

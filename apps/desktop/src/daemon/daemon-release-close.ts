@@ -15,9 +15,10 @@
 // that reads `open` first has the release take its number
 // (`daemon-release-number.ts#ReleaseNumberSubject.step`, issue #1673), before
 // it reads the settle, and the close waits while the orchestrator judges it;
-// where the person kept the release's merge, the close then waits for the
-// person's word on the number (`protocol-release.ts#waitsForWord`, issue
-// #1699's W1), before the settle and the release's pull request; and a read
+// where the release waits for the person's word on the number
+// (`protocol-release.ts#waitsForWord`, issue #1699's W1: one whose merge the
+// person kept and whose number no daemon of release 0.15.0 took, issue
+// #1777's H3), the close then waits for it, before the settle and the release's pull request; and a read
 // of a release that took another number than its planned one and waits for
 // no such word, open or closing, first renames its milestone on GitHub
 // (`daemon-release-number.ts#ReleaseNumberSubject.rename`), which holds
@@ -311,7 +312,7 @@ export class ReleaseCloseSubject {
     }
     // The release as the store holds it after the step: a judgment that ended while this read waited on git or GitHub took its number, which the settle's branch and the release's pull request carry.
     const release = this.uses.releases.release(asRead.id) ?? asRead;
-    // A release whose merge the person kept waits after its number, whatever the step gave, for the person's word on it, before the settle and its pull request, and its milestone is not renamed meanwhile (#1699's W1).
+    // A release that waits for the person's word after its number (`protocol-release.ts#waitsForWord`: one whose merge the person kept and whose number no daemon of release 0.15.0 took) waits whatever the step gave, before the settle and its pull request, and its milestone is not renamed meanwhile (#1699's W1, #1777's H3).
     if (numbers !== null && waitsForWord(release)) {
       this.keep(release.id, { says: NUMBER_SAYS.waitsForWord(release.version) });
       return null;

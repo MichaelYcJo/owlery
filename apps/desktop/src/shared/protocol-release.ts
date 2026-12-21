@@ -137,7 +137,12 @@ export interface Release {
  * `planned` where the release kept it, and from the person's word on, the
  * number the person gave. An entry an earlier build wrote holds no
  * `proposed`, no `word` and no `milestoneSays`
- * (`daemon/releases.ts#releaseOf`, issue #1699's E1).
+ * (`daemon/releases.ts#releaseOf`, issue #1699's E1). `earlier` is true for
+ * an entry whose `numberTaken` holds no key `word`, which only release
+ * 0.15.0 wrote: that build went on from the number to the settle in the same
+ * read, so its release takes no word and its close does not wait for one
+ * (issue #1777's H1 and H3); this build's entries carry no such field, and a
+ * window of an earlier build reads past it.
  */
 export interface TakenNumber {
   planned: string;
@@ -147,6 +152,7 @@ export interface TakenNumber {
   word: number | null;
   milestoneSays: string | null;
   at: number;
+  earlier?: true;
 }
 
 /** An issue of a release's milestone as the daemon read it from GitHub (#1238, `frame/design.md` H1): its number, its title and its address. */
@@ -393,14 +399,17 @@ export function releaseMergeOf(release: Pick<Release, "answers" | "defaultBranch
 
 /**
  * Whether the release waits for the person's word on its number (issue
- * #1699, `frame/design.md` H3): it reads `open`, holds a `numberTaken` whose
- * `word` is null, and its answer on who merges it is not Owlery's
+ * #1699, `frame/design.md` H3, and issue #1777's H3): it reads `open`, holds
+ * a `numberTaken` that is not of release 0.15.0 (`TakenNumber.earlier`) and
+ * whose `word` is null, and its answer on who merges it is not Owlery's
  * (`releaseMergeOf`), so the person merges and tags it. The close of such a
  * release goes no further than its number until the word comes or the
- * person answers again that Owlery merges it.
+ * person answers again that Owlery merges it. A release whose number release
+ * 0.15.0 took waits for none, since its settle's branch, its pull request
+ * and its commit already carry that number.
  */
 export function waitsForWord(release: Pick<Release, "state" | "numberTaken" | "answers" | "defaultBranch">): boolean {
-  return release.state === "open" && release.numberTaken !== null && release.numberTaken.word === null && releaseMergeOf(release) !== "owlery";
+  return release.state === "open" && release.numberTaken !== null && release.numberTaken.earlier !== true && release.numberTaken.word === null && releaseMergeOf(release) !== "owlery";
 }
 
 /** Whether the release takes the person's word on its number (issue #1699, `frame/design.md` H3): it reads `open` and holds no `numberTaken`, so the word is the number it takes, or it waits for the word (`waitsForWord`). */
