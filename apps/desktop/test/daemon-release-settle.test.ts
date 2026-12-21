@@ -7,7 +7,10 @@
 // daemon pushes the settle's branch and opens its pull request once and only
 // once, the release's row says what the settle waits for or why it stopped,
 // and the close goes on once the person merged it; with the setting off,
-// nothing of that happens. The release stands on the integration branch
+// nothing of that happens. Where the records root names the repository's
+// version files, the settle's commit moves them to the release's number, a
+// move alone starts a settle, and a version that cannot move stops it with
+// its sentence (#1698's `frame/design.md` H4, S1, S2, S4 and S6). The release stands on the integration branch
 // `release/next`, where a release this build opens stands (#1672's S1). Every daemon runs on the fake adapter, on a copy of
 // one repository whose remote is a bare repository beside it, with a
 // stand-in for the person's `gh` of `release-settle-world.ts`, so no case
@@ -15,7 +18,8 @@
 // and its reach to git and `gh` in `release-settle-github.test.ts`.
 import { describe, expect, it } from "vitest";
 import type { MergeTurns } from "../src/daemon/merge-turns";
-import { settleBranch } from "../src/daemon/release-settle";
+import { settleBranch, settleSays } from "../src/daemon/release-settle";
+import { stopsSays } from "../src/daemon/version-files";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { BRANCH, NOW, RELEASE, SETTLE_TITLE, T, WORK, named, pullLine, reviewsOf, routing, settling, urlOf, write } from "./release-settle-world";
 import { git } from "./repositories";
@@ -232,6 +236,88 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.release((release) => release.close?.says === "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/next`.");
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", w.remoteAt(w.settle)).trim()).toBe(`${w.remoteAt(w.settle)} ${w.tip}`);
     expect(git(w.remote, "for-each-ref", "--format=%(refname)", "refs/heads/settle")).toBe(`refs/heads/${w.settle}\n`);
+  });
+});
+
+/**
+ * Pushes a tip of the release's branch whose `agentory/config.json` names
+ * `VERSION` and `app/package.json` under `Version files`, each naming
+ * `version`, and where `removes` says, that removes `1-a`, so the close waits
+ * for no directory there, and gives the remote's new tip.
+ */
+function versionTip(w: { repo: string; remote: string }, version: string, removes = false): string {
+  git(w.repo, "switch", "--quiet", BRANCH);
+  write(w.repo, "agentory/config.json", `${JSON.stringify({ "Version files": ["VERSION", "app/package.json"] }, null, 2)}\n`);
+  write(w.repo, "VERSION", `${version}\n`);
+  write(w.repo, "app/package.json", `{\n  "name": "app",\n  "version": "${version}"\n}\n`);
+  if (removes) git(w.repo, "rm", "--quiet", "-r", `${T}/1-a`);
+  git(w.repo, "add", "--all");
+  git(w.repo, "commit", "--quiet", "-m", `chore: the version ${version}`);
+  git(w.repo, "push", "--quiet", "origin", BRANCH);
+  git(w.repo, "switch", "--quiet", "main");
+  return git(w.remote, "rev-parse", `refs/heads/${BRANCH}`).trim();
+}
+
+describe("the settle that moves the version (#1698's `frame/design.md` H4)", () => {
+  const WAITS = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/next`.";
+  const MOVED = ["## Files whose version it moves", "", "- `VERSION`: from `0.7.1-next` to `0.8.0`", "- `app/package.json`: from `0.7.1-next` to `0.8.0`"].join("\n");
+
+  it("starts a settle for a move alone, at a tip where the close waits for no directory, whose one commit on the tip writes the number into each version file, takes the branch it pushed before a gh that failed, names each file in its body, and lets the close go on once the person merged it (S1, S7)", async () => {
+    const w = await settling();
+    const tip = versionTip(w, "0.7.1-next", true);
+    // The first opening fails after the push, so the next read takes the branch it pushed, which holds the move, as the settle of the tip.
+    w.set("fail-create", "HTTP 502: Bad Gateway\n");
+    const run = await w.start();
+    await run.release((release) => release.close?.says === "Owlery could not start the settle of release 0.8.0, and tries again at the next read: gh pr create exited with code 1: HTTP 502: Bad Gateway.");
+    await run.release((release) => release.close?.says === WAITS);
+    const settle = settleBranch("0.8.0", tip);
+    const commit = w.remoteAt(settle);
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", commit).trim()).toBe(`${commit} ${tip}`);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, commit).trim().split("\n")).toEqual(["M\tVERSION", "M\tapp/package.json"]);
+    expect(git(w.remote, "show", `${commit}:VERSION`)).toBe("0.8.0\n");
+    expect(git(w.remote, "show", `${commit}:app/package.json`)).toBe('{\n  "name": "app",\n  "version": "0.8.0"\n}\n');
+    expect(git(w.remote, "log", "-1", "--format=%s", commit).trim()).toBe("chore: move the version to 0.8.0");
+    expect(w.body(settle)).toContain(`\n\nIts one commit writes the release's number 0.8.0 into each file below, which names an older version, and removes no work record. It writes no rule change into the policy documents.\n\n${MOVED}\n\n## Directories it keeps\n`);
+    // The person merges the settle's pull request, so the release's branch holds the number and the close opens the release's pull request.
+    git(w.remote, "update-ref", `refs/heads/${BRANCH}`, commit);
+    w.set(`listed-${named(settle)}`, JSON.stringify([{ number: 91, url: urlOf(91), state: "MERGED" }]));
+    w.closePull(91, true);
+    await run.release((release) => release.state === "closing");
+    expect(w.opened(BRANCH)).toHaveLength(1);
+    expect(w.opened(settle)).toHaveLength(2);
+  });
+
+  it("stops with the version file's sentence and pushes and opens nothing where a file names a version that is not older, at each read, and starts once a change into the branch mends it (S4)", async () => {
+    const w = await settling();
+    const stopped = versionTip(w, "1.0.0");
+    const run = await w.start();
+    const says = settleSays.stopped(stopsSays("VERSION", "1.0.0", "0.8.0"), BRANCH);
+    await run.release((release) => release.close?.says === says);
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(run.said()).toEqual([says]);
+    expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
+    expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
+    expect(w.remoteAt(settleBranch("0.8.0", stopped))).toBe("");
+    // A pull request into the branch moves the version back to the marker, and the next read starts the settle of the new tip, which removes `1-a` and moves the version.
+    const tip = versionTip(w, "0.7.1-next");
+    await run.release((release) => release.close?.says === WAITS);
+    const commit = w.remoteAt(settleBranch("0.8.0", tip));
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, commit).trim().split("\n")).toEqual(["M\tVERSION", `D\t${T}/1-a/routing.md`, "M\tapp/package.json"]);
+    expect(git(w.remote, "log", "-1", "--format=%s", commit).trim()).toBe("chore: settle the released work records and move the version to 0.8.0");
+  });
+
+  it("merges the settle's pull request that removes and moves where the person gave Owlery the release's merge, and tags a tree that names the tag's version (S2, S6)", async () => {
+    const w = await settling({ release: OWLERY });
+    const tip = versionTip(w, "0.7.1-next");
+    const run = await w.start();
+    await run.release((release) => release.state === "closed");
+    const settled = w.remoteAt(settleBranch("0.8.0", tip));
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", settled).trim()).toBe(`${settled} ${tip}`);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, settled).trim().split("\n")).toEqual(["M\tVERSION", `D\t${T}/1-a/routing.md`, "M\tapp/package.json"]);
+    expect(w.calls().filter((call) => call.startsWith("pr merge"))[0]).toBe(`pr merge ${urlOf(91)} --merge --match-head-commit ${settled}`);
+    expect(git(w.remote, "show", "refs/tags/v0.8.0:VERSION")).toBe("0.8.0\n");
+    expect(git(w.remote, "show", "refs/tags/v0.8.0:app/package.json")).toContain('"version": "0.8.0"');
   });
 });
 

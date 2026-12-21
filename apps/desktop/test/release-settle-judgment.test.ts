@@ -28,21 +28,29 @@ const UNREAD = memo(`${F}aicd`, "unverified: 1", "item: The run.", "answerer: th
 /** One of the release's directories, by its id. */
 const dir = (id: string, design: boolean, reading: MemoReading | null, unread: string | null = null): ReleaseDirectory => ({ directory: `${T}/${id}`, design, memo: reading, unread });
 
+/** What the version files owe at a tip where the records root names none (#1698's `frame/design.md` S5). */
+const NO_FILE = { is: "none" } as const;
+
 /** A work item of the release whose pull request reads as given, archived where said. */
 const item = (state: "open" | "merged" | null, archived = false): CloseWorkItem => ({ issue: 7, branch: "feat/x", archived, pullRequest: state === null ? null : { number: 11, state } });
 
 describe("whether a read of the close reads the settle, counting a memo the settler rewrites", () => {
   it("reads it where the close waits for a directory, and also where a directory's memo reads `old form` or `no block` though the close waits for none (A1, row 12)", () => {
     const merged = [item("merged"), item(null, true)];
-    expect(judgmentRead({ workItems: merged, unsettled: [{ directory: `${T}/1-x`, why: null }], directories: [] })).toBe(true);
-    expect(judgmentRead({ workItems: merged, unsettled: [], directories: [dir("1-x", false, OLD)] })).toBe(true);
-    expect(judgmentRead({ workItems: merged, unsettled: [], directories: [dir("1-x", false, NONE), dir("2-x", false, NO_BLOCK)] })).toBe(true);
+    expect(judgmentRead({ version: NO_FILE, workItems: merged, unsettled: [{ directory: `${T}/1-x`, why: null }], directories: [] })).toBe(true);
+    expect(judgmentRead({ version: NO_FILE, workItems: merged, unsettled: [], directories: [dir("1-x", false, OLD)] })).toBe(true);
+    expect(judgmentRead({ version: NO_FILE, workItems: merged, unsettled: [], directories: [dir("1-x", false, NONE), dir("2-x", false, NO_BLOCK)] })).toBe(true);
+  });
+
+  it("reads it where the version files owe a move or refuse at the tip though no directory asks for it (#1698's `frame/design.md` H4)", () => {
+    const moves = [{ path: "VERSION", version: "0.14.1-next", mode: "100644", text: "0.15.0\n" }];
+    for (const version of [{ is: "moves", moves } as const, { is: "refused", says: "the key does not read" } as const]) expect(judgmentRead({ version, workItems: [item("merged")], unsettled: [], directories: [dir("1-x", true, NONE)] }), version.is).toBe(true);
   });
 
   it("does not read it for an open row, a memo that does not read, a design or no memo alone, nor while the release's work has not merged (A2)", () => {
-    for (const reading of [OPEN, UNREAD, CLOSED, NONE, null]) expect(judgmentRead({ workItems: [item("merged")], unsettled: [], directories: [dir("1-x", true, reading)] }), reading?.is ?? "no memo").toBe(false);
-    expect(judgmentRead({ workItems: [item("merged"), item("open")], unsettled: [], directories: [dir("1-x", false, OLD)] })).toBe(false);
-    expect(judgmentRead({ workItems: [item("merged", true)], unsettled: [], directories: [dir("1-x", false, OLD)] })).toBe(false);
+    for (const reading of [OPEN, UNREAD, CLOSED, NONE, null]) expect(judgmentRead({ version: NO_FILE, workItems: [item("merged")], unsettled: [], directories: [dir("1-x", true, reading)] }), reading?.is ?? "no memo").toBe(false);
+    expect(judgmentRead({ version: NO_FILE, workItems: [item("merged"), item("open")], unsettled: [], directories: [dir("1-x", false, OLD)] })).toBe(false);
+    expect(judgmentRead({ version: NO_FILE, workItems: [item("merged", true)], unsettled: [], directories: [dir("1-x", false, OLD)] })).toBe(false);
   });
 });
 
@@ -182,6 +190,13 @@ describe("the body of a settle a settler wrote into", () => {
         "  - `row 1 of gaps.md is open at line 5`",
       ].join("\n"),
     );
+  });
+
+  it("names each file whose version the settle's commit moves to the release's version, after the paths left out and before the directories (#1698's H4, S3)", () => {
+    const moves = [{ path: "VERSION", version: "0.14.1-next", mode: "100644", text: "0.15.0\n" }];
+    const body = judgedBody({ release, account: "Closed row 1.", left: ["notes.txt"], policyRoot: "docs", removes: [`${T}/1-a`], keeps: [], moves });
+    expect(body.endsWith(["- `notes.txt`", "", "## Files whose version it moves", "", "- `VERSION`: from `0.14.1-next` to `0.15.0`", "", "## Directories it removes", "", "- `agentory/threads/1-a`"].join("\n"))).toBe(true);
+    expect(judgedBody({ release, account: null, left: [], policyRoot: "docs", removes: [], keeps: [], moves }).endsWith(`${NO_ACCOUNT_SAYS}\n\n## Files whose version it moves\n\n- \`VERSION\`: from \`0.14.1-next\` to \`0.15.0\``)).toBe(true);
   });
 
   it("says the session wrote no rule change where no policy root stands, and holds no heading of a part it has nothing for (A16)", () => {

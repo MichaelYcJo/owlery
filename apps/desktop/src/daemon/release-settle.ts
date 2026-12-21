@@ -5,11 +5,16 @@
 // pull request into the release's branch, whether Owlery merges that pull
 // request where the person gave Owlery the release's merge (#1107's
 // `frame/design.md` H3), and the sentences of a settle that waits, stopped,
-// was merged, or keeps each directory the close waits for. The steps that start and merge a settle stand in
+// was merged, or keeps each directory the close waits for. The settle's
+// commit also moves the repository's version to the release's number in each
+// file the key `Version files` names that names an older version, and a
+// version that cannot move stops the settle (#1698's `frame/design.md` H4).
+// The steps that start and merge a settle stand in
 // `daemon-release-settle.ts`, the settle's commit and its pull request are
-// made through the person's git and `gh` (`release-settle-github.ts`), and
-// what the commit removes is the removal's own rule
-// (`settle-removal.ts#readRemoval`).
+// made through the person's git and `gh` (`release-settle-github.ts`), what
+// the commit removes is the removal's own rule
+// (`settle-removal.ts#readRemoval`), and what it moves is the version files'
+// (`version-files.ts#versionOwed`).
 import { INSPECTION_CHECK } from "../shared/protocol-github";
 import type { SettleKept } from "../shared/protocol-settle";
 import type { MergeReads } from "./chain/pull-request";
@@ -19,6 +24,8 @@ import { changesStandSays } from "./merge-reviews";
 import { type CloseMergeOwed, type ClosePullRequest, type CloseWorkItem, type OpenPullRequest, codeSpan } from "./release-close";
 import type { SettlePullRequest } from "./release-settle-github";
 import type { UnsettledDirectory } from "./settle";
+import { SETTLE_SUBJECT } from "./settle-removal";
+import { VERSION_FILES_KEY, type VersionMove, type VersionOwed } from "./version-files";
 
 /** How many characters of the tip's full id the settle's branch holds. */
 const TIP_CHARS = 7;
@@ -34,13 +41,29 @@ export function settleTitle(version: string): string {
 }
 
 /**
+ * The subject of the settle's commit (#1698's `frame/design.md` H4):
+ * `SETTLE_SUBJECT` where it moves no version, and otherwise one that names
+ * `number`, the version it moves to, as `chore: settle the released work
+ * records and move the version to <number>` where it removes a directory too
+ * and `chore: move the version to <number>` where it removes none.
+ */
+export function settleSubject(number: string, { removes, moves }: { removes: readonly string[]; moves: readonly VersionMove[] }): string {
+  if (moves.length === 0) return SETTLE_SUBJECT;
+  return removes.length === 0 ? `chore: move the version to ${number}` : `${SETTLE_SUBJECT} and move the version to ${number}`;
+}
+
+/**
  * The body of the settle's pull request (H4): the paragraph that says Owlery
  * opened it to settle release `version` because the repository's setting is
  * on and each work item of the release has merged into `branch`; the
- * paragraph that says the settle writes no rule change into the policy
- * documents and that each removed file stays in the repository's history;
- * the heading `## Directories it removes` and a line for each directory of
- * `removes`, where it removes one, which a settle that starts always does;
+ * paragraph that says what the settle's one commit does, that it writes no
+ * rule change into the policy documents and, where it removes a directory,
+ * that each removed file stays in the repository's history; where it moves
+ * the version, the heading `## Files whose version it moves` and a line for
+ * each file of `moves` with the version it named and `version`, the number
+ * (#1698's `frame/design.md` H4, `settleMoves`); the heading
+ * `## Directories it removes` and a line for each directory of
+ * `removes`, where it removes one;
  * and, where the settle keeps one, the heading
  * `## Directories it keeps` and a line for each directory of `keeps`, with a
  * line under it for each row that keeps it: `Line <n> of decisions.md:` first
@@ -49,8 +72,27 @@ export function settleTitle(version: string): string {
  * so GitHub reads no closing keyword, no reference and no markup in what a
  * record holds.
  */
-export function settleBody(release: { version: string; branch: string }, removes: readonly string[], keeps: readonly SettleKept[]): string {
-  return [settleOpening(release), "", "Its one commit removes the work records Owlery's settle reader does not keep. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.", "", ...settleDirectories(removes, keeps)].join("\n");
+export function settleBody(release: { version: string; branch: string }, removes: readonly string[], keeps: readonly SettleKept[], moves: readonly VersionMove[] = []): string {
+  const does =
+    moves.length === 0
+      ? "Its one commit removes the work records Owlery's settle reader does not keep. It writes no rule change into the policy documents, and each file it removes stays in the repository's history."
+      : removes.length === 0
+        ? `Its one commit writes the release's number ${release.version} into each file below, which names an older version, and removes no work record. It writes no rule change into the policy documents.`
+        : `Its one commit removes the work records Owlery's settle reader does not keep, and writes the release's number ${release.version} into each file below that names an older version. It writes no rule change into the policy documents, and each file it removes stays in the repository's history.`;
+  return [settleOpening(release), "", does, "", ...settleLists(release.version, moves, removes, keeps)].join("\n");
+}
+
+/** The lines of a settle's body under its paragraphs (H4): the files whose version it moves (`settleMoves`), then the directories it removes and keeps (`settleDirectories`), a blank line between the two where both hold lines. */
+export function settleLists(number: string, moves: readonly VersionMove[], removes: readonly string[], keeps: readonly SettleKept[]): string[] {
+  const moved = settleMoves(number, moves);
+  const directories = settleDirectories(removes, keeps);
+  return [...moved, ...(moved.length > 0 && directories.length > 0 ? [""] : []), ...directories];
+}
+
+/** The lines of a settle's body that name each file whose version its commit moves to `number` (#1698's `frame/design.md` H4): the heading `## Files whose version it moves` and, for each file of `moves` in the key's order, its path and the version it named beside the number, each as a code span, or none where it moves no file. */
+export function settleMoves(number: string, moves: readonly VersionMove[]): string[] {
+  if (moves.length === 0) return [];
+  return ["## Files whose version it moves", "", ...moves.map(({ path, version }) => `- ${codeSpan(path)}: from ${codeSpan(version)} to ${codeSpan(number)}`)];
 }
 
 /** The paragraph that opens the body of the settle's pull request, the settle that judges's among them (#1633's `frame/design.md` H5): Owlery opened it to settle release `version` because the repository's setting is on and each work item of the release has merged into `branch`. */
@@ -75,13 +117,26 @@ export function settleDirectories(removes: readonly string[], keeps: readonly Se
  * (`frame/design.md` *Scope* item 3): at least one work item of the release
  * is not archived, each that is not archived holds a pull request that reads
  * `merged`, and the tip of the release's branch holds a directory the close
- * waits for the settle to remove (`settle.ts#readSettledAt`). An archived work
- * item holds nothing, as in the close (`release-close.ts#closeOwed`). Where it
- * does not hold, the settle does nothing and the close says what it says
- * (A5, A6).
+ * waits for the settle to remove (`settle.ts#readSettledAt`), or `version`,
+ * what the version files owe at the tip (`version-files.ts#versionOwed`),
+ * is a move or a refusal, so a move alone starts a settle and a version that
+ * cannot move stops it with its sentence (#1698's `frame/design.md` H4). An
+ * archived work item holds nothing, as in the close
+ * (`release-close.ts#closeOwed`). Where it does not hold, the settle does
+ * nothing and the close says what it says (A5, A6).
  */
-export function settleRead({ workItems, unsettled }: { workItems: readonly CloseWorkItem[]; unsettled: readonly UnsettledDirectory[] }): boolean {
-  return workMerged(workItems) && unsettled.length > 0;
+export function settleRead({ workItems, unsettled, version }: { workItems: readonly CloseWorkItem[]; unsettled: readonly UnsettledDirectory[]; version: VersionOwed }): boolean {
+  return workMerged(workItems) && (unsettled.length > 0 || versionSettles(version));
+}
+
+/** Whether what the version files owe at a commit asks the settle for it: a move owed or a refusal, and not where no file is named or every named file holds the number. */
+export function versionSettles(version: VersionOwed): boolean {
+  return version.is === "moves" || version.is === "refused";
+}
+
+/** The files whose version the settle's commit moves, by what the version files owe at the commit it stands on: those of a move, and none otherwise. */
+export function movesOf(version: VersionOwed): readonly VersionMove[] {
+  return version.is === "moves" ? version.moves : [];
 }
 
 /** Whether the release's work has merged, as `settleRead` reads it: at least one work item is not archived, and each that is not archived holds a pull request that reads `merged`. */
@@ -109,12 +164,19 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  * the settle owes a settler's judgment of the tip that has not ended yet
  * (#1633's `frame/design.md` A1), and `judged`, whether the settle's branch
  * holds a settler's judgment's commit (#1633's H4), which is read only where
- * that pull request is open and `owlery` holds. The first of these that
- * holds decides:
+ * that pull request is open and `owlery` holds, and `version`, what the
+ * version files owe at the tip against the release's number
+ * (`version-files.ts#versionOwed`, #1698's `frame/design.md` H4). The first
+ * of these that holds decides:
  *
  * - a pull request other than that open one is open into the branch, a
  *   settle's of an earlier tip among them: nothing, and the close's sentence
  *   names each pull request open into the branch (A5, A13);
+ * - `version` is a refusal: the settle stops with `settleSays.stopped`,
+ *   before any settler's session and before Owlery's merge of an open pull
+ *   request of the tip's settle, since no tree of the settle stands at the
+ *   tip, and keeps nothing, so the next read reads the tip again (#1698's
+ *   S4);
  * - the settle's pull request of the tip is open: Owlery's merge of it is
  *   judged (`settleMergeOwed`) where `owlery` holds and `judged` does not,
  *   since no party has read what a settler wrote (#1633's A10), and
@@ -124,25 +186,32 @@ export type SettleStep = { does: "nothing" } | { does: "say"; says: string } | {
  * - `judge` holds and no pull request of the tip's settle is listed: a
  *   settler judges the tip before the removal, which may then remove a
  *   directory the removal keeps at the tip (#1633's A1);
- * - the removal removes no directory: the settle's own sentence, which names
- *   each directory of `kept` with the reasons the removal keeps it, since the
- *   close would say that the settle removes them (A7), and goes on to
- *   `personMerges` where it holds one; nothing where `kept` holds none;
+ * - the removal removes no directory and a directory of `kept` stands: the
+ *   settle's own sentence, which names each directory of `kept` with the
+ *   reasons the removal keeps it, since the close would say that the settle
+ *   removes them (A7), and goes on to `personMerges` where it holds one,
+ *   whether or not a move is owed, since the close waits for those
+ *   directories after any settle;
+ * - the removal removes no directory and `version` owes no move: nothing;
  * - the settle's pull request of the tip was closed without a merge: it
  *   stopped for that tip (A11);
  * - that pull request merged: nothing, since the merge moved the tip, which
  *   the next read fetches;
  * - otherwise it starts (A4, A10).
  */
-export function settleStep({ branch, openPullRequests, found, removes, kept, personMerges, owlery, judge, judged }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[]; personMerges: string | null; owlery: boolean; judge: boolean; judged: boolean }): SettleStep {
+export function settleStep({ branch, openPullRequests, found, removes, kept, personMerges, owlery, judge, judged, version }: { branch: string; openPullRequests: readonly OpenPullRequest[]; found: SettlePullRequest | null; removes: readonly string[]; kept: readonly SettleKept[]; personMerges: string | null; owlery: boolean; judge: boolean; judged: boolean; version: VersionOwed }): SettleStep {
   const settling = found?.state === "open" ? found.number : null;
   if (openPullRequests.some(({ number }) => number !== settling)) return { does: "nothing" };
+  if (version.is === "refused") return { does: "say", says: settleSays.stopped(version.says, branch) };
   if (found?.state === "open") {
     if (judged) return { does: "say", says: settleSays.judged(found.number, branch) };
     return owlery ? { does: "merge", found } : { does: "say", says: settleSays.waits(found.number, branch) };
   }
   if (judge && found === null) return { does: "judge" };
-  if (removes.length === 0) return kept.length === 0 ? { does: "nothing" } : { does: "say", says: settleSays.keeps(kept, personMerges) };
+  if (removes.length === 0) {
+    if (kept.length > 0) return { does: "say", says: settleSays.keeps(kept, personMerges) };
+    if (version.is !== "moves") return { does: "nothing" };
+  }
   if (found?.state === "closed") return { does: "say", says: settleSays.closed(found.number) };
   if (found?.state === "merged") return { does: "nothing" };
   return { does: "start" };
@@ -236,6 +305,8 @@ export const settleSays = {
   },
   /** A branch of the settle's name stands on the remote at a commit that is no settle of the tip, and nothing is pushed over it (A10). */
   other: (branch: string, remote: string, commit: string, tip: string): string => `The branch ${codeSpan(branch)} stands on the remote ${remote} at ${commit.slice(0, 7)}, which is no settle of the tip ${tip.slice(0, 7)}, so Owlery pushed nothing over it: remove the branch, or settle the records by hand.`,
+  /** The key `Version files` or a file it names does not read at the commit the settle's commit would stand on, or a file names a version that is not older than the release's number, with the sentence `says` of which and why (`version-files.ts#versionOwed`), so nothing is pushed and no settler's session starts; nothing is kept, so each read reads the version again (#1698's `frame/design.md` H4, S4). */
+  stopped: (says: string, branch: string): string => `The settle of the release stopped before it pushed anything: ${says}. Owlery reads the key ${codeSpan(VERSION_FILES_KEY)} and the files it names again at each read of the close, so a change into ${codeSpan(branch)} that mends it lets the settle go on.`,
   /** A call of the settle that failed, with the call's own words; the next read tries again (A14). */
   failed: (version: string, words: string): string => `Owlery could not start the settle of release ${version}, and tries again at the next read: ${words.replace(/\.+$/u, "")}.`,
 };

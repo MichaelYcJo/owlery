@@ -7,19 +7,24 @@
 // name taken where it already holds a settle of the tip (#1633's H4), the
 // settle's pull request found or
 // opened, and whether that pull request's head is the settle's commit of the
-// tip, which Owlery's merge of it reads (#1107's `frame/design.md` H2). It touches no checkout, no index of the repository's own and no
+// tip, which Owlery's merge of it reads (#1107's `frame/design.md` H2). The
+// settle's tree also holds the text of each version file the settle moves
+// (#1698's `frame/design.md` H4), so a head or a branch reads as the settle
+// only where it holds that move too. It touches no checkout, no index of the repository's own and no
 // local branch. Each call ends where the signal of the `gh` it is given fires,
 // and each throws a sentence with the call's own words where it did not end
 // well. Nothing here decides whether a settle is owed: the names and the
-// words are `release-settle.ts`'s, and what the commit removes is
-// `settle-removal.ts#readRemoval`'s.
-import { mkdtempSync, rmSync } from "node:fs";
+// words are `release-settle.ts`'s, what the commit removes is
+// `settle-removal.ts#readRemoval`'s, and what it moves is
+// `version-files.ts#versionOwed`'s.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type GitHubCli, ghCall, pushCommit } from "./github";
 import { isRecord, json } from "./json-values";
 import { type ReleaseGit, type ReleasePullRequest, fetchTip, openReleasePullRequest, releaseGit } from "./release-close-github";
 import { SETTLE_SUBJECT, SETTLE_TRAILER } from "./settle-removal";
+import type { VersionMove } from "./version-files";
 
 /** How many paths one `git update-index` is handed, so no call passes the system's bound on a command's arguments. */
 const PATHS_A_CALL = 500;
@@ -30,15 +35,26 @@ export interface SettleReach {
   cli: GitHubCli;
 }
 
+/** What the settle's commit changes of the commit it stands on: the directories the removal takes out (`settle-removal.ts#readRemoval`), and each version file it writes the release's number into (`version-files.ts#VersionMove`, #1698's `frame/design.md` H4). */
+export interface SettleChanges {
+  removes: readonly string[];
+  moves: readonly VersionMove[];
+}
+
 /**
- * The tree of the commit `tip` without the directories of `removes`, written
- * into the repository's objects and given by its id (H3). Git reads the tip's
- * tree into an index file of its own, in a folder of the system's temporary
- * folder that it removes, takes each file under those directories out of
- * that index, and writes the tree. The checkout's files, its own index, its
- * refs and its branch stay as they were, and no ref holds the tree.
+ * The tree of the commit `tip` without the directories of `removes` and with
+ * the text of each file of `moves` at its path and its mode, written into the
+ * repository's objects and given by its id (H3, #1698's `frame/design.md`
+ * H4). Git reads the tip's tree into an index file of its own, in a folder of
+ * the system's temporary folder that it removes, takes each file under those
+ * directories out of that index, writes each moved text as a blob with no
+ * filter of the repository's attributes or of its line ends, as
+ * `core.autocrlf` asks, so the blob is the text H2 gives, puts it into that
+ * index at the path the tip holds, and writes
+ * the tree. The checkout's files, its own index, its refs and its branch stay
+ * as they were, and no ref holds the tree.
  */
-export async function settleTree({ folder, cli }: SettleReach, tip: string, removes: readonly string[]): Promise<string> {
+export async function settleTree({ folder, cli }: SettleReach, tip: string, removes: readonly string[], moves: readonly VersionMove[] = []): Promise<string> {
   const made = mkdtempSync(join(tmpdir(), "owlery-release-settle-"));
   try {
     const git = releaseGit(folder, { ...cli, env: { ...cli.env, GIT_INDEX_FILE: join(made, "index") } });
@@ -46,15 +62,21 @@ export async function settleTree({ folder, cli }: SettleReach, tip: string, remo
     // Each directory is handed to git as itself and no pattern, so a name that holds `*`, `?` or `[` takes no other directory with it.
     const paths = removes.length === 0 ? [] : (await git(["ls-files", "-z", "--", ...removes.map((directory) => `:(literal)${directory}`)])).split("\0").filter((path) => path !== "");
     for (let at = 0; at < paths.length; at += PATHS_A_CALL) await git(["update-index", "--force-remove", "--", ...paths.slice(at, at + PATHS_A_CALL)]);
+    const blob = join(made, "blob");
+    for (const { path, mode, text } of moves) {
+      writeFileSync(blob, text);
+      const hash = (await git(["hash-object", "-w", "--no-filters", blob])).trim();
+      await git(["update-index", "--cacheinfo", mode, hash, path]);
+    }
     return (await git(["write-tree"])).trim();
   } finally {
     rmSync(made, { recursive: true, force: true });
   }
 }
 
-/** The settle's commit of `tree` (H3): its one parent `tip`, the subject `SETTLE_SUBJECT` and the one trailer `SETTLE_TRAILER`, with the person's git identity in the repository's folder and no hook. It writes no ref. */
-export async function settleCommit({ folder, cli }: SettleReach, tip: string, tree: string): Promise<string> {
-  return (await releaseGit(folder, cli)(["commit-tree", tree, "-p", tip, "-m", SETTLE_SUBJECT, "-m", SETTLE_TRAILER])).trim();
+/** The settle's commit of `tree` (H3): its one parent `tip`, the subject given, `SETTLE_SUBJECT` where none is (`release-settle.ts#settleSubject`), and the one trailer `SETTLE_TRAILER`, with the person's git identity in the repository's folder and no hook. It writes no ref. */
+export async function settleCommit({ folder, cli }: SettleReach, tip: string, tree: string, subject = SETTLE_SUBJECT): Promise<string> {
+  return (await releaseGit(folder, cli)(["commit-tree", tree, "-p", tip, "-m", subject, "-m", SETTLE_TRAILER])).trim();
 }
 
 /** The parents of the commit `commit`, which the clone holds, in their order. */
@@ -72,27 +94,38 @@ async function holdsSettle(git: ReleaseGit, commit: string, tip: string, tree: s
  * What a settle's judgment makes of the tip that a reading of the settle's
  * branch reads (#1633's `frame/design.md` H3, H4): `takes`, whether each of
  * the paths a commit on the tip changed is one the judgment's commit takes
- * (`release-settle-judgment.ts#judgmentPaths`), and `removesAt`, the
- * directories the removal removes at a commit (`settle-removal.ts#readRemoval`),
- * the tip and a judgment's commit on it among them.
+ * (`release-settle-judgment.ts#judgmentPaths`), and `changesAt`, what the
+ * settle's commit changes at a commit, the tip and a judgment's commit on it
+ * among them: the directories the removal removes there
+ * (`settle-removal.ts#readRemoval`) and the version files it moves there, or
+ * null where the version files do not read there or a file names a version
+ * that is not older, so no settle's tree stands on that commit (#1698's
+ * `frame/design.md` H4).
  */
 export interface JudgmentShape {
   takes: (paths: readonly string[]) => boolean;
-  removesAt: (commit: string) => Promise<readonly string[]>;
+  changesAt: (commit: string) => Promise<SettleChanges | null>;
+}
+
+/** The tree of the settle on `commit` by `shape` (`settleTree` of what `JudgmentShape.changesAt` gives there), or null where no settle's tree stands on it. */
+async function settleTreeAt(reach: SettleReach, commit: string, shape: JudgmentShape): Promise<string | null> {
+  const changes = await shape.changesAt(commit);
+  return changes === null ? null : settleTree(reach, commit, changes.removes, changes.moves);
 }
 
 /**
  * Whether `commit`, which the clone holds, reads as a settle of `tip` (#1633's
- * `frame/design.md` H4), and the judgment's commit it holds: the removal's
+ * `frame/design.md` H4), and the judgment's commit it holds: the settle's
  * commit on the tip, whose one parent is the tip and whose tree is the tip's
- * without the directories the removal removes there (`settleTree`), holds
- * none; a judgment's commit on the tip, whose one parent is the tip and whose
- * diff from it holds at least one path and only paths the judgment's commit
- * takes, holds itself; and the removal's commit on such a commit, whose one
- * parent is that commit and whose tree is that commit's without the
- * directories the removal removes there, holds that one. Null where it reads
- * as none of them. The diff is read with no detection of renames, so both
- * sides of a moved file are read.
+ * without the directories the removal removes there and with each version
+ * file moved there (`settleTree`, #1698's H4), holds none; a judgment's
+ * commit on the tip, whose one parent is the tip and whose diff from it holds
+ * at least one path and only paths the judgment's commit takes, holds itself;
+ * and the settle's commit on such a commit, whose one parent is that commit
+ * and whose tree is that commit's settled the same way, holds that one. Null
+ * where it reads as none of them, a commit on which no settle's tree stands
+ * among them. The diff is read with no detection of renames, so both sides of
+ * a moved file are read.
  */
 async function settleOf(reach: SettleReach, git: ReleaseGit, commit: string, tip: string, shape: JudgmentShape): Promise<{ judged: string | null } | null> {
   const judgment = async (candidate: string): Promise<boolean> => {
@@ -104,12 +137,12 @@ async function settleOf(reach: SettleReach, git: ReleaseGit, commit: string, tip
   const parent = parents[0] as string;
   const tree = (await git(["rev-parse", `${commit}^{tree}`])).trim();
   if (parent === tip) {
-    if (tree === (await settleTree(reach, tip, await shape.removesAt(tip)))) return { judged: null };
+    if (tree === (await settleTreeAt(reach, tip, shape))) return { judged: null };
     return (await judgment(commit)) ? { judged: commit } : null;
   }
   const grand = await parentsOf(git, parent);
   if (grand.length !== 1 || grand[0] !== tip || !(await judgment(parent))) return null;
-  return tree === (await settleTree(reach, parent, await shape.removesAt(parent))) ? { judged: parent } : null;
+  return tree === (await settleTreeAt(reach, parent, shape)) ? { judged: parent } : null;
 }
 
 /**
@@ -118,12 +151,15 @@ async function settleOf(reach: SettleReach, git: ReleaseGit, commit: string, tip
  * merge of that pull request asks: after a fetch of the settle's branch
  * `branch` from `remote`, its one parent is `tip`, the release branch's tip
  * as the read's fetch gave it, and its tree is the tree of `tip` without the
- * directories of `removes`, the removal's at that tip (`settleTree`). A head
+ * directories of `removes`, the removal's at that tip, and with each version
+ * file of `moves` moved, those owed at that tip (`settleTree`, #1698's
+ * `frame/design.md` H4), so a head that removes and does not move where a
+ * move is owed is not. A head
  * with another parent, more parents or another tree is not, and neither is
  * one that is no commit's full id or whose objects the clone does not hold
  * after the fetch. A fetch that fails throws its words.
  */
-export async function readSettleHead(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; head: string }): Promise<boolean> {
+export async function readSettleHead(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; moves?: readonly VersionMove[]; head: string }): Promise<boolean> {
   const { remote, branch, tip, head } = given;
   const git = releaseGit(reach.folder, reach.cli);
   await fetchTip(git, remote, branch);
@@ -132,7 +168,7 @@ export async function readSettleHead(reach: SettleReach, given: { remote: string
     () => true,
     () => false,
   );
-  return held && holdsSettle(git, head, tip, await settleTree(reach, tip, given.removes));
+  return held && holdsSettle(git, head, tip, await settleTree(reach, tip, given.removes, given.moves ?? []));
 }
 
 /** How the settle's branch stands on the remote after `pushSettle`:pushed at the settle's commit, taken as a branch that already holds the settle of the tip, or holding another commit, which nothing pushes over. `commit` is the commit the branch holds, and `judged` the judgment's commit the branch holds where it is pushed or taken, or null where it holds none and where it holds another commit. */
@@ -158,27 +194,30 @@ export async function readSettleBranch(reach: SettleReach, given: { remote: stri
 
 /**
  * The settle's branch `branch` on `remote` (H2, A4, A10, A15), where the
- * removal removes the directories of `removes` at `judged`, the judgment's
+ * removal removes the directories of `removes` and the version files of
+ * `moves` move (#1698's `frame/design.md` H4) at `judged`, the judgment's
  * commit on `tip` (#1633's `frame/design.md` H3), or at `tip` where `judged`
  * is absent. Where the remote holds a branch of that name, it is read as
  * `readSettleBranch` reads it by `judgment`, and nothing is pushed; without
- * `judgment`, only the removal's commit on the tip reads as the settle.
- * Where the remote holds none, the settle's commit is made (`settleCommit`)
- * on `judged`, or on `tip`, and pushed to the branch by its id, never by
- * force, writing no upstream and no local branch (`github.ts#pushCommit`);
- * where the removal removes nothing at `judged`, the branch is pushed at
- * `judged` itself (#1633's H4). Where that push fails and the remote then
- * holds a branch of the name, as where another daemon pushed it first, that
- * branch is read as above; otherwise it throws the push's words.
+ * `judgment`, only the settle's commit on the tip of those changes reads as
+ * the settle. Where the remote holds none, the settle's commit is made
+ * (`settleCommit`) on `judged`, or on `tip`, with `subject`, and pushed to
+ * the branch by its id, never by force, writing no upstream and no local
+ * branch (`github.ts#pushCommit`); where it neither removes nor moves
+ * anything at `judged`, the branch is pushed at `judged` itself (#1633's H4).
+ * Where that push fails and the remote then holds a branch of the name, as
+ * where another daemon pushed it first, that branch is read as above;
+ * otherwise it throws the push's words.
  */
-export async function pushSettle(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; judged?: string; judgment?: JudgmentShape }): Promise<SettleBranchEnd> {
+export async function pushSettle(reach: SettleReach, given: { remote: string; branch: string; tip: string; removes: readonly string[]; moves?: readonly VersionMove[]; subject?: string; judged?: string; judgment?: JudgmentShape }): Promise<SettleBranchEnd> {
   const { remote, branch, tip, judged } = given;
+  const moves = given.moves ?? [];
   const on = judged ?? tip;
-  const shape = given.judgment ?? { takes: () => false, removesAt: () => Promise.resolve(given.removes) };
+  const shape = given.judgment ?? { takes: () => false, changesAt: () => Promise.resolve({ removes: given.removes, moves }) };
   const standing = (): Promise<SettleBranchEnd | null> => readSettleBranch(reach, { remote, branch, tip, shape });
   const before = await standing();
   if (before !== null) return before;
-  const commit = judged !== undefined && given.removes.length === 0 ? judged : await settleCommit(reach, on, await settleTree(reach, on, given.removes));
+  const commit = judged !== undefined && given.removes.length === 0 && moves.length === 0 ? judged : await settleCommit(reach, on, await settleTree(reach, on, given.removes, moves), given.subject);
   try {
     await pushCommit({ ...reach.cli, cwd: reach.folder }, remote, commit, branch);
   } catch (error) {

@@ -6,15 +6,18 @@
 // tip or on a settler's judgment's commit, its push as the settle's branch, never by force, a branch of that name taken or left, whether a pull
 // request's head is the settle's commit of the tip, and the settle's pull
 // request found and opened, against a bare remote, with a stand-in for the person's `gh` of this
-// file. No case reaches GitHub. The names and the words stand in
+// file, and the settle's commit that moves the version files (#1698's
+// `frame/design.md` H4, S1 to S4 and S6 to S8). No case reaches GitHub. The names and the words stand in
 // `release-settle.test.ts`.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GitHubCli } from "../src/daemon/github";
 import { type JudgmentShape, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleBranch, readSettleHead, settlePullRequestOf } from "../src/daemon/release-settle-github";
 import { SETTLE_SUBJECT, readRemoval } from "../src/daemon/settle-removal";
+import type { VersionMove } from "../src/daemon/version-files";
+import { versionAt } from "../src/daemon/version-files-git";
 import { MARKER } from "../src/shared/protocol-repository";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -184,7 +187,7 @@ function commitOn(w: { base: string; repo: string }, parent: string, files: Reco
 
 describe("a settle's branch that holds a settler's judgment (#1633's H4, A12)", () => {
   /** What the judgment's commit takes in the world: a path under `docs/` and a `gaps.md` at the top of a work item's directory, and the removal of each commit read with no branch of its own. */
-  const shape = (w: { repo: string }): JudgmentShape => ({ takes: (paths) => paths.every((path) => path.startsWith("docs/") || /^agentory\/threads\/[^/]+\/gaps\.md$/u.test(path)), removesAt: async (commit) => (await readRemoval(w.repo, commit, null)).removes });
+  const shape = (w: { repo: string }): JudgmentShape => ({ takes: (paths) => paths.every((path) => path.startsWith("docs/") || /^agentory\/threads\/[^/]+\/gaps\.md$/u.test(path)), changesAt: async (commit) => ({ removes: (await readRemoval(w.repo, commit, null)).removes, moves: [] }) });
   const MEMO = `${T}/3-y/gaps.md`;
 
   it("pushes the removal's commit on a judgment's commit, or the judgment's commit itself where the removal removes nothing there, and takes either, and the removal's commit on the tip, as a settle of the tip", async () => {
@@ -225,6 +228,109 @@ describe("a settle's branch that holds a settler's judgment (#1633's H4, A12)", 
       git(w.repo, "push", "--quiet", "origin", `${commit}:refs/heads/settle/v0.8.0-${name}`);
       expect(await readSettleBranch(w.reach, { remote: "origin", branch: `settle/v0.8.0-${name}`, tip: w.tip, shape: shape(w) }), name).toEqual({ stands: "other", commit, judged: null });
     }
+  });
+});
+
+/**
+ * A commit on the world's tip that names `app/package.json` and `VERSION`
+ * under the key `Version files`, each naming the marker `0.7.1-next`, the
+ * second with the mode of a file that runs, made in a worktree of the case's
+ * own that it removes after.
+ */
+function versionTip(w: { base: string; repo: string; tip: string }): string {
+  const folder = join(w.base, "versions");
+  git(w.repo, "worktree", "add", "--quiet", "--detach", folder, w.tip);
+  write(folder, "agentory/config.json", `${JSON.stringify({ "Version files": ["app/package.json", "VERSION"] }, null, 2)}\n`);
+  write(folder, "app/package.json", '{\n  "name": "app",\n  "version": "0.7.1-next",\n  "private": true\n}\n');
+  write(folder, "VERSION", "0.7.1-next\n");
+  chmodSync(join(folder, "VERSION"), 0o755);
+  git(folder, "add", "--all");
+  git(folder, "commit", "--quiet", "-m", "chore: name the version files");
+  const commit = git(folder, "rev-parse", "HEAD").trim();
+  git(w.repo, "worktree", "remove", "--force", folder);
+  return commit;
+}
+
+/** The moves the version files owe at `commit` against the number `0.8.0` (`version-files-git.ts#versionAt`), which the case asserts are owed. */
+async function movesAt(repo: string, commit: string): Promise<readonly VersionMove[]> {
+  const owed = await versionAt(repo, commit, "0.8.0");
+  if (owed.is !== "moves") throw new Error(`the version files owe ${owed.is} at ${commit}`);
+  return owed.moves;
+}
+
+describe("the settle's commit that moves the version (#1698's H4)", () => {
+  const MOVED = "chore: settle the released work records and move the version to 0.8.0";
+
+  it("pushes a commit on the tip that removes the directories and writes the number into each version file at its mode, with the subject given, or moves alone, and changes nothing of the clone (S1, S2)", async () => {
+    const w = await settled();
+    const tip = versionTip(w);
+    const moves = await movesAt(w.repo, tip);
+    const before = w.clone();
+    const end = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip, removes: REMOVES, moves, subject: MOVED });
+    expect(end).toEqual({ stands: "pushed", commit: w.remoteAt(SETTLE), judged: null });
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", end.commit).trim()).toBe(`${end.commit} ${tip}`);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, end.commit).trim().split("\n")).toEqual(["M\tVERSION", "D\tagentory/threads/1-x/frame/design.md", "D\tagentory/threads/2-x/trail/phases/phase-1.md", "D\tagentory/threads/4-[x]/frame/design.md", "M\tapp/package.json"]);
+    expect(git(w.remote, "show", `${end.commit}:app/package.json`)).toBe('{\n  "name": "app",\n  "version": "0.8.0",\n  "private": true\n}\n');
+    expect(git(w.remote, "show", `${end.commit}:VERSION`)).toBe("0.8.0\n");
+    expect(git(w.remote, "ls-tree", end.commit, "--", "VERSION", "app/package.json").trim().split("\n").map((line) => line.split(" ")[0])).toEqual(["100755", "100644"]);
+    expect(git(w.remote, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", end.commit).trim()).toBe(`${MOVED}\nno work item`);
+    expect(await versionAt(w.remote, end.commit, "0.8.0")).toEqual({ is: "holds" });
+    // A move alone stands on the tip and changes the version files alone.
+    const alone = await pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-alone", tip, removes: [], moves, subject: "chore: move the version to 0.8.0" });
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", tip, alone.commit).trim().split("\n")).toEqual(["M\tVERSION", "M\tapp/package.json"]);
+    expect(w.clone()).toEqual(before);
+  });
+
+  it("writes the moved text as it is, with the line end the file had, where the clone's git converts line ends, as `core.autocrlf` asks (H2)", async () => {
+    const w = await settled();
+    const tip = commitOn(w, w.tip, { "agentory/config.json": `${JSON.stringify({ "Version files": ["VERSION"] })}\n`, VERSION: "0.7.1-next\r\n" });
+    const moves = await movesAt(w.repo, tip);
+    git(w.repo, "config", "core.autocrlf", "true");
+    const end = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip, removes: [], moves, subject: "chore: move the version to 0.8.0" });
+    expect(git(w.remote, "cat-file", "blob", `${end.commit}:VERSION`)).toBe("0.8.0\r\n");
+  });
+
+  it("takes a branch of the name that holds the removal and the move, and reads as another commit one that removes and does not move, as an earlier build pushes it (S7, S8)", async () => {
+    const w = await settled();
+    const tip = versionTip(w);
+    const moves = await movesAt(w.repo, tip);
+    const pushed = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip, removes: REMOVES, moves, subject: MOVED });
+    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip, removes: REMOVES, moves, subject: MOVED })).toEqual({ stands: "taken", commit: pushed.commit, judged: null });
+    // The removal alone, which a build before #1698 pushes, is no settle of a tip that owes a move, and reads as the settle where the move is not given.
+    const earlier = await pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-earlier", tip, removes: REMOVES });
+    expect(await pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-earlier", tip, removes: REMOVES, moves })).toEqual({ stands: "other", commit: earlier.commit, judged: null });
+    expect(await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip, removes: REMOVES })).toEqual({ stands: "other", commit: pushed.commit, judged: null });
+  });
+
+  it("reads a head as the settle's commit only where it holds the move the tip owes, and not one that removes alone (S6)", async () => {
+    const w = await settled();
+    const tip = versionTip(w);
+    const moves = await movesAt(w.repo, tip);
+    const { commit } = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip, removes: REMOVES, moves, subject: MOVED });
+    const head = (given: string, owed: readonly VersionMove[] = moves) => readSettleHead(w.reach, { remote: "origin", branch: SETTLE, tip, removes: REMOVES, moves: owed, head: given });
+    expect(await head(commit)).toBe(true);
+    expect(await head(commit, [])).toBe(false);
+    const removal = await pushSettle(w.reach, { remote: "origin", branch: "settle/v0.8.0-removal", tip, removes: REMOVES });
+    git(w.remote, "update-ref", `refs/heads/${SETTLE}`, removal.commit);
+    expect(await head(removal.commit)).toBe(false);
+    expect(await head(removal.commit, [])).toBe(true);
+  });
+
+  it("puts the move on a judgment's commit that removes nothing, and reads as another commit a branch on a commit where no settle's tree stands (#1633's H4, S3, S4)", async () => {
+    const w = await settled();
+    const tip = versionTip(w);
+    const moves = await movesAt(w.repo, tip);
+    const judged = commitOn(w, tip, { "docs/a.md": "# A\n" });
+    const takes = (paths: readonly string[]) => paths.every((path) => path.startsWith("docs/"));
+    const shape: JudgmentShape = { takes, changesAt: async (at) => ({ removes: [], moves: await movesAt(w.repo, at) }) };
+    const end = await pushSettle(w.reach, { remote: "origin", branch: SETTLE, tip, removes: [], moves, subject: "chore: move the version to 0.8.0", judged, judgment: shape });
+    expect(end).toEqual({ stands: "pushed", commit: w.remoteAt(SETTLE), judged });
+    expect(git(w.remote, "rev-list", "--parents", "-n", "1", end.commit).trim()).toBe(`${end.commit} ${judged}`);
+    expect(git(w.remote, "diff", "--name-status", "--no-renames", judged, end.commit).trim().split("\n")).toEqual(["M\tVERSION", "M\tapp/package.json"]);
+    expect(await readSettleBranch(w.reach, { remote: "origin", branch: SETTLE, tip, shape })).toEqual({ stands: "taken", commit: end.commit, judged });
+    // Where the version files refuse at the judgment's commit, no settle's tree stands on it, so the branch reads as another commit.
+    const refused: JudgmentShape = { takes, changesAt: (at) => Promise.resolve(at === judged ? null : { removes: [], moves }) };
+    expect(await readSettleBranch(w.reach, { remote: "origin", branch: SETTLE, tip, shape: refused })).toEqual({ stands: "other", commit: end.commit, judged: null });
   });
 });
 

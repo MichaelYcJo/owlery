@@ -15,8 +15,9 @@ import { joinedWithAnd } from "./daemon-text";
 import { BODY_LIMIT } from "./github";
 import { fenced } from "./issue-record";
 import { type CloseWorkItem, codeSpan } from "./release-close";
-import { settleDirectories, settleOpening, settleRead, workMerged } from "./release-settle";
+import { settleLists, settleOpening, settleRead, workMerged } from "./release-settle";
 import type { UnsettledDirectory } from "./settle";
+import type { VersionMove, VersionOwed } from "./version-files";
 
 /** The file of a work item's directory that holds its design, whose `## Rule changes` the settler writes into the policy root. */
 export const DESIGN_FILE = "frame/design.md";
@@ -59,8 +60,8 @@ export function rewrites(directory: ReleaseDirectory): boolean {
  * directory, so a repository whose memos another tool wrote is settled too
  * (`frame/plan.md` *Alternatives considered* row 12).
  */
-export function judgmentRead({ workItems, unsettled, directories }: { workItems: readonly CloseWorkItem[]; unsettled: readonly UnsettledDirectory[]; directories: readonly ReleaseDirectory[] }): boolean {
-  return settleRead({ workItems, unsettled }) || (workMerged(workItems) && directories.some(rewrites));
+export function judgmentRead({ workItems, unsettled, directories, version }: { workItems: readonly CloseWorkItem[]; unsettled: readonly UnsettledDirectory[]; directories: readonly ReleaseDirectory[]; version: VersionOwed }): boolean {
+  return settleRead({ workItems, unsettled, version }) || (workMerged(workItems) && directories.some(rewrites));
 }
 
 /**
@@ -69,7 +70,9 @@ export function judgmentRead({ workItems, unsettled, directories }: { workItems:
  * `frame/design.md` while the policy root stands there, or is kept for a
  * reason of its `gaps.md` (`closing-memo.ts#memoKeeps`), an open row, a memo
  * that does not read, one of the form before this one and one with no block
- * among them. Where it does not hold, the settle is the removal alone.
+ * among them. Where it does not hold, the settle is the removal alone, with
+ * the move of the version files where one is owed (#1698's
+ * `frame/design.md` H4).
  */
 export function judgmentOwed({ policyRoot, directories }: Pick<JudgmentTip, "policyRoot" | "directories">): boolean {
   return directories.some(({ design, memo }) => (design && policyRoot !== null) || (memo !== null && memoKeeps(memo).length > 0));
@@ -185,12 +188,14 @@ export const NO_ACCOUNT_SAYS = "Owlery found this settle's branch already pushed
  * holds, or `NO_ACCOUNT_SAYS` where `account` is null, as for a branch Owlery
  * took and did not push (A12); where the commit left a path out, the heading
  * `## Paths the session changed that this pull request does not hold` and a
- * line for each as a code span (A9); and the directories the removal takes
- * out and keeps (`release-settle.ts#settleDirectories`). Where the body would
+ * line for each as a code span (A9); and the files whose version the
+ * settle's commit moves to the release's version, the number, and the
+ * directories the removal takes out and keeps (`release-settle.ts#settleLists`,
+ * #1698's `frame/design.md` H4). Where the body would
  * pass `limit` UTF-16 code units, the account is cut to fit, with
  * `ACCOUNT_CUT_SAYS` under its block.
  */
-export function judgedBody(given: { release: { version: string; branch: string }; account: string | null; left: readonly string[]; policyRoot: string | null; removes: readonly string[]; keeps: readonly SettleKept[] }, limit = BODY_LIMIT): string {
+export function judgedBody(given: { release: { version: string; branch: string }; account: string | null; left: readonly string[]; policyRoot: string | null; removes: readonly string[]; keeps: readonly SettleKept[]; moves?: readonly VersionMove[] }, limit = BODY_LIMIT): string {
   const judged =
     given.policyRoot === null
       ? "The tip holds no policy root, so a settler's session wrote no rule change: it decided the open rows of the release's closing memos before the removal, in this pull request's first commit."
@@ -204,7 +209,7 @@ export function judgedBody(given: { release: { version: string; branch: string }
     "",
   ];
   const left = given.left.length === 0 ? [] : ["## Paths the session changed that this pull request does not hold", "", ...given.left.map((path) => `- ${codeSpan(path)}`)];
-  const directories = settleDirectories(given.removes, given.keeps);
+  const directories = settleLists(given.release.version, given.moves ?? [], given.removes, given.keeps);
   const tail = [...left, ...(left.length > 0 && directories.length > 0 ? [""] : []), ...directories];
   if (given.account === null) return [...head, NO_ACCOUNT_SAYS, ...(tail.length === 0 ? [] : ["", ...tail])].join("\n");
   const account = given.account.replace(/\r\n|\r/gu, "\n").trimEnd();
