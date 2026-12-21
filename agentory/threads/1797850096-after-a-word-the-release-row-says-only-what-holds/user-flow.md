@@ -20,7 +20,7 @@ flowchart TD
     merge -- "The person" --> kept{"Did the person already give a word?"}
     kept -- "Yes" --> given{"Which number did the word give?"}
     given -- "The planned number" --> same["The row shows the number and the daemon's sentence as it stood, and no field"]
-    given -- "Another number" --> other["The row shows the person's number, the orchestrator's proposal beside it, and the daemon's sentence marked 'Before the person's word this held:'"]
+    given -- "Another number" --> other["The row shows the person's number, the orchestrator's proposal beside it, and the daemon's sentence marked 'Before your word this held:'"]
     given -- "Any, before the orchestrator answered" --> before["The row says the person gave the number before the orchestrator answered, so the release takes none of the orchestrator's numbers"]
     same --> goes
     other --> goes

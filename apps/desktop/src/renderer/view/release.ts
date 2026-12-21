@@ -162,7 +162,7 @@ export function numberSays(release: { version: string; numberTaken: ListedReleas
   // Read with every key but the four release 0.15.0 lists optional, since a daemon of that build sends no more.
   const held: (Partial<TakenNumber> & { planned: string; grounds: string | null; says: string | null; at: number }) | null = release.numberTaken;
   if (held === null) return "";
-  // A daemon of release 0.15.0, which a window of this build attaches to until it is replaced, lists no `proposed`, `word` or `milestoneSays`; each reads as this build's store reads an entry of that build (`daemon/releases.ts#numberTakenOf`).
+  // A daemon of release 0.15.0, which a window of this build attaches to until it is replaced, lists no `proposed`, `word` or `milestoneSays`: `proposed` and `word` read as this build's store reads an entry of that build (`daemon/releases.ts#numberTakenOf`), and `milestoneSays` reads as null with `says` kept, where the store moves a rename's sentence from `says` to `milestoneSays`.
   const taken = { ...held, proposed: "proposed" in held ? held.proposed : typeof held.grounds === "string" ? release.version : null, word: "word" in held ? held.word : null, milestoneSays: "milestoneSays" in held ? held.milestoneSays : null };
   const { version } = release;
   const head = `The release takes ${version}${taken.planned === version ? "" : `, planned as ${taken.planned}`}`;
