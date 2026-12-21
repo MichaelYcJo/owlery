@@ -354,12 +354,16 @@ describe("the reader of an iadd block", () => {
     }
   });
 
-  it("reads the run block of a gate record whose second run passed below the sentence that names the earlier run, as the pull request check's reader does", () => {
-    const earlier = earlierRunSays({ commit: "0123abc", ended: "exit code 3", load: 9.04, cores: 4, beside: 1 });
-    expect(earlier).toBe("An earlier run on 0123abc ended with exit code 3 while the machine was over its load (load average 9.0 on 4 cores, 1 other heavy command). The run below ran alone.");
-    expect(earlierRunSays({ commit: "0123abc", ended: "the signal SIGKILL", load: null, cores: null, beside: 2 })).toBe(
-      "An earlier run on 0123abc ended with the signal SIGKILL while the machine was over its load (no load average read, 2 other heavy commands). The run below ran alone.",
+  it("reads the run block of a gate record whose second run passed below the sentence that names the earlier run and, inside it, what earlier runs left, as the pull request check's reader does, and below that sentence as an older build wrote it, with nothing of what earlier runs left (A9, A12)", () => {
+    const earlier = earlierRunSays({ commit: "0123abc", ended: "exit code 3", load: 9.04, cores: 4, beside: 1, left: "1 process left by earlier runs was running, using 1.0 cores (pid 802)" });
+    expect(earlier).toBe("An earlier run on 0123abc ended with exit code 3 while the machine was over its load (load average 9.0 on 4 cores, 1 other heavy command); 1 process left by earlier runs was running, using 1.0 cores (pid 802). The run below ran alone.");
+    expect(earlierRunSays({ commit: "0123abc", ended: "the signal SIGKILL", load: null, cores: null, beside: 2, left: "no process left by an earlier run was running" })).toBe(
+      "An earlier run on 0123abc ended with the signal SIGKILL while the machine was over its load (no load average read, 2 other heavy commands); no process left by an earlier run was running. The run below ran alone.",
     );
+    const older = "An earlier run on 0123abc ended with exit code 3 while the machine was over its load (load average 9.0 on 4 cores, 1 other heavy command). The run below ran alone.";
+    const olderText = gateText(null, "1-work", { head: "0123abc", base: "89abcde" }, older);
+    expect(olderText).toBe(`# Broad gate: 1-work\n\n${older}\n\n${RUN.replace(`${F}iadd`, `${F}aicd`)}`);
+    expect(compared(read(olderText, [VERDICT_BLOCK, RUN_BLOCK]))).toMatchObject({ blocks: [expect.anything()], refusals: [] });
     expect([
       endedWith({ exitCode: 3, signal: null, error: null }, false),
       endedWith({ exitCode: null, signal: "SIGKILL", error: null }, false),

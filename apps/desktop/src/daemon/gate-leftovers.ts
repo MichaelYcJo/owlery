@@ -1,17 +1,25 @@
-// What one run of a check's command left on the machine: each process that
-// still runs once the command has ended, read once with `/bin/ps` before the
-// run's folder is removed, and the words that name them in the record of a
-// run that passed and in the failure of a run that failed. The daemon's chain
-// and the chain command's `gate` in a pane call it at the end of each run
-// (`daemon-gate.ts#GateSubject.runGate`, `chain-command-stages.ts#gate`).
-// It ends no process: it names them, so a process a gate left is named at
-// the run that left it (docs/architecture.md, "Code runs the order, the
-// orchestrator judges").
+// What runs of a check's command left on the machine, read once with
+// `/bin/ps` at the end of each run, before the run's folder is removed: each
+// process that run left once its command had ended, with the words that name
+// them in the record of a run that passed and in the failure of a run that
+// failed; and, where that run runs once more for the machine's load, the
+// processes earlier runs of a check or of a heavy command left, with the CPU
+// they use, which the sentences of the run again name
+// (`chain/says.ts#gateAgainSays`, `#earlierRunSays`, `#twiceFailedWhy`). The
+// daemon's chain and the chain command's `gate` in a pane call it at the end
+// of each run (`daemon-gate.ts#GateSubject.runGate`,
+// `chain-command-stages.ts#gate`). It ends no process: it names them, so a
+// process a gate left is named at the run that left it, and a load that
+// leftovers make is read for what it is (docs/architecture.md, "Code runs the
+// order, the orchestrator judges").
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
+import { dirname } from "node:path";
+import { listed } from "./chain/says";
+import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "./gate-folder";
 
-/** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the group, the state, the age and the CPU time, and the whole command line last. */
-export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,pgid=,stat=,etime=,time=,command="];
+/** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the parent's id, the group, the state, the age, the CPU time and the share of a core used, and the whole command line last. */
+export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,command="];
 
 /** How long the reading may run before it is ended. */
 const READ_LIMIT_MS = 10_000;
@@ -25,9 +33,14 @@ export const LEFTOVERS_NAMED = 10;
 /** How many characters of a leftover's command line a paragraph or a clause names. */
 export const COMMAND_CHARS = 200;
 
+/** How many leftovers of earlier runs a sentence names by their ids: the count and the cores name them all. */
+export const EARLIER_NAMED = 5;
+
 /** One process of a reading, each value as `/bin/ps` printed it. */
 export interface MachineProcess {
   pid: number;
+  /** The id of its parent process, 1 where the process that started it has exited. */
+  parent: number;
   /** The id of the process group it stands in. */
   group: number;
   /** Its state, whose first letter `Z` says it has exited. */
@@ -36,6 +49,8 @@ export interface MachineProcess {
   age: string;
   /** The CPU time it has used, as `time` prints it. */
   cpu: string;
+  /** The share of one core it used, in percent, as `%cpu` prints it: a decaying average over up to the last minute, the span of the 1-minute load average. */
+  percent: number;
   /** Its command line and arguments, joined by spaces. */
   command: string;
 }
@@ -49,16 +64,28 @@ export type Leftovers = { left: readonly Leftover[] } | { unread: string };
 /** What a reading of the machine's processes gave: the processes, or why they were not read. */
 export type ProcessesRead = { processes: MachineProcess[] } | { unread: string };
 
-/** One line of the reading: the id, the group, the state, the age, the CPU time and the command line. */
-const PROCESS_LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s(.*))?$/u;
+/** A process earlier runs left, by its id and the share of a core it used. */
+export type EarlierLeftover = Pick<MachineProcess, "pid" | "percent">;
+
+/** What earlier runs left, as the reading at the end of the run that runs once more gave it: the leftovers, the one that used the most CPU first, none among them where none ran, or why the processes were not read. */
+export type EarlierLeftovers = { left: readonly EarlierLeftover[] } | { unread: string };
+
+/** What the reading at the end of one run gave: what that run left, and what earlier runs left, which only a run that runs once more asks for (`earlierLeftovers`). */
+export interface RunReading {
+  left: Leftovers;
+  earlier(): EarlierLeftovers;
+}
+
+/** One line of the reading: the id, the parent's id, the group, the state, the age, the CPU time, the share of a core, with a point or a comma before its decimals as the locale writes it, and the command line. */
+const PROCESS_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+(?:[.,]\d+)?)(?:\s(.*))?$/u;
 
 /** The processes of the text `/bin/ps` printed with `PROCESSES_ARGS`, in its order. A line that does not read as a process is left out. */
 export function processesOf(text: string): MachineProcess[] {
   return text.split("\n").flatMap((line) => {
     const got = PROCESS_LINE.exec(line);
     if (got === null) return [];
-    const [, pid = "", group = "", state = "", age = "", cpu = "", command = ""] = got;
-    return [{ pid: Number(pid), group: Number(group), state, age, cpu, command: command.trim() }];
+    const [, pid = "", parent = "", group = "", state = "", age = "", cpu = "", percent = "", command = ""] = got;
+    return [{ pid: Number(pid), parent: Number(parent), group: Number(group), state, age, cpu, percent: Number(percent.replace(",", ".")), command: command.trim() }];
   });
 }
 
@@ -114,18 +141,62 @@ export function leftoversOf(processes: readonly MachineProcess[], run: { group: 
     .map(({ pid, command, age, cpu }) => ({ pid, command, age, cpu }));
 }
 
+/** A path and, where it begins with `/private/`, the same path with its leading `/private` taken off, as macOS names `/tmp` and `/var` by both. */
+function pathsOf(path: string): string[] {
+  return path.startsWith("/private/") ? [path, path.slice("/private".length)] : [path];
+}
+
+/** Whether a command line names a path inside a run's folder directly in `parent`: `parent`, `/`, a name that opens with `GATE_FOLDER_PREFIX`, a check's run's (`gate-folder.ts#gateFolder`), or `HEAVY_FOLDER_PREFIX`, a heavy command's run the runner made (`gate-folder.ts#heavyFolder`), and holds no `/` and no white space, then `/`, where no letter, digit, `.`, `_`, `~`, `-` or `/` stands before `parent`, since a folder of a longer path that ends with `parent`'s name is under another parent. */
+function namesRunFolderIn(command: string, parent: string): boolean {
+  // The prefixes hold letters and `-` alone, so they stand in the pattern as they are.
+  const inside = new RegExp(`(?<![\\p{L}\\p{N}._~/-])${parent.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/(?:${GATE_FOLDER_PREFIX}|${HEAVY_FOLDER_PREFIX})[^/\\s]*/`, "u");
+  return inside.test(command);
+}
+
 /**
- * What one run left once its command had ended: the leftovers of one
- * reading of the machine's processes (`leftoversOf`), or why they were not
- * read. A run whose command did not start, so whose shell led no group
- * (`group` undefined), left none, and nothing is read for it. `read` reads
- * the processes, `readProcesses` where none is given.
+ * The leftovers of earlier runs among the processes of a reading made at the
+ * end of a run: each process that has not exited, one in the state `Z`
+ * having exited, whose parent is process 1 and whose command line names a
+ * path inside a run's folder, a check's or a heavy command's, in the folder
+ * that holds this run's (`run.folder`, its real path), by that folder's path
+ * or by that path with its leading `/private` taken off (`namesRunFolderIn`),
+ * and each process that has not exited and descends from such a process,
+ * whatever its command line; less the
+ * leftovers of this run (`leftoversOf`), which its own words name. They are
+ * ordered by the share of a core each used, the most first, and by the lower
+ * id between two equal.
  */
-export async function runLeftovers(run: { group: number | undefined; folder: string }, read: () => Promise<ProcessesRead> = readProcesses): Promise<Leftovers> {
+export function earlierLeftoversOf(processes: readonly MachineProcess[], run: { group: number; folder: string }): EarlierLeftover[] {
+  const parents = pathsOf(dirname(run.folder));
+  const own = new Set(leftoversOf(processes, run).map(({ pid }) => pid));
+  const children = new Map<number, MachineProcess[]>();
+  for (const each of processes) children.set(each.parent, [...(children.get(each.parent) ?? []), each]);
+  const found = new Map<number, MachineProcess>();
+  const reach = (from: MachineProcess): void => {
+    if (found.has(from.pid) || from.state.startsWith("Z") || own.has(from.pid)) return;
+    found.set(from.pid, from);
+    for (const child of children.get(from.pid) ?? []) reach(child);
+  };
+  for (const each of processes) if (each.parent === 1 && parents.some((parent) => namesRunFolderIn(each.command, parent))) reach(each);
+  return [...found.values()].sort((a, b) => b.percent - a.percent || a.pid - b.pid).map(({ pid, percent }) => ({ pid, percent }));
+}
+
+/**
+ * What one run left once its command had ended, from one reading of the
+ * machine's processes: the leftovers of that run (`leftoversOf`), or why they
+ * were not read; and, asked for only where the run runs once more, the
+ * leftovers of earlier runs in the same reading (`earlierLeftoversOf`), or why
+ * they were not read. A run whose command did not start, so whose shell led
+ * no group (`group` undefined), left none, and nothing is read for it. `read`
+ * reads the processes, `readProcesses` where none is given, and is called
+ * once.
+ */
+export async function runLeftovers(run: { group: number | undefined; folder: string }, read: () => Promise<ProcessesRead> = readProcesses): Promise<RunReading> {
   const { group, folder } = run;
-  if (group === undefined) return { left: [] };
+  if (group === undefined) return { left: { left: [] }, earlier: () => ({ unread: "its command did not start, so nothing was read" }) };
   const got = await read();
-  return "unread" in got ? got : { left: leftoversOf(got.processes, { group, folder }) };
+  if ("unread" in got) return { left: got, earlier: () => got };
+  return { left: { left: leftoversOf(got.processes, { group, folder }) }, earlier: () => ({ left: earlierLeftoversOf(got.processes, { group, folder }) }) };
 }
 
 /** How many processes a run left, as a paragraph and a clause say it. */
@@ -171,6 +242,25 @@ export function leftParagraph(leftovers: Leftovers, run: "below" | "earlier"): s
   if ("unread" in leftovers) return `Once its command had ended, the processes ${whose} left were not read: ${leftovers.unread}.`;
   if (leftovers.left.length === 0) return null;
   return `Once its command had ended, ${whose} left ${leftCount(leftovers.left)}: ${leftItems(leftovers.left)}.`;
+}
+
+/**
+ * The words that name what earlier runs left, which each sentence of a run
+ * again carries inside it (`chain/says.ts#gateAgainSays`, `#earlierRunSays`,
+ * `#twiceFailedWhy`): how many ran, the cores they used together, the sum of
+ * their shares of a core to one decimal, and the ids of the
+ * `EARLIER_NAMED` that used the most, highest first; or that none ran; or
+ * that they were not read. They name no path and no command, so a record
+ * that holds them names nothing of the machine.
+ */
+export function earlierLeftWords(earlier: EarlierLeftovers): string {
+  if ("unread" in earlier) return "the processes left by earlier runs were not read";
+  const { left } = earlier;
+  if (left.length === 0) return "no process left by an earlier run was running";
+  const cores = (left.reduce((sum, { percent }) => sum + percent, 0) / 100).toFixed(1);
+  const ids = left.slice(0, EARLIER_NAMED).map(({ pid }) => pid);
+  const one = left.length === 1;
+  return `${String(left.length)} process${one ? "" : "es"} left by earlier runs ${one ? "was" : "were"} running, using ${cores} cores (${ids.length === 1 ? "pid" : "pids"} ${listed(ids)}${left.length > EARLIER_NAMED ? " used the most" : ""})`;
 }
 
 /** The failure of a run's stage followed by the clause that names what the run left, or the failure alone where it left nothing. */
