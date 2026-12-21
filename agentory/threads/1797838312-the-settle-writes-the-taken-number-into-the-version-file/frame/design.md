@@ -43,6 +43,7 @@ In every item and row below, "the number" is the release's `version` as the stor
 5. **The opening tells the release's first pull request to move the version to the next marker** (H6): the sentence of `apps/desktop/src/daemon/release-opening.ts` that the routing and the frame stage's prompt of that work item carry, and the sentence of the paragraph the milestone's description gains, with the cases that pin both (G7). Scenario O1.
 6. **Each docstring and comment of the files this work changes** that states a fact the work changes states the new one, those G7 names among them.
 7. **`docs/architecture.md`, `docs/roadmap.md` and their Korean editions** state the version files and their move, by the operations of *Rule changes*. Scenario D1.
+8. **The settings dialog's sentence under "Settle a release once its work has merged" and the paragraph that states when the settle is the removal alone** say that the settle's commit moves each version file the key names, and that a settle with no record to remove and a move owed still opens its pull request: `apps/desktop/src/renderer/view/settings.ts#SETTLES_SAYS`, its row of `docs/design.md` *Components and their states* and the Korean edition's, and the sentence of `docs/architecture.md` *Code runs the order, the orchestrator judges* and its Korean edition, by the operations of *Rule changes*. Phase 2's builder named both as statements HEAD contradicts once a repository names `Version files` (`trail/phases/phase-2.md`, `gaps.md` *Not done*).
 
 ### Out, and why
 
@@ -176,6 +177,37 @@ The work changes no flow a user follows. The close and the settle run with no ac
   section: 순서는 코드가, 판단은 orchestrator가
   from: 사람이 지정한 이슈의 routing과 frame 단계의 프롬프트는 그 작업의 PR이 릴리스의 첫 PR이며 저장소의 문서가 정한 대로 버전을 올린다고 적고, 버전을 어느 번호로 올리는지는 적지 않습니다.
   to: 사람이 지정한 이슈의 routing과 frame 단계의 프롬프트는 그 작업의 PR이 릴리스의 첫 PR이며, 키 `Version files`가 이름 붙인 파일마다 버전을 표지 `<X>.<Y>.<Z+1>-next`로 올린다고 적습니다. 여기서 `v<X>.<Y>.<Z>`는 원격에 있는 가장 새 릴리스 태그이고, 키가 아무 파일도 이름 붙이지 않으면 저장소의 문서가 정한 대로 올린다고 적습니다. 버전을 어느 번호로 올리는지는 적지 않습니다.
+
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Where no judgment is owed, the settle is the removal alone.
+  to: Where no judgment is owed, the settle is the removal alone, with the move of each version file the key `Version files` names where one is owed.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 판단할 것이 없으면 settle은 삭제뿐입니다.
+  to: 판단할 것이 없으면 settle은 삭제뿐이고, 키 `Version files`가 이름 붙인 버전 파일을 옮길 것이 있으면 그 이동이 함께 들어갑니다.
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: Owlery removes the released work records it does not keep in a commit on a branch of its own
+  to: Owlery removes the released work records it does not keep, and moves each version file the repository's key `Version files` names to the number the release took, in a commit on a branch of its own
+- change
+  file: docs/design.md
+  section: Components and their states
+  from: where Owlery keeps every released work record and no closing memo is in an earlier form or lacks its blocks, no session runs and no pull request opens
+  to: where Owlery keeps every released work record, no closing memo is in an earlier form or lacks its blocks and no version file is to move, no session runs and no pull request opens
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: Owlery가 남기지 않는 릴리스된 작업 기록을 따로 만든 브랜치의 커밋으로 지우고
+  to: Owlery가 남기지 않는 릴리스된 작업 기록을 지우고 저장소의 키 `Version files`가 이름 붙인 버전 파일을 릴리스가 받은 번호로 옮기는 일을 따로 만든 브랜치의 커밋 하나로 하고
+- change
+  file: docs/design.ko.md
+  section: 부분과 그 상태
+  from: Owlery가 릴리스된 작업 기록을 모두 남기고, 이전 형식이거나 블록이 없는 닫는 메모가 없으면
+  to: Owlery가 릴리스된 작업 기록을 모두 남기고, 이전 형식이거나 블록이 없는 닫는 메모가 없고, 옮길 버전 파일도 없으면
 
 ## Removes
 
