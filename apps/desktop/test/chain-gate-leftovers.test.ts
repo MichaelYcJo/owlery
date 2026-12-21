@@ -76,6 +76,20 @@ describe("the processes a run of the broad gate left", () => {
     expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(at);
   });
 
+  it("are named in the failure of a pass whose record the reader refused, after the reader's sentence, since no paragraph was committed, which the chain's sentence of its stop carries, and nothing is committed (H3, round-1#2)", async () => {
+    const out = outside();
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: `${leaves("refused")}; echo '<!-- hidden -->' > "$OWLERY_GATE_NOTES"`, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    const stopped = await c.chain(a.id, "stopped");
+    const reader = "the notes the broad gate's command left hold a line Owlery cannot read, line 1: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
+    const failure = new RegExp(`^${escaped(`${reader}, and once its command had ended it left 1 process running: `)}${named(out, "refused")}$`, "u");
+    expect(stopped.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", failure: expect.stringMatching(failure) as string });
+    expect(stopped.says).toBe(`The broad gate failed: ${stopped.stages.at(-1)?.failure ?? ""}.`);
+    // The head holds no record of the gate.
+    expect(git(a.worktree, "ls-tree", "--name-only", "HEAD", GATE_PATH).trim()).toBe("");
+  });
+
   it("are named for each run of a gate run again for the load: the earlier run's in its failure and below its sentence, and the run below's above the run block, each naming only its own (S7)", async () => {
     const out = outside();
     // The first run in a worktree leaves `first` and fails, and the second leaves `second` and passes.
