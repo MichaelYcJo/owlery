@@ -39,7 +39,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
   };
   const open = async (): Promise<void> => {
     await app.evaluateMain(`electron.Menu.getApplicationMenu().getMenuItemById("settings").click()`);
-    await app.until(`${SETTINGS_OPEN} && document.querySelectorAll("#app-settings-budget-rows .budget").length === 7`, "the Settings dialog with a row of budgets for each stage and for each work item");
+    await app.until(`${SETTINGS_OPEN} && document.querySelectorAll("#app-settings-budget-rows .budget").length === 8`, "the Settings dialog with a row of budgets for each stage and for each work item");
   };
   /** A person's typing in a budget's field, over what it held, after the dialog's scroll brought the field into the window. */
   const type = async (key: string, unit: "tokens" | "usd", text: string): Promise<void> => {
@@ -73,11 +73,12 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
       { row: "Fix passes", tokens: "", usd: "", placeholders: none },
       { row: "Inspection", tokens: "", usd: "", placeholders: none },
       { row: "Judgments between rounds", tokens: "", usd: "", placeholders: none },
+      { row: "Release settles", tokens: "", usd: "", placeholders: none },
       { row: "Each work item", tokens: "", usd: "20.00", placeholders: none },
     ]);
     // Each field is named for a screen reader by its row and its unit, and asks the keyboard for digits, with a point for dollars.
     expect(await app.evaluate<string[][]>(`[...document.querySelectorAll("#app-settings-budget-rows input")].map((field) => [field.getAttribute("aria-label"), field.inputMode])`)).toEqual(
-      ["Frames", "Builds", "Review rounds", "Fix passes", "Inspection", "Judgments between rounds", "Each work item"].flatMap((row) => [
+      ["Frames", "Builds", "Review rounds", "Fix passes", "Inspection", "Judgments between rounds", "Release settles", "Each work item"].flatMap((row) => [
         [`${row}, Tokens`, "numeric"],
         [`${row}, Dollars`, "decimal"],
       ]),
@@ -116,6 +117,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
       { row: "Fix passes", tokens: "", usd: "7.50", placeholders: ["No budget", "No budget"] },
       { row: "Inspection", tokens: "", usd: "", placeholders: ["No budget", "No budget"] },
       { row: "Judgments between rounds", tokens: "", usd: "", placeholders: ["No budget", "No budget"] },
+      { row: "Release settles", tokens: "", usd: "", placeholders: ["No budget", "No budget"] },
       { row: "Each work item", tokens: "30,000", usd: "", placeholders: ["No budget", "No budget"] },
     ]);
     await cancel();
@@ -157,6 +159,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
         ["", ""],
         ["", ""],
         ["", ""],
+        ["", ""],
         ["", "25.00"],
       ]);
     } finally {
@@ -185,7 +188,7 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
     // The cancel leaves the daemon's budgets as they were, and the next opening draws them and not what was typed: the work item's $25.00, which another window set, and no budget on the stage where "0" was typed.
     await open();
-    expect((await shown()).map(({ tokens, usd }) => [tokens, usd])).toEqual([["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", "25.00"]]);
+    expect((await shown()).map(({ tokens, usd }) => [tokens, usd])).toEqual([["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", ""], ["", "25.00"]]);
     await cancel();
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed");
   });

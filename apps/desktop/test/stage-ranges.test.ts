@@ -84,6 +84,7 @@ describe("the person's range of each stage", () => {
       ["fix-pass", null],
       ["inspection", null],
       ["judgment", null],
+      ["settle", null],
     ]);
   });
 
@@ -116,6 +117,7 @@ describe("the person's range of each stage", () => {
       ["fix-pass", null],
       ["inspection", { lowest: null, highest: "opus" }],
       ["judgment", null],
+      ["settle", null],
     ]);
   });
 
@@ -144,7 +146,7 @@ describe("a client's change of a stage's default and range", () => {
   });
 
   it("refuses a stage that is none, a default or an end that is no choice, a lowest above its highest, and a range that leaves the stage's model after the change outside it: its new default, or the workflow's where it is cleared (scenario 5)", () => {
-    expect(stageChangeOf({ stage: "gate", model: null }, storedOf, opus)).toEqual({ refused: 'There is no stage "gate": the stages are frame, build, round, fix-pass, inspection and judgment.' });
+    expect(stageChangeOf({ stage: "gate", model: null }, storedOf, opus)).toEqual({ refused: 'There is no stage "gate": the stages are frame, build, round, fix-pass, inspection, judgment and settle.' });
     expect(stageChangeOf({ stage: "round", model: "gpt" }, storedOf, opus)).toEqual({ refused: 'A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.' });
     expect(stageChangeOf({ stage: "round", model: undefined }, storedOf, opus)).toEqual({ refused: "A stage runs on fable, opus, sonnet or haiku, and undefined is none of them." });
     expect(stageChangeOf({ stage: "round", model: null, lowest: "gpt" }, storedOf, opus)).toEqual({ refused: 'A stage runs on fable, opus, sonnet or haiku, and "gpt" is none of them.' });

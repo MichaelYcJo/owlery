@@ -6,7 +6,9 @@
 // fetches where the base is a remote's branch, asks whether the branch's head
 // lacks the commit the clone's ref of the base then holds, and asks git
 // whether that commit merges into the head with no conflict
-// (`merge-tree.ts#testMerge`). What that owes, and the sentence the pull
+// (`merge-tree.ts#testMerge`), and where it does not, whether the work item's
+// chain hands such a merge to its crafter (`daemon-merge-pass.ts#handsMergeAt`,
+// #920). What that owes, and the sentence the pull
 // request carries meanwhile, is `base-bring-up.ts#bringUpOf`'s. Where it owes
 // the merge, it starts the work item's chain, whose run merges that commit
 // into the branch first (`daemon-chain-start.ts#ChainStartSubject.startBringUp`),
@@ -17,14 +19,15 @@
 // says which work item it waits behind, until the watch's reads or the store
 // show that the holder freed it (`base-bring-up.ts#turnFreed`). Where it read the base's commit,
 // the pull request also carries, after its sentence, the sentence of the
-// order of the merges into the base that leaves the fewest merges by hand,
-// which the act it is given lists (`daemon-merge-leaves.ts#MergeLeavesSubject.says`)
+// order of the merges into the base that leaves the fewest merges git cannot
+// make alone, which the act it is given lists
+// (`daemon-merge-leaves.ts#MergeLeavesSubject.says`)
 // and which changes no turn. It keeps in memory the turns, and
 // the head and the commit of each start, so a merge that did not go through
 // is not tried again at them. It writes nothing to the branch, the worktree or
 // the store itself. The root (`daemon.ts#Daemon`) builds it once, and passes
 // it by name the acts of other subjects it calls (`BringUpUses`).
-import { BaseTurns, type BringUp, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, takesAtStage, turnFreed } from "./base-bring-up";
+import { BaseTurns, type BringUp, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictSays, takesAtStage, turnFreed } from "./base-bring-up";
 import { commitNamed, holdsCommit } from "./commit-reads";
 import { type MergeTest, testMerge } from "./merge-tree";
 import { mergeChosen } from "./pull-request-watch";
@@ -40,6 +43,8 @@ export interface BringUpUses {
   start: (workItemId: number, base: TakenBase) => Promise<void>;
   /** The work item as the store holds it, or undefined where it holds none, read for the turn of a base it holds. */
   workItem: (workItemId: number) => Pick<StoredWorkItem, "title" | "archivedAt" | "chain" | "pullRequest" | "route"> | undefined;
+  /** Whether the work item's chain hands a merge of the base git cannot make to its crafter at the branch's head given (`daemon-merge-pass.ts#handsMergeAt`). */
+  hands: (workItemId: number, head: string) => Promise<boolean>;
   /** The sentence of the order of the merges into `base`, as GitHub names it, of the repository whose folder is `folder`, at the base's commit `commit`, or null where it says none (`daemon-merge-leaves.ts#MergeLeavesSubject.says`). */
   listing: (folder: string, base: string, commit: string) => Promise<string | null>;
 }
@@ -54,6 +59,7 @@ export class BringUpSubject {
   private readonly fetches: BringUpUses["fetches"];
   private readonly start: BringUpUses["start"];
   private readonly workItem: BringUpUses["workItem"];
+  private readonly hands: BringUpUses["hands"];
   private readonly listing: BringUpUses["listing"];
   // The turn of each base of each repository, which one work item holds at a time (`frame/design.md` H4 of #683), in memory alone.
   private readonly turns = new BaseTurns();
@@ -64,6 +70,7 @@ export class BringUpSubject {
     this.fetches = uses.fetches;
     this.start = uses.start;
     this.workItem = uses.workItem;
+    this.hands = uses.hands;
     this.listing = uses.listing;
   }
 
@@ -76,7 +83,11 @@ export class BringUpSubject {
    * as it stands, a remote's branch is fetched, and where the head lacks the
    * commit its ref then holds, the merge of that commit into the head is
    * tested in the work item's worktree. A read of git that fails gives the
-   * test no answer, with git's words. Where git can merge it and another
+   * test no answer, with git's words. Where git stops that merge in conflict,
+   * whether the work item's chain hands such a merge to its crafter at the
+   * head is read (`BringUpUses.hands`), and where it does the merge is owed
+   * as one git can make (#920). Where git can merge it, or the chain hands
+   * it over, and another
    * work item holds the base's turn, which the store does not show it freed
    * (`turnFreed`), nothing starts, and the pull request carries the tip's
    * sentence and the one that names that work item (`behindSays`). Otherwise
@@ -86,11 +97,14 @@ export class BringUpSubject {
    * nothing is merged and it carries the start's sentence. Where a start was
    * made at the same head and the same commit and no person's start of the
    * chain came after it, nothing starts, and the pull request carries the
-   * tip's sentence alone. Where the base's commit was read, which a local
-   * base and a fetch that failed leave unread, the sentence of the order of
-   * the merges into the base (`BringUpUses.listing`) follows the pull
-   * request's sentence in each of these, separated by one space, where it
-   * says one. A work item for which nothing starts frees each turn it holds.
+   * tip's sentence alone, or, where git stops the merge in conflict, the
+   * conflict's sentence (`base-bring-up.ts#conflictSays`), since the pass the
+   * start handed it to made no merge. Where the base's commit was read, which
+   * a local base and a fetch that failed leave unread, the sentence of the
+   * order of the merges into the base (`BringUpUses.listing`) follows the
+   * pull request's sentence in each of these, separated by one space, where
+   * it says one. A work item for which nothing starts frees each turn it
+   * holds.
    */
   async onTip({ repository, item }: { repository: Pick<StoredRepository, "folder">; item: Pick<StoredWorkItem, "id" | "baseBranch" | "worktree"> }, head: string, base: string, tipSays: string): Promise<BringUp> {
     const stored = item.baseBranch;
@@ -111,7 +125,8 @@ export class BringUpSubject {
         test = { merges: null, why: error instanceof Error ? error.message : String(error) };
       }
     }
-    const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test });
+    const hands = test?.merges === false && (await this.hands(item.id, head).catch(() => false));
+    const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test, hands });
     if (commit === null) return this.leaves(item.id, owed);
     const said = await this.listing(repository.folder, base, commit);
     const listed = (held: string): string => (said === null ? held : `${held} ${said}`);
@@ -119,7 +134,7 @@ export class BringUpSubject {
     const ahead = this.ahead(repository.folder, base, item.id);
     if (ahead !== null) return { merges: false, held: listed(`${tipSays} ${behindSays(base, ahead)}`) };
     const tried = this.tried.get(item.id);
-    if (tried !== undefined && tried.head === head && tried.commit === commit) return this.leaves(item.id, { merges: false, held: listed(tipSays) });
+    if (tried !== undefined && tried.head === head && tried.commit === commit) return this.leaves(item.id, { merges: false, held: listed(test?.merges === false ? conflictSays(base, test.paths) : tipSays) });
     try {
       await this.start(item.id, { name: stored, commit });
     } catch (error) {

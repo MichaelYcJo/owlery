@@ -6,7 +6,7 @@
 // binary holds gave them on 2026-11-29, and the ones a pane's subagent tool
 // takes: a full model's name reaches no pane's subagent, so a person chooses
 // none, though a workflow file may still name one.
-import { ROLE_STAGES, type RoleStage } from "./protocol-roles";
+import { CHAIN_STAGES, ROLE_STAGES, type RoleStage } from "./protocol-roles";
 import type { StageRange } from "./stage-ranges";
 
 /** The models a person can choose, in the order a menu offers them. */
@@ -20,10 +20,10 @@ export const MODEL_WORDS: Readonly<Record<ModelChoice, string>> = { fable: "Fabl
 export type StageName = RoleStage["stage"];
 
 /** The window's name of each stage, which the Settings dialog's rows and the batch's question of a model read. */
-export const STAGE_WORDS: Readonly<Record<StageName, string>> = { frame: "Frames", build: "Builds", round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds" };
+export const STAGE_WORDS: Readonly<Record<StageName, string>> = { frame: "Frames", build: "Builds", round: "Review rounds", "fix-pass": "Fix passes", inspection: "Inspection", judgment: "Judgments between rounds", settle: "Release settles" };
 
-/** The pairs of `ROLE_STAGES` that run after a work item's batch, in that order: every pair but the frame's, which runs before the batch is written. The batch asks the orchestrator's model for one of these that has no range, and the frame's model is the orchestrator's to choose only where the person's range of it holds more than one model (daemon/judged-models.ts#stagesOpen). */
-export const AFTER_BATCH: readonly RoleStage[] = ROLE_STAGES.filter(({ stage }) => stage !== "frame");
+/** The pairs of `CHAIN_STAGES` that run after a work item's batch, in that order: every pair but the frame's, which runs before the batch is written. The batch asks the orchestrator's model for one of these that has no range, and the frame's model is the orchestrator's to choose only where the person's range of it holds more than one model (daemon/judged-models.ts#stagesOpen). */
+export const AFTER_BATCH: readonly RoleStage[] = CHAIN_STAGES.filter(({ stage }) => stage !== "frame");
 
 /** The orchestrator's choice of a model for a stage, in its judgment of a route left to it: applied inside the stage's range, or asked in the batch for a stage with no range. */
 export interface ModelRecommendation {
@@ -67,6 +67,11 @@ export function isModelChoice(value: unknown): value is ModelChoice {
 /** Whether a value that came from a file or from another process names a stage of `ROLE_STAGES`. */
 export function isStageName(value: unknown): value is StageName {
   return ROLE_STAGES.some((pair) => pair.stage === value);
+}
+
+/** Whether a value that came from a file or from another process names a stage a work item's chain runs, one of `CHAIN_STAGES`: a work item's routing and its batch choose no model of a release's settle. */
+export function isChainStageName(value: unknown): value is StageName {
+  return CHAIN_STAGES.some((pair) => pair.stage === value);
 }
 
 /** The value of a menu's option that follows the workflow's model where that model is none of the choices. */

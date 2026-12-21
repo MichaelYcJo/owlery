@@ -391,6 +391,57 @@ export const FAILURE_CLOSE_BLOCK = kind(
   },
 );
 
+const WHOLE_COMMIT = "(?<commit>[0-9a-f]{40})";
+
+/** The block a merge record opens with (`merge-record.ts`): the record's number, the base's name as the work item stores it, the base's commit that was merged, the branch's head before the merge and the merge commit, each whole, and one `path:` line for each path git left in conflict, in git's order. No check reads it, so the pull request check spells none of it. */
+export const MERGE_BLOCK = kind(
+  "merge",
+  [
+    ["merge:", spec(`(?<merge>${ID})`, "one", `it is the record's number, ${ID_SAYS}`)],
+    ["base:", spec(`${NOT_SPACE}+`, "one", "it is the base's name as the work item stores it, one word")],
+    ["commit:", spec(WHOLE_COMMIT, "one", "it is the base's commit that was merged, as 40 hex digits")],
+    ["onto:", spec(WHOLE_COMMIT, "one", "it is the branch's head before the merge, as 40 hex digits")],
+    ["merged:", spec(WHOLE_COMMIT, "one", "it is the merge commit, as 40 hex digits")],
+    ["path:", spec(TEXT, "any number", "it is a path git left in conflict, from the worktree's top", true)],
+  ],
+  (block) => (block.fields.has("path:") ? null : "the merge block holds no `path:` line: it names each path git left in conflict"),
+);
+
+/**
+ * The crafter's account of a merge it resolved, the second block of a merge
+ * record, which its pass hands back in its answer: the record's number, then
+ * for each path in conflict one `resolved:` line and one `how:` line under
+ * it, then one `case:` line or more, each a case the pass added where the two
+ * works meet, or in their place one `no-case:` line. That the `resolved:`
+ * lines name the merge block's paths in its order is the reader's of the
+ * record (`merge-record.ts#accountFault`). No check reads it, so the pull
+ * request check spells none of it.
+ */
+export const ACCOUNT_BLOCK = kind(
+  "merge account",
+  [
+    ["account:", spec(`(?<account>${ID})`, "one", `it is the merge record's number, ${ID_SAYS}`)],
+    ["resolved:", spec(TEXT, "any number", "it is a path in conflict the pass resolved, from the worktree's top")],
+    ["how:", spec(TEXT, "any number", "it says what of each side the resolution keeps at the path above it")],
+    ["case:", spec(TEXT, "any number", "it is the file of a case the pass added, from the worktree's top, then the case's name", true)],
+    ["no-case:", spec(TEXT, "at most one", "it is the reason no case holds where the two works meet")],
+  ],
+  (block) => {
+    const keys = [...block.fields].flatMap(([key, lines]) => lines.map(({ line }) => ({ key, line }))).sort((a, b) => a.line - b.line).map(({ key }) => key).slice(1);
+    if (keys[0] !== "resolved:") return "the account block opens with no `resolved:` line: it accounts for each path in conflict before its cases";
+    let at = 0;
+    while (keys[at] === "resolved:" && keys[at + 1] === "how:") at += 2;
+    const rest = keys.slice(at);
+    if (rest.some((key) => key === "resolved:" || key === "how:")) return "the account block holds a `resolved:` line with no `how:` line under it, or a `how:` line or a `resolved:` line out of that pairing: each `resolved:` line has its one `how:` line under it, before the cases";
+    if (rest.length === 0) return "the account block holds no `case:` line and no `no-case:` line: it names each case the pass added, or why none holds";
+    return null;
+  },
+  [["case:", "no-case:"]],
+);
+
+/** A merge pass's answer that it made no merge: why, on one line. It is read in an answer and written to no record, so the pull request check spells none of it. */
+export const NO_MERGE_BLOCK = kind("no-merge", [["no-merge:", spec(TEXT, "one", TEXT_SAYS)]]);
+
 /** A step left for the person: what the step does, how the person takes it and why it is theirs, who left it, and whether the person took it. No check reads it, so the pull request check spells none of it. */
 export const STEP_BLOCK = kind("step", [
   ["step:", spec(`(?<id>${ID})`, "one", `it is the id, ${ID_SAYS}`)],

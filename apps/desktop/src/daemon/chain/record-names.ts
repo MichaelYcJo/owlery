@@ -87,6 +87,23 @@ export function failurePassSubject(failure: number): string {
   return `chore: record the fix pass of failure ${String(failure)} of a check`;
 }
 
+/** The folder of a work item's directory that holds the records of the merges of the base its crafter resolved, and the record of a merge in it (`merge-record.ts`). */
+export const MERGES_FOLDER = join("trail", "merges");
+export function mergeFile(merge: number): string {
+  return `merge-${String(merge)}.md`;
+}
+
+/** The merge a file's name is the record of, the name `mergeFile` gives, or null where it is no merge's record. */
+export function mergeNumber(name: string): number | null {
+  const [, digits] = /^merge-([1-9][0-9]*)\.md$/u.exec(name) ?? [];
+  return digits === undefined ? null : Number(digits);
+}
+
+/** The subject of the commit that records a merge of the base the crafter's pass resolved (`merge-pass-stages.ts#recordMerge`). */
+export function mergePassSubject(merge: number): string {
+  return `chore: record merge ${String(merge)} of the base`;
+}
+
 /** The subject of the commit that records a frame a framer wrote. */
 export const FRAME_SUBJECT = "chore: record the frame of the work item";
 
@@ -147,7 +164,7 @@ export const ROUTE_CHANGE_SUBJECT = "chore: record the person's change of the wo
  * `stages-before-build.ts#declaredDirectory` and `#recordIssue`,
  * `build-stages.ts#recordRound` and `#recordFixPass`, the send of a batch
  * of line comments (`commentsSubject`) and
- * `comment-stages.ts#recordComments`, `stage-records.ts#recordFailed` and `gate-failure-stages.ts#recordFailure`, and the daemon's
+ * `comment-stages.ts#recordComments`, `stage-records.ts#recordFailed`, `gate-failure-stages.ts#recordFailure` and `merge-pass-stages.ts#recordMerge`, and the daemon's
  * subjects of the person's words (`word-commit.ts#wordSubject`), of a renamed branch's
  * routing (`work-item-setting.ts#RENAMED_ROUTING_SUBJECT`), of each judgment after a round or during the build of a phase (`judgment-records.ts#convergenceRecord`, `#rulingRecord`) and of a failed
  * stage's edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). A build reads
@@ -166,6 +183,7 @@ export function isRecordSubject(subject: string): boolean {
     /^chore: record the person's line comments, batch \d+$/u,
     /^chore: record the fix pass of line comments, batch \d+$/u,
     /^chore: record (?:the fix pass of )?failure \d+ of a check$/u,
+    /^chore: record merge \d+ of the base$/u,
     /^chore: record the reframe after round \d+$/u,
     /^chore: record the orchestrator's judgment (?:after round|during the build of phase) \d+$/u,
     /^chore: record the person's (?:answers(?: and the work item's routing)?|word|reversal of decision \d+)$/u,

@@ -13,7 +13,7 @@
 // it reads that other subjects share and the acts of other subjects it calls
 // (`ChainStartUses`). What it alone reads and writes stands here.
 import { execFile } from "node:child_process";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { WebSocket } from "ws";
 import { inspectionOffer } from "../shared/new-inspection";
 import { pullRequestRetry } from "../shared/pull-request-retry";
@@ -38,7 +38,8 @@ import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { newCommits } from "./branch-since-base";
-import type { TakenBase } from "./take-base";
+import { type TakenBase, takeBackHanded } from "./take-base";
+import { ROUTING_TRAILER } from "./chain/record-names";
 import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
 
 /** The reads of a work item's chain's base at one head (`commit-reads.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
@@ -255,12 +256,19 @@ export class ChainStartSubject {
    * `takes` is the base the run merges into the branch at its first step
    * `cleared` (`startBringUp`). A start on a person's word is told to the
    * bring-up of the branch to its base (`ChainStartUses.personStarted`) once
-   * the chain is stored `running`.
+   * the chain is stored `running`. Where no chain of the work item runs, a
+   * merge the run left under way in the worktree for the crafter's pass on it
+   * is taken back before `whyNoChain` reads the worktree
+   * (`take-base.ts#takeBackHanded`), and a merge a person started under way
+   * is left, which `whyNoChain` refuses the start on; a take-back git refuses
+   * refuses the start with git's words.
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null): Promise<void> {
     await this.words.get(worktree);
     // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save or an act of the Changes tab, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
+      // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, is no merge of the person's: it is taken back before the start reads the worktree, while no chain of the work item runs (#920).
+      if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId);
       const why = await this.whyNoChain(workItemId);
       if (why !== null) throw new Error(why);
       const held = this.store.workItem(workItemId);
@@ -278,6 +286,15 @@ export class ChainStartSubject {
       ),
     );
     await started;
+  }
+
+  /** Takes back the merge the chain's run left under way in the work item's worktree for the crafter's pass on it, as `take-base.ts#takeBackHanded` reads one, by the work item's branch, its stored base and its directory's routing trailer; a work item with no branch, no stored base or no directory has none. */
+  private async takeBackHanded(workItemId: number): Promise<void> {
+    const item = this.store.workItem(workItemId)?.item;
+    if (item === undefined || item.branch === null || item.baseBranch === null) return;
+    const directory = workItemDirectory(item.worktree, item.branch);
+    if (directory === null) return;
+    await takeBackHanded(item.worktree, item.branch, item.baseBranch, [`${ROUTING_TRAILER}: ${basename(directory)}`]);
   }
 
   /**

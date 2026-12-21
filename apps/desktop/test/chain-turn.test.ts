@@ -305,16 +305,16 @@ describe("what the step a turn read owes", () => {
     expect(await acted(STEPS.build, { request: 4 }, { held: "held", after })).toEqual([{ is: "rests", state: "rested", says: "held", marks: { waits: "request" } }, ["accepted", "batchOwed", "batchHeld"]]);
   });
 
-  it("owes at the build the merge of the base the hold passed on, with the start of the request's others the first time the request's hold passes in the run (#917, P4)", async () => {
+  it("owes at the build the merge of the base the hold passed on, with the start of the request's others the first time the request's hold passes in the run, and hands no merge git cannot make over (#917, P4, #920's Q1)", async () => {
     const base = { name: "origin/main", commit: "b".repeat(40) };
     for (const [given, starts] of [[{ request: 4 }, 4], [{ request: 4, released: true }, null], [{ request: null }, null]] as const) {
-      expect(await acted(STEPS.build, given, { after: { is: "takes", base } }), JSON.stringify(given)).toEqual([{ is: "takes base", base, starts }, ["accepted", "batchOwed", "batchHeld", "builtAfter"]]);
+      expect(await acted(STEPS.build, given, { after: { is: "takes", base } }), JSON.stringify(given)).toEqual([{ is: "takes base", base, starts, hands: false }, ["accepted", "batchOwed", "batchHeld", "builtAfter"]]);
     }
   });
 
-  it("owes at `cleared` the merge of the base the run's start named, after the guard alone, with no start of the request's others, and at each other step what it owes where no base is named (#683 H3)", async () => {
+  it("owes at `cleared` the merge of the base the run's start named, after the guard alone, with no start of the request's others and a merge git cannot make handed over where the route hands it, and at each other step what it owes where no base is named (#683 H3, #920's A1)", async () => {
     const takes = { name: "origin/release/x", commit: "b".repeat(40) };
-    expect(await acted(STEPS.cleared, { request: 4, takes })).toEqual([{ is: "takes base", base: takes, starts: null }, ["accepted"]]);
+    expect(await acted(STEPS.cleared, { request: 4, takes })).toEqual([{ is: "takes base", base: takes, starts: null, hands: true }, ["accepted"]]);
     for (const step of Object.values(STEPS).filter(({ is }) => is !== "cleared")) {
       expect(await acted(step, { request: 4, takes }), step.is).toEqual(await acted(step, { request: 4 }));
     }
