@@ -152,6 +152,12 @@ describe("the sentence of a close that waits for the judgment", () => {
   });
 });
 
+describe("the sentence of a close that waits for the person's word", () => {
+  it("says the close waits for the person's word in the dialog that opens a release, with the number taken, and goes on with it (W1)", () => {
+    expect(NUMBER_SAYS.waitsForWord("0.16.0")).toBe('The close waits for your word on the release\'s number in the dialog "Open a release": take 0.16.0 or give another number there, and the close goes on with it.');
+  });
+});
+
 describe("the sentences of a release kept as planned", () => {
   it("says a set with no change, which starts no session (N9)", () => {
     expect(NUMBER_SAYS.noChange("0.15.0")).toBe("No pull request of this release merged into its branch, so Owlery asked the orchestrator for no number, and the release keeps its planned number 0.15.0.");
