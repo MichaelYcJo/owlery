@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The broad gate over the tree phases 1 to 3 leave: the whole desktop suite and the repository-wide checks, of which each phase ran the files that read the paths it changed, the typecheck and no other | the broad run: the orchestrator's broad run after the build and the review rounds |
+| The broad gate over the tree phases 1 to 4 leave: the whole desktop suite and the repository-wide checks, of which each phase ran the files that read the paths it changed, the typecheck and no other | the broad run: the orchestrator's broad run after the build and the review rounds |
 
 ## Not done
 
@@ -13,3 +13,5 @@ Phase 1 left nothing within reach that its row asks for. It did not add `AnswerR
 Phase 2 left nothing within reach that its row asks for. It wrote no case for one state the window may show for a short time: after a word stops a judgment under way, the release's close keeps the sentence that the orchestrator is proposing the number until the stopped session has ended, and then the close is read again (`trail/phases/phase-2.md`).
 
 Phase 3 wrote no case for one call: where the window's connection to the daemon closes while a press of "Take this number" waits, the press is on again (`apps/desktop/src/renderer/release-dialog.ts#releaseConnectionClosed`). The unit it calls has its case in `apps/desktop/test/view-release.test.ts`, and a built-app case of the call would close the daemon while a read of the remote's tags is held (`trail/phases/phase-3.md`). Phase 3 also changed two waits of the screenshot run's view `release` in `apps/desktop/test/screenshots-release.ts`, which no run of this phase read, since the screenshot run is phase 4's.
+
+Phase 4 left nothing within reach that its row asks for. It wrote no `user-flow.md`, which `frame/design.md` *User flow* owes once the rounds end and which is written from the code at HEAD then. It left the full stop after the grounds' code span of `numberSays` as it stands, which draws two full stops where a daemon's grounds end with one, since the change is the window's text of phase 3 and the round judges it (`trail/phases/phase-4.md`). No shot draws the close's sentence of the wait, `NUMBER_SAYS.waitsForWord`, since the scene's remote does not exist and each read of a stored release's close fails at the fetch: the daemon's cases of phase 2 hold the sentence.
