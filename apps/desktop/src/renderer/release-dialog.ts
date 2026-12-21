@@ -17,7 +17,11 @@
 // the release's row, asks the plan of the release's version once for the
 // setup a hand-over runs, and sends the press of "Hand over", whose `done` the
 // window hands it (`takeHandOverDone`) and whose refusal it shows above the
-// dialog's foot. What it says and sends is ./view/release's and
+// dialog's foot. On a release that takes the person's word on its number
+// (#1699, `frame/design.md` R2 to R4), it draws the field and the press of
+// "Take this number" in the release's row, sends the word, and shows its
+// refusal under the field; a word the daemon took is answered by the lists
+// alone. What it says and sends is ./view/release's and
 // ./view/release-proposal's; this module draws it and sends the requests.
 import type { ServerMessage } from "../shared/protocol";
 import type { ReleaseProposal } from "../shared/protocol-release-proposal";
@@ -27,7 +31,7 @@ import { PUBLISH_OPENS, publishTargetOf } from "./view/publish-draft";
 import { openPublishDraft } from "./publish-draft";
 import { byId, held, request, send, withCode } from "./shared";
 import { type Asking, ask, answered, opened, PLAN_WAIT_MS, repositoryOf, waiting } from "./dialog";
-import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, HAND_OVER, OPENED, RELEASE_ROUTES, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf } from "./view/release";
+import { type ReleaseDialog, type ReleaseIssues, type ReleaseMerger, type ReleaseRoute, type RowWord, HAND_OVER, OPENED, RELEASE_ROUTES, TAKE_NUMBER, destinationOf, destinationOptions, earlier, handOverSays, issueRows, listSays, mergerOptions, milestoneOptions, openingOf, planOf, planSays, refusedList, releaseIssues, releaseRows, RELEASE_DRAFT_OPENS, takeOnOf, toggled, versionMoveOf, wordAsked, wordOf, wordRefused, wordsUnanswered, wordTyped, wordUnsent } from "./view/release";
 import { askedIssues, asked, connectionClosed, picksChanged, pickLine, proposalFailed, proposalSays, proposalTaken, proposePress, withdrawn } from "./view/release-proposal";
 
 export const releaseDialogElement = byId<HTMLDialogElement>("release-dialog");
@@ -97,6 +101,8 @@ export function showRelease(): void {
     dialog = { ...dialog, releases, plan: null };
     askPlan();
   }
+  // A redraw makes each row anew, so the field of a word the keyboard's focus is in takes the focus and the selection back once drawn, and the person's typing goes on in it.
+  const focused = document.activeElement instanceof HTMLInputElement && document.activeElement.dataset.word !== undefined ? { word: document.activeElement.dataset.word, start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd } : null;
   byId("release-head").textContent = `Open a release of ${repository.name}`;
   say("release-notice", held.releasesNotice ?? "");
   const rows = releaseRows(held.releases, repository.folder, dialog, repository.drafts);
@@ -104,10 +110,11 @@ export function showRelease(): void {
   byId("release-releases").replaceChildren(
     ...rows.map((row) => {
       const item = document.createElement("li");
-      // The release's sentence draws each run between backticks in the fixed-width face, with no backtick shown, as the window draws the daemon's other sentences (./shared, `withCode`). What the continue takes and runs follows it as plain text, where the dialog holds the release's version, typed or put there by the first press of its "Continue", so a backtick of the setup command it runs shows as the command holds it.
+      // The release's sentence draws each code span, of a fence of one backtick or more, in the fixed-width face without its fence, as the window draws the daemon's other sentences (./shared, `withCode`). What the continue takes and runs follows it as plain text, where the dialog holds the release's version, typed or put there by the first press of its "Continue", so a backtick of the setup command it runs shows as the command holds it.
       const sentence = withCode("sentence", row.says);
       if (row.planned !== "") sentence.append(` ${row.planned}`);
       item.append(sentence);
+      if (row.word !== null) drawWord(item, row, row.word);
       if (row.continues) {
         const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: row.sends ? "Continue with this setup" : "Continue" });
         button.disabled = waiting(RELEASE);
@@ -161,6 +168,11 @@ export function showRelease(): void {
       return item;
     }),
   );
+  const field = focused === null ? null : document.querySelector<HTMLInputElement>(`#release-releases input[data-word="${focused.word}"]`);
+  if (field !== null && focused !== null) {
+    field.focus();
+    field.setSelectionRange(focused.start, focused.end);
+  }
   fill(milestoneMenu, milestoneOptions(dialog.milestones), String(dialog.shown ?? ""));
   milestoneMenu.disabled = dialog.milestones.state !== "listed" || dialog.milestones.entries.length === 0;
   say("release-milestones-says", listSays(dialog.milestones, { none: "The repository holds no open milestone.", cut: "The menu holds the first 100 open milestones. More may stand on GitHub." }));
@@ -254,6 +266,54 @@ function drawIssues(item: HTMLLIElement, row: { id: number; version: string }, i
   for (const sentence of [...issues.says, ...(offers ? [handOverSays(dialog.setup)] : [])]) item.append(Object.assign(document.createElement("p"), { className: "field-hint", textContent: sentence }));
 }
 
+/**
+ * Draws under a release's sentence the field of the person's word on its
+ * number (#1699's R2 to R4): the field, which holds the release's number or
+ * the person's text, with "Take this number" at its end, which is off while
+ * its press waits for the daemon, then the hint, and the refusal of the last
+ * press where one stands. Each part's id names the release's id. A press, or
+ * Return in the field, sends the word (`pressWord`), and never the form's
+ * press that opens a release.
+ */
+function drawWord(item: HTMLLIElement, row: { id: number; version: string }, word: RowWord): void {
+  item.classList.add("word");
+  const id = String(row.id);
+  const field = Object.assign(document.createElement("input"), { id: `release-word-${id}`, value: word.value, spellcheck: false, autocomplete: "off" });
+  field.dataset.word = id;
+  field.setAttribute("aria-label", `The number release ${row.version} takes`);
+  field.addEventListener("input", () => {
+    dialog = wordTyped(dialog, row.id, field.value);
+  });
+  field.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    pressWord(row);
+  });
+  const press = Object.assign(document.createElement("button"), { id: `release-word-press-${id}`, type: "button", className: "quiet", textContent: TAKE_NUMBER, disabled: word.off });
+  press.addEventListener("click", () => pressWord(row));
+  const line = Object.assign(document.createElement("span"), { className: "row" });
+  line.append(field, press);
+  item.append(line, Object.assign(document.createElement("p"), { id: `release-word-hint-${id}`, className: "field-hint", textContent: word.hint }));
+  // The refusal stands in the form of a refusal the dialog shows, and a number it quotes is code, as the daemon wrote it.
+  const refusal = withCode("refusal", word.refusal, "p");
+  Object.assign(refusal, { id: `release-word-refusal-${id}`, hidden: word.refusal === "" });
+  refusal.setAttribute("role", "alert");
+  item.append(refusal);
+}
+
+/** Sends the person's word on the number of the release of `row`, with the field's text (`wordOf`), or says under the field why it sends none. The lists that answer a word the daemon took draw the row with no field, since the release takes no word then (`protocol-release.ts#takesWord`), and its refusal is `takeReleaseRefusal`'s. */
+function pressWord(row: { id: number; version: string }): void {
+  const word = wordOf(dialog, row);
+  if ("refusal" in word) {
+    dialog = wordUnsent(dialog, row.id, word.refusal);
+  } else {
+    const requestId = request();
+    dialog = wordAsked(dialog, row.id, requestId);
+    send({ type: "answerReleaseNumber", requestId, ...word });
+  }
+  showRelease();
+}
+
 /** Asks the daemon for the plan of a release's version, for the setup each work item of a hand-over runs (W1). The setup is the repository's whichever version the plan reads, so the dialog asks once at an opening. */
 function askSetup(version: string): void {
   const repo = folder();
@@ -330,7 +390,8 @@ function takeProposal(message: ReleaseProposal): boolean {
 
 /** Ends the dialog's ask that runs where the window's connection to the daemon closed: the dialog says that the proposal did not arrive (A7). */
 export function releaseConnectionClosed(): void {
-  dialog = connectionClosed(dialog);
+  // No answer comes to a press of a word either, so each such press is on again (#1699).
+  dialog = wordsUnanswered(connectionClosed(dialog));
   if (releaseDialogElement.open) showRelease();
 }
 
@@ -419,6 +480,13 @@ export function takeReleaseRefusal(refusal: { requestId?: number; message: strin
   if (requestId === setupRequest) {
     dialog = { ...dialog, setup: { error: refusedList(refusal).says } };
     showRelease();
+    return true;
+  }
+  // A refused press of "Take this number" is shown under its field, with the window's own sentence where the daemon does not know the word (#1699's R4).
+  const word = wordRefused(dialog, { ...refusal, requestId });
+  if (word !== null) {
+    dialog = word;
+    if (releaseDialogElement.open) showRelease();
     return true;
   }
   // A refused press of "Hand over" is shown where the dialog shows a refused opening, above its foot, with the window's own sentence where the daemon does not know the press (W3).

@@ -17,30 +17,42 @@
 // keeps its planned one with a sentence (`releases.ts#ReleaseStore.takeNumber`),
 // every client is sent the lists, and the release's close is read again. A
 // set with no change and a session the role sessions refuse to begin keep
-// the planned number in the same read, and the close goes on there. Where the
-// release took another number than its planned one, each read of its close,
-// open or closing, first calls `rename`, which renames its milestone on
+// the planned number in the same read, and the close goes on there, as it
+// goes on after a number that reads: to the wait for the person's word where
+// the person kept the release's merge (issue #1699's W1). Where the
+// release took another number than its planned one and does not wait for the
+// person's word on it (`protocol-release.ts#waitsForWord`, issue #1699), each
+// read of its close, open or closing, first calls `rename`, which renames its milestone on
 // GitHub to the number taken, with a line of why in its description, until
 // the rename holds or finds a title a person gave, and holds nothing of the
-// close where it fails.
+// close where it fails. A person's word on the release's number
+// (`answerReleaseNumber`, issue #1699's W3 to W7), which the table of
+// handlers hands it, is checked against the release and against the
+// remote's tags read through the person's git, stops a judgment under way,
+// becomes the release's number, and has the close read again; a release
+// whose merge the person kept waits for that word after its step
+// (`daemon-release-close.ts#ReleaseCloseSubject`, W1).
 //
 // It runs one judgment at a time for a release, and keeps nothing of one the
 // daemon's close or the repository's removal cut, so the next daemon judges
 // the release again. It writes nothing to GitHub but the rename of a
 // milestone, and nothing to the repository but what a fetch writes of the
-// remote's branches. The root (`daemon.ts#Daemon`)
+// remote's branches, and reads no more of the remote at a word than its tag
+// of the number. The root (`daemon.ts#Daemon`)
 // builds it where its option turns it on (`ReleaseNumberOptions`), and the
 // daemon's entry (`main.ts`) turns it on. `judgeApart` judges the number of a
 // release no store holds and keeps nothing, which the run on the real path
 // (`test/role-session-release-number.test.ts`, H5) calls.
-import type { Release } from "../shared/protocol-release";
+import type { WebSocket } from "ws";
+import type { ServerMessage } from "../shared/protocol";
+import { type AnswerReleaseNumber, type Release, releaseTag } from "../shared/protocol-release";
 import type { HeadlessInfo } from "../shared/protocol-sessions";
 import type { HeadlessSession, RoleSessionsSubject } from "./daemon-role-sessions";
 import type { GitHubCli } from "./github";
 import type { CloseFacts, MergedPullRequest } from "./release-close";
 import { CLOSE_AGAIN, readMilestone, renameMilestone } from "./milestones";
-import { type ReleaseGit, fetchTip, readPullRequestsInto, releaseGit, unreleasedOf } from "./release-close-github";
-import { NUMBER_SAYS, type NumberTaken, closeChangesOf, closeNumberOf, numberOwed, numberPrompt, renameOwed, renamedDescription } from "./release-number";
+import { type ReleaseGit, fetchTip, readPullRequestsInto, releaseGit, remoteTagCommit, unreleasedOf } from "./release-close-github";
+import { NUMBER_SAYS, type NumberTaken, type TagsRead, closeChangesOf, closeNumberOf, numberOwed, numberPrompt, renameOwed, renamedDescription, tagsRefusal, wordRefusal } from "./release-number";
 import { type Change, lastTagOf } from "./release-proposal";
 import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
@@ -58,15 +70,17 @@ export interface ReleaseNumberUses {
   /** The repositories, each with its main checkout's folder. */
   store: Pick<RepositoryStore, "repositories">;
   /** The releases, which the opening's subject holds (`daemon-releases.ts#ReleasesSubject.releases`). */
-  releases: Pick<ReleaseStore, "releases" | "release" | "takeNumber" | "keepMilestone">;
+  releases: Pick<ReleaseStore, "releases" | "release" | "takeNumber" | "keepMilestone" | "giveWord">;
   /** The environment the person's git and `gh` run with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`). */
   commandEnvironment: () => Promise<Record<string, string>>;
   /** The person's `gh` in a folder, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`). */
-  githubCli: (env: Record<string, string>, folder: string, does: "close the release") => GitHubCli;
+  githubCli: (env: Record<string, string>, folder: string, does: "close the release" | "take the word on the release's number") => GitHubCli;
   /** The role sessions' begin of a session of no work item and their stop of a headless session. */
   roleSessions: Pick<RoleSessionsSubject, "beginForRepository" | "stopHeadless">;
   /** Sends every client the lists, which carry the releases. */
   broadcastInbox: () => void;
+  /** Sends one client a message: the refusal of a person's word on a release's number. */
+  send: (socket: WebSocket, message: ServerMessage) => void;
   /** Reads the release's close again, once its judgment has ended however it ended (`daemon-release-close.ts#ReleaseCloseSubject.reread`). */
   reread: (releaseId: number) => void;
 }
@@ -111,6 +125,9 @@ interface Judgment {
   cut: boolean;
 }
 
+/** Why a person's word stops the judgment of the release's number under way (W5). */
+export const WORD_STOPS = "the person gave the release's number while the orchestrator judged it";
+
 /** A promise that settles once the signal has fired. */
 const firedOf = (signal: AbortSignal): Promise<void> => (signal.aborted ? Promise.resolve() : new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true })));
 
@@ -122,8 +139,10 @@ export class ReleaseNumberSubject {
   private readonly closing = new AbortController();
   // The judgment under way of each release, by the release's id.
   private readonly judging = new Map<number, Judgment>();
-  // What every judgment under way settles as, which the close waits for.
+  // What every judgment and every word under way settles as, which the close waits for.
   private readonly underWay = new Set<Promise<void>>();
+  // The last word of each release under way or waiting for its turn, by the release's id: the reads of the remote's tags end in no set order, so the words of one release are read one after another, in the order they came (W7).
+  private readonly words = new Map<number, Promise<void>>();
 
   constructor(
     private readonly options: ReleaseNumberOptions,
@@ -139,7 +158,8 @@ export class ReleaseNumberSubject {
    * N2, N3, N13), it gives null. Otherwise it reads what the judgment is
    * given (`given`), which throws the call's sentence where a read fails, so
    * the close keeps its sentence of a read that failed and the next read
-   * tries again (N10); keeps the planned number with its sentence where the
+   * tries again (N10); gives null where the release took a person's word
+   * while those reads ran (issue #1699's W4); keeps the planned number with its sentence where the
    * set holds no change or the role sessions refuse to begin the session,
    * and gives null so the close goes on in the same read (N9); and
    * otherwise begins the session, which runs outside the read (`follow`),
@@ -152,6 +172,8 @@ export class ReleaseNumberSubject {
     if (!numberOwed(release, release.numberTaken !== null, facts)) return null;
     // The reads go through the close's `gh` and git, which the daemon's close ends, so a read the close cut throws and begins no session.
     const given = await this.given(release, reach, facts);
+    // A person's word taken while those reads ran is the number the release takes, so no session begins for it (issue #1699's W4).
+    if (this.uses.releases.release(releaseId)?.numberTaken !== null) return null;
     const begun = this.begin(release, given);
     if ("says" in begun) {
       this.take(release.id, begun);
@@ -201,7 +223,8 @@ export class ReleaseNumberSubject {
    * number through the close's `gh`, and where GitHub holds it under that
    * title, renames it `release: <version>` and gives its description the line
    * of M2, in one call (`milestones.ts#renameMilestone`), and the release
-   * keeps the title GitHub answered with and no sentence; where GitHub holds
+   * keeps the title GitHub answered with and no sentence of the milestone's;
+   * where GitHub holds
    * another title, it changes nothing on GitHub and the release keeps that
    * title (M4). A read or a change that fails, or that GitHub refuses, leaves
    * the title as the release keeps it with the sentence of M5, so the next
@@ -224,8 +247,44 @@ export class ReleaseNumberSubject {
       if (this.closing.signal.aborted) return;
       says = NUMBER_SAYS.milestoneKept(owed, wordsOf(error));
     }
-    const before = release.numberTaken?.says ?? null;
+    const before = release.numberTaken?.milestoneSays ?? null;
     if (this.uses.releases.keepMilestone(releaseId, title, says) && (title !== owed.from || says !== before)) this.uses.broadcastInbox();
+  }
+
+  /**
+   * Takes, at a client's `answerReleaseNumber`, the person's word on the
+   * release's number (issue #1699, `frame/design.md` W3 to W7 and W9), once
+   * each word on the same release that came before it was read, so of two
+   * words at once the first is taken and the second refused as one after a
+   * word (W7). It refuses what `release-number.ts#wordRefusal` refuses; reads
+   * whether the release's remote holds the tag `v<number>` through the
+   * person's git in the repository's main checkout, and refuses where it
+   * does or where the read fails (`release-number.ts#tagsRefusal`); and after
+   * that read judges the release as the store then holds it again, so a step
+   * that took the number meanwhile is judged too. A word taken stops the judgment of the release
+   * under way as a request stops one and takes none of its answer (W5), is
+   * kept (`releases.ts#ReleaseStore.giveWord`), every client is sent the
+   * lists, and the release's close is read again with no wait for the
+   * interval. A refusal is answered with an `error` of the message's
+   * `requestId` that holds its sentence, and changes nothing. A word whose
+   * read the daemon's close ended is neither kept nor answered (W9).
+   */
+  answerReleaseNumber(socket: WebSocket, message: AnswerReleaseNumber): void {
+    const { release: id, version } = message as Partial<Record<"release" | "version", unknown>>;
+    const releaseId = typeof id === "number" ? id : Number.NaN;
+    const word = typeof version === "string" ? version.trim() : "";
+    const turn: Promise<void> = (this.words.get(releaseId) ?? Promise.resolve())
+      .then(() => this.word(releaseId, word))
+      .then((refused) => {
+        if (refused !== null && !this.closing.signal.aborted) this.uses.send(socket, { type: "error", requestId: message.requestId, message: refused });
+      })
+      .catch((error: unknown) => console.error(`the word on the number of release ${String(id)} was not read: ${wordsOf(error)}`))
+      .finally(() => {
+        this.underWay.delete(turn);
+        if (this.words.get(releaseId) === turn) this.words.delete(releaseId);
+      });
+    this.words.set(releaseId, turn);
+    this.underWay.add(turn);
   }
 
   /** Stops the session of each judgment of the repository under way, at its removal, as a request stops one, and keeps nothing of it (N12). */
@@ -258,12 +317,56 @@ export class ReleaseNumberSubject {
     const base = await fetchTip(reach.git, release.remote, release.defaultBranch);
     const own = await unreleasedOf(reach.git, { base, tip: facts.tip }, facts.merged);
     const lastTag = lastTagOf(await reach.git(["ls-remote", "--tags", release.remote]));
-    const held = this.uses
+    const held = this.heldBeside(release);
+    const changes = closeChangesOf(own);
+    return { changes, lastTag, held, prompt: numberPrompt({ checkout: reach.folder, changes, lastTag, planned: release.version, held }).shown };
+  }
+
+  /** The versions of the repository's other releases the daemon holds that are not closed, the release itself left out. */
+  private heldBeside(release: Pick<Release, "id" | "repositoryId">): string[] {
+    return this.uses
       .releases.releases()
       .filter((each) => each.repositoryId === release.repositoryId && each.id !== release.id && each.state !== "closed")
       .map(({ version }) => version);
-    const changes = closeChangesOf(own);
-    return { changes, lastTag, held, prompt: numberPrompt({ checkout: reach.folder, changes, lastTag, planned: release.version, held }).shown };
+  }
+
+  /**
+   * Reads and keeps one word (`answerReleaseNumber`): the sentence of its
+   * refusal, or null where the word was kept.
+   */
+  private async word(releaseId: number, word: string): Promise<string | null> {
+    const refusal = (): string | null => {
+      const release = this.uses.releases.release(releaseId);
+      return wordRefusal({ release, option: true, word, held: release === undefined ? [] : this.heldBeside(release) });
+    };
+    const first = refusal();
+    const release = this.uses.releases.release(releaseId);
+    if (first !== null || release === undefined) return first;
+    // A read the daemon's close ended fails, so its word is refused, and the refusal is sent to no client.
+    const read = await this.tagsOf(release, word);
+    const refused = refusal() ?? tagsRefusal(word, read);
+    if (refused !== null) return refused;
+    // The word is the number the release takes, so the store takes none of the judgment's answer (`releases.ts#ReleaseStore.takeNumber`), and its session is stopped as a request stops one (W5).
+    const session = this.judging.get(releaseId)?.session;
+    if (session !== undefined && (session.info.state === "working" || session.info.state === "queued")) void this.uses.roleSessions.stopHeadless(session, WORD_STOPS, "request");
+    // The store and the checks above are read in one turn of the loop, so nothing changed the release between them.
+    this.uses.releases.giveWord(releaseId, word, (this.options.now ?? Date.now)());
+    this.uses.broadcastInbox();
+    this.uses.reread(releaseId);
+    return null;
+  }
+
+  /** What a read of whether the release's remote holds the tag of the word gave, through the person's git in the repository's main checkout, ended at the subject's close (W6). */
+  private async tagsOf(release: Pick<Release, "repositoryId" | "remote">, word: string): Promise<TagsRead> {
+    try {
+      const repository = this.uses.store.repositories().find(({ id }) => id === release.repositoryId);
+      if (repository === undefined) throw new Error("Owlery keeps no repository of the release");
+      const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), repository.folder, "take the word on the release's number"), ended: this.closing.signal };
+      const name = releaseTag(word);
+      return { tags: (await remoteTagCommit(releaseGit(repository.folder, cli), release.remote, name)) === null ? [] : [name] };
+    } catch (error) {
+      return { why: wordsOf(error) };
+    }
   }
 
   /** The session of the judgment begun, or the sentence of a release that keeps its planned number: where the set holds no change, no session begins (N9), and where the role sessions refuse to begin one, its words are kept. */
