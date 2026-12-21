@@ -142,23 +142,43 @@ export function backKey(workItem: WorkItem): string {
 }
 
 /**
- * The parts of a text of the back, in order: the words between two
- * backticks are code, which the window draws in the fixed-width face. A
- * backtick with no partner after it stands as written.
+ * The parts of a text of the back, in order, read as Markdown reads a code
+ * span (issue #1699's C1): a run of backticks opens code that runs up to the
+ * next run of exactly as many, which the window draws in the fixed-width face
+ * without the two runs, with one space taken off each end where both ends
+ * hold one and the code is not all spaces. So a backtick inside code fenced
+ * by a longer run shows as written, as the daemon writes a quoted line
+ * (`daemon/release-close.ts#codeSpan`). A run that no run of its length closes
+ * stands as written, and the text after it is read on.
  */
 export function codeParts(text: string): { text: string; code: boolean }[] {
   const parts: { text: string; code: boolean }[] = [];
-  let rest = text;
-  for (;;) {
-    const open = rest.indexOf("`");
-    const close = open === -1 ? -1 : rest.indexOf("`", open + 1);
-    if (close === -1) break;
-    if (open > 0) parts.push({ text: rest.slice(0, open), code: false });
-    parts.push({ text: rest.slice(open + 1, close), code: true });
-    rest = rest.slice(close + 1);
+  const runs = /`+/gu;
+  // Where the words not yet parted begin: a run that no run of its length closes stays among them.
+  let at = 0;
+  for (let open = runs.exec(text); open !== null; open = runs.exec(text)) {
+    const fence = open[0].length;
+    let close = runs.exec(text);
+    while (close !== null && close[0].length !== fence) close = runs.exec(text);
+    if (close === null) {
+      // No run of its length closes it: the run stands as written, and the reader goes on after it.
+      runs.lastIndex = open.index + fence;
+      continue;
+    }
+    if (open.index > at) parts.push({ text: text.slice(at, open.index), code: false });
+    const code = text.slice(open.index + fence, close.index);
+    parts.push({ text: code.length > 1 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "" ? code.slice(1, -1) : code, code: true });
+    at = close.index + fence;
   }
-  if (rest !== "") parts.push({ text: rest, code: false });
+  if (at < text.length) parts.push({ text: text.slice(at), code: false });
   return parts;
+}
+
+/** A text that is not empty as one code span, in the form `codeParts` reads back to the text: fenced by one more backtick than the longest run it holds, with a space inside each fence where it begins or ends with a backtick, or begins and ends with a space and is not all spaces, which the reader takes off (issue #1699's R1). */
+export function asCode(text: string): string {
+  const fence = "`".repeat(Math.max(0, ...[...text.matchAll(/`+/gu)].map(([run]) => run.length)) + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") || (text.startsWith(" ") && text.endsWith(" ") && text.trim() !== "") ? " " : "";
+  return `${fence}${pad}${text}${pad}${fence}`;
 }
 
 /**
