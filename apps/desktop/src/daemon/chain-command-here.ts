@@ -32,6 +32,7 @@ import { acceptedRefusal } from "./accepted-inspectors";
 import { TURN_SOCKET } from "./turn-socket";
 import { readsAt, worktreeHead } from "./commit-reads";
 import { standsAt, whyNoCommitFrom } from "./worktree-stands";
+import type { SignalEnds } from "./chain-command-signals";
 
 /** What a run of the command is given: the folder it is run in, its environment, the bundle the build put beside its script, the version the build wrote into it, and its clock. */
 export interface CommandContext {
@@ -44,8 +45,10 @@ export interface CommandContext {
   now: () => number;
   /** How long the broad gate's command may run; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
-  /** The folder the folder of each run of a check is made in; `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
+  /** The folder the folder of each run of a check is made in, and that each such making removes the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
+  /** What an interrupt, `SIGTERM` or `SIGHUP` sent to the command ends while a run of `gate` holds a folder (`chain-command-signals.ts#signalEnds`), which the entry sets on the process; a run given none catches no signal. */
+  signals?: SignalEnds;
   /** The round the command stops at for the person where it leaves a finding open, where the daemon's chain settles the round's open findings instead; `ROUNDS_CEILING` of `chain/step.ts` when absent. */
   roundsCeiling?: number;
   /** What the command's input holds, to its end. `ask` alone reads it, and a run given none reads an empty input. */
