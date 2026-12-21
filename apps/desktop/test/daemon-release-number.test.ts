@@ -289,8 +289,9 @@ const REFUSED = "gh: Validation Failed (HTTP 422)";
  * the milestone 33: its read from `milestone`, a file of its answer as
  * GitHub's REST gives it, and its change, which keeps the title and the
  * description it was given in `title` and `description` and answers with the
- * milestone under that title. A call of a kind `fail-<kind>` names, `read`
- * or `rename`, fails once with the words it holds, and one `hold-<kind>`
+ * milestone under that title. A call of a kind `read` or `rename` fails
+ * with the words of the first file `fail-<kind>-<n>` that stands, which it
+ * spends, so the files fail the calls in their order, and one `hold-<kind>`
  * names writes `held` and stands while that file stands. It notes each call of the
  * milestone in `calls`, and hands every other call to the world's stand-in.
  */
@@ -307,7 +308,7 @@ function milestoneGh(w: Awaited<ReturnType<typeof settling>>, read: { title: str
       '    printf \'%s\\n\' "$*" >> "$d/calls"',
       '    key=read; [ "$3" != "-X" ] || key=rename',
       '    if [ -e "$d/hold-$key" ]; then touch "$d/held"; while [ -e "$d/hold-$key" ]; do sleep 0.05; done; fi',
-      '    if [ -e "$d/fail-$key" ]; then cat "$d/fail-$key" >&2; rm -f "$d/fail-$key"; exit 1; fi',
+      '    for f in "$d/fail-$key-"*; do [ -e "$f" ] || break; cat "$f" >&2; rm -f "$f"; exit 1; done',
       '    if [ $key = read ]; then cat "$d/milestone"; exit 0; fi',
       '    for a in "$@"; do case "$a" in title=*) printf \'%s\' "${a#title=}" > "$d/title" ;; description=*) printf \'%s\' "${a#description=}" > "$d/description" ;; esac; done',
       `    printf '{"number":33,"title":"%s","description":"","open_issues":0,"state":"open","html_url":"${MILESTONE.url}"}\\n' "$(cat "$d/title")"; exit 0 ;;`,
@@ -321,7 +322,7 @@ function milestoneGh(w: Awaited<ReturnType<typeof settling>>, read: { title: str
     calls: (): string[] => file("calls").split("\n").filter((line) => line.startsWith("api ")),
     title: () => file("title"),
     description: () => file("description"),
-    fail: (kind: "read" | "rename", words: string) => writeFileSync(join(folder, `fail-${kind}`), `${words}\n`),
+    fail: (kind: "read" | "rename", ...words: string[]) => words.forEach((each, at) => writeFileSync(join(folder, `fail-${kind}-${String(at + 1)}`), `${each}\n`)),
     hold: (kind: "read" | "rename") => writeFileSync(join(folder, `hold-${kind}`), ""),
     held: () => existsSync(join(folder, "held")),
   };
@@ -345,19 +346,22 @@ describe("the release's milestone and the body of its pull request once the rele
     expect(body.slice(0, 3)).toEqual(["Owlery opened this pull request to close release 0.9.0, merging `release/next` into `main`.", `The release was planned as 0.8.0 and takes 0.9.0 at its close, on the orchestrator's grounds: ${GROUNDS.replace(/\.$/u, "")}.`, "## Pull requests of the release"]);
   });
 
-  it("holds nothing of the close where the rename fails, keeps the planned number's title with the sentence of why, and renames at a later read, which clears the sentence (M5)", async () => {
+  it("holds nothing of the close where the rename fails, keeps the planned number's title with the sentence of why, sends the lists where a later read fails for another reason, and renames at a later read, which clears the sentence (M5)", async () => {
     const w = await settling({ release: { ...RELEASE, milestone: MILESTONE } });
     const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
-    gh.fail("rename", REFUSED);
+    const MISSING = "gh: Not Found (HTTP 404)";
+    gh.fail("rename", REFUSED, MISSING);
     const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
-    const failed = await run.release((release) => release.numberTaken?.says?.startsWith("The release's milestone keeps its title") === true);
-    expect(failed.numberTaken?.says).toBe(NUMBER_SAYS.milestoneKept({ from: "release: 0.8.0", to: "release: 0.9.0" }, `gh ${READ} exited with code 1: ${REFUSED}`));
+    const keeps = (words: string): string => NUMBER_SAYS.milestoneKept({ from: "release: 0.8.0", to: "release: 0.9.0" }, `gh ${READ} exited with code 1: ${words}`);
+    const failed = await run.release((release) => release.numberTaken?.says === keeps(REFUSED));
     expect(failed).toMatchObject({ version: "0.9.0", milestone: { title: "release: 0.8.0" } });
     // The close went on in the read the rename failed in, before the read that renamed.
-    await run.release((release) => release.numberTaken?.says === failed.numberTaken?.says && release.close?.says === SETTLE_WAITS);
+    await run.release((release) => release.numberTaken?.says === keeps(REFUSED) && release.close?.says === SETTLE_WAITS);
+    // The next read's close keeps the sentence it kept, so the lists carry the rename's new sentence from the rename alone.
+    await run.release((release) => release.numberTaken?.says === keeps(MISSING) && release.close?.says === SETTLE_WAITS);
     const renamed = await run.release((release) => release.milestone?.title === "release: 0.9.0");
     expect(renamed.numberTaken?.says).toBeNull();
-    expect(gh.calls()).toEqual([READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`]);
+    expect(gh.calls()).toEqual([READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`]);
   });
 
   it("keeps nothing of a rename the daemon's close ended, and the next daemon renames the milestone (M5)", async () => {
