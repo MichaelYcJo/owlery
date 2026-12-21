@@ -28,6 +28,7 @@ import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
+import { type Leftovers, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
 import type { SignalHold } from "./chain-command-signals";
 import { GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { backSection, bodyRecords, inspectionSection } from "./github";
@@ -489,15 +490,23 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the chain command then ends by that signal. The signal is raised once the
  * stop and the removal have ended, and nothing waits for the run's own
  * refusal, so that refusal's sentence reaches the error output only where
- * it comes first. The daemon is told nothing of the folder. A pass
+ * it comes first. The daemon is told nothing of the folder. Once each run's
+ * command has ended, and before its folder is removed, it reads the
+ * machine's processes once and lists each the run left, one still in the
+ * group the command's shell led or one whose arguments name the run's
+ * folder (`gate-leftovers.ts#runLeftovers`), and ends none of them. A pass
  * commits one run block, with a line `check: <name>` where the check is not
- * the broad gate, below the sentence of the earlier run where there was one
- * and below the text the passing run left in its notes file. Before the
+ * the broad gate, below the sentence of the earlier run where there was one,
+ * with the paragraph of the processes that run left below it, below the
+ * text the passing run left in its notes file, and below the paragraph of
+ * the processes the passing run left (`gate-leftovers.ts#leftParagraph`). A
+ * run that failed names what it left in a clause of its failure
+ * (`gate-leftovers.ts#withLeftClause`), which the refusal carries. Before the
  * command starts it reads the command of every check of the module, and
  * refuses where one is missing, naming the check and the key
  * (`stage-records.ts#gateOwed`). A pass
  * whose notes hold a line the record's reader refuses is refused with the
- * reader's sentence. Every other end is refused with what the last run
+ * reader's sentence, followed by the clause of what it left. Every other end is refused with what the last run
  * printed after the sentence, which names both runs where there were two,
  * and commits nothing. Before the turn it reads the work item's workflow
  * and its inspector module at the head, and refuses, with nothing run, where
@@ -519,32 +528,35 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   const { check } = step;
   const first = await gateRun(context, at.worktree, place, standing, base, check, false);
   let passed = first;
-  let earlier: string | null = null;
+  let earlier: { says: string; left: string | null } | null = null;
   if (first.failure !== null) {
     if (first.again === null) throw new Refusal(`${gateStoppedSays(check, first.failure)}\n${first.output}`);
-    earlier = first.again;
+    earlier = { says: first.again, left: leftParagraph(first.left, "earlier") };
     const second = await gateRun(context, at.worktree, place, standing, base, check, true);
     if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure))}\n${second.output}`);
     passed = second;
   }
   try {
-    await recordGate(place, { head: passed.run.head, base: passed.run.base, check, earlier, notes: passed.notes });
+    await recordGate(place, { head: passed.run.head, base: passed.run.base, check, earlier: earlier?.says ?? null, earlierLeft: earlier?.left ?? null, notes: passed.notes, left: leftParagraph(passed.left, "below") });
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
-    throw new Refusal(gateStoppedSays(check, error.message));
+    // A pass whose record was refused commits no paragraph, so its refusal names what the run left.
+    throw new Refusal(gateStoppedSays(check, withLeftClause(error.message.replace(/\.+$/u, ""), passed.left)));
   }
   return { recorded: "gate", round: step.round, check, commit: passed.run.head };
 }
 
 /**
  * One run of the check named `check` in its turn on the machine, alone where it is
- * the second: why it failed, or null where it passed, with what it printed
- * and the text it left in its notes file, and, where a first run's command
+ * the second: why it failed, with the clause of what it left, or null where
+ * it passed, with what it printed, the text it left in its notes file and
+ * the processes it left once its command had ended, read before its folder
+ * is removed, and, where a first run's command
  * ended with a code or a signal while the daemon read the machine as over
  * its load, the sentence of that earlier run, so it runs once more. A run
  * with no daemon to ask runs once.
  */
-async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null }> {
+async function gateRun(context: CommandContext, worktree: string, place: Place, standing: Standing, base: ChainBase, check: string, alone: boolean): Promise<{ run: { command: string; head: string; base: string }; failure: string | null; output: string; notes: string | null; again: string | null; left: Leftovers }> {
   // A check takes its turn under its `config` name, which the standing read at the head; `gateOwed` refuses a check the module does not name once the turn has come.
   const name = standing.checks.find((each) => each.name === check)?.command.config ?? BROAD_GATE_NAME;
   const turn = await inTurn(context, { folder: worktree, name, place: "gate", alone });
@@ -556,6 +568,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   let folder: GateFolder | undefined;
   let held: SignalHold | undefined;
   let noted: string | null;
+  let left: Leftovers;
   try {
     try {
       run = await gateOwed(place, standing, base, check);
@@ -580,6 +593,8 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     noted = folder.notes();
     told = true;
     ran = await turn.end({ exitCode: end.exitCode, peakMemory: memory.stop() });
+    // What the command left still running is read once, before the run's folder is removed, and a command that did not start left nothing.
+    left = await runLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder });
   } finally {
     held?.release();
     await folder?.remove();
@@ -588,7 +603,8 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   const signal = held?.signal() ?? null;
   if (signal !== null) throw new Refusal(gateStoppedSays(check, `the chain command got ${signal}, which ended the command`));
   const { failure, again } = gateOutcome({ end, stop: late ? GATE_LIMIT_SAYS : null, first: !alone, over: ran?.over === true, commit: run.head, load: turn.load, cores: ran?.cores ?? null, beside: ran?.beside ?? 0 });
-  return { run, failure, output: end.output, notes: noted, again };
+  // A run that failed names what it left in its failure, which the refusal and the sentence of two failed runs carry.
+  return { run, failure: failure === null ? null : withLeftClause(failure, left), output: end.output, notes: noted, again, left };
 }
 
 /** Commits an inspector's answer as the verdict (`stage-records.ts#recordVerdict`), and once it is committed tells the daemon that the worktree's stage ended. It first reads the work item's workflow at the head, which refuses a choice, a workflow file or a module that does not read with its sentence, and refuses where the branch changed the inspector module that workflow names (`chain-command-here.ts#inspectorHere`) and where the base's list of accepted inspectors leaves that module out or does not read (`chain-command-here.ts#acceptedHere`); a choice of the inspected commit that does not read is the stage's stop, with the choice's sentence (`stage-records.ts#recordVerdict`). A refused call commits and tells nothing. */
