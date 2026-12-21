@@ -131,7 +131,7 @@ describe("the number a release takes at its close", () => {
   it("keeps the planned number with its sentence where the session failed or its answer gives no number, and goes on with the close at the read that follows (N7, N9)", async () => {
     for (const [adapter, says] of [
       [fakeAdapter({ fail: "result" }), "The orchestrator's session failed, so the release keeps its planned number 0.8.0: the fake adapter was told to fail."],
-      [fakeAdapter({ pieces: () => ["No block."] }), "The orchestrator's answer gives no number, so the release keeps its planned number 0.8.0: it holds no release's number: no `aicd` block of it opens with `number:`."],
+      [fakeAdapter({ pieces: () => ["No block."] }), "The orchestrator's answer gives no number, so the release keeps its planned number 0.8.0: `` it holds no release's number: no `aicd` block of it opens with `number:` ``."],
     ] as const) {
       const w = await settling();
       const run = await w.start({ roleAdapter: adapter, releaseNumber: true });
@@ -331,7 +331,7 @@ function milestoneGh(w: Awaited<ReturnType<typeof settling>>, read: { title: str
 describe("the release's milestone and the body of its pull request once the release took its number", () => {
   const READ = "api repos/{owner}/{repo}/milestones/33";
   const RENAME = `${READ} -X PATCH -f title=release: 0.9.0 -f description=`;
-  const LINE = `On 2026-12-16 Owlery renamed this milestone from "release: 0.8.0": the release takes 0.9.0 at its close. The orchestrator's grounds: ${GROUNDS.replace(/\.$/u, "")}.`;
+  const LINE = `On 2026-12-16 Owlery renamed this milestone from "release: 0.8.0": the release takes 0.9.0 at its close. The orchestrator's grounds: \`${GROUNDS.replace(/\.$/u, "")}\`.`;
 
   it("renames the milestone to the number taken with a line of why in its description, in one call after its read, keeps the title GitHub answered, and the body of the release's pull request names the planned number, the number taken and the grounds (M1, M2, B1)", async () => {
     const w = await settling({ release: { ...OWLERY, milestone: MILESTONE } });
@@ -343,7 +343,7 @@ describe("the release's milestone and the body of its pull request once the rele
     expect([gh.title(), gh.description()]).toEqual(["release: 0.9.0", `The opening's paragraph.\n\n${LINE}`]);
     expect(kept(w)[0]?.milestone?.title).toBe("release: 0.9.0");
     const body = w.body(BRANCH).split("\n\n");
-    expect(body.slice(0, 3)).toEqual(["Owlery opened this pull request to close release 0.9.0, merging `release/next` into `main`.", `The release was planned as 0.8.0 and takes 0.9.0 at its close, on the orchestrator's grounds: ${GROUNDS.replace(/\.$/u, "")}.`, "## Pull requests of the release"]);
+    expect(body.slice(0, 3)).toEqual(["Owlery opened this pull request to close release 0.9.0, merging `release/next` into `main`.", `The release was planned as 0.8.0 and takes 0.9.0 at its close, on the orchestrator's grounds: \`${GROUNDS.replace(/\.$/u, "")}\`.`, "## Pull requests of the release"]);
   });
 
   it("holds nothing of the close where the rename fails, keeps the planned number's title with the sentence of why, sends the lists where a later read fails for another reason, and renames at a later read, which clears the sentence (M5)", async () => {

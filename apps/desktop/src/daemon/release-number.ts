@@ -16,7 +16,7 @@ import type { StagePrompt } from "./chain/prompts";
 import { dayOf } from "./chain/routing";
 import { listedWords } from "./chain/says";
 import { type Kind, PROPOSED_NUMBER_BLOCK, type Spec } from "./record-blocks";
-import { type CloseFacts, type MergedPullRequest, closeOwed } from "./release-close";
+import { type CloseFacts, type MergedPullRequest, closeOwed, codeSpan } from "./release-close";
 import { type Change, PROPOSAL_ISSUES, type Reading, bodyGiven, changesShown, issueReference, lastTagShown, versionOfAnswer } from "./release-proposal";
 
 /**
@@ -136,8 +136,8 @@ export const NUMBER_SAYS = {
   proposing: (planned: string): string => `The orchestrator is proposing the release's number from the pull requests that merged into its branch, and the close waits for its answer: the release was planned as ${planned}.`,
   /** The set held no change, so no session started (N9). */
   noChange: (planned: string): string => `No pull request of this release merged into its branch, so Owlery asked the orchestrator for no number, and the release keeps its planned number ${planned}.`,
-  /** The answer gave no number, from why (`closeNumberOf`, N7). */
-  unread: (planned: string, why: string): string => `The orchestrator's answer gives no number, so the release keeps its planned number ${planned}: ${why}.`,
+  /** The answer gave no number, from why (`closeNumberOf`, N7), which may quote the answer's own lines, so it stands as a code span, and GitHub reads no closing keyword, reference or mention in it where the body of the release's pull request gives the sentence (round 1's finding 1). */
+  unread: (planned: string, why: string): string => `The orchestrator's answer gives no number, so the release keeps its planned number ${planned}: ${codeSpan(clause(why))}.`,
   /**
    * The session ended with no answer to read (N9): one that never started,
    * as an adapter that launched no role or a stage whose budget is spent;
@@ -184,9 +184,9 @@ export function renameOwed(release: Pick<Release, "state" | "version" | "milesto
   return { milestone: milestone.number, from, to: releaseMilestoneTitle(release.version), version: release.version, grounds: numberTaken.grounds };
 }
 
-/** The one line a renamed milestone's description gains (M2): the day of the daemon's clock `at`, the title the milestone bore, that the release takes its number at its close, and the grounds where the release keeps any. */
+/** The one line a renamed milestone's description gains (M2): the day of the daemon's clock `at`, the title the milestone bore, that the release takes its number at its close, and the grounds where the release keeps any, as a code span, since an agent wrote them (round 1's finding 1). */
 export function renameLine(rename: Omit<MilestoneRename, "milestone">, at: number): string {
-  const grounds = rename.grounds === null ? "" : ` The orchestrator's grounds: ${clause(rename.grounds)}.`;
+  const grounds = rename.grounds === null ? "" : ` The orchestrator's grounds: ${codeSpan(clause(rename.grounds))}.`;
   return `On ${dayOf(at)} Owlery renamed this milestone from "${rename.from}": the release takes ${rename.version} at its close.${grounds}`;
 }
 
@@ -202,12 +202,15 @@ export function renamedDescription(description: string, rename: Omit<MilestoneRe
  * that took another number than its planned one names both and the grounds
  * (B1), one whose judgment gave its planned number says it keeps it, with
  * the grounds (B2), and one kept as planned with no answer read gives the
- * sentence it keeps of why (N7, N9).
+ * sentence it keeps of why (N7, N9). The grounds are a line an agent wrote,
+ * so they stand as a code span (`release-close.ts#codeSpan`), as the body
+ * writes each pull request's title, and GitHub reads no closing keyword,
+ * reference or mention in them (round 1's finding 1).
  */
 export function numberParagraph(release: Pick<Release, "version" | "numberTaken">): string | null {
   const taken = release.numberTaken;
   if (taken === null) return null;
   if (taken.grounds === null) return taken.says;
-  if (taken.planned === release.version) return `The release keeps its planned number ${taken.planned} at its close, on the orchestrator's grounds: ${clause(taken.grounds)}.`;
-  return `The release was planned as ${taken.planned} and takes ${release.version} at its close, on the orchestrator's grounds: ${clause(taken.grounds)}.`;
+  if (taken.planned === release.version) return `The release keeps its planned number ${taken.planned} at its close, on the orchestrator's grounds: ${codeSpan(clause(taken.grounds))}.`;
+  return `The release was planned as ${taken.planned} and takes ${release.version} at its close, on the orchestrator's grounds: ${codeSpan(clause(taken.grounds))}.`;
 }

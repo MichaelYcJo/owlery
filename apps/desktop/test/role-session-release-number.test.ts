@@ -9,7 +9,8 @@
 // The case is a real session of the orchestrator on the person's login, and
 // costs the person's usage where the set holds a change. A daemon on a run
 // folder of the case's own, launched from the built bundle, keeps the
-// repository of the checkout the run stands in, and its subject of the number
+// repository of the checkout the run stands in, by its main checkout's folder
+// where the run stands in a linked worktree, and its subject of the number
 // (`src/daemon/daemon-release-number.ts#ReleaseNumberSubject.judgeApart`)
 // judges the number of a release of that branch and that planned number,
 // which no store holds: it reads the pull requests into the branch through
@@ -34,6 +35,7 @@ import type { NumberJudged, ReleaseNumberSubject } from "../src/daemon/daemon-re
 import { releaseRemoteOf, remoteReadOf } from "../src/daemon/daemon-releases";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { above, versionOf } from "../src/daemon/release-latest";
+import { repositoryOf } from "../src/daemon/worktree-repository";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
@@ -90,7 +92,9 @@ describe.skipIf(!NUMBER_RUN)("a release's number at its close on the person's lo
         await message("ready", () => true);
         send({ type: "addRepository", requestId: 1, folder: top });
         await message("done", (m) => m.requestId === 1);
-        const repositoryId = (await message("inbox", (m) => m.repositories.some(({ folder }) => folder === top))).repositories.find(({ folder }) => folder === top)?.id ?? 0;
+        // The daemon keeps the repository the folder's main checkout names, so a run from a linked worktree finds the main checkout's folder, as `addRepository` keeps it (`protocol.ts`).
+        const main = await repositoryOf(top);
+        const repositoryId = (await message("inbox", (m) => m.repositories.some(({ folder }) => folder === main))).repositories.find(({ folder }) => folder === main)?.id ?? 0;
         const numbers = (daemon as unknown as { parts: { releaseNumber: ReleaseNumberSubject | null } }).parts.releaseNumber;
         if (numbers === null) throw new Error("the daemon was started with no subject of the number");
         const asked = Date.now();

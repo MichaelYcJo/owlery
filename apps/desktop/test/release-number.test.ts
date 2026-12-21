@@ -10,7 +10,7 @@
 // judgment at a close, which the reader takes (D2), in
 // `role-bundle-texts.test.ts`.
 import { describe, expect, it } from "vitest";
-import type { CloseWorkItem } from "../src/daemon/release-close";
+import { type CloseWorkItem, closingIssues, codeSpan, pullRequestBody } from "../src/daemon/release-close";
 import { NUMBER_SAYS, TEXT_LEFT_OUT, closeChangesOf, closeNumberOf, numberOwed, numberParagraph, numberPrompt, renameLine, renameOwed, renamedDescription } from "../src/daemon/release-number";
 import { BODY_BYTES, PROPOSAL_ISSUES, changesShown } from "../src/daemon/release-proposal";
 
@@ -115,8 +115,11 @@ describe("the reading of an answer at a close", () => {
       const read = closeNumberOf(answer, { lastTag, held });
       return "why" in read ? NUMBER_SAYS.unread("0.15.0", read.why) : read;
     };
-    const kept = (why: string): string => `The orchestrator's answer gives no number, so the release keeps its planned number 0.15.0: ${why}.`;
-    expect(says("No block.")).toBe(kept("it holds no release's number: no `aicd` block of it opens with `number:`"));
+    const kept = (why: string): string => `The orchestrator's answer gives no number, so the release keeps its planned number 0.15.0: ${codeSpan(why)}.`;
+    // The reason may quote the answer's own lines, so it stands as a code span, whatever backticks it holds (round 1's finding 1).
+    expect(says("No block.")).toBe("The orchestrator's answer gives no number, so the release keeps its planned number 0.15.0: `` it holds no release's number: no `aicd` block of it opens with `number:` ``.");
+    const breaking = says(block("number: x` fixes #1673 for @someone `y", "grounds: It."));
+    expect(closingIssues(String(breaking), "owner/project"), String(breaking)).toEqual([]);
     expect(says([release("0.15.0"), release("0.16.0")].join("\n"))).toBe(kept("it holds 2 blocks that open with `number:`, and a proposal names one number"));
     expect(says(block("number: 0.15.0"))).toBe(kept("the reader refuses line 1 of its release's block: the release block holds no `grounds:` line, and it holds one"));
     expect(says(block("number: 0.15 or 0.16", "grounds: It."))).toBe(kept("the reader refuses line 2 of its release's block: `number: 0.15 or 0.16` does not read whole as `number: <value>`: it is the version the release takes at its close, one word"));
@@ -172,9 +175,11 @@ describe("the rename of a release's milestone at its close", () => {
 
   it("gives the description GitHub held without the white space at its end, a blank line and one line of the day, the title it bore, the number the release takes and the grounds (M2)", () => {
     const rename = { from: "release: 0.8.0", to: "release: 0.9.0", version: "0.9.0", grounds: "A person gains a new step." };
-    const line = 'On 2026-12-21 Owlery renamed this milestone from "release: 0.8.0": the release takes 0.9.0 at its close. The orchestrator\'s grounds: A person gains a new step.';
+    const line = 'On 2026-12-21 Owlery renamed this milestone from "release: 0.8.0": the release takes 0.9.0 at its close. The orchestrator\'s grounds: `A person gains a new step`.';
     expect(renamedDescription("Track 1: #919.\n\nOwlery opened release 0.8.0.\n \n", rename, AT)).toBe(`Track 1: #919.\n\nOwlery opened release 0.8.0.\n\n${line}`);
     expect(renamedDescription(" \n", rename, AT)).toBe(line);
+    // The grounds are an agent's line, so GitHub reads no keyword, reference or mention in them (round 1's finding 1).
+    expect(closingIssues(renameLine({ ...rename, grounds: "#52 fixes #1673 for @someone" }, AT), "owner/project")).toEqual([]);
     expect(renameLine({ ...rename, grounds: null }, AT)).toBe('On 2026-12-21 Owlery renamed this milestone from "release: 0.8.0": the release takes 0.9.0 at its close.');
   });
 
@@ -187,11 +192,14 @@ describe("the paragraph of the number in the body of the release's pull request"
   const TAKEN = { planned: "0.8.0", grounds: "A person gains a new step.", says: null, at: 0 };
 
   it("names the planned number, the number taken and the grounds where the release took another number (B1)", () => {
-    expect(numberParagraph({ version: "0.9.0", numberTaken: TAKEN })).toBe("The release was planned as 0.8.0 and takes 0.9.0 at its close, on the orchestrator's grounds: A person gains a new step.");
+    expect(numberParagraph({ version: "0.9.0", numberTaken: TAKEN })).toBe("The release was planned as 0.8.0 and takes 0.9.0 at its close, on the orchestrator's grounds: `A person gains a new step`.");
+    // The grounds are an agent's line, so a closing keyword, a reference or a mention in them acts on nothing on GitHub (round 1's finding 1).
+    const keyword = numberParagraph({ version: "0.9.0", numberTaken: { ...TAKEN, grounds: "#52 fixes #1673 for @someone" } });
+    expect(closingIssues(pullRequestBody({ version: "0.9.0", branch: "release/next", defaultBranch: "main" }, "owner/project", [], keyword), "owner/project")).toEqual([]);
   });
 
   it("says the release keeps its planned number with the grounds where the judgment gave it, and gives the sentence of a release kept as planned (B2)", () => {
-    expect(numberParagraph({ version: "0.8.0", numberTaken: TAKEN })).toBe("The release keeps its planned number 0.8.0 at its close, on the orchestrator's grounds: A person gains a new step.");
+    expect(numberParagraph({ version: "0.8.0", numberTaken: TAKEN })).toBe("The release keeps its planned number 0.8.0 at its close, on the orchestrator's grounds: `A person gains a new step`.");
     const says = NUMBER_SAYS.noChange("0.8.0");
     expect(numberParagraph({ version: "0.8.0", numberTaken: { ...TAKEN, grounds: null, says } })).toBe(says);
   });
