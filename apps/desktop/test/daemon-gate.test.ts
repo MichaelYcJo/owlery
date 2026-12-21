@@ -1,13 +1,16 @@
 // layer: daemon
 // The broad gate as the daemon runs it: a `Daemon` on a temporary repository
 // whose gate is a stand-in command the case names, the login shell it asks
-// for its path, and the output it keeps. The run of a gate's command alone
-// stands in `gate.test.ts`.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+// for its path, the output it keeps, and the folders of runs that earlier
+// runs left, which its start and its runs remove. The run of a gate's
+// command alone stands in `gate.test.ts`.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { basename, dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Daemon } from "../src/daemon/daemon";
+import { leftRemovedSays, makerGone } from "../src/daemon/gate-folders-left";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { MARKER } from "../src/shared/protocol-repository";
 import { clean, roles } from "./chain-roles";
@@ -109,6 +112,35 @@ describe("the broad gate as the daemon runs it", () => {
     expect(chain.says).toBe(`The chain stopped: work item ${String(a.id)} is archived, restore it first.`);
     expect(chain.stages.map(({ kind }) => kind)).toEqual(["round"]);
     expect(existsSync(join(archiving, "ran"))).toBe(false);
+  });
+
+  it("removes at its start a run's folder an earlier run left whose maker no longer runs, and logs it with the maker's id; it leaves one whose maker runs, and once that maker has ended, the making of the next run's folder removes it and the run's own folder stands there for its command (S1, S2, S4, S11)", async () => {
+    const parent = folder();
+    const out = folder();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
+    const lines = (): string[] => logged.mock.calls.map(([line]) => String(line));
+    const { pid: ended } = spawnSync("/bin/sh", ["-c", "exit 0"]);
+    // The maker of the second folder runs while the case's folder `out` stands.
+    const maker = spawn("/bin/sh", ["-c", 'while [ -d "$0" ]; do sleep 0.05; done', out], { stdio: "ignore" });
+    cleanups.push(() => void maker.kill());
+    const [dead, live] = [`owlery-gate-${String(ended)}-aB3dE6`, `owlery-gate-${String(maker.pid)}-aB3dE6`].map((name) => {
+      mkdirSync(join(parent, name, "tmp"), { recursive: true });
+      writeFileSync(join(parent, name, "tmp", "file"), "left\n");
+      return join(parent, name);
+    });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: `echo "$TMPDIR" > '${out}/tmp'`, gateFolderParent: parent, roleAdapter: roles({ proofer: clean }) });
+    // The start checks the maker of every entry before it removes the first, so once the first is removed the second's maker was read as running.
+    await until(() => (lines().includes(leftRemovedSays(dead ?? "", ended ?? 0)) ? true : undefined), "the start's line of the removed folder", { read: lines });
+    expect(readdirSync(parent)).toEqual([basename(live ?? "")]);
+    maker.kill();
+    await until(() => (makerGone(maker.pid ?? 0) ? true : undefined), "the maker's end");
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    await until(() => (lines().includes(leftRemovedSays(live ?? "", maker.pid ?? 0)) ? true : undefined), "the run's line of the removed folder", { read: lines });
+    expect(dirname(dirname(readFileSync(join(out, "tmp"), "utf8").trim()))).toBe(parent);
+    expect(readdirSync(parent)).toEqual([]);
   });
 
   it("keeps nothing an earlier work item's gate printed, nor the texts of its failed checks, under an id that is given to a new work item", async () => {

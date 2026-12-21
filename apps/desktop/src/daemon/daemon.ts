@@ -22,6 +22,7 @@ import type { ReleaseNumberOptions } from "./daemon-release-number";
 import type { BranchReading } from "./daemon-work-items";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
+import { removeLeftFolders } from "./gate-folders-left";
 import type { CommitBounds } from "./worktree-stands";
 import type { PortsOptions } from "./worktree-ports";
 import type { DaemonParts, Wiring } from "./daemon-parts";
@@ -109,7 +110,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   undecidedCeiling?: number;
   /** How long a broad gate's command may run, from its start, before the daemon ends it; `GATE_LIMIT_MS` of `gate.ts` when absent. */
   gateLimitMs?: number;
-  /** The folder the folder of each run of a check is made in; `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
+  /** The folder the folder of each run of a check is made in, and that the daemon's start and each such making remove the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
   /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.resumeCut`); `CUT_WAIT_MS` of `daemon-chain-start.ts` when absent. */
   cutWaitMs?: number;
@@ -254,6 +255,8 @@ export class Daemon {
     if (this.closed) throw new Error("the daemon closed before it listened");
     // The ready worktrees a daemon before left are found again, after the work items' blocks are given, and in the background: no client waits for git's listings.
     void this.parts.ready.start();
+    // The folders of checks' runs whose maker, a daemon before this one or a chain command, ended before their removal go in the background, and no client waits for them.
+    void removeLeftFolders(this.options.gateFolderParent);
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;
     server.on("connection", (socket) => this.parts.clientsSubject.accept(socket));

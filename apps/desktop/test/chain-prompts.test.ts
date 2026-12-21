@@ -595,6 +595,8 @@ describe("the inspection's prompt", () => {
     expect(inspectionPrompt({ ...given, notes: true }).shown.split("\n")).toContain(line);
     // The line says whose run wrote the text, so an inspector under a module of several checks reads each check's newest run.
     expect(line).toContain("the newest run of a check of the work item's inspector module wrote above that run's block");
+    // The line names each kind of text Owlery and the command write there, the paragraph of the processes a run left among them (S10 of #602).
+    expect(line).toContain("the note of a failure its pass rejected, the sentence of an earlier run, the notes the run's command left or the paragraph of the processes a run left once its command had ended.");
     for (const none of [given, { ...given, notes: false }]) expect(inspectionPrompt(none).shown).not.toContain(NOTES_ABOVE_LINE);
     // The prompt hands no path of the bundle: the lead's spelling is held to the definition by `role-bundle-review.test.ts`.
     expect(line).not.toContain("role-bundle");

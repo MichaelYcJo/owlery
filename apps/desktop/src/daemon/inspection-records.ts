@@ -172,7 +172,9 @@ function above(stood: string): string {
  * unchanged, then the sentence of an earlier run where one is given
  * (`chain/says.ts#earlierRunSays`), then the notes the run's command left
  * (`gate-folder.ts#gateFolder`) with their ending line ends cut, where any text is
- * left of them, and below them one run block that names the head the check
+ * left of them, then the paragraph of the processes the run left once its
+ * command had ended where one is given (`gate-leftovers.ts#leftParagraph`),
+ * and below them one run block that names the head the check
  * passed on against the base's commit, with a `check:` line that names the
  * check where `run.check` names one: a run of the broad gate holds none.
  * `before` is the file as it stands, or null.
@@ -181,7 +183,7 @@ function above(stood: string): string {
  * is no commit's hash, and where the reader would not read the run below
  * what stands.
  */
-export function gateText(before: string | null, workItem: string, run: { head: string; base: string; check?: string | null }, earlier: string | null = null, notes: string | null = null): string {
+export function gateText(before: string | null, workItem: string, run: { head: string; base: string; check?: string | null }, earlier: string | null = null, notes: string | null = null, left: string | null = null): string {
   const refused = refusedAt(before === null ? [] : readGate(before).refusals, `${GATE_FILE} holds a line Owlery cannot read`);
   if (refused !== null) throw new Error(refused);
   const noted = (notes ?? "").replace(/[\r\n]+$/u, "");
@@ -193,7 +195,7 @@ export function gateText(before: string | null, workItem: string, run: { head: s
     const [forged] = got.runs;
     if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
   }
-  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
+  const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${left === null ? "" : above(left)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
   // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);
@@ -204,8 +206,9 @@ export function gateText(before: string | null, workItem: string, run: { head: s
  * Whether the newest run of a check of `checks`, the checks of the work
  * item's inspector module, each named as a run's `check` is (null for the
  * broad gate), wrote text above its block in a gate record other than blank
- * lines: the sentence of an earlier run that failed under load and the notes
- * the run's command left. A check's newest run is the one `newestRunOf`
+ * lines: the sentence of an earlier run that failed under load, the notes
+ * the run's command left and the paragraph of the processes a run left once
+ * its command had ended. A check's newest run is the one `newestRunOf`
  * picks, and its text stands between that run's block and the run block just
  * above it in the file, whichever check wrote that one, or between the
  * record's start and the block where none stands above it, whose heading

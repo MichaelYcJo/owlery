@@ -3,7 +3,11 @@
 // the `git` on PATH is Apple's shim, and it reads no person's configuration.
 // It writes and runs once the wrapper each stand-in of the cases links to
 // (`test/stand-ins.ts`), and names the app folder of the run's own, which the
-// run builds its app into and starts it from (`test/run-app.ts`). A run takes the machine's slots for the files of the
+// run builds its app into and starts it from (`test/run-app.ts`). All of them
+// stand in the run's folder, and the temporary folder vitest is handed is
+// that folder's `tmp` where this process was handed the person's shared one
+// (`suite-folder.mjs`); a run whose folder cannot be made ends with 1 before
+// it takes a slot. A run takes the machine's slots for the files of the
 // layers `process`, `daemon`, `pty` and `app` it runs at once after that and
 // before vitest starts (`suite-turn.mjs`), and gives vitest the time it waited
 // for them, which the reporter records (`test-times.mjs`). It names the run
@@ -22,15 +26,16 @@
 // `test/launcher-list.test.ts`). The installed Electron is checked before that
 // refusal: a missing binary is a broken install, which fails every run
 // whatever its words, and the check reads two files and loads no package.
-import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { electronProblem } from "./installed-electron.mjs";
 import { KEPT_RUN, keptRun } from "./kept-failures.mjs";
 import { atOnceProblem } from "./layers.mjs";
+import { darwinUserTemp, sharedTemporary, suiteFolder } from "./suite-folder.mjs";
 import { SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
@@ -206,12 +211,20 @@ async function main() {
   const electron = require("electron");
   // vitest does not export its CLI entry, so it is reached by path.
   const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
-  // The run's own folder, made and written before the slots are taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. The folder is removed when vitest exits, and with it the run's app folder, which the run builds its app into (`test/run-app.ts`).
-  const home = mkdtempSync(join(tmpdir(), "owlery-suite-git-"));
+  // The run's own folder, made and written before the slots are taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. It stands under `/tmp` where this process was handed the person's shared temporary folder, and inside the folder it was handed otherwise (`suite-folder.mjs`). The folder is removed when vitest exits, and with it the run's app folder, which the run builds its app into (`test/run-app.ts`), and every file the cases made in its `tmp`.
+  /** @type {import("./suite-folder.mjs").SuiteFolder} */
+  let run;
+  try {
+    run = suiteFolder({ handed: process.env.TMPDIR, shared: sharedTemporary(process.env.TMPDIR, process.platform, darwinUserTemp) });
+  } catch (error) {
+    process.stderr.write(`The launcher ran nothing and took no slot of the machine, since ${error instanceof Error ? error.message : String(error)}.\n`);
+    process.exit(1);
+  }
+  const home = run.folder;
   // Until vitest starts, an interrupt or an end removes the folder and ends this process by the same signal.
   const leaving = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]).map((signal) => {
     const leave = () => {
-      rmSync(home, { recursive: true, force: true });
+      run.remove();
       process.off(signal, leave);
       process.kill(process.pid, signal);
     };
@@ -223,7 +236,8 @@ async function main() {
   try {
     writeGitHome(home);
     writeStandIn(home);
-    const env = suiteEnvironment(process.env, process.platform, xcrunGit, home);
+    // vitest's `TMPDIR` is the folder's `tmp` where the folder stands under `/tmp`, and the one this process was handed otherwise.
+    const env = { ...suiteEnvironment(process.env, process.platform, xcrunGit, home), ...run.variables };
     // A run keeps its failures (`kept-failures.mjs`), and a launcher a case of a run starts, which holds the mark of a held turn, keeps none.
     if (process.env.OWLERY_TEST_TURN !== TURN_HELD.OWLERY_TEST_TURN) env[KEPT_RUN] = keptRun({ folder: process.cwd(), started, pid: process.pid, words: process.argv.slice(2) });
     const waitFrom = Date.now();
@@ -232,7 +246,7 @@ async function main() {
     for (const stop of leaving) stop();
     status = await runVitest(electron, [vitest, "run", ...words], env);
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    run.remove();
   }
   release();
   process.exit(status);

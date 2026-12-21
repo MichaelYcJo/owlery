@@ -7,23 +7,26 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The program: it writes a script into its temporary folder and starts it detached, in a group of its own, so no stop of the run's group reaches it. The child waits while the case's folder stands, so it never outlives the case. */
+/** The program: it writes a script into its temporary folder and starts it detached, in a group of its own, so no stop of the run's group reaches it. The child waits while the case's folder stands, so it never outlives the case. The program waits, for 30 s at most, until the child has read its script and written `started` into the case's folder, so a run that removes its folder as soon as the command ends cannot remove the script before the child has opened it, as a loaded machine let it. */
 const PROGRAM = [
   'const { spawn } = require("node:child_process");',
-  'const { writeFileSync } = require("node:fs");',
+  'const { existsSync, writeFileSync } = require("node:fs");',
   'const { tmpdir } = require("node:os");',
   'const { join } = require("node:path");',
   "const out = process.argv[2];",
   'const script = join(tmpdir(), "left.sh");',
-  "writeFileSync(script, 'while [ -d \"$1\" ]; do sleep 0.05; done\\n');",
+  "writeFileSync(script, ': > \"$1/started\"; while [ -d \"$1\" ]; do sleep 0.05; done\\n');",
   'const child = spawn("/bin/sh", [script, out], { detached: true, stdio: "ignore" });',
   "child.unref();",
+  'const started = join(out, "started");',
+  "const until = Date.now() + 30000;",
+  "while (!existsSync(started) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);",
   'writeFileSync(join(out, "left.json"), JSON.stringify({ tmp: tmpdir(), notes: process.env.OWLERY_GATE_NOTES, child: child.pid }));',
   "",
 ].join("\n");
 
-/** The temporary folder a run of a check's command is handed: the folder `tmp` of a run's folder under `/tmp`, by its real path, named `owlery-gate-` and the six characters the system picks (H1, S6 of #604). */
-export const RUN_TMP = new RegExp(`^${realpathSync("/tmp")}/owlery-gate-[A-Za-z0-9]{6}/tmp$`, "u");
+/** The temporary folder a run of a check's command is handed: the folder `tmp` of a run's folder under `/tmp`, by its real path, named `owlery-gate-`, the id of the case's own process, which made it as the daemon or the chain command the case runs, a hyphen and the six characters the system picks (H1, S6 of #604, H1 of #615). */
+export const RUN_TMP = new RegExp(`^${realpathSync("/tmp")}/owlery-gate-${String(process.pid)}-[A-Za-z0-9]{6}/tmp$`, "u");
 
 /** Writes the program into the case's folder `out` and gives the command that runs it in Electron's Node, whose child waits while `out` stands. */
 export function leavingCommand(out: string): string {

@@ -108,6 +108,15 @@ describe("the text of a gate record", () => {
     expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, "\n\n")).toBe(gateText(null, "1-x", { head: HEAD, base: BASE }));
   });
 
+  it("places the paragraph of the processes the run left directly above the run block, below the notes, and counts it as text above the newest block (H2 of #602)", () => {
+    const block = `${F}aicd\nrun: ${HEAD} against ${BASE}\n${F}\n`;
+    const left = "Once its command had ended, the run below left 1 process running: `sleep 30` (pid 9, running for 00:01, 0:00.00 of CPU).";
+    const text = gateText(null, "1-x", { head: HEAD, base: BASE }, "The earlier run failed.", "A note.", left);
+    expect(text).toBe(`# Broad gate: 1-x\n\nThe earlier run failed.\n\nA note.\n\n${left}\n\n${block}`);
+    expect(gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, left)).toBe(`# Broad gate: 1-x\n\n${left}\n\n${block}`);
+    expect(holdsNotes(gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, left), [null])).toBe(true);
+  });
+
   it("appends nothing where the reader refuses a line of the notes, and names the notes and the line, and refuses notes that hold a run block, which Owlery alone writes (H3)", () => {
     expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, "A note.\n<!-- hidden -->\n")).toThrow("the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`");
     expect(() => gateText(null, "1-x", { head: HEAD, base: BASE }, null, `${F}aicd\nrun: ${LATER} against ${BASE}\n${F}\n`)).toThrow("the notes the broad gate's command left hold a run block, line 1, and Owlery alone writes a run");
