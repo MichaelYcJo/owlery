@@ -40,7 +40,7 @@ flowchart TD
     cut["The opening fetches the default branch and pushes release/next at the commit the fetch read, by that commit's id and never by force"]
     %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.step (milestone, issues), apps/desktop/src/daemon/release-opening.ts#describedWith, #openingParagraph, #plannedSays
     milestone["The milestone &quot;release: &lt;number&gt;&quot; is made, or the open one taken, and its description gains the paragraph that says the number is the one the release is planned to take, names the milestone alone, and that the pull request of the named issue is the release's first and moves the version as the repository's documents give the move; each picked issue moves into it"]
-    %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.step (hand-over), #workItemsOf, apps/desktop/src/daemon/release-members.ts#membersOf, apps/desktop/src/daemon/release-opening.ts#routingSays, #versionMoveSays
+    %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.step (hand-over), #workItemsOf, apps/desktop/src/shared/release-members.ts#membersOf, apps/desktop/src/daemon/release-opening.ts#routingSays, #versionMoveSays
     handOver["Each picked issue with no work item of this release, an earlier release's on release/next not counted, is handed over from origin/release/next, and each routing names the release planned as &lt;number&gt; on release/next"]
     %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.run, apps/desktop/src/daemon/releases.ts (DAEMON_ENDED), apps/desktop/src/renderer/view/release.ts#releaseRows (STEP_WORDS)
     stopped["The row reads &quot;Release &lt;number&gt;, on release/next: stopped at&quot; the step, with the step's sentence or that the daemon ended while it ran, and offers &quot;Continue&quot;"]
@@ -48,7 +48,23 @@ flowchart TD
     resume["The person presses &quot;Continue&quot;: the dialog puts the number in the field and asks its plan; the row shows the plan and then offers &quot;Continue with this setup&quot;, which runs the steps left"]
     %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.run (releaseOpened), apps/desktop/src/renderer/release-dialog.ts#takeRelease
     open["The release reads open, the dialog closes, and the inbox lists the release's work items"]
-    %% apps/desktop/src/daemon/release-members.ts#releaseOfWorkItem, apps/desktop/src/daemon/daemon-release-close.ts#ReleaseCloseSubject.storeChanged, #arm
+    %% apps/desktop/src/daemon/daemon-release-milestones.ts, apps/desktop/src/renderer/release-dialog.ts#showRelease (an open release's issues), #drawIssues, apps/desktop/src/renderer/view/release.ts#releaseIssues, apps/desktop/src/shared/release-members.ts#releaseOfWorkItem
+    rowIssues["While the release reads open, its row names its milestone's open issues as the daemon last read them, then its closed ones; an open issue that no work item of this release was made from, a work item an earlier release on release/next holds not counted, says &quot;with no work item of the release&quot; and offers &quot;Hand over&quot;"]
+    %% apps/desktop/src/renderer/release-dialog.ts#askSetup, #drawIssues, apps/desktop/src/renderer/view/release.ts#handOverSays, #takeOnOf, apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.planRelease, #heldOf
+    setupKnown{"Has the daemon answered the plan of the release's own number, which the row asks for the setup a hand-over runs, with no refusal? The release holding release/next does not refuse the plan of its own number"}
+    %% apps/desktop/src/renderer/view/release.ts#handOverSays, #takeOnOf, apps/desktop/src/renderer/release-dialog.ts#drawIssues (the button disabled)
+    setupWaits["Under the issues the row says that it asks what a hand-over's work item runs, or the plan's refusal, and &quot;Hand over&quot; sends nothing"]
+    %% apps/desktop/src/renderer/view/release.ts#handOverSays, apps/desktop/src/renderer/release-dialog.ts#handOver
+    handPress["Under the issues the row says what a hand-over's work item copies and runs as its setup, and the person presses &quot;Hand over&quot; beside an issue"]
+    %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.takeOnIssues, #inTurn, #workItemsOf, apps/desktop/src/daemon/release-take-on.ts#takeOnRefusal, #outsideRefusal
+    takeOn{"How does the daemon take the press, in the turn of the presses?"}
+    %% apps/desktop/src/daemon/release-take-on.ts#takeOnRefusal, #outsideRefusal, apps/desktop/src/renderer/release-dialog.ts#takeReleaseRefusal
+    takeRefused["Under its buttons the dialog shows the daemon's sentence, and nothing is written: the release no longer reads open; Owlery keeps no repository of it; the issue has a work item of release &lt;number&gt; already; or the issue is not in the milestone, and the person adds it to the milestone on GitHub first"]
+    %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.takeOnIssues, apps/desktop/src/daemon/release-take-on.ts#describedWithTakeOn, apps/desktop/src/daemon/releases.ts#ReleaseStore.takeOn, apps/desktop/src/renderer/release-dialog.ts#takeHandOverDone
+    takenOn["The milestone's description gains the line &quot;Owlery took #&lt;issue&gt; on: handed over from release/next on &lt;day&gt;.&quot; where it lacks it, the issue is handed over from origin/release/next and its routing names the release planned as &lt;number&gt;, the release keeps it among its issues, the milestone is read again at once, and the row offers no &quot;Hand over&quot; for it"]
+    %% apps/desktop/src/daemon/daemon-releases.ts#ReleasesSubject.takeOnIssues (the hand-over), apps/desktop/src/renderer/release-dialog.ts#takeReleaseRefusal
+    takeFailed["Under its buttons the dialog says that the issue could not be handed over, so no work item was created, with why; the description keeps its line, and the same press again adds none"]
+    %% apps/desktop/src/shared/release-members.ts#releaseOfWorkItem, apps/desktop/src/daemon/daemon-release-close.ts#ReleaseCloseSubject.storeChanged, #arm
     work["Each work item runs its route and its pull request merges into release/next, by the person or by Owlery where the dialog's answer gave Owlery that merge; the close reads the release at each such merge and every two minutes"]
     %% apps/desktop/src/daemon/daemon-release-close.ts#ReleaseCloseSubject.openClose, apps/desktop/src/daemon/release-close.ts#closeOwed
     owed{"Has each work item of this release that is not archived merged, with no pull request open into release/next and nothing there the settle removes?"}
@@ -121,6 +137,18 @@ flowchart TD
     stopped --> resume
     resume --> stands
     open --> work
+    open --> rowIssues
+    rowIssues -- "an issue offers &quot;Hand over&quot;" --> setupKnown
+    setupKnown -- "no" --> setupWaits
+    setupWaits -- "the daemon answers the plan" --> setupKnown
+    setupKnown -- "yes" --> handPress
+    handPress --> takeOn
+    takeOn -- "a refusal" --> takeRefused
+    takeRefused --> rowIssues
+    takeOn -- "the hand-over fails" --> takeFailed
+    takeFailed --> handPress
+    takeOn -- "nothing refuses it" --> takenOn
+    takenOn --> work
     work --> owed
     owed -- "no" --> waits
     waits --> work
