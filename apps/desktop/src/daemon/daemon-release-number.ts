@@ -139,11 +139,11 @@ export class ReleaseNumberSubject {
    */
   async step(releaseId: number, reach: NumberReach, facts: NumberFacts): Promise<string | null> {
     const release = this.uses.releases.release(releaseId);
-    if (release === undefined || this.closing.signal.aborted) return null;
+    if (release === undefined) return null;
     if (this.judging.has(releaseId)) return NUMBER_SAYS.proposing(release.version);
     if (!numberOwed(release, release.numberTaken !== null, facts)) return null;
+    // The reads go through the close's `gh` and git, which the daemon's close ends, so a read the close cut throws and begins no session.
     const given = await this.given(release, reach, facts);
-    if (this.closing.signal.aborted) return null;
     const begun = this.begin(release, given);
     if ("says" in begun) {
       this.take(release.id, begun);
@@ -237,8 +237,8 @@ export class ReleaseNumberSubject {
   private async follow(release: NumberRelease, judgment: Judgment, given: Given): Promise<void> {
     // The daemon's close leaves the session working, so the wait ends at the subject's close too.
     await Promise.race([judgment.session.ended, firedOf(this.closing.signal)]);
-    if (this.closing.signal.aborted || judgment.cut) return;
     const outcome = await this.outcome(release.version, judgment.session, given);
+    // A judgment the daemon's close or the repository's removal cut, before its end or while its start was read, keeps nothing.
     if (this.closing.signal.aborted || judgment.cut) return;
     this.take(release.id, outcome);
   }
