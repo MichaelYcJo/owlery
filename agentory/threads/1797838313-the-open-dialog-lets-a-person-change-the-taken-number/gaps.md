@@ -4,10 +4,12 @@
 
 | Item | Who must answer |
 |---|---|
-| The broad gate over the tree phases 1 and 2 leave: the whole desktop suite and the repository-wide checks, of which each phase ran the files that read the paths it changed, the typecheck and no other | the broad run: the orchestrator's broad run after the build and the review rounds |
+| The broad gate over the tree phases 1 to 3 leave: the whole desktop suite and the repository-wide checks, of which each phase ran the files that read the paths it changed, the typecheck and no other | the broad run: the orchestrator's broad run after the build and the review rounds |
 
 ## Not done
 
 Phase 1 left nothing within reach that its row asks for. It did not add `AnswerReleaseNumber` to the union `ClientMessage` of `apps/desktop/src/shared/protocol.ts`, nor write the close's sentence of the wait, because the table of handlers must name each message and the close's wait is phase 2's (`frame/plan.md` *Phases*). The cases of `apps/desktop/test/daemon-release-number.test.ts` that read the close after the step for a release whose merge the person kept were not changed, since the wait that ends them is phase 2's.
 
 Phase 2 left nothing within reach that its row asks for. It wrote no case for one state the window may show for a short time: after a word stops a judgment under way, the release's close keeps the sentence that the orchestrator is proposing the number until the stopped session has ended, and then the close is read again (`trail/phases/phase-2.md`).
+
+Phase 3 wrote no case for one call: where the window's connection to the daemon closes while a press of "Take this number" waits, the press is on again (`apps/desktop/src/renderer/release-dialog.ts#releaseConnectionClosed`). The unit it calls has its case in `apps/desktop/test/view-release.test.ts`, and a built-app case of the call would close the daemon while a read of the remote's tags is held (`trail/phases/phase-3.md`). Phase 3 also changed two waits of the screenshot run's view `release` in `apps/desktop/test/screenshots-release.ts`, which no run of this phase read, since the screenshot run is phase 4's.
