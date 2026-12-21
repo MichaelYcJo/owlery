@@ -31,7 +31,10 @@
 // remote's tags read through the person's git, stops a judgment under way,
 // becomes the release's number, and has the close read again; a release
 // whose merge the person kept waits for that word after its step
-// (`daemon-release-close.ts#ReleaseCloseSubject`, W1).
+// (`daemon-release-close.ts#ReleaseCloseSubject`, W1), and one whose number
+// the daemon of release 0.15.0 took does not, and takes no word, since that
+// build went on from the number to the settle in the same read (issue
+// #1777's H3 and A7, `protocol-release.ts#waitsForWord`).
 //
 // It runs one judgment at a time for a release, and keeps nothing of one the
 // daemon's close or the repository's removal cut, so the next daemon judges

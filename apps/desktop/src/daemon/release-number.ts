@@ -263,6 +263,7 @@ export const WORD_REFUSED = {
   state: (version: string, state: string): string => `The release ${version} reads ${state}, and only a release that reads open takes a word on its number.`,
   delegated: (version: string): string => `The release ${version} took its number, and Owlery merges and tags it, so it takes no word on its number: the person handed its close over.`,
   taken: (version: string): string => `The release ${version} took the person's word on its number already, and takes one word.`,
+  earlier: (version: string): string => `The release ${version} took its number under an earlier build of Owlery, whose close went on from the number to the settle, so the number is the one its settle carries and the release takes no word on it.`,
   notVersion: (word: string): string => `${codeSpan(word)} is no number a release can be opened for: it starts with a digit, holds only ASCII letters, digits, "." and "-", holds no "..", and ends with neither ".", "-" nor ".lock".`,
   held: (word: string): string => `${codeSpan(word)} is the number of another release of this repository that Owlery holds and that is not closed.`,
   tagged: (word: string): string => `The remote already holds the tag ${releaseTag(word)}, so the release cannot be tagged ${releaseTag(word)}.`,
@@ -276,7 +277,8 @@ export const WORD_REFUSED = {
  * (`release` undefined); its options do not turn the number on (`option`);
  * the release does not take the word (`protocol-release.ts#takesWord`),
  * which is a state other than `open`, one with Owlery's merge whose step has
- * run, or one that took a word; the text is no version a release can be
+ * run, one whose number release 0.15.0 took (issue #1777's A7), or one that
+ * took a word; the text is no version a release can be
  * opened for (`isReleaseVersion`); or it is the version of another release of
  * the repository the daemon keeps that is not closed (`held`, which lists
  * those other releases' versions and so leaves out the release itself, whose
@@ -288,6 +290,7 @@ export function wordRefusal(given: { release: Pick<Release, "version" | "state" 
   if (!option) return WORD_REFUSED.turnedOff;
   if (!takesWord(release)) {
     if (release.state !== "open") return WORD_REFUSED.state(release.version, release.state);
+    if (release.numberTaken?.earlier === true) return WORD_REFUSED.earlier(release.version);
     return release.numberTaken !== null && release.numberTaken.word !== null ? WORD_REFUSED.taken(release.version) : WORD_REFUSED.delegated(release.version);
   }
   if (!isReleaseVersion(word)) return WORD_REFUSED.notVersion(word);

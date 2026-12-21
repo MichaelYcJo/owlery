@@ -542,6 +542,43 @@ describe("the person's word on a release's number", () => {
     expect(kept(w)[1]).toMatchObject({ version: "0.7.5", numberTaken: null });
   });
 
+  it("reads a release whose number release 0.15.0 took as that build left it: the rename's sentence it stored in `says` is the milestone's, a rename that fails again and one that holds change that sentence alone, the close waits for no word and settles under the number, and a word on it is refused with one sentence and changes nothing, across the daemon's end (issue #1777's A4, A6, A7)", async () => {
+    const SAYS = NUMBER_SAYS.milestoneKept({ from: "release: 0.8.0", to: "release: 0.9.0" }, "gh exited with code 1: gone");
+    // The entry as release 0.15.0 wrote it: no key `word`, `proposed` or `milestoneSays`, and the rename's sentence in `says` beside the grounds.
+    const zero15 = { ...RELEASE, version: "0.9.0", milestone: MILESTONE, numberTaken: { planned: "0.8.0", grounds: GROUNDS, says: SAYS, at: NOW } } as unknown as Release;
+    const w = await settling({ release: zero15 });
+    const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
+    gh.fail("rename", REFUSED);
+    const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
+    const keeps = NUMBER_SAYS.milestoneKept({ from: "release: 0.8.0", to: "release: 0.9.0" }, `gh api repos/{owner}/{repo}/milestones/33 exited with code 1: ${REFUSED}`);
+    // The first read found the sentence of the rename as the milestone's, so the rename that failed again replaces it and `says` stays null.
+    const failed = await run.release((release) => release.numberTaken?.milestoneSays?.includes(REFUSED) === true);
+    expect(failed.numberTaken).toMatchObject({ says: null, planned: "0.8.0", grounds: GROUNDS });
+    expect(failed.numberTaken?.milestoneSays).toBe(keeps);
+    const renamed = await run.release((release) => release.milestone?.title === "release: 0.9.0");
+    expect(renamed.numberTaken).toMatchObject({ says: null, milestoneSays: null });
+    // The close waited for no word: it settled under 0.9.0 at the reads that followed, and no sentence of a wait was carried.
+    const settled = await run.release((release) => release.close?.says === SETTLE_WAITS);
+    expect(settled.version).toBe("0.9.0");
+    expect(run.said()).not.toContain(WAITS_FOR_WORD("0.9.0"));
+    expect(w.remoteAt(settleBranch("0.9.0", w.tip))).not.toBe("");
+    // The file holds no key `word`, after the writes of the rename.
+    expect(kept(w)[0]?.numberTaken).toEqual({ planned: "0.8.0", grounds: GROUNDS, says: null, milestoneSays: null, at: NOW });
+    // A word on it is refused, and nothing of the release or the file changes.
+    give(run.c, 11, "1.0.0");
+    expect((await run.c.message("error", (m) => m.requestId === 11)).message).toBe(WORD_REFUSED.earlier("0.9.0"));
+    expect([kept(w)[0]?.version, kept(w)[0]?.numberTaken]).toEqual(["0.9.0", { planned: "0.8.0", grounds: GROUNDS, says: null, milestoneSays: null, at: NOW }]);
+    // The next daemon reads the same from releases.json alone: it waits for no word, opens no second settle, and refuses the word too.
+    await run.d.close();
+    const next = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
+    const reads = w.reads();
+    await next.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect([next.latest()?.close?.says, next.latest()?.version]).toEqual([SETTLE_WAITS, "0.9.0"]);
+    expect([w.opened(settleBranch("0.9.0", w.tip)).length, w.opened(settleBranch("1.0.0", w.tip)).length]).toEqual([1, 0]);
+    give(next.c, 12, "1.0.0");
+    expect((await next.c.message("error", (m) => m.requestId === 12)).message).toBe(WORD_REFUSED.earlier("0.9.0"));
+  });
+
   it("keeps the wait across the daemon's end, read from releases.json alone, and a daemon whose options do not turn the number on waits for no word (W9, W2)", async () => {
     const w = await settling();
     const run = await w.start({ roleAdapter: answering(), releaseNumber: true });
