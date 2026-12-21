@@ -200,7 +200,7 @@ describe("the dialog Open a release in the built app (A1)", () => {
     await handOver(9);
     await app.until(`${lines}.map((line) => line.querySelector("span").textContent).includes("#9 Issue 9") && ${offered} === 1 && document.getElementById("release-error").textContent === ""`, "the row once #9 was handed over");
     expect(await value<boolean>(`document.getElementById("release-dialog").open`)).toBe(true);
-    expect(gh.description()).toMatch(/Owlery took #9 on: handed over from release\/v0\.8\.0 on \d{4}-\d{2}-\d{2}\.$/u);
+    expect(gh.description()).toMatch(/Owlery took #9 on: handed over from release\/next on \d{4}-\d{2}-\d{2}\.$/u);
     const ran = await until(() => {
       const lines = readFileSync(setups, "utf8").split("\n").filter((line) => line !== "");
       return lines.includes("issue-9") ? lines : undefined;
