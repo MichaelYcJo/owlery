@@ -290,7 +290,8 @@ const REFUSED = "gh: Validation Failed (HTTP 422)";
  * GitHub's REST gives it, and its change, which keeps the title and the
  * description it was given in `title` and `description` and answers with the
  * milestone under that title. A call of a kind `fail-<kind>` names, `read`
- * or `rename`, fails once with the words it holds. It notes each call of the
+ * or `rename`, fails once with the words it holds, and one `hold-<kind>`
+ * names writes `held` and stands while that file stands. It notes each call of the
  * milestone in `calls`, and hands every other call to the world's stand-in.
  */
 function milestoneGh(w: Awaited<ReturnType<typeof settling>>, read: { title: string; description: string }) {
@@ -305,6 +306,7 @@ function milestoneGh(w: Awaited<ReturnType<typeof settling>>, read: { title: str
       '  "api repos/{owner}/{repo}/milestones/"*)',
       '    printf \'%s\\n\' "$*" >> "$d/calls"',
       '    key=read; [ "$3" != "-X" ] || key=rename',
+      '    if [ -e "$d/hold-$key" ]; then touch "$d/held"; while [ -e "$d/hold-$key" ]; do sleep 0.05; done; fi',
       '    if [ -e "$d/fail-$key" ]; then cat "$d/fail-$key" >&2; rm -f "$d/fail-$key"; exit 1; fi',
       '    if [ $key = read ]; then cat "$d/milestone"; exit 0; fi',
       '    for a in "$@"; do case "$a" in title=*) printf \'%s\' "${a#title=}" > "$d/title" ;; description=*) printf \'%s\' "${a#description=}" > "$d/description" ;; esac; done',
@@ -320,6 +322,8 @@ function milestoneGh(w: Awaited<ReturnType<typeof settling>>, read: { title: str
     title: () => file("title"),
     description: () => file("description"),
     fail: (kind: "read" | "rename", words: string) => writeFileSync(join(folder, `fail-${kind}`), `${words}\n`),
+    hold: (kind: "read" | "rename") => writeFileSync(join(folder, `hold-${kind}`), ""),
+    held: () => existsSync(join(folder, "held")),
   };
 }
 
@@ -354,6 +358,19 @@ describe("the release's milestone and the body of its pull request once the rele
     const renamed = await run.release((release) => release.milestone?.title === "release: 0.9.0");
     expect(renamed.numberTaken?.says).toBeNull();
     expect(gh.calls()).toEqual([READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`]);
+  });
+
+  it("keeps nothing of a rename the daemon's close ended, and the next daemon renames the milestone (M5)", async () => {
+    const w = await settling({ release: { ...RELEASE, milestone: MILESTONE } });
+    const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
+    gh.hold("read");
+    const run = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
+    await run.c.until(() => (gh.held() ? true : undefined));
+    await run.d.close();
+    expect(kept(w).map(({ version, milestone, numberTaken }) => [version, milestone?.title, numberTaken?.says])).toEqual([["0.9.0", "release: 0.8.0", null]]);
+    rmSync(join(w.base, "milestone-gh", "hold-read"));
+    const next = await w.start({ roleAdapter: answering(), releaseNumber: true, gh: gh.gh });
+    expect(await next.release((release) => release.milestone?.title === "release: 0.9.0")).toMatchObject({ numberTaken: { says: null } });
   });
 
   it("makes no call of the milestone where the release took its planned number, and changes nothing on GitHub where the milestone bears a title a person gave, which the release keeps, and no later read asks again (M3, M4)", async () => {

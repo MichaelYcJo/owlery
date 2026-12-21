@@ -220,7 +220,8 @@ export class ReleaseNumberSubject {
       const read = await readMilestone(cli, owed.milestone, CLOSE_AGAIN);
       title = read.title === owed.from ? (await renameMilestone(cli, owed.milestone, owed.to, renamedDescription(read.description, owed, (this.options.now ?? Date.now)()))).title : read.title;
     } catch (error) {
-      if (this.closing.signal.aborted || cli.ended?.aborted === true) return;
+      // The daemon's close ends the close's `gh` and this subject in one step, so a call it ended keeps nothing.
+      if (this.closing.signal.aborted) return;
       says = NUMBER_SAYS.milestoneKept(owed, wordsOf(error));
     }
     const before = release.numberTaken?.says ?? null;
