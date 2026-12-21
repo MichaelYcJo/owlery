@@ -8,6 +8,7 @@
 // the run that left it (docs/architecture.md, "Code runs the order, the
 // orchestrator judges").
 import { execFile } from "node:child_process";
+import { homedir } from "node:os";
 
 /** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the group, the state, the age and the CPU time, and the whole command line last. */
 export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,pgid=,stat=,etime=,time=,command="];
@@ -61,7 +62,7 @@ export function processesOf(text: string): MachineProcess[] {
   });
 }
 
-/** A text with each backtick replaced by `'` and each control character by a space, so it stands in a span of code on one line of a record. */
+/** A text with each backtick replaced by `'` and each control character by a space, so it stands in a span of code on one line of a record. `leftItems` writes the home folder `~` in a command line before it is made plain. */
 function plain(text: string): string {
   return text.replace(/`/gu, "'").replace(/\p{Cc}/gu, " ");
 }
@@ -132,10 +133,22 @@ function leftCount(left: readonly Leftover[]): string {
   return `${String(left.length)} process${left.length === 1 ? "" : "es"} running`;
 }
 
-/** The leftovers as a paragraph and a clause name them: the first `LEFTOVERS_NAMED`, each by its command line in a span of code (`plain`, cut to `COMMAND_CHARS` characters with `…` after a cut), its id, its age and its CPU time, separated by `; `, and the count of the rest. */
-export function leftItems(left: readonly Leftover[]): string {
+/**
+ * The leftovers as a paragraph and a clause name them: the first
+ * `LEFTOVERS_NAMED`, each by its command line in a span of code, its id, its
+ * age and its CPU time, separated by `; `, and the count of the rest. The
+ * command line has the home folder `home` written `~` wherever `/` follows
+ * it, so a record names no person's folder (as `failing-cases.ts#lineOf`
+ * writes a message), and a folder whose name only begins with the home
+ * folder's name, or the home folder as a whole argument, stands as it is;
+ * it is then made `plain` and cut to `COMMAND_CHARS` characters with `…`
+ * after a cut. `home` is the home folder of the process that writes the
+ * record where none is given, and an empty `home`, or `/`, changes nothing.
+ */
+export function leftItems(left: readonly Leftover[], home: string = homedir()): string {
   const items = left.slice(0, LEFTOVERS_NAMED).map(({ pid, command, age, cpu }) => {
-    const chars = [...plain(command)];
+    const named = home === "" || home === "/" ? command : command.split(`${home}/`).join("~/");
+    const chars = [...plain(named)];
     const text = chars.length > COMMAND_CHARS ? `${chars.slice(0, COMMAND_CHARS).join("")}…` : chars.join("");
     return `\`${text}\` (pid ${String(pid)}, running for ${age}, ${cpu} of CPU)`;
   });
