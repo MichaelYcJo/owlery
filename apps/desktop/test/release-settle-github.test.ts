@@ -331,6 +331,11 @@ describe("the settle's commit that moves the version (#1698's H4)", () => {
     // Where the version files refuse at the judgment's commit, no settle's tree stands on it, so the branch reads as another commit.
     const refused: JudgmentShape = { takes, changesAt: (at) => Promise.resolve(at === judged ? null : { removes: [], moves }) };
     expect(await readSettleBranch(w.reach, { remote: "origin", branch: SETTLE, tip, shape: refused })).toEqual({ stands: "other", commit: end.commit, judged: null });
+    // Where they refuse at the tip, a commit on the tip that changes nothing is no settle of it, though it holds the tip's tree with nothing removed and nothing moved.
+    const empty = git(w.repo, "commit-tree", `${tip}^{tree}`, "-p", tip, "-m", "no change").trim();
+    git(w.repo, "push", "--quiet", "origin", `${empty}:refs/heads/settle/v0.8.0-empty`);
+    const none: JudgmentShape = { takes, changesAt: () => Promise.resolve(null) };
+    expect(await readSettleBranch(w.reach, { remote: "origin", branch: "settle/v0.8.0-empty", tip, shape: none })).toEqual({ stands: "other", commit: empty, judged: null });
   });
 });
 
