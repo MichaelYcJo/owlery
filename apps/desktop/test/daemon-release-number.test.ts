@@ -32,7 +32,7 @@ import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { told } from "./daemon-role-sessions-cases";
-import { BRANCH, F, NOW, RELEASE, WORK, named, pullLine, settling } from "./release-settle-world";
+import { BRANCH, F, NOW, RELEASE, WORK, environment, named, pullLine, settling } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -362,6 +362,30 @@ describe("the release's milestone and the body of its pull request once the rele
     const renamed = await run.release((release) => release.milestone?.title === "release: 0.9.0");
     expect(renamed.numberTaken?.says).toBeNull();
     expect(gh.calls()).toEqual([READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`, READ, `${RENAME}${LINE}`]);
+  });
+
+  it("sends every client the lists where a rename changed the title or the sentence the release keeps, and not where a failure says what it said, called on its own with stand-ins for the store's neighbours (M1, M5)", async () => {
+    const w = await settling();
+    const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });
+    const store = new ReleaseStore(undefined, () => NOW);
+    for (const id of [1, 2]) {
+      store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
+      store.set(id, { state: "open", milestone: MILESTONE });
+      store.takeNumber(id, "0.9.0", { grounds: GROUNDS, says: null, at: NOW });
+    }
+    let sent = 0;
+    const subject = new ReleaseNumberSubject({ now: () => NOW }, { releases: store, broadcastInbox: () => (sent += 1) } as unknown as ReleaseNumberUses);
+    const cli: GitHubCli = { gh: gh.gh, env: environment(), cwd: w.repo, limitMs: 20_000 };
+    // The first release's rename fails twice with the same words, then holds; the second's holds at once, with no sentence before or after.
+    gh.fail("rename", REFUSED, REFUSED);
+    const sends: number[] = [];
+    for (const id of [1, 1, 1, 2]) {
+      await subject.rename(id, cli);
+      sends.push(sent);
+    }
+    expect(sends).toEqual([1, 1, 2, 3]);
+    expect(store.releases().map(({ milestone, numberTaken }) => [milestone?.title, numberTaken?.says])).toEqual([["release: 0.9.0", null], ["release: 0.9.0", null]]);
+    await subject.close();
   });
 
   it("keeps nothing of a rename the daemon's close ended, and the next daemon renames the milestone (M5)", async () => {
