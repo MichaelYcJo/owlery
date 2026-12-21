@@ -212,10 +212,12 @@ describe("the turn a delegated work item takes at the end of its pull request st
     expect(head(s.w.worktree)).toBe(s.at.c);
   });
 
-  it("is taken by no work item whose routing keeps the merge with the person, though the person's choice in the window gives it to Owlery, so the work item made before it is brought up at the next read (#1081 H2, A14)", async () => {
+  it("is taken by no work item whose routing keeps the merge with the person, though the person's choice in the window gives it to Owlery, so the other is brought up at a read of the watch that reads none of the holder's routing (#1081 H2, A14)", async () => {
     const s = await started({ kept: true });
     await staged(s);
     expect([s.c.workItem(s.a.id)?.pullRequest?.state, s.callsOf(s.a).filter((call) => call === "pr create")]).toEqual(["open", ["pr create"]]);
+    // GitHub answers no read of the work item's pull request, so no read of the watch reaches its routing, which would free a turn it held.
+    s.gh.set(`view-fails-${String(s.a.id)}`);
     s.passes(s.w);
     s.readAll();
     await s.c.until(() => s.merged(s.w));
