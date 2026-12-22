@@ -1,3 +1,0 @@
-Closes #1790.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
