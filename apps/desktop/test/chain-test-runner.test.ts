@@ -1,0 +1,254 @@
+// layer: process
+// A work item's chain where its base names the check on GitHub that runs the
+// broad gate (`Test runner` of `agentory/config.json`, #1795): the standing
+// and the step owed over it (`src/daemon/chain/standing.ts#standingOf`,
+// `chain/step.ts#stepOwed`), the inspection a branch's head holds
+// (`src/daemon/inspection-state.ts`), what the branch changed of the check
+// (`src/daemon/test-runner-changes.ts`), and the chain command of a pane from
+// its start to a cleared inspection with no run of the broad gate. Each case
+// commits the key on `main` of a copy of the file's world, and starts no
+// daemon and no agent. The daemon's own chain under a name stands in
+// `chain-gate.test.ts`, and the key's reader in `test-runner.test.ts`.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { standingOf } from "../src/daemon/chain/standing";
+import { stepOwed } from "../src/daemon/chain/step";
+import { type RunnerChanges, runnerChanges } from "../src/daemon/test-runner-changes";
+import { workItemInspection } from "../src/daemon/inspection-state";
+import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
+import { clean, commitGateRun, commitInspection, commitVerdict, gateRecord, givenInspection, givenRound, runSection } from "./chain-roles";
+import { BRANCH, MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
+import { DIRECTORY as COMMAND_DIRECTORY, cleanups, read as textOf } from "./chain-command-cases";
+import { DIRECTORY, NAME, commitAll, head, write } from "./chain-work-item";
+import { git } from "./repositories";
+import { world } from "./worlds";
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** A repository on `BRANCH`, one commit after `main`, whose broad gate is `true`, built once for the file. */
+const builtWork = world(() => commandWorld());
+const CONFIG = "agentory/config.json";
+const GATE = `${DIRECTORY}/trail/gate.md`;
+
+/** Writes `value` under `Test runner` of the worktree's `config.json`, or takes the key out where it is undefined, and commits it on the branch checked out. */
+function setRunner(repo: string, value: unknown): string {
+  const file = join(repo, CONFIG);
+  writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), [TEST_RUNNER_KEY]: value }, null, 2)}\n`);
+  return commitAll(repo, `chore: set the test runner to ${JSON.stringify(value) ?? "none"}`);
+}
+
+/** Commits on `main` what `change` does to the worktree, and gives the branch back. */
+function onMain(repo: string, change: () => void): void {
+  git(repo, "checkout", "--quiet", "main");
+  change();
+  git(repo, "checkout", "--quiet", BRANCH);
+}
+
+const mergeMain = (repo: string): void => {
+  git(repo, "merge", "--quiet", "--no-edit", "main");
+};
+
+/** The standing at the head of the repository, as the order reads it against `main`. */
+const read = (repo: string) => standingOf(repo, join(repo, DIRECTORY), head(repo), "main", "worktree");
+
+/** A copy of the world whose branch holds the routing and a clean round 1, with no run of the broad gate, and whose `main` holds `value` under the key. Gives the commit of round 1's record. */
+async function settled(value: unknown) {
+  const { repo, main } = await builtWork.copy(cleanups);
+  if (value !== undefined) onMain(repo, () => setRunner(repo, value));
+  const round = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, inspection: false });
+  // The helper commits a run of the broad gate after the round, which these cases begin without.
+  git(repo, "reset", "--quiet", "--hard", round);
+  return { repo, main, round };
+}
+
+describe("the order where the base names the check that runs the suite (#1795)", () => {
+  it("owes the inspection with no run of the broad gate, on the newest commit only the closing records follow, and is cleared once the verdict stands; a base that names no check, or holds `local`, owes the gate at the same head (acceptance row 24)", async () => {
+    const { repo, round } = await settled("suite");
+    expect(await read(repo)).toMatchObject({ testRunner: "suite", testRunnerUnread: null, gateCommit: null, inspected: round });
+    expect(stepOwed(await read(repo))).toEqual({ is: "inspection", round: 1, commit: round, run: 1, owed: [] });
+    write(repo, `${DIRECTORY}/trail/refusals.md`, "# Refusals\n");
+    commitAll(repo, "chore: record the refusals");
+    expect(stepOwed(await read(repo))).toMatchObject({ is: "inspection", commit: round });
+    commitVerdict(repo, { workItem: NAME, at: round });
+    expect(stepOwed(await read(repo))).toEqual({ is: "cleared", round: 1, at: round });
+
+    for (const value of [undefined, "local"]) {
+      const none = await settled(value);
+      expect(await read(none.repo), String(value)).toMatchObject({ testRunner: null, testRunnerUnread: null, inspected: null });
+      expect(stepOwed(await read(none.repo)), String(value)).toEqual({ is: "gate", round: 1, head: none.round, check: "broad gate" });
+    }
+  });
+
+  it("owes the broad gate where the branch alone names a check, and none where the branch takes away the name its base holds, so no branch takes its own run away (acceptance row 4)", async () => {
+    const own = await settled(undefined);
+    const named = setRunner(own.repo, "mine");
+    // The change of the config is outside the records, so a round reads it first.
+    expect(await read(own.repo)).toMatchObject({ testRunner: null, testRunnerUnread: null });
+    expect(stepOwed({ ...(await read(own.repo)), changed: [] })).toEqual({ is: "gate", round: 1, head: named, check: "broad gate" });
+    const taken = await settled("suite");
+    mergeMain(taken.repo);
+    setRunner(taken.repo, "local");
+    expect(await read(taken.repo)).toMatchObject({ testRunner: "suite" });
+  });
+
+  it("owes the broad gate where the base's value does not read or git gives no commit for the base, and says why (acceptance row 3)", async () => {
+    const { repo, round } = await settled(" suite");
+    const unread = await read(repo);
+    expect(unread).toMatchObject({ testRunner: null, testRunnerUnread: "At the work item's base, `Test runner` of `agentory/config.json` holds \" suite\", which has a blank at an end, and its value is `local` or the name of one check, as GitHub lists it on a pull request" });
+    expect(stepOwed(unread)).toEqual({ is: "gate", round: 1, head: round, check: "broad gate" });
+    // Round 1 names `main`, which is gone, and the work item stores no other base.
+    const gone = await settled("suite");
+    git(gone.repo, "branch", "-m", "main", "trunk");
+    const unreadable = await standingOf(gone.repo, join(gone.repo, DIRECTORY), gone.round, gone.round, "worktree");
+    expect(unreadable.testRunner).toBeNull();
+    expect(unreadable.testRunnerUnread).toMatch(/^Owlery could not read `Test runner` of `agentory\/config\.json` at the work item's base, .*: git gives no commit for main$/u);
+    // A stored base is read where round 1's names no commit.
+    expect(await standingOf(gone.repo, join(gone.repo, DIRECTORY), gone.round, gone.round, "worktree", ["trunk", null])).toMatchObject({ testRunner: "suite", testRunnerUnread: null });
+  });
+
+  it("keeps a cleared inspection across a merge of the base git made, with nothing owed for the broad gate, and owes the round where the branch's own later commit changed a source file (acceptance row 26)", async () => {
+    const { repo, round } = await settled("suite");
+    commitVerdict(repo, { workItem: NAME, at: round });
+    onMain(repo, () => {
+      write(repo, "other.txt", "Another file\n");
+      commitAll(repo, "feat: another file");
+    });
+    mergeMain(repo);
+    // The merge is the newest commit that brought a path, and the inspection of the commit before it holds.
+    expect((await read(repo)).inspected).toBe(head(repo));
+    expect(stepOwed(await read(repo))).toEqual({ is: "cleared", round: 1, at: round });
+    const item = { worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: null };
+    expect(await workItemInspection(item, head(repo))).toEqual({ state: "cleared", commit: round, why: null });
+    write(repo, "feature.txt", "Another greeting\n");
+    commitAll(repo, "feat: greet again");
+    expect(stepOwed(await read(repo))).toMatchObject({ is: "round", round: 2 });
+    expect(await workItemInspection(item, head(repo))).toMatchObject({ state: "lapsed", commit: round });
+  });
+
+  it("owes the broad gate again at a head cleared with no run once the base stops naming a check or its value stops reading, and the inspection the head holds says so (acceptance row 27)", async () => {
+    for (const value of [undefined, ""]) {
+      const { repo, round } = await settled("suite");
+      commitVerdict(repo, { workItem: NAME, at: round });
+      onMain(repo, () => setRunner(repo, value));
+      expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "gate", round: 1, head: head(repo), check: "broad gate" });
+      expect(await workItemInspection({ worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: null }, head(repo)), String(value)).toEqual({ state: "lapsed", commit: round, why: `The broad gate is owed after the cleared commit \`${round.slice(0, 7)}\`.` });
+      // The run at the head clears the way again, on the commit already inspected.
+      commitGateRun(repo, { workItem: NAME, base: git(repo, "merge-base", "main", BRANCH).trim() });
+      expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at: round });
+    }
+  });
+
+  it("reads no run of the broad gate that the record holds, one that failed in files failing at the base too among them, which stops the chain once the base names no check", async () => {
+    const { repo, main, round } = await settled("suite");
+    write(repo, GATE, gateRecord(NAME, [[round, main]]).replace("\n```\n", "\non-base: `a/x.test.ts`\n```\n"));
+    commitAll(repo, "chore: record the plugin's gate run");
+    expect(stepOwed(await read(repo))).toMatchObject({ is: "inspection", commit: round });
+    onMain(repo, () => setRunner(repo, undefined));
+    await expect(read(repo)).rejects.toThrow("the broad gate's newest run");
+  });
+
+  it("reads the key at the bases the work item stores where the route takes no review round, so no round record names one", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    onMain(repo, () => setRunner(repo, "suite"));
+    const at = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, inspection: false, route: { route: "inspection", destination: "pull-request", answered: "2026-12-04" } });
+    git(repo, "reset", "--quiet", "--hard", `${at}~1`);
+    const routed = head(repo);
+    commitVerdict(repo, { workItem: NAME, at: routed });
+    const inspected = (baseBranch: string | null) => workItemInspection({ worktree: repo, branch: BRANCH, baseBranch, baseCommit: main }, head(repo));
+    expect(await inspected("main")).toEqual({ state: "cleared", commit: routed, why: null });
+    // The commit the work starts from names no check, so a work item that stores it alone owes the run.
+    expect(await inspected(null)).toMatchObject({ state: "lapsed", why: `The broad gate is owed after the cleared commit \`${routed.slice(0, 7)}\`.` });
+  });
+});
+
+describe("what a branch changed of the check that runs the suite (#1795)", () => {
+  it("gives the key with both values and each path under GitHub's folders of workflows and actions since the commit last shared with the base, a removed and a moved file among them, and nothing the base changed itself (acceptance rows 32 and 36)", async () => {
+    const { repo } = await builtWork.copy(cleanups);
+    const changes = (): Promise<RunnerChanges> => runnerChanges(repo, CONFIG, head(repo), "main");
+    onMain(repo, () => {
+      setRunner(repo, "suite");
+      for (const file of ["check.yml", "gone.yml", "moved.yml"]) write(repo, `.github/workflows/${file}`, `name: ${file}\n`);
+      commitAll(repo, "ci: the workflows");
+    });
+    // The base's own later commits are no change of the branch, before a merge of them and after it.
+    expect(await changes()).toEqual({ key: null, workflows: [] });
+    mergeMain(repo);
+    expect(await changes()).toEqual({ key: null, workflows: [] });
+    write(repo, ".github/dependabot.yml", "version: 2\n");
+    write(repo, "src/.github/workflows/check.yml", "name: elsewhere\n");
+    commitAll(repo, "chore: files GitHub runs no workflow from");
+    expect(await changes()).toEqual({ key: null, workflows: [] });
+    git(repo, "rm", "--quiet", ".github/workflows/gone.yml");
+    git(repo, "mv", ".github/workflows/moved.yml", ".github/moved.yml");
+    write(repo, ".github/workflows/check.yml", "name: weaker\n");
+    write(repo, ".github/actions/run/action.yml", "name: run\n");
+    commitAll(repo, "ci: change what the check runs");
+    setRunner(repo, "other");
+    expect(await changes()).toEqual({ key: { before: '"suite"', after: '"other"' }, workflows: [".github/actions/run/action.yml", ".github/workflows/check.yml", ".github/workflows/gone.yml", ".github/workflows/moved.yml"] });
+    setRunner(repo, undefined);
+    expect((await changes()).key).toEqual({ before: '"suite"', after: null });
+  });
+});
+
+describe("the chain command where the base names the check that runs the suite (#1795)", () => {
+  /** Runs the command from its start to a clean round 1's record. */
+  async function toSettled(on: Awaited<ReturnType<typeof commandOn>>): Promise<void> {
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(textOf(round.prompt))))]);
+  }
+
+  it("prints the inspection as the step owed once the rounds settle, refuses `gate`, hands a prompt that names the check and the branch's changes of it, and records the verdict, with no gate record written; a base that names no check owes the gate at that point (acceptance row 29, and rows 31, 32 and 36)", async () => {
+    const on = await commandOn(cleanups, { world: builtWork });
+    onMain(on.repo, () => setRunner(on.repo, "suite"));
+    mergeMain(on.repo);
+    write(on.repo, ".github/workflows/check.yml", "name: check\n");
+    commitAll(on.repo, "ci: a workflow");
+    setRunner(on.repo, "other");
+    await toSettled(on);
+    const settledAt = head(on.repo);
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "inspection", round: 1, commit: settledAt });
+    expect((await on.run(["gate"])).code).toBe(1);
+    const prompt = textOf(owed.prompt);
+    expect(prompt).toContain("\n- The broad gate: the work item's base names the check `suite` in `Test runner` of `agentory/config.json` as the one that runs the `Broad gate` command,");
+    expect(prompt).not.toContain("The broad gate's record:");
+    expect(prompt).toContain('\nThe branch changed `Test runner` of `agentory/config.json` since the commit it last shared with its base: `"suite"` at that commit, `"other"` at your target.');
+    expect(prompt).toContain("\n- `.github/workflows/check.yml`\n");
+    await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(prompt))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared" });
+    expect(existsSync(join(on.repo, COMMAND_DIRECTORY, "trail/gate.md"))).toBe(false);
+
+    const none = await commandOn(cleanups, { world: builtWork });
+    await toSettled(none);
+    expect(await none.said(["owed"])).toEqual({ step: "gate", round: 1, head: head(none.repo), check: "broad gate" });
+  });
+
+  it("runs the module's other check and no broad gate, and the inspection waits for it (acceptance row 25)", async () => {
+    const on = await commandOn(cleanups, { world: builtWork });
+    moduleOnMain(on, { "Heavy commands": { lint: "true" }, [TEST_RUNNER_KEY]: "suite" }, { ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] });
+    await toSettled(on);
+    const settledAt = head(on.repo);
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: settledAt, check: "lint" });
+    expect(await on.said(["gate"])).toMatchObject({ check: "lint" });
+    const owed = await on.said(["owed"]);
+    expect(owed).toMatchObject({ step: "inspection", commit: settledAt });
+    expect(textOf(join(on.repo, COMMAND_DIRECTORY, "trail/gate.md")).match(/^check: .*$/gmu)).toEqual(["check: lint"]);
+  });
+
+  it("runs the broad gate where the base's value does not read, and says on the error output which value it did not read, before the command starts; a base that names none says nothing of it (acceptance row 3)", async () => {
+    const said = "so Owlery runs the broad gate on this machine.";
+    const on = await commandOn(cleanups, { world: builtWork });
+    onMain(on.repo, () => setRunner(on.repo, "inspection"));
+    await toSettled(on);
+    expect(await on.said(["gate"])).toMatchObject({ check: "broad gate" });
+    expect(on.told.filter((line) => line.includes(TEST_RUNNER_KEY))).toEqual([`At the work item's base, \`Test runner\` of \`agentory/config.json\` holds \`inspection\`, Owlery's own check, which runs no suite, and its value is \`local\` or the name of one check, as GitHub lists it on a pull request, ${said}`]);
+    const none = await commandOn(cleanups, { world: builtWork });
+    await toSettled(none);
+    await none.said(["gate"]);
+    expect(none.told.filter((line) => line.includes(said))).toEqual([]);
+  });
+});

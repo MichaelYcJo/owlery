@@ -118,6 +118,12 @@ describe("the broad gate of a work item's chain", () => {
       const stage = c.workItem(id)?.chain?.stages.at(-1);
       return stage?.kind === "gate" && stage.state === "working" ? stage : undefined;
     });
+  /** Commits `value` under `Test runner` of the repository's `config.json` on `main`, the work items' base, which the main checkout stands on. */
+  function runnerOnMain(repo: string, value: string): void {
+    const file = join(repo, "agentory", "config.json");
+    writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), "Test runner": value }, null, 2)}\n`);
+    commitAll(repo, "chore: name the check that runs the suite");
+  }
   /** Starts the chain again and gives it once it rests in the state, read from the messages after the start alone. */
   async function again(c: Client, id: number, state: Chain["state"]): Promise<Chain> {
     c.messages.length = 0;
@@ -428,6 +434,35 @@ describe("the broad gate of a work item's chain", () => {
     expect(chain.says).toBe("The broad gate failed: the command reached its time limit and was stopped.");
     expect(chain.stages.at(-1)).toMatchObject({ kind: "gate", state: "failed", gate: { exitCode: null } });
     expect(await gateEntries(c, a.id, 3)).toMatchObject([{ state: "failed", stopped: "limit" }]);
+    await gone(pids);
+  });
+
+  it("runs no broad gate where the base names the check on GitHub that runs it: the inspector clears the commit of round 1's record, the pull request opens, no gate stage, no record, no entry of the ledger and no turn on the machine stands for it, and the work item's inspection reads cleared (acceptance rows 24 and 30 of #1795)", async () => {
+    const stood = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: "exit 1", roleAdapter: roles({ proofer: clean }) });
+    const { c, made } = stood;
+    const a = stood.workItems[0]!;
+    runnerOnMain(made.repo, "suite");
+    const read = head(a.worktree);
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["inspection", "finished"], ["pull-request", "finished"]]);
+    expect(git(a.worktree, "show", `HEAD:${DIRECTORY}/inspection.md`)).toContain(`target: ${read} against `);
+    expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
+    expect(await gateEntries(c, a.id, 2)).toEqual([]);
+    expect(readHeavyRuns(stood.runDir)).toEqual([]);
+    expect(await c.until(() => (c.workItem(a.id)?.inspection?.state === "cleared" ? c.workItem(a.id)?.inspection?.commit : undefined))).toBe(read);
+  });
+
+  it("runs the broad gate where the base's `Test runner` does not read, and the chain's sentence while the command runs says which value it did not read (acceptance row 3 of #1795)", async () => {
+    const out = outside();
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const a = workItems[0]!;
+    runnerOnMain(made.repo, "");
+    expect(await c.startChain(a.id)).toBe("done");
+    await gateRuns(c, a.id);
+    expect(c.workItem(a.id)?.chain?.says).toBe("The broad gate is running. At the work item's base, `Test runner` of `agentory/config.json` holds an empty string, and its value is `local` or the name of one check, as GitHub lists it on a pull request, so Owlery runs the broad gate on this machine.");
+    const pids = await pidsIn(out);
+    expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
+    await c.chain(a.id, "stopped");
     await gone(pids);
   });
 

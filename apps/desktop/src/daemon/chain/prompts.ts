@@ -20,6 +20,8 @@ import type { MergeAfter } from "../round-commits";
 import { type MergeDropped, droppedLines } from "./merge-drops-lines";
 import type { WorkflowChanged } from "../workflow-choice";
 import type { CheckChange } from "../gate-checks";
+import type { RunnerChanges } from "../test-runner-changes";
+import { runnerChangeLines, runnerLine } from "./test-runner-lines";
 import type { FindingChain } from "./finding-chains";
 import type { Recurrence } from "./recurrences";
 import type { Carried, Reversal, Settlement, Weighing } from "./step";
@@ -430,6 +432,13 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * gate's record, and says that no path of the gate's input differs between
  * it and the target.
  *
+ * `testRunner` is the name of the check on GitHub that the work item's base
+ * names as the one that runs the broad gate (`Standing.testRunner`). Where it
+ * is given, one line stands in the place of the gate's record and its commit
+ * (`test-runner-lines.ts#runnerLine`). `runnerChanges` is what the branch
+ * changed of that key, given under no name too, and of the files the check
+ * may run from (`test-runner-lines.ts#runnerChangeLines`).
+ *
  * `checks` names each check of the work item's inspector module beyond the
  * broad gate, with the commit its newest run passed on where that is not the
  * inspected commit and null where it is, `after` true where that commit
@@ -471,7 +480,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[] }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
@@ -485,8 +494,8 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     `- Your verdict's target line: \`target: ${given.target}\``,
     `- The routing: \`${given.directory}/routing.md\``,
     given.rounds.length === 0 ? "- The round records: none, since the work item's route takes no review round" : `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
-    `- The broad gate's record: \`${given.directory}/trail/gate.md\``,
-    ...(given.gate === null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
+    given.testRunner == null ? `- The broad gate's record: \`${given.directory}/trail/gate.md\`` : runnerLine(given.testRunner, config, `${given.directory}/trail/gate.md`),
+    ...(given.gate === null || given.testRunner != null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
     ...checkLines(given.checks ?? []),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(given.frame ? [`- The frame: \`${given.directory}/frame/\``] : []),
@@ -511,6 +520,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     "",
     ...workflowChangedLines(given.changed ?? null),
     ...checkChangeLines(given.checkChanges ?? [], config),
+    ...(given.runnerChanges ? runnerChangeLines(given.runnerChanges, given.testRunner ?? null, config) : []),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }

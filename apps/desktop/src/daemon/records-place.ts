@@ -44,7 +44,7 @@ function readmeText(): string {
     "",
     "Owlery keeps the work records of this repository here, and commits them. The first line of this file is the marker the pull request check reads: leave it as it is.",
     "",
-    "- `config.json` holds what this repository says about itself. `Broad gate` is the command that must pass on a commit before it is inspected. `Commit and pull request language` and `Record language` name the language of commits and of records.",
+    "- `config.json` holds what this repository says about itself. `Broad gate` is the command that must pass on a commit before it is inspected, or, where `Test runner` names the check on GitHub that runs it, on the pull request's head before Owlery merges. `Commit and pull request language` and `Record language` name the language of commits and of records.",
     "- `threads/<work-item-id>/` holds one work item's records: how it was routed, its design, its review rounds, the broad gate's run, the inspection, and `decisions.md`, the decisions made for it without asking and the questions it was parked with.",
     "",
     `The check runs on every pull request from \`${WORKFLOW}\`. It judges a pull request whose branch a \`routing.md\` under \`threads/\` names, and passes every other one unjudged.`,
@@ -763,7 +763,7 @@ export async function setUpRecords(folder: string, broadGate: string, version: s
   if (plan.blocked !== null) throw new Error(plan.blocked);
   const writes = plan.files.filter((file): file is { path: string; text: string } => file.text !== null);
   if (writes.length === 0) return;
-  if (broadGate.trim() === "" && writes.some((file) => file.path.endsWith("/config.json"))) throw new Error("The broad gate command is empty. Type the command that must pass before a commit is inspected.");
+  if (broadGate.trim() === "" && writes.some((file) => file.path.endsWith("/config.json"))) throw new Error("The broad gate command is empty. Type the command that must pass on a work item's commit before Owlery merges it.");
   const paths = writes.map((file) => file.path);
   const madeFiles: string[] = [];
   const madeFolders: string[] = [];

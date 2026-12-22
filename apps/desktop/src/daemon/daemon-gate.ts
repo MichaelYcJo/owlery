@@ -14,7 +14,7 @@ import type { ChainStage, GateRun } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import { afterFailure, gateAt, newestFailureOf, rejectedAt } from "./chain/failed-gate";
-import { ChainStop, StageStopped, gateNotRunSays } from "./chain/says";
+import { ChainStop, StageStopped, gateNotRunSays, withRunnerUnread } from "./chain/says";
 import type { ChainBase } from "./chain/standing";
 import type { FailureStanding, Standing } from "./chain/step";
 import { withNewestStage, withStageReplaced } from "./chain/store";
@@ -30,7 +30,7 @@ import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
 import { type Leftovers, type ProcessesRead, earlierLeftWords, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
-import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept, stopRead } from "./gate-stage";
+import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
 import { inspectionRowsStop } from "./memo-hold";
@@ -166,7 +166,9 @@ export class GateSubject {
 
   /**
    * Runs the check `check` of the work item's inspector module, which the
-   * gate's step of its chain owes (`chain/step.ts#checkOwed`): the command
+   * gate's step of its chain owes (`chain/step.ts#checkOwed`), so the broad
+   * gate only where the work item's base names no check in `Test runner` that
+   * runs it: the command
    * its key of the records root's `config.json` holds in the worktree, the
    * `Broad gate` key for the broad gate and its entry of `Heavy commands`
    * for another check (`gate-checks.ts#checkCommandOf`), handed whole to
@@ -349,6 +351,8 @@ export class GateSubject {
     const place = this.placeOf(item, directory);
     // The sentence of why the declaration of the check's input was not read, beside each of the chain's sentences of the run.
     const unread = gateInputUnread(standing, check);
+    // The sentence of why the base's `Test runner` did not read, which stands after those.
+    const runner = runnerUnread(standing, check);
     let owed: Awaited<ReturnType<typeof gateOwed>>;
     try {
       owed = await gateOwed(place, standing, base, check);
@@ -378,7 +382,7 @@ export class GateSubject {
       const asked = this.machine.turnGiver().ask({ folder: worktree, name: owed.check.command.config, place: "gate", alone: earlier !== null, gone: gate.asking.signal });
       const waiting = gateWaiting(asked.waits, { round, command: owed.command, check, startedAt: now(), earlierLeft: earlier?.again.left ?? null, unread });
       const listed = waiting?.stage;
-      if (waiting !== null) this.chainStart.chainSet(item.id, { ...before, says: waiting.says, stages: withNewestStage(before.stages, waiting.stage) });
+      if (waiting !== null) this.chainStart.chainSet(item.id, { ...before, says: withRunnerUnread(waiting.says, runner), stages: withNewestStage(before.stages, waiting.stage) });
       /** Fails the stage that waited, which no command ran for, with why. */
       const unstarted = (failure: string): void => {
         const chain = this.store.workItem(item.id)?.item.chain;
@@ -417,7 +421,7 @@ export class GateSubject {
       // The stage holds the id of the shell that leads the command's process group, which the next daemon reads where this one ends before the command does (`daemon-chain-start.ts#ChainStartSubject.resumeCut`).
       const working: ChainStage = { kind: "gate", round, state: "working", failure: null, startedAt, endedAt: null, headlessId: null, refusals: 0, gate: run, ...(started.pid === undefined ? {} : { pid: started.pid }) };
       // The stage that waited becomes the one that runs, and a gate whose turn came at once is listed as it starts.
-      this.chainStart.chainSet(item.id, { ...listing, says: gateRunsSays(check, earlier?.again.left ?? null, unread), stages: listed === undefined ? withNewestStage(listing.stages, working) : withStageReplaced(listing.stages, listed, working) });
+      this.chainStart.chainSet(item.id, { ...listing, says: withRunnerUnread(gateRunsSays(check, earlier?.again.left ?? null, unread), runner), stages: listed === undefined ? withNewestStage(listing.stages, working) : withStageReplaced(listing.stages, listed, working) });
       // The command's process has exited before anything else of the chain happens in the worktree.
       const end = await started.ended;
       const ran = this.machine.turnGiver().ran(asked, given, { exitCode: end.exitCode, peakMemory: memory.stop() });

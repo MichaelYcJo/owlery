@@ -3,8 +3,9 @@
 // of the skeletons Owlery holds (`shared/protocol-skeletons.ts#SKELETONS`),
 // the content of each of that skeleton's session stages and an inspector
 // module, and the module's file `inspectors/owl-chain.json`, which
-// names the checks Owlery runs before the inspection, the inspector's own
-// stage and the record it answers with. A stage's content is the role it runs
+// names the checks Owlery runs before the inspection, the broad gate but where
+// the base names the check on GitHub that runs it, the inspector's own stage
+// and the record it answers with. A stage's content is the role it runs
 // as, its agent's definition, the documents its launch carries after the two
 // of every role, the provider, which is the adapter's name, and its model,
 // where null is the CLI's own default. Each path is read from the bundle's
@@ -255,8 +256,9 @@ function stageAt(at: Reading, value: unknown, key: string, pair: RoleStage, read
  * and `command` alone, whose `name` holds to `CHECK_NAME` and whose
  * `command` holds the key `config` alone, a text that is not empty. No two
  * checks share a name or a `config`, and the list holds the broad gate's
- * check (`BROAD_GATE_CHECK`) once: the pull request check owes its run
- * whatever the module names, and no other check is named `broad gate` or
+ * check (`BROAD_GATE_CHECK`) once: its run is owed whatever the module
+ * names, by Owlery or by the check on GitHub that the base names in `Test
+ * runner`, and no other check is named `broad gate` or
  * has the `config` `Broad gate`. It throws the refusal at the key of the
  * first defect, the checks read in the list's order and each check's keys
  * in the order above.
@@ -277,7 +279,7 @@ export function checksForm(at: Reading, value: unknown): Check[] {
     if (config === BROAD_GATE_NAME && name !== BROAD_GATE_CHECK.name) refuse(at, `${key}.name`, `it names "${name}", and the check that runs "${BROAD_GATE_NAME}" is named "${BROAD_GATE_CHECK.name}"`);
     checks.push({ name, command: { config } });
   }
-  if (!checks.some(({ name }) => name === BROAD_GATE_CHECK.name)) refuse(at, "checks", `it holds no check { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } }, the broad gate, whose run the pull request check owes whatever the module names`);
+  if (!checks.some(({ name }) => name === BROAD_GATE_CHECK.name)) refuse(at, "checks", `it holds no check { "name": "${BROAD_GATE_CHECK.name}", "command": { "config": "${BROAD_GATE_NAME}" } }, the broad gate, whose run is owed whatever the module names`);
   return checks;
 }
 

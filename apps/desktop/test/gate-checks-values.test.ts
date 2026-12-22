@@ -19,7 +19,7 @@ const LINT: Check = { name: "lint", command: { config: "lint" } };
 const configOf = (more: object = {}): string => `${JSON.stringify({ "Broad gate": "true", "Heavy commands": { lint: "true" }, "Check inputs": { "Broad gate": ["feature.txt"], lint: ["src/"] }, Workflow: "mine", ...more }, null, 2)}\n`;
 
 describe("which check the gate's step owes", () => {
-  const broadHolds = { gateCommit: "a".repeat(40), sinceGate: [], droppedSinceGate: [], directory: DIRECTORY };
+  const broadHolds = { testRunner: null, gateCommit: "a".repeat(40), sinceGate: [], droppedSinceGate: [], directory: DIRECTORY };
   const broadOwed = { ...broadHolds, sinceGate: ["feature.txt"] };
   const lint = (holds: boolean): CheckStanding => ({ name: "lint", commit: holds ? "b".repeat(40) : null, holds, inputUnread: null });
 
@@ -41,6 +41,15 @@ describe("which check the gate's step owes", () => {
   it("owes the broad gate where it does not hold, whatever the list names, so no inspection is owed while its run does not hold", () => {
     expect(checkOwed({ ...broadOwed, checks: [LINT], beyond: [lint(true)] })).toBe("broad gate");
     expect(checkOwed({ ...broadHolds, checks: [LINT], beyond: [lint(true)] })).toBeNull();
+  });
+
+  it("owes no run of the broad gate where the base names the check that runs it, whatever its runs, and the module's other checks as without the name (acceptance rows 24 and 25 of #1795)", () => {
+    const named = { ...broadOwed, testRunner: "suite" };
+    for (const broad of [named, { ...named, gateCommit: null }, { ...named, droppedSinceGate: ["feature.txt"] }]) {
+      expect(checkOwed({ ...broad, checks: [BROAD], beyond: [] })).toBeNull();
+      expect(checkOwed({ ...broad, checks: [BROAD, LINT], beyond: [lint(false)] })).toBe("lint");
+      expect(checkOwed({ ...broad, checks: [LINT, BROAD], beyond: [lint(true)] })).toBeNull();
+    }
   });
 });
 

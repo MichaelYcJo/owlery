@@ -1,6 +1,6 @@
 // What the gate's stage decides, from the values its subject read
 // (`daemon-gate.ts#GateSubject`): the sentence of why a check's input was not
-// read, the stage listed while the gate waits for its turn on the machine and
+// read and why the base's `Test runner` was not, the stage listed while the gate waits for its turn on the machine and
 // the chain's sentence with it and while the command runs, whether the head
 // is read again once a waited turn comes and what the gate does once its ask
 // ends, the stop kept where two arrive and the one a run reads where a stop
@@ -37,6 +37,11 @@ export interface GateFailed {
 /** Why the declaration of the input of the check `check` was not read, as the standing gives it (`chain/step.ts#Standing.gateInputUnread`, `#CheckStanding.inputUnread`): the broad gate's, or the check's own beyond it; none where it was read or no such check stands. */
 export function gateInputUnread(standing: { gateInputUnread: string | null; beyond: readonly { name: string; inputUnread: string | null }[] }, check: string): string | null {
   return check === BROAD_GATE ? standing.gateInputUnread : (standing.beyond.find(({ name }) => name === check)?.inputUnread ?? null);
+}
+
+/** Why the base's `Test runner` did not read, as the standing gives it (`chain/step.ts#Standing.testRunnerUnread`), for a run of the broad gate, which that key alone could have taken off the machine: none for another check. */
+export function runnerUnread(standing: { testRunnerUnread: string | null }, check: string): string | null {
+  return check === BROAD_GATE ? standing.testRunnerUnread : null;
 }
 
 /**

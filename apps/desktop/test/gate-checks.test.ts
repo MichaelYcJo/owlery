@@ -76,8 +76,8 @@ function recordRun(repo: string, check: string | null, base: string): string {
 
 /** The checks' part of the chain's standing at the repository's head. */
 async function checksStanding(repo: string, directory: string) {
-  const { checks, beyond, gateCommit, sinceGate, droppedSinceGate } = await standingOf(repo, directory, head(repo), "main", "head");
-  return { checks, beyond, gateCommit, owed: checkOwed({ checks, beyond, gateCommit, sinceGate, droppedSinceGate, directory: DIRECTORY }) };
+  const { checks, beyond, testRunner, gateCommit, sinceGate, droppedSinceGate } = await standingOf(repo, directory, head(repo), "main", "head");
+  return { checks, beyond, gateCommit, owed: checkOwed({ checks, beyond, testRunner, gateCommit, sinceGate, droppedSinceGate, directory: DIRECTORY }) };
 }
 
 describe("the checks of the module a work item runs at a commit", () => {

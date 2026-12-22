@@ -117,15 +117,18 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
  *   the inspection lapsed by the head, read against the base the order
  *   reads (`commit-reads.ts#pathsSinceCleared`), or, where none did, the
  *   step the order owes: the gate, after a merge of the base whose
- *   resolution git made, or the verifying round, where the verdict confirms
+ *   resolution git made or where the base stopped naming the check that ran
+ *   the suite in its place, or the verifying round, where the verdict confirms
  *   no close of a finding a small last fix pass owes a confirmation
  *   (`chain/step.ts#unconfirmedBy`), naming those findings.
  *
  * `base` is what round 1's target names the branch against (`roundBase`),
+ * `stored` the bases the work item stores, whose `Test runner` the order
+ * reads (`chain/standing.ts#standingOf`),
  * and `workflowOf` reads the work item's workflow (`NO_BUNDLE` where none is
  * given). It throws what git throws other than through a `ChainStop`.
  */
-export async function inspectionAt(worktree: string, directory: string, head: string, base: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
+export async function inspectionAt(worktree: string, directory: string, head: string, base: string, stored: readonly (string | null)[], workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
   const place = relative(worktree, directory);
   const text = await fileAt(worktree, head, join(place, INSPECTION_FILE));
   const verdict = text === null ? null : lastVerdict(text);
@@ -138,7 +141,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
   let against: string;
   let unconfirmed: string[] = [];
   try {
-    const standing = await standingOf(worktree, directory, head, base, "head");
+    const standing = await standingOf(worktree, directory, head, base, "head", stored);
     step = await stepAt(workflowOf, worktree, directory, head, standing);
     read = standing.directory;
     against = standing.base;
@@ -164,7 +167,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
 export async function workItemInspection(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
   const directory = workItemDirectory(item.worktree, item.branch);
   if (directory === null) return null;
-  return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), workflowOf);
+  return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), [item.baseBranch, item.baseCommit], workflowOf);
 }
 
 /**
@@ -206,7 +209,7 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
   // A choice or a workflow file that does not read owes no step, as `stepAt` reads a refusal, so `reviewed` is null, as for records that do not read.
   if (skeleton === null) return { route: shown, reviewed: null, roles, skeleton };
   try {
-    const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
+    const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head", [item.baseBranch, item.baseCommit]));
     return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles, skeleton };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
@@ -229,7 +232,7 @@ export async function refusedAt(item: Pick<WorkItem, "worktree" | "branch" | "ba
   const directory = workItemDirectory(item.worktree, item.branch);
   if (directory === null) return null;
   try {
-    await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head");
+    await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head", [item.baseBranch, item.baseCommit]);
     return null;
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
