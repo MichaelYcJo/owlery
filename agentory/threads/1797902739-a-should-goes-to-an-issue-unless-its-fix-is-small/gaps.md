@@ -9,4 +9,4 @@
 
 ## Not done
 
-nothing
+A daemon that ends between writing a judgment's decision and committing it leaves that decision and its step in the worktree, beside the ones a judgment made again writes. The window stood before this work for every judgment `apps/desktop/src/daemon/daemon-chain-run.ts#recordJudgment` writes, and its repair has to keep a word a person put on the stale block, so it is issue #1807 and not part of this work.
