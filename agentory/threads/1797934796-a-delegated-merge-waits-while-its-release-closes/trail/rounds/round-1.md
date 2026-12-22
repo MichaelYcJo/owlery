@@ -37,6 +37,12 @@ Another repair is to let an archived work item whose pull request merged count a
     }
 ```
 
+```aicd
+verdict: fixed 80b59a270
+answer: The first repair: a read that finds no work item left that is not archived lifts the hold, unless the release's own pull request waits for the person's merge. It stores no `liftedBy`, since no pull request lifted it, so a closing release does not begin and lift the hold in turn. The end to end case of `daemon-release-hold.test.ts` archives the merged work, lets the late work merge, waits for the old settle's open pull request by name with no hold, and once that one is closed goes on to a new settle, the release's merge and the tag. Two cases of `daemon-release-settle.test.ts` hold the closing release and the release whose merge the person kept.
+location: `apps/desktop/src/daemon/daemon-release-close.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 2. After a restart the hold a person lifted begins again once the branch has moved, and the release is merged and tagged without the work it was stopped for
 
 ```aicd
@@ -82,6 +88,12 @@ return;
 // hold: `lifts` is no longer asked here, so the method begins the hold alone, as it does now
 ```
 
+```aicd
+verdict: fixed 80b59a270
+answer: `liftedBy` is stored with the close and takes the place of `settleStopped`, which is gone. What the set handled, and the case of `daemon-release-settle.test.ts` that holds it now: the settle's closed pull request at later reads with the tip moved, the case "keeps the hold lifted once the branch moved past the tip"; the same after a restart, with the tip moved and with the setting turned off under Owlery's merge, the A6c case; the release's pull request closed and open again, beside the settle's closed one and at a tip whose settle has none, the case "opens again", which 712d83170 and 9bca732b5 completed; the hold begun again, which forgets what lifted it, the case that turns the setting off and `releases.test.ts`. The second gap of `trail/phases/phase-1.md` describes its own commit and no longer holds.
+location: `apps/desktop/src/daemon/daemon-release-close.ts`, `apps/desktop/src/daemon/releases.ts`, `apps/desktop/src/shared/protocol-release.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 3. A closing release whose hold the settle's closed pull request lifted stays without a hold once the person turns the settle setting off
 
 ```aicd
@@ -99,6 +111,12 @@ The fix of finding 2 covers it by `!reach.settles` in the same condition. Where 
 
 ```ts
       if (release.close?.holdsSince === null && (!reach.settles || !this.settleStopped.has(release.id))) await this.reopened(release, reach);
+```
+
+```aicd
+verdict: fixed 5aaa3b732
+answer: `followClose` begins the hold again where a read lifted it, the person kept the release's merge and the setting is off, whichever read that was, one that found no work left among them. The snippet asked the setting alone. With Owlery's merge that would begin the hold while the work the person stopped the close for is still open, leave that work out and ship the release, so there `openClose` begins it once the close is owed. One case of `daemon-release-settle.test.ts` holds each of the two.
+location: `apps/desktop/src/daemon/daemon-release-close.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
 ```
 
 ### 4. A work item whose committed routing keeps its merge with the person is left out by the close, and the release ships without it and without a word
@@ -128,6 +146,12 @@ const rows = at === null || directory === null ? null : routeRows((await fileAt(
 const keepsMerge = rows !== null && rows.merge !== "Owlery";
 ```
 
+```aicd
+verdict: fixed 80b59a270
+answer: `openClose` reads the routing at the branch's head of each work item the stored route would leave out, and `heldBack` leaves out none whose committed row gives the merge to another party (`HeldItem.keepsMerge`). The close waits for it and names it. One whose branch commits no routing that reads is left out as before. Cases in `daemon-release-settle.test.ts` and `release-hold.test.ts`. The gap of `trail/phases/phase-2.md` on the committed routing describes its own commit and no longer holds.
+location: `apps/desktop/src/daemon/release-hold.ts`, `apps/desktop/src/daemon/daemon-release-close.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 5. A held work item says the release's tag is still missing where the tag stands on another commit
 
 ```aicd
@@ -144,6 +168,12 @@ Why it matters: once the release's pull request merged, the close also waits whe
 ```
 
 The text is pinned in `apps/desktop/test/release-hold.test.ts:91`, and `git grep -n -F 'is still missing' -- apps/desktop docs` lists no other statement of it in the window. The search is a sample: `docs/architecture.md` says "until the release's tag stands on the remote", which stays as it is.
+
+```aicd
+verdict: fixed 80b59a270
+answer: The sentence says that the tag does not stand on that merge yet, as proposed, which holds where the tag is missing and where it stands on another commit. The case of `release-hold.test.ts` gives it a close that found the tag elsewhere. The words "names the missing tag" of `trail/phases/phase-1.md` describe that phase's commit.
+location: `apps/desktop/src/daemon/release-hold.ts`
+```
 
 ## Confirmations
 
