@@ -323,7 +323,7 @@ async function toInspection(repo: string, main: string): Promise<string> {
 }
 
 describe("the part of the branch the inspector is handed (#516)", () => {
-  it("gives the inspection after the newest verdict what it is started with to go on from that one's session: the session and the head it started on, and the prompt with the paths and the diff since the commit it read, where a new session after a withheld verdict is handed the branch's whole diff; and gives none to a first inspection and where the branch no longer holds the commit the verdict names (S7, S9 of #1794)", async () => {
+  it("gives the inspection after the newest verdict what it is started with to go on from that one's session: the session and the head it started on, and the prompt with the paths and the diff since the commit it read, where a new session after a withheld verdict is handed the branch's whole diff; and gives none to a first inspection and where the branch no longer holds the commit the verdict names, and one under a route with no review round (S7, S9 of #1794)", async () => {
     /** Commits run 1 with the verdict given on the gate's commit, then a repair of the changelog alone, which owes no round and no gate, and gives the commit run 1 names. */
     const repaired = (verdict: string, committed: { on: string; read: string }) => async (repo: string, main: string) => {
       committed.read = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, verdict });
@@ -359,6 +359,18 @@ describe("the part of the branch the inspector is handed (#516)", () => {
     });
     expect(apart.standing.verdictCommit).not.toBeNull();
     expect(apart.mayResume).toBeNull();
+
+    // Under a route with no review round, no round read the branch after the verdict.
+    const straight = await gated(undefined, undefined, (repo, main) => {
+      write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY, null, { route: "inspection", destination: "stop", answered: TODAY }));
+      commitAll(repo, "chore: declare the work item's routing");
+      commitGateRun(repo, { workItem: NAME, base: main });
+      commitVerdict(repo, { workItem: NAME, verdict: "withheld reason: the changelog is missing" });
+      write(repo, `${DIRECTORY}/changelog.md`, "# Changelog\n");
+      return commitAll(repo, "docs: write the changelog");
+    });
+    expect(straight.standing.rounds).toEqual([]);
+    expect(straight.mayResume).not.toBeNull();
   });
 
   it("hands the inspector that follows a lapsed inspection the part that changed since the cleared commit: a commit after the inspection owes a verifying round on the commits after round 1's target and the gate, and the prompt names run 1 and its cleared commit and holds the paths that differ since that commit and no other path of the source", async () => {
