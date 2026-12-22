@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite with its built-app files, the repository-wide lint and the typecheck over the whole branch | the broad run: each phase runs its narrow runs alone, phase 1 ran none of the five built-app files that read the role bundle, phase 2 none of the 72 that read its change, phase 3 ran neither its 72 nor 162 files of `process`, `daemon` and `pty` that a search of their text showed no reader of its change in, and phase 4 left 68 of its 72 and 189 of its 209 files of `process`, `daemon` and `pty`, which `trail/phases/phase-4.md` sorts |
+| closed The whole suite with its built-app files, the repository-wide lint and the typecheck over the whole branch | ran `node scripts/gate.mjs` at `15a4a4ab5`: every test file and the typecheck ran, and the ten files that failed passed when the gate ran them again, one of them in a run of its own, as `trail/gate.md` holds |
 | closed On the real path, the built app weighs a round's one large and one small `should`: one commit holds the decision, the close and the filing step, the fix pass takes the small one with its grounds, and no round follows that the fix does not owe | ran `electron . --user-data-dir=<run>/app` at `e5690ff94`: the built app, over the records `trail/phases/phase-3.md` names, on a login, 2026-12-22. One commit held the decision (round-1#1 follow-up, round-1#2 fix), the close of the large finding and the step that files it. The fix pass then changed the small one alone, in one line of the program and one case, and the chain went on to the gate and the inspection with one round record on the branch |
 
 ## Not done
