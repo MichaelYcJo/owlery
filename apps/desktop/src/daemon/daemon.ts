@@ -258,7 +258,7 @@ export class Daemon {
     if (this.closed) throw new Error("the daemon closed before it listened");
     // The ready worktrees a daemon before left are found again, after the work items' blocks are given, and in the background: no client waits for git's listings.
     void this.parts.ready.start();
-    // The folders of checks' runs whose maker, a daemon before this one or a chain command, ended before their removal go in the background, and no client waits for them.
+    // The folders of checks' and heavy commands' runs whose maker, a daemon before this one, a chain command or the runner, ended before their removal go in the background, and no client waits for them.
     void removeLeftFolders(this.options.gateFolderParent);
     const server = new WebSocketServer({ host: "127.0.0.1", port });
     this.server = server;

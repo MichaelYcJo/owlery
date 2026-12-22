@@ -14,9 +14,9 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STAND_IN, suiteEnvironment, writeGitHome, writeStandIn } from "../scripts/test-in-electron.mjs";
+import { electronAt } from "./electron-stand-in";
 import { ownPath } from "./own-repository";
 import { git, temporaryClone, temporaryRepository } from "./repositories";
-import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 const cleanups: (() => void)[] = [];
@@ -51,14 +51,9 @@ function firstGit(path: string, name = "git"): string | undefined {
     });
 }
 
-/** A folder in which a stand-in for Electron that runs `body` stands where `require("electron")` looks under ELECTRON_OVERRIDE_DIST_PATH: the package's path.txt where that stands, and `electron` where it does not. */
+/** A folder in which a stand-in for Electron that runs `body` stands where `require("electron")` looks under ELECTRON_OVERRIDE_DIST_PATH. */
 function electronStandIn(body: string): string {
-  const dist = folder();
-  const pathFile = join(dirname(createRequire(import.meta.url).resolve("electron")), "path.txt");
-  const electron = join(dist, existsSync(pathFile) ? readFileSync(pathFile, "utf8") : "electron");
-  mkdirSync(dirname(electron), { recursive: true });
-  standIn(electron, body);
-  return dist;
+  return electronAt(folder(), body);
 }
 
 describe("the launcher's PATH", () => {
