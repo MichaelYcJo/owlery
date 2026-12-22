@@ -39,6 +39,12 @@ const listed: string[] = [];
 expect(listed).toEqual([work]);
 ```
 
+```aicd
+verdict: fixed 6741008e3
+answer: the assertion is taken as given. The case that runs under two accounts notes each folder the listing is asked of, and expects the one folder of the account whose round may go on. With `checkNoneRuns("resume", null,` in `daemon-role-sessions.ts` the case fails on that assertion. The code is unchanged.
+location: `apps/desktop/test/chain-resume.test.ts`
+```
+
 ### 2. The frame gives the reading of the saving in two places, and the one that decides leaves out the reopened findings
 
 ```aicd
@@ -58,6 +64,11 @@ Beside the medians it counts, for the resumed rounds and for the fresh ones, the
 
 <!-- the same section, after "the resume of that stage is taken out." -->
 Where resumed rounds reopen a smaller share of the closes they answer than fresh ones do, the orchestrator reads those closes again before it keeps the resume.
+```
+
+```aicd
+verdict: fixed 5656c4a2e
+answer: both sentences stand in *The reading that shows the saving* as given, so the section and the judgment in `frame/plan.md` say one thing. The finding's command still prints that section, the judgment and the rows of *Overlap with the release*, which name the reading and not what it holds. The same commit names S16 and S17 in phase 2's cell, which answers the nit.
 ```
 
 ## Confirmations
