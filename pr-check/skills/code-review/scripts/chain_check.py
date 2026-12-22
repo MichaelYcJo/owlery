@@ -2299,7 +2299,8 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
 # the records root's `config.json`, read as the base holds it
 # (`lib/config.py#test_runner`), so a branch cannot free itself of the gate
 # record. This check does not read how the named check ended: Owlery's merge
-# does, and the base's rules on GitHub do where they require it.
+# of a work item's pull request at a cleared head does, and the base's rules
+# on GitHub do where they require it.
 RUNNER_NAMED = (
     "`{key}` of `{config}` at `{baseline}` names `{name}` as the check that "
     "runs the repository's suite, so this check asks for no gate record "

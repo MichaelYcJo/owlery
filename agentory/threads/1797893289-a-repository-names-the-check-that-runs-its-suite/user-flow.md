@@ -14,7 +14,7 @@ flowchart TD
     press["The person presses Merge, and Owlery reads the work item's base, the pull request, the base it merges into and the check again"]
     again{"What did the press read?"}
     refused["The press is refused with the sentence that names the check and its state"]
-    unread["The press is refused with the sentence that a base could not be read, and which branch to fetch, or that the two bases name different checks"]
+    unread["The press is refused with the sentence that a base could not be read, which also says to fetch the branch the pull request merges into where the clone lacks it, or that the two bases name different checks"]
     github["GitHub merges the pull request, or refuses and its reason stands under the button"]
     more["The check runs again, or a fix is pushed, cleared and checked at the new head"]
 
