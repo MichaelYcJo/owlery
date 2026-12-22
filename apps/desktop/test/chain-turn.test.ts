@@ -361,7 +361,7 @@ describe("the act a turn owes at the step `fix-pass`", () => {
   const stage = (kind: ChainStage["kind"], round: number, state: ChainStage["state"] = "finished"): ChainStage => ({ kind, round, state, failure: null, startedAt: 1, endedAt: 2, headlessId: null, refusals: 0, gate: null });
   const pass = (round: number, open: number[] = [1]): Extract<Step, { is: "fix-pass" }> => ({ is: "fix-pass", round, open, reversals: [] });
   /** The records of a framed work item whose routing names a framer, with no judgment, settlement or fold. */
-  const FRAMED: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "atThird"> = { planning: "framer", framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [] };
+  const FRAMED: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "shoulds" | "weighings" | "atThird"> = { planning: "framer", framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [] };
   const RUN = { judged: null, first: false };
   const FOLD: Fold = { round: 2, findings: [1], grounds: "It asks for a second store." };
   const SETTLED = { id: 4, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says so." }] };
@@ -371,6 +371,11 @@ describe("the act a turn owes at the step `fix-pass`", () => {
     expect(fixPassAct(pass(3), [stage("round", 3)], 6, RUN, FRAMED)).toEqual({ is: "judgment", judged: 3 });
     expect(fixPassAct(pass(2), [stage("round", 2)], 6, { ...RUN, judged: 2 }, FRAMED)).toEqual({ is: "fold" });
     expect(fixPassAct(pass(3), [stage("round", 3)], 6, { ...RUN, judged: 2 }, FRAMED)).toEqual({ is: "judgment", judged: 3 });
+  });
+
+  it("owes the weighing of the round's open `should` findings before the judgment and the fold (#1790)", () => {
+    expect(fixPassAct(pass(1), [stage("round", 1)], 6, RUN, { ...FRAMED, shoulds: [1] })).toEqual({ is: "weighing" });
+    expect(fixPassAct(pass(2), [stage("round", 2)], 6, RUN, { ...FRAMED, shoulds: [1] })).toEqual({ is: "weighing" });
   });
 
   it("owes Owlery's decision where an open finding is at a chain's third finding, the settlement once the rounds do not converge or reach the ceiling, whatever a person's start says, since the daemon's chain settles", () => {

@@ -488,6 +488,23 @@ describe("a stage's prompt", () => {
     for (const given of [null, undefined, { ...settled, settled: [{ finding: 1, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "defer" as const, grounds: "No policy settles it." }] }]) expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled: given, reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("settlement");
   });
 
+  it("gives a fix pass after a weighing each open `should` weighed `fix` with its grounds and the decision, and none it sent on or a settlement closed since (#1790 Scope 5)", () => {
+    const weighed = { id: 3, round: 2, settled: [{ finding: 2, settles: "fix" as const, grounds: "One condition keeps the line." }, { finding: 3, settles: "follow-up" as const, grounds: "It alters a stored file." }, { finding: 4, settles: "fix" as const, grounds: "One word." }] };
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], weighed, reversals: [], drafts: [], runs: NO_RUNS };
+    expect(fixPassPrompt(given).shown.split("\n").slice(3, 8)).toEqual([
+      "- Its open findings: 1 and 2",
+      FIX_CLASS_LINE,
+      "- The weighing of the round's open `should` findings, decision 3, left these to fix, each with its grounds:",
+      "  - finding 2: One condition keeps the line.",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+    // After a `no` the settlement closed each `should`, so its own findings alone are named.
+    const settled = { id: 5, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says how." }, { finding: 2, settles: "follow-up" as const, grounds: "A `should`." }] };
+    const after = fixPassPrompt({ ...given, open: [1], settled }).shown;
+    expect(after).toContain("\n- The orchestrator's settlement, decision 5, left these to fix, each with its grounds:\n  - finding 1: The code says how.\n");
+    for (const shown of [after, fixPassPrompt({ ...given, weighed: null }).shown]) expect(shown).not.toContain("weighing");
+  });
+
   it("has the fix pass's prompt name each open finding at a chain's second finding with the finding before it, and say that one more return ends the fixing of every finding (#801 scenario 21, H5)", () => {
     // Finding 3 is located in the records alone, so its chain names it last and does not count it: the finding before it is the one counted before it.
     const returning = [{ finding: 1, findings: ["round-1#4", "round-3#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3", "round-3#3"], counts: 2 }];
@@ -558,6 +575,23 @@ describe("a stage's prompt", () => {
     expect(last({ command: "node scripts/documents-check.mjs" })).toEqual(["Run `node scripts/documents-check.mjs`, the command `Fast checks` of `agentory/config.json` names, once over the tree after your other runs and before you hand back, and act on its result as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says.", ""]);
     expect(last(null)).toEqual(["`agentory/config.json` names no command under `Fast checks`.", ""]);
     expect(last({ unread: "`Fast checks` holds no command line, a text that is not white space alone" })).toEqual(["In `agentory/config.json`, `Fast checks` holds no command line, a text that is not white space alone, so this prompt names no command of fast checks.", ""]);
+  });
+});
+
+describe("the prompts of the two parties that judge the build", () => {
+  /** An order to run something: `run` as the verb that opens a clause or follows who is told, or a tool that runs the suite. A prompt also names runs, such as one a check passed or a run of lines, which orders nothing. */
+  const RUN_ORDER = /(?:^|[.:;,`] |\b(?:and|or|then|to|you|must|may|not|never) )run (?!\d)|\bre-?run\b|\b(?:pnpm|npm|npx|vitest)\b|test-in-electron|Tests reading paths/iu;
+
+  it("order no run in a round's prompt and in the inspection's, with every line either can hold, so neither party is sent to the cases a passed run answers; the block of a crafter's prompt that orders runs is found by the same reading (S8 of #1790)", () => {
+    const where = { worktree: WORKTREE, directory: DIRECTORY, decisions: true, paths: ["src/a.ts"], diff: "" };
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json"] };
+    const batches = [`${DIRECTORY}/trail/comments/batch-1.md`];
+    const drops = { why: null, merged: B, runs: [{ path: "src/a.ts", first: 3, last: 3, lines: ["const kept = 1;"], commits: [B] }], notRead: [{ path: "src/b.png", why: "no lines" as const }] };
+    const round = roundPrompt({ ...where, round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], merges: [{ merge: B, paths: ["src/a.ts"], why: null }, { merge: A, paths: [], why: "it has 3 parents" }], dropped: [{ merge: B, message: "Merge main", drops }], changed, lapsed: { run: 1, commit: A, commits: [{ commit: B, subject: "feat: say more" }] }, batches, failures: [`${DIRECTORY}/trail/gate-failures/failure-1.md`], merged: [`${DIRECTORY}/trail/merges/merge-1.md`] });
+    const inspection = inspectionPrompt({ ...where, run: 2, target: `${A} against main`, gate: B, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: { run: 1, commit: B }, carried: [{ id: 4, question: "Which base?" }], owed: ["round-1#1"], changed, checks: [{ name: "lint", commit: B }, { name: "types", commit: HEAD, after: true }], checkChanges: [{ check: "lint", key: "`Broad gate`", before: "lint .", after: null }], notes: true, lastRound: { target: B, recordsOnly: ["round-1#2"], unread: [HEAD] }, batches });
+    for (const { shown } of [round, inspection]) expect(shown.split("\n").filter((line) => RUN_ORDER.test(line))).toEqual([]);
+    const ordered = heavyRunsLines({ ...NO_RUNS, runs: [{ name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/"], changed: ["src/renderer/view.ts"], refused: null, files: [] }], tests: { command: "node list.mjs", asked: 1, files: ["test/view.test.ts"], failed: null } });
+    expect(ordered.filter((line) => RUN_ORDER.test(line)).some((line) => line.startsWith("Run each command whose input changed"))).toBe(true);
   });
 });
 

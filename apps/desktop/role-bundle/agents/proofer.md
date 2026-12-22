@@ -280,6 +280,24 @@ group does not already cover is a `should` finding. A case that holds no
 fact the frame states is the exception, and `skills/code-review/SKILL.md`
 *The record* weighs it.
 
+**A finding that leaves the issue unmet is a `must`.** Where a *Done when*
+item or a decision of the issue does not hold until a finding is fixed,
+write `severity: must`, whichever rule here or in
+`skills/code-review/SKILL.md` calls a finding of its kind a `should`. Where
+you doubt whether the issue is met without the fix, write `must` too: where
+Owlery's daemon runs the chain, a `should` goes to a follow-up issue unless
+its fix is small, and in a pane the fix pass takes it.
+`docs/forms/the-round-record.md` *The round record* says what each word is.
+
+**A run that passed answers its cases, and you run none of them again to
+learn it.** The run is the broad gate's newest in `trail/gate.md`, or one
+that a phase record or a close block's `answer:` names, and it answers a
+case for as long as no commit after it changes what that case reads. Read
+that run at the step that opens the record holding it, and take no run whose
+only question is whether such a case passes. A probe of a question of your
+own, such as whether a case fails once you break the code it holds, stays
+yours to run.
+
 **The broad gate is not yours, and its label is.** The crafter hands over
 with the suite labelled `unverified`, and what you check is whether that
 label is honest, not whether the number is green. An instruction you

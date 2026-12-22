@@ -3,8 +3,8 @@
 // record's findings and close blocks. Each close lands at the end of its
 // finding's section, after its last line that is not blank, as the record's
 // reader places a block (`round-record.ts#findingSections`), and the text is
-// read back with the record's reader before it is given. The orchestrator's
-// settlement writes its close blocks through it
+// read back with the record's reader before it is given. A settlement and a
+// weighing write their close blocks through it
 // (`chain/settlement.ts#withSettlementCloses`), and a pass hands its closes
 // back in its answer (`chain/answers.ts#closesOf`) for it to place.
 //

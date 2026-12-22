@@ -282,14 +282,14 @@ export function judgedAct(judged: { route: OrchestratorRoute["route"]; asked: bo
 
 /**
  * What a turn at the step `fix-pass` owes, one act for each turn: the
- * orchestrator's judgment of convergence, with the round the run's `judged`
- * takes where it answers yes; Owlery's decision that the rounds are not
+ * weighing of the round's open `should` findings; the orchestrator's judgment
+ * of convergence, with the round the run's `judged` takes where it answers yes; Owlery's decision that the rounds are not
  * converging (`chained`); the settlement; the fold; the reframe for the
  * round's fold the standing holds; the chain's stop where the standing holds
  * no such fold; or the fix pass, with whether a pass on the record already
  * finished, which makes this one the second.
  */
-export type FixPassAct = { is: "judgment"; judged: number } | { is: "chained" } | { is: "settlement" } | { is: "fold" } | { is: "reframe"; fold: Fold } | { is: "stops"; says: string } | { is: "pass"; second: boolean };
+export type FixPassAct = { is: "weighing" } | { is: "judgment"; judged: number } | { is: "chained" } | { is: "settlement" } | { is: "fold" } | { is: "reframe"; fold: Fold } | { is: "stops"; says: string } | { is: "pass"; second: boolean };
 
 /** The run's state the act at the step `fix-pass` reads: the round this run's judgment of convergence was answered yes after, or null, and whether the step is the first of a start a person made. */
 export interface PassRun {
@@ -301,17 +301,17 @@ export interface PassRun {
  * What a turn at the step `fix-pass` owes, from `chain/step.ts#gateBefore`'s
  * answer for the daemon's chain, which settles where the rounds do not
  * converge or reach the ceiling, so its gate owes no stop at the ceiling:
- * the judgment, `chained`, the settlement, the fold, or the reframe with the
+ * the weighing, the judgment, `chained`, the settlement, the fold, or the reframe with the
  * round's fold, or the stop with the sentence that no fold of the round
  * stands to reframe for. Where the gate owes nothing it owes the pass, the
  * second on its record where a pass already finished on it
  * (`chain/step.ts#passedBefore`). The run's `judged` answers the judgment
  * only for its own round.
  */
-export function fixPassAct(step: Extract<Step, { is: "fix-pass" }>, stages: readonly ChainStage[], ceiling: number, run: PassRun, standing: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "atThird">): FixPassAct {
+export function fixPassAct(step: Extract<Step, { is: "fix-pass" }>, stages: readonly ChainStage[], ceiling: number, run: PassRun, standing: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "shoulds" | "weighings" | "atThird">): FixPassAct {
   const gate = gateBefore(step, stages, ceiling, { judged: run.judged === step.round, first: run.first, settles: true }, standing);
   if (gate === "judgment") return { is: "judgment", judged: step.round };
-  if (gate === "chained" || gate === "settlement" || gate === "fold") return { is: gate };
+  if (gate === "weighing" || gate === "chained" || gate === "settlement" || gate === "fold") return { is: gate };
   if (gate === "reframe") {
     // The gate owes the reframe only where the record holds a fold of the round that folded findings.
     const fold = standing.folds.find((each) => each.round === step.round);

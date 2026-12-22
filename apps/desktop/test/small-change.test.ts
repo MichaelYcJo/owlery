@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type SmallChange, readSmallChange } from "../src/daemon/small-change";
+import { LINES_DEFAULT, type SmallChange, readSmallChange, smallChangeBoundAt } from "../src/daemon/small-change";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
 import { cleanups, repository } from "./worktrees-cases";
@@ -218,6 +218,25 @@ describe("the count of the commits after a commit", () => {
     expect(broken).toMatchObject({ small: false, bound: null });
     expect(broken.why).not.toBeNull();
     expect(await readSmallChange(made.repo, null, ITEM, made.target, made.base)).toMatchObject({ small: true, bound: 50 });
+  });
+
+  it("gives the bound of the key as a commit holds the config, its default where the commit holds none or sets no lines, and why where the key will not read, with no commit counted (#1790)", async () => {
+    const { repo } = history(() => undefined);
+    const at = async (text: string | null) => {
+      if (text !== null) {
+        writeFileSync(join(repo, "agentory", "config.json"), text);
+        commit(repo, "set the key");
+      }
+      return smallChangeBoundAt(repo, git(repo, "rev-parse", "HEAD").trim(), "agentory/config.json");
+    };
+    expect(await at(null)).toEqual({ lines: LINES_DEFAULT, why: null });
+    expect(await at('{"Small change": {"lines": 12}}')).toEqual({ lines: 12, why: null });
+    // The commit's text is read, whatever the worktree's file holds.
+    writeFileSync(join(repo, "agentory", "config.json"), "{}");
+    expect(await smallChangeBoundAt(repo, "HEAD", "agentory/config.json")).toEqual({ lines: 12, why: null });
+    expect(await at('{"Small change": {}}')).toEqual({ lines: LINES_DEFAULT, why: null });
+    expect(await at('{"Small change": {"lines": 0}}')).toEqual({ lines: null, why: "`Small change` will not read, so no line is counted: `lines` is not a whole number of 1 or more" });
+    expect(await at("not JSON")).toMatchObject({ lines: null, why: expect.stringMatching(/^`Small change` will not read, so no line is counted: agentory\/config\.json does not parse as JSON/u) as string });
   });
 
   it("gives the answer pr-check/lib/small_change.py gives for each history and each key", async () => {

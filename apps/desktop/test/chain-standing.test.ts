@@ -17,11 +17,12 @@ import { ChainStop } from "../src/daemon/chain/says";
 import { BASE_NAMED_IN_A_PANE, type ChainBase, baseOf, recordedBase, standingOf, takenWorkSays, whyNoBase, whyTookUnmerged } from "../src/daemon/chain/standing";
 import { INSPECTION_RULING_SUBJECT, VERDICT_SUBJECT } from "../src/daemon/chain/record-names";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
+import { weighingDecided } from "../src/daemon/chain/should-weighing";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { MARKER } from "../src/shared/protocol-repository";
 import { routingText } from "../src/daemon/chain/routing";
 import { readsAt } from "../src/daemon/commit-reads";
-import { UNDECIDED_CEILING, inspectionBefore, stepOwed } from "../src/daemon/chain/step";
+import { type Settled, UNDECIDED_CEILING, inspectionBefore, stepOwed } from "../src/daemon/chain/step";
 import { carriedDecided } from "../src/daemon/chain/carried";
 import { failureRecordText, withFailureClose } from "../src/daemon/gate-failure-record";
 import { REVIEW_ALONE, closeFinding, commitFix, commitFixPass, commitGateRun, commitInspection, commitRuling, commitVerdict, crafterRouting, gateRecord, inspectionWith, linedRecord, planOf, roundRecord } from "./chain-roles";
@@ -317,6 +318,30 @@ describe("the broad gate's record as the standing reads it", () => {
     appendFileSync(file, block("on-base: `a/x.test.ts`", "check: lint"));
     commitAll(repo, "chore: record the plugin's run of lint");
     await expect(read(repo)).rejects.toThrow(new ChainStop(says("the newest run of the check lint", 18, "`a/x.test.ts`")));
+  });
+});
+
+describe("the weighing of a round's `should` findings as the standing reads it (#1790)", () => {
+  it("lists the last round's open `should` findings, and reads the weighing as standing only once the head's record of its round closes what it sent on, so a weighing cut before its commit is owed again and one cut after it is not (S7)", async () => {
+    const { repo } = await builtWork.copy(cleanups);
+    write(repo, `${DIRECTORY}/routing.md`, routingText(NAME, BRANCH, TODAY));
+    const routed = commitAll(repo, "chore: declare the work item's routing");
+    const file = `${DIRECTORY}/trail/rounds/round-1.md`;
+    const record = linedRecord(HEADING(1), `${routed} against main`, [1, 2, 3], { should: [2, 3] });
+    write(repo, file, record);
+    commitAll(repo, "chore: record review round 1");
+    const weighed: Settled[] = [
+      { finding: 2, settles: "fix", grounds: "One line." },
+      { finding: 3, settles: "follow-up", grounds: "Two files." },
+    ];
+    write(repo, `${DIRECTORY}/decisions.md`, withDecision("", { kind: "route", decided: weighingDecided(1, weighed), grounds: settlementGrounds(1, weighed), by: "orchestrator" }));
+    write(repo, file, withSettlementCloses(record, weighed, "the weighing's")(1));
+    const cut = await read(repo);
+    expect([cut.shoulds, cut.weighings]).toEqual([[2, 3], []]);
+    commitAll(repo, "chore: record the orchestrator's judgment after round 1");
+    const stood = await read(repo);
+    expect([stood.shoulds, stood.weighings, stood.settlements]).toEqual([[2], [{ id: 1, round: 1, settled: weighed }], []]);
+    expect(stepOwed(stood)).toMatchObject({ is: "fix-pass", round: 1, open: [1, 2] });
   });
 });
 

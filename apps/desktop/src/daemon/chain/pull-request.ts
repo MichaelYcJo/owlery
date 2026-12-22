@@ -102,7 +102,8 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * inspected, which `github.ts#viewPullRequestUpdated` gives where it could
  * not read a status's description; and
  * `unread` counts no heavy decision that stands decided and that the
- * person's look does not hold, and no step that stands left, so a decision
+ * person's look does not hold, and no step that stands left but a filing
+ * step (`pull-request-watch.ts#unreadBeforeMerge`), so a decision
  * costly to undo, or an action that leaves the machine, is read by the
  * person before the merge (`heavyUnreadSays`). Where all of those hold and
  * `reads` is null, it answers `read`, so the reads of GitHub a merge takes are

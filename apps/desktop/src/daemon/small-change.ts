@@ -163,6 +163,9 @@ function typeOf(value: Json): string {
 /** The sentence for a key written twice. */
 const appearsTwice = (name: string, count: number): string => `\`${name}\` appears ${String(count)} times — one value`;
 
+/** The sentence for a key that will not read, with why. */
+const willNotRead = (why: string): string => `\`${SMALL_CHANGE_KEY}\` will not read, so no line is counted: ${why}`;
+
 /** The key as written: each member, a member left out at its default. */
 interface Key {
   lines: number;
@@ -173,7 +176,7 @@ interface Key {
 function declared(members: [string, Json][] | null): { key: Key; notices: string[]; refusal: null } | { key: null; notices: string[]; refusal: string } {
   const values = (members ?? []).filter(([name]) => name === SMALL_CHANGE_KEY).map(([, value]) => value);
   if (values.length === 0) return { key: { lines: LINES_DEFAULT, tests: [...TESTS_DEFAULT] }, notices: [], refusal: null };
-  const unreadable = (why: string): { key: null; notices: string[]; refusal: string } => ({ key: null, notices: [], refusal: `\`${SMALL_CHANGE_KEY}\` will not read, so no line is counted: ${why}` });
+  const unreadable = (why: string): { key: null; notices: string[]; refusal: string } => ({ key: null, notices: [], refusal: willNotRead(why) });
   if (values.length > 1) return unreadable(appearsTwice(SMALL_CHANGE_KEY, values.length));
   const value = values[0];
   if (value?.kind !== "object") return unreadable(`its value is a JSON ${value === undefined ? "null" : typeOf(value)}, and it is an object`);
@@ -276,17 +279,33 @@ export async function readSmallChange(worktree: string, home: string | null, ite
  * (`chain/standing.ts#standingOf`).
  */
 export async function smallChangeAt(worktree: string, head: string, config: string, item: string, commit: string, base: string): Promise<SmallChange> {
+  return counted(worktree, head, await membersAt(worktree, head, config), item, commit, base);
+}
+
+/** The bound of a small change with no commit counted: the key's `lines`, or its default, and `why` null; or `lines` null and `why` the key will not read, which leaves no commits small by count. */
+export type SmallChangeBound = { lines: number; why: null } | { lines: null; why: string };
+
+/** The bound of the key as the commit `head` holds the file `config`, read as `smallChangeAt` reads it. The weighing of a round's `should` findings names it (`chain/should-weighing.ts#weighingPrompt`). */
+export async function smallChangeBoundAt(worktree: string, head: string, config: string): Promise<SmallChangeBound> {
+  const { members, refusal: unread } = await membersAt(worktree, head, config);
+  if (unread !== null) return { lines: null, why: willNotRead(unread) };
+  const { key, refusal } = declared(members);
+  return key === null ? { lines: null, why: refusal } : { lines: key.lines, why: null };
+}
+
+/** The members of the config file `config` as the commit `head` holds it, null where it holds none, or the sentence for one that will not read. */
+async function membersAt(worktree: string, head: string, config: string): Promise<{ members: [string, Json][] | null; refusal: string | null }> {
   const text = await printed(worktree, ["show", `${head}:${config}`]);
-  if (text !== null) return counted(worktree, head, membersOf(text, config), item, commit, base);
+  if (text !== null) return membersOf(text, config);
   // A file the head holds that git will not print, as one past the output's bound, is a file that will not read, and never the defaults.
   const stands = (await printed(worktree, ["cat-file", "-e", `${head}:${config}`])) !== null;
-  return counted(worktree, head, { members: null, refusal: stands ? `${config} at ${head.slice(0, 7)} is there and cannot be read` : null }, item, commit, base);
+  return { members: null, refusal: stands ? `${config} at ${head.slice(0, 7)} is there and cannot be read` : null };
 }
 
 /** The count of the commits `head` holds that neither `commit` nor `base` holds, under the config's members as read. */
 async function counted(worktree: string, head: string, config: { members: [string, Json][] | null; refusal: string | null }, item: string, commit: string, base: string): Promise<SmallChange> {
   const { members, refusal: unread } = config;
-  if (unread !== null) return none([], `\`${SMALL_CHANGE_KEY}\` will not read, so no line is counted: ${unread}`, null);
+  if (unread !== null) return none([], willNotRead(unread), null);
   const { key, notices, refusal } = declared(members);
   if (key === null) return none(notices, refusal, null);
   const listed = await printed(worktree, ["rev-list", "--reverse", "--no-merges", head, `^${commit}`, `^${base}`]);

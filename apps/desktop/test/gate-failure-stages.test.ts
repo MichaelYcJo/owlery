@@ -64,7 +64,7 @@ function failed(memo?: string) {
   const place = { worktree, branch: "work", directory: join(worktree, DIRECTORY) };
   const standing: Standing = {
     ...{ rounds: [], openQuestion: false, reversals: [], head: recorded, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null },
-    ...{ verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failuresAfter: [] },
+    ...{ verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failuresAfter: [] },
     failures: [],
   };
   const failure: FailureStanding = { number: 1, check: "broad gate", head: failedOn, exit: 1, path: RECORD, close: null, holds: true, passedSince: false };
