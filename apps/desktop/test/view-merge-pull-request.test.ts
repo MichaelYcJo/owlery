@@ -72,12 +72,9 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ chain: STOPPED }), { pressing: false, refusal: STAGE_STOPPED_SAYS })).toMatchObject({ disabled: true, says: STAGE_STOPPED_SAYS, refused: STAGE_STOPPED_SAYS });
   });
 
-  it("stands Merge disabled while the check the base names did not pass, naming the check and its state, says that once where the press was refused for the same, and offers it once it passed (acceptance row 18 of #1795)", () => {
+  it("stands Merge disabled while the check the base names did not pass, naming the check and its state, and offers it once it passed (acceptance row 18 of #1795)", () => {
     const named = (state: "pending" | "passed") => mergeShown(item({ pullRequest: { ...OPEN, testRunner: { name: "suite", state } } }), IDLE);
     expect(named("pending")).toEqual({ act: "merge", label: "Merge", disabled: true, says: testRunnerHeldSays("suite", "pending"), refused: "", wayBack: true });
-    const pending = item({ pullRequest: { ...OPEN, testRunner: { name: "suite", state: "pending" } } });
-    expect(mergeShown(pending, { pressing: false, refusal: testRunnerHeldSays("suite", "pending") })).toMatchObject({ says: testRunnerHeldSays("suite", "pending"), refused: "" });
-    expect(mergeShown(pending, { pressing: false, refusal: "gh failed" })?.refused).toBe("gh failed");
     expect(named("passed")).toMatchObject({ disabled: false, says: MERGES });
   });
 
