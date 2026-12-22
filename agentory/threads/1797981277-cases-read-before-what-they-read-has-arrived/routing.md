@@ -18,6 +18,6 @@ The owner's words that hand this work over, verbatim, of 2026-12-23: "그렇게�
 
 The work item takes #1277, #1757, #1155 and #1479, whose cases read something before it has arrived. A framer draws the plan because #1155 and #1757 name nothing that produces the symptom, and #1155 may be a loss in the product and not in its case. The framer says whether #1479's sweep is cut into a work item of its own.
 
-The framer, the crafter, the proofer and the inspector run on Opus.
+The framer, the proofer and the inspector run on Opus. The crafter runs on Sonnet, since the frame leaves one phase over three test files. The frame cuts #1479 out into a work item of its own.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The frame is drawn while release 0.17.1 ends, and nothing of this work merges before the tag of the release before its own.
