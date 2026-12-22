@@ -183,17 +183,27 @@ describe("a verifying round that goes on from the round before it", () => {
 
   it("hands the decision the model and the account the round is launched under and the daemon's clock: a round under a chosen model and an account of the person's goes on, and one after the model, the account or the cache's time changed starts a new conversation (S11, S12)", async () => {
     const [work, home] = [1, 2].map(() => loginKeeping("round-1", "round-2", "round-3", "round-4")) as [string, string];
+    const listed: string[] = [];
     let now = NOW;
     let change: ((round: number) => Promise<void>) | undefined;
     let round = 1;
-    const adapter = reviewed(loginKeeping(), {
-      proofer: upTo(5),
-      crafter: async (cwd, prompt) => {
-        round += 1;
-        await change?.(round);
-        return fixes(cwd, prompt);
+    const adapter = reviewed(
+      loginKeeping(),
+      {
+        proofer: upTo(5),
+        crafter: async (cwd, prompt) => {
+          round += 1;
+          await change?.(round);
+          return fixes(cwd, prompt);
+        },
       },
-    });
+      {
+        running: (folder) => {
+          listed.push(folder);
+          return [];
+        },
+      },
+    );
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, now: () => now });
     const { id } = workItems[0]!;
     let requestId = 1;
@@ -216,6 +226,8 @@ describe("a verifying round that goes on from the round before it", () => {
       ["opus", home, undefined],
       ["opus", home, undefined],
     ]);
+    // The one round that may go on asks for the running conversations of its own account's folder.
+    expect(listed).toEqual([work]);
   });
 
   it("starts a round whose stage runs a definition of the repository's own on a new conversation, since the rule the line cites stands in the bundle's (S17)", async () => {
