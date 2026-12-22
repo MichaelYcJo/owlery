@@ -10,12 +10,14 @@
 // the words the command says. The others hold what a person at the pane
 // meets where the check's command left processes: what became of each is
 // said before `gate` ends by the signal, a second signal ends it at once, and
-// an error output nobody reads any more stops none of it (#1773). Each signal a case sends goes through the handle of
-// the program the case started, and goes out only once the
-// case has read the state the signal is to meet. No case starts the app, a
-// daemon or an agent.
+// neither an error output nobody reads any more nor a terminal that sends its
+// whole process group the signal stops any of it (#1773). Each signal a case
+// sends goes through the handle of the program the case started, or, where it
+// stands for a terminal's, to the process group that program leads, and goes
+// out only once the case has read the state the signal is to meet. No case
+// starts the app, a daemon or an agent.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,7 +29,7 @@ import { cleanups, read } from "./chain-command-cases";
 import { commandOn } from "./chain-command-run";
 import { clean, givenRound } from "./chain-roles";
 import { write } from "./chain-work-item";
-import { LEAVES_DEAF, LEFT_AGES, LEFT_TIMES, escaped, leavesHeld, leftPid } from "./left-processes";
+import { LEAVES_DEAF, LEFT_AGES, LEFT_TIMES, escaped, leaves, leavesHeld, leftPid } from "./left-processes";
 import { runAppDist } from "./run-app";
 import { until } from "./waits";
 
@@ -54,10 +56,32 @@ interface Started {
   send(signal: EndSignal): Promise<void>;
   /** Sends the program the signal as `send` does and gives how it ended. */
   endedBy(signal: EndSignal): Promise<End>;
+  /** Sends the signal to the process group the program leads, as a terminal does, and gives how the program ended. Only a program started with `held` leads one. */
+  groupEndedBy(signal: EndSignal): Promise<End>;
   /** What the program has printed on its two outputs. */
   printed(): string;
   /** Closes the reader of the program's error output, as a closed pane does. */
   unread(): Promise<void>;
+}
+
+/** Writes into `out` the module that has the program's reading in place `held` go on until a signal, as `started` states, and gives its path. */
+function holding(out: string, held: number): string {
+  const file = join(out, "holding.cjs");
+  const line = ': > "$OUT/reading"; while [ -d "$OUT" ]; do sleep 0.05; done';
+  writeFileSync(
+    file,
+    `const { prototype } = require("node:child_process").ChildProcess;
+const real = prototype.spawn;
+let count = 0;
+prototype.spawn = function (options) {
+  if (options.file === "/bin/ps" && options.args[1].startsWith("-axww") && ++count === ${String(held)}) {
+    return real.call(this, { ...options, file: "/bin/sh", args: ["/bin/sh", "-c", ${JSON.stringify(line)}], envPairs: [...options.envPairs, "OUT=" + process.env.OUT] });
+  }
+  return real.call(this, options);
+};
+`,
+  );
+  return file;
 }
 
 /**
@@ -66,12 +90,17 @@ interface Started {
  * `out` as `OUT`. `prefix` is how the name of the run's folder it makes
  * begins. The cleanup ends the program through its handle where it still
  * runs, and then removes the folder the program made where it still stands.
+ * Where `held` is given, the program leads a process group of its own, and
+ * the `/bin/ps` it starts in place `held`, from 1, among its readings of all
+ * processes for what a run left is a stand-in that writes `<out>/reading`
+ * and goes on until a signal ends it or `out` is gone.
  */
-function started(on: Awaited<ReturnType<typeof commandOn>>, args: string[], prefix: string, out: string): Started {
+function started(on: Awaited<ReturnType<typeof commandOn>>, args: string[], prefix: string, out: string, held?: number): Started {
   // A folder a dead process of the same id left is not the program's.
   const before = new Set(readdirSync(RUN_FOLDERS));
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", HOME: on.folder, OWLERY_RUN_DIR: on.runDir, OWLERY_BASE: "main", OUT: out };
-  const child: ChildProcess = spawn(process.execPath, [join(runAppDist(), "chain.js"), ...args], { cwd: on.repo, env, stdio: ["ignore", "pipe", "pipe"] });
+  const preload = held === undefined ? [] : ["-r", holding(out, held)];
+  const child: ChildProcess = spawn(process.execPath, [...preload, join(runAppDist(), "chain.js"), ...args], { cwd: on.repo, env, stdio: ["ignore", "pipe", "pipe"], detached: held !== undefined });
   let printed = "";
   for (const stream of [child.stdout, child.stderr]) stream?.setEncoding("utf8").on("data", (text: string) => (printed += text));
   child.once("error", (error) => (printed += error.message));
@@ -99,9 +128,16 @@ function started(on: Awaited<ReturnType<typeof commandOn>>, args: string[], pref
     if (gone()) throw await early();
     child.kill(signal);
   };
+  const ended = (signal: EndSignal): Promise<End> => until(() => end, `the end of \`${args.join(" ")}\` at ${signal}`, { read: () => printed });
   return {
     folder,
     send,
+    groupEndedBy: async (signal) => {
+      if (gone()) throw await early();
+      if (held === undefined || child.pid === undefined) throw new Error("the program leads no process group of its own");
+      process.kill(-child.pid, signal);
+      return ended(signal);
+    },
     printed: () => printed,
     unread: () =>
       new Promise((resolve) => {
@@ -115,7 +151,7 @@ function started(on: Awaited<ReturnType<typeof commandOn>>, args: string[], pref
       }, what, { read: () => printed }),
     endedBy: async (signal) => {
       await send(signal);
-      return until(() => end, `the end of \`${args.join(" ")}\` at ${signal}`, { read: () => printed });
+      return ended(signal);
     },
   };
 }
@@ -210,5 +246,27 @@ describe("the built chain command at a real signal", () => {
     await gate.unread();
     const end = await gate.endedBy("SIGHUP");
     expect({ ...end, running: [deaf, held, child].filter(listed), folderStands: existsSync(folder) }).toEqual({ code: null, by: "SIGHUP", running: [], folderStands: false });
+  });
+
+  it("ends what the check's command of `gate` left where a terminal sends its whole process group an interrupt or its hang-up while the ending reads the processes, at each of those readings, and says what became of each (S7 of #1773)", async () => {
+    const on = await commandOn(cleanups, { gate: `${leaves("plain")}; ${LEAVES_DEAF}; exit 3` });
+    await owesGate(on);
+    // The readings: at the run's end, two before `SIGTERM`, the environments and the processes, and two before `SIGKILL`. The runs commit nothing, so they go side by side in one repository.
+    await Promise.all(
+      [1, 2, 3, 4, 5].map(async (held) => {
+        const out = realpathSync(mkdtempSync(join(tmpdir(), "owlery-signal-case-")));
+        cleanups.push(() => rmSync(out, { recursive: true, force: true }));
+        const gate = started(on, ["gate"], GATE_FOLDER_PREFIX, out, held);
+        const folder = await gate.meets(gate.folder, "the run's folder");
+        await gate.meets(() => (existsSync(join(out, "reading")) ? true : undefined), `reading ${String(held)}`);
+        const signal = held % 2 === 0 ? "SIGHUP" : "SIGINT";
+        const end = await gate.groupEndedBy(signal);
+        const [plain, deaf] = ["plain", "deaf"].map((name) => leftPid(out, name)) as [string, string];
+        expect({ ...end, running: [plain, deaf].filter(listed), folderStands: existsSync(folder) }, `reading ${String(held)}: ${gate.printed()}`).toEqual({ code: null, by: signal, running: [], folderStands: false });
+        const left = gate.printed().split("\n").filter((line) => line.startsWith("Once its command had ended, the run left 2 processes running: "));
+        expect(left).toHaveLength(1);
+        expect(left[0]).toMatch(new RegExp(`\\(pid ${plain}, running for ${LEFT_TIMES}.*\\(pid ${deaf}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)|\\(pid ${deaf}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\).*\\(pid ${plain}, running for ${LEFT_TIMES}`, "u"));
+      }),
+    );
   });
 });

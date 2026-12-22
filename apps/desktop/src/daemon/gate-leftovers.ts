@@ -163,15 +163,29 @@ export function readerEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, LC_ALL: "", LC_CTYPE: env.LC_ALL || env.LC_CTYPE || env.LANG || "", LC_TIME: "C" };
 }
 
-/** Runs `/bin/ps` once and gives what it printed, with the processes that text holds or why it was not read (`processesRead`). */
-function ps(args: readonly string[]): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
+/**
+ * Runs `/bin/ps` and gives what it printed, with the processes that text
+ * holds or why it was not read (`processesRead`). Where a signal ended it
+ * that this reading's own limit did not send, it runs once more, and what
+ * that run gives stands (`again`). An interrupt typed at a terminal and the
+ * hang-up of one that closes go to the whole process group, so they end
+ * `/bin/ps` beside a pane's chain command, which catches the signal and
+ * goes on to end what its run left (`chain-command-run-end.ts`). The run that
+ * follows starts after that signal, and a second one ends the chain command
+ * itself. A group of its own would leave a moment in which `/bin/ps` still
+ * stands in the terminal's.
+ */
+function ps(args: readonly string[], again = true): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
   return new Promise((resolve) => {
-    execFile("/bin/ps", args, { encoding: "utf8", timeout: READ_LIMIT_MS, maxBuffer: READ_BYTES, env: readerEnvironment(process.env) }, (error, stdout) => resolve({ read: processesRead(error, stdout), text: stdout, error }));
+    execFile("/bin/ps", args, { encoding: "utf8", timeout: READ_LIMIT_MS, maxBuffer: READ_BYTES, env: readerEnvironment(process.env) }, (error, stdout) => {
+      if (again && typeof error?.signal === "string" && error.killed !== true) resolve(ps(args, false));
+      else resolve({ read: processesRead(error, stdout), text: stdout, error });
+    });
   });
 }
 
 /**
- * Reads every process of the machine with `/bin/ps`: one run of it, and
+ * Reads every process of the machine with `/bin/ps` (`ps`): one run of it, and
  * where `environments` is true one before that for the environments, so the
  * processes are as near to what the caller does next as a reading is. Where
  * the run for the environments failed, the whole reading reads as failed,

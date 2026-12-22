@@ -105,4 +105,18 @@ describe("a signal that ends a pane's run of a check", () => {
     await on.run.atSignal();
     expect(on.log.slice(before)).toEqual(["stop", `Once its command had ended, the run left 1 process running: ${item(501)}, ended by Owlery).`, "removed"]);
   });
+
+  it("that comes once what earlier runs left was ended says what became of them and no longer that `SIGTERM` goes out, and says nothing of them where none got a signal (S7 of #1773)", async () => {
+    // The folder names this process as its maker, which holds no such run, so its run has ended.
+    const inside = `/private/tmp/owlery-gate-${String(process.pid)}-AbC123/tmp`;
+    const earlier = { ...grouped(501), group: 501, command: `/bin/sleep ${inside}/a` };
+    for (const [environment, said] of [[` TMPDIR=${inside}`, ["1 process left by earlier runs was running, using 0.0 cores (pid 501), which Owlery ended."]], ["", []]] as const) {
+      const on = runOver({ processes: [{ ...earlier, environment }, { ...grouped(process.pid), group: process.pid }] });
+      on.ends();
+      await on.run.earlier();
+      const before = on.log.length;
+      await on.run.atSignal();
+      expect(on.log.slice(before)).toEqual(["stop", ...said, "removed"]);
+    }
+  });
 });

@@ -11,11 +11,11 @@
 // end it. What the record and the failure of a run say of them stands in
 // `chain-gate-leftovers.test.ts` and `chain-command-gate-leftovers.test.ts`,
 // and the words themselves in `gate-leftovers.test.ts`.
-import { spawn } from "node:child_process";
+import { ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { startGate } from "../src/daemon/gate";
 import { gateFolder } from "../src/daemon/gate-folder";
 import { type MachineProcess, type ProcessesRead, readProcesses } from "../src/daemon/gate-leftovers";
@@ -49,6 +49,50 @@ const judged = (processes: MachineProcess[], states: Record<string, RunState> = 
 const UNSHOWN = "nothing shows that the run started it";
 const RUNS = "it belongs to a run that still runs";
 const STANDS = "a run that still runs stands on it";
+
+describe("the reading of the machine's processes", () => {
+  /** Has each `/bin/ps` this process starts run the shell command line that `standsIn` gives for its number, from 1, or itself where it gives none, and hands `begun` its handle. It gives the number started. */
+  function readings(standsIn: (nth: number) => string | null, begun: (child: ChildProcess) => void = () => undefined): () => number {
+    // The type of Node's own method leaves out what it is called with.
+    const prototype = ChildProcess.prototype as unknown as { spawn(this: ChildProcess, options: { file: string; args: string[] }): unknown };
+    const real = prototype.spawn;
+    let count = 0;
+    const spy = vi.spyOn(prototype, "spawn").mockImplementation(function (this: ChildProcess, options) {
+      if (options.file !== "/bin/ps") return real.call(this, options);
+      count += 1;
+      const line = standsIn(count);
+      const made = real.call(this, line === null ? options : { ...options, file: "/bin/sh", args: ["/bin/sh", "-c", line] });
+      begun(this);
+      return made;
+    });
+    cleanups.push(() => spy.mockRestore());
+    return () => count;
+  }
+  const INTERRUPTED = "kill -INT $$";
+
+  it("is made once more where a signal that is not its own limit ended `/bin/ps`, for the environments and for the processes alike, and gives what that run read (S7 of #1773)", async () => {
+    for (const ended of [1, 2]) {
+      const started = readings((nth) => (nth === ended ? INTERRUPTED : null));
+      const got = await readProcesses(true);
+      if ("unread" in got) throw new Error(got.unread);
+      expect(got.processes.some(({ pid }) => pid === process.pid)).toBe(true);
+      expect(started()).toBe(3);
+      cleanups.pop()?.();
+    }
+  });
+
+  it("is not read where a signal ended the second run too, and is made once where its own limit ended `/bin/ps` or it exited with another code (S6 of #1773)", async () => {
+    const twice = readings(() => INTERRUPTED);
+    expect([await readProcesses(true), twice()]).toEqual([{ unread: "the signal SIGINT ended `/bin/ps`" }, 2]);
+    cleanups.pop()?.();
+    // The limit ends `/bin/ps` through its handle, as this does.
+    const limited = readings(() => "exec sleep 30", (child) => void child.kill());
+    expect([await readProcesses(), limited()]).toEqual([{ unread: "the signal SIGTERM ended `/bin/ps`" }, 1]);
+    cleanups.pop()?.();
+    const failed = readings(() => "exit 3");
+    expect([await readProcesses(), failed()]).toEqual([{ unread: "`/bin/ps` exited with code 3" }, 1]);
+  });
+});
 
 describe("a leftover of the run that just ended", () => {
   it("may be ended where it stands in the group the command's shell led, and not where a process holds the group's id as its own (H2)", () => {
