@@ -133,16 +133,18 @@ interface Reach {
 
 /**
  * Whether a release's hold may leave out the work item of `branch` (#1739's
- * H2): only where git read the branch's head and each routing that head
- * commits for the branch's name (`settle-removal.ts#declaredAt`) gives Owlery
- * the merge, or that head commits none that reads. Otherwise, a branch that
+ * H2): only where it has no branch yet, and so commits no routing, or where
+ * git read the branch's head and each routing that head commits for the
+ * branch's name (`settle-removal.ts#declaredAt`) gives Owlery the merge, or
+ * that head commits none that reads. Otherwise, a branch the store names that
  * is gone and a call of git that failed among it, the close waits for the
  * work item and names it. It reads no worktree, which may be gone or stand on
  * another commit.
  */
 async function readsAsOwlerys(folder: string, git: ReleaseGit, branch: string | null): Promise<boolean> {
+  if (branch === null) return true;
   try {
-    const head = (await git(["rev-parse", "--verify", `refs/heads/${branch ?? ""}^{commit}`])).trim();
+    const head = (await git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`])).trim();
     for (const [directory, named] of await declaredAt(folder, head, `${ROOT}/threads`)) {
       if (named === branch && routeRows(await git(["cat-file", "blob", `${head}:${directory}/${ROUTING_FILE}`]))?.merge !== "Owlery") return false;
     }

@@ -468,8 +468,8 @@ describe("the settle the daemon starts in a release's close", () => {
   });
 
   describe("on a closing release whose own pull request is open and whose tip is settled, which Owlery merges at the next read that owes it (#1739's H2)", () => {
-    /** That release beside the delegated work item 2, whose branch commits a routing with the answer given, on a daemon that has a `git` before the person's own, which fails each call the file `failing` holds a pattern of. */
-    async function besideWork(merge: "Owlery" | "the person") {
+    /** That release beside the delegated work item 2, whose branch commits a routing with the answer given, or which has no branch and no pull request yet where that is null, on a daemon that has a `git` before the person's own, which fails each call the file `failing` holds a pattern of. */
+    async function besideWork(merge: "Owlery" | "the person" | null) {
       const w = await settling({ release: { ...OWLERY, state: "closing", close: { ...CLOSING.close!, holdsSince: NOW - 1 } } });
       git(w.repo, "switch", "--quiet", BRANCH);
       git(w.repo, "rm", "--quiet", "-r", `${T}/1-a`);
@@ -477,8 +477,15 @@ describe("the settle the daemon starts in a release's close", () => {
       git(w.repo, "push", "--quiet", "origin", BRANCH);
       git(w.repo, "switch", "--quiet", "main");
       w.set("branch-92", BRANCH);
-      addWork(w, { id: 2, destination: "merge", merge });
-      openInto(w, 1002);
+      addWork(w, { id: 2, destination: "merge", ...(merge === null ? {} : { merge }) });
+      if (merge === null) {
+        git(join(w.root, "work-2"), "switch", "--quiet", "--detach");
+        git(w.repo, "branch", "--quiet", "-D", "feat/work-2");
+        const stored = join(w.base, "run", "repositories.json");
+        const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+        Object.assign(store.repositories[0]!.workItems[1]!, { branch: null, pullRequest: null });
+        writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+      } else openInto(w, 1002);
       const bin = join(w.base, "bin");
       mkdirSync(bin);
       const failing = join(w.base, "failing");
@@ -521,6 +528,12 @@ describe("the settle the daemon starts in a release's close", () => {
       const { run, shipped } = await besideWork("Owlery");
       await run.release((release) => release.state === "closed");
       expect(shipped()).toEqual(["merged 92"]);
+    });
+
+    it("ships beside the delegated work that has no branch yet", async () => {
+      const { run, shipped } = await besideWork(null);
+      await run.release((release) => release.state === "closed");
+      expect([run.said().filter((says) => says.startsWith("Waits for the work")), shipped()]).toEqual([[], ["merged 92"]]);
     });
 
     it.each<[string, (beside: Beside) => Promise<void> | void]>([
