@@ -144,6 +144,13 @@ describe("the order where the base names the check that runs the suite (#1795)",
       commitGateRun(repo, { workItem: NAME, base: git(repo, "merge-base", "main", BRANCH).trim() });
       expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at: round });
     }
+    // With no run in the record and no name at the base, a path the branch changed since still gives the reason.
+    const { repo, round } = await settled("suite");
+    commitVerdict(repo, { workItem: NAME, at: round });
+    onMain(repo, () => setRunner(repo, undefined));
+    write(repo, "feature.txt", "Another greeting\n");
+    commitAll(repo, "feat: greet again");
+    expect(await workItemInspection({ worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: null }, head(repo))).toEqual({ state: "lapsed", commit: round, why: `\`feature.txt\` changed after the cleared commit \`${round.slice(0, 7)}\`.` });
   });
 
   /** A copy of the world whose branch changes `path`, cleared with a run of the broad gate against a `main` that holds `value` under the key. Gives the cleared commit. */
@@ -193,6 +200,17 @@ describe("the order where the base names the check that runs the suite (#1795)",
     mergeMain(other.repo);
     expect(stepOwed(await read(other.repo))).toEqual({ is: "cleared", round: 1, at: other.at });
     expect(await inspectionOf(other.repo)).toEqual({ state: "cleared", commit: other.at, why: null });
+
+    // A merge that brought no name owes nothing for one the base's tip came to hold after it.
+    const early = await clearedWith(WORKFLOW);
+    onMain(early.repo, () => {
+      write(early.repo, "other.txt", "Another file\n");
+      commitAll(early.repo, "feat: another file");
+    });
+    mergeMain(early.repo);
+    onMain(early.repo, () => setRunner(early.repo, "suite"));
+    expect(await read(early.repo)).toMatchObject({ testRunner: "suite", sinceCleared: expect.not.arrayContaining([expect.objectContaining({ on: "runner" })]) });
+    expect(stepOwed(await read(early.repo))).toEqual({ is: "cleared", round: 1, at: early.at });
 
     const taken = await clearedWith(WORKFLOW, "suite");
     onMain(taken.repo, () => setRunner(taken.repo, undefined));
