@@ -83,8 +83,8 @@ export const PATH_READERS = {
   "scripts": ["apps/desktop/test/case-candidates.test.ts", "apps/desktop/test/case-candidates-new.test.ts"],
   // A build reads the tree's sources and the role bundle by paths of its own, which the entry of `test:app` in `Check inputs` selects. The listing reads from its text the entries it bundles.
   "apps/desktop/build.mjs": ["apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts"],
-  // The version and the pins a case compares with what a build or a setup wrote, the scripts that start the launcher, and the copy the run's app folder holds.
-  "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts", "apps/desktop/test/version-files.test.ts"],
+  // The version and the pins a case compares with what a build or a setup wrote, the scripts that start the launcher, the copy the run's app folder holds, and a path a case hands the listing.
+  "apps/desktop/package.json": ["apps/desktop/test/korean-receiver.test.ts", "apps/desktop/test/launcher-words.test.ts", "apps/desktop/test/records-dialog.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts", "apps/desktop/test/run-app.test.ts", "apps/desktop/test/run-app.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/version-files.test.ts"],
   // Product code a case calls reads the role bundle of the tree from the folder the case or its helper hands it.
   "apps/desktop/role-bundle": [
     "apps/desktop/test/chain-command-run.ts",
