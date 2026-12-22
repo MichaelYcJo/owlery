@@ -38,9 +38,8 @@ const sayAtSignal = (line: string): void => {
   say(line);
 };
 
-// Node opens an output at its first use, and the open of a terminal that has closed can wait for ever, with no timer or signal handler of this process running meanwhile. So both are opened here, before a handler of `SIGHUP` stands: until then the hang-up ends the command by the system's default action.
+// Node opens the standard output at its first use, and the open of a terminal that has closed can wait for ever, with no timer or signal handler of this process running meanwhile. So it is opened here, before a handler of `SIGHUP` stands: until then the hang-up ends the command by the system's default action. The error output needs no such line, since Electron's Node has it open before this script runs.
 void process.stdout;
-void process.stderr;
 
 chainCommand(process.argv.slice(2), {
   cwd: process.cwd(),
