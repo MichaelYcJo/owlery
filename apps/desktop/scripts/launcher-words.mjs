@@ -24,12 +24,10 @@ const UNREAD = /** @type {WordsRead} */ ({ filters: null, projects: [], elsewher
 /**
  * What vitest's reader of its command line (`parseCLI`) reads from `words`,
  * which hold no `--all`: it gives each option by its long name whichever name
- * and spelling the words use, and words it refuses are unread. No words need
- * no reader, so none is loaded for them. It throws where vitest cannot be
- * loaded.
+ * and spelling the words use, and words it refuses are unread. It throws
+ * where vitest cannot be loaded.
  */
 export async function readWords(/** @type {readonly string[]} */ words) {
-  if (words.length === 0) return /** @type {WordsRead} */ ({ filters: [], projects: [], elsewhere: false });
   const { parseCLI } = await import("vitest/node");
   let read;
   try {
@@ -39,7 +37,7 @@ export async function readWords(/** @type {readonly string[]} */ words) {
   }
   const { project = [], root, config, dir } = read.options;
   // A `--project` with no value is read as `true`, which is the name of no layer.
-  return /** @type {WordsRead} */ ({ filters: read.filter, projects: [project].flat().map(String), elsewhere: [root, config, dir].some((place) => place !== undefined) });
+  return /** @type {WordsRead} */ ({ filters: read.filter, projects: [project].flat(), elsewhere: [root, config, dir].some((place) => place !== undefined) });
 }
 
 /**
