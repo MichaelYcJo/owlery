@@ -239,7 +239,10 @@ describe("the folder a killed launcher left under `/tmp`", () => {
     await until(() => (existsSync(join(out, "started")) ? true : undefined), "the case of the launcher that is killed");
     const run = dirname(tmpOf(out));
     cleanups.push(() => rmSync(run, { recursive: true, force: true }));
-    const vitest = Number(readFileSync(join(run, "command"), "utf8"));
+    // Read as an id before any signal: an empty file would read as 0, and a signal to 0 reaches the case's whole process group.
+    const says = readFileSync(join(run, "command"), "utf8");
+    expect(says).toMatch(/^[1-9][0-9]*\n$/u);
+    const vitest = Number(says);
     let runs = true;
     cleanups.push(() => {
       if (runs) endChild(vitest);
