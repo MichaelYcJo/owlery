@@ -119,6 +119,12 @@ describe("the role bundle's shared texts", () => {
     }
   });
 
+  it("says in the core that a form gives more than one spelling only across a rename, in place of the rule that gave a form one spelling (S5 of #1522)", () => {
+    expect(flat("skills/core/SKILL.md")).toContain(
+      "A script holds a gate only on a fact it reads exactly: an exit code, a parser's result, or a line of the plugin's own forms in a spelling its form gives. A form gives more than one spelling only across a rename, one for each name its records were written under. A script names as not read a line or a file that looks like one of its form's and is not one, and decides nothing on it. No script reads a label in a spelling no form gives: what such a line meant is the judgment of the agent that reads the text. A reading that is noisy or guessed from words is reported, never used to block.",
+    );
+  });
+
   it("reads each heading of the four texts as words, with no dash or arrow, and the writing-style skill names the three headings it respelt as they now read", () => {
     for (const file of SHARED) {
       const headings = read(file).split("\n").filter((line) => /^#{1,6} /u.test(line));
