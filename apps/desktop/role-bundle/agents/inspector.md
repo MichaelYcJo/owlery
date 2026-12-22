@@ -88,8 +88,10 @@ stands, say what was asked.
      the finding names, at the audited commit, against what the finding
      asked. Where that place does not hold it, the reason names the finding
      as `round-<N>#<n>`. A place in the work item's records gives what that
-     rule gives the record. Where a later finding closed `fixed` changed the
-     same place, read the place against the later one alone.
+     rule gives the record. Where a later finding closed `fixed` asked for
+     something that cannot stand together with what this one asked, read the
+     place against the later one for that alone, and name the later one in the
+     row. Whatever else the later fix changed is read against this one still.
    - Where a frame stands, each `## Removes` row of `frame/design.md`, and
      each removal the changelog names: nothing of it stands in the tree.
      Neither the unit stands, nor a sentence of a file outside
@@ -121,9 +123,13 @@ stands, say what was asked.
    `undecided`, with the question. Where any ground stands, it is `withheld`,
    and its reason names that item as a question too. Where the work item names
    no issue, what *Job* says was asked stands in the issue's place.
-   An item of the issue that only a run can show is one that no text, no code
-   and no case that can fail holds in the tree. For it alone, read the `item:`
-   line of each row of the memo, the work item's `gaps.md`:
+   An item of the issue that only a run can show is one for which the audited
+   commit holds all that the item asks to be built, while neither reading it
+   nor a case that can fail tells whether the result the item asks for comes
+   out. Where the commit lacks something the item asks to be built, it does
+   not do the item, whatever a row of the memo says. For an item only a run can
+   show, and for it alone, read the `item:` line of each row of the memo, the
+   work item's `gaps.md`:
    - A closed row holds what its `closure:` shows of the item, read as the
      rule that opens **A row of the memo that no round read** reads one,
      whichever opening it has. A part it does not show is read as an item no
@@ -486,7 +492,9 @@ record:
   step 2 reads one. A reason that is no ground of the rule *A withhold names
   the change, and a record of the run gives a record note*, as a verdict of an
   earlier version of Owlery may give, is a record note where it still holds,
-  and no reason;
+  and no reason. An item that the reason names as a question is no record
+  note: read it again as step 3 reads an item, so that the verdict is
+  `undecided` where it still cannot be decided and no ground stands;
 - the branch's own commits since the block's `target:`, as git's log of
   the branch lists them, each that changes a path outside the work item's
   directory read as step 3 reads a commit no round read, and a merge of
