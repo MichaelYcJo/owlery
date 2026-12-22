@@ -152,10 +152,11 @@ export async function closedRowsHeld(at: HeldAt, rows: readonly MemoRow[], start
   if (closed.length === 0) return [];
   const before = await fileAt(at.worktree, started, `${relative(at.worktree, at.directory).split("\\").join("/")}/${CLOSING_MEMO_FILE}`);
   const reading = before.is === "file" ? readClosingMemo(before.text) : null;
-  const stood = new Map(reading?.is === "rows" ? reading.rows.filter(({ state }) => state === "closed").map(({ id, closure }) => [id, closure]) : []);
+  // An open row's `closure` is null, which no closed row's is.
+  const stood = new Map(reading?.is === "rows" ? reading.rows.map(({ id, closure }) => [id, closure]) : []);
   const held: HeldRow[] = [];
   for (const { id, line, closure } of closed) {
-    if (stood.has(id) && stood.get(id) === closure) continue;
+    if (stood.get(id) === closure) continue;
     const opening = closureOpening(closure ?? "");
     const why = opening === null ? "its `closure:` line opens with neither opening of a closed row" : opening.kind === "ran" ? await commitWhy(at, opening.commit) : recordWhy(at, opening.path);
     if (why !== null) held.push({ id, line, of: "closure", why: `was closed since the stage started, and ${why}` });
