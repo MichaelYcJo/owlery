@@ -527,9 +527,11 @@ describe("the role bundle", () => {
     const lead = /\*(A resumed round [^*]+)\*/u.exec(resumedRoundLine(1))![1]!;
     expect(proofer).toContain(`**${lead}.**`);
     expect(proofer).toContain(`*${lead}* below gives what you read in place of what steps 1 and 3 to 6 name`);
+    // The one rule says what a resumed round reads: the read of every record whole binds a round on a new session.
+    expect(proofer).toContain(`A finding round and a verifying round on a new session alike read these records at the commit the target names, each to its end, at step 5 of *Order of work*; a resumed round reads them as *${lead}* gives.`);
     const rule = proofer.slice(proofer.indexOf(`**${lead}.**`));
     for (const says of [
-      "Read the record of the round before, as it is committed with the closes the fix pass handed back, then the fix diff with the code it calls, then each record of the work item that the range changed",
+      "Read the record of the round before, as it is committed with the closes the fix pass handed back, then the fix diff with the code it calls, then each record of the work item that the range changed, whole at the new target. Hold each sentence you read earlier in a record a later step acts on against the fix diff too: the range shows the records that changed, and not a record the fix made false.",
       "Work at the new target your prompt's target line names, and in a new clone where a run needs one",
       "Open no document of the bundle again that this conversation holds",
       "Carry no verdict of the earlier round: answer each close at the new target, and take each run a verdict rests on again there",
