@@ -417,7 +417,12 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * one: its run and its cleared commit, which the prompt names. The paths and the diff
  * are then what changed since that commit, and otherwise since the branch
  * left its base. The target line is the caller's either way, so the verdict
- * still names the inspected commit against the base.
+ * still names the inspected commit against the base. `read` is the newest
+ * inspection where the prompt is for a session that goes on from it
+ * (`stage-records.ts#inspectionStage`): its run and the commit it read, since
+ * which the paths and the diff then stand. The line above the paths names
+ * both, or says what `earlier` has it say where that is given too. Absent or
+ * null for every other session.
  *
  * `batches` is the records of the batches of the person's line comments the
  * run reads where the route takes no review round: those the commit of the
@@ -480,12 +485,13 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
-  const since = given.earlier === null ? "since it left its base" : `since the commit run ${String(given.earlier.run)} cleared`;
+  const read = given.read ?? null;
+  const since = given.earlier !== null ? `since the commit run ${String(given.earlier.run)} cleared` : read !== null ? `since \`${read.commit}\`, the commit run ${String(read.run)} read` : "since it left its base";
   const shown = [
     openingLine(`Run ${String(given.run)} of the inspector on the work item \`${workItem}\``, given.worktree),
     "",

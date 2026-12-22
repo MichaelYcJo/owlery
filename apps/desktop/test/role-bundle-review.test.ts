@@ -15,7 +15,7 @@ import { inspectionText, readInspection, sectionOf } from "../src/daemon/inspect
 import { ANSWERER_OPENINGS, closureOpening } from "../src/daemon/memo-openings";
 import { MEMO_RULE_LEAD } from "../src/daemon/memo-unread";
 import { FINDING_BLOCK } from "../src/daemon/record-blocks";
-import { resumedRoundLine } from "../src/daemon/session-resume";
+import { RESUMED_INSPECTION_LINE, resumedRoundLine } from "../src/daemon/session-resume";
 import { ownPath } from "./own-repository";
 
 const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
@@ -222,7 +222,7 @@ describe("the role bundle", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const definition = flat("agents/inspector.md");
     for (const named of [
-      "the paths the branch changed, and their diff. Where your prompt names the inspection this run follows, they are what changed since that inspection's commit, and otherwise what changed since the branch left its base.",
+      "the paths the branch changed, and their diff. Where your prompt names the inspection this run follows, or says that this session ran the newest one, they are what changed since that inspection's commit, and otherwise what changed since the branch left its base.",
       "**A run that follows a lapsed inspection is handed the part that changed.**",
       "Read the earlier run's section as that run's claim, and check against the tree the claims of the records written after that inspection and the part that changed.",
       "Then name in a row of your section's first table the run you stand on for the rest.",
@@ -675,6 +675,25 @@ describe("the role bundle", () => {
     ])
       expect(rule).toContain(says);
     expect(read("skills/code-review/SKILL.md").replace(/\s+/gu, " ")).toContain("The order binds a round on a new session. A resumed round, a verifying round that goes on in the session of the round before it, reads the diff with the frame already in its context");
+  });
+
+  it("tells an inspector whose session ran the newest inspection what it reads, that nothing it read or answered there stands at the audited commit, and what its prompt still carries where it audits as a first run does, under the lead the daemon's line cites (S14 of #1794)", () => {
+    const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");
+    const lead = /\*(A resumed inspection [^*]+)\*/u.exec(RESUMED_INSPECTION_LINE)![1]!;
+    const rule = inspector.slice(inspector.indexOf(`**${lead}.**`));
+    expect(rule.startsWith(`**${lead}.**`)).toBe(true);
+    for (const says of [
+      "Read what the two rules above and *Order of work* give the run after that verdict on a new session, neither more nor less.",
+      "What you read at the earlier commit is no result at the audited one: take each read and each command that they give again there, and carry no verdict, no confirmation and no row of your earlier section over from this conversation.",
+      "stand on it as `inspection.md` holds it, and name that run as they say.",
+      "Where they have you audit as a first run does, as after an `undecided` verdict, your prompt still carries what changed since that commit alone:",
+      "open no document of the bundle again that this conversation holds.",
+    ])
+      expect(rule).toContain(says);
+    // The two rules above are the ones a later run on a new session reads by.
+    const above = inspector.slice(0, inspector.indexOf(`**${lead}.**`));
+    expect(above.lastIndexOf("**The inspection covers the audited commit, and a later run audits what came after.**")).toBeLessThan(above.lastIndexOf("**A run that follows a lapsed inspection is handed the part that changed.**"));
+    expect(above.slice(above.lastIndexOf("**A run that follows a lapsed inspection")).match(/\*\*/gu)).toHaveLength(2);
   });
 
   it("has a round check the build's claim of a seam's break against the seams it listed from the diff, and count a rename or a move as owing no case only where it touches no seam (S13 of #1791)", () => {

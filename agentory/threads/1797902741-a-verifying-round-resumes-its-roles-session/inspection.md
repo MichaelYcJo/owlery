@@ -49,3 +49,44 @@ confirms: round-2#1
 confirms: round-2#2
 Verdict: cleared
 ```
+
+# Second inspection, at 026779351
+
+This run audits the second pull request, phase 3, as a first run does, since rounds 3 and 4 were recorded after the block above. The runs were taken in a clone at `026779351`. `<run>` stands for `sh -c 'cd apps/desktop && node scripts/test-in-electron.mjs <files> --bail=1'`, with the files the row names. `git status --porcelain` in the clone printed nothing after the runs.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| Each condition under which a later inspection may go on from the newest one has a case that fails without it | `trail/phases/phase-3.md`, *Mutation claims* | `agentic mutate apps/desktop/src/daemon/session-resume.ts` with the eleven breaks it names, on `test/session-resume.test.ts` | holds: 11 red, 0 survived, each on an assertion of the condition broken |
+| What git says of the newest verdict, and the paths, the diff and the run the resumed prompt names, are each held by a case | `trail/phases/phase-3.md`, *Mutation claims* | `agentic mutate apps/desktop/src/daemon/stage-records.ts` with six of its breaks, on `test/stage-records.test.ts` | holds: 6 red, 0 survived |
+| The line above the paths names the commit the resumed session read | `trail/phases/phase-3.md`, *Mutation claims* | `agentic mutate apps/desktop/src/daemon/chain/prompts.ts` with its break, on `test/chain-prompts.test.ts` | holds: red |
+| The daemon hands the inspection's start what it may go on from | `trail/phases/phase-3.md`, *Mutation claims* | `agentic mutate apps/desktop/src/daemon/daemon-chain-run.ts --replace "}, undefined, mayResume);" "});"`, on `test/chain-resume.test.ts -t withheld` | holds: red, the second inspection starting on no conversation |
+| An inspection starts on a new session where somebody wrote to the conversation since | `trail/phases/phase-3.md`, *Mutation claims* | `agentic mutate apps/desktop/src/daemon/daemon-role-sessions.ts --replace "resumed.endedAt + LAST_WRITE_MS) === true) return;" "resumed.endedAt + LAST_WRITE_MS) !== null) return;"`, on `test/chain-resume.test.ts -t withheld` | holds: red, the third inspection going on with the first one's conversation |
+| The inspector's definition holds the rule a resumed inspection reads by | `trail/phases/phase-3.md`, *Mutation claims* | `agentic mutate apps/desktop/role-bundle/agents/inspector.md` with its three breaks, on `test/role-bundle-review.test.ts` | holds: 3 red, 0 survived |
+| On the installed Claude Code the second inspection goes on under the first one's session, and its entry holds its own part | `trail/phases/phase-3.md`, *The run on the real path* | `pnpm run role:refusal:resume` in `apps/desktop`, against the stand-in model | holds: exit 0. Both inspections' entries name one session and the second's `resumed` names it, with 0.240028 and 0.010028 US dollars |
+| On a login, the inspection after a withheld one went on from its session and cleared | `gaps.md` *Not verified*, the closed row on a chain whose first inspection withholds | read the chain's states that the run left, and the script that made its work item | holds for the order of the run: the gate, an inspection withheld over the two sentences the row names, one more gate, an inspection cleared, with no round. The run's folder is gone, so its ledger, the two costs, the session ids and the second section were not read |
+| The join of the first part's commits changes no file | `trail/rounds/round-4.md`, *Probes* | `git rev-parse <commit>^{tree}` for the two merges and their parents | holds: `042ebcc52` has the tree of `7ac642da4` and `1eb6c6f30`, and `69744d44f` that of `ade081461`. The merge base with the release branch is `9ba280f65` |
+| `daemon-bring-up.test.ts` and `daemon-merge-pull-request.test.ts` failed in the gate's first run and passed in its second | `trail/gate.md` | read what the gate's run kept of the failure, and `<run>` on both files again without `--bail=1` | the kept failure of each is a hook that reached its 10 s limit, and no case failed. The diff changes neither file. Both passed, 45 cases of 45 |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| An inspection run again after a `withheld` verdict resumes the session of the same role where its context stands under a bound the frame sets and names the limits of | `apps/desktop/src/daemon/stage-records.ts#inspectionStage`, `apps/desktop/src/daemon/session-resume.ts#earlierInspection` and `#resumeOf`, `apps/desktop/src/daemon/daemon-chain-run.ts`, the inspection's run; the bound and its limits in H4 of `frame/design.md` and in `frame/grounding.md` | holds. The bound is the one of the verifying round. The inspection also resumes after an `undecided` verdict and after a `cleared` one that a commit lapsed, which the item does not exclude, and starts new where a round read the branch since |
+| A verifying round resumes the session of the round before it | `session-resume.ts#roundMayResume`, which the base holds and this diff only rewrites to share a function | holds: its cases passed with those of the inspection. With this part the item is met whole |
+| A finding round and a first inspection start fresh, so a party's independence from the build holds | `earlierInspection` gives nothing where no verdict stands; `resumeOf` looks among the entries of the kind `inspection` alone | holds: breaking either turned a case red. `recordVerdict` still refuses a verdict from a session that built |
+| The frame names the reading of the ledger that shows the resume saved what it costs | `frame/design.md` *The reading that shows the saving* | holds: it reads the inspections apart from the rounds, says when, and says what each result decides |
+| The second pull request has an inspection after the first go on from the inspector's last session, and waits for #1793 | the rule *A resumed inspection reads what changed* of `apps/desktop/role-bundle/agents/inspector.md` | holds: it stands below the two rules on a later run that the base holds, and refers to them |
+| `edbd5818` is taken, filed or left with its grounds | `apps/desktop/role-bundle/agents/inspector.md`, `frame/design.md` *Scope* | holds: the inspector's half is taken here, the round's half merged before, and `taken.json` moves no release |
+| Each sentence the diff adds to the documents, the docstrings and the inspector's definition, against the code | `docs/architecture.md`, `docs/product.md` and their Korean editions; the docstrings of `session-resume.ts`, `stage-records.ts`, `chain/prompts.ts` and `daemon-chain-run.ts` | holds. A search for a sentence that still has every inspection start a new session found none in the documents, the bundle or the source |
+| `changelog.md` against HEAD and the issue | its two parts, each condition it names and the documents it lists | holds |
+
+## Notes
+
+No note.
+
+```aicd
+target: 026779351996c1d3afc36fd30e6eb487e26301ef against 9ba280f651d43b3e110e14b8959bc1dc982f1ae4
+Verdict: cleared
+```

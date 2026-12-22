@@ -46,8 +46,9 @@ import { runnerChanges } from "./test-runner-changes";
 import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, holdsNotes, inspectionText, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
+import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
+import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, newestCommitOf, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 import { type Failure, failureRecordText } from "./gate-failure-record";
@@ -177,8 +178,13 @@ export async function recordFailed(place: Place, failure: Failure, inTurn: InTur
  * `carried` is the questions the orchestrator carried to the person, given
  * where the daemon's chain offers `cleared` and `withheld` alone
  * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
+ * `mayResume` is what the daemon's chain starts the inspection with where it
+ * goes on from the session of the newest one, whose paths and diff are what
+ * changed since the commit that inspection read, whatever its verdict reads,
+ * and null where it starts on a new session whatever the ledger holds
+ * (`session-resume.ts#earlierInspection`).
  */
-export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase, carried: readonly Carried[] | null = null): Promise<{ prompt: StagePrompt; target: string }> {
+export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase, carried: readonly Carried[] | null = null): Promise<{ prompt: StagePrompt; target: string; mayResume: MayResume | null }> {
   const { worktree, directory } = place;
   const target = `${step.commit} against ${standing.base}`;
   // An inspection a later commit lapsed, which the newest verdict block names, hands the inspector the part that changed since its commit: the newest block's run is the one before this.
@@ -198,8 +204,33 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const lastRound = await roundsUnread(worktree, standing, step.commit);
   const memo = await memoRowsUnread(worktree, standing, step.commit);
   const batches = standing.review === "straight to the PR" ? await batchesCleared(worktree, standing, step.commit) : [];
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound, memo, batches, testRunner: standing.testRunner, runnerChanges: runner });
-  return { prompt, target };
+  const given = { run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound, memo, batches, testRunner: standing.testRunner, runnerChanges: runner };
+  const prompt = inspectionPrompt(given);
+  const before = earlierInspection(standing, await verdictReads(worktree, standing, step.commit));
+  if (before === null || standing.verdictCommit === null) return { prompt, target, mayResume: null };
+  const since = await diffBetween(worktree, standing.verdictCommit, step.commit, false);
+  return { prompt, target, mayResume: inspectionMayResume(before, inspectionPrompt({ ...given, read: { run: step.run - 1, commit: standing.verdictCommit }, paths: since.paths, diff: since.text })) };
+}
+
+/**
+ * What git says of the commit the newest verdict names, for the inspection
+ * of `inspected` (`session-resume.ts#VerdictReads`), or null where no verdict
+ * stands or the repository holds no commit of that name. The head the
+ * verdict's inspection started on is the parent of the newest commit that
+ * changed `inspection.md`, since `recordVerdict` writes none where the head
+ * moved. The last round record answers for the earlier ones, since each
+ * round's target follows the one before it.
+ */
+async function verdictReads(worktree: string, standing: Standing, inspected: string): Promise<VerdictReads | null> {
+  const { verdictCommit } = standing;
+  if (verdictCommit === null) return null;
+  const recorded = await newestCommitOf(worktree, join(standing.directory, INSPECTION_FILE));
+  const last = standing.rounds.at(-1);
+  return {
+    startedOn: recorded === null ? null : await commitNamed(worktree, `${recorded}^`),
+    held: await holdsCommit(worktree, inspected, verdictCommit),
+    roundAfter: last !== undefined && !(await holdsCommit(worktree, verdictCommit, last.target.commit)),
+  };
 }
 
 /**
