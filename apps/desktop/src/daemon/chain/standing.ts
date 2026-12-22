@@ -14,6 +14,7 @@ import { readRoundRecord } from "../round-record";
 import { GATE_FILE, INSPECTION_FILE, newestRunOf, readGate, readInspection } from "../inspection-records";
 import { GATE_INPUT_KEY, gateInputOf } from "../records-place";
 import { namedCheck, testRunnerAt } from "../test-runner";
+import { runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
@@ -233,6 +234,11 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * (`test-runner.ts#testRunnerAt`), and never at `head`. The inspection sheet
  * reads the same bases. Where a caller gives none, it is `base`, unless
  * `base` is the head that stands in where nothing names one (`roundBase`).
+ * Where the base names a check, the commit the head last shared with the base
+ * names one, and the commit the cleared commit last shared with it names none
+ * or another, each path of a workflow or an action the branch changed joins
+ * what lapsed the inspection (`Standing.sinceCleared`): that inspection was
+ * made on a base under which another run answered for the suite.
  * It throws a `ChainStop` where a
  * round record the head holds does not read whole or names no target,
  * where its target names no commit, where the plan the head holds under a
@@ -371,6 +377,12 @@ export async function standingOf(worktree: string, directory: string, head: stri
     unruled = recorded?.subject === VERDICT_SUBJECT;
   }
   const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory)) : null;
+  if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {
+    // Read at the commits the two last shared with the base, and never at the base's tip: a name the branch has not merged would lapse each new inspection of the same head again, and one the branch merged stands at both commits once the merged head is inspected.
+    const [stood, stands] = await Promise.all([clearedCommit, head].map((commit) => sharedCommit(worktree, commit, against)));
+    const check = stands === stood || stands == null ? null : namedCheck(await testRunnerAt(worktree, [stands]));
+    if (check !== null && check !== namedCheck(await testRunnerAt(worktree, [stood ?? null]))) sinceCleared.push(...(await runnerChanges(worktree, config, head, against)).workflows.map((path) => ({ path, on: "runner" as const, check })));
+  }
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,

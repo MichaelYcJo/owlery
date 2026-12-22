@@ -145,6 +145,62 @@ describe("the order where the base names the check that runs the suite (#1795)",
     }
   });
 
+  /** A copy of the world whose branch changes `path`, cleared with a run of the broad gate against a `main` that holds `value` under the key. Gives the cleared commit. */
+  async function clearedWith(path: string, value?: string) {
+    const { repo, main } = await builtWork.copy(cleanups);
+    if (value !== undefined) onMain(repo, () => setRunner(repo, value));
+    if (value !== undefined) mergeMain(repo);
+    write(repo, path, "name: check\n");
+    commitAll(repo, "ci: change the check");
+    const at = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    return { repo, at };
+  }
+  const WORKFLOW = ".github/workflows/check.yml";
+  const inspectionOf = (repo: string) => workItemInspection({ worktree: repo, branch: BRANCH, baseBranch: "main", baseCommit: null }, head(repo));
+
+  it("owes the inspection again, once, where a merge of the base brings the name of a check, or another name, to a cleared branch that changes a workflow or an action, and says why; a name the branch has not merged owes nothing (acceptance row 27a)", async () => {
+    for (const [value, path] of [[undefined, WORKFLOW], ["", WORKFLOW], ["earlier", ".github/actions/run/action.yml"]] as const) {
+      const { repo, at } = await clearedWith(path, value);
+      expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at });
+      onMain(repo, () => setRunner(repo, "suite"));
+      // The head stands on the base the inspection was made on, and no inspection of this head could change that.
+      expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at });
+      expect(await inspectionOf(repo), String(value)).toEqual({ state: "cleared", commit: at, why: null });
+      mergeMain(repo);
+      const merged = head(repo);
+      expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "inspection", round: 1, commit: merged, run: 2, owed: [] });
+      expect(await inspectionOf(repo), String(value)).toEqual({ state: "lapsed", commit: at, why: `A merge of the base after the cleared commit \`${at.slice(0, 7)}\` brought \`suite\` as the check that runs the suite, and the branch changes \`${path}\`, which that check may run from.` });
+      // The inspection of the merged head settles it, and a later merge under the same name owes none.
+      commitVerdict(repo, { workItem: NAME, at: merged });
+      expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at: merged });
+      onMain(repo, () => {
+        write(repo, "other.txt", "Another file\n");
+        commitAll(repo, "feat: another file");
+      });
+      mergeMain(repo);
+      expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at: merged });
+      expect(await inspectionOf(repo), String(value)).toEqual({ state: "cleared", commit: merged, why: null });
+    }
+  });
+
+  it("keeps the inspection where a merge brings the name and the branch changes no workflow and no action of its own, and owes the broad gate and no inspection where a merge takes the name away (acceptance rows 26, 27 and 27a)", async () => {
+    const other = await clearedWith(".github/dependabot.yml");
+    onMain(other.repo, () => {
+      write(other.repo, WORKFLOW, "name: the base's\n");
+      setRunner(other.repo, "suite");
+    });
+    mergeMain(other.repo);
+    expect(stepOwed(await read(other.repo))).toEqual({ is: "cleared", round: 1, at: other.at });
+    expect(await inspectionOf(other.repo)).toEqual({ state: "cleared", commit: other.at, why: null });
+
+    const taken = await clearedWith(WORKFLOW, "suite");
+    onMain(taken.repo, () => setRunner(taken.repo, undefined));
+    mergeMain(taken.repo);
+    expect(stepOwed(await read(taken.repo))).toEqual({ is: "gate", round: 1, head: head(taken.repo), check: "broad gate" });
+    commitGateRun(taken.repo, { workItem: NAME, base: git(taken.repo, "rev-parse", "main").trim() });
+    expect(stepOwed(await read(taken.repo))).toEqual({ is: "cleared", round: 1, at: taken.at });
+  });
+
   it("reads no run of the broad gate that the record holds, one that failed in files failing at the base too among them, which stops the chain once the base names no check", async () => {
     const { repo, main, round } = await settled("suite");
     write(repo, GATE, gateRecord(NAME, [[round, main]]).replace("\n```\n", "\non-base: `a/x.test.ts`\n```\n"));
@@ -238,6 +294,28 @@ describe("the chain command where the base names the check that runs the suite (
     const none = await commandOn(cleanups, { world: builtWork });
     await toSettled(none);
     expect(await none.said(["owed"])).toEqual({ step: "gate", round: 1, head: head(none.repo), check: "broad gate" });
+  });
+
+  it("prints the inspection again, once, where the pane's branch, cleared with a run of the broad gate, changes a workflow and merges a base that came to name the check, and hands a prompt that names the check and that workflow (acceptance row 27a)", async () => {
+    const on = await commandOn(cleanups, { world: builtWork });
+    write(on.repo, ".github/workflows/check.yml", "name: check\n");
+    commitAll(on.repo, "ci: a workflow");
+    await toSettled(on);
+    await on.said(["gate"]);
+    const inspect = async (run: number, prompt: string | undefined) => on.said(["inspect", on.answer(`inspection-${String(run)}.md`, runSection(givenInspection(textOf(prompt)))), "--inspected-by", `agent-${String(run)}`, "--model", "owl-large"]);
+    const first = await on.said(["owed"]);
+    expect(textOf(first.prompt)).not.toContain("may hold the steps of the check");
+    await inspect(1, first.prompt);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared" });
+    onMain(on.repo, () => setRunner(on.repo, "suite"));
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared" });
+    mergeMain(on.repo);
+    const second = await on.said(["owed"]);
+    expect(second).toMatchObject({ step: "inspection", run: 2, commit: head(on.repo) });
+    expect(textOf(second.prompt)).toContain("\n- The broad gate: the work item's base names the check `suite` in `Test runner`");
+    expect(textOf(second.prompt)).toMatch(/they may hold the steps of the check `suite`,[^\n]*\n- `\.github\/workflows\/check\.yml`\n/u);
+    await inspect(2, second.prompt);
+    expect(await on.said(["owed"])).toMatchObject({ step: "cleared" });
   });
 
   it("runs the module's other check and no broad gate, the inspection waits for it, and a note an earlier run of the broad gate left in the record is named to no inspector (acceptance row 25)", async () => {

@@ -515,7 +515,9 @@ runs it on the machine and the commit changes a path of the gate's input (`docs/
 inspection*), except a commit touching only the closing records,
 `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each
 `pr.<lang>.md` directly in the work item's directory, and a merge of the
-base whose resolution git made, which owes no new run. A merge's resolution
+base whose resolution git made, which owes no new run unless it brings the
+name of a check in `Test runner` to a branch that changes a workflow or an
+action. A merge's resolution
 is what its commit changed against git's own merge of its two parents, so a
 merge that a person resolved by hand, and one whose resolution cannot be
 read, owe the run like any other commit. Where

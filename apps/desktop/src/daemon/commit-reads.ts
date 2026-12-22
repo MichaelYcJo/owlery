@@ -453,11 +453,14 @@ export async function newestCommitOutside(worktree: string, from: string, to: st
  * where the cleared commit changed the path (`head`), or where only a merge's
  * resolution changed it, with the oldest such merge (`resolution`); at a
  * path whose content on the base moved since the cleared commit forked from
- * it and the head does not hold (`base`); or at a merge after the cleared
+ * it and the head does not hold (`base`); at a merge after the cleared
  * commit whose resolution cannot be read, with why (`unread`), which has no
- * path.
+ * path; or at a path the branch changed that may hold the steps of the check
+ * `check`, which the base the head stands on names as the one that runs the
+ * suite and the base the cleared commit stood on did not (`runner`), which
+ * `chain/standing.ts#standingOf` adds and `pathsSinceCleared` does not read.
  */
-export type LapsedPath = { path: string; on: "head" | "base" } | { path: string; on: "resolution"; merge: string } | { path: null; on: "unread"; merge: string; why: string };
+export type LapsedPath = { path: string; on: "head" | "base" } | { path: string; on: "resolution"; merge: string } | { path: string; on: "runner"; check: string } | { path: null; on: "unread"; merge: string; why: string };
 
 /** What the trees of `cleared`, `to` and the commits they last shared with `base` say, as `pathsSinceCleared` reads them; null where `base` names no commit or git names no commit that `to` or `cleared` shares with it. */
 async function treesSince(worktree: string, cleared: string, to: string, base: string, pathspecs: readonly string[]): Promise<{ moved: string[]; based: Set<string>; still: string[]; left: string } | { moved: string[]; based: null; still: null; left: null }> {
