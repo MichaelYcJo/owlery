@@ -12,7 +12,7 @@ Answered 2026-12-22 by the person for how far this run goes, and by the orchestr
 
 ## Why this way
 
-The orchestrator proposed to start #1522 with #1632 next, since the rest of #1792 and #1793 waits for them, beside the next phases of #1795 and #1793. The owner's words that hand this over, verbatim, of 2026-12-22: "ㅇㅇ 다시 한 step씩 더하자". The orchestrator reads them as one step for each work item, which for this one is its frame and no build. `Destination` therefore reads `stop before the pull request`, and the branch is not pushed. The question on the mode and the one on the merge were put with that proposal, and the owner answered neither. They are put again before the build, and this file is rewritten then. Until then no `Automation` row and no `Merge` row stands here.
+The orchestrator proposed to start #1522 with #1632 next, since the rest of #1792 and #1793 waits for them, beside the next phases of #1795 and #1793. The owner's words that hand this over, verbatim, of 2026-12-22: "ㅇㅇ 다시 한 step씩 더하자". The orchestrator reads them as one step for each work item, which for this one is its frame and no build. `Destination` therefore reads `stop before the pull request`, and the branch is not pushed. Once the frame stood, the owner wrote on 2026-12-22 "ㅇㅇ 다 step씩 더 진행해", which the orchestrator reads as the frame's one phase and no review. The question on the mode and the one on the merge were put with the first proposal, and the owner answered neither. They are put again before the pull request, and this file is rewritten then. Until then no `Automation` row and no `Merge` row stands here.
 
 One work item carries both issues: #1522's comment of 2026-12-21T21:13:49Z says that the work item that runs #1522 also takes #1632.
 
