@@ -2,7 +2,7 @@
 
 ## Claims re-run
 
-The rows before the last three ran at bd3b2888e. `git diff --quiet bd3b2888e b51850ad9 -- apps scripts` exits 0, so they stand at b51850ad9. Each command ran in `apps/desktop` of a clone, on the code of the audited commit but where the row names another state of it. The probe file `test_tmp_i2.test.ts` built its cases on `besideWork` of `test/daemon-release-settle.test.ts`: a `closing` release with a settled tip that Owlery merges, and the delegated work item 2, whose branch commits `Merge` as `the person` and whose #1002 is open. The close first says that it waits for #1002, and the change comes after that. A `git` placed before the real one refuses each call that the row names.
+No row ran at ab718e44d: the runs of the row on the failed read were at b51850ad9, those of the rows before it at bd3b2888e, and `git diff --quiet bd3b2888e ab718e44d -- apps scripts` exits 0, so each stands there. Each command ran in `apps/desktop` of a clone, on the code of the audited commit but where the row names another state of it. The probe file `test_tmp_i2.test.ts` built its cases on `besideWork` of `test/daemon-release-settle.test.ts`: a `closing` release with a settled tip that Owlery merges, and the delegated work item 2, whose branch commits `Merge` as `the person` and whose #1002 is open. The close first says that it waits for #1002, and the change comes after that. A `git` placed before the real one refuses each call that the row names.
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
@@ -12,8 +12,8 @@ The rows before the last three ran at bd3b2888e. `git diff --quiet bd3b2888e b51
 | Work with no branch yet holds no close, and each wait of the turned default has an end | `round-3.md`, the close of finding 1, and `trail/rounds/round-4.md` | `agentic mutate src/daemon/daemon-release-close.ts` with three breaks: without the line for a null branch, with the `catch` answering `true`, and without the merge GitHub's list gives, with `test/daemon-release-settle.test.ts` | holds: 3 red, and the file passes unbroken |
 | The cases of a17c31188 are red without it | a17c31188 | `node scripts/test-in-electron.mjs test/daemon-release-settle.test.ts -t "closing release whose own pull request is open"`, with `daemon-release-close.ts` of the commit before it | holds: the five cases of a failed read or a branch that is gone and the two of a wait's end failed |
 | Work renamed in the window does not hold the close by its routing until the new name is committed | `docs/architecture.md:559`, `docs/architecture.ko.md:559`, `changelog.md:10` | the probe file, `renameWorkItem` with the branch, first with a `pre-commit` hook that exits 1, then with none, at bd3b2888e | holds: with the commit refused the release is merged and tagged with #1002 open, and with the commit made it waits |
-| One failed read lifts the hold in an `open` release whose settle's pull request for the tip was closed, where git cannot read whether a delegated work item's merge is Owlery's | `docs/architecture.md:559`, `docs/architecture.ko.md:559`, `changelog.md:9` | `node scripts/test-in-electron.mjs test/test_tmp_i4.test.ts -t YY` at b51850ad9: that state, with `rev-parse` of the branch of delegated work item 2 refused and its #1002 open, first with an old `gaps.md` at the tip and work of no release, then with nothing left to settle, then with the old `gaps.md` and work of the release | does not hold as written: the hold is lifted in the first state alone. In the other two it stands (`holdsSince` unchanged), and the release is tagged once git answers |
-| The wording of b392155ad is true | `docs/architecture.md`, `docs/architecture.ko.md` and `changelog.md` of b392155ad | the same three runs, and a read of `daemon-release-settle.ts#startSettle` and `release-settle-judgment.ts#judgmentRead` | holds: it names the two conditions that the last two states lack |
+| One failed read lifts the hold in the state that both editions name with all its conditions, and `changelog.md` says that one failure can | `docs/architecture.md:559`, `docs/architecture.ko.md:559`, `changelog.md:9` | `node scripts/test-in-electron.mjs test/test_tmp_i4.test.ts -t YY`: `rev-parse` of the branch of delegated work item 2 refused and its #1002 open, first with an old `gaps.md` at the tip and work of no release, then with nothing left to settle, then with the old `gaps.md` and work of the release | holds: the hold is lifted in the first state, which has each condition, and stands in the other two, which each lack one |
+| The three places hold the text the verdict on b51850ad9 names, and nothing else changed outside the records | `trail/rounds/round-7.md`, *Confirmations* | `git diff --stat b392155ad HEAD -- docs apps scripts` with `changelog.md`, and `git diff --name-only b51850ad9 HEAD` outside `agentory/threads/` | holds: the first prints nothing, and the second the two editions of `docs/architecture.md` |
 
 ## The change against the issue
 
@@ -23,7 +23,7 @@ The rows before the last three ran at bd3b2888e. `git diff --quiet bd3b2888e b51
 | A delegated work item that clears while its base's release reads `closing` does not merge, and its row names the release | `apps/desktop/src/daemon/chain/pull-request.ts#mergeOwed`, `daemon-pull-request.ts#mergeRead`, `apps/desktop/src/renderer/view/line.ts` | holds: the failed read above lifts the hold of an `open` release alone |
 | The merges held go ahead once the release's tag is pushed | `daemon-release-close.ts#keep`, `daemon-pull-request.ts#readBase` | holds |
 | A person's own merge on GitHub is not held | `mergeOwed` is the watch's alone, and `daemon-merge-pull-request.ts` reads no hold | holds |
-| `docs/architecture.md` *Code runs the order, the orchestrator judges* states the hold, in both editions | `docs/architecture.md:559`, `docs/architecture.ko.md:559` | holds, but for the sentence the verdict names |
+| `docs/architecture.md` *Code runs the order, the orchestrator judges* states the hold, in both editions | `docs/architecture.md:559`, `docs/architecture.ko.md:559` | holds |
 
 ## Notes
 
@@ -44,4 +44,9 @@ Verdict: withheld reason: two sentences of the change are false at HEAD in the s
 ```aicd
 target: b51850ad9 against 0323de109
 Verdict: withheld reason: the sentence on the failed read is false at HEAD in two states it covers. Line 559 of `docs/architecture.md` ("One failed read does lift it (issue #1837)"), line 559 of `docs/architecture.ko.md` ("다만 실패한 읽기 가운데 하나는 이를 풉니다") and line 9 of `changelog.md` ("One failure lifts it (#1837)") name an open release whose settle's pull request was closed, and there the hold stands where nothing is left for the settle, and where the delegated work item is the release's own. The text of b392155ad for those three places settles it whole
+```
+
+```aicd
+target: ab718e44d against 0323de109
+Verdict: cleared
 ```
