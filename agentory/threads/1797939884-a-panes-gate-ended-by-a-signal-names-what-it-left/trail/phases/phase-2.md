@@ -62,7 +62,7 @@ agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (8.0s)
 **The runs, each with exit code 0:**
 
 - `pnpm --filter @owlery/desktop run typecheck` and `node scripts/documents-check.mjs`.
-- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs` in `apps/desktop` at `781f90a6c`, over the test files the phase changed with `test/citations.test.ts` and `test/file-sizes.test.ts`. The file of H1 among them is the run on the real path.
+- `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs` in `apps/desktop` at `781f90a61`, over the test files the phase changed with `test/citations.test.ts` and `test/file-sizes.test.ts`. The file of H1 among them is the run on the real path.
 - The files of the layers `logic`, `process`, `daemon` and `pty` that `node apps/desktop/scripts/tests-reading.mjs` prints for the phase's paths, in five calls, at the phase's first commit. The later commit changes two test files alone.
 - `OWLERY_TEST_SLOW=1`, over the changed files of the layers `process` and `app`, at the phase's first commit. The phase changes no file of the layer `daemon`.
 
