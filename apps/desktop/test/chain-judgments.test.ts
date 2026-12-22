@@ -699,6 +699,18 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     expect(status(a.worktree)).toEqual([]);
   });
 
+  it("tells the orchestrator that every fix owes a round where the route takes no inspection and a `must` is open beside the `should` (S5)", async () => {
+    const { adapter, started } = noted(roles({ proofer: finds([1, 2], [2], [1, 2]) }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.chain(a.id, "rested");
+    expect(givenWeighing(started[1]?.prompt ?? "")).toEqual({ round: 1, asked: [2], others: [1] });
+    expect(started[1]?.prompt).toContain("The work item's route takes no inspection, so no inspector confirms a small fix, and every fix owes a review round.");
+  });
+
   it("records nothing of an answer it refuses and stops with the sentence, takes the decision and the step back out where their commit fails, and weighs again at the next start (S7)", async () => {
     let answers = 0;
     const orchestrator = (prompt: string): string => (givenWeighing(prompt) === null ? judges(prompt) : settlementBlock(1, (answers += 1) === 1 ? "defer" : "follow-up"));
