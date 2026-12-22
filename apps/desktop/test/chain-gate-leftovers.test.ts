@@ -6,8 +6,9 @@
 // processes earlier runs left, which the chain's sentences of a run again,
 // the sentence above its run block and the stop where both runs failed name
 // (#603), those of a run of the same daemon whose command has ended among
-// them (#1760). Owlery ends each that is shown to come from its run, and the
-// words say of each what became of it (#1761). Each command leaves a real process, and a case starts a real
+// them (#1760). Owlery ends each that is shown to come from its run once that
+// run has ended, an earlier run's before the second run asks for its turn,
+// and the words say what became of it (#1761). Each command leaves a real process, and a case starts a real
 // spinning process with parent 1, which the daemon reads with the machine's
 // `ps`.
 // Every session runs on the fake adapter, on a copy of a world whose broad
@@ -30,7 +31,7 @@ import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
 import { endChild, leavingCommand, leftIn } from "./left-child";
-import { LEFT_AGES, LEFT_PROGRAM, LEFT_TIMES, escaped, leaves, leavesHeld, leftNamed, leftPid, spinsLeft, spunNamed } from "./left-processes";
+import { LEFT_AGES, LEFT_PROGRAM, LEFT_TIMES, escaped, leaves, leavesHeld, leftNamed, leftPid, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
 import { until } from "./waits";
@@ -191,9 +192,39 @@ describe("the processes a run of the broad gate left", () => {
     expect(kinds(await c.chain(a.id, "rested"))).toEqual([["round", "finished"], ["gate", "failed"], ["gate", "finished"], ["inspection", "finished"], ["pull-request", "finished"]]);
     const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
-    // One reading at each run's end, and the sentence above the run block carries the first's words.
-    expect(reads).toBe(2);
+    // One reading at each run's end and one before a signal to the earlier run's process, whose run cannot be told, so none goes out; and the sentence above the run block carries the first's words.
+    expect(reads).toBe(3);
+    expect(alive(spun)).toBe(true);
     expect(record).toContain(`\n\n${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: words ?? "" })}\n\n\`\`\`aicd\nrun: `);
+  });
+
+  it("are ended before the second run asks for its turn where their run has ended and their environment shows it, and the chain's sentence while the second waits, the first run's stage and the sentence above the run block name each as ended (S9 of #1761)", async () => {
+    const out = outside();
+    const parent = runsIn(out);
+    const spun = await spinsEnded(cleanups, out, parent);
+    // The first run waits for `go1` and fails, and the second passes.
+    const gate = 'if [ -e "$OUT/first.on" ]; then exit 0; fi; touch "$OUT/first.on"; while [ -d "$OUT" ] && [ ! -e "$OUT/go1" ]; do sleep 0.05; done; exit 3';
+    const stood = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: gate, gateEnv: env({ OUT: out }), gateFolderParent: parent, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    const { c } = stood;
+    const a = stood.workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (existsSync(join(out, "first.on")) ? true : undefined));
+    // A command that asks while the first run runs takes the turn after it, so the second run waits for it.
+    const other = stood.d.turnGiver().ask({ folder: out, name: "test", place: "build", alone: false });
+    writeFileSync(join(out, "go1"), "");
+    const waiting = await c.until(() => {
+      const chain = c.workItem(a.id)?.chain;
+      return chain?.stages.at(-1)?.gate?.waits === true ? chain : undefined;
+    });
+    expect(alive(spun)).toBe(false);
+    const words = new RegExp(`${spunNamed(spun)}, which Owlery ended`, "u").exec(waiting.says)?.[0] ?? "";
+    expect(waiting.says).toBe(gateAgainSays(BROAD_GATE, words));
+    expect(waiting.stages.at(-2)?.failure).toBe(`the command exited with code 3, and ${words}`);
+    (await other.turn)?.end();
+    await c.chain(a.id, "rested");
+    const record = git(a.worktree, "show", `HEAD:${GATE_PATH}`);
+    const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
+    expect(record).toContain(`\n\n${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: words })}\n\n\`\`\`aicd\nrun: `);
   });
 
   it("are named in the chain's stop where both runs fail, inside the sentence that names both runs, and nothing is committed (A3)", async () => {
@@ -302,6 +333,41 @@ describe("the processes a run of the broad gate left", () => {
     // The run's folder goes once the ending has given its result.
     await until(() => (readdirSync(parent).length === 0 ? true : undefined), "the removal of the run's folder");
     expect(alive(Number(leftPid(outClosed, "closed")))).toBe(true);
+  });
+
+  it("of earlier runs are ended where a stopGate comes while Owlery ends them, and the stage then fails as at a stop, naming each as ended, with no second run, and get no signal where the daemon closes then (S10 of #1761)", async () => {
+    const out = outside();
+    const parent = runsIn(out);
+    const spun = await spinsEnded(cleanups, out, parent);
+    const held = secondHeld();
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env({ OUT: out }), gateFolderParent: parent, readProcesses: held.read, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (held.asked() ? true : undefined));
+    expect((await c.asked({ type: "stopGate", requestId: 7, workItemId: a.id })).type).toBe("done");
+    held.release();
+    const stopped = await c.chain(a.id, "stopped");
+    expect(stopped.says).toMatch(new RegExp(`^${escaped(`The broad gate failed: ${GATE_STOPPED_AFTER_END}, and `)}${spunNamed(spun)}, which Owlery ended\\.$`, "u"));
+    expect(kinds(stopped)).toEqual([
+      ["round", "finished"],
+      ["gate", "failed"],
+    ]);
+    expect(alive(spun)).toBe(false);
+
+    const outClosed = outside();
+    const parentClosed = runsIn(outClosed);
+    const kept = await spinsEnded(cleanups, outClosed, parentClosed);
+    const closing = secondHeld();
+    const closed = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env({ OUT: outClosed }), gateFolderParent: parentClosed, readProcesses: closing.read, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    const b = closed.workItems[0]!;
+    expect(await closed.c.startChain(b.id)).toBe("done");
+    await closed.c.until(() => (closing.asked() ? true : undefined));
+    const close = closed.d.close();
+    closing.release();
+    await close;
+    // The run's folder goes once the ending has given its result.
+    await until(() => (readdirSync(parentClosed).length === 0 ? true : undefined), "the removal of the run's folder");
+    expect(alive(kept)).toBe(true);
   });
 
   it("start no run again and commit nothing where a stopGate or the daemon's close comes while the processes at a failed first run's end are read: the stop fails the stage with a sentence that says so, and the close leaves it stored as working (A11)", async () => {

@@ -4,13 +4,14 @@
 // what became of each, in the record of a run that passed and in the failure
 // of a run that failed; and, where that run runs once more for the machine's load, the
 // processes earlier runs of a check or of a heavy command left, less those of
-// a run that still runs (`run-makers.ts#runState`), with the CPU they use,
-// which the sentences of the run again name (`chain/says.ts#gateAgainSays`,
-// `#earlierRunSays`, `#twiceFailedWhy`). This module reads and names, and
-// sends no signal: `leftover-ends.ts` calls it at the end of a run of the
-// daemon's chain or of the chain command's `gate` in a pane, and ends the
-// processes that are shown to come from the run (docs/architecture.md, "Code
-// runs the order, the orchestrator judges").
+// a run that still runs (`run-makers.ts#runState`), with the CPU they use and
+// which of them Owlery ended, which the sentences of the run again name
+// (`chain/says.ts#gateAgainSays`, `#earlierRunSays`, `#twiceFailedWhy`). This
+// module reads and names, and sends no signal: `leftover-ends.ts` calls it at
+// the end of a run of the daemon's chain or of the chain command's `gate` in
+// a pane, and ends the processes that are shown to come from a run that has
+// ended (docs/architecture.md, "Code runs the order, the orchestrator
+// judges").
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -66,7 +67,7 @@ export interface MachineProcess {
 export type Leftover = Pick<MachineProcess, "pid" | "command" | "age" | "cpu">;
 
 /** Why Owlery did not end a leftover, as the record's words say it. */
-export type NotEnded = "nothing shows that the run started it" | "it belongs to a run that still runs" | "the processes were not read again" | "the system refused the signal" | "it still ran after SIGKILL";
+export type NotEnded = "nothing shows that the run started it" | "it belongs to a run that still runs" | "a run that still runs stands on it" | "the processes were not read again" | "the system refused the signal" | "it still ran after SIGKILL";
 
 /** What became of a leftover: the last signal Owlery ended it with, or why it was not ended. */
 export type LeftoverEnd = { ended: "SIGTERM" | "SIGKILL" } | { not: NotEnded };
@@ -83,8 +84,8 @@ export type ProcessesRead = { processes: MachineProcess[] } | { unread: string }
 /** A reading of the machine's processes, with the environment of each where `environments` is true. */
 export type ReadProcesses = (environments?: boolean) => Promise<ProcessesRead>;
 
-/** A process earlier runs left, by its id and the share of a core it used. */
-export type EarlierLeftover = Pick<MachineProcess, "pid" | "percent">;
+/** A process earlier runs left, by its id and the share of a core it used, with what became of it where Owlery sent it a signal or the system refused one: `ended`, or `stayed` where it did not end. */
+export type EarlierLeftover = Pick<MachineProcess, "pid" | "percent"> & { became?: "ended" | "stayed" };
 
 /** What earlier runs left, as the reading at the end of the run that runs once more gave it: the leftovers, the one that used the most CPU first, none among them where none ran, or why the processes were not read. */
 export type EarlierLeftovers = { left: readonly EarlierLeftover[] } | { unread: string };
@@ -361,17 +362,28 @@ export function leftParagraph(leftovers: Leftovers, run: "below" | "earlier"): s
  * `#twiceFailedWhy`): how many ran, the cores they used together, the sum of
  * their shares of a core to one decimal, and the ids of the
  * `EARLIER_NAMED` that used the most, highest first; or that none ran; or
- * that they were not read. They name no path and no command, so a record
- * that holds them names nothing of the machine.
+ * that they were not read. Where Owlery ended some of them, every id it ended
+ * follows, and then every id a signal was sent to or refused for that did not
+ * end. They name no path and no command, so a record that holds them names
+ * nothing of the machine.
  */
 export function earlierLeftWords(earlier: EarlierLeftovers): string {
   if ("unread" in earlier) return "the processes left by earlier runs were not read";
   const { left } = earlier;
   if (left.length === 0) return "no process left by an earlier run was running";
   const cores = (left.reduce((sum, { percent }) => sum + percent, 0) / 100).toFixed(1);
-  const ids = left.slice(0, EARLIER_NAMED).map(({ pid }) => pid);
   const one = left.length === 1;
-  return `${String(left.length)} process${one ? "" : "es"} left by earlier runs ${one ? "was" : "were"} running, using ${cores} cores (${ids.length === 1 ? "pid" : "pids"} ${listed(ids)}${left.length > EARLIER_NAMED ? " used the most" : ""})`;
+  const pids = (of: readonly EarlierLeftover[]): string => `${of.length === 1 ? "pid" : "pids"} ${listed(of.map(({ pid }) => pid))}`;
+  const ended = left.filter(({ became }) => became === "ended");
+  const stayed = left.filter(({ became }) => became === "stayed");
+  const endedWords = one ? ", which Owlery ended" : `, of which Owlery ended ${String(ended.length)} (${pids(ended)})`;
+  return `${String(left.length)} process${one ? "" : "es"} left by earlier runs ${one ? "was" : "were"} running, using ${cores} cores (${pids(left.slice(0, EARLIER_NAMED))}${left.length > EARLIER_NAMED ? " used the most" : ""})${ended.length === 0 ? "" : endedWords}${stayed.length === 0 ? "" : `, and ${pids(stayed)} did not end`}`;
+}
+
+/** The failure of a first run's stage followed by the words of what earlier runs left (`earlierLeftWords`) where Owlery sent one of them a signal or the system refused one, or the failure alone. The stage is kept whatever follows it, so a process Owlery ended is recorded where a stop, or a pass on the second run's failure, leaves no sentence of the run again. */
+export function withEarlierClause(failure: string, earlier: EarlierLeftovers): string {
+  if ("unread" in earlier || earlier.left.every(({ became }) => became === undefined)) return failure;
+  return `${failure}, and ${earlierLeftWords(earlier)}`;
 }
 
 /** The failure of a run's stage followed by the clause that names what the run left, or the failure alone where it left nothing. */

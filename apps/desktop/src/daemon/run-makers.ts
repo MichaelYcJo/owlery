@@ -4,11 +4,13 @@
 // tells a run that goes on from one that ended without asking what became of
 // a process the run started: a process a live run detached has process 1 for
 // its parent, as one an ended run left has. What earlier runs left
-// (`gate-leftovers.ts#earlierLeftoversOf`) and the removal of the folders
-// they left (`gate-folders-left.ts#removeLeftFolders`) read the maker here
+// (`gate-leftovers.ts#earlierLeftoversOf`), the end of what a run left
+// (`leftover-ends.ts`) and the removal of the folders earlier runs left
+// (`gate-folders-left.ts#removeLeftFolders`) read the maker here
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { lstatSync } from "node:fs";
-import { basename } from "node:path";
+import { readdir } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX, runHeld } from "./gate-folder";
 
 /**
@@ -60,4 +62,15 @@ export function runState(folder: string): RunState {
   if (maker === process.pid) return runHeld(name) ? "runs" : "ended";
   if (makerGone(maker)) return "ended";
   return folderGone(folder) ? "untold" : "runs";
+}
+
+/** The ids of the makers of the runs that still run, a check's and a heavy command's, whose folders stand directly in `parent`, or null where `parent` was not read. The names are read, and not the processes alone, since a run has its folder before a process names a path in it, as the daemon's chain's run does while it waits for its turn. */
+export async function runningMakers(parent: string): Promise<ReadonlySet<number> | null> {
+  let names: string[];
+  try {
+    names = await readdir(parent);
+  } catch {
+    return null;
+  }
+  return new Set(names.filter((name) => runState(join(parent, name)) === "runs").map((name) => Number(makerOf(name))));
 }

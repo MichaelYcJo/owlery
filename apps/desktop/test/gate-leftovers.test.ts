@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "../src/daemon/gate-folder";
-import { type EndedLeftover, type Leftover, type LeftoverEnd, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, readerEnvironment, runLeftovers, withEnvironments, withLeftClause } from "../src/daemon/gate-leftovers";
+import { type EndedLeftover, type Leftover, type LeftoverEnd, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, readerEnvironment, runLeftovers, withEarlierClause, withEnvironments, withLeftClause } from "../src/daemon/gate-leftovers";
 import { gateText, readGate } from "../src/daemon/inspection-records";
 import type { RunState } from "../src/daemon/run-makers";
 import { ownPath } from "./own-repository";
@@ -130,7 +130,7 @@ describe("the words that name the leftovers", () => {
   });
 
   it("say of each leftover what became of it: ended by Owlery, ended with SIGKILL, or not ended and why (H3 of #1761)", () => {
-    const why = ["nothing shows that the run started it", "it belongs to a run that still runs", "the processes were not read again", "the system refused the signal", "it still ran after SIGKILL"] as const;
+    const why = ["nothing shows that the run started it", "it belongs to a run that still runs", "a run that still runs stands on it", "the processes were not read again", "the system refused the signal", "it still ran after SIGKILL"] as const;
     const said = leftItems([ended(1), ended(2, undefined, { ended: "SIGKILL" }), ...why.map((not, index) => ended(index + 3, undefined, { not }))]);
     expect(said.split("; ").map((item) => /0:00\.01 of CPU, (.*)\)$/u.exec(item)?.[1])).toEqual(["ended by Owlery", "ended by Owlery with SIGKILL", ...why.map((not) => `not ended: ${not}`)]);
   });
@@ -291,6 +291,22 @@ describe("the leftovers of earlier runs", () => {
     expect(earlierLeftWords({ unread: "`/bin/ps` exited with code 1" })).toBe("the processes left by earlier runs were not read");
     expect(earlierLeftWords({ left: [{ pid: 802, percent: 99.5 }] })).toBe("1 process left by earlier runs was running, using 1.0 cores (pid 802)");
     expect(earlierLeftWords({ left: [{ pid: 9, percent: 120 }, { pid: 8, percent: 0.4 }] })).toBe("2 processes left by earlier runs were running, using 1.2 cores (pids 9 and 8)");
+  });
+
+  it("say after the ids which of them Owlery ended, every one of them by its id beyond the five too, and then which did not end, and say nothing more of one that was not signalled (H4 of #1761)", () => {
+    const of = (...became: ("ended" | "stayed" | undefined)[]): string => earlierLeftWords({ left: became.map((each, index) => ({ pid: index + 1, percent: 50, ...(each === undefined ? {} : { became: each }) })) });
+    expect(of("ended")).toBe("1 process left by earlier runs was running, using 0.5 cores (pid 1), which Owlery ended");
+    expect(of("stayed")).toBe("1 process left by earlier runs was running, using 0.5 cores (pid 1), and pid 1 did not end");
+    expect(of("ended", undefined)).toBe("2 processes left by earlier runs were running, using 1.0 cores (pids 1 and 2), of which Owlery ended 1 (pid 1)");
+    expect(of("ended", "stayed", undefined, "stayed", undefined, "ended")).toBe("6 processes left by earlier runs were running, using 3.0 cores (pids 1, 2, 3, 4 and 5 used the most), of which Owlery ended 2 (pids 1 and 6), and pids 2 and 4 did not end");
+  });
+
+  it("follow the failure of a first run's stage where one was signalled, and leave it alone otherwise (S10 of #1761)", () => {
+    const why = "the command exited with code 3";
+    const ran = { pid: 1, percent: 50 };
+    expect([{ left: [] }, { left: [ran] }, { unread: "no" }].map((earlier) => withEarlierClause(why, earlier))).toEqual([why, why, why]);
+    expect(withEarlierClause(why, { left: [{ ...ran, became: "ended" }] })).toBe(`${why}, and 1 process left by earlier runs was running, using 0.5 cores (pid 1), which Owlery ended`);
+    expect(withEarlierClause(why, { left: [{ ...ran, became: "stayed" }] })).toBe(`${why}, and 1 process left by earlier runs was running, using 0.5 cores (pid 1), and pid 1 did not end`);
   });
 
   it("name seven by their count and the cores all seven used, and by the ids of the five that used the most, the lower id first between two equal (A8)", () => {

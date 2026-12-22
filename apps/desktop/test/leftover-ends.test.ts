@@ -1,7 +1,8 @@
 // layer: process
-// The end of what a run of a check's command left (`src/daemon/leftover-ends.ts`,
-// #1761): which leftover of a reading may be ended, what is read again before
-// each signal, which signal goes to whom, and what is said of each. The cases
+// The end of what a run of a check's command left, and of what earlier runs
+// left before a second run (`src/daemon/leftover-ends.ts`, #1761): which
+// leftover of a reading may be ended, what is read again before each signal,
+// which signal goes to whom, and what is said of each. The cases
 // over given readings hand the module the readings and a stand-in for the
 // signals, so none of them signals a process. The cases with real processes
 // start them in a run's folder of the case's own, whose parent is the case's
@@ -11,17 +12,17 @@
 // `chain-gate-leftovers.test.ts` and `chain-command-gate-leftovers.test.ts`,
 // and the words themselves in `gate-leftovers.test.ts`.
 import { spawn } from "node:child_process";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startGate } from "../src/daemon/gate";
 import { gateFolder } from "../src/daemon/gate-folder";
 import { type MachineProcess, type ProcessesRead, readProcesses } from "../src/daemon/gate-leftovers";
-import { type Ending, endRunLeftovers, environmentShows, judgedOf } from "../src/daemon/leftover-ends";
+import { type Ending, earlierJudgedOf, endRunLeftovers, environmentShows, judgedOf } from "../src/daemon/leftover-ends";
 import type { RunState } from "../src/daemon/run-makers";
 import { alive } from "./built-app";
-import { LEFT_PROGRAM, leaves, leavesHeld, leftPid } from "./left-processes";
+import { LEFT_PROGRAM, endedId, leaves, leavesHeld, leftPid } from "./left-processes";
 import { removeFolder } from "./remove-folder";
 import { until } from "./waits";
 
@@ -42,11 +43,12 @@ const listed = (pid: number, more: Partial<MachineProcess> = {}): MachineProcess
 /** A process whose arguments name the run's folder. */
 const naming = (pid: number, more: Partial<MachineProcess> = {}): MachineProcess => listed(pid, { command: `node ${FOLDER}/tmp/a.js`, ...more });
 
-/** Why each leftover of a reading may not be ended, or null where it may, by its id. */
-const judged = (processes: MachineProcess[], states: Record<string, RunState> = {}): Record<number, string | null> => Object.fromEntries(judgedOf(processes, RUN, (folder) => states[folder] ?? "untold").left.map(({ process, not }) => [process.pid, not]));
+/** Why each leftover of a reading may not be ended, or null where it may, by its id, where the runs of the folders `states` names have those states and `makers` are the ids of live runs' makers. */
+const judged = (processes: MachineProcess[], states: Record<string, RunState> = {}, makers: number[] = [], judge = judgedOf): Record<number, string | null> => Object.fromEntries(judge({ processes, makers: new Set(makers) }, RUN, (folder) => states[folder] ?? "untold").left.map(({ process, not }) => [process.pid, not]));
 
 const UNSHOWN = "nothing shows that the run started it";
 const RUNS = "it belongs to a run that still runs";
+const STANDS = "a run that still runs stands on it";
 
 describe("a leftover of the run that just ended", () => {
   it("may be ended where it stands in the group the command's shell led, and not where a process holds the group's id as its own (H2)", () => {
@@ -76,6 +78,16 @@ describe("a leftover of the run that just ended", () => {
     expect(judged(processes, states)).toEqual({ 501: RUNS, 502: RUNS, 503: RUNS, 504: RUNS, 505: RUNS, 506: null, 507: null });
   });
 
+  it("is not ended where it is the maker of a run that still runs, told by its id alone, nor where that maker or a process of a live run descends from it, nor where it descends from that maker, whatever it names (H2, S14)", () => {
+    const grouped501 = listed(501, { group: 500 });
+    expect(judged([grouped501, listed(502, { group: 500 })], {}, [501])).toEqual({ 501: STANDS, 502: null });
+    // The maker is no leftover by its group, and descends from one through another process.
+    expect(judged([grouped501, listed(502, { parent: 501 }), listed(503, { parent: 502 }), listed(504, { group: 500, parent: 503 }), listed(505, { group: 500 })], {}, [503])).toEqual({ 501: STANDS, 502: STANDS, 503: STANDS, 504: RUNS, 505: null });
+    // A process of a live run descends from a leftover, while its maker is another process.
+    const live = listed(507, { parent: 506, command: "node /tmp/owlery-gate-1-live/tmp/a" });
+    expect(judged([listed(506, { group: 500 }), live, listed(508, { group: 500 })], { "/tmp/owlery-gate-1-live": "runs" })).toEqual({ 506: STANDS, 507: RUNS, 508: null });
+  });
+
   it("is shown by an environment that gives `TMPDIR` as the folder's `tmp` or a path inside it, or `OWLERY_GATE_NOTES` as its `notes.md`, by either path macOS gives the folder, and by no other variable, no other folder and no variable that stands twice with another value (H2)", () => {
     const shows = (environment: string): boolean => environmentShows(environment, FOLDER);
     const bare = "/tmp/owlery-gate-AbC123";
@@ -84,7 +96,48 @@ describe("a leftover of the run that just ended", () => {
   });
 });
 
-/** A machine that gives the readings of a case one after another, the last one again and again, and stands in for its signals: `holds` are the ids a process holds, and `takes` says what a signal to one does, which ends it where the case names nothing. Its log holds each reading and each signal, a look with the signal 0 aside. */
+describe("a leftover of an earlier run", () => {
+  const OVER = "/private/tmp/owlery-gate-3-over";
+  const HEAVY = "/private/tmp/owlery-heavy-4-over";
+  const states: Record<string, RunState> = { [OVER]: "ended", [HEAVY]: "ended", "/private/tmp/owlery-gate-1-live": "runs" };
+  const earlier = (processes: MachineProcess[], makers: number[] = []): Record<number, string | null> => judged(processes, states, makers, earlierJudgedOf);
+  const env = (folder: string): string => ` TMPDIR=${folder}/tmp`;
+
+  it("may be ended where its environment shows a run that has ended, a check's or a heavy command's, with what descends from it, and not on its arguments alone (H2, S9)", () => {
+    const processes = [
+      listed(601, { command: `node ${OVER}/tmp/a`, environment: env(OVER) }),
+      listed(602, { command: `node ${HEAVY}/tmp/a`, environment: env(HEAVY) }),
+      listed(603, { parent: 602 }),
+      listed(604, { command: `/usr/bin/tail -f ${OVER}/notes.md` }),
+      // Its parent hides its environment, and its own shows the run.
+      listed(605, { parent: 604, environment: env(OVER) }),
+      listed(606, { parent: 604, environment: " TMPDIR=/tmp/other/tmp" }),
+      // No reading names one that names no run's folder and descends from no leftover.
+      listed(607, { environment: env(OVER) }),
+    ];
+    expect(earlier(processes)).toEqual({ 601: null, 602: null, 603: null, 604: UNSHOWN, 605: null, 606: UNSHOWN });
+  });
+
+  it("is not ended where a folder it names is of a run that cannot be told, and is none where that run runs or where the run that just failed left it (H2, S1, S3)", () => {
+    const lost = "/private/tmp/owlery-gate-lost";
+    const live = "/private/tmp/owlery-gate-1-live";
+    const processes = [
+      listed(601, { command: `node ${lost}/tmp/a`, environment: env(lost) }),
+      listed(602, { command: `node ${lost}/tmp/a`, environment: env(OVER) }),
+      listed(603, { command: `node ${live}/tmp/a`, environment: env(OVER) }),
+      naming(604, { environment: env(OVER) }),
+      listed(605, { command: `node ${OVER}/tmp/a`, environment: env(live) }),
+    ];
+    expect(earlier(processes)).toEqual({ 601: UNSHOWN, 602: UNSHOWN, 605: RUNS });
+  });
+
+  it("is not ended where a run that still runs stands on it (S14)", () => {
+    const over = (pid: number): MachineProcess => listed(pid, { command: `node ${OVER}/tmp/a`, environment: env(OVER) });
+    expect(earlier([over(601), over(602), listed(603, { parent: 602 }), over(604)], [601, 603])).toEqual({ 601: STANDS, 602: STANDS, 603: STANDS, 604: null });
+  });
+});
+
+/** A machine that gives the readings of a case one after another, the last one again and again, holds no live run's folder and stands in for its signals: `holds` are the ids a process holds, and `takes` says what a signal to one does, which ends it where the case names nothing. Its log holds each reading and each signal, a look with the signal 0 aside. */
 function machine(readings: ProcessesRead[], holds: number[], takes: (pid: number, signal: string) => "ends" | "stays" | "refused" = () => "ends"): Ending & { log: (string | [number, string])[] } {
   const held = new Set(holds);
   const log: (string | [number, string])[] = [];
@@ -100,6 +153,7 @@ function machine(readings: ProcessesRead[], holds: number[], takes: (pid: number
       given += 1;
       return Promise.resolve(readings[Math.min(given, readings.length) - 1]!);
     },
+    makers: () => Promise.resolve(new Set()),
     signal: (pid, signal) => {
       if (signal !== 0) log.push([pid, signal]);
       if (!held.has(pid)) refuse("ESRCH");
@@ -213,10 +267,101 @@ describe("the ending of a run's leftovers", () => {
     expect(await logged(9)).toEqual([...terms, "read", [501, "SIGKILL"], [502, "SIGKILL"], "read"]);
   });
 
+  it("signals no process where the runs' folders were not read, or hold a live run whose maker the reading does not hold, before `SIGTERM` and before `SIGKILL` alike, and asks for the folders beside the run's own (H2, S14)", async () => {
+    const not = "the processes were not read again";
+    const all = reading(grouped(501), listed(20));
+    for (const unknown of [null, new Set([20, 21])]) {
+      const asked: string[] = [];
+      /** The machine whose runs' folders are read as `unknown` at the reading `from`, counted from the first after the run's end, and hold no live run before it. */
+      const failing = (from: number): ReturnType<typeof machine> => {
+        const on = machine([all], [501], () => "stays");
+        const makers = (parent: string): Promise<ReadonlySet<number> | null> => Promise.resolve(asked.push(parent) < from ? new Set() : unknown);
+        return Object.assign(on, { makers });
+      };
+      const first = failing(1);
+      expect(await endsOf(first)).toEqual({ 501: { not } });
+      expect(first.log).toEqual(["read", "read"]);
+      asked.length = 0;
+      const second = failing(2);
+      expect(await endsOf(second)).toEqual({ 501: { not } });
+      expect(second.log).toEqual(["read", "read", [501, "SIGTERM"], "read"]);
+      expect(asked).toEqual(["/private/tmp", "/private/tmp"]);
+    }
+    const known = Object.assign(machine([all], [501]), { makers: () => Promise.resolve(new Set([20])) });
+    expect(await endsOf(known)).toEqual({ 501: { ended: "SIGTERM" } });
+  });
+
+  it("sends no `SIGKILL` to one that has come to be the maker of a run that still runs (S14)", async () => {
+    let asked = 0;
+    const on = Object.assign(machine([reading(grouped(501))], [501], () => "stays"), { makers: () => Promise.resolve(new Set((asked += 1) === 1 ? [] : [501])) });
+    expect(await endsOf(on)).toEqual({ 501: { not: STANDS } });
+    expect(on.log).toEqual(["read", "read", [501, "SIGTERM"], "read"]);
+  });
+
   it("sends no signal to an id below 2, which names the system's first process or a group (H2)", async () => {
     const on = machine([reading(grouped(0), grouped(1))], [0, 1]);
     expect(await endsOf(on)).toEqual({ 0: { not: "the system refused the signal" }, 1: { not: "the system refused the signal" } });
     expect(on.log).toEqual(["read", "read"]);
+  });
+});
+
+describe("the ending of earlier runs' leftovers before a second run", () => {
+  const over = `/private/tmp/owlery-gate-${String(endedId())}-over`;
+  /** A process whose arguments and environment show a run that has ended, using `percent` of a core. */
+  const old = (pid: number, percent = 0, more: Partial<MachineProcess> = {}): MachineProcess => listed(pid, { command: `node ${over}/tmp/a`, environment: ` TMPDIR=${over}/tmp`, percent, ...more });
+  /** The process that reads, the case's own. */
+  const reader = (more: Partial<MachineProcess> = {}): MachineProcess => listed(process.pid, { parent: 90, ...more });
+  const endEarlier = async (ending: Ending): Promise<unknown> => (await endRunLeftovers(RUN, ending)).endEarlier();
+
+  it("signals those a reading right before it shows to come from an ended run, each by its id, and gives the first reading's leftovers with what became of each it signalled, none of them one that appeared since (H4, S9)", async () => {
+    const first = reading(reader(), old(601, 5), old(602, 50), old(603), old(604), listed(605, { command: `/usr/bin/tail -f ${over}/notes.md` }), old(606));
+    const second = reading(reader(), old(601), old(602), old(603), old(604), listed(605, { command: `/usr/bin/tail -f ${over}/notes.md` }), old(607));
+    const on = machine([first, second], [601, 602, 603, 604, 605, 607], (pid, signal) => (pid === 603 ? "refused" : pid === 604 ? "stays" : signal === "SIGTERM" && pid === 602 ? "stays" : "ends"));
+    expect(await endEarlier(on)).toEqual({
+      left: [
+        { pid: 602, percent: 50, became: "ended" },
+        { pid: 601, percent: 5, became: "ended" },
+        { pid: 603, percent: 0, became: "stayed" },
+        { pid: 604, percent: 0, became: "stayed" },
+        { pid: 605, percent: 0 },
+        { pid: 606, percent: 0 },
+      ],
+    });
+    expect(on.log).toEqual(["read", "read", [601, "SIGTERM"], [602, "SIGTERM"], [603, "SIGTERM"], [604, "SIGTERM"], "read", [602, "SIGKILL"], [604, "SIGKILL"], "read"]);
+  });
+
+  it("reads nothing more and signals nothing where earlier runs left nothing, where the first reading failed and where the command did not start, and signals nothing where the second reading failed or what runs the check is ending (S8, S10, S11)", async () => {
+    const none = machine([reading(reader())], []);
+    expect(await endEarlier(none)).toEqual({ left: [] });
+    expect(none.log).toEqual(["read"]);
+    const unread = machine([{ unread: "no" }], []);
+    expect(await endEarlier(unread)).toEqual({ unread: "no" });
+    expect(unread.log).toEqual(["read"]);
+    const unstarted = machine([reading(old(601))], [601]);
+    expect("unread" in (await (await endRunLeftovers({ group: undefined, folder: FOLDER }, unstarted)).endEarlier())).toBe(true);
+    expect(unstarted.log).toEqual([]);
+    const all = reading(reader(), old(601));
+    const failed = machine([all, { unread: "no" }], [601]);
+    const ending = { ...machine([all], [601]), stopped: () => true };
+    for (const on of [failed, ending]) expect(await endEarlier(on)).toEqual({ left: [{ pid: 601, percent: 0 }] });
+    expect([failed.log, ending.log]).toEqual([["read", "read"], ["read", "read"]]);
+  });
+
+  it("never signals the process that reads, a process it descends from or one that descends from it, where each is shown to come from an ended run, nor any where the reading does not hold the process that reads (S15)", async () => {
+    const own = old(process.pid, 0, { parent: 602 });
+    const processes = [old(601), old(602, 0, { parent: 601 }), own, listed(603, { parent: process.pid }), old(604, 0, { parent: 601 })];
+    const on = machine([reading(...processes)], [601, 602, process.pid, 603, 604]);
+    await endEarlier(on);
+    expect(on.log).toEqual(["read", "read", [604, "SIGTERM"]]);
+    const without = machine([reading(old(604))], [604]);
+    await endEarlier(without);
+    expect(without.log).toEqual(["read", "read"]);
+  });
+
+  it("never signals the maker of a run that still runs, a process it descends from or one that descends from it (S14)", async () => {
+    const on = Object.assign(machine([reading(reader(), old(601), old(602, 0, { parent: 601 }), listed(603, { parent: 602 }), old(604))], [601, 602, 603, 604]), { makers: () => Promise.resolve(new Set([602])) });
+    await endEarlier(on);
+    expect(on.log).toEqual(["read", "read", [604, "SIGTERM"]]);
   });
 });
 
@@ -259,6 +404,23 @@ describe("the machine's own processes", () => {
     const ends = "left" in left ? Object.fromEntries(left.left.map(({ pid, end }) => [pid, end])) : {};
     expect(ends).toEqual({ [group!]: { ended: "SIGTERM" }, [held!]: { ended: "SIGTERM" }, [child!]: { ended: "SIGTERM" }, [shell!]: { not: UNSHOWN }, [people[0]!]: { not: UNSHOWN }, [people[1]!]: { not: UNSHOWN } });
     expect([group!, held!, child!, shell!, ...people].map(alive)).toEqual([false, false, false, true, true, true]);
+  });
+
+  it("that a run left are not ended while one is the maker of a run whose folder stands, though no process names that folder, and are ended once it is gone (S14)", async () => {
+    const out = caseFolder();
+    const parent = caseFolder();
+    const run = await ranIn(parent, `${leaves("group")}; ${leavesHeld(out)}`, out);
+    const [group, held, child] = ["group", "held", "child"].map((name) => Number(leftPid(out, name)));
+    const made = join(parent, `owlery-gate-${String(held)}-aB3dE6`);
+    mkdirSync(made);
+    const ends = async (): Promise<unknown> => {
+      const { left } = await endRunLeftovers(run);
+      return "left" in left && Object.fromEntries(left.left.map(({ pid, end }) => [pid, end]));
+    };
+    expect(await ends()).toEqual({ [group!]: { ended: "SIGTERM" }, [held!]: { not: STANDS }, [child!]: { not: RUNS } });
+    expect([group!, held!, child!].map(alive)).toEqual([false, true, true]);
+    rmdirSync(made);
+    expect(await ends()).toEqual({ [held!]: { ended: "SIGTERM" }, [child!]: { ended: "SIGTERM" } });
   });
 
   it("that a run left and that ignore `SIGTERM` are ended with `SIGKILL` after the wait (S6)", async () => {

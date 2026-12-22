@@ -3,14 +3,16 @@
 // name it by (#602), one that Owlery ends since it stands in the group of the
 // command's shell and one that stands in a group of its own with a child
 // (#1761); and a process an earlier run left, whose parent is
-// process 1 and which spins, with the pattern of the words that name it in a
-// run again (#603). The cases of the daemon's chain and of the chain
+// process 1 and which spins, one whose run cannot be told and one whose run
+// has ended and which Owlery ends (#1761), with the pattern of the words that
+// name it in a run again (#603). The cases of the daemon's chain and of the chain
 // command's `gate` run them, and the machine's `ps` reads what they left.
 // The child a program leaves in a group of its own is `left-child.ts`'s.
-import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GATE_FOLDER_PREFIX } from "../src/daemon/gate-folder";
+import { makerGone } from "../src/daemon/run-makers";
 import { endChild } from "./left-child";
 import type { Cleanups } from "./chain-work-item";
 import { until } from "./waits";
@@ -86,6 +88,32 @@ export async function spinsLeft(cleanups: Cleanups, out: string, parent: string)
   const pid = Number(execFileSync("/bin/sh", ["-c", `/bin/sh -c 'while [ -d "$1" ]; do :; done' spin "$0" "$1" >/dev/null 2>&1 & echo $!`, out, inside], { encoding: "utf8" }).trim());
   cleanups.push(() => endChild(pid));
   await until(() => (parentOf(pid) === 1 ? true : undefined), "the parent of the spinning process to be process 1", { read: () => parentOf(pid) });
+  return pid;
+}
+
+/** The id of a process that ran and has ended, which no process holds. */
+export function endedId(): number {
+  const { pid } = spawnSync("/bin/sh", ["-c", "exit 0"]);
+  if (pid === undefined || !makerGone(pid)) throw new Error(`the ended process's id ${String(pid)} is held again`);
+  return pid;
+}
+
+/**
+ * Starts a process an earlier run left whose maker has ended: a Node process
+ * that spins while the case's folder `out` stands, whose parent is process 1,
+ * whose arguments name a path inside a run's folder of `parent` named for an
+ * ended process, and whose environment gives that folder's `tmp` as its
+ * `TMPDIR`, as the run's does. The folder is not made, as one whose removal
+ * came first. It gives the process's id once its program runs and its parent
+ * is 1, and the case's cleanup ends it.
+ */
+export async function spinsEnded(cleanups: Cleanups, out: string, parent: string): Promise<number> {
+  const tmp = join(parent, `${GATE_FOLDER_PREFIX}${String(endedId())}-aB3dE6`, "tmp");
+  const program = `const { existsSync, writeFileSync } = require("node:fs"); writeFileSync(process.argv[1] + "/spins.on", ""); while (existsSync(process.argv[1]));`;
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", TMPDIR: tmp };
+  const pid = Number(execFileSync("/bin/sh", ["-c", `"$0" -e "$1" "$2" "$3" >/dev/null 2>&1 & echo $!`, process.execPath, program, out, join(tmp, "spin")], { encoding: "utf8", env }).trim());
+  cleanups.push(() => endChild(pid));
+  await until(() => (existsSync(join(out, "spins.on")) && parentOf(pid) === 1 ? true : undefined), "the spinning process to run with process 1 for its parent", { read: () => parentOf(pid) });
   return pid;
 }
 

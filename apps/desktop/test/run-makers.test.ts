@@ -14,9 +14,9 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { gateFolder, heavyFolder } from "../src/daemon/gate-folder";
 import { earlierLeftoversOf, readProcesses, runLeftovers } from "../src/daemon/gate-leftovers";
-import { makerGone, makerOf, runState } from "../src/daemon/run-makers";
+import { makerGone, makerOf, runState, runningMakers } from "../src/daemon/run-makers";
 import { endChild } from "./left-child";
-import { parentOf } from "./left-processes";
+import { endedId, parentOf } from "./left-processes";
 import { removeFolder } from "./remove-folder";
 import { until } from "./waits";
 
@@ -30,13 +30,6 @@ function folder(): string {
   const made = realpathSync(mkdtempSync(join(tmpdir(), "owlery-makers-case-")));
   cleanups.push(() => removeFolder(made));
   return made;
-}
-
-/** The id of a process that ran and has ended, which no process holds. */
-function endedId(): number {
-  const { pid } = spawnSync("/bin/sh", ["-c", "exit 0"]);
-  if (pid === undefined || !makerGone(pid)) throw new Error(`the ended process's id ${String(pid)} is held again`);
-  return pid;
 }
 
 /** The id a command wrote as a line into a file, once it stands whole. */
@@ -115,6 +108,26 @@ describe("the state of a run, from its folder's path", () => {
     const unheld = join(parent, `owlery-gate-${String(process.pid)}-aB3dE6`);
     mkdirSync(unheld);
     expect(runState(unheld)).toBe("ended");
+  });
+});
+
+describe("the makers of the runs that still run", () => {
+  it("are those the folders standing in a folder name, a check's run's and a heavy command's, whether a process names one or not, and none of a run that has ended, of a name that holds no maker or of a folder elsewhere; and are not read where that folder is not (H2, S14 of #1761)", async () => {
+    const parent = folder();
+    const child = (): number => {
+      const started = spawn("/bin/sh", ["-c", 'while [ -d "$0" ]; do sleep 0.05; done', parent], { stdio: "ignore" });
+      cleanups.push(() => started.kill());
+      return started.pid ?? 0;
+    };
+    const [gate, heavy] = [child(), child()];
+    const names = [`owlery-gate-${String(gate)}-aB3dE6`, `owlery-heavy-${String(heavy)}-aB3dE6`, `owlery-gate-${String(endedId())}-aB3dE6`, `owlery-gate-${String(process.pid)}-aB3dE6`, "owlery-gate-aB3dE6", `other-${String(child())}-aB3dE6`];
+    for (const name of names) mkdirSync(join(parent, name));
+    expect(await runningMakers(parent)).toEqual(new Set([gate, heavy]));
+    const own = gateFolder(parent);
+    expect(await runningMakers(parent)).toEqual(new Set([gate, heavy, process.pid]));
+    await own.remove();
+    expect(await runningMakers(parent)).toEqual(new Set([gate, heavy]));
+    expect(await runningMakers(join(parent, "gone"))).toBeNull();
   });
 });
 

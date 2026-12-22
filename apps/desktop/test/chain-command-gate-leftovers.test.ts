@@ -9,8 +9,9 @@
 // for its turn, the sentence above a run again's block and the refusal
 // where both runs failed name (#603), and which leave out what a run that
 // still runs detached (#1760). Owlery ends each that is shown to come from
-// its run, at the end of a run its time limit stopped too, and ends no more
-// once a signal ends the command (#1761). Each command leaves a real process,
+// its run, at the end of a run its time limit stopped too and before a second
+// run for what earlier runs left, and ends no more once a signal ends the
+// command (#1761). Each command leaves a real process,
 // and a case starts a real spinning process with parent 1
 // (`left-processes.ts`), which the command reads with the machine's `ps`.
 // Each case calls the subcommands in a temporary repository, in the case's
@@ -34,7 +35,7 @@ import { head } from "./chain-work-item";
 import { commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { commandLine, endChild, leavingCommand, leftIn } from "./left-child";
-import { LEFT_AGES, LEFT_PROGRAM, escaped, leaves, leftNamed, leftPid, parentOf, spinsLeft, spunNamed } from "./left-processes";
+import { LEFT_AGES, LEFT_PROGRAM, escaped, leaves, leftNamed, leftPid, parentOf, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -158,6 +159,35 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
     expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(head(failing.repo)).toBe(before);
+  });
+
+  it("of earlier runs are ended before the second run asks for its turn where their run has ended and their environment shows it, and the line said then, the sentence above the run block and the refusal where both runs failed name each as ended (S9 of #1761)", async () => {
+    const outPassed = outside();
+    const passing = await toGate(`if [ -e "$OUT/first" ]; then exit 0; fi; touch "$OUT/first"; exit 3`, outPassed);
+    const spun = await spinsEnded(cleanups, outPassed, runsOf(outPassed));
+    await overLoad(passing);
+    /** The pattern of the words that name the one process as ended. */
+    const words = (pid: number): string => `${spunNamed(pid)}, which Owlery ended`;
+    const againSaid = (pid: number): RegExp => new RegExp(`^${escaped(gateAgainSays(BROAD_GATE, "LEFT")).replace("LEFT", () => words(pid))}$`, "u");
+    const end = await passing.run(["gate"]);
+    expect(end.code, end.err).toBe(0);
+    expect(alive(spun)).toBe(false);
+    expect(passing.told.filter((line) => againSaid(spun).test(line))).toHaveLength(1);
+    const record = git(passing.repo, "show", `HEAD:${GATE_PATH}`);
+    const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
+    const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: "LEFT" })).replace("LEFT", () => words(spun));
+    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\n\`\`\`aicd\\nrun: `, "u"));
+
+    const outFailed = outside();
+    const failing = await toGate("echo the suite is red; exit 3", outFailed);
+    const left = await spinsEnded(cleanups, outFailed, runsOf(outFailed));
+    await overLoad(failing);
+    const refused = await failing.run(["gate"]);
+    expect(refused.code).toBe(1);
+    const why = escaped(twiceFailedWhy("the command exited with code 3", "the command exited with code 3", "LEFT")).replace("LEFT", () => words(left));
+    expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
+    expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
+    expect(alive(left)).toBe(false);
   });
 
   /** A command that leaves a Perl process named `deaf` in the group of its shell, which writes `deaf.told` into `$OUT` at a `SIGTERM` and goes on, and that waits until the process runs. */
