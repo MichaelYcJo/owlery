@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck over the tree after the build and any rounds, which no agent runs (contract rule 2) | the broad run: each test file that reads apps/desktop/src/renderer/press.ts and is not named in trail/phases/phase-1.md is among them |
+| The whole suite, the repository-wide lint and the typecheck over the tree after the build and any rounds, which no agent runs (contract rule 2) | the broad run: each test file that reads `apps/desktop/src/renderer/press.ts` is among them |
 
 ## Not done
 
