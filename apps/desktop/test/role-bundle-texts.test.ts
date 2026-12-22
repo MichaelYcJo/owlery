@@ -135,7 +135,7 @@ describe("the role bundle", () => {
       // C14: the run over every project at once is the broad gate's.
       "The run over every project of the repository at once is the broad gate's, where the gate's command makes it.",
       // C9: a typecheck the session cannot run is a row, not a workaround.
-      "A typecheck your session cannot run, because the sandbox refuses it or its tool is not installed, is not worked around: it is one row of `gaps.md` *Not verified*, which quotes the line that refused it and names the broad gate.",
+      "A typecheck your session cannot run, because the sandbox refuses it or its tool is not installed, is not worked around: it is one row of `gaps.md` *Not verified*, whose `item:` quotes the line that refused it and whose `answerer:` opens with `the broad gate`.",
       // C8: a typecheck named under Heavy commands waits its turn; the whole sentence is pinned in the case on both launches.
       "under `Heavy commands` through it, a typecheck named there among them, as",
     ])
@@ -277,10 +277,10 @@ describe("the role bundle", () => {
       "3. Say whether the frame holds before you build to it, as the rule *The frame is judged before it is built to* below states.",
       // S6: each run on the real path the cell gives the build, and the run the cell gives the person.
       "Take each run on the real path that the *Verified by* cell gives the build for a promise the phase delivers, and label the promise `executed` only from that run; a run with a stand-in is `executed` for what its case holds and no more.",
-      "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` names the person, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
+      "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` opens with `the person`, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
       // S3 of #863: the run the cell gives to a later act is taken by no one and left in no block.
-      "Nor do you take a run the cell gives to a later act, an act that runs only after the pull request merges, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: give it no `leaves:` block, since the act is no step the person takes for this work item, and write the promise `unverified` in a row of the same section whose `item:` says that the act first applies the promise and whose `answerer:` names the act and its party, as the cell does.",
-      "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section, which says why the run was not taken and names who takes it.",
+      "Nor do you take a run the cell gives to a later act, an act that runs only after the pull request merges, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: give it no `leaves:` block, since the act is no step the person takes for this work item, and write the promise `unverified` in a row of the same section whose `item:` says that the act first applies the promise and whose `answerer:` opens with `a later act, phase <N>`, `<N>` being the number of the phase whose cell gives the run to that act, and after a colon names the act and its party, as the cell does.",
+      "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section whose `item:` says why the run was not taken and whose `answerer:` opens with `before the inspection` and after a colon names who takes it.",
       // A departure goes where the round reads it, since no party reads a build's hand-back.
       "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it: at a build in the phase record's `## What this phase found`, since no party reads a build's hand-back, and in a fix pass in a close block, as the end of this rule states.",
       // S7: a name is not rewritten into the frame.
@@ -400,10 +400,10 @@ describe("the role bundle", () => {
     // A finding no fix pass answers is still closed by the settlement, whose close block Owlery writes (round 1's finding 5).
     expect(flat("docs/forms/the-round-record.md")).toContain("A finding stays open until a fix pass's answer closes it, or the orchestrator's settlement rejects or defers it, whose close block Owlery writes for the settlement at the end of the finding's section too.");
     expect(flat("docs/forms/the-round-record.md")).not.toContain("Owlery writes no close");
-    // The closing memo is refused where a fix pass's record commit reads it (#1626 Scope item 3).
-    expect(flat("skills/inspection/SKILL.md")).toContain("It refuses, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks close one finding, where a block closes a finding the record does not hold open, and where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed; its refusal says which, and you mend the answer, undo the record's edit or mend the memo, and run it again.");
-    expect(flat("skills/implement/fix-pass.md")).toContain("where a block closes a finding the record does not hold open, and where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and its sentence names the finding, the first line that differs, or the memo's line and why.");
-    expect(flat("docs/forms/the-round-record.md")).toContain("It refuses the pass, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks of the answer close one finding, where a block closes a finding the record does not hold open, and where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed. A finding stays open");
+    // The closing memo is refused where a fix pass's record commit reads it (#1626 Scope item 3), and so is a row of it that is out of its form (S2 to S5 of #1792).
+    expect(flat("skills/inspection/SKILL.md")).toContain("It refuses, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks close one finding, where a block closes a finding the record does not hold open, where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and where an open row of the memo, or a row closed since the round's record was last committed, does not open as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it, or names a phase, a commit or a path that is not there; its refusal says which, and you mend the answer, undo the record's edit or mend the memo, and run it again.");
+    expect(flat("skills/implement/fix-pass.md")).toContain("where a block closes a finding the record does not hold open, where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and where an open row of the memo, or a row the pass closed, does not open as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it, or names a phase, a commit or a path that is not there. A row closed before the pass is not read for its opening. The refusal's sentence names the finding, the first line that differs, or the memo's line and why.");
+    expect(flat("docs/forms/the-round-record.md")).toContain("It refuses the pass, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks of the answer close one finding, where a block closes a finding the record does not hold open, where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and where an open row of the memo, or a row the pass closed, does not open as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it, or names a phase, a commit or a path that is not there. A finding stays open");
     // The rule the daemon's prompts hold (`chain/prompts.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes, and the rebuild it asks for left to the person's word (S4 of #863).
     expect(flat("skills/inspection/SKILL.md")).toContain(`follows the base that record names, whatever is passed. **Another work item's work is taken through the base, once it has squash-merged.** ${TAKES_NO_UNMERGED_WORK} Where the branch already took such a commit, \`owed\` refuses with a sentence that names the commit that took it, the commit it took and that commit's work item, and says to rebuild the branch without the commit that took it. That rebuild rewrites the branch, which is the person's to decide, as \`skills/implement/SKILL.md\` *A work item's branch is never rewritten, and a correction is a new commit* states: tell the person what \`owed\` said, rewrite nothing on your own, and rebuild the branch only on the person's word.`);
     // What a real pane's session showed of a subagent (the probe of 2026-11-24, Claude Code 2.1.331): it may run in the background, its answer comes back in a frame that indents each line, and the tool's result names its id as `agentId`.
@@ -477,6 +477,19 @@ describe("the role bundle", () => {
       "**The step `ceiling` is no question, and takes no default.** Under `Automation` `yes` the run stops there as well, and waits for the person's word.",
     ])
       expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session what the step `memo` means: which row it names, what mends one, and that the memo is committed alone before `owed` runs again, since the command reads the head's memo (S6 and S12 of #1792)", () => {
+    const row = read("skills/inspection/SKILL.md").split("\n").find((line) => line.startsWith("| `memo` |"));
+    for (const said of [
+      "The work item's `gaps.md`, as the head holds it, has an open row the inspection cannot clear.",
+      "`says` names each such row and why, and `before` the step the stop stands before, `gate` or `inspection`, which has not started.",
+      "Close the row where a run or a record answered its item.",
+      "or spell the kind the row is where it stands open at the inspection.",
+      "Commit the memo alone and run `owed`.",
+      "The command reads the memo the head holds, so `owed` prints `memo` again until the mend is committed.",
+    ])
+      expect(row, said).toContain(said);
   });
 
   it("tells a pane's session, in *The loop*, to run `drops` once every conflict of a merge is staged and before it commits the merge, to restore each run it did not mean to drop and run it again, and to write in the merge commit's message where each run left went or that it was dropped on purpose and why (A12 of #825)", () => {
@@ -833,7 +846,7 @@ describe("the role bundle", () => {
       "A socket refused to a run made without that form is no reason to leave its test: run the file again in that form.",
       "A test whose run in that form still meets one of those refusals is not worked around: no code or test is bent to pass it, and no other command is changed to reach past the sandbox.",
       "Of the files you run, only a file the sandbox refuses in that form goes to the broad gate.",
-      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` names the broad gate, which the daemon runs outside any role session.",
+      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` opens with `the broad gate`, which the daemon runs outside any role session.",
       "Where the repository's testing document names the tests a role session leaves, leave those without running them, and the `item:` of each quotes that document's sentence in place of a line of a run.",
       "In a pane's session your commands run under the person's own settings, and this paragraph does not apply.",
     ]) expect(crafter, named).toContain(named);
