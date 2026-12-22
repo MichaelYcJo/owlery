@@ -346,7 +346,9 @@ export async function standingOf(worktree: string, directory: string, head: stri
     // The config holds the gate's command and the declaration, so it is input whatever the declaration selects, and a declaration git refuses costs a run and never skips one.
     const read = await inputSince(worktree, { from: gateCommit, head, against, directory: from(directory), config, input, entry: GATE_INPUT_KEY });
     ({ since: sinceGate, dropped: droppedSinceGate, input } = read);
-    inspected = read.between.every(closing) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
+    // Where the closing records alone differ, every path is left out, so the newest merge is read: an inspection of a commit before it may not hold at the head.
+    const alone = read.between.every(closing);
+    inspected = (await newestCommitOutside(worktree, gateCommit, head, alone ? () => true : closing)) ?? (alone ? gateCommit : head);
   }
   if (testRunner !== null) {
     // No run marks where the closing records begin, so the commit is read from where the branch left its base.

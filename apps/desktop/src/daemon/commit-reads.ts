@@ -436,14 +436,20 @@ export async function commitsOutside(worktree: string, from: string, to: string,
 }
 
 /**
- * The newest commit on `to`'s own line after `from` that changes a path
- * `leftOut` does not take: the newest of the commits `lineCommitsOutside`
- * gives. A merge on that line is read against its first parent, so a merge
- * of the base that brought a path is such a commit. Null where no such
- * commit is. It throws git's words where either names no commit.
+ * The newest commit on `to`'s own line after `from` that is a merge or
+ * changes a path `leftOut` does not take: the newest of the commits
+ * `lineCommitsOutside` gives and of the merges on that line. A merge is such
+ * a commit whatever it brought. It moves the commit `to` last shares with
+ * its base and may hold a resolution that `pathsSinceCleared` reads, so an
+ * inspection of a commit before it may not hold at `to`, though the merge
+ * changed no path against its first parent. Null where no such commit is.
+ * It throws git's words where either names no commit.
  */
 export async function newestCommitOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<string | null> {
-  return (await lineCommitsOutside(worktree, from, to, leftOut)).at(-1)?.commit ?? null;
+  const newest = (await lineCommitsOutside(worktree, from, to, leftOut)).at(-1)?.commit ?? null;
+  const merge = (await git(worktree, ["rev-list", "--first-parent", "--merges", "--max-count=1", `${from}..${to}`])).trim();
+  if (merge === "") return newest;
+  return newest !== null && (await holdsCommit(worktree, newest, merge)) ? newest : merge;
 }
 
 /**

@@ -12,11 +12,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { standingOf } from "../src/daemon/chain/standing";
+import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
 import { type RunnerChanges, runnerChanges } from "../src/daemon/test-runner-changes";
 import { refusedAt, routeAt, workItemInspection } from "../src/daemon/inspection-state";
+import { inspectionStage } from "../src/daemon/stage-records";
 import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
 import type { Workflow } from "../src/daemon/workflow";
 import { clean, commitGateRun, commitInspection, commitVerdict, gateRecord, givenInspection, givenRound, runSection } from "./chain-roles";
@@ -188,6 +189,89 @@ describe("the order where the base names the check that runs the suite (#1795)",
       mergeMain(repo);
       expect(stepOwed(await read(repo)), String(value)).toEqual({ is: "cleared", round: 1, at: merged });
       expect(await inspectionOf(repo), String(value)).toEqual({ state: "cleared", commit: merged, why: null });
+    }
+  });
+
+  /** Merges `main` and a branch beside it into the branch in one commit of three parents, whose resolution no reader reads. */
+  function mergeOfThree(repo: string): void {
+    const empty = (says: string): string => git(repo, "commit", "--quiet", "--allow-empty", "-m", says);
+    git(repo, "checkout", "--quiet", "-b", "beside");
+    empty("chore: nothing beside the branch");
+    git(repo, "checkout", "--quiet", BRANCH);
+    empty("chore: nothing on the branch");
+    git(repo, "merge", "--quiet", "--no-edit", "main", "beside");
+  }
+
+  it("is cleared at the next read once an inspection clears the commit the step names, whatever the merges after the earlier inspection brought, a run that withheld between them too, and under a name or none (acceptance row 27a)", async () => {
+    const withFile = (path: string) => (repo: string): void => {
+      onMain(repo, () => {
+        write(repo, path, "From the base\n");
+        commitAll(repo, "feat: a file of the base");
+      });
+      mergeMain(repo);
+    };
+    const twice = (path: string) => (repo: string): void => {
+      mergeMain(repo);
+      withFile(path)(repo);
+    };
+    const leftOut = (repo: string): void => {
+      onMain(repo, () => {
+        write(repo, "feature.txt", "From the base\n");
+        commitAll(repo, "feat: the base's greeting");
+      });
+      git(repo, "merge", "--quiet", "--no-edit", "-s", "ours", "main");
+    };
+    const alone = { route: { route: "inspection", destination: "stop", answered: "2026-12-04" } } as const;
+    // The branch holds the key already, so the merge that brings the name changes no path of the branch's tree.
+    for (const { brings, merge, route = {}, value = "suite" } of [
+      { brings: "no path", merge: mergeMain },
+      { brings: "no path, where the route takes no review round", merge: mergeMain, route: alone },
+      { brings: "a closing record", merge: withFile(`${DIRECTORY}/trail/refusals.md`) },
+      { brings: "a path of the work item's directory", merge: withFile(`${DIRECTORY}/notes.md`) },
+      { brings: "no path, and a closing record in a second merge", merge: twice(`${DIRECTORY}/trail/refusals.md`) },
+      { brings: "no path, and a file in a second merge", merge: twice("other.txt") },
+      { brings: "no path, in a merge whose resolution cannot be read", merge: mergeOfThree, route: alone },
+      { brings: "no path, in such a merge under no name", merge: mergeOfThree, route: alone, value: "local" },
+      { brings: "a file its resolution left out", merge: leftOut, route: alone },
+    ]) {
+      const { repo, main } = await builtWork.copy(cleanups);
+      write(repo, WORKFLOW, "name: check\n");
+      setRunner(repo, value);
+      commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, ...route });
+      onMain(repo, () => setRunner(repo, value));
+      merge(repo);
+      const merged = head(repo);
+      expect(stepOwed(await read(repo)), brings).toMatchObject({ is: "inspection", commit: merged, run: 2 });
+      // A run that withholds, which leaves no cleared commit to read, changes neither the commit nor what a cleared one settles.
+      commitVerdict(repo, { workItem: NAME, at: merged, verdict: "withheld reason: the changelog is missing" });
+      expect(stepOwed(await read(repo)), brings).toMatchObject({ is: "inspection", commit: merged, run: 3 });
+      commitVerdict(repo, { workItem: NAME, at: merged });
+      expect(stepOwed(await read(repo)), brings).toMatchObject({ is: "cleared", at: merged });
+      expect(await inspectionOf(repo), brings).toEqual({ state: "cleared", commit: merged, why: null });
+    }
+  });
+
+  it("hands the inspection after a merge that brought the name and no path the merge as its target, on a new session and a resumed one, with the earlier run's records alone changed since and the workflow the branch changed (acceptance row 27a)", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    write(repo, WORKFLOW, "name: check\n");
+    setRunner(repo, "suite");
+    const at = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main });
+    onMain(repo, () => setRunner(repo, "suite"));
+    mergeMain(repo);
+    const standing = await read(repo);
+    const step = stepOwed(standing);
+    if (step.is !== "inspection") throw new Error(`the records owe ${step.is}`);
+    const base: ChainBase = { named: "main", commit: git(repo, "rev-parse", "main").trim(), reads: "main", branch: "main" };
+    const { prompt, target, mayResume } = await inspectionStage({ worktree: repo, branch: BRANCH, directory: join(repo, DIRECTORY) }, standing, step, base);
+    expect(target).toBe(`${head(repo)} against main`);
+    // The merge brought nothing, so the records of the earlier run alone changed since its commit.
+    expect(prompt.shown).toContain(`The branch changed these paths since the commit run 1 cleared:\n- \`${DIRECTORY}/inspection.md\`\n- \`${DIRECTORY}/trail/gate.md\`\n`);
+    expect(prompt.shown.match(/^- `[^`]+`$/gmu)).toHaveLength(3);
+    expect(mayResume).not.toBeNull();
+    for (const { shown } of [prompt, mayResume!.prompt]) {
+      expect(shown).toContain(target);
+      expect(shown).toMatch(/they may hold the steps of the check `suite`,[^\n]*\n- `\.github\/workflows\/check\.yml`\n/u);
+      expect(shown).not.toContain(`${at} against main`);
     }
   });
 
