@@ -22,7 +22,10 @@ the pipe's status and is always 0.
 
 Run the tests for the slice you touched while you work. The broad gate, the
 full suite and the repository-wide lint, is one act, taken once after the
-review rounds settle, and no agent runs either. Hand over with the suite
+review rounds settle, and no agent runs either, apart from what the command
+of `Fast checks` runs, which a crafter runs as
+`skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states.
+Hand over with the suite
 labelled `unverified` and the broad gate named as its answerer: a suite that
 is not mentioned reads as a suite that passed.
 

@@ -34,13 +34,15 @@ const REWRITTEN = (record: string, item: string): string => `- The worktree did 
 /** The line of a fix pass's prompt that names the section holding each fix to its class, which stands where the round leaves a finding open (S5 of #700's first work item). */
 const FIX_CLASS_LINE = "- For each fix you make, the pass owes, by `skills/implement/fix-pass.md` *A fix covers the class, not the coordinate*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives";
 /** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
-const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null };
+const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null, fast: null };
 /** The block a prompt ends with for `NO_RUNS`. */
 const NO_RUNS_LINES = [
   `Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`,
   "- `Check inputs` of `agentory/config.json` names the input of no heavy command.",
   "",
   "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.",
+  "",
+  "`agentory/config.json` names no command under `Fast checks`.",
   "",
 ];
 
@@ -516,6 +518,7 @@ describe("a stage's prompt", () => {
       ],
       unread: ["`lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths"],
       tests: { command: "node list.mjs", asked: 2, files: ["test/view.test.ts"], failed: null },
+      fast: null,
     };
     expect(heavyRunsLines(given)).toEqual([
       `Heavy runs since \`${A.slice(0, 8)}\`, where the fix pass of round 1 was recorded:`,
@@ -525,6 +528,8 @@ describe("a stage's prompt", () => {
       "Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above.",
       "",
       "The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: `test/view.test.ts`. List the paths your own change touches with the same command before you hand back.",
+      "",
+      "`agentory/config.json` names no command under `Fast checks`.",
       "",
     ]);
     expect(heavyRunsLines({ ...given, since: { commit: A, stage: { phase: 2 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the build of phase 2 was recorded:`);
@@ -536,14 +541,21 @@ describe("a stage's prompt", () => {
     const cut = heavyRunsLines({ ...given, runs: [{ ...given.runs[0]!, changed: many, files: [] }], unread: [], tests: { command: "node list.mjs", asked: many.length, files: many, failed: null } });
     const named = many.slice(0, HEAVY_RUNS_NAMED).map((path) => `\`${path}\``).join(", ");
     expect(cut[1]).toBe(`- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in ${named}, and 3 more. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.`);
-    expect(cut.at(-2)).toBe(`The test files that read the paths changed outside the work item's directory since then, as \`node list.mjs\` lists them: ${named}, and 3 more. List the paths your own change touches with the same command before you hand back.`);
+    expect(cut.at(-4)).toBe(`The test files that read the paths changed outside the work item's directory since then, as \`node list.mjs\` lists them: ${named}, and 3 more. List the paths your own change touches with the same command before you hand back.`);
     // The listing's other ends: no path to list, a failed command, no file listed, and a value that does not read.
-    const tests = (value: HeavyRuns["tests"]): string | undefined => heavyRunsLines({ ...given, tests: value }).at(-2);
+    const tests = (value: HeavyRuns["tests"]): string | undefined => heavyRunsLines({ ...given, tests: value }).at(-4);
     expect(tests({ command: "node list.mjs", asked: 0, files: [], failed: null })).toBe("No path outside the work item's directory changed since then, so no test file is listed. List the paths your own change touches with `node list.mjs` before you hand back.");
     expect(tests({ command: "node list.mjs", asked: 2, files: null, failed: "it exited with code 3: no graph here" })).toBe("The command `node list.mjs`, which lists the test files that read the paths changed outside the work item's directory since then, failed: it exited with code 3: no graph here. This prompt names no test file. List the paths your own change touches with the same command before you hand back.");
     expect(tests({ command: "node list.mjs", asked: 2, files: [], failed: null })).toBe("The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: none. List the paths your own change touches with the same command before you hand back.");
     expect(tests({ unread: "`Tests reading paths` holds no command line, a text that is not white space alone" })).toBe("In `agentory/config.json`, `Tests reading paths` holds no command line, a text that is not white space alone, so this prompt lists no test file.");
     expect(heavyRunsLines(NO_RUNS)).toEqual(NO_RUNS_LINES);
+  });
+
+  it("ends a crafter's block with the command of `Fast checks`, to run once over the tree before the hand-back, after the block's other lines, and says in one line that the repository names none or that the value does not read, with no command (S1 to S3 of #1796)", () => {
+    const last = (fast: HeavyRuns["fast"]): string[] => heavyRunsLines({ ...NO_RUNS, fast }).slice(NO_RUNS_LINES.length - 2);
+    expect(last({ command: "node scripts/documents-check.mjs" })).toEqual(["Run `node scripts/documents-check.mjs`, the command `Fast checks` of `agentory/config.json` names, once over the tree after your other runs and before you hand back, and act on its result as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says.", ""]);
+    expect(last(null)).toEqual(["`agentory/config.json` names no command under `Fast checks`.", ""]);
+    expect(last({ unread: "`Fast checks` holds no command line, a text that is not white space alone" })).toEqual(["In `agentory/config.json`, `Fast checks` holds no command line, a text that is not white space alone, so this prompt names no command of fast checks.", ""]);
   });
 });
 
