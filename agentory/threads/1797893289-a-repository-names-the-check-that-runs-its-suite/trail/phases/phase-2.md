@@ -14,7 +14,7 @@
 
 ### Choices the plan left to the build
 
-- **The commit the press reads the base's answer at** (`frame/plan.md` *Alternatives considered*, the row that opens "Which commit the watch and the press"). The press and the sheet read it as phase 1's watch does, at the work item's stored base, through `baseTestRunner`. The chain command's `body` reads it at the base its other steps read, through `apps/desktop/src/daemon/test-runner.ts#testRunnerAt`. Judged against H1, whose bound is that the branch's head is never read.
+- **The commit the press reads the base's answer at** (`frame/plan.md` *Alternatives considered*, the row that opens "Which commit the watch and the press"). The press reads it as phase 1's watch does, through `baseTestRunner`: at the work item's stored base, and since the fix pass over round 1 also at the base the pull request merges into. The sheet has read it at the chain's base since that fix pass. The chain command's `body` reads it at the base its other steps read, through `apps/desktop/src/daemon/test-runner.ts#testRunnerAt`. Judged against H1, whose bound is that the branch's head is never read.
 
 ### Gaps of the frame filled
 

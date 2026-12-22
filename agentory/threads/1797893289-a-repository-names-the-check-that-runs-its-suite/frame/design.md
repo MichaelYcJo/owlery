@@ -31,7 +31,7 @@ Words this file uses. **The named check** is the check a repository names in the
     - `apps/desktop/test/role-bundle-review.test.ts` and `apps/desktop/test/role-bundle-texts.test.ts`: each case that pins a sentence above pins the new sentence.
     `apps/desktop/role-bundle/skills/implement/SKILL.md` is not changed: its one sentence on the broad gate gives it the repository-wide lint and format, which holds whichever party runs the command, and the list of kinds that `7255c0c2` changed in AgenticSeal's file is not in Owlery's.
     Row 33.
-11. **The policy documents**, as `## Rule changes` lists them.
+11. **The policy documents**, as `## Rule changes` lists them for phases 1 to 3 and `frame/plan.md` *The rules phase 5 writes* for phase 5.
 12. **This repository's `agentory/config.json` is not changed.** It holds no `Test runner` key, so it keeps the local run. A case reads the file in the tree through the daemon's reader. Row 34.
 13. **`apps/desktop/role-bundle/taken.json` is not changed.** `frame/grounding.md` F16 gives, for each text item 10 changes, the commits no work item of the release has weighed.
 14. **`user-flow.md`** (`## User flow`).
@@ -270,8 +270,8 @@ None of the five is inside this work's scope.
 - change
   file: docs/design.md
   section: Components and their states
-  from: | Where the pull request is a draft, or, on a branch that is no hotfix branch, the inspection lapsed, the route took no inspection or the head holds no inspection, or, at a cleared head on any branch, that condition on the work item's chain would refuse a press or the pull request's head on GitHub, as Owlery last read it, is not the commit the pull request stores as sent, so the body does not carry the inspection, or, on any branch where it would say "Merge" otherwise, the third case of [docs/product.md *The inspection*](product.md#the-inspection) holds, with the control that retries a stopped pull request stage standing above it where that stage stopped: 45% of its strength, and the sentence says why, as "The inspection lapsed at the commit `d4e5f6a`, so the pull request does not merge." with the daemon's sentence of the lapse after it.
-  to: | Where the pull request is a draft, or, on a branch that is no hotfix branch, the inspection lapsed, the route took no inspection or the head holds no inspection, or, at a cleared head on any branch, that condition on the work item's chain would refuse a press or the pull request's head on GitHub, as Owlery last read it, is not the commit the pull request stores as sent, so the body does not carry the inspection, or the check either base names has not passed at that head as Owlery last read it, or, on any branch where it would say "Merge" otherwise, the third case of [docs/product.md *The inspection*](product.md#the-inspection) holds, with the control that retries a stopped pull request stage standing above it where that stage stopped: 45% of its strength, and the sentence says why, as "The inspection lapsed at the commit `d4e5f6a`, so the pull request does not merge." with the daemon's sentence of the lapse after it.
+  from: so the body does not carry the inspection, or, on any branch where it would say "Merge" otherwise, the third case
+  to: so the body does not carry the inspection, or the check either base names has not passed at that head as Owlery last read it, or, on any branch where it would say "Merge" otherwise, the third case
 - change
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
