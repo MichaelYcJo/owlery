@@ -3,6 +3,7 @@
 // `daemon`, `pty` and `app` it runs at once (`layers.mjs`), of one slot for
 // each core of the machine, and every slot for a run that measures
 // (`OWLERY_TEST_ALONE=1`), so no other run of the suite starts beside it.
+// Which files a run's words select is read from them by `launcher-words.mjs`.
 // The slots are ports of the loopback address: the port of the turn, and one
 // port after it for each slot. A run binds the
 // turn's port, waiting while another holds it, binds free slots until it
@@ -80,43 +81,26 @@ function atOnce(/** @type {(typeof SLOT_LAYERS)[number]} */ layer, /** @type {{ 
 }
 
 /**
- * How many slots a run of the launcher given `words` asks of a machine of
- * `cores` cores, over the test files `files` gives by layer, as paths from
- * `root`, with the run started in `cwd`: one for each file of the layers
- * `process`, `daemon`, `pty` and `app` its words select, at most the count the
- * configuration runs at once for the layers of those files by `counts`, the
- * tree's counts for `cores` where none are given, the larger where they are
- * of both counts, and at most `cores`. A run whose words name no
- * file selects every file of the layers it runs, so it asks that count, and
- * a run of `logic` files alone asks none. A word `--project=<name>`, or
- * `--project` and the word after it, names a project, any other word that
- * opens with `-` and holds `=` is skipped, and any other word that opens
- * with `-` makes the run one whose words name no file, since the word after
- * it may be its value.
- * Every other word is a filter. A named project that is no layer asks the
- * count of every layer. The sort may read more files than vitest runs, and
- * never fewer.
+ * How many slots a run of the launcher whose words vitest reads as `read`
+ * (`launcher-words.mjs`) asks of a machine of `cores` cores, over the test
+ * files `files` gives by layer, as paths from `root`, with the run started in
+ * `cwd`: one for each file of the layers `process`, `daemon`, `pty` and `app`
+ * its filters select, at most the count the configuration runs at once for
+ * the layers of those files by `counts`, the tree's counts for `cores` where
+ * none are given, the larger where they are of both counts, and at most
+ * `cores`. A run whose words do not say which files run selects every file of
+ * the layers it runs, so it asks that count: words nothing read, words with
+ * no filter, and words that name another root, configuration or folder of
+ * tests. A run of `logic` files alone asks none. A named project that is no
+ * layer asks the count of every layer. The sort may read more files than
+ * vitest runs, and never fewer.
  */
-export function slotsAsked(/** @type {readonly string[]} */ words, /** @type {Record<(typeof LAYERS)[number], string[]>} */ files, /** @type {string} */ root, /** @type {string} */ cwd, /** @type {number} */ cores, /** @type {{ before: number, app: number }} */ counts = countsAtOnce({}, cores)) {
-  /** @type {string[]} */
-  const projects = [];
-  /** @type {string[]} */
-  const filters = [];
-  let unread = false;
-  for (let at = 0; at < words.length; at++) {
-    const word = /** @type {string} */ (words[at]);
-    if (word.startsWith("--project=")) projects.push(word.slice("--project=".length));
-    else if (word === "--project") {
-      // A `--project` with no word after it names no layer.
-      projects.push(words[at + 1] ?? "");
-      at++;
-    } else if (word.startsWith("-")) {
-      if (!word.includes("=")) unread = true;
-    } else filters.push(word);
-  }
+export function slotsAsked(/** @type {import("./launcher-words.mjs").WordsRead} */ read, /** @type {Record<(typeof LAYERS)[number], string[]>} */ files, /** @type {string} */ root, /** @type {string} */ cwd, /** @type {number} */ cores, /** @type {{ before: number, app: number }} */ counts = countsAtOnce({}, cores)) {
+  const { projects } = read;
+  const filters = read.elsewhere ? [] : (read.filters ?? []);
   const named = projects.some((project) => !(/** @type {readonly string[]} */ (LAYERS).includes(project))) ? [] : projects;
   const layers = SLOT_LAYERS.filter((layer) => named.length === 0 || named.includes(layer));
-  const noFile = unread || filters.length === 0;
+  const noFile = filters.length === 0;
   const selected = layers.map((layer) => ({ layer, count: files[layer].filter((file) => noFile || filters.some((filter) => selects(filter, file, root, cwd))).length }));
   const run = selected.filter(({ count }) => count > 0);
   const total = run.reduce((sum, { count }) => sum + count, 0);
@@ -394,10 +378,10 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
 }
 
 /**
- * The machine's slots of a run of the launcher given `words`, started in
- * `folder`, over the test files under `root`, on a machine of `cores` cores,
- * the machine's own where none is given: it takes none where `env` holds the
- * mark of a held turn. A run that measures asks every slot, whatever its
+ * The machine's slots of a run of the launcher given `words`, which vitest
+ * reads as `read` (`launcher-words.mjs`), started in `folder`, over the test
+ * files under `root`, on a machine of `cores` cores, the machine's own where
+ * none is given: it takes none where `env` holds the mark of a held turn. A run that measures asks every slot, whatever its
  * words select and before it reads any test file's layer line. Any other run
  * takes none where a test file names no layer, which vitest then names, or
  * where it asks none (`slotsAsked`, by the counts `layers.mjs#countsAtOnce`
@@ -405,7 +389,7 @@ export async function takeSlots(/** @type {{ port: number; slots: number; asked:
  * slot for each core, and says so where that names no port. It gives how the
  * slots are let go.
  */
-export async function suiteTurn(/** @type {{ env: NodeJS.ProcessEnv; words: string[]; root: string; folder: string; say: (line: string) => void; cores?: number }} */ { env, words, root, folder, say, cores = availableParallelism() }) {
+export async function suiteTurn(/** @type {{ env: NodeJS.ProcessEnv; words: string[]; read: import("./launcher-words.mjs").WordsRead; root: string; folder: string; say: (line: string) => void; cores?: number }} */ { env, words, read, root, folder, say, cores = availableParallelism() }) {
   const none = () => {};
   if (env.OWLERY_TEST_TURN === TURN_HELD.OWLERY_TEST_TURN) return none;
   let asked = cores;
@@ -416,7 +400,7 @@ export async function suiteTurn(/** @type {{ env: NodeJS.ProcessEnv; words: stri
     } catch {
       return none;
     }
-    asked = slotsAsked(words, files, root, folder, cores, countsAtOnce(env, cores));
+    asked = slotsAsked(read, files, root, folder, cores, countsAtOnce(env, cores));
     if (asked === 0) return none;
   }
   const port = turnPort(env);
