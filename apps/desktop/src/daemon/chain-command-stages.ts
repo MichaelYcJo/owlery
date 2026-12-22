@@ -21,6 +21,7 @@ import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
 import { ChainStop, gateAgainSays, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -50,7 +51,7 @@ import { commentsRound, commentsStage } from "./comment-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
-import { worktreeHead } from "./commit-reads";
+import { newestCommitOf, worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
@@ -185,6 +186,20 @@ export function declared(at: Here): Here & { directory: string } {
 
 export const placeOf = (at: Here & { directory: string }): Place => ({ worktree: at.worktree, branch: at.branch, directory: at.directory });
 
+/**
+ * `placeOf` for a crafter's pass on a record of the work item, `record`, its
+ * path from the work item's directory, with the commit the pass started from
+ * (`stage-commit.ts#Place.started`). The command holds no head from before
+ * the pass, so it reads the branch for one: the newest commit that wrote the
+ * record the pass answers, which Owlery made before the pass, as the record
+ * of the round or the batch, or of an earlier pass on it, and which the pass
+ * writes no line of. A commit after it is read as the pass's.
+ */
+export async function passPlaceOf(at: Here & { directory: string }, record: string): Promise<Place> {
+  const started = await newestCommitOf(at.worktree, relative(at.worktree, join(at.directory, record)).split("\\").join("/"));
+  return { ...placeOf(at), ...(started === null ? {} : { started }) };
+}
+
 /** The round the person's word names in `--persons-word`, or null where the call gives none. It throws a `chain-command-here.ts#Refusal` with the usage for a value that is no round number in digits. */
 function personsWord(options: ReadonlyMap<string, string>): number | null {
   const word = options.get(PERSONS_WORD);
@@ -306,7 +321,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
   // The pass of a batch of line comments is the crafter's, at the stage of the kind `fix-pass` of the newest round, or of round 0 (`comment-stages.ts#commentsRound`).
   if (step.is === "comments") {
-    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(await passPlaceOf(at, join(COMMENTS_FOLDER, batchFile(step.batch))), standing, step, base, listsHere(context))).prompt, routed);
     return { printed: { step: "comments", batch: step.batch, open: step.open, ...given }, stage: { kind: "fix-pass", round: commentsRound(standing), model: given.model } };
   }
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
@@ -316,7 +331,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return { printed: { step: "round", round: step.round, target: step.target, ...given }, stage: { kind: "round", round: step.round, model: given.model } };
   }
   if (step.is === "fix-pass") {
-    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), standing, step, base, listsHere(context))).prompt, routed);
     return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), chains: standing.atThird.map(({ findings }) => findings), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
   }
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
@@ -448,7 +463,7 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
   const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
   if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
   try {
-    const place = placeOf(at);
+    const place = await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round)));
     const committed = await fixPassCommitted(place, standing, step);
     const { open } = await recordFixPass(place, standing, step, { committed, answer, builtBy: by });
     const commit = await worktreeHead(at.worktree);

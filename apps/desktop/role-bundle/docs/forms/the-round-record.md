@@ -108,9 +108,12 @@ commits it, once for the whole pass, before the verifying round starts,
 which can read only what a commit holds. It refuses the pass, and commits
 nothing of the record, where the record in the worktree differs from the
 committed one, where two blocks of the answer close one finding, where a
-block closes a finding the record does not hold open, and where the work
+block closes a finding the record does not hold open, where the work
 item's `gaps.md` does not read in the closing memo's form or the memo the
-branch held was removed. A finding stays
+branch held was removed, and where an open row of the memo, or a row the
+pass closed, does not open as `skills/implement/SKILL.md` *4. The closing
+memo — only what the diff cannot show* gives it, or names a phase, a
+commit or a path that is not there. A finding stays
 open until a fix pass's answer closes it, or the orchestrator's settlement
 rejects or defers it, whose close block Owlery writes for the settlement at
 the end of the finding's section too. A second

@@ -22,13 +22,14 @@ import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { settlementDecided, settlementGrounds, withSettlementCloses } from "../src/daemon/chain/settlement";
 import { withDecision } from "../src/daemon/decision-record-text";
-import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, askBlock, closeBlock, closeFinding, closesBlock, commitFix, crafterRouting, framedFiles, framedForBuild, linedRecord, memoOf, memoSaid, phaseRecord, planOf, roundRecord } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { stageWorld } from "./chain-run";
 import { A, type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { branchOf, git, temporaryRepository } from "./repositories";
 import { type Lists, buildStage, fixPassCommitted, fixPassStage, recordBuild, recordFixPass, recordRound, runsSince } from "../src/daemon/build-stages";
 import { runListing } from "../src/daemon/gate";
+import { ROWS_HOLD_UNTIL } from "../src/daemon/memo-hold";
 import { MEMO_HOLDS } from "../src/daemon/stage-commit";
 import { shellQuote } from "../src/daemon/hooks";
 import { world } from "./worlds";
@@ -43,6 +44,8 @@ afterEach(async () => {
 const builtWork = world(() => stageWorld("built"));
 
 const HEAD = "c".repeat(40);
+/** A row of a closing memo closed in free text. */
+const FREE_CLOSE = { answerer: "the orchestrator", closure: "seen on screen" };
 
 const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 
@@ -586,6 +589,21 @@ describe("a round and a fix pass held to the round record (#869)", () => {
     await pass(on.place, closesBlock(1, `fixed ${fix}`), mended);
     expect(commitsAfterMain(on.repo).at(-1)).toMatchObject({ subject: "chore: record the fix pass of round 1", paths: [MEMO, RECORD] });
   });
+
+  it("holds no row a commit after the round's record closed in free text before the pass started, as the daemon reads the order before a pass, and holds one the pass closed so, by a commit of its own too (S4 and S5 of #1792)", async () => {
+    const on = await reviewed(undefined, memoOf({ answerer: "the orchestrator" }, { answerer: "before the inspection" }));
+    write(on.repo, MEMO, memoOf(FREE_CLOSE, { answerer: "before the inspection" }));
+    commitAll(on.repo, "docs: close a row in free text");
+    const read = await owed(on.place);
+    expect((await fixPassStage(on.place, read.standing, read.step, baseAt(on.main), NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
+    const fix = commitFix(on.repo);
+    write(on.repo, MEMO, memoOf(FREE_CLOSE, { answerer: "before the inspection", closure: "seen on screen" }));
+    commitAll(on.repo, "docs: close the other row");
+    await expect(pass(on.place, closesBlock(1, `fixed ${fix}`), read)).rejects.toThrow(`the closing memo ${MEMO} holds a row out of its form: row 2 at line 13 was closed since the stage started`);
+    write(on.repo, MEMO, memoOf(FREE_CLOSE, { answerer: "before the inspection", closure: "recorded in `trail/rounds/round-1.md`: the finding" }));
+    await pass(on.place, closesBlock(1, `fixed ${fix}`), read);
+    expect(lastSubject(on.repo)).toBe("chore: record the fix pass of round 1");
+  });
 });
 
 describe("the closing memo where a crafter's build writes it (#1626)", () => {
@@ -640,6 +658,21 @@ describe("the closing memo where a crafter's build writes it (#1626)", () => {
       await recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" });
       expect(newest(worktree), name).toEqual(["chore: record phase 1 of the build", PLAN, MEMO, phaseRecord(1)]);
     }
+  });
+
+  it("stops a phase whose closing memo holds an open row that says no kind, one whose phase the plan does not hold, or a row the stage closed in free text, committing nothing, names the row in the next stage's prompt, and commits the phase once the rows are spelt, with a row closed in free text before the stage as it stood (S1 to S5 of #1792)", async () => {
+    const { worktree, place, standing, step, base, code } = built(memoOf(FREE_CLOSE, { answerer: "the orchestrator" }, { answerer: "before the inspection" }));
+    expect((await buildStage(place, standing, step, baseAt(base), NO_LISTING)).shown).toContain("row 2 at line 13 is open, and its `answerer:` line opens with no kind of open row. In that form");
+    write(worktree, MEMO, memoOf(FREE_CLOSE, { answerer: "a later act, phase 2" }, { answerer: "before the inspection", closure: "seen on screen" }));
+    const held = `the closing memo ${MEMO} holds a row out of its form: row 2 at line 13 is open, and its \`answerer:\` line names phase 2, and frame/plan.md at the head ${code.slice(0, 7)} holds no such phase; row 3 at line 20 was closed since the stage started, and its \`closure:\` line opens with neither opening of a closed row. In that form an open row's \`answerer:\` line opens with one of "the broad gate", "a later act, phase <N>", "the pull request checks, \`<path>\`", "the person", "before the inspection", and a closed row's \`closure:\` line opens with one of "ran \`<command>\` at \`<commit>\`", "recorded in \`<path>\`"`;
+    await expect(recordBuild(place, standing, step, { answer: "The phase is built.", builtBy: "s-1" })).rejects.toThrow(new ChainStop(`${held}. Owlery commits the stage's record only once ${ROWS_HOLD_UNTIL}`));
+    expect([head(worktree), readFileSync(join(worktree, PLAN), "utf8")]).toEqual([code, planOf([""])]);
+    const next: Standing = { ...standing, head: code };
+    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).toContain(memoSaid(held, ROWS_HOLD_UNTIL));
+    write(worktree, MEMO, memoOf(FREE_CLOSE, { answerer: "a later act, phase 1: the settle" }, { answerer: "before the inspection", closure: `ran \`make\` at \`${code.slice(0, 7)}\`: it passed` }));
+    expect((await buildStage(place, next, step, baseAt(base), NO_LISTING)).shown).not.toContain("Owlery would not commit this stage's record");
+    await recordBuild(place, next, step, { answer: "The phase is built.", builtBy: "s-1" });
+    expect(newest(worktree)).toEqual(["chore: record phase 1 of the build", PLAN, MEMO, phaseRecord(1)]);
   });
 
   it("stops a phase whose stage removed the memo the branch held where it started, in the worktree or by a commit of its own, saying that a row is closed by its `state:` line; gives back the question of a stage that left no phase record with no read of the memo, and stops a stage that wrote its record and asks (A4, A6)", async () => {

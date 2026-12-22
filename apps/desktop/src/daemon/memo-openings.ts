@@ -7,8 +7,8 @@
 // diff cannot show*, and each spelling stands once in the code, here.
 //
 // It reads an opening's spelling and no more: whether the phase, the commit or
-// the path an opening names is there is not read here. It reads no file and no
-// git, so a test and the daemon read alike.
+// the path an opening names is there is `memo-hold.ts`'s to judge. It reads no
+// file and no git, so a test and the daemon read alike.
 import { stripped } from "./markdown-walk";
 
 /**

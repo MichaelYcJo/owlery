@@ -28,6 +28,7 @@ import { RECORD_FILE } from "./decision-record";
 import { type Failure, type FailureClose, withFailureClose } from "./gate-failure-record";
 import { shellQuote } from "./hooks";
 import { fenced } from "./issue-record";
+import type { MemoStop } from "./memo-hold";
 import { FAILURE_CLOSE_BLOCK, field, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
@@ -134,7 +135,7 @@ export function failureCloseOf(answer: string, failure: Pick<Failure, "number">,
  * of its own (`issue-record.ts#fenced`), are the part the agent is given
  * after what a window shows (`prompts.ts#StagePrompt.diff`).
  */
-export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, "path">; worktree: string; directory: string; ran: FailedRunText; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: string | null; runs: HeavyRuns }): StagePrompt {
+export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, "path">; worktree: string; directory: string; ran: FailedRunText; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns }): StagePrompt {
   const { failure, ran } = given;
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const shown = [
@@ -199,7 +200,7 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
-  return { prompt: failurePrompt({ failure, worktree: place.worktree, directory: standing.directory, ran, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head, failure.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: failurePrompt({ failure, worktree: place.worktree, directory: standing.directory, ran, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, failure.head], started: standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -221,8 +222,8 @@ export async function failureStage(place: Place, standing: Standing, failure: Fa
  * commit the worktree's head holds and the failure's `head:` does not; and
  * the work item's closing memo reads, or no memo stands in the worktree, at
  * the head the order was read at, at the commit the check failed on (the
- * failure's `head:`) or at a commit since (`stage-commit.ts#memoStops`). Where
- * one does not hold it throws a `ChainStop` whose sentence says which, and
+ * failure's `head:`) or at a commit since, and no row of it stops the
+ * commit (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which, and
  * nothing is written or committed. Where the record's commit does not land
  * after Owlery wrote its text, git or a hook refusing it among the causes,
  * it writes `committed` back and throws a `ChainStop` that gives git's first
@@ -260,7 +261,7 @@ export async function recordFailure(place: Place, standing: Standing, failure: F
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: [standing.head, failure.head] });
+      await commitRecords(place, [file], failurePassSubject(failure.number), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, failure.head], started: standing.head } });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's failure record is Owlery's alone to write, so its text the commit did not land is taken back.

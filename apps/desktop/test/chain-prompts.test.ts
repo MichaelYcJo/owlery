@@ -368,11 +368,12 @@ describe("a stage's prompt", () => {
 
   it("names, as the last line of the list of a build's, a fix pass's and a line comments pass's prompt, why the closing memo would stop the stage's record commit, after the sentence the last pass stopped with, and no such line where it would not (#1626 A5)", () => {
     const memo = `the closing memo ${DIRECTORY}/gaps.md holds no row block and no \`unverified: none\` block of the closing memo's form`;
+    const stop = { why: memo, until: "the memo reads" };
     const said = `- Owlery would not commit this stage's record as the worktree stands: ${memo}. It commits the record only once the memo reads, so mend the memo in this stage.`;
     const built = { worktree: WORKTREE, directory: DIRECTORY, phase: 1, of: 1, last: true, head: HEAD, base: "main", from: "main", issue: false, decisions: false, gaps: true, earlier: [], commits: [], drafts: [], runs: NO_RUNS };
     const passed = { round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: memo, runs: NO_RUNS };
     const commented = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [], drafts: [], stopped: memo, runs: NO_RUNS };
-    for (const [stage, shown, before] of [["build", buildPrompt({ ...built, memo }).shown, `- The closing memo: \`${DIRECTORY}/gaps.md\``], ["fix pass", fixPassPrompt({ ...passed, memo }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`], ["comments", commentsPrompt({ ...commented, memo }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`]] as const) expect(shown, stage).toContain(`\n${before}\n${said}\n\n`);
+    for (const [stage, shown, before] of [["build", buildPrompt({ ...built, memo: stop }).shown, `- The closing memo: \`${DIRECTORY}/gaps.md\``], ["fix pass", fixPassPrompt({ ...passed, memo: stop }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`], ["comments", commentsPrompt({ ...commented, memo: stop }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`]] as const) expect(shown, stage).toContain(`\n${before}\n${said}\n\n`);
     for (const shown of [buildPrompt(built).shown, fixPassPrompt({ ...passed, memo: null }).shown, commentsPrompt(commented).shown]) expect(shown).not.toContain("Owlery would not commit");
   });
 

@@ -228,10 +228,14 @@ and commits no change to the record: Owlery places the blocks in the round
 record as it was committed before the pass, and commits it. It refuses
 the pass, and commits nothing of the record, where the record in the
 worktree differs from the committed one, where two blocks close one
-finding, where a block closes a finding the record does not hold open, and
+finding, where a block closes a finding the record does not hold open,
 where the work item's `gaps.md` does not read in the closing memo's form or
-the memo the branch held was removed, and its sentence names the
-finding, the first line that differs, or the memo's line and why. It
+the memo the branch held was removed, and where an open row of the memo, or
+a row the pass closed, does not open as `skills/implement/SKILL.md` *4. The
+closing memo — only what the diff cannot show* gives it, or names a phase, a
+commit or a path that is not there. A row closed before the pass is not
+read for its opening. The refusal's sentence names the finding, the first
+line that differs, or the memo's line and why. It
 commits the record only where each `fixed <commit>` names a commit the
 branch holds and the round's target does not, and the worktree holds no
 change outside the work item's directory, so every fix is committed before
