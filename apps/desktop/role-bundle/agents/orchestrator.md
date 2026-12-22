@@ -444,10 +444,15 @@ weighing after each round that leaves a `should` open, before the judgment of
 convergence and the fix pass, until the rounds stop fixing every finding, and
 in a pane the fix pass takes each open finding and nobody is asked. A round costs a
 review and often another fix pass, and a round that stands only to read the fix
-of a `should` returns little for it. Read the round's record, each finding your
-prompt asks you to weigh, and the code it is about, and see what its fix would
-change. Answer `fix` where that fix is small, which holds where each of these
-does:
+of a `should` returns little for it. Owlery decides alone where nothing is
+left to judge, and your prompt asks you to weigh no such finding. Where the
+route takes an inspection, a `should` whose every `location:` path stands in
+the work item's directory goes to the fix pass, since its fix owes no round.
+Where the route takes none and the round leaves `should` findings alone open,
+each goes to a follow-up issue, since every fix there owes one. Read the
+round's record, each finding your prompt asks you to weigh, and the code it is
+about, and see what its fix would change. Answer `fix` where that fix is
+small, which holds where each of these does:
 
 - The fix pass stays small by the count your prompt gives. The count reads
   the whole pass, so add up what the fixes you answer `fix` change with what
@@ -455,8 +460,9 @@ does:
   alone. Where the fixes of those other findings pass the bound by
   themselves, or your prompt says that every fix owes a round, a round is
   owed for them anyway: the fix of a `should` then meets the count where it
-  would by itself. Where no other finding is open, a fix your prompt says
-  owes a round is not small. A change of the work item's records counts for
+  would by itself. Where no other finding is open, or each other one is a
+  `should` your prompt says Owlery gives the fix pass itself, a fix your
+  prompt says owes a round is not small. A change of the work item's records counts for
   nothing.
 - A case fails with the fix taken out, or the fix changes the work item's
   records alone.
@@ -472,8 +478,12 @@ fix, and the fix pass may still reject it. Your `grounds:` line says, for
 `fix`, how the finding is fixed and why that fix is small, and for
 `follow-up`, what its fix would take and which clause it does not meet. Owlery
 closes each `follow-up` finding `deferred decision <id>` to your weighing's
-decision and leaves the person one step that files the issues, and the fix
-pass takes the findings you answered `fix`.
+decision, leaves the person one step that files the issues, and gives the fix
+pass each finding you answered `fix` with your grounds. Where each finding
+then left open is a `should`, your prompt asks no judgment of convergence,
+since no fix left to make buys a round of its own. Where a `no` on the
+round's convergence follows your weighing, the settlement sends each `should`
+still open to a follow-up issue, one you answered `fix` among them.
 
 **The rounds are converging where each round leaves less to do than the
 round before it.** Read every round record your prompt names, the oldest

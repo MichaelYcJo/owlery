@@ -41,14 +41,16 @@ function named(round: number, finding: number): string {
 }
 
 /**
- * Whether a finding counts in a chain: a path its `location:` lines or its
- * close block's name stands outside the work item's directory `directory`,
- * or it names none, as the pull request check reads a records-only finding
- * (`chain_check.py#located_in_records`).
+ * Whether a finding is located in the work item's records alone: its
+ * `location:` lines or its close block's name a path, and each such path
+ * stands in the work item's directory `directory`, as the pull request check
+ * reads it (`chain_check.py#located_in_records`). Such a finding counts in no
+ * chain, and an open `should` so located is given to the fix pass with no
+ * judgment (`should-weighing.ts#weighingSplit`).
  */
-function counted(finding: Pick<Finding, "located" | "close">, directory: string): boolean {
+export function inRecordsAlone(finding: Pick<Finding, "located" | "close">, directory: string): boolean {
   const located = [...finding.located, ...(finding.close?.located ?? [])];
-  return located.length === 0 || !located.every((path) => inFolder(path, directory));
+  return located.length > 0 && located.every((path) => inFolder(path, directory));
 }
 
 /**
@@ -72,7 +74,7 @@ function runBack(rounds: readonly RoundStanding[], round: number, finding: Findi
     const run = runBack(rounds, reference.round, earlier, directory, known);
     if (run.length > longest.length) longest = run;
   }
-  const run = counted(finding, directory) ? [...longest, name] : longest;
+  const run = inRecordsAlone(finding, directory) ? longest : [...longest, name];
   known.set(name, run);
   return run;
 }

@@ -12,13 +12,14 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FIX_CLASS_SECTION } from "../src/daemon/chain/prompts";
+import { routingText } from "../src/daemon/chain/routing";
 import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { Chain } from "../src/shared/protocol-chain";
-import { builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock } from "./chain-roles";
+import { builds, framedForBuild, planOf, askBlock, closesBlock, type CrafterWork, commitFix, convergenceBlock, fixes, givenFix, givenQuestions, clean, deferBlock, givenSettlement, givenWeighing, judges, linedRecord, noted, proofs, roles, round, roundRecord, rulingBlock, runSection, settlementBlock, REVIEW_ALONE } from "./chain-roles";
 import { stageWorld, standing } from "./chain-run";
-import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TRAILER, commitsAfterMain, WORLD_BOUND, refuseOnce, status, write } from "./chain-work-item";
-import { git } from "./repositories";
+import { A, type Cleanups, DIRECTORY, HEADING, NAME, NOW, TODAY, TRAILER, commitAll, commitsAfterMain, WORLD_BOUND, refuseOnce, status, write } from "./chain-work-item";
+import { branchOf, git } from "./repositories";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -640,6 +641,62 @@ describe("the weighing of a round's open `should` findings (#1790)", () => {
     const weighedAt = git(a.worktree, "log", "--format=%H", "--grep", "^chore: record the orchestrator's judgment after round 1$").trim();
     expect(closesAt(a.worktree, weighedAt)).toEqual([[1, null, null], [2, null, null], [3, "deferred", "decision 1"]]);
     expect(closesAt(a.worktree)).toEqual([[1, "fixed", null], [2, "fixed", null], [3, "deferred", "decision 1"]]);
+  });
+
+  /** A record's text with the finding given located at a file of the work item's records in place of `feature.txt`. */
+  const NOTES = `${DIRECTORY}/notes.md`;
+  const inRecords = (text: string, finding: number): string => text.replace(`location: \`feature.txt:${String(finding)}\``, `location: \`${NOTES}:1\``);
+
+  it("gives the fix pass a `should` in the records alone with no question about it, tells the pass the grounds of each finding weighed `fix`, and asks neither a weighing nor a judgment of convergence after a round that leaves nothing else open (S5)", async () => {
+    const proofer = (given: { round: number; heading: string; target: string }): string => {
+      if (given.round === 1) return inRecords(linedRecord(given.heading, given.target, [1, 2, 3], { should: [2, 3] }), 3);
+      if (given.round === 2) return inRecords(linedRecord(given.heading, given.target, [1], { should: [1], confirms: ["round-1#1", "round-1#2", "round-1#3"] }), 1);
+      return clean(given);
+    };
+    const crafter = (cwd: string, prompt: string): string => {
+      const { open } = givenFix(prompt);
+      // The pass on round 2 changes the records alone; the pass on round 1 changes both.
+      if (open.length > 1) write(cwd, "feature.txt", "A greeting.\n");
+      write(cwd, NOTES, `The notes after the pass on ${String(open.length)}.\n`);
+      const fix = commitAll(cwd, "fix: end the greeting and the notes");
+      return open.map((finding) => closesBlock(finding, `fixed ${fix}`)).join("\n");
+    };
+    const { adapter, started } = noted(roles({ proofer, crafter }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.stages.map(({ kind, round }) => [kind, round]).slice(0, 6)).toEqual([["round", 1], ["judgment", 1], ["fix-pass", 1], ["round", 2], ["fix-pass", 2], ["gate", 2]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer", "orchestrator", "crafter", "proofer", "crafter", "inspector"]);
+    expect(givenWeighing(started[1]?.prompt ?? "")).toEqual({ round: 1, asked: [2], others: [1] });
+    expect(started[1]?.prompt).toContain("which Owlery gives the fix pass itself, so you weigh none of it: 3\n");
+    const OWN = "a `should` located in the work item's records alone, whose fix owes no review round; Owlery gives it to the fix pass.";
+    expect(started[2]?.prompt).toContain(`\n- The weighing of the round's open \`should\` findings, decision 1, left these to fix, each with its grounds:\n  - finding 2: Finding 2's fix is one line, which a case holds.\n  - finding 3: ${OWN}\n`);
+    expect(started[4]?.prompt).toContain(`decision 2, left these to fix, each with its grounds:\n  - finding 1: ${OWN}\n`);
+    const record = recordAtHead(a.worktree);
+    expect(record.decisions.map(({ id, decided, by }) => [id, decided, by])).toEqual([
+      [1, "Round 1's open `should` findings are weighed: round-1#2 fix and round-1#3 fix.", "orchestrator"],
+      [2, "Round 2's open `should` findings are weighed: round-2#1 fix.", "owlery"],
+    ]);
+    expect(record.steps).toEqual([]);
+  });
+
+  it("sends every `should` to a follow-up issue itself, with no session, no fix pass and no further round, where the route takes no inspection and the round leaves nothing else open (S5)", async () => {
+    const proofer = (given: { heading: string; target: string }): string => inRecords(linedRecord(given.heading, given.target, [1, 2], { should: [1, 2] }), 2);
+    const { adapter, started } = noted(roles({ proofer }));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, branchOf(a), TODAY, null, REVIEW_ALONE));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "rested");
+    expect(chain.stages.map(({ kind, round, state }) => [kind, round, state])).toEqual([["round", 1, "finished"]]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
+    const record = recordAtHead(a.worktree);
+    expect(record.decisions.map(({ decided, by }) => [decided, by])).toEqual([["Round 1's open `should` findings are weighed: round-1#1 follow-up and round-1#2 follow-up.", "owlery"]]);
+    expect(record.steps.map(({ does, by, state }) => [does, by, state])).toEqual([["File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1 and round-1#2.", "owlery", "left"]]);
+    expect(closesAt(a.worktree)).toEqual([[1, "deferred", "decision 1"], [2, "deferred", "decision 1"]]);
+    expect(status(a.worktree)).toEqual([]);
   });
 
   it("records nothing of an answer it refuses and stops with the sentence, takes the decision and the step back out where their commit fails, and weighs again at the next start (S7)", async () => {

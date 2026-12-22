@@ -266,7 +266,7 @@ check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts
 
 리뷰 회차와 수정 패스, 회차가 수렴하는지에 대한 판단, 회차의 상한, 역할 묶음 `agents/`의 역할 정의, 검수의 표 둘은 Owl Chain의 것입니다. 다른 워크플로는 이것들을 하나도 갖지 않을 수 있습니다. `inspection-alone`은 리뷰 회차를 돌리지 않고, 워크플로 자체의 단계는 그 폴더의 정의로 돌 수 있습니다. **전체 검사는 Owl Chain만의 것이 아닙니다. 모든 검수자 모듈이 전체 검사를 한 번 밝히고, Owl Chain의 모듈은 그것을 검수 전의 유일한 검사로 밝힙니다.** 저장소가 직접 둔 모듈은 그 옆에 `Heavy commands`의 다른 명령을 밝힐 수 있고, 그 검수는 어떤 검사가 돌았는지를 밝힙니다. 그래서 Owl Chain의 검수가 보증하는 것, 곧 전체 검사의 입력에서 검수한 커밋과 트리가 같은 커밋에서 전체 검사가 통과했다는 것은 어느 검수자 모듈의 검수도 보증합니다([docs/product.ko.md](product.ko.md#검수가-보장하는-것과-보장하지-않는-것)).
 
-Owl Chain의 회차는 `reopens:`나 `recurs:` 줄로 이어진 지적의 사슬이 세 번째 지적에 이를 때, orchestrator가 회차가 수렴하지 않는다고 판단할 때, 그리고 회차의 상한에서 모든 지적을 고치기를 멈춥니다. Owlery의 데몬이 체인을 돌리면 그 회차부터 열린 `must`는 orchestrator가 정리하고, 열린 `should`는 저마다 후속 이슈로 갑니다. 그 앞의 회차에서도 고치는 일이 작다고 orchestrator가 판단한 것이 아니면 열린 `should`는 후속 이슈로 갑니다. 칸에서는 체인이 거기서 멈추고 사람의 말을 기다립니다([순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)).
+Owl Chain의 회차는 `reopens:`나 `recurs:` 줄로 이어진 지적의 사슬이 세 번째 지적에 이를 때, orchestrator가 회차가 수렴하지 않는다고 판단할 때, 그리고 회차의 상한에서 모든 지적을 고치기를 멈춥니다. Owlery의 데몬이 체인을 돌리면 그 회차부터 열린 `must`는 orchestrator가 정리하고, 열린 `should`는 저마다 후속 이슈로 갑니다. 그 앞의 회차에서도 고치는 일이 작지 않으면 열린 `should`는 후속 이슈로 갑니다. 칸에서는 체인이 거기서 멈추고 사람의 말을 기다립니다([순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)).
 
 ### 아직 어떤 코드도 읽지 않는 것
 

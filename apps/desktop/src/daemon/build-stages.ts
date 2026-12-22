@@ -462,8 +462,9 @@ export async function fixPassCommitted(place: Place, standing: Standing, step: E
  * (`chain/recurrences.ts#recurrencesOf`), each open finding at a chain's
  * second finding where no settlement stands
  * (`chain/finding-chains.ts#atSecond`), since after one the rounds already
- * stop fixing every finding, the orchestrator's settlement of the round where
- * one stands (`Standing.settlements`), each path of the worktree no commit
+ * stop fixing every finding, the weighing of the round's open `should`
+ * findings and the orchestrator's settlement of the round, each where one
+ * stands (`Standing.weighings`, `Standing.settlements`), each path of the worktree no commit
  * holds but the record of decisions, which a fix pass the daemon's end cut
  * left (`commit-reads.ts#uncommittedPaths`), the heavy runs it owes read
  * against the chain's base (`heavyRunsOf`), the sentence the last pass on the
@@ -501,11 +502,12 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // The person's words stand in the record of decisions until their commit, and are no draft of a stage's.
   const record = relative(place.worktree, join(place.directory, RECORD_FILE));
   const drafts = (await uncommittedPaths(place.worktree)).filter((path) => path !== record).sort();
+  const weighed = standing.weighings.findLast(({ round }) => round === step.round) ?? null;
   const settled = standing.settlements.findLast(({ round }) => round === step.round) ?? null;
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
   const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, standing.rounds.at(-1)?.target.commit ?? standing.head], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, weighed, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, standing.rounds.at(-1)?.target.commit ?? standing.head], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**

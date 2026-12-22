@@ -484,6 +484,23 @@ describe("a stage's prompt", () => {
     for (const given of [null, undefined, { ...settled, settled: [{ finding: 1, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "defer" as const, grounds: "No policy settles it." }] }]) expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled: given, reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("settlement");
   });
 
+  it("gives a fix pass after a weighing each open `should` weighed `fix` with its grounds and the decision, and none it sent on or a settlement closed since (#1790 Scope 5)", () => {
+    const weighed = { id: 3, round: 2, settled: [{ finding: 2, settles: "fix" as const, grounds: "One condition keeps the line." }, { finding: 3, settles: "follow-up" as const, grounds: "It alters a stored file." }, { finding: 4, settles: "fix" as const, grounds: "One word." }] };
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], weighed, reversals: [], drafts: [], runs: NO_RUNS };
+    expect(fixPassPrompt(given).shown.split("\n").slice(3, 8)).toEqual([
+      "- Its open findings: 1 and 2",
+      FIX_CLASS_LINE,
+      "- The weighing of the round's open `should` findings, decision 3, left these to fix, each with its grounds:",
+      "  - finding 2: One condition keeps the line.",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+    // After a `no` the settlement closed each `should`, so its own findings alone are named.
+    const settled = { id: 5, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says how." }, { finding: 2, settles: "follow-up" as const, grounds: "A `should`." }] };
+    const after = fixPassPrompt({ ...given, open: [1], settled }).shown;
+    expect(after).toContain("\n- The orchestrator's settlement, decision 5, left these to fix, each with its grounds:\n  - finding 1: The code says how.\n");
+    for (const shown of [after, fixPassPrompt({ ...given, weighed: null }).shown]) expect(shown).not.toContain("weighing");
+  });
+
   it("has the fix pass's prompt name each open finding at a chain's second finding with the finding before it, and say that one more return ends the fixing of every finding (#801 scenario 21, H5)", () => {
     // Finding 3 is located in the records alone, so its chain names it last and does not count it: the finding before it is the one counted before it.
     const returning = [{ finding: 1, findings: ["round-1#4", "round-3#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3", "round-3#3"], counts: 2 }];

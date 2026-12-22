@@ -282,8 +282,8 @@ export function judgedAct(judged: { route: OrchestratorRoute["route"]; asked: bo
 
 /**
  * What a turn at the step `fix-pass` owes, one act for each turn: the
- * orchestrator's weighing of the round's open `should` findings; its judgment of convergence, with the round the run's `judged`
- * takes where it answers yes; Owlery's decision that the rounds are not
+ * weighing of the round's open `should` findings; the orchestrator's judgment
+ * of convergence, with the round the run's `judged` takes where it answers yes; Owlery's decision that the rounds are not
  * converging (`chained`); the settlement; the fold; the reframe for the
  * round's fold the standing holds; the chain's stop where the standing holds
  * no such fold; or the fix pass, with whether a pass on the record already

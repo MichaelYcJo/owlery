@@ -887,7 +887,11 @@ describe("the orchestrator's definition on the weighing of `should` findings (#1
       "**An open `should` is fixed where its fix is small, and goes to a follow-up issue otherwise.**",
       "The count reads the whole pass, so add up what the fixes you answer `fix` change with what the fixes of the round's other open findings change, and not each fix alone.",
       "a round is owed for them anyway: the fix of a `should` then meets the count where it would by itself.",
-      "Where no other finding is open, a fix your prompt says owes a round is not small.",
+      "Where no other finding is open, or each other one is a `should` your prompt says Owlery gives the fix pass itself, a fix your prompt says owes a round is not small.",
+      // What Owlery decides alone, and the judgment it does not ask (S5).
+      "Where the route takes an inspection, a `should` whose every `location:` path stands in the work item's directory goes to the fix pass, since its fix owes no round. Where the route takes none and the round leaves `should` findings alone open, each goes to a follow-up issue, since every fix there owes one.",
+      "Where each finding then left open is a `should`, your prompt asks no judgment of convergence, since no fix left to make buys a round of its own.",
+      "gives the fix pass each finding you answered `fix` with your grounds.",
       "- A case fails with the fix taken out, or the fix changes the work item's records alone.",
       "- The fix alters no format another program reads, such as a message between processes, a stored file or a field a check reads.",
       "Answer `follow-up` where one of them does not hold, or where you cannot tell that it does:",

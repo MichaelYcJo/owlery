@@ -56,7 +56,8 @@
 // and which go to a follow-up issue, asked before a fix pass where the
 // rounds go on (`gateBefore`, `should-weighing.ts`); whether the rounds are
 // converging, asked after that and before a fix pass
-// on the record of round 2 or a later round below the ceiling where no open
+// on the record of round 2 or a later round below the ceiling that leaves a
+// finding other than a `should` open, where no open
 // finding of that round is at a chain's third finding, which the daemon
 // decides itself (`finding-chains.ts`, `gateBefore`); how a round's open
 // findings other than a `should` are settled, fixed, rejected or carried to
@@ -531,7 +532,7 @@ export function unconfirmedBy(standing: Pick<Standing, "verdicts" | "verdictComm
   return read ? owed.filter((name) => !newest.confirms.includes(name)) : [];
 }
 
-/** What a chain does before a fix pass: nothing, the orchestrator's weighing of the round's open `should` findings, its judgment of whether the rounds are converging, Owlery's own decision that they are not, where an open finding of the round is at a chain's third finding (`chained`), the settlement of the round's open findings, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or, in a pane, a stop at the ceiling of its rounds. */
+/** What a chain does before a fix pass: nothing, the weighing of the round's open `should` findings, the orchestrator's judgment of whether the rounds are converging, Owlery's own decision that they are not, where an open finding of the round is at a chain's third finding (`chained`), the settlement of the round's open findings, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or, in a pane, a stop at the ceiling of its rounds. */
 export type Gate = "none" | "weighing" | "judgment" | "chained" | "settlement" | "fold" | "reframe" | "ceiling";
 
 /** The stages at the end of a chain's that belong to the round's record: every stage after the round's own, where each is a fix pass, a judgment or a ruling of that round. */
@@ -577,7 +578,8 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  * - Where the run settles, no settlement of that round stands, and an open
  *   finding of the round is a `should` (`Standing.shoulds`) of which no
  *   weighing of that round stands (`Standing.weighings`): the
- *   orchestrator's weighing, before the judgment of convergence, the fold
+ *   weighing, the orchestrator's or Owlery's own
+ *   (`should-weighing.ts#weighingSplit`), before the judgment of convergence, the fold
  *   and the fix pass, so each reads the findings the weighing left open. An
  *   open finding at a chain's third finding, which owes `chained` below,
  *   comes first, since the settlement that follows sends each open `should`
@@ -595,7 +597,10 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  *   judgment is asked again. Where the run settles and an open finding of
  *   the round is at a chain's third finding (`Standing.atThird`), the
  *   judgment is not asked: Owlery records that the rounds are not
- *   converging itself (`chained`), and the settlement follows.
+ *   converging itself (`chained`), and the settlement follows. Where the run
+ *   settles and every open finding of the round is a `should`, the judgment
+ *   is not asked either: the weighing left open only what costs no round of
+ *   its own.
  * - The routing names a framer and the head holds the design, as `frame`
  *   gives them, and the record of decisions holds no fold of that round
  *   (`Standing.folds`): the orchestrator's fold, on the findings the
@@ -634,7 +639,8 @@ export function gateBefore(
   if (judging && run.settles && (frame?.atThird.length ?? 0) > 0) return "chained";
   const weighed = settled || fold !== undefined || frame?.weighings.some((each) => each.round === round) === true;
   if (run.settles && !weighed && frame?.shoulds.some((finding) => open.includes(finding)) === true) return "weighing";
-  if (judging) return "judgment";
+  const shouldsAlone = run.settles && open.every((finding) => frame?.shoulds.includes(finding) === true);
+  if (judging && !shouldsAlone) return "judgment";
   if (frame === undefined || frame.planning !== "framer" || !frame.framed) return "none";
   if (fold === undefined) return "fold";
   return fold.findings.length > 0 && !frame.reframed.includes(round) ? "reframe" : "none";

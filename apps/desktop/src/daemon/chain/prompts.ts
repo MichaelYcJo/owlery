@@ -21,7 +21,7 @@ import type { WorkflowChanged } from "../workflow-choice";
 import type { CheckChange } from "../gate-checks";
 import type { FindingChain } from "./finding-chains";
 import type { Recurrence } from "./recurrences";
-import type { Carried, Reversal, Settlement } from "./step";
+import type { Carried, Reversal, Settlement, Weighing } from "./step";
 
 /** How many characters of the reviewed commits' diff a round's prompt carries. A longer diff is cut there, and the prompt says so. */
 export const PROMPT_DIFF_CHARS = 200_000;
@@ -240,9 +240,10 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * (`returning`, `finding-chains.ts#atSecond`), with the finding before it,
  * under a line that says one more return of it ends the fixing of every
  * finding, which the caller gives where no settlement stands, and no line of
- * them where none is, then, where the orchestrator's settlement of the round
- * stands (`settled`), each open finding it left to
- * fix with its grounds, under the settlement's decision, the decisions the
+ * them where none is, then, where the weighing of the round's open `should`
+ * findings stands (`weighed`) and where the orchestrator's settlement of the
+ * round does (`settled`), each open finding it left to fix with its grounds,
+ * under its decision (`toFixLines`), the decisions the
  * person reversed with the person's message for each, the path of the
  * record of decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
@@ -267,11 +268,10 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * (`memo`, `stage-commit.ts#memoStops`), the list's last line says why
  * (`memoLine`), whether or not the last pass stopped over it.
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; weighed?: Weighing | null; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns }): StagePrompt {
   const recurring = given.recurring ?? [];
   const returning = given.returning ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
-  const toFix = (given.settled?.settled ?? []).filter(({ finding, settles }) => settles === "fix" && given.open.includes(finding));
   const shown = [
     openingLine(`The fix pass of review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
     "",
@@ -280,7 +280,8 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(given.open.length === 0 ? [] : [`- For each fix you make, the pass owes, by \`skills/implement/fix-pass.md\` *${FIX_CLASS_SECTION}*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives`]),
     ...(recurring.length === 0 ? [] : [`- The open findings whose \`recurs:\` line says they stand in a function or a method an earlier finding of the work item named. For each, the pass owes the unit's whole class, and not the coordinate the finding names, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*:`, ...recurring.map(recurrenceLine)]),
     ...(returning.length === 0 ? [] : [`- The open findings at a chain's second finding, each joined by its \`reopens:\` or \`recurs:\` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open \`must\` is then settled and each open \`should\` goes to a follow-up issue, and in a pane the chain stops for the person's word.`, ...returning.map(({ finding, findings }) => `  - finding ${String(finding)}, after \`${findings.at(-2) ?? ""}\``)]),
-    ...(toFix.length === 0 ? [] : [`- The orchestrator's settlement, decision ${String(given.settled?.id ?? 0)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)]),
+    ...toFixLines("The weighing of the round's open `should` findings", given.weighed ?? null, given.open),
+    ...toFixLines("The orchestrator's settlement", given.settled ?? null, given.open),
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
@@ -297,6 +298,12 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
+}
+
+/** The lines of a fix pass's list that name each finding of `open` a judgment left to fix, with its grounds, under the judgment's name and decision, and none where no judgment is given or it left none of them to fix. */
+function toFixLines(name: string, judgment: Settlement | Weighing | null, open: readonly number[]): string[] {
+  const toFix = (judgment?.settled ?? []).filter(({ finding, settles }) => settles === "fix" && open.includes(finding));
+  return judgment === null || toFix.length === 0 ? [] : [`- ${name}, decision ${String(judgment.id)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)];
 }
 
 /**

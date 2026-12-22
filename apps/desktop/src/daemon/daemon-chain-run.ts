@@ -23,7 +23,7 @@ import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain
 import { settledWhole, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
 import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, inspectionBefore } from "./chain/step";
-import { weighingOf, weighingPrompt } from "./chain/should-weighing";
+import { weighingOf, weighingPrompt, weighingSplit } from "./chain/should-weighing";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
@@ -291,8 +291,8 @@ export class ChainRunSubject {
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first, one act for each
    * turn (`chain-turn.ts#fixPassAct`, over `chain/step.ts#gateBefore`): the
-   * orchestrator's weighing of the round's open `should` findings
-   * (`runWeighing`), its judgment of whether the
+   * weighing of the round's open `should` findings, the orchestrator's or
+   * Owlery's own (`runWeighing`), the orchestrator's judgment of whether the
    * rounds are converging (`runConvergence`), or, where an open finding of
    * the round is at a chain's third finding, Owlery's own decision that they
    * are not, which starts no session (`recordUnconverged`); the settlement
@@ -696,19 +696,23 @@ export class ChainRunSubject {
   }
 
   /**
-   * Asks the orchestrator which open `should` findings of a round the fix
-   * pass fixes and which go to a follow-up issue, before that pass and
-   * before the judgment of convergence
+   * Weighs a round's open `should` findings, which the fix pass fixes and
+   * which go to a follow-up issue, before that pass and before the judgment
+   * of convergence. It asks the orchestrator
    * (`chain/should-weighing.ts#weighingPrompt`, `#weighingOf`), and records
-   * the answer as `recordSettlement` does. An answer the reader refuses
+   * the answer with the ones Owlery decides itself (`#weighingSplit`) as
+   * `recordSettlement` does. Where Owlery decides each, no session starts, and
+   * the weighing is made by `owlery`. An answer the reader refuses
    * fails the stage, a `judgment` of the round, and nothing is recorded.
    */
   private async runWeighing(held: Held, directory: string, standing: Standing, { round, open }: Extract<Step, { is: "fix-pass" }>): Promise<void> {
     const { item } = held;
-    const asked = standing.shoulds;
+    const inspects = standing.inspection !== "none";
+    const { owlery, asked, others } = weighingSplit(standing.rounds.find((each) => each.round === round)?.findings ?? [], open, standing.directory, inspects);
+    if (asked.length === 0) return this.recordSettlement(held, directory, standing, round, owlery, OWLERY_DECIDES, {}, "weighing");
     const bound = await smallChangeBoundAt(item.worktree, standing.head, configPathOf(standing.directory));
-    const prompt = weighingPrompt({ round, worktree: item.worktree, directory: standing.directory, rounds: standing.rounds.map((each) => each.round), asked, others: open.filter((finding) => !asked.includes(finding)), inspects: standing.inspection !== "none", bound, decisions: existsSync(join(directory, RECORD_FILE)) });
-    await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, (answer, refused, _named, left) => this.recordSettlement(held, directory, standing, round, weighingOf(answer, asked), ORCHESTRATOR.role, { refused, left }, "weighing"));
+    const prompt = weighingPrompt({ round, worktree: item.worktree, directory: standing.directory, rounds: standing.rounds.map((each) => each.round), asked, others, taken: owlery.map(({ finding }) => finding), inspects, bound, decisions: existsSync(join(directory, RECORD_FILE)) });
+    await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, (answer, refused, _named, left) => this.recordSettlement(held, directory, standing, round, settledWhole(weighingOf(answer, asked), owlery), ORCHESTRATOR.role, { refused, left }, "weighing"));
   }
 
   /**

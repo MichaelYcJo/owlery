@@ -503,6 +503,19 @@ describe("what a chain does before a fix pass", () => {
     expect(gateBefore({ round: 6, open: [1, 2] }, [stage("round", 6)], 6, RUN, { ...graded, settlements: [settlement(6)] })).toBe("none");
   });
 
+  it("asks no judgment of convergence where every finding the weighing left open is a `should`, in the daemon's chain alone, and still owes the fold and what a chain's third finding owes (#1790 Scope 4)", () => {
+    const weighings = [{ id: 5, round: 2, settled: [{ finding: 2, settles: "fix" as const, grounds: "One line." }] }];
+    const graded = { ...RECORDS, shoulds: [2, 3], weighings };
+    const stages = [stage("round", 2)];
+    expect(gateBefore({ round: 2, open: [2, 3] }, stages, 6, RUN, graded)).toBe("none");
+    expect(gateBefore({ round: 2, open: [2] }, stages, 6, RUN, { ...graded, planning: "framer", framed: true })).toBe("fold");
+    // One open finding of another severity is judged as before.
+    expect(gateBefore({ round: 2, open: [1, 2] }, stages, 6, RUN, graded)).toBe("judgment");
+    expect(gateBefore({ round: 2, open: [2] }, stages, 6, RUN, { ...graded, atThird: [{ finding: 2, findings: ["round-1#1", "round-1#2", "round-2#2"], counts: 3 }] })).toBe("chained");
+    // A run that does not settle weighs nothing, so it is asked as before.
+    expect(gateBefore({ round: 2, open: [2] }, stages, 6, { ...PANE, judged: false }, graded)).toBe("judgment");
+  });
+
   it("carries the person's reversal of a weighing to the fix pass, with no finding open and nothing more to weigh (#1790 S12)", () => {
     const rounds = [round(1, closedRecord(1, `${A} against main`, { 1: "deferred decision 3" }))];
     const step = stepOwed({ ...NOTHING, rounds, reversals: [REVERSAL] });
