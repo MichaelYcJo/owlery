@@ -34,6 +34,9 @@ describe("the findings Owlery weighs itself (S5)", () => {
     expect(split({ 1: ["must", PLAN], 2: ["should", PLAN], 3: ["should", "feature.txt:3"], 4: ["should", PLAN, "feature.txt:4"], 5: ["should", PLAN, `${DIRECTORY}/gaps.md:1`] }, true)).toEqual({ owlery: [[2, "fix"], [5, "fix"]], asked: [3, 4], others: [1] });
     // A finding the record closed is weighed by nobody, and a folder whose name the directory's opens is no part of it.
     expect(split({ 1: ["should", PLAN], 2: ["should", `${DIRECTORY}-more/plan.md:1`] }, true, [2])).toEqual({ owlery: [], asked: [2], others: [] });
+    // One that names no place may stand anywhere, so it is asked about.
+    const unplaced = findings({ 1: ["should", PLAN] }).map((finding) => ({ ...finding, located: [] }));
+    expect(weighingSplit(unplaced, [1], DIRECTORY, true)).toEqual({ owlery: [], asked: [1], others: [] });
   });
 
   it("sends each `should` to a follow-up issue on a route with no inspection where no other finding is open, one in the records among them, and has the orchestrator asked about each where one is", () => {
