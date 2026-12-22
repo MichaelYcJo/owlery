@@ -16,14 +16,19 @@
 - **S3 needs no change.** In the failed gate the press had arrived on its line, so the lists had not moved it between the aim and the press. Where they do, a person's press opens the line that stands under the pointer at the press, and in the suite `apps/desktop/test/built-app-held-press.ts` keeps a press that lands on another element from the page and sends it again.
 - `apps/desktop/test/inspection-sheet-view.test.ts` stays as it was: it pressed once the line stood still.
 
+### What a failed wait says of a `blur` (S5)
+
+- **The press helper holds it, so each case that presses through `BuiltApp#click` or `BuiltApp#press` gains it.** `apps/desktop/test/built-app-presses.ts#notePress` notes the last `blur` the window heard between a press and its release, the last because `press.ts` counts its bound from there. `missedPress` adds it where the press arrived on its element and its click did not. It adds no wait, and a case that passes reads none of it. The time is taken as the page hears each event.
+- An executed run of a scratch copy of the case, with a `blur` sent at the press and the button held 11 s, past the bound, failed with: `the window never showed the view of the work item whose line was pressed; the last click aimed at #repositories button[data-work-item="1"] and its press arrived on it, its release landed on span.title saying "Cache the avatars", the window heard a blur while the button was down, 11108 ms before the release, and no click reached it`.
+
 ### The work item the lists had not read (#1816 item 1, S4)
 
-- **The work item stood in the lists, and its branch had not been read yet.** The daemon's `ready` waits 500 ms at most for its first read of the branches (`apps/desktop/src/daemon/daemon-clients.ts#greet`), and until that read a work item carries no `hotfix`. The issue and the frame's S4 read the message as a work item missing from the list. The case now waits for the reading, at its first daemon and at its second, which had the same single read, and sets `readyWaitMs` to 0, so the order comes up at full speed.
+- **The work item stood in the lists, and its branch had not been read yet.** The daemon's `ready` waits 500 ms at most for its first read of the branches (`apps/desktop/src/daemon/daemon-clients.ts#greet`), and until that read a work item carries no `hotfix`. The case now waits for the reading, at its first daemon and at its second, which had the same single read, and sets `readyWaitMs` to 0, so the order comes up at full speed.
 
 ### Departures and gaps of the frame
 
-- **Gap: a rule changes, where `frame/design.md` *Rule changes* reads `nothing`.** `docs/architecture.md` and its Korean edition stated the hold's one second, in the paragraph that opens **A press in the window outlasts the lists the daemon sends**. They now state ten, with what the probe showed of a release outside the window. The proofer and the owner read it.
-- **No load was made for the ten runs.** The machine's 1-minute load stood above 12 while the first probes ran, from other work, so the spawn's delay was used in place of a load: files in the run's folder, a `blur` with a held button, and `readyWaitMs` 0. The ten runs of the three cases came after them, at 1-minute loads between 5.3 and 10.1 on 12 cores, and all passed: one with the whole files, nine with the cases alone.
+- **A rule changed that the frame did not name before the build, and *Rule changes* of `frame/design.md` holds it now.** `docs/architecture.md` and its Korean edition stated the hold's one second, in the paragraph that opens **A press in the window outlasts the lists the daemon sends**. They now state ten, with what the probe showed of a release outside the window. The proofer and the owner read it.
+- **No load was made for the ten runs.** The machine's 1-minute load stood above 12 while the first probes ran, from other work, so a delay was used in place of a load: files in the run's folder, a `blur` with a held button, and `readyWaitMs` 0. The ten runs of the three cases came after them, at 1-minute loads between 5.3 and 10.1 on 12 cores, and all passed: one with the whole files, nine with the cases alone.
 - **`frame/plan.md` *Overlap with the release* names a part of what #1739 changes.** Its frame, read at `0d83a90e0`, names for its three phases `release-hold`, `releases`, `pull-request-owed`, `watch-merge`, `daemon-release-close`, `release-close`, `release-settle`, `release-number`, `daemon-release-settle`, `release-take-on`, `daemon-releases`, `line-state`, `view-line-state`, `last-look` and `view-came-back`, each a `.test.ts` of `apps/desktop/test/`. This phase changes none of them. Both change `docs/architecture.md` and its Korean edition, in different paragraphs. That #1739 calls `apps/desktop/src/daemon/release-merge.ts` and does not change it holds in that frame.
 
 ### Red and mutation claims
@@ -47,4 +52,11 @@ The two waits of the hotfix case, each put back to its single read:
 ```
 agentic mutate apps/desktop/test/daemon-open-pull-request.test.ts --replace "expect(await stood.c.until(() => hotfixRead(stood.c, a.id))).toEqual({ hotfix: null });" "expect(stood.c.workItem(a.id)?.hotfix).toBeNull();" --replace "expect(await c.until(() => hotfixRead(c, a.id))).toEqual({ hotfix: { prefix: PREFIX } });" "expect(c.workItem(a.id)?.hotfix).toEqual({ prefix: PREFIX });" --timeout 0 --tests "node apps/desktop/scripts/test-in-electron.mjs test/daemon-open-pull-request.test.ts -t 'on a hotfix branch whose head holds no inspection'"
 agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (34.5s)
+```
+
+The note of a `blur` in `apps/desktop/test/built-app-presses.ts`: the window's own `blur` alone, that it is noted, and its time before the release:
+
+```
+agentic mutate apps/desktop/test/built-app-presses.ts --replace 'window.addEventListener("blur", blurred);' 'window.addEventListener("blur", blurred, true);' --replace 'if (press.arrived && !press.released) press.blurredAt = performance.now();' '' --replace 'if (press.blurredAt !== null) press.blurBefore = Math.round(performance.now() - press.blurredAt);' '' --timeout 0 --cwd apps/desktop --tests "node scripts/test-in-electron.mjs test/built-app-presses.test.ts -t 'names in a failed wait where'"
+agentic mutate: 3 mutants, 3 red, 0 SURVIVED, 0 with no verdict (37.8s)
 ```

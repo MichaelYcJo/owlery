@@ -9,4 +9,3 @@
 ## Not done
 
 - No case of the built app dispatches a `blur` and holds the button past a second. It would add that time to each run of the suite, and `apps/desktop/test/press.test.ts` holds the bound under fake timers.
-- `apps/desktop/test/inspection-sheet-view.test.ts` got no note of a `blur` during its press, which would name the cause if the case fails again.
