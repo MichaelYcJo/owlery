@@ -334,10 +334,11 @@ describe("the settle the daemon starts in a release's close", () => {
     await newest(settleClosed);
     w.set("closed-92", "");
     await newest(releaseClosed);
-    w.drop("closed-92");
-    await newest(settleClosed);
-    // The settle's closed pull request keeps the hold lifted from here on, also once the branch moved past its tip. Pull request #85 holds the settle of the new tip, so no settle begins the hold.
+    // Pull request #85 holds the settle at each tip from here on, so no read of the settle itself begins the hold or lifts it.
     openInto(w, 85);
+    w.drop("closed-92");
+    await newest((release) => release.close?.says?.startsWith("The release's pull request #92 waits") === true);
+    // The settle's closed pull request keeps the hold lifted also once the branch moved past its tip.
     tipMoved(w.repo);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
