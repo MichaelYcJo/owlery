@@ -9,6 +9,7 @@
 // `gate-failure-stages.test.ts`, and the round's prompt that names the
 // record in `chain-prompts.test.ts`.
 import { describe, expect, it } from "vitest";
+import { addedSentencesLine } from "../src/daemon/chain/added-sentences";
 import { type HeavyRuns, TAKES_NO_UNMERGED_WORK, promptText } from "../src/daemon/chain/prompts";
 import { ChainStop } from "../src/daemon/chain/says";
 import { FAILURE_PASS_RULE, type FailedRunText, failureCloseOf, failurePassRound, failurePassSays, failurePrompt, keptRunOf } from "../src/daemon/gate-failure-stages";
@@ -66,7 +67,7 @@ describe("the pass on a failure of a check", () => {
     expect(lines[16]).toContain("Where a later run of the check fails alone and what it printed holds one of those texts, the chain stops for the person");
     expect(lines[16]).toContain("Owlery refuses a `deferred` close, a `fixed` close with no `case:` line, and a `case:` line that neither text holds.");
     expect(lines.slice(17, 20)).toEqual(["", "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, and a review round then reads your fix against the failure.", ""]);
-    expect(lines.slice(20)).toEqual([`Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`, "- `Check inputs` of `agentory/config.json` names the input of no heavy command.", "", "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.", "", "`agentory/config.json` names no command under `Fast checks`.", ""]);
+    expect(lines.slice(20)).toEqual([addedSentencesLine(null), "", `Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`, "- `Check inputs` of `agentory/config.json` names the input of no heavy command.", "", "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.", "", "`agentory/config.json` names no command under `Fast checks`.", ""]);
     // The run's text is the agent's, after what a window shows, and none of it stands in what the window shows.
     expect(prompt.shown).not.toContain("greets with a full stop");
     expect(prompt.diff).toBe(["What the run printed:", "", `${"`".repeat(4)}text`, RAN.output.slice(0, -1), "`".repeat(4), "", "The notes the run left:", "", `${F}text`, "The broad gate failed in test/greet.test.ts.", F, ""].join("\n"));
@@ -80,7 +81,7 @@ describe("the pass on a failure of a check", () => {
     expect(shown).toContain(
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n- The chain's last pass stopped: the pass on failure 2 handed back no close block. Read why before you hand back your answer.\n- The worktree did not hold the failure record as the branch commits it, so Owlery wrote it back before the pass: any close block the worktree's text held was never committed, and you hand back one for the failure.\n\n`,
     );
-    expect(shown).toContain("\nAn earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.\n- `src/greet.ts`\n\nHeavy runs since");
+    expect(shown).toContain(`\nAn earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.\n- \`src/greet.ts\`\n\n${addedSentencesLine(null)}\n\nHeavy runs since`);
     expect(failurePrompt(given).shown).not.toMatch(/last pass stopped|wrote it back/u);
   });
 
