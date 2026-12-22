@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { PROMPT_DIFF_CHARS, buildPrompt, HEAVY_RUNS_NAMED, type HeavyRuns, heavyRunsLines, fixPassPrompt, framePrompt, promptText, reframePrompt, roundPrompt, inspectionPrompt, CONFIRMS_OWED_LINE, NOTE_RULE_LEAD, NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, TAKES_NO_UNMERGED_WORK, UNREAD_LINE } from "../src/daemon/chain/prompts";
 import { commentsPassSubject, commentsSubject, failurePassSubject, failureSubject, isRecordSubject, mergePassSubject } from "../src/daemon/chain/record-names";
+import { addedSentencesLine } from "../src/daemon/chain/added-sentences";
 import { framedSays, runningSays, stageName, stoppedSays, unplannedSays } from "../src/daemon/chain/says";
 import { rulingPrompt } from "../src/daemon/chain/judgments";
 import { takenWorkSays } from "../src/daemon/chain/standing";
@@ -266,6 +267,8 @@ describe("a stage's prompt", () => {
       "- `src/greet.ts`",
       `- \`${DIRECTORY}/gaps.md\``,
       "",
+      addedSentencesLine("0123abcd"),
+      "",
       ...NO_RUNS_LINES,
     ]);
     expect(promptText(prompt)).toBe(prompt.shown);
@@ -344,6 +347,8 @@ describe("a stage's prompt", () => {
       "```",
       "",
       "Edit no line of the round record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its finding's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one finding, and where a block closes a finding the record does not hold open.",
+      "",
+      addedSentencesLine(null),
       "",
       ...NO_RUNS_LINES,
     ]);
