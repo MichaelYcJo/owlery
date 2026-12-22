@@ -647,6 +647,7 @@ describe("the daemon's close of a release on a branch an earlier release closed 
 describe("when the daemon reads a release's close again", () => {
   it("reads a release once the store holds a merge of one of its work items it did not hold at the last look, and not at a change of anything else (A1)", async () => {
     let reads = 0;
+    let ended = 0;
     let merged = false;
     const release = releaseOf(1, "0.8.0", "owlery");
     const uses = {
@@ -658,6 +659,9 @@ describe("when the daemon reads a release's close again", () => {
       commandEnvironment: () => {
         reads += 1;
         return Promise.reject(new Error("no environment"));
+      },
+      holdEnded: () => {
+        ended += 1;
       },
       broadcastInbox: () => undefined,
     } as unknown as ReleaseCloseUses;
@@ -673,5 +677,7 @@ describe("when the daemon reads a release's close again", () => {
     subject.storeChanged();
     await subject.close();
     expect(reads).toBe(2);
+    // The release held no merge before either read, so neither has the pull requests of its branch read (#1739).
+    expect(ended).toBe(0);
   });
 });

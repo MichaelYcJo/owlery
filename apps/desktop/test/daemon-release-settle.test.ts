@@ -230,6 +230,17 @@ describe("the settle the daemon starts in a release's close", () => {
     expect([...new Set(run.holds())]).toEqual([NOW - 1]);
   });
 
+  it("lifts the hold where the view of the settle's pull request reads it closed without a merge, which the list still read open, and asks no merge (#1739's A6)", async () => {
+    const w = await settling({ release: OWLERY });
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "OPEN" }]));
+    w.set("branch-88", BRANCH);
+    w.set("base-88", BRANCH);
+    w.set("closed-88", "");
+    const run = await w.start();
+    await run.release((release) => release.close?.holdsSince === null);
+    expect(w.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
+  });
+
   it("writes no hold while the settle's pull request for the tip reads closed without a merge, though the close waits for no directory of that settle and goes on to the release's pull request (#1739's H1)", async () => {
     const w = await settling();
     // At this tip the settle would have a settler rewrite the memo of `2-b`, and the close waits for nothing.

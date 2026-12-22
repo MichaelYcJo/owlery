@@ -64,7 +64,8 @@ export function write(repo: string, path: string, text: string): void {
  * from that head as open and adds it to the open ones into its base; `pr view`
  * of a number, at the tip of the branch `branch-<number>` names on the
  * remote, into the base `base-<number>` names or `main`, merged where
- * `merged-<number>` holds its merge commit and open otherwise, its check
+ * `merged-<number>` holds its merge commit, closed where `closed-<number>`
+ * stands, and open otherwise, its check
  * `inspection` passed or, where `pending-<number>` stands, running, or, where
  * `undescribed-<number>` stands, listed as a commit status `inspection` in the
  * state `SUCCESS` whose description the read of the head's statuses, a call
@@ -144,7 +145,7 @@ export function settleGh(folder: string, remote: string): void {
       '      printf \'{"baseRefName":"%s"}\\n\' "$(cat "$d/base-again-$n" 2>/dev/null || echo "$base")"; exit 0',
       "    fi",
       '    tip=$(git -C "$R" rev-parse "refs/heads/$(cat "$d/branch-$n")")',
-      '    s=OPEN; mc=null; if [ -e "$d/merged-$n" ]; then s=MERGED; mc="{\\"oid\\":\\"$(cat "$d/merged-$n")\\"}"; fi',
+      '    s=OPEN; mc=null; if [ -e "$d/merged-$n" ]; then s=MERGED; mc="{\\"oid\\":\\"$(cat "$d/merged-$n")\\"}"; elif [ -e "$d/closed-$n" ]; then s=CLOSED; fi',
       '    r=\'"status":"COMPLETED","conclusion":"SUCCESS"\'; [ ! -e "$d/pending-$n" ] || r=\'"status":"IN_PROGRESS","conclusion":null\'',
       '    e="{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}"; [ ! -e "$d/undescribed-$n" ] || e=\'{"__typename":"StatusContext","context":"inspection","state":"SUCCESS","targetUrl":null}\'',
       '    printf \'{"number":%s,"url":"%s","state":"%s","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"mergeCommit":%s,"statusCheckRollup":[%s]}\\n\' "$n" "$3" "$s" "$tip" "$base" "$mc" "$e" ;;',
