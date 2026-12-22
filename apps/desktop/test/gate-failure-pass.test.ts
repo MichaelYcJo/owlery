@@ -30,7 +30,7 @@ const RAN: FailedRunText = {
   notes: "The broad gate failed in test/greet.test.ts.\n",
 };
 
-const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null };
+const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null, fast: null };
 
 /** An answer that holds the lines given in one `aicd` block, with prose around it. */
 const answered = (...lines: string[]): string => ["The greeting ends with a full stop again.", "", `${F}aicd`, ...lines, F, ""].join("\n");
@@ -66,7 +66,7 @@ describe("the pass on a failure of a check", () => {
     expect(lines[16]).toContain("Where a later run of the check fails alone and what it printed holds one of those texts, the chain stops for the person");
     expect(lines[16]).toContain("Owlery refuses a `deferred` close, a `fixed` close with no `case:` line, and a `case:` line that neither text holds.");
     expect(lines.slice(17, 20)).toEqual(["", "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, and a review round then reads your fix against the failure.", ""]);
-    expect(lines.slice(20)).toEqual([`Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`, "- `Check inputs` of `agentory/config.json` names the input of no heavy command.", "", "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.", ""]);
+    expect(lines.slice(20)).toEqual([`Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`, "- `Check inputs` of `agentory/config.json` names the input of no heavy command.", "", "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.", "", "`agentory/config.json` names no command under `Fast checks`.", ""]);
     // The run's text is the agent's, after what a window shows, and none of it stands in what the window shows.
     expect(prompt.shown).not.toContain("greets with a full stop");
     expect(prompt.diff).toBe(["What the run printed:", "", `${"`".repeat(4)}text`, RAN.output.slice(0, -1), "`".repeat(4), "", "The notes the run left:", "", `${F}text`, "The broad gate failed in test/greet.test.ts.", F, ""].join("\n"));

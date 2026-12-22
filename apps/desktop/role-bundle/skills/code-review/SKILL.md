@@ -149,8 +149,10 @@ left too, alone or with its whole directory. The one exception is a settle:
 a directory the settle under review removes whole, where it stood at the
 merge base, is a settle and not a deletion, and the pull request check
 reads it as one. The scripts read every whole
-removal as a settle, so outside a settle only this reading sees one. In
-local mode the records are never committed, so no diff holds them, and
+removal as a settle, so outside a settle no script refuses one. A row or a
+memo that left after the last round's target is the inspector's to read, by
+the rule of `agents/inspector.md` that opens **A row of the memo that no
+round read**. In local mode the records are never committed, so no diff holds them, and
 nothing reads a row taken out there.
 
 Review beyond the changed files: new code that calls into untouched files

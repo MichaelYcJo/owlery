@@ -796,7 +796,7 @@ describe("the units a fix pass's open findings recur in (#543)", () => {
     expect(recurrencesOf([ROUND_1, record(2, [3], { 3: "recurs: round-1#7" }), record(3, [1], { 1: "recurs: round-2#3" })], 3, [1])).toEqual([{ finding: 1, earlier: ["round-2#3"], unread: "round-1#7" }]);
   });
 
-  const DIRECTORY_GIVEN = { round: 2, worktree: "/repos/owlery-wt-2", directory: DIRECTORY, reversals: [], drafts: [], runs: { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null } };
+  const DIRECTORY_GIVEN = { round: 2, worktree: "/repos/owlery-wt-2", directory: DIRECTORY, reversals: [], drafts: [], runs: { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null, fast: null } };
 
   it("has the fix pass's prompt name each such finding, its unit's earlier findings oldest first, how many findings the unit holds, that the pass owes the unit's whole class and the section of fix-pass.md that says how, below the open findings (S1, H2)", () => {
     const recurring = recurrencesOf([ROUND_1, record(2, [3], { 3: "recurs: round-1#4" }), record(3, [1, 2, 5], { 1: "recurs: round-2#3", 5: "recurs: round-1#9" })], 3, [1, 2, 5]);

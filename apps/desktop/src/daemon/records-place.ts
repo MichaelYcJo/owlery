@@ -415,17 +415,30 @@ export function heavyInputsOf(configText: string | null, heavy: Readonly<Record<
 /** The key of a records root's `config.json` that names the command which lists the test files reading given paths (`build-stages.ts#heavyRunsOf`). */
 export const TESTS_READING_KEY = "Tests reading paths";
 
+/** The key of a records root's `config.json` that names the command of the checks that read the repository's whole tree in seconds, which a crafter runs before it hands back (`build-stages.ts#heavyRunsOf`). The AgenticSeal plugin reads the same spelling, so a repository both run in names its checks once. */
+export const FAST_CHECKS_KEY = "Fast checks";
+
 /**
- * The command line `Tests reading paths` of the text of a records root's
- * `config.json` names, or the sentence that says its value is no text that
- * is not white space alone. Null where the text is null, holds no JSON
- * object, or holds no such key: the repository names no such command.
+ * The command line a key of the text of a records root's `config.json`
+ * names, or the sentence that says its value is no text that is not white
+ * space alone. Null where the text is null, holds no JSON object, or holds
+ * no such key: the repository names no such command.
  */
-export function testsReadingOf(configText: string | null): { command: string } | { unread: string } | null {
+function commandLineOf(configText: string | null, key: string): { command: string } | { unread: string } | null {
   const config = configFrom(configText);
-  if (config === null || !(TESTS_READING_KEY in config)) return null;
-  const command = config[TESTS_READING_KEY];
-  return typeof command === "string" && command.trim() !== "" ? { command } : { unread: `\`${TESTS_READING_KEY}\` holds no command line, a text that is not white space alone` };
+  if (config === null || !(key in config)) return null;
+  const command = config[key];
+  return typeof command === "string" && command.trim() !== "" ? { command } : { unread: `\`${key}\` holds no command line, a text that is not white space alone` };
+}
+
+/** The command line of `Tests reading paths`, read as `commandLineOf` reads a key. */
+export function testsReadingOf(configText: string | null): { command: string } | { unread: string } | null {
+  return commandLineOf(configText, TESTS_READING_KEY);
+}
+
+/** The command line of `Fast checks`, read as `commandLineOf` reads a key. */
+export function fastChecksOf(configText: string | null): { command: string } | { unread: string } | null {
+  return commandLineOf(configText, FAST_CHECKS_KEY);
 }
 
 /**
