@@ -164,7 +164,7 @@ and excuse the build from it: it starts an agent, or it needs a platform
 the build's machine lacks. Where one holds, the cell names the run, says
 which cause holds, and says that the run is the person's. The crafter then
 writes the promise `unverified` in a row of `gaps.md` `## Not verified`
-whose `answerer:` names the person, and gives the run as one
+whose `answerer:` opens with `the person`, and gives the run as one
 `leaves:` block, which Owlery leaves to the person as a step. No row of
 `frame/questions.md` holds such a run: Owlery asks the person the rows
 that only a person answers in the batch before the build, where nothing
@@ -182,8 +182,9 @@ of the person's and no measurement closes it before the pull request. The
 crafter gives it no `leaves:` block, since the act is no step the person
 takes for this work item, and writes the promise `unverified` in a row of
 `gaps.md` `## Not verified` whose `item:` says that the act first applies
-the promise and whose `answerer:` names the act and its party, as the cell
-does.
+the promise and whose `answerer:` opens with `a later act, phase <N>`,
+`<N>` being the number of the phase whose cell gives the run to that act,
+and after a colon names the act and its party, as the cell does.
 The work item's own pull request is not a later act, and the cell gives
 no run to it: it opens only after the inspector clears the work, so no
 stage takes a run on it. A run Claude Code makes of what the work adds,

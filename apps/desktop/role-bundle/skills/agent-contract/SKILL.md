@@ -39,8 +39,8 @@ that commits no code runs none. The run over every project of the
 repository at once is the broad gate's, where the gate's command makes it.
 A typecheck your session cannot run, because the sandbox refuses it or its
 tool is not installed, is not worked around: it is one row of `gaps.md`
-*Not verified*, which quotes the line that refused it and names the broad
-gate.
+*Not verified*, whose `item:` quotes the line that refused it and whose
+`answerer:` opens with `the broad gate`.
 
 Where the environment names `OWLERY_RUN`, run each command the repository's
 `agentory/config.json` names under `Heavy commands` through it, a typecheck

@@ -70,6 +70,11 @@ export async function commitsNamed(worktree: string, names: readonly string[]): 
   return named;
 }
 
+/** The newest commit on the head's own line that changed the file at `path`, from the worktree's top, whole, or null where none did. It throws git's words where git fails. */
+export async function newestCommitOf(worktree: string, path: string): Promise<string | null> {
+  return (await git(worktree, ["log", "-1", "--first-parent", "--no-show-signature", "--format=%H", "HEAD", "--", `:(literal)${path}`])).trim() || null;
+}
+
 /** Whether the commit `holder` holds the commit `held`: `held` is `holder` or one of its ancestors. It throws git's words where either names no commit. */
 export async function holdsCommit(worktree: string, holder: string, held: string): Promise<boolean> {
   const asked = await gitIn(worktree, ["merge-base", "--is-ancestor", held, holder]);

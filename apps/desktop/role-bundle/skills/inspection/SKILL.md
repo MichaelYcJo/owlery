@@ -81,6 +81,7 @@ work around it.
 | `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments <file> --by <id>`. |
 | `ceiling` | Round `round` left open the findings `open` lists, and the chain stops for the person from round `ceiling` on, with no judgment. Tell the person the round, its open findings and what the rounds kept finding, and run nothing more of the chain. Once the person has said in this run, after that stop, to go on, run `owed --persons-word <round>` with the round the step named, and pass the same option to `fix-pass` for that pass. Pass the option on no other ground. |
 | `gate` | Run `gate`. The command runs the repository's broad gate itself and reads its exit code, so a run of yours is no gate. Where the gate fails, the command prints what the gate printed: fix that, commit, and run `owed`. |
+| `memo` | The work item's `gaps.md`, as the head holds it, has an open row the inspection cannot clear. `says` names each such row and why, and `before` the step the stop stands before, `gate` or `inspection`, which has not started. Mend each row `says` names, as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it. Close the row where a run or a record answered its item. Where nothing has answered it yet, take the run it names and close it on that run, or spell the kind the row is where it stands open at the inspection. Commit the memo alone and run `owed`. The command reads the memo the head holds, so `owed` prints `memo` again until the mend is committed. |
 | `inspection` | Start the role. Write its answer, unchanged, to a file outside the worktree, and run `inspect`, as `inspect <file> --inspected-by <id> --model <name>`: the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`. A session that built the work judges none of it, so the command refuses `the session` and the id of a fix pass's subagent. |
 | `cleared` | The branch is cleared at the commit `commit` names. Where the work goes to a pull request, run `body` and hand the file its `body` names to `gh pr create --body-file`. |
 | `reviewed` | The work item's route takes no inspection, so the chain ends here. At a round of 1 or more, round `round` left nothing open. At round 0, the route takes no review round either. Where the orchestrator judged the route `direct`, as `route` printed it and as `choose-route` prints it, the step of the person's look is left: tell the person that their look decides whether the work is done, and that the work item's view in Owlery lists the step, which they mark taken there. Open no pull request unless the person asks for one in this run. Such a pull request fails the check `inspection`, titled `Not cleared: the work item's route takes no inspection`. |
@@ -223,8 +224,12 @@ before the pass, and commits the record, with the pass's session in the
 commit's trailer. It refuses, and commits nothing of the record, where the
 record in the worktree differs from the committed one, where two blocks
 close one finding, where a block closes a finding the record does not hold
-open, and where the work item's `gaps.md` does not read in the closing
-memo's form or the memo the branch held was removed; its refusal says
+open, where the work item's `gaps.md` does not read in the closing
+memo's form or the memo the branch held was removed, and where an open row
+of the memo, or a row closed since the round's record was last committed,
+does not open as `skills/implement/SKILL.md` *4. The closing memo — only
+what the diff cannot show* gives it, or names a phase, a commit or a path
+that is not there; its refusal says
 which, and you mend the answer, undo the record's edit or mend the memo,
 and run it again. `--by` takes the id your subagent tool gave
 for the crafter, or `the session` where you made the pass yourself, and

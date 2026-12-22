@@ -20,7 +20,8 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, gateAgainSays, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -37,6 +38,7 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
@@ -50,7 +52,7 @@ import { commentsRound, commentsStage } from "./comment-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
-import { worktreeHead } from "./commit-reads";
+import { newestCommitOf, worktreeHead } from "./commit-reads";
 import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
@@ -185,6 +187,20 @@ export function declared(at: Here): Here & { directory: string } {
 
 export const placeOf = (at: Here & { directory: string }): Place => ({ worktree: at.worktree, branch: at.branch, directory: at.directory });
 
+/**
+ * `placeOf` for a crafter's pass on a record of the work item, `record`, its
+ * path from the work item's directory, with the commit the pass started from
+ * (`stage-commit.ts#Place.started`). The command holds no head from before
+ * the pass, so it reads the branch for one: the newest commit that wrote the
+ * record the pass answers, which Owlery made before the pass, as the record
+ * of the round or the batch, or of an earlier pass on it, and which the pass
+ * writes no line of. A commit after it is read as the pass's.
+ */
+export async function passPlaceOf(at: Here & { directory: string }, record: string): Promise<Place> {
+  const started = await newestCommitOf(at.worktree, relative(at.worktree, join(at.directory, record)).split("\\").join("/"));
+  return { ...placeOf(at), ...(started === null ? {} : { started }) };
+}
+
 /** The round the person's word names in `--persons-word`, or null where the call gives none. It throws a `chain-command-here.ts#Refusal` with the usage for a value that is no round number in digits. */
 function personsWord(options: ReadonlyMap<string, string>): number | null {
   const word = options.get(PERSONS_WORD);
@@ -245,6 +261,10 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * and no round record stands, it prints the step `build` with the phase and
  * the plan's phases, or `unplanned`, with a sentence (`BUILD_IN_A_PANE`),
  * and hands no stage: the crafter's build runs in the daemon's chain alone.
+ * Where the step is a check or the inspection and the memo the head holds has
+ * an open row the inspection cannot clear, it prints the step `memo` with the
+ * step it stands before (`before`), the round and the sentence the daemon's
+ * chain stops with (`memo-hold.ts#inspectionRowsStop`), and hands no stage.
  * Where the step is the inspection and the branch changed the inspector
  * module the work item's workflow names, it refuses with the paths it
  * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Where
@@ -299,6 +319,10 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return none({ step: "cleared", round: step.round, commit: step.at });
   }
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
+  if (step.is === "gate" || step.is === "inspection") {
+    const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
+    if (stops !== null) return none({ step: "memo", before: step.is, round: step.round, says: chainStoppedSays(stops) });
+  }
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
@@ -306,7 +330,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
   // The pass of a batch of line comments is the crafter's, at the stage of the kind `fix-pass` of the newest round, or of round 0 (`comment-stages.ts#commentsRound`).
   if (step.is === "comments") {
-    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(await passPlaceOf(at, join(COMMENTS_FOLDER, batchFile(step.batch))), standing, step, base, listsHere(context))).prompt, routed);
     return { printed: { step: "comments", batch: step.batch, open: step.open, ...given }, stage: { kind: "fix-pass", round: commentsRound(standing), model: given.model } };
   }
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
@@ -316,7 +340,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return { printed: { step: "round", round: step.round, target: step.target, ...given }, stage: { kind: "round", round: step.round, model: given.model } };
   }
   if (step.is === "fix-pass") {
-    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), standing, step, base, listsHere(context))).prompt, routed);
     return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), chains: standing.atThird.map(({ findings }) => findings), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
   }
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
@@ -448,7 +472,7 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
   const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
   if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
   try {
-    const place = placeOf(at);
+    const place = await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round)));
     const committed = await fixPassCommitted(place, standing, step);
     const { open } = await recordFixPass(place, standing, step, { committed, answer, builtBy: by });
     const commit = await worktreeHead(at.worktree);
@@ -520,7 +544,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the base's list of accepted inspectors leaves the module out or does not
  * read (`chain-command-here.ts#acceptedHere`), where the workflow or the
  * module does not read and where the branch changed the module
- * (`chain-command-here.ts#inspectorHere`).
+ * (`chain-command-here.ts#inspectorHere`). It refuses in the same way over an
+ * open row of the head's memo that `owed` prints the step `memo` for.
  */
 export async function gate(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -533,6 +558,8 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   await inspectorHere(at, base, owedNow.workflow);
   const place = placeOf(at);
   const { check } = step;
+  const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
+  if (stops !== null) throw new Refusal(chainStoppedSays(stops));
   const first = await gateRun(context, at.worktree, place, standing, base, check, false);
   let passed = first;
   let earlier: { says: string; left: string | null } | null = null;

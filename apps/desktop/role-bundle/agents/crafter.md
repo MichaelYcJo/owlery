@@ -130,7 +130,7 @@ A write not named here is a write you do not make.
    Where the cell gives a run to the person, because the run starts an
    agent or needs a platform the build's machine lacks, do not take it:
    write the promise `unverified` in a row of `gaps.md` `## Not verified`
-   whose `answerer:` names the person, and give the run as one
+   whose `answerer:` opens with `the person`, and give the run as one
    `leaves:` block of step 10, which Owlery leaves to the person as a step.
    Nor do you take a run the cell gives to a later act, an act that runs
    only after the pull request merges, as `skills/implement/framing.md` *A
@@ -138,11 +138,16 @@ A write not named here is a write you do not make.
    path* states: give it no `leaves:` block, since the act is no step the
    person takes for this work item, and write the promise `unverified` in a
    row of the same section whose `item:` says that the act first applies
-   the promise and whose `answerer:` names the act and its party, as the
-   cell does.
+   the promise and whose `answerer:` opens with `a later act, phase <N>`,
+   `<N>` being the number of the phase whose cell gives the run to that act,
+   and after a colon names the act and its party, as the cell does.
    A run the cell gives you that you cannot take is no run you excuse: its
-   promise goes `unverified` in a row of the same section, which says why
-   the run was not taken and names who takes it.
+   promise goes `unverified` in a row of the same section whose `item:` says
+   why the run was not taken and whose `answerer:` opens with
+   `before the inspection` and after a colon names who takes it.
+   `skills/implement/SKILL.md` *4. The closing memo — only what the diff
+   cannot show* gives each opening of an `answerer:`, and the openings of
+   the `closure:` of a row you close.
 8. Close the phase: before writing the record, open
    `skills/writing-style/SKILL.md` and read the section for the record's
    language, `## English prose rules`, or `## 문장 규칙` where `Record
@@ -371,8 +376,8 @@ command is changed to reach past the sandbox. Of the files you run, only
 a file the sandbox refuses in that form goes to the broad gate. Run the rest
 of your narrow set, and write each file you leave as one row of `gaps.md`
 *Not verified*: its `item:` names the file and quotes the line of its run
-in that form that shows the refusal, and its `answerer:` names the broad
-gate, which the daemon runs outside any role session. Where the
+in that form that shows the refusal, and its `answerer:` opens with
+`the broad gate`, which the daemon runs outside any role session. Where the
 repository's testing document names the tests a role session leaves, leave
 those without running them, and the `item:` of each quotes that
 document's sentence in place of a line of a run. In a pane's session your

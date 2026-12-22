@@ -436,15 +436,41 @@ one each, in this order:
 ```aicd
 unverified: 1
 item: The run of `test/settle-dialog.test.ts` on GitHub's runner.
-answerer: the orchestrator, at the pull request's checks
+answerer: the pull request checks, `.github/workflows/test.yml`: the job `macos`
 state: open
 ```
 
 `unverified:` is the row's id, a whole number from 1 with no leading zero,
 and no two blocks of a memo hold one id. `item:` says what was not
 verified, `answerer:` names who or what can answer it, and `state:` is
-`open` or `closed`. A memo with nothing unverified holds, in place of rows,
-one block that says why:
+`open` or `closed`.
+
+**The `answerer:` of an open row opens with the kind of row it is.** It
+opens with exactly one of the five spellings below, in lower case and with
+single spaces, and either ends there or goes on with a colon and the
+writer's own words, which no code reads:
+
+- `the broad gate`: Owlery's run of the broad gate answers the item.
+- `a later act, phase <N>`: an act that runs only after the pull request
+  merges first applies the promise, and `<N>`, a whole number from 1 with no
+  leading zero, is the number of the phase of `frame/plan.md` *Phases* whose
+  *Verified by* cell gives the run to that act.
+- `` the pull request checks, `<path>` ``: the checks of the work item's own
+  pull request run what the item names, and `<path>` is the path, from the
+  repository's top and joined with `/`, of the workflow file that runs them.
+  It stands between single backticks and holds none.
+- `the person`: a run that a *Verified by* cell gives to the person, because
+  it starts an agent or needs a platform the build's machine lacks, which
+  the person takes after the inspection.
+- `before the inspection`: a row of none of the four kinds above, which a
+  later stage of the chain closes before the inspection.
+
+A row of the first four kinds stands open at the inspection, and a row of
+the fifth does not. The spelling is what tells a reader the kind, so
+`The person`, `the person,` and `person` say none.
+
+A memo with nothing unverified holds, in place of rows, one block that says
+why:
 
 ```aicd
 unverified: none
@@ -478,10 +504,10 @@ its `closure:` line after it, never by deleting the block:
 
 ```aicd
 unverified: 2
-item: How the gates render in a TUI.
-answerer: the person
+item: The run of the built command where no records root stands.
+answerer: before the inspection: the build of phase 2
 state: closed
-closure: seen on screen, session of 2026-08-25
+closure: ran `node dist/cli.js list` at `0123abc`: it printed "no records root" and exited 1
 ```
 
 A row whose `state:` reads `open` counts open whatever its `item:` says, so
@@ -499,9 +525,26 @@ it, and a pull request or a workflow's run only as the prompt gives it*
 states, and what the run showed of the item, in the terms its output gave.
 It claims no part of the item that the run did not show: each such part, a
 scenario, a case or a platform the run did not reach, stays open in a row of
-its own. No check judges the `closure:`. A `closure:` that says more than
-its run showed, or that names who was to answer in place of what answered,
-is how a closing goes out unproven, and only a reader catches it.
+its own. It opens with exactly one of two spellings, in lower case and with
+single spaces, and goes on with a colon and what the run or the record
+showed of the item, in the writer's words:
+
+- `` ran `<command>` at `<commit>` ``: a run closed the item. `<command>` is
+  the command as it ran, and `<commit>` is 7 to 40 hexadecimal digits in
+  lower case, naming a commit the branch holds. Each stands between single
+  backticks and holds none.
+- `` recorded in `<path>` ``: a record of the work item holds what closed the
+  item, such as a round record or a phase record. `<path>` is the record's
+  path from the work item's directory, joined with `/`, stands between
+  single backticks and holds none, and is never the memo's own.
+
+The opening names where to look, and the words after the colon say what
+stood there, so a `closure:` that ends at its opening is not in the form. A
+row the settler closes takes neither opening, since the settler closes a row on
+grounds of its own, which `agents/settler.md` gives. No code judges what a
+`closure:` says after its opening. A `closure:` that says more than its run
+showed, or that names who was to answer in place of what answered, is how a
+closing goes out unproven, and only a reader catches it.
 
 Nothing is recorded as passing that was not run. Findings from reading and
 findings from execution are labeled separately.
