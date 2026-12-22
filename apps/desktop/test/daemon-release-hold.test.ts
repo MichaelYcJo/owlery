@@ -105,12 +105,16 @@ async function waiting(release: Release) {
  * the repository's folder, are answered by `release-settle-world.ts#settleGh`
  * in the folder `close-gh`, where `set` and `unset` write, and each other
  * call, which runs in a work item's worktree, by `turnGh`. The next pull
- * request the close opens is #91.
+ * request the close opens is #91. `start` starts a daemon that reads the
+ * release's close every 200 ms, and each pull request and the repository's
+ * open ones at its start and again after `restMs`, with a client.
  */
 async function beside(files: Record<string, string>, close: Release["close"], opened = true) {
   const stood = await standing(cleanups, TITLES, { world: twoWork });
   await stood.d.close();
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
+  // The remote holds the default branch too, which the release's pull request merges into.
+  git(stood.made.repo, "push", "--quiet", "origin", "main");
   const tip = baseMoved(stood.made, stood.remote, files);
   const turn = turnGh(stood.made.base);
   const folder = join(stood.made.base, "close-gh");
@@ -120,9 +124,14 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   standIn(gh, `if [ "$(git rev-parse --absolute-git-dir)" = '${git(stood.made.repo, "rev-parse", "--absolute-git-dir").trim()}' ]; then exec '${join(folder, "gh")}' "$@"; fi\nexec '${turn.gh[0]}' "$@"`);
   const set = (name: string, text = ""): void => writeFileSync(join(folder, name), text);
   const merged = pullLine(1, TITLES[0] as string, "closed", "2026-12-15T10:00:00Z");
-  const listOpen = (): void => set(`pulls-${named(BASE)}`, `${merged}\n${pullLine(2, TITLES[1] as string, "open")}\n`);
+  /** Has GitHub hold the second work item's pull request open: for a call in its worktree, among those into the release's branch, and among the repository's open ones, which the look for a pull request opened outside the window reads. */
+  const openSecond = (): void => {
+    writeFileSync(join(stood.made.base, "turn-gh", `pr-${basename(second.worktree)}`), "2");
+    set("listed-open", JSON.stringify([{ number: 2, url: urlOf(2), headRefName: second.branch, isCrossRepository: false }]));
+    set(`pulls-${named(BASE)}`, `${merged}\n${pullLine(2, TITLES[1] as string, "open")}\n`);
+  };
   set(`pulls-${named(BASE)}`, `${merged}\n`);
-  if (opened) listOpen();
+  if (opened) openSecond();
   set("next", "91\n");
   const file = join(stood.runDir, "repositories.json");
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { settlesReleases?: boolean; workItems: { id: number; createdAt: number; worktree: string; pullRequest: PullRequest | null }[] }[] };
@@ -136,15 +145,10 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   const release = heldRelease({ state: "open", close });
   writeRelease(stood.runDir, { ...release, answers: { ...release.answers, releaseMerge: { by: "owlery", words: releaseMergeWords("owlery", "main"), at: NOW } } });
-  const start = async () => {
-    const c = await client(await stood.start({ gh: [gh], prPollMs: 60_000, prRestPollMs: 60_000, releaseClose: true, releaseCloseMs: 200 }), cleanups);
+  const start = async (restMs = 60_000) => {
+    const c = await client(await stood.start({ gh: [gh], prPollMs: restMs, prRestPollMs: restMs, releaseClose: true, releaseCloseMs: 200 }), cleanups);
     await c.message("ready");
     return c;
-  };
-  /** The second work item's pull request is opened outside the window: GitHub lists it, by the folder it runs in and into the release's branch. */
-  const openSecond = (): void => {
-    writeFileSync(join(stood.made.base, "turn-gh", `pr-${basename(second.worktree)}`), "2");
-    listOpen();
   };
   const lines = (at: string): string[] => readFileSync(at, "utf8").split("\n");
   return {
@@ -239,17 +243,15 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     w.set(`listed-${named(settleBranch("0.8.0", w.tip))}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
     // A check of the release's pull request runs until the second work item is held.
     w.set("pending-91");
-    const c = await w.start();
+    const c = await w.start(200);
     await c.until(() => (latestRelease(c.messages)?.state === "closing" ? true : undefined));
     w.openSecond();
-    c.send({ type: "readLists", requestId: 7 });
     await c.until(() => (c.workItem(w.second.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
     expect(c.workItem(w.second.id)?.pullRequest?.held).toBe(HELD);
     w.unset("pending-91");
     await c.chain(w.second.id, "rested");
     expect(latestRelease(c.messages)).toMatchObject({ state: "closed", close: { pullRequest: { number: 91 }, holdsSince: NOW } });
-    expect([w.closeMerged(), w.watchMerged()]).toEqual([["merged 91"], []]);
-    c.send({ type: "readLists", requestId: 8 });
     await c.until(() => (c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect([w.closeMerged(), w.watchMerged()]).toEqual([["merged 91"], ["merged 2"]]);
   });
 });
