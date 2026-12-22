@@ -10,7 +10,9 @@
 | The desktop app's whole suite with phase 3's change, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
 | closed The verdict's reader over the answer of gh pr view <N> --json headRefOid,statusCheckRollup for a pull request of this repository, once for a name the answer lists and once for a name it does not, after the fix pass over round 1 changed which entries a later workflow run replaces | ran `node read-check.cjs <the saved answer> <check> <the pull request>` at `72a250cfb`: the nine readings of five pull requests that phase 1 took, taken again with the reader bundled from that commit, each as before. #1787: `check` and `unit (1)` passed, `unit` and `suite` absent. #1750 and #1705: `records` passed, a cancelled run being replaced by a later one. #1750 with no read of the runs: failed. #1659: `records` failed. #1784: `app` skipped. No reading met an older run with a job that began after a newer run, which the case of round 1's first finding holds |
 | The desktop app's whole suite with the fix pass over round 1, the files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
+| The desktop app's whole suite with phase 4's change, the test files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
+| The two committed shots of the view merge-check, which draw the sheet's row whose words phase 4 changed, taken again and looked at | before the preflight: the orchestrator runs pnpm --filter @owlery/desktop run screenshots and compares that view |
 
 ## Not done
 
-- The chain still runs the broad gate on the machine where the base names a check. `frame/plan.md` *Phases* gives that to phase 4.
+- The role bundle's texts and the policy documents still say that the broad gate runs before every inspection. `frame/plan.md` *Phases* gives them to phase 5, and `trail/phases/phase-4.md` *What phase 5 needs* lists them.
