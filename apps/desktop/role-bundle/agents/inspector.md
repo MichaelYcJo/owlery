@@ -383,7 +383,8 @@ the diff reaches. Owlery's sentence about an earlier run names no
 file, so it is a row and no reason by itself. Owlery's paragraph of the
 processes a run left, which opens `Once its command had ended`, names no
 file the gate passed over: it names each process by its command line, its
-id, its age and its CPU time, or says the processes were not read, and no
+id, its age, its CPU time and what became of it, that Owlery ended it or
+that it was not ended and why, or says the processes were not read, and no
 command line tells which case of the diff started the process. It is a row
 and no reason, whatever the diff reaches. Owlery's note of a rejected
 failure says the check failed alone and then passed on a tree that record

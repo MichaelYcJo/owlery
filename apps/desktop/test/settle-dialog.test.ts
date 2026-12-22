@@ -70,11 +70,11 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
     write(`${OLD}/gaps.md`, OLD_GAPS);
     git(made.repo, "add", "agentory");
     git(made.repo, "commit", "--quiet", "-m", "chore: the records of a released work");
-    // The hook leaves a mark outside the repository, so the commit's run of the repository's hooks is read after it, and holds the commit until the file `go` stands, so the case reads the dialog while it waits on the commit's answer.
+    // The hook leaves a mark outside the repository, so the commit's run of the repository's hooks is read after it, and holds the commit until the file `go` stands or the case's folder is gone, so the case reads the dialog while it waits on the commit's answer.
     mark = join(made.base, "hook-ran");
     go = join(made.base, "go");
     const hook = join(made.repo, ".git", "hooks", "pre-commit");
-    writeFileSync(hook, `#!/bin/sh\necho ran >> '${mark}'\nwhile [ ! -e '${go}' ]; do sleep 0.1; done\n`);
+    writeFileSync(hook, `#!/bin/sh\necho ran >> '${mark}'\nwhile [ ! -e '${go}' ] && [ -d '${made.base}' ]; do sleep 0.1; done\n`);
     chmodSync(hook, 0o755);
     app = await BuiltApp.start({ OWLERY_WORKTREES: made.root });
     await app.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });

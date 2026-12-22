@@ -269,7 +269,7 @@ describe("the stand-in for gh", () => {
     const arrived = join(bin, "arrived");
     const released = join(bin, "released");
     mkdirSync(bin);
-    standIn(join(bin, "cat"), `case "$*" in *seconds) touch '${arrived}'; while [ ! -e '${released}' ]; do /bin/sleep 0.02; done ;; esac\nexec /bin/cat "$@"`);
+    standIn(join(bin, "cat"), `case "$*" in *seconds) touch '${arrived}'; while [ ! -e '${released}' ] && [ -e '${bin}' ]; do /bin/sleep 0.02; done ;; esac\nexec /bin/cat "$@"`);
     gh.answer("view", { out: "first\n", err: "warned\n", seconds: 0, exit: 3 });
     const first = startedView(gh, made.repo, bin);
     await until(() => (existsSync(arrived) && gh.calls().length === 1 ? true : undefined), "the call counted and at its answer's `seconds`");

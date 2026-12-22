@@ -28,11 +28,12 @@ import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, typ
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
-import { type Leftovers, type ProcessesRead, earlierLeftWords, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
+import { type EarlierLeftovers, type Leftovers, type ReadProcesses, earlierLeftWords, leftParagraph, withEarlierClause, withLeftClause } from "./gate-leftovers";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
+import { endRunLeftovers } from "./leftover-ends";
 import { inspectionRowsStop } from "./memo-hold";
 import type { Held, RepositoryStore } from "./repositories";
 import { gateOwed, recordFailed, recordGate } from "./stage-records";
@@ -76,7 +77,7 @@ export interface GateOptions {
   gateLimitMs?: number;
   gateOutputChars?: number;
   gateFolderParent?: string;
-  readProcesses?: () => Promise<ProcessesRead>;
+  readProcesses?: ReadProcesses;
 }
 
 /** The state of the daemon the gate reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -214,6 +215,11 @@ export class GateSubject {
    * (`chain/says.ts#twiceFailedWhy`). Each of those sentences names, inside
    * it, the processes earlier runs left that the reading at the first run's
    * end found (`gate-leftovers.ts#earlierLeftoversOf`, `#earlierLeftWords`).
+   * Before the second run asks for its turn, the daemon ends those that are
+   * shown to come from a run that has ended
+   * (`leftover-ends.ts#EndedReading.endEarlier`), and the sentences say which
+   * it ended. Where it signalled one, the first run's stage says so in its
+   * failure too (`gate-leftovers.ts#withEarlierClause`).
    *
    * Only the exit of the daemon's own process counts. Where the command
    * exits with 0, and the head and the tree then stand as they stood, the
@@ -228,17 +234,22 @@ export class GateSubject {
    * stage with the reader's sentence. A folder that cannot be made fails the
    * stage before the run asks for its turn. Once the command has ended, and
    * before the folder is removed, the daemon reads the machine's processes
-   * once and lists each the run left, one still in the group the command's
-   * shell led or one whose arguments name the run's folder
-   * (`gate-leftovers.ts#runLeftovers`): a passing run's record names them in
-   * a paragraph directly above its run block, below its notes, and a failed
-   * run's failure names them in a clause (`gate-leftovers.ts#leftParagraph`,
-   * `gate-leftovers.ts#withLeftClause`). It ends none of them, and a run the
-   * daemon's close ended lists nothing. The run is held as running while the
-   * processes are read, so a stop or the daemon's close that comes then
-   * commits nothing and runs nothing once more: a stop fails the stage
-   * (`gate-stage.ts#stopRead`), and a close ends the chain as a close does
-   * below, the stage stored as working. The folder is removed
+   * and lists each the run left, one still in the group the command's shell
+   * led or one whose arguments name the run's folder, ends each that is shown
+   * to come from the run, and leaves every other running
+   * (`leftover-ends.ts#endRunLeftovers`): a passing run's record names them,
+   * with what became of each, in a paragraph directly above its run block,
+   * below its notes, and a failed run's failure names them so in a clause
+   * (`gate-leftovers.ts#leftParagraph`, `gate-leftovers.ts#withLeftClause`).
+   * A run the daemon's close ended lists nothing. The run is held as running
+   * while the processes are read and ended, those of earlier runs before a
+   * second run among them, so a stop or the daemon's close that comes then
+   * commits nothing and runs nothing once more: a stop lets the ending finish
+   * and fails the stage (`gate-stage.ts#stopRead`), and a close sends no
+   * further signal and ends the chain as a close does below, the stage stored
+   * as working. Where the daemon had signalled one of them by then, it logs
+   * what became of each, as it does where it closes later, before the record
+   * of a passed run is committed. The folder is removed
    * with all it holds once the run ends, whatever ended it, before the stage
    * gives its result; a run the daemon's close ended removes it after its
    * command has ended, and the close does not wait for that removal, so a
@@ -433,37 +444,55 @@ export class GateSubject {
         throw new ChainStop("the daemon closed");
       }
       const stoppedAtEnd = gate.stopped;
-      // What the command left still running is read once, before the run's folder is removed, and a command that did not start left nothing. The gate is held while the reading runs, so a stop or the daemon's close then finds it.
-      const reading = await runLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, this.options.readProcesses);
+      // What the command left still running is read, and ended where it is shown to come from the run, before the run's folder is removed; a command that did not start left nothing. The gate is held until what earlier runs left is ended too, so a stop or the daemon's close then finds it, and a daemon that closed sends no further signal.
+      let signalled = false;
+      const signal = (pid: number, name: NodeJS.Signals | 0): void => {
+        process.kill(pid, name);
+        if (name !== 0) signalled = true;
+      };
+      const reading = await endRunLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, { read: this.options.readProcesses, signal, stopped: () => this.closed });
+      const stopNow = (): string | null => stopRead(stoppedAtEnd, gate.stopped);
+      let earlierEnded: EarlierLeftovers = { left: [] };
+      const earlierLeft = async (): Promise<string> => earlierLeftWords((earlierEnded = await reading.endEarlier()));
+      // A first run that ended with a code or a signal while the machine was over its load runs once more, named by the outcome's `again`, with what earlier runs left in the same reading, which is ended first where it may be.
+      const outcome = await gateOutcome({ end, stop: stopNow, first: earlier === null, over: ran.over, commit: owed.head, load: given.load, cores: this.options.cores ?? null, beside: ran.beside, earlierLeft });
       this.gates.delete(item.id);
+      /** Logs what the run left and what became of it, and of what earlier runs left, where Owlery sent one of them a signal: a daemon that closed stores nothing of the chain, so its log is what names each process it ended. */
+      const logEnded = (): void => {
+        if (signalled) console.error(withEarlierClause(withLeftClause(`the daemon closed before the run of the check ${check} of work item ${String(item.id)} was recorded`, reading.left), earlierEnded));
+      };
       if (this.closed) {
+        logEnded();
         enter("failed", "daemon");
         throw new ChainStop("the daemon closed");
       }
       const { left } = reading;
-      const stop = stopRead(stoppedAtEnd, gate.stopped);
+      const stop = stopNow();
       const output = this.keepGateOutput(item.id, end.output);
-      // A first run that ended with a code or a signal while the machine was over its load runs once more, named by the outcome's `again`, with what earlier runs left in the same reading.
-      const outcome = gateOutcome({ end, stop, first: earlier === null, over: ran.over, commit: owed.head, load: given.load, cores: this.options.cores ?? null, beside: ran.beside, earlierLeft: () => earlierLeftWords(reading.earlier()) });
       const { again } = outcome;
       let { failure } = outcome;
       if (failure === null) {
         try {
           await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.again.says ?? null, earlierLeft: earlier?.paragraph ?? null, notes: folder.notes(), left: leftParagraph(left, "below") }, this.turnOf(item));
         } catch (error) {
-          if (this.closed) throw error;
+          if (this.closed) {
+            logEnded();
+            throw error;
+          }
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
         }
       }
       // A run that failed names what it left in its failure, which its stage, the chain's sentence of a stop and the sentence of two failed runs carry.
       if (failure !== null) failure = withLeftClause(failure, left);
-      const done = gateEnded(withoutPid(working), run, failure, endedAt, end.exitCode, output, gate.stopped);
+      // The stage also keeps what Owlery ended of earlier runs', which the sentence of two failed runs names by itself and a chain stopped before its second run names nowhere else.
+      const kept = failure === null ? null : withEarlierClause(failure, earlierEnded);
+      const done = gateEnded(withoutPid(working), run, kept, endedAt, end.exitCode, output, gate.stopped);
       enter(done.state, done.stopped);
       const chain = this.store.workItem(item.id)?.item.chain;
       if (chain) this.chainStart.chainSet(item.id, { ...chain, stages: withStageReplaced(chain.stages, working, done.stage) });
-      if (failure === null) return null;
+      if (failure === null || kept === null) return null;
       const chars = this.options.gateOutputChars ?? GATE_OUTPUT_CHARS;
-      return { failure, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
+      return { failure: again === null ? kept : failure, again, end, stop, head: owed.head, ran: { output: end.output, cut: outputCut(end.output, chars), notes: folder.notes() }, left };
     } finally {
       turn?.end();
       if (this.gates.get(item.id) === gate) this.gates.delete(item.id);
