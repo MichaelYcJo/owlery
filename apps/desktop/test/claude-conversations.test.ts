@@ -173,6 +173,8 @@ describe("whether a config folder keeps a conversation", () => {
       writeFileSync(join(own, "projects", project, `${CONVERSATION}.jsonl`), "");
       utimesSync(join(own, "projects", project, `${CONVERSATION}.jsonl`), time / 1000, time / 1000);
     }
+    // The Finder leaves a file of its own beside the project folders.
+    writeFileSync(join(own, "projects", ".DS_Store"), "");
     const { keepsConversation } = claudeAdapter({});
     expect([at - 1, at].map((by) => keepsConversation?.(own, CONVERSATION, by))).toEqual([false, true]);
     expect(keepsConversation?.(own, OTHER, at)).toBe(false);

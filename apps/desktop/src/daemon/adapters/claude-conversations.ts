@@ -3,8 +3,9 @@
 // folder, as the CLI's own live listing `claude agents --json` names them,
 // run only under a folder that holds the CLI's state file; whether a config
 // folder keeps a conversation, and with nothing written to it after a time,
-// read from its transcript's name and time in the folder's `projects`; and the conversations a config folder keeps, each
-// read from a bounded part of its transcript. The daemon reaches them through
+// read from its transcript's name and time in the folder's `projects`; and
+// the conversations a config folder keeps, each read from a bounded part of
+// its transcript. The daemon reaches them through
 // `RoleAdapter.runningConversations`, `RoleAdapter.keepsConversation` and
 // `RoleAdapter.listConversations`, which name no vendor (docs/architecture.md,
 // "What a session survives"). It opens every file of the CLI for reading
@@ -86,7 +87,8 @@ export function claudeRunning(options: { locate: () => Promise<{ cli: string; pa
  * whether its transcript, `<id>.jsonl`, stands in a project folder of the
  * folder's `projects`, which a folder Owlery made links into the person's,
  * and with `writtenBy` whether no transcript of that name there was written
- * after that time. It reads names and times, and nothing of a transcript. An id that is no
+ * after that time. It reads names and times, and nothing of a transcript.
+ * A file beside the project folders keeps none. An id that is no
  * conversation's is kept nowhere, and so is any where `projects` cannot be
  * read.
  */
@@ -99,7 +101,13 @@ export function keepsIn(folder: string, conversation: string, writtenBy = Infini
   } catch {
     return false;
   }
-  const written = names.flatMap((name) => statSync(join(projects, name, `${conversation}.jsonl`), { throwIfNoEntry: false })?.mtimeMs ?? []);
+  const written = names.flatMap((name) => {
+    try {
+      return [statSync(join(projects, name, `${conversation}.jsonl`)).mtimeMs];
+    } catch {
+      return [];
+    }
+  });
   return written.length > 0 && written.every((at) => at <= writtenBy);
 }
 
