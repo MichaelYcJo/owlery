@@ -187,7 +187,7 @@ describe("holdDraws", () => {
     expect(drawn).toEqual(["kept", "at once"]);
   });
 
-  it("keeps the hold across a blur until the release that comes within a second, so the click lands on the element pressed (A23)", () => {
+  it("keeps the hold across a blur until the release that comes within `BLUR_HOLD_MS`, so the click lands on the element pressed (A23)", () => {
     const page = windowLike();
     const later = tasks();
     const timers = delays();
@@ -202,11 +202,30 @@ describe("holdDraws", () => {
     page.fire("pointerup", 0);
     later.run();
     expect(drawn).toEqual(["kept"]);
-    // The release ended the hold, so the second after the blur ends nothing.
+    // The release ended the hold, so no wait of the blur is left to end anything.
     expect(timers.waiting()).toEqual([]);
   });
 
-  it("ends the hold a second after a blur where no release comes, as where the button was released outside the window, and draws at once after it (A23)", () => {
+  it("keeps the hold of a press still held five seconds after a blur, until its release (#1816)", () => {
+    vi.useFakeTimers();
+    try {
+      const page = windowLike();
+      const hold = holdDraws(page.target);
+      const drawn: string[] = [];
+      page.fire("pointerdown", 0);
+      page.fire("blur");
+      hold.draw(() => drawn.push("kept"));
+      vi.advanceTimersByTime(5_000);
+      expect(drawn).toEqual([]);
+      page.fire("pointerup", 0);
+      vi.runAllTimers();
+      expect(drawn).toEqual(["kept"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends the hold `BLUR_HOLD_MS` after a blur where no release reaches the page, and draws at once after it (A23)", () => {
     const page = windowLike();
     const later = tasks();
     const timers = delays();
@@ -224,7 +243,7 @@ describe("holdDraws", () => {
     expect(drawn).toEqual(["kept", "at once"]);
   });
 
-  it("keeps the hold of a press that begins after a blur past the second the blur started, until its own release", () => {
+  it("keeps the hold of a press that begins after a blur past the wait the blur started, until its own release", () => {
     const page = windowLike();
     const later = tasks();
     const timers = delays();
@@ -243,7 +262,7 @@ describe("holdDraws", () => {
     expect(drawn).toEqual(["kept"]);
   });
 
-  it("lets the page's own timer of a blur go at the release, so a press begun within that second keeps its hold past it", () => {
+  it("lets the page's own timer of a blur go at the release, so a press begun within that wait keeps its hold past it", () => {
     vi.useFakeTimers();
     try {
       const page = windowLike();
@@ -255,7 +274,7 @@ describe("holdDraws", () => {
       page.fire("pointerdown", 0);
       hold.draw(() => drawn.push("kept"));
       vi.advanceTimersByTime(BLUR_HOLD_MS);
-      // A draw asked for past the second is still kept for the second press's release.
+      // A draw asked for past the first blur's wait is still kept for the second press's release.
       hold.draw(() => drawn.push("later"));
       vi.runAllTimers();
       expect(drawn).toEqual([]);
