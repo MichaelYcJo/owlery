@@ -27,6 +27,7 @@ describe("a package.json whose top-level version alone moved (#561)", () => {
       ["a field more", moved({ type: "module" })],
       ["a field less", moved({ files: undefined })],
       ["a field renamed", moved().replace('"files"', '"file"')],
+      ["a dependency renamed", moved({ dependencies: { b: "1.0.0", version: "2.0.0" } })],
       ["an entry of a list", moved({ files: ["b"] })],
       ["the order of a list", moved({ files: ["c", "b"] })],
       ["the order of an object's fields", moved({ exports: { default: "./d.js", import: "./i.js" } })],
