@@ -13,7 +13,7 @@
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | What the window does between the two messages and under a press is named, a press a person makes is kept, and each of the three cases waits for what it reads. *Scope* items 1 to 3; S1 to S4. | In `apps/desktop`: `pnpm --filter @owlery/desktop run typecheck`, and `node scripts/test-in-electron.mjs` with `test/gate-line-view.test.ts`, `test/inspection-sheet-view.test.ts`, `test/daemon-open-pull-request.test.ts` and each file `node scripts/tests-reading.mjs <the changed paths>` prints for a changed source. `node scripts/documents-check.mjs` at the top. Each of the three cases passes in ten runs under a load the build makes and ends itself. | |
+| 1 | nothing | What the window does between the two messages and under a press is named, a press a person makes is kept, and each of the three cases waits for what it reads. *Scope* items 1 to 3; S1 to S4. | In `apps/desktop`: `pnpm --filter @owlery/desktop run typecheck`, and `node scripts/test-in-electron.mjs` with `test/gate-line-view.test.ts`, `test/inspection-sheet-view.test.ts`, `test/daemon-open-pull-request.test.ts` and each file `node scripts/tests-reading.mjs <the changed paths>` prints for a changed source. `node scripts/documents-check.mjs` at the top. Each of the three cases passes in ten runs under a load the build makes and ends itself. | ce74a8335 |
 
 ## Overlap with the release
 
