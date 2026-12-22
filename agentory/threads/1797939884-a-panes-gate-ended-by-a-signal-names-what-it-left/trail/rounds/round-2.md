@@ -107,6 +107,12 @@ Rewrite H2, S7, S7b and S7c of frame/design.md in place with the facts the row
 of frame/plan.md states, and take the row out. Git keeps the text as framed.
 ```
 
+```aicd
+verdict: fixed efd2a0475
+answer: H2, S7, S7b and S7c of `frame/design.md` now state what the build does, with *Scope*, S9, S10 and the user flow, and the row of `frame/plan.md` is gone. The owner agreed to the rewrite on 2026-12-23.
+location: `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md`
+```
+
 ### 4. `## Removes`, `## Rule changes` and *Scope* item 2 still leave out what the build changed
 
 ```aicd
@@ -123,6 +129,12 @@ Why it matters: as in finding 3, the facts stand in a row of `frame/plan.md` alo
 Rewrite the three places of frame/design.md in place with the facts the row of
 frame/plan.md states, with the document sentences finding 1 changes among them,
 and take the row out.
+```
+
+```aicd
+verdict: fixed efd2a0475
+answer: `## Removes` names the second case and that its promise is reversed, `## Rule changes` holds each changed sentence of both editions as the documents have it, *Scope* item 2 names the new file, and the row of `frame/plan.md` is gone.
+location: `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md`
 ```
 
 ## Confirmations
