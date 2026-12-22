@@ -124,214 +124,486 @@ None of the five is inside this work's scope.
 
 - change
   file: docs/aicd.ko.md
+  section: Owlery가 AICD를 돌리는 방식
+  from: 회차 뒤에 해결이 작업의 디렉터리 밖 경로를 바꾼 머지는 그 해결을 읽는 검증 회차를 빚지고, 검수한 커밋 뒤의 머지는 그 절이 말하는 대로 검수를 그대로 두거나 효력을 잃게 하며, 머지가 전체 검사의 입력에 드는 경로를 바꿨으면 머지한 head에서 전체 검사를 빚집니다 |
+  to: 회차 뒤에 해결이 작업의 디렉터리 밖 경로를 바꾼 머지는 그 해결을 읽는 검증 회차를 빚지고, 검수한 커밋 뒤의 머지는 그 절이 말하는 대로 검수를 그대로 두거나 효력을 잃게 하며, 작업의 기준이 `Test runner`에 검사를 밝히지 않았고 머지가 전체 검사의 입력에 드는 경로를 바꿨으면 머지한 head에서 전체 검사를 빚집니다 |
+- change
+  file: docs/aicd.ko.md
+  section: Owlery가 원칙마다 가져오는 것
+  from: 정확한 것은 스크립트가 답한다 | Owlery의 코드가 전체 검사를 돌리고 그 종료 코드를 읽습니다.
+  to: 정확한 것은 스크립트가 답한다 | Owlery의 코드가 전체 검사를 돌리고 그 종료 코드를 읽습니다. 작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝혔으면, 머지하기 전에 그 검사의 결과를 읽습니다.
+- change
+  file: docs/aicd.ko.md
   section: 루트와 그 설정
-  from: PR 검사와 Owlery의 체인은 저장소가 받아들이는 검수자 모듈인 `Accepted inspectors`를 작업의 기준이 담은 그대로 읽고, 이것도 같은 절에 있습니다.
-  to: PR 검사와 Owlery의 체인은 저장소가 받아들이는 검수자 모듈인 `Accepted inspectors`를 작업의 기준이 담은 그대로 읽고, 이것도 같은 절에 있습니다. `Test runner`는 저장소의 테스트 전체를 돌리는 GitHub 검사의 이름이고, 사람만 쓰는 키입니다. 데몬은 작업의 PR을 머지할 때마다, 그리고 검수 시트를 보일 때 이 키를 읽고, 체인 명령은 PR의 본문을 쓸 때 읽습니다. PR 검사는 작업에 전체 검사의 기록이 있어야 하는지 정할 때 읽습니다. 셋 다 작업의 기준이 담은 그대로 읽으며, 저마다 어느 기준을 읽는지와 이 키에 무엇을 쓸 수 있는지도 같은 절에 있습니다.
+  from: 데몬은 작업의 PR을 머지할 때마다, 그리고 검수 시트를 보일 때 이 키를 읽고, 체인 명령은 PR의 본문을 쓸 때 읽습니다.
+  to: 데몬은 작업의 PR을 머지할 때마다, 그리고 검수 시트를 보일 때 이 키를 읽습니다. 데몬의 체인과 체인 명령은 기기에서 전체 검사를 돌려야 하는지 정할 때, 그리고 검수의 프롬프트와 PR의 본문을 쓸 때 읽습니다.
+- change
+  file: docs/aicd.ko.md
+  section: 작업의 경로
+  from: | Owl Chain 전체 | Whole Owl Chain | Owl Chain 뼈대의 모든 단계: 지적 수정을 곁들인 리뷰 회차, 전체 검사, 검수 | `Review` `through the review chain`, `Inspection` `the inspector`.
+  to: | Owl Chain 전체 | Whole Owl Chain | Owl Chain 뼈대의 모든 단계: 지적 수정을 곁들인 리뷰 회차, 전체 검사, 검수. 작업의 기준이 `Test runner`에 검사를 밝혔으면 그 검사가 PR의 head에서 전체 검사를 돌리고, 이 경로는 기기에서 전체 검사를 돌리지 않습니다 | `Review` `through the review chain`, `Inspection` `the inspector`.
+- change
+  file: docs/aicd.ko.md
+  section: 작업의 경로
+  from: | 검수만 | Inspection only | 리뷰 회차 없이 전체 검사와 검수 | `Review` `straight to the PR`, `Inspection` `the inspector` | 사람, 또는 orchestrator |
+  to: | 검수만 | Inspection only | 리뷰 회차 없이 전체 검사와 검수. 작업의 기준이 `Test runner`에 밝힌 검사는 Owl Chain 전체에서처럼 전체 검사를 대신합니다 | `Review` `straight to the PR`, `Inspection` `the inspector` | 사람, 또는 orchestrator |
+- change
+  file: docs/aicd.ko.md
+  section: 기록의 블록
+  from: 어떤 검사의 가장 새 실행에 그런 줄이 있으면 체인이 멈추며 그렇다고 밝히고, 그 검사를 다시 돌릴지는 사람이 정합니다.
+  to: 어떤 검사의 가장 새 실행에 그런 줄이 있으면 체인이 멈추며 그렇다고 밝히고, 그 검사를 다시 돌릴지는 사람이 정합니다. 작업의 기준이 `Test runner`에 검사를 밝혔으면 체인은 전체 검사의 실행을 읽지 않으므로, 전체 검사의 그런 실행은 아무것도 멈추지 않습니다.
 - change
   file: docs/aicd.ko.md
   section: Owlery가 읽는 세 상태
-  from: 검사의 회차 부분과 데몬의 리뷰 회차는 그 커밋마다, 그리고 머지마다 해결을 읽고, 검사의 전체 검사 부분은 그 커밋마다 읽고 두 트리를 비교합니다.
-  to: 검사의 회차 부분과 데몬의 리뷰 회차는 그 커밋마다, 그리고 머지마다 해결을 읽고, 검사의 전체 검사 부분은 기준이 `Test runner`에 검사를 밝히지 않았을 때 그 커밋마다 읽고 두 트리를 비교합니다.
-- add
+  from: 그 내용은 머지한 head에서 전체 검사가 읽습니다.
+  to: 그 내용은 머지한 head에서 전체 검사가 읽습니다. 기기에서 돌든 기준이 밝힌 검사에서 돌든 그렇습니다.
+- change
   file: docs/aicd.ko.md
   section: 검수와 그 검사
-  to: **저장소는 자기 `Broad gate` 명령을 돌리는 검사를 밝힐 수 있고, Owlery는 합격한 head에서 그 검사가 통과했을 때만 작업의 PR을 머지합니다.** `agentory/config.json`의 키 `Test runner`에는 `local`이나, GitHub가 PR에 늘어놓는 검사 하나의 이름을 씁니다. `local`은 키가 없을 때와 같이 아무 검사도 밝히지 않습니다. 이름은 양 끝에 빈칸이 없는 한 줄이고, Owlery는 이를 바이트 그대로 읽습니다. `inspection`은 이름이 될 수 없습니다. Owlery 자신의 검사이고 테스트를 돌리지 않기 때문입니다. 읽히지 않는 값도 아무 검사도 밝히지 않습니다. 그런 문자열이 아닌 값, 두 번 쓴 키, JSON 객체가 아닌 `config.json`이 여기에 듭니다. 이 키는 사람이 기준에 닿는 커밋으로 쓰고, Owlery는 쓰지 않습니다. Owlery는 작업의 기준이 담은 그대로 읽으므로, 브랜치가 자기를 판단할 검사를 스스로 정할 수 없습니다. 머지하기 전에 Owlery는 작업이 저장한 기준에서 이 키를 읽습니다. PR이 GitHub에서 다른 브랜치로 머지되면 저장소가 마지막으로 fetch한 그 브랜치에서도 읽습니다. 둘 가운데 어느 쪽이 밝힌 검사든 통과해 있어야 합니다. 둘이 서로 다른 검사를 밝혔거나 git이 하나를 읽지 못하면 어느 검사가 테스트를 돌리는지 알 수 없으므로, Owlery는 머지하지 않고 그렇다고 말하며, PR이 머지되는 브랜치가 저장소에 없으면 그 브랜치를 fetch하라고 알립니다. 검수 시트와 PR의 본문은 체인이 브랜치를 견주는 기준이 밝힌 검사의 이름을 댑니다. 1회차의 기록이 있으면 그 기록이 가리키는 기준입니다. git이 그런 기준의 커밋을 하나도 찾지 못하면 아무 이름도 대지 않고, 브랜치 자신이 밝힌 이름은 쓰지 않습니다. PR의 head에서 그 이름으로 세는 실행이 check run이든 커밋 상태든 모두 성공으로 끝났을 때만 그 검사가 통과한 것입니다. head에 GitHub가 늘어놓지 않은 검사, 아직 끝나지 않은 검사, 건너뛴 검사, 중립으로 끝난 검사, 실패했거나 취소되었거나 시간이 다 된 검사는 통과가 아닙니다. 같은 검사의 더 늦은 실행이 대신한 실행은 [모든 워크플로에 성립하는 것](#모든-워크플로에-성립하는-것) 7이 말하는 대로 세지 않습니다. 워크플로 실행이 대신되면 그 안에 있는 그 이름의 잡이 모두 대신됩니다. 두 워크플로 실행 가운데 더 늦은 것은 그 이름의 첫 잡이 더 늦게 시작한 쪽이므로, 앞선 실행의 잡이 늦게 시작해도 아무것도 대신하지 않습니다. 한 워크플로 실행의 두 잡은 둘 다 셉니다. PR 검사는 자신이 대조하는 커밋에서 이 키를 읽고, 거기에 검사가 밝혀져 있으면 전체 검사의 기록을 요구하지 않습니다. 이때 PR 검사는 `trail/gate.md`를 열지 않고, 키와 검사의 이름을 밝히는 알림을 남깁니다. 밝혀진 검사가 어떻게 끝났는지는 읽지 않습니다. 거기에 밝혀진 검사가 없으면 PR 검사는 그 기록을 요구하고, 읽히지 않는 값이면 그 까닭을 말하는 알림도 남깁니다. 저장소의 워크플로는 한 릴리스의 PR 검사를 받아 옵니다. 앞선 릴리스의 PR 검사는 전체 검사의 기록이 없는 작업을 거절합니다. 키에 무엇이 있든 그렇습니다. 그래서 사람은 검사를 밝히기 전에, 키를 읽는 PR 검사가 든 릴리스로 워크플로를 옮깁니다. 앞선 릴리스의 데몬은 밝혀진 검사를 읽지 않고 머지합니다. 이 키가 있어도 기기에서 도는 `Broad gate`의 실행은 없어지지 않습니다. 그 명령은 키가 무엇이든 검수 앞에 돕니다. 검수 시트와 PR 본문의 검수 구역은 이 검사의 이름을 밝힙니다. 사람은 두 가지를 확인한 뒤에만 검사를 밝힙니다. 그 검사가 기준으로 가는 모든 PR에서 `Broad gate` 명령을 돌린다는 것과, 기준의 ruleset이 그 검사를 필수로 정했다는 것입니다. Owlery는 둘 다 확인하지 않으며, GitHub 페이지에서 하는 머지는 ruleset만이 막습니다. 브랜치는 그 검사가 돌리는 것을 바꿀 수 있고, 검수의 프롬프트는 그런 변경을 밝히지 않습니다. 워크플로 파일, 워크플로가 부르는 스크립트나 패키지의 명령, 다른 저장소에서 받아 오는 액션이나 워크플로, 검사를 올리는 바깥 서비스가 하는 일이 그렇습니다.
-    check: apps/desktop/test/test-runner.test.ts apps/desktop/test/pr-check-test-runner.test.ts apps/desktop/test/test-runner-check.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/inspection-sheet.test.ts
+  from: 앞선 릴리스의 데몬은 밝혀진 검사를 읽지 않고 머지합니다. 이 키가 있어도 기기에서 도는 `Broad gate`의 실행은 없어지지 않습니다. 그 명령은 키가 무엇이든 검수 앞에 돕니다.
+  to: 앞선 릴리스의 데몬은 기기에서 `Broad gate` 명령을 돌리고, 밝혀진 검사를 읽지 않고 머지합니다. 체인이 브랜치를 견주는 기준이 검사를 밝혔으면, 데몬의 체인도 칸의 체인 명령도 기기에서 `Broad gate` 명령을 돌리지 않고, `trail/gate.md`에 있는 그 실행도 읽지 않습니다. 이때 검수는 마감 기록만 뒤따르는 가장 새 커밋에서 합니다. 검수자의 프롬프트는 PR의 head에서 테스트 전체를 책임지는 그 검사의 이름을 대고, 기기의 실행이 없다는 것은 `withheld`나 `undecided` 판정의 근거가 아니라고 말합니다. 검수자 모듈의 다른 검사는 그대로 검수 앞에 기기에서 돕니다. 그 기준이 검사를 밝히지 않았으면 명령은 검수 앞에 기기에서 돕니다. 값이 읽히지 않거나 git이 기준을 읽지 못할 때도 그렇고, 이때 Owlery는 왜 돌리는지 말합니다. 그런 실행 없이 합격한 작업은 기준이 더는 검사를 밝히지 않게 되면 그 뒤의 무엇보다 먼저 이 실행을 빚집니다.
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: 브랜치는 그 검사가 돌리는 것을 바꿀 수 있고, 검수의 프롬프트는 그런 변경을 밝히지 않습니다. 워크플로 파일, 워크플로가 부르는 스크립트나 패키지의 명령, 다른 저장소에서 받아 오는 액션이나 워크플로, 검사를 올리는 바깥 서비스가 하는 일이 그렇습니다.
+  to: 브랜치는 그 검사가 돌리는 것을 바꿀 수 있습니다. 검수의 프롬프트는 브랜치가 `.github/workflows/`와 `.github/actions/` 아래에서 바꾼 경로를 하나하나 밝히고, 그 검사가 아직 `Broad gate` 명령을 돌리는지 검수자에게 묻습니다. 다른 곳에서 한 그런 변경은 밝히지 않습니다. 워크플로가 부르는 스크립트나 패키지의 명령, 다른 저장소에서 받아 오는 액션이나 워크플로, 검사를 올리는 바깥 서비스가 하는 일이 그렇습니다.
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: check: apps/desktop/test/test-runner.test.ts apps/desktop/test/pr-check-test-runner.test.ts apps/desktop/test/test-runner-check.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/inspection-sheet.test.ts
+  to: check: apps/desktop/test/test-runner.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/role-bundle-test-runner.test.ts apps/desktop/test/pr-check-test-runner.test.ts apps/desktop/test/test-runner-check.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/inspection-sheet.test.ts
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: diff가 바꾼 코드를 그 케이스가 다루는 파일을 밝힌 메모는 `withheld` 사유가 됩니다.
+  to: diff가 바꾼 코드를 그 케이스가 다루는 파일을 밝힌 메모는 `withheld` 사유가 됩니다. 기준이 `Test runner`에 검사를 밝힌 동안에는 기록에 있는 전체 검사의 실행에서 그런 글을 읽지 않습니다.
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: 고쳤다고 닫았는데 트리에 없거나 검수자가 확인하지 않은 수정, 없앴다고 했는데 남아 있는 것, 변경이 내보내는 문장을 코드가 부정하는 것, 기록이 있다고 한 케이스가 없거나 실패할 수 없는 것, 어떤 회차도 읽지 않았고 성립하지 않는 커밋이 그렇습니다.
+  to: 고쳤다고 닫았는데 트리에 없거나 검수자가 확인하지 않은 수정, 없앴다고 했는데 남아 있는 것, 변경이 내보내는 문장을 코드가 부정하는 것, 기록이 있다고 한 케이스가 없거나 실패할 수 없는 것, 어떤 회차도 읽지 않았고 성립하지 않는 커밋이 그렇습니다. 이슈가 요구하지 않았는데 기준이 `Test runner`에 밝힌 검사가 더는 `Broad gate` 명령을 돌리지 않게 만드는 변경도 그렇습니다.
+- change
+  file: docs/aicd.ko.md
+  section: 검수와 그 검사
+  from: 전체 검사는 검수자가 시작하기 전에 이미 통과했기 때문입니다.
+  to: 전체 검사는 검수자가 시작하기 전에 이미 통과했기 때문입니다. 기준이 `Test runner`에 검사를 밝혔으면 `the broad gate` 아래의 행에는 그 검사가 검수 뒤에 PR의 head에서 답합니다. 그래서 `Broad gate` 명령의 실행이 보여 주는 항목이면 그 행이 항목을 쥡니다.
+- change
+  file: docs/aicd.ko.md
+  section: 데이터로서의 워크플로
+  from: - **검수자 모듈**은 검수 전에 Owlery가 돌리는 검사들, 검수자 자신의 단계, 검수자가 답할 때 쓰는 기록의 템플릿을 가리키는 JSON 파일 하나입니다.
+  to: - **검수자 모듈**은 검수 전에 Owlery가 돌리는 검사들(전체 검사는 작업의 기준이 `Test runner`에 검사를 밝히지 않았을 때만 돌립니다), 검수자 자신의 단계, 검수자가 답할 때 쓰는 기록의 템플릿을 가리키는 JSON 파일 하나입니다.
+- change
+  file: docs/aicd.ko.md
+  section: 데이터로서의 워크플로
+  from: 이 뼈대는 구현 뒤에 Owl Chain의 경로 *검수만*처럼 전체 검사와 검수를 돌리고, 리뷰 회차, 지적 수정, 수렴 판단은 돌리지 않습니다.
+  to: 이 뼈대는 구현 뒤에 Owl Chain의 경로 *검수만*처럼 검수를 돌리고, 작업의 기준이 `Test runner`에 검사를 밝히지 않았으면 그 앞에 전체 검사를 돌리며, 리뷰 회차, 지적 수정, 수렴 판단은 돌리지 않습니다.
+- change
+  file: docs/aicd.ko.md
+  section: 데이터로서의 워크플로
+  from: 검수는 모듈의 모든 검사가 head에서 성립할 때만 빚집니다.
+  to: 검수는 모듈의 모든 검사가 head에서 성립할 때만 빚집니다. 작업의 기준이 `Test runner`에 검사를 밝혔으면 전체 검사는 이 단계가 돌리는 검사에도 검수가 기다리는 검사에도 들지 않고, 모듈의 다른 검사는 그대로 듭니다([검수와 그 검사](#검수와-그-검사)).
+- change
+  file: docs/aicd.ko.md
+  section: 데이터로서의 워크플로
+  from: 검수한 커밋과, 그 커밋이 작업의 기준과 마지막으로 공유한 커밋에서 검사의 명령, 곧 `Broad gate`나 `Heavy commands`에 있는 그 검사의 항목이 다르거나 `Check inputs`에 있는 그 검사의 항목이 다르면, 프롬프트는 그 검사와 키와 두 값을 밝힙니다.
+  to: 검수한 커밋과, 그 커밋이 작업의 기준과 마지막으로 공유한 커밋에서 검사의 명령, 곧 `Broad gate`나 `Heavy commands`에 있는 그 검사의 항목이 다르거나 `Check inputs`에 있는 그 검사의 항목이 다르면, 프롬프트는 그 검사와 키와 두 값을 밝힙니다. 같은 두 커밋 사이에서 `Test runner`가 바뀌었으면 기준이 검사를 밝혔든 아니든 두 값과 함께 밝힙니다. 기준이 검사를 밝혔으면 프롬프트는 전체 검사의 기록 자리에서 그 검사를 밝히고, [검수와 그 검사](#검수와-그-검사)가 말하는 바뀐 경로도 밝힙니다.
 - change
   file: docs/aicd.ko.md
   section: 모든 워크플로에 성립하는 것
-  from: 다만 Owlery가 실행의 이벤트를 읽지 못한 검사는 그 검사의 실행을 모두 읽습니다.
-  to: 다만 Owlery가 실행의 이벤트를 읽지 못한 검사는 그 검사의 실행을 모두 읽습니다. 작업의 기준이 `Test runner`로 검사를 밝혔으면 그 검사도 head에서 통과해 있어야 하고, 중립으로 끝났거나 건너뛰었거나 head에 없는 검사는 머지를 막습니다([검수와 그 검사](#검수와-그-검사)).
+  from: **선언한 검사는 검수한 커밋에서 성립한다.** Owl Chain의 검수자 모듈은 저장소의 `Broad gate` 명령을 유일한 검사로 밝히고, 저장소가 직접 둔 모듈은 그보다 많은 검사를 밝힐 수 있습니다. Owlery의 코드가 검사마다 돌리고, 통과한 실행은 하나하나 `trail/gate.md`에 있습니다.
+  to: **선언한 검사는 검수한 커밋에서 성립한다. 다만 작업의 기준이 `Test runner`에 검사를 밝혔으면 전체 검사는 여기서 빠지고, Owlery가 합격한 head에서 하는 머지는 그 검사가 PR의 head에서 통과하기를 기다린다.** Owl Chain의 검수자 모듈은 저장소의 `Broad gate` 명령을 유일한 검사로 밝히고, 저장소가 직접 둔 모듈은 그보다 많은 검사를 밝힐 수 있습니다. Owlery의 코드가 검사마다 돌리고(그렇게 검사가 밝혀졌으면 전체 검사는 빼고), 통과한 실행은 하나하나 `trail/gate.md`에 있습니다.
 - change
   file: docs/aicd.ko.md
-  section: 모든 워크플로에 성립하는 것
-  from: 데몬은 누르는 순간 브랜치의 head와 그 head의 검수와 PR을 다시 읽고, PR이 열려 있고 draft가 아니며 GitHub의 PR head가 브랜치의 head이고, 그 head에서 검수가 합격이고 작업의 체인이 PR 단계가 실패한 곳에서 멈춰 있지 않으며 그 head가 PR이 보냈다고 저장한 커밋, 곧 Owlery가 PR 본문과 함께 마지막으로 보낸 커밋이며, 사람이나 pane의 세션이 열어서 Owlery가 열려 있는 것을 찾은 PR에는 Owlery가 그 head에서 합격한 검수를 본문에 써넣기 전까지 그런 커밋이 없는 것(이슈 #1463)이거나, 그 head에 합격한 검수가 없고 브랜치가 hotfix 브랜치일 때만 머지합니다([검수와 그 검사](#검수와-그-검사)).
-  to: 데몬은 누르는 순간 브랜치의 head와 그 head의 검수와 PR을 다시 읽고, PR이 열려 있고 draft가 아니며 GitHub의 PR head가 브랜치의 head이고, 그 head에서 검수가 합격이고 작업의 체인이 PR 단계가 실패한 곳에서 멈춰 있지 않으며 그 head가 PR이 보냈다고 저장한 커밋, 곧 Owlery가 PR 본문과 함께 마지막으로 보낸 커밋이며, 사람이나 pane의 세션이 열어서 Owlery가 열려 있는 것을 찾은 PR에는 Owlery가 그 head에서 합격한 검수를 본문에 써넣기 전까지 그런 커밋이 없고(이슈 #1463), 작업의 기준이 `Test runner`로 검사를 밝혔으면 이때 읽은 PR에서 그 검사가 그 head에 통과해 있는 것이거나, 그 head에 합격한 검수가 없고 브랜치가 hotfix 브랜치일 때만 머지합니다([검수와 그 검사](#검수와-그-검사)). 뒤의 경우에는 밝힌 검사를 읽지 않습니다. 합격한 head에서 git이 작업의 기준을 읽지 못하면, 그 기준이 검사를 밝혔을 수 있으므로 아무것도 머지하지 않습니다.
+  section: Owl Chain에만 있는 것
+  from: 그래서 Owl Chain의 검수가 보증하는 것, 곧 전체 검사의 입력에서 검수한 커밋과 트리가 같은 커밋에서 전체 검사가 통과했다는 것은 어느 검수자 모듈의 검수도 보증합니다([docs/product.ko.md](product.ko.md#검수가-보장하는-것과-보장하지-않는-것)).
+  to: 그래서 Owl Chain의 검수가 보증하는 것, 곧 전체 검사의 입력에서 검수한 커밋과 트리가 같은 커밋에서 전체 검사가 통과했다는 것은 어느 검수자 모듈의 검수도 보증합니다. 다만 작업의 기준이 `Test runner`에 검사를 밝히지 않았을 때만 그렇습니다. 검사를 밝혔으면 어떤 검수도 전체 검사를 두고는 아무것도 보증하지 않고, Owlery가 합격한 head에서 하는 머지는 그 검사가 PR의 head에서 통과하기를 기다립니다([docs/product.ko.md](product.ko.md#검수가-보장하는-것과-보장하지-않는-것)).
 - change
-  file: docs/aicd.ko.md
-  section: 모든 워크플로에 성립하는 것
-  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/release-close.test.ts apps/desktop/test/daemon-release-close.test.ts apps/desktop/test/changes-requested.test.ts apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts apps/desktop/test/release-merge.test.ts apps/desktop/test/daemon-release-settle.test.ts
-  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/release-close.test.ts apps/desktop/test/daemon-release-close.test.ts apps/desktop/test/changes-requested.test.ts apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts apps/desktop/test/release-merge.test.ts apps/desktop/test/daemon-release-settle.test.ts
+  file: docs/aicd.md
+  section: How Owlery runs AICD
+  from: | A merge of the base | what it owes is read from the merge commit, by what its resolution changed, as [The three states, as Owlery reads them](#the-three-states-as-owlery-reads-them) reads a resolution: after a round, a merge whose resolution changed a path outside the work item's directory owes a verifying round over that resolution; after the inspected commit, it keeps or lapses the inspection as that section says; and it owes the broad gate at the merged head where it changed a path of the gate's input |
+  to: | A merge of the base | what it owes is read from the merge commit, by what its resolution changed, as [The three states, as Owlery reads them](#the-three-states-as-owlery-reads-them) reads a resolution: after a round, a merge whose resolution changed a path outside the work item's directory owes a verifying round over that resolution; after the inspected commit, it keeps or lapses the inspection as that section says; and, where the work item's base names no check in `Test runner`, it owes the broad gate at the merged head where it changed a path of the gate's input |
+- change
+  file: docs/aicd.md
+  section: What Owlery takes from each principle
+  from: A script answers what is exact | Owlery's code runs the broad gate and reads its exit code.
+  to: A script answers what is exact | Owlery's code runs the broad gate and reads its exit code, or, where the work item's base names the check on GitHub that runs it, reads that check's result before a merge.
 - change
   file: docs/aicd.md
   section: The root and its configuration
-  from: The pull request check and Owlery's chain read `Accepted inspectors`, the inspector modules the repository accepts, as the work item's base holds it, which the same section states.
-  to: The pull request check and Owlery's chain read `Accepted inspectors`, the inspector modules the repository accepts, as the work item's base holds it, which the same section states. `Test runner`, the name of the check on GitHub that runs the repository's suite, is a key a person alone writes: the daemon reads it for each merge of a work item's pull request and for the inspection sheet, the chain command reads it for the pull request's body, and the pull request check reads it to tell whether a work item owes a gate record, each as a base of the work item holds it, and the same section states which base each reads and what the key may hold.
+  from: `Test runner`, the name of the check on GitHub that runs the repository's suite, is a key a person alone writes: the daemon reads it for each merge of a work item's pull request and for the inspection sheet, the chain command reads it for the pull request's body, and the pull request check reads it to tell whether a work item owes a gate record, each as a base of the work item holds it, and the same section states which base each reads and what the key may hold.
+  to: `Test runner`, the name of the check on GitHub that runs the repository's suite, is a key a person alone writes: the daemon reads it for each merge of a work item's pull request and for the inspection sheet, the daemon's chain and the chain command read it to tell whether a run of the broad gate is owed on the machine, for the inspection's prompt and for the pull request's body, and the pull request check reads it to tell whether a work item owes a gate record, each as a base of the work item holds it, and the same section states which base each reads and what the key may hold.
+- change
+  file: docs/aicd.md
+  section: A work item's route
+  from: | The whole Owl Chain | Whole Owl Chain | every stage of the Owl Chain's skeleton: review rounds with their fix passes, the broad gate, the inspection | `Review` `through the review chain`, `Inspection` `the inspector`; a routing with no `Inspection` row reads the same | the person, or the orchestrator where the route is left to it |
+  to: | The whole Owl Chain | Whole Owl Chain | every stage of the Owl Chain's skeleton: review rounds with their fix passes, the broad gate, the inspection. Where the work item's base names a check in `Test runner`, that check runs the broad gate on the pull request's head and the route takes no run of it on the machine | `Review` `through the review chain`, `Inspection` `the inspector`; a routing with no `Inspection` row reads the same | the person, or the orchestrator where the route is left to it |
+- change
+  file: docs/aicd.md
+  section: A work item's route
+  from: | The inspection alone | Inspection only | the broad gate and the inspection, with no review round | `Review` `straight to the PR`, `Inspection` `the inspector` | the person, or the orchestrator |
+  to: | The inspection alone | Inspection only | the broad gate and the inspection, with no review round. A check the work item's base names in `Test runner` takes the broad gate's place as in the whole Owl Chain | `Review` `straight to the PR`, `Inspection` `the inspector` | the person, or the orchestrator |
+- change
+  file: docs/aicd.md
+  section: The record blocks
+  from: The daemon takes no run that holds an `on-base:` or `on-base-by-hand:` line as a pass: where the newest run of a check holds one, its chain stops and says so, and the person decides whether the check runs again.
+  to: The daemon takes no run that holds an `on-base:` or `on-base-by-hand:` line as a pass: where the newest run of a check holds one, its chain stops and says so, and the person decides whether the check runs again. Where the work item's base names a check in `Test runner`, the chain reads no run of the broad gate, so such a run of it stops nothing.
 - change
   file: docs/aicd.md
   section: The three states, as Owlery reads them
-  from: Outside the work item's directory, each reader walks the branch's own commits after the commit it starts from, the last round's target for the rounds and the newest run's commit for the gate: the check's rounds arm and the daemon's rounds read each such commit and each merge's resolution, and the check's broad gate arm reads each such commit and compares the two trees.
-  to: Outside the work item's directory, each reader walks the branch's own commits after the commit it starts from, the last round's target for the rounds and the newest run's commit for the gate: the check's rounds arm and the daemon's rounds read each such commit and each merge's resolution, and the check's broad gate arm, where the base names no check in `Test runner`, reads each such commit and compares the two trees.
-- add
+  from: The commits of the base that a merge brought are not walked, since the base's own rounds read them, and neither is the content git's own merge of them gave, which the broad gate reads at the merged head.
+  to: The commits of the base that a merge brought are not walked, since the base's own rounds read them, and neither is the content git's own merge of them gave, which the broad gate reads at the merged head, on the machine or in the check the base names.
+- change
   file: docs/aicd.md
   section: The inspection and its check
-  to: **A repository names the check that runs its `Broad gate` command, and Owlery merges a work item's pull request at a cleared head only where that check passed there.** The key `Test runner` of `agentory/config.json` holds `local`, which names no check, as an absent key does, or the name of one check as GitHub lists it on a pull request. A name is one line with no blank at either end, taken byte for byte, and `inspection` is no name, since Owlery's own check runs no suite. A value that does not read names no check either: a value that is no such string, the key written twice, and a `config.json` that holds no JSON object. A person writes the key by a commit that reaches the base, and Owlery never writes it. Owlery reads it as the work item's base holds it, so a branch cannot name the check that judges it. Before a merge it reads the key at the base the work item stores and, where the pull request merges into another branch on GitHub, at that branch too, as the clone last fetched it. A check that either of them names must have passed. Where the two name different checks, or git cannot read one of them, Owlery cannot tell which check runs the suite, so it does not merge and says so, and where the clone lacks the branch the pull request merges into, it says to fetch that branch. The sheet and the pull request's body name the check of the base the chain reads the branch against, which is the one round 1's record names once that record stands. Where git gives no commit for any such base, they name none, and never the branch's own. The named check passed only where each run of that name that counts at the pull request's head ended as a success, a check run or a commit status alike. A check that GitHub lists nowhere at the head, that has not ended, that was skipped, that concluded neutral, or that failed, was cancelled or timed out is no pass. A run that a later run of the same check replaced does not count, as item 7 of [What holds for every workflow](#what-holds-for-every-workflow) states. A workflow run is replaced with every job of that name in it, and the later of two workflow runs is the one whose first job of the name began later, so a job of an earlier run that starts late replaces nothing. Two jobs of one workflow run both count. The pull request check reads the key at the commit it is judged against, and where a check is named there it asks for no gate record, `trail/gate.md`, opens none and prints a notice that names the key and the check. It does not read how the named check ended. Where the key names no check there, it asks for the record, and for a value that does not read it also prints a notice that says why. The workflow of a repository fetches the pull request check of one release, and a pull request check of an earlier release refuses a work item that holds no gate record whatever the key holds, so a person moves the workflow to a release whose check reads the key before naming a check. A daemon of an earlier release merges without reading the named check. The key takes no run of `Broad gate` off the machine: that command runs before the inspection whatever the key holds. The inspection sheet and the inspection section of the pull request's body name the check. A person names a check only after confirming two things that Owlery does not confirm: that the check runs the `Broad gate` command on every pull request into the base, and that the base's ruleset requires it, since a merge on GitHub's own page is held by the ruleset alone. A branch can change what the named check runs, and the inspection's prompt names no such change: in a workflow file, in a script or a package's command that a workflow calls, in an action or a workflow fetched from another repository, or in what an outside service that reports the check does.
-    check: apps/desktop/test/test-runner.test.ts apps/desktop/test/pr-check-test-runner.test.ts apps/desktop/test/test-runner-check.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/inspection-sheet.test.ts
+  from: A daemon of an earlier release merges without reading the named check. The key takes no run of `Broad gate` off the machine: that command runs before the inspection whatever the key holds.
+  to: A daemon of an earlier release runs the `Broad gate` command on the machine and merges without reading the named check. Where the base the chain reads the branch against names a check, the daemon's chain and a pane's chain command owe no run of the `Broad gate` command on the machine and read no run of it that `trail/gate.md` holds, and the inspection is owed on the newest commit that only the closing records follow. The inspector's prompt names the check, which answers for the suite on the pull request's head, and says that the absent run is no ground for a verdict of `withheld` or `undecided`. The other checks of the inspector module still run on the machine before the inspection. Where that base names no check, the command runs on the machine before the inspection, and so it does where the value does not read or git cannot read the base, and Owlery then says why it runs. A work item cleared with no such run owes it before anything after it once its base stops naming a check.
+- change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: A branch can change what the named check runs, and the inspection's prompt names no such change: in a workflow file, in a script or a package's command that a workflow calls, in an action or a workflow fetched from another repository, or in what an outside service that reports the check does.
+  to: A branch can change what the named check runs. The inspection's prompt names each path the branch changed under `.github/workflows/` and `.github/actions/`, and asks the inspector whether the check still runs the `Broad gate` command. It names no such change elsewhere: in a script or a package's command that a workflow calls, in an action or a workflow fetched from another repository, or in what an outside service that reports the check does.
+- change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: check: apps/desktop/test/test-runner.test.ts apps/desktop/test/pr-check-test-runner.test.ts apps/desktop/test/test-runner-check.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/inspection-sheet.test.ts
+  to: check: apps/desktop/test/test-runner.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/role-bundle-test-runner.test.ts apps/desktop/test/pr-check-test-runner.test.ts apps/desktop/test/test-runner-check.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request-sections.test.ts apps/desktop/test/inspection-sheet.test.ts
+- change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: Where the newest run of a check of the inspector module wrote text above its block in `trail/gate.md`, a case the gate passed over, an earlier run that failed under load or the processes a run left once its command had ended, the prompt names the inspector's rule for it, and a note naming a file whose cases' code the diff changed is a `withheld` reason.
+  to: Where the newest run of a check of the inspector module wrote text above its block in `trail/gate.md`, a case the gate passed over, an earlier run that failed under load or the processes a run left once its command had ended, the prompt names the inspector's rule for it, and a note naming a file whose cases' code the diff changed is a `withheld` reason. A run of the broad gate that the record holds while the base names a check in `Test runner` is read for no such text.
+- change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: The second is a defect of the tree: a close whose fix the tree does not hold or that the inspector does not confirm, a removal that still stands, a sentence the change ships that the code contradicts, a case a record claims that is absent or cannot fail, or a commit no round read that does not hold.
+  to: The second is a defect of the tree: a close whose fix the tree does not hold or that the inspector does not confirm, a removal that still stands, a sentence the change ships that the code contradicts, a case a record claims that is absent or cannot fail, or a commit no round read that does not hold. So is a change after which the check the base names in `Test runner` no longer runs the `Broad gate` command, where the issue does not ask for it.
+- change
+  file: docs/aicd.md
+  section: The inspection and its check
+  from: A closed row holds what its `closure:` shows of that item, whichever opening it has, and an open row holds it under each of the four openings but `the broad gate`, since the gate has passed before the inspector starts.
+  to: A closed row holds what its `closure:` shows of that item, whichever opening it has, and an open row holds it under each of the four openings but `the broad gate`, since the gate has passed before the inspector starts. Where the base names a check in `Test runner`, that check answers a row under `the broad gate` on the pull request's head, after the inspection, so the row holds the item where a run of the `Broad gate` command shows it.
+- change
+  file: docs/aicd.md
+  section: A workflow as data
+  from: - **An inspector module** is one JSON file that names the checks Owlery runs before the inspection, the inspector's own stage, and the template of the record the inspector answers with.
+  to: - **An inspector module** is one JSON file that names the checks Owlery runs before the inspection, the broad gate only where the work item's base names no check in `Test runner`, the inspector's own stage, and the template of the record the inspector answers with.
+- change
+  file: docs/aicd.md
+  section: A workflow as data
+  from: `inspection-alone` holds `frame`, `build` and `judgment`, run as the framer, the crafter and the orchestrator: after the build it runs the broad gate and the inspection, as the route *the inspection alone* runs them under the Owl Chain, and no review round, fix pass or judgment of convergence.
+  to: `inspection-alone` holds `frame`, `build` and `judgment`, run as the framer, the crafter and the orchestrator: after the build it runs the inspection, with the broad gate before it where the work item's base names no check in `Test runner`, as the route *the inspection alone* runs them under the Owl Chain, and no review round, fix pass or judgment of convergence.
+- change
+  file: docs/aicd.md
+  section: A workflow as data
+  from: The inspection is owed only where every check of the module holds at the head.
+  to: The inspection is owed only where every check of the module holds at the head. Where the work item's base names a check in `Test runner`, the broad gate is none of the checks the step runs or the inspection waits for, and the module's other checks are ([The inspection and its check](#the-inspection-and-its-check)).
+- change
+  file: docs/aicd.md
+  section: A workflow as data
+  from: Where the inspected commit and the commit it last shared with the work item's base hold different values of a check's command, its `Broad gate` or its entry of `Heavy commands`, or of its entry of `Check inputs`, the prompt names the check, the key and both values.
+  to: Where the inspected commit and the commit it last shared with the work item's base hold different values of a check's command, its `Broad gate` or its entry of `Heavy commands`, or of its entry of `Check inputs`, the prompt names the check, the key and both values. It names a change of `Test runner` between the same two commits with both values too, whether or not the base names a check. Where the base names one, the prompt says so in the place of the broad gate's record, and names the changed paths [The inspection and its check](#the-inspection-and-its-check) gives.
 - change
   file: docs/aicd.md
   section: What holds for every workflow
-  from: It merges a pull request only where the person chose the merge destination for its work item, only into the base the person chose it into, only where that base is none of the branches the person merges, which are the repository's default branch, whatever its settings hold, and the branches the patterns its settings list match, only while no change of the work item's route that the person made waits for its commit and no chain of the work item runs, since that commit moves the head and that chain judges the head again (#705), and only while the inspection is cleared at the pull request's head, that head is the commit Owlery last sent with the pull request's body, so the body carries that inspection, that head holds the tip of the base as GitHub holds it, the newest run of every check GitHub lists on that head has passed, concluded neutral or was skipped, the check `inspection` having concluded `SUCCESS`, and the newest run of each workflow of GitHub's Actions on that head has ended and passed, concluded neutral or was skipped: an `inspection` concluded `NEUTRAL` or `SKIPPED`, and a commit status `inspection` whose description is the title of a neutral result of the check, judged nothing and do not pass, and a run of a check that a later run of the same check by the same workflow for the same event on that head replaced is read nowhere, except where Owlery cannot read the event of a run, where every run of that check is read.
-  to: It merges a pull request only where the person chose the merge destination for its work item, only into the base the person chose it into, only where that base is none of the branches the person merges, which are the repository's default branch, whatever its settings hold, and the branches the patterns its settings list match, only while no change of the work item's route that the person made waits for its commit and no chain of the work item runs, since that commit moves the head and that chain judges the head again (#705), and only while the inspection is cleared at the pull request's head, that head is the commit Owlery last sent with the pull request's body, so the body carries that inspection, that head holds the tip of the base as GitHub holds it, the newest run of every check GitHub lists on that head has passed, concluded neutral or was skipped, the check `inspection` having concluded `SUCCESS`, and the newest run of each workflow of GitHub's Actions on that head has ended and passed, concluded neutral or was skipped: an `inspection` concluded `NEUTRAL` or `SKIPPED`, and a commit status `inspection` whose description is the title of a neutral result of the check, judged nothing and do not pass, and a run of a check that a later run of the same check by the same workflow for the same event on that head replaced is read nowhere, except where Owlery cannot read the event of a run, where every run of that check is read. Where the work item's base names a check in `Test runner`, that check must have passed at the head too, and one that concluded neutral, was skipped or is not listed there holds the merge ([The inspection and its check](#the-inspection-and-its-check)).
+  from: **The declared checks hold at the inspected commit.** The Owl Chain's inspector module names the repository's `Broad gate` command as its one check, and a repository's own module may name more. Owlery's code runs each, and each passed run stands in `trail/gate.md`.
+  to: **The declared checks hold at the inspected commit, but the broad gate where the work item's base names a check in `Test runner`, whose pass at the pull request's head holds each merge Owlery makes at a cleared head.** The Owl Chain's inspector module names the repository's `Broad gate` command as its one check, and a repository's own module may name more. Owlery's code runs each, but the broad gate under such a name, and each passed run stands in `trail/gate.md`.
 - change
   file: docs/aicd.md
-  section: What holds for every workflow
-  from: At the press the daemon reads the branch's head, the inspection at that head and the pull request again, and merges only where the pull request is open and no draft, its head on GitHub is the branch's head, and either the inspection is cleared at that head, the work item's chain does not stand stopped where its pull request stage failed, and that head is the commit the pull request stores as sent: the commit Owlery last sent with the pull request's body, of which a pull request a person or a pane's session opened and Owlery found open stores none until Owlery has written the inspection cleared at its head into the body (issue #1463), or no inspection is cleared at that head and the branch is a hotfix branch ([The inspection and its check](#the-inspection-and-its-check)).
-  to: At the press the daemon reads the branch's head, the inspection at that head and the pull request again, and merges only where the pull request is open and no draft, its head on GitHub is the branch's head, and either the inspection is cleared at that head, the work item's chain does not stand stopped where its pull request stage failed, and that head is the commit the pull request stores as sent: the commit Owlery last sent with the pull request's body, of which a pull request a person or a pane's session opened and Owlery found open stores none until Owlery has written the inspection cleared at its head into the body (issue #1463), and, where the work item's base names a check in `Test runner`, that check passed at that head as this read of the pull request gives it, or no inspection is cleared at that head and the branch is a hotfix branch ([The inspection and its check](#the-inspection-and-its-check)), where it reads no named check. At a cleared head it merges nothing either where git cannot read the work item's base, which may name a check.
-- change
-  file: docs/aicd.md
-  section: What holds for every workflow
-  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/release-close.test.ts apps/desktop/test/daemon-release-close.test.ts apps/desktop/test/changes-requested.test.ts apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts apps/desktop/test/release-merge.test.ts apps/desktop/test/daemon-release-settle.test.ts
-  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-judgments.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/chain-pull-request.test.ts apps/desktop/test/pr-check.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/pr-check-post.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/claude-role-launch.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/daemon-open-pull-request.test.ts apps/desktop/test/pr-check-hotfix.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-offer.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/test-runner-merge.test.ts apps/desktop/test/pull-request-owed.test.ts apps/desktop/test/merge-method.test.ts apps/desktop/test/head-runs.test.ts apps/desktop/test/base-tip.test.ts apps/desktop/test/merge-turns.test.ts apps/desktop/test/pull-request-checks.test.ts apps/desktop/test/release-close.test.ts apps/desktop/test/daemon-release-close.test.ts apps/desktop/test/changes-requested.test.ts apps/desktop/test/merge-reviews.test.ts apps/desktop/test/watch-merge.test.ts apps/desktop/test/base-again.test.ts apps/desktop/test/release-merge.test.ts apps/desktop/test/daemon-release-settle.test.ts
+  section: What is the Owl Chain's alone
+  from: So what an inspection of the Owl Chain guarantees, that the broad gate passed on a commit whose tree, at the gate's input, is the inspected commit's, an inspection under any inspector module guarantees too ([docs/product.md](product.md#what-an-inspection-guarantees-and-what-it-doesnt)).
+  to: So what an inspection of the Owl Chain guarantees, that the broad gate passed on a commit whose tree, at the gate's input, is the inspected commit's, an inspection under any inspector module guarantees too, and only where the work item's base names no check in `Test runner`. Where it names one, no inspection guarantees anything of the broad gate, and each merge Owlery makes at a cleared head waits for that check's pass at the pull request's head ([docs/product.md](product.md#what-an-inspection-guarantees-and-what-it-doesnt)).
 - change
   file: docs/architecture.ko.md
-  section: 상태는 세 곳에 둡니다
-  from: 데몬은 회차 기록, `inspection.md`, 전체 검사 기록, 거절된 호출을 브랜치의 head 커밋에 담긴 대로 읽고, 커밋되지 않은 워크트리의 파일은 아무것도 말하지 않습니다.
-  to: 데몬은 회차 기록, `inspection.md`, 전체 검사 기록, 거절된 호출을 브랜치의 head 커밋에 담긴 대로 읽고, 커밋되지 않은 워크트리의 파일은 아무것도 말하지 않습니다. 작업의 기준이 `Test runner`로 밝힌 검사는 어떤 기록에도 없으므로 이때 함께 읽습니다.
+  section: 결론
+  from: 그 세션은 자기가 만든 브랜치를 리뷰 회차, 전체 검사, 검수자까지 가져갑니다([세션마다 싣는 것](#세션마다-싣는-것)).
+  to: 그 세션은 자기가 만든 브랜치를 리뷰 회차, 전체 검사(작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝히지 않았을 때), 검수자까지 가져갑니다([세션마다 싣는 것](#세션마다-싣는-것)).
+- change
+  file: docs/architecture.ko.md
+  section: 에이전트 어댑터
+  from: 그 파일은 데몬이 역할 세션 밖에서 돌리는 전체 검사에서 돕니다.
+  to: 그 파일은 역할 세션 밖에서 도는 전체 검사에서 돕니다. 데몬이 직접 돌리거나, 작업의 기준이 `Test runner`에 밝힌 GitHub 검사가 돌립니다.
+- change
+  file: docs/architecture.ko.md
+  section: Owlery가 출발한 곳
+  from: 데몬의 코드와 PR의 검사가 맡고, 어느 에이전트가 만든 작업에도 똑같이 적용합니다 |
+  to: 데몬의 코드와 PR의 검사가 맡고, 어느 에이전트가 만든 작업에도 똑같이 적용합니다. 저장소가 테스트 전체를 돌리는 검사를 밝혔으면 셋째는 검수가 아니라 Owlery가 합격한 head에서 하는 머지에서 지킵니다([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)) |
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
-  from: 검사는 그 블록과 다른 구역을 거절합니다.
-  to: 작업의 기준이 `Test runner`로 검사를 밝혔으면 블록 뒤에 그 검사의 이름을 대는 한 줄이 섭니다. 검사는 블록이 그 블록과 다른 구역을 거절하고, 그 한 줄은 읽지 않습니다.
+  from: 기준이 `Test runner`에 검사를 밝히면 PR 검사의 전체 검사 부분은 실행을 읽지 않고([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)), 데몬의 전체 검사 단계는 그대로 읽습니다. 그래서 베이스 머지처럼 가장 새 실행을 head 뒤에 남기는 변경 뒤에는, 전체 검사가 다시 돌 때까지 PR 검사는 통과하고 데몬은 검수가 효력을 잃었다고 읽습니다.
+  to: 기준이 `Test runner`에 검사를 밝히면 PR 검사의 전체 검사 부분도 데몬도 전체 검사의 실행을 읽지 않습니다([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)). 그래서 검수를 그대로 두는 베이스 머지는 기기에서 돌 실행을 빚지지 않고, 밝혀진 검사가 머지한 head에서 돕니다.
 - change
   file: docs/architecture.ko.md
   section: 기록은 저장소에 커밋합니다
-  from: 검사의 전체 검사 부분은 데몬의 전체 검사 단계와 마찬가지로 전체 검사의 입력에서 가장 새 실행의 트리와 HEAD의 트리를 비교하므로, 머지를 지나 선 검수는 그 입력에서 전체 검사가 통과한 트리 위에 섭니다.
-  to: 검사의 전체 검사 부분은 데몬의 전체 검사 단계와 마찬가지로 전체 검사의 입력에서 가장 새 실행의 트리와 HEAD의 트리를 비교하므로, 머지를 지나 선 검수는 그 입력에서 전체 검사가 통과한 트리 위에 섭니다. 기준이 `Test runner`에 검사를 밝히면 PR 검사의 전체 검사 부분은 실행을 읽지 않고([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)), 데몬의 전체 검사 단계는 그대로 읽습니다. 그래서 베이스 머지처럼 가장 새 실행을 head 뒤에 남기는 변경 뒤에는, 전체 검사가 다시 돌 때까지 PR 검사는 통과하고 데몬은 검수가 효력을 잃었다고 읽습니다.
+  from: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/daemon-reads-records-pane.test.ts apps/desktop/test/inspection-apart.test.ts
+  to: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/daemon-reads-records-pane.test.ts apps/desktop/test/inspection-apart.test.ts
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: 데몬은 git으로 브랜치의 head를, 그 head의 검수를, `gh pr view`로 PR을 읽고, 그다음 base에 걸린 GitHub의 규칙이 허락하는 머지 방식을 읽습니다([docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7).
-  to: 데몬은 git으로 브랜치의 head와 그 head의 검수를 읽고, `gh pr view`로 PR과 PR이 머지될 기준을 읽습니다. 합격한 head이면 그 기준이나 작업이 저장한 기준이 `Test runner`로 밝힌 검사가 그 head에서 어떤 상태인지도 이때 함께 읽습니다. 그다음 base에 걸린 GitHub의 규칙이 허락하는 머지 방식을 읽습니다([docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7).
+  from: | frame → craft → 리뷰 회차 → 전체 검사(gate) → 검수 → PR 본문 → PR → CI 기다리기 | 작업마다 어느 경로로 갈지(routing).
+  to: | frame → craft → 리뷰 회차 → 전체 검사(gate, 작업의 기준이 그것을 돌리는 검사를 밝히지 않았을 때) → 검수 → PR 본문 → PR → CI 기다리기 | 작업마다 어느 경로로 갈지(routing).
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-merge-pull-request-pane.test.ts
-  to: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-merge-pull-request-pane.test.ts
+  from: `gate`는 저장소의 전체 검사를 직접 돌리고 종료 코드를 읽습니다.
+  to: `gate`는 `owed`가 밝힌 검사, 곧 저장소의 전체 검사나 검수자 모듈의 다른 검사를 직접 돌리고 종료 코드를 읽습니다. 칸의 기준이 `Test runner`에 검사를 밝혔으면 `owed`는 전체 검사의 단계를 출력하지 않고, `gate`는 전체 검사를 돌리지 않고 거절합니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/chain-command.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/chain.test.ts
+  to: check: apps/desktop/test/chain-command.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/chain.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: **리뷰 회차가 끝나면 데몬은 브랜치의 head 커밋에서 전체 검사의 실행이 성립하지 않을 때만 저장소의 전체 검사를 돌리고, 마감 기록만 뒤따르는 가장 새 커밋, 곧 전체 검사의 가장 새 실행이 성립하는 커밋에 대한 판정을 검수자에게 묻습니다.** closing memo에 검수가 통과시킬 수 없는 열린 행이 있으면 다음 규칙이 말하는 대로 둘 다 시작하지 않습니다.
+  to: **리뷰 회차가 끝나면 데몬은 브랜치의 head 커밋에서 전체 검사의 실행이 성립하지 않을 때만 저장소의 전체 검사를 돌리고, 마감 기록만 뒤따르는 가장 새 커밋, 곧 전체 검사의 가장 새 실행이 성립하는 커밋에 대한 판정을 검수자에게 묻습니다. 작업의 기준이 `Test runner`에 검사를 밝혔으면 전체 검사를 돌리지 않고 그 실행 없이 판정을 묻습니다.** closing memo에 검수가 통과시킬 수 없는 열린 행이 있으면 다음 규칙이 말하는 대로 둘 다 시작하지 않습니다. 그렇게 검사가 밝혀졌을 때 검수의 프롬프트는 기기에서 돌아야 하는 전체 검사의 실행이 없고 밝혀진 검사가 PR의 head에서 테스트 전체를 책임진다고 말하며([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)), 이 규칙이 전체 검사의 실행을 두고 하는 말은 모듈의 다른 검사에만 성립합니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/daemon-gate.test.ts apps/desktop/test/gate-stage.test.ts apps/desktop/test/gate-folder.test.ts apps/desktop/test/gate-folders-left.test.ts apps/desktop/test/chain-command-signals.test.ts apps/desktop/test/chain-command-gate-folders.test.ts apps/desktop/test/gate-leftovers.test.ts apps/desktop/test/chain-gate-leftovers.test.ts apps/desktop/test/chain-command-gate-leftovers.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/daemon-gate.test.ts apps/desktop/test/gate-stage.test.ts apps/desktop/test/gate-folder.test.ts apps/desktop/test/gate-folders-left.test.ts apps/desktop/test/chain-command-signals.test.ts apps/desktop/test/chain-command-gate-folders.test.ts apps/desktop/test/gate-leftovers.test.ts apps/desktop/test/chain-gate-leftovers.test.ts apps/desktop/test/chain-command-gate-leftovers.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: **전체 검사와 검수 앞에서 데몬과 체인 명령은 closing memo의 열린 행 가운데 여는 말이 없는 행, 가리키는 곳이 실제로 없는 행, 검수 전에 닫혔어야 하는 행을 하나하나 밝히고, 둘 다 시작하지 않습니다.** 검수자는 그런 행이 있으면 판정을 보류하는데, 그 행은 전체 검사와 검수자의 세션을 쓰기 전에 밝힐 수 있었습니다.
+  to: **전체 검사와 검수 앞에서 데몬과 체인 명령은 closing memo의 열린 행 가운데 여는 말이 없는 행, 가리키는 곳이 실제로 없는 행, 검수 전에 닫혔어야 하는 행을 하나하나 밝히고, 둘 다 시작하지 않습니다.** 검수자는 여는 말이 없는 행이나 검수 전에 닫혔어야 하는 행이 있으면 `withheld`를 냅니다. 열린 행이 가리키는 곳이 실제로 있는지는 확인하지 않습니다. 그런 행은 모두 전체 검사와 검수자의 세션을 쓰기 전에 밝힐 수 있습니다. 작업의 기준이 `Test runner`에 검사를 밝혔으면 memo가 멈추는 것은 검수와 모듈의 다른 검사뿐입니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그 뒤에는 고친 것이나 거절한 것을 읽을 회차가 없기 때문이며, 체인은 전체 검사로 갑니다.
+  to: 그 뒤에는 고친 것이나 거절한 것을 읽을 회차가 없기 때문이며, 체인은 기기에서 돌아야 하는 검사와 검수로 갑니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 머지가 전체 검사의 입력에 든 경로를 가져왔으면 전체 검사를 돌리고, 해결을 git이 만든 머지이므로 리뷰 회차와 검수는 돌리지 않으며([docs/aicd.ko.md *Owlery가 읽는 세 상태*](aicd.ko.md#owlery가-읽는-세-상태)), PR 단계가 머지된 head를 push합니다.
+  to: 머지가 전체 검사의 입력에 든 경로를 가져왔고 기준이 전체 검사를 돌리는 검사를 밝히지 않았으면 전체 검사를 돌리고, 해결을 git이 만든 머지이므로 리뷰 회차와 검수는 돌리지 않으며([docs/aicd.ko.md *Owlery가 읽는 세 상태*](aicd.ko.md#owlery가-읽는-세-상태)), PR 단계가 머지된 head를 push합니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 프롬프트에 해결이 담기고 머지 기록이 적힌 검증 회차, 전체 검사, 검수, 그리고 head를 push하는 PR 단계입니다.
+  to: 프롬프트에 해결이 담기고 머지 기록이 적힌 검증 회차, 기기에서 돌아야 할 때의 전체 검사, 검수, 그리고 head를 push하는 PR 단계입니다.
 - change
   file: docs/architecture.md
-  section: State lives in three places
-  from: The daemon reads the round records, the inspection, the gate's record and the refused calls as the branch's head commit holds them, and a file of the worktree that no commit holds says nothing.
-  to: The daemon reads the round records, the inspection, the gate's record and the refused calls as the branch's head commit holds them, and a file of the worktree that no commit holds says nothing. With them it reads which check the work item's base names in `Test runner`, which no record holds.
+  section: Conclusions
+  from: A Claude Code pane of a repository on the Owl Chain, which is Owlery's default AICD workflow, also carries Owlery's role bundle for that session, and its session takes the branch it built through the review rounds, the broad gate and the inspector ([What each session loads](#what-each-session-loads)).
+  to: A Claude Code pane of a repository on the Owl Chain, which is Owlery's default AICD workflow, also carries Owlery's role bundle for that session, and its session takes the branch it built through the review rounds, the broad gate where the work item's base names no check on GitHub that runs it, and the inspector ([What each session loads](#what-each-session-loads)).
+- change
+  file: docs/architecture.md
+  section: Agent adapters
+  from: A crafter names each such file in `gaps.md` *Not verified* with the broad gate as who answers it, and the broad gate, which the daemon runs outside any role session, runs it.
+  to: A crafter names each such file in `gaps.md` *Not verified* with the broad gate as who answers it, and the broad gate runs it outside any role session: the daemon's own run, or the check on GitHub that the work item's base names in `Test runner`.
+- change
+  file: docs/architecture.md
+  section: Where Owlery started
+  from: The daemon's code and the PR check enforce them, and they apply equally to work built by any agent |
+  to: The daemon's code and the PR check enforce them, and they apply equally to work built by any agent. Where a repository names the check that runs its suite, the third holds at each merge Owlery makes at a cleared head in place of the inspection ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)) |
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
-  from: The body's inspection section, between its two marker lines, is a copy of the newest verdict block of `inspection.md` at the head commit, written by the daemon. The check refuses a section that differs from that block.
-  to: The body's inspection section, between its two marker lines, is a copy of the newest verdict block of `inspection.md` at the head commit, written by the daemon, with one line after the block that names the check the work item's base names in `Test runner`, where it names one. The check refuses a section whose block differs from that block, and reads no such line.
+  from: Where the base names a check in `Test runner`, the check's broad gate arm reads no run ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)) while the daemon's gate still does, so after a change that leaves the newest run behind the head, such as a merge of the base, the check passes and the daemon reads the inspection as lapsed until the gate runs again.
+  to: Where the base names a check in `Test runner`, neither the check's broad gate arm nor the daemon reads a run of the broad gate ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)), so a merge of the base that keeps the inspection owes no run on the machine, and the named check runs on the merged head.
 - change
   file: docs/architecture.md
   section: Records are committed to the repository
-  from: The check's broad gate arm compares the newest run's tree with HEAD's at the gate's input, as the daemon's gate does, so an inspection kept across a merge stands on a tree that, at that input, the broad gate passed.
-  to: The check's broad gate arm compares the newest run's tree with HEAD's at the gate's input, as the daemon's gate does, so an inspection kept across a merge stands on a tree that, at that input, the broad gate passed. Where the base names a check in `Test runner`, the check's broad gate arm reads no run ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)) while the daemon's gate still does, so after a change that leaves the newest run behind the head, such as a merge of the base, the check passes and the daemon reads the inspection as lapsed until the gate runs again.
+  from: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/daemon-reads-records-pane.test.ts apps/desktop/test/inspection-apart.test.ts
+  to: check: apps/desktop/test/inspection-state.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/daemon-reads-records.test.ts apps/desktop/test/pr-check-gate.test.ts apps/desktop/test/daemon-reads-records-pane.test.ts apps/desktop/test/inspection-apart.test.ts
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  from: The daemon reads the branch's head with git, the inspection at that head, and the pull request with `gh pr view`, then the method the base's rules on GitHub allow ([docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7).
-  to: The daemon reads the branch's head with git, the inspection at that head, and the pull request with `gh pr view`, which gives the base it merges into and, at a cleared head, the state there of the check that this base or the work item's stored one names in `Test runner`, then the method the base's rules on GitHub allow ([docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7).
+  from: | frame → craft → review rounds → broad gate (gate) → inspection → the pull request's body → PR → waiting on CI | Which path each work item takes (routing), where the person leaves it to the orchestrator: one of the routes the work item's skeleton holds ([A work item's route](aicd.md#a-work-items-route)) |
+  to: | frame → craft → review rounds → broad gate (gate), where the work item's base names no check that runs it → inspection → the pull request's body → PR → waiting on CI | Which path each work item takes (routing), where the person leaves it to the orchestrator: one of the routes the work item's skeleton holds ([A work item's route](aicd.md#a-work-items-route)) |
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
-  from: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-merge-pull-request-pane.test.ts
-  to: check: apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/pull-request.test.ts apps/desktop/test/repositories.test.ts apps/desktop/test/daemon-merge-pull-request-pane.test.ts
+  from: `gate` runs the repository's broad gate itself and reads its exit.
+  to: `gate` runs the check `owed` names itself, the repository's broad gate or another check of the inspector module, and reads its exit. Where the pane's base names a check in `Test runner`, `owed` prints no step for the broad gate and `gate` refuses to run it.
 - change
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  from: PR이 열려 있고 draft가 아니며 head에서 검수가 합격이고, [docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7가 말하는 조건 가운데 작업의 체인에 대한 조건이 누름을 거절하지 않고 Owlery가 마지막으로 읽은 GitHub의 PR head가 PR이 보냈다고 저장한 커밋이고, Owlery가 마지막으로 읽은 브랜치의 head가 그 GitHub의 head이면, 단추는 "Merge"라고 말하고 문장은 "Merges pull request #12 into main through your gh, at the head where the inspection is cleared."라고 말합니다.
-  to: PR이 열려 있고 draft가 아니며 head에서 검수가 합격이고, [docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7가 말하는 조건 가운데 작업의 체인에 대한 조건이 누름을 거절하지 않고 Owlery가 마지막으로 읽은 GitHub의 PR head가 PR이 보냈다고 저장한 커밋이고, Owlery가 마지막으로 읽은 브랜치의 head가 그 GitHub의 head이고, 작업의 기준이나 PR이 머지될 기준이 `Test runner`로 검사를 밝혔으면 Owlery가 마지막으로 읽었을 때 그 검사가 거기서 통과했으면, 단추는 "Merge"라고 말하고 문장은 "Merges pull request #12 into main through your gh, at the head where the inspection is cleared."라고 말합니다.
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/chain-command.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/chain.test.ts
+  to: check: apps/desktop/test/chain-command.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/chain-command-setup.test.ts apps/desktop/test/chain-command-stages.test.ts apps/desktop/test/pane-chain.test.ts apps/desktop/test/pr-check-records.test.ts apps/desktop/test/chain.test.ts
 - change
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  from: 누름은 사람 자신의 머지이므로 단추는 그대로 누를 수 있습니다.
-  to: 누름은 사람 자신의 머지이므로 단추는 그대로 누를 수 있습니다. 눌리지 않는 단추의 문장이 Owlery가 맡은 머지를 멈춘 까닭과 같으면 화면은 그 위의 줄을 비워, 문장이 한 번만 섭니다.
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: **After the rounds settle, the daemon runs the repository's broad gate on the branch's head commit where no run of it holds there, and asks an inspector for a verdict on the newest commit that only the closing records follow, at which the gate's newest run holds.** Neither starts over an open row of the closing memo that the inspection cannot clear, as the next rule states.
+  to: **After the rounds settle, the daemon runs the repository's broad gate on the branch's head commit where no run of it holds there, and asks an inspector for a verdict on the newest commit that only the closing records follow, at which the gate's newest run holds; where the work item's base names a check in `Test runner`, it runs no broad gate and asks for the verdict without one.** Neither starts over an open row of the closing memo that the inspection cannot clear, as the next rule states. Under such a name the inspection's prompt says that no run of the broad gate is owed on the machine and that the named check answers for the suite on the pull request's head ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)), and what this rule says of a run of the gate holds for the module's other checks alone.
 - change
-  file: docs/design.ko.md
-  section: 부분과 그 상태
-  from: | PR이 draft이거나, hotfix 브랜치가 아닌 브랜치에서 검수가 실효되었거나 경로가 검수를 거치지 않았거나 head에 검수가 없거나, 어느 브랜치든 합격한 head에서 작업의 체인에 대한 그 조건이 누름을 거절하거나 Owlery가 마지막으로 읽은 GitHub의 PR head가 PR이 보냈다고 저장한 커밋이 아니어서 본문이 검수를 담지 않거나, 어느 브랜치에서든 단추가 달리 "Merge"라고 말할 자리에서 [docs/product.ko.md *검수*](product.ko.md#검수)의 셋째 경우에 해당하면, 그 단계가 멈춘 곳에서는 멈춘 PR 단계를 다시 돌리는 조작이 그 위에 서고: 세기가 45%가 되고, 문장이 까닭을 "The inspection lapsed at the commit `d4e5f6a`, so the pull request does not merge."처럼 말하고 그 뒤에 실효에 대한 데몬의 문장이 섭니다.
-  to: | PR이 draft이거나, hotfix 브랜치가 아닌 브랜치에서 검수가 실효되었거나 경로가 검수를 거치지 않았거나 head에 검수가 없거나, 어느 브랜치든 합격한 head에서 작업의 체인에 대한 그 조건이 누름을 거절하거나 Owlery가 마지막으로 읽은 GitHub의 PR head가 PR이 보냈다고 저장한 커밋이 아니어서 본문이 검수를 담지 않거나 Owlery가 마지막으로 읽었을 때 두 기준 가운데 어느 쪽이 밝힌 검사가 그 head에서 통과해 있지 않거나, 어느 브랜치에서든 단추가 달리 "Merge"라고 말할 자리에서 [docs/product.ko.md *검수*](product.ko.md#검수)의 셋째 경우에 해당하면, 그 단계가 멈춘 곳에서는 멈춘 PR 단계를 다시 돌리는 조작이 그 위에 서고: 세기가 45%가 되고, 문장이 까닭을 "The inspection lapsed at the commit `d4e5f6a`, so the pull request does not merge."처럼 말하고 그 뒤에 실효에 대한 데몬의 문장이 섭니다.
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/daemon-gate.test.ts apps/desktop/test/gate-stage.test.ts apps/desktop/test/gate-folder.test.ts apps/desktop/test/gate-folders-left.test.ts apps/desktop/test/chain-command-signals.test.ts apps/desktop/test/chain-command-gate-folders.test.ts apps/desktop/test/gate-leftovers.test.ts apps/desktop/test/chain-gate-leftovers.test.ts apps/desktop/test/chain-command-gate-leftovers.test.ts
+  to: check: apps/desktop/test/chain.test.ts apps/desktop/test/chain-start.test.ts apps/desktop/test/chain-prompts.test.ts apps/desktop/test/chain-gate.test.ts apps/desktop/test/chain-test-runner.test.ts apps/desktop/test/chain-inspection.test.ts apps/desktop/test/gate.test.ts apps/desktop/test/daemon-gate.test.ts apps/desktop/test/gate-stage.test.ts apps/desktop/test/gate-folder.test.ts apps/desktop/test/gate-folders-left.test.ts apps/desktop/test/chain-command-signals.test.ts apps/desktop/test/chain-command-gate-folders.test.ts apps/desktop/test/gate-leftovers.test.ts apps/desktop/test/chain-gate-leftovers.test.ts apps/desktop/test/chain-command-gate-leftovers.test.ts
 - change
-  file: docs/design.ko.md
-  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  from: 스크린샷은 빌드한 앱에서 만들고, 화면은 요약 화면, 작업함, 이 컴퓨터에서 실패하는 테스트의 묶음과 초안 릴리스 묶음까지 스크롤한 작업함, 질문 화면, 작업 화면, 그 화면의 칸 위에 연 찾기 막대, 질문 때문에 멈춰 둔 작업의 화면, 묶음이 답을 기다리는 작업의 화면, 끝난 작업의 화면, proofer의 자리를 누르고 회차의 기록을 펼친 그 화면, 한국어 줄을 담은 파일이 변경 가운데 있는 그 화면의 브랜치 위 Changes 탭과, 검수 시트에서 발견의 자리를 누른 뒤 발견의 줄에 선 그 탭, 두 줄에 걸쳐 연 줄 코멘트 작성 칸, 막대의 보내기 곁에 놓인 파일 둘에 걸친 보내지 않은 코멘트 셋, 폴더 하나를 열고 바뀐 파일을 그린 그 화면의 Files 탭과, "Open file"을 누른 뒤 발견의 줄에 선 그 탭, 그 작업의 파일을 고치고 아직 저장하지 않은 화면, 일하는 중인 작업의 파일을 읽기 전용으로 붙든 화면, 검수가 효력을 잃은 작업의 화면, 기록이 가리키는 것을 표시한 그 작업의 커밋 목록을 보이는 작업함의 미리 보는 칸, 스테이징 단추와 커밋 막대를 보이는 그 작업의 Changes 탭의 스테이지하지 않은 변경, hunk 하나를 스테이지한 뒤의 스테이지한 변경, 검수가 효력을 잃었다가 다시 합격한 작업의 검수 시트, PR 없이 검수에 합격해 "Open pull request"를 내놓는 작업의 화면, 저장된 PR 없이 PR 단계가 멈춰 그 자리에 "Retry pull request"를 내놓는 작업의 화면, PR이 열린 뒤 PR 단계가 멈춰 "Retry pull request" 아래에 "Merge"가 눌리지 않고 서는 작업의 화면, 감시가 GitHub에 있는 PR의 head에 맞춰 본문을 다시 쓰지 못해 그 까닭을 PR 아래에 말하는 작업의 화면, base가 hotfix 접두사를 정하지 않은 hotfix 브랜치 위 작업의 화면, "Review only", "Inspection only", "Direct, no records"로 만든 작업의 화면, 워크플로의 뼈대가 `inspection-alone`이고 라우팅이 Owl Chain 전체를 밝혀 그 라우팅에서 멈춘 작업의 화면, orchestrator가 직접으로 판단해 사람이 보는 일을 단계로 남긴 작업의 화면, 설계 단계가 실패해 그 까닭을 승인 줄 아래에 보이는 작업의 화면, 한 페이즈의 구현이 실패해 그 까닭을 승인 줄 아래에 보이고 구현이 사람에게 남긴 단계와 결정 맨 앞의 무거운 결정을 보이는 작업의 화면, 브랜치가 머지되지 않은 다른 작업의 커밋을 가져와 그 일을 가져오는 방법을 문장 전체로 말하는 작업의 화면, 셋업까지 내린, 셋업이 실패한 작업의 화면, 체인이 계정의 사용 한도가 다시 채워지기를 기다리고 "Start now"의 대화 상자가 열린 작업의 화면, 메뉴, 작업의 경로 대화 상자, 탭마다 다른 색을 단 작업 화면과 그 탭 하나의 메뉴, 데몬이 끝난 뒤 기록에서 다시 나열된 Claude Code 칸이 이어 가기를 내놓고 그 턴이 끊겼다고 말하는 작업 화면, 줄 하나를 고르고 폴더와 브랜치가 없어진 줄 하나가 있는 저장소의 대화 목록 대화 상자, 터미널 칸의 이름을 바꾸는 대화 상자, 칸들의 탭이 띠에서 제 몫보다 넓은 띠 위에 연 "More tabs", "Review only"를 고른 "New work item" 양식, 저장소의 이슈를 보이는 "New work item" 양식, 낱말을 치고 GitHub 검색이 찾은 이슈를 보이는 "New work item" 양식, 이슈 둘을 고른 "New work item" 양식, 이슈 하나를 고르고 Create가 할 일을 묻는 "New work item" 양식, 이슈 하나를 고르고 "Open"이 간직한 "Nothing: Owlery builds it"에 놓인 "New work item" 양식, worktree를 준비해 두기를 켠 저장소 설정, Accounts 대화 상자, "Add an account"로 더하는 계정의 로그인이 도는 동안의 Accounts 대화 상자, 그 로그인이 이름을 정한 줄이 있는 Accounts 대화 상자, 멈춰 둔 작업의 화면을 앞에 두고 사용량 계기 위에 연 사용량 패널, 준비된 worktree의 셋업이 자리 `ready`에서 기다리는 Machine 대화 상자, "Hold runs at usage" 행까지 내린 Machine 대화 상자, Settings 대화 상자, 커밋이 많은 작업의 삭제 대화 상자, git이 폴더를 나열하는 작업의 보관 대화 상자와 그것이 빼는 무시된 폴더와 도는 칸, 보관이 폴더를 지운 작업의 줄을 표시한 보관된 작업 화면에서 연 그 작업의 복원 대화 상자, 필터와 검색이 저장소를 하나도 남기지 않은 사이드바, 모든 부분을 갖추고 받아들이는 검수자 목록을 밝힌 저장소의 기록 자리 대화 상자, 그런 목록 아래에서 검사를 옮기는 기록 자리의 대화 상자, 새 판이 있는 사본이 있는 저장소의 나눠 쓰는 워크플로 대화 상자, 그 사본을 새 판으로 올리는 계획과 그것이 빼고 더하는 줄, 출처를 나열한 그 대화 상자, GitHub 검색이 찾은 저장소를 보이고 1분 안에 다시 답한 그 대화 상자, GitHub 주소의 출처를 나열해 파일마다 셈과 받아들이는 검수자 목록의 알림을 보이고 1분 안에 다시 답한 그 대화 상자, 표시를 달자고 권하고 다는 일이 무엇을 하는지 보이는 그 대화 상자, GitHub가 PR을 충돌로 읽은 끝난 작업의 화면, 검수에 합격한 커밋 뒤의 커밋이 검수를 실효시킨 그 화면, base가 그 브랜치 이름이 시작하는 hotfix 접두사까지 정해 hotfix 문장과 실행이 저장한 hotfix 머지 하나의 수를 보이는 그 화면, PR이 머지되어 "Archive"를 내놓는 작업의 화면, PR의 검사가 실패해 그 검사의 출력을 행 아래에 보이는 끝난 작업의 화면, 그 작업의 PR에 다른 사람이 쓴 것을 실패한 검사의 선택 옆에 보이는 화면과, PR 구역의 맨 아래로 스크롤해 누르면 넘어서 머지할 변경 요청을 대는 단추의 문장을 보이는 그 화면, 마일스톤의 이슈를 고른 채 릴리스를 여는 대화 상자, 제안을 묻는 동안의 그 대화 상자, 제안을 보이는 그 대화 상자, 제안이 실패한 그 대화 상자, 닫는 일이 번호에 대한 사람의 말을 기다리는 릴리스에서의 그 대화 상자, 까닭의 문장과 함께 계획한 번호를 그대로 둔 릴리스에서의 그 대화 상자, 상태 줄이 새 릴리스의 알림으로 끝나는 요약 화면, 스스로 업데이트하지 않는 앱에서 "Check for Updates…"가 연 업데이트 대화 상자, 그 알림이 연 업데이트 대화 상자로 "Download"를 내놓는 것, 상태 줄이 그 내려받기가 얼마나 왔는지로 끝나는 요약 화면, 업데이트가 실패했다는 알림이 연 업데이트 대화 상자로 무엇이 실패했는지 말하고 "Download again"을 내놓는 것, 내려받은 릴리스의 알림이 연 업데이트 대화 상자로 계속 도는 세션을 적고 "Restart"를 내놓는 것, "Restart"를 누른 뒤의 그 대화 상자로 앱 폴더 안에서 띄운 데몬의 돌고 있는 세션이 설치를 붙든다고 말하는 것, 지우는 작업 폴더 하나와 남기는 작업 폴더 하나가 있는 저장소의 settle 대화 상자, 기록이 앞선 형식으로 선 저장소를 등록할 때 열리는 기록 자리의 대화 상자, 그리고 changelog 조각으로 지은 노트를 보이는 초안 릴리스 게시 대화 상자입니다.
-  to: 스크린샷은 빌드한 앱에서 만들고, 화면은 요약 화면, 작업함, 이 컴퓨터에서 실패하는 테스트의 묶음과 초안 릴리스 묶음까지 스크롤한 작업함, 질문 화면, 작업 화면, 그 화면의 칸 위에 연 찾기 막대, 질문 때문에 멈춰 둔 작업의 화면, 묶음이 답을 기다리는 작업의 화면, 끝난 작업의 화면, proofer의 자리를 누르고 회차의 기록을 펼친 그 화면, 한국어 줄을 담은 파일이 변경 가운데 있는 그 화면의 브랜치 위 Changes 탭과, 검수 시트에서 발견의 자리를 누른 뒤 발견의 줄에 선 그 탭, 두 줄에 걸쳐 연 줄 코멘트 작성 칸, 막대의 보내기 곁에 놓인 파일 둘에 걸친 보내지 않은 코멘트 셋, 폴더 하나를 열고 바뀐 파일을 그린 그 화면의 Files 탭과, "Open file"을 누른 뒤 발견의 줄에 선 그 탭, 그 작업의 파일을 고치고 아직 저장하지 않은 화면, 일하는 중인 작업의 파일을 읽기 전용으로 붙든 화면, 검수가 효력을 잃은 작업의 화면, 기록이 가리키는 것을 표시한 그 작업의 커밋 목록을 보이는 작업함의 미리 보는 칸, 스테이징 단추와 커밋 막대를 보이는 그 작업의 Changes 탭의 스테이지하지 않은 변경, hunk 하나를 스테이지한 뒤의 스테이지한 변경, 검수가 효력을 잃었다가 다시 합격한 작업의 검수 시트, PR 없이 검수에 합격해 "Open pull request"를 내놓는 작업의 화면, 저장된 PR 없이 PR 단계가 멈춰 그 자리에 "Retry pull request"를 내놓는 작업의 화면, PR이 열린 뒤 PR 단계가 멈춰 "Retry pull request" 아래에 "Merge"가 눌리지 않고 서는 작업의 화면, 감시가 GitHub에 있는 PR의 head에 맞춰 본문을 다시 쓰지 못해 그 까닭을 PR 아래에 말하는 작업의 화면, base가 hotfix 접두사를 정하지 않은 hotfix 브랜치 위 작업의 화면, "Review only", "Inspection only", "Direct, no records"로 만든 작업의 화면, 워크플로의 뼈대가 `inspection-alone`이고 라우팅이 Owl Chain 전체를 밝혀 그 라우팅에서 멈춘 작업의 화면, orchestrator가 직접으로 판단해 사람이 보는 일을 단계로 남긴 작업의 화면, 설계 단계가 실패해 그 까닭을 승인 줄 아래에 보이는 작업의 화면, 한 페이즈의 구현이 실패해 그 까닭을 승인 줄 아래에 보이고 구현이 사람에게 남긴 단계와 결정 맨 앞의 무거운 결정을 보이는 작업의 화면, 브랜치가 머지되지 않은 다른 작업의 커밋을 가져와 그 일을 가져오는 방법을 문장 전체로 말하는 작업의 화면, 셋업까지 내린, 셋업이 실패한 작업의 화면, 체인이 계정의 사용 한도가 다시 채워지기를 기다리고 "Start now"의 대화 상자가 열린 작업의 화면, 메뉴, 작업의 경로 대화 상자, 탭마다 다른 색을 단 작업 화면과 그 탭 하나의 메뉴, 데몬이 끝난 뒤 기록에서 다시 나열된 Claude Code 칸이 이어 가기를 내놓고 그 턴이 끊겼다고 말하는 작업 화면, 줄 하나를 고르고 폴더와 브랜치가 없어진 줄 하나가 있는 저장소의 대화 목록 대화 상자, 터미널 칸의 이름을 바꾸는 대화 상자, 칸들의 탭이 띠에서 제 몫보다 넓은 띠 위에 연 "More tabs", "Review only"를 고른 "New work item" 양식, 저장소의 이슈를 보이는 "New work item" 양식, 낱말을 치고 GitHub 검색이 찾은 이슈를 보이는 "New work item" 양식, 이슈 둘을 고른 "New work item" 양식, 이슈 하나를 고르고 Create가 할 일을 묻는 "New work item" 양식, 이슈 하나를 고르고 "Open"이 간직한 "Nothing: Owlery builds it"에 놓인 "New work item" 양식, worktree를 준비해 두기를 켠 저장소 설정, Accounts 대화 상자, "Add an account"로 더하는 계정의 로그인이 도는 동안의 Accounts 대화 상자, 그 로그인이 이름을 정한 줄이 있는 Accounts 대화 상자, 멈춰 둔 작업의 화면을 앞에 두고 사용량 계기 위에 연 사용량 패널, 준비된 worktree의 셋업이 자리 `ready`에서 기다리는 Machine 대화 상자, "Hold runs at usage" 행까지 내린 Machine 대화 상자, Settings 대화 상자, 커밋이 많은 작업의 삭제 대화 상자, git이 폴더를 나열하는 작업의 보관 대화 상자와 그것이 빼는 무시된 폴더와 도는 칸, 보관이 폴더를 지운 작업의 줄을 표시한 보관된 작업 화면에서 연 그 작업의 복원 대화 상자, 필터와 검색이 저장소를 하나도 남기지 않은 사이드바, 모든 부분을 갖추고 받아들이는 검수자 목록을 밝힌 저장소의 기록 자리 대화 상자, 그런 목록 아래에서 검사를 옮기는 기록 자리의 대화 상자, 새 판이 있는 사본이 있는 저장소의 나눠 쓰는 워크플로 대화 상자, 그 사본을 새 판으로 올리는 계획과 그것이 빼고 더하는 줄, 출처를 나열한 그 대화 상자, GitHub 검색이 찾은 저장소를 보이고 1분 안에 다시 답한 그 대화 상자, GitHub 주소의 출처를 나열해 파일마다 셈과 받아들이는 검수자 목록의 알림을 보이고 1분 안에 다시 답한 그 대화 상자, 표시를 달자고 권하고 다는 일이 무엇을 하는지 보이는 그 대화 상자, GitHub가 PR을 충돌로 읽은 끝난 작업의 화면, 검수에 합격한 커밋 뒤의 커밋이 검수를 실효시킨 그 화면, base가 그 브랜치 이름이 시작하는 hotfix 접두사까지 정해 hotfix 문장과 실행이 저장한 hotfix 머지 하나의 수를 보이는 그 화면, base가 테스트 전체를 돌리는 검사를 밝혔는데 GitHub가 그 이름의 검사를 늘어놓지 않아 "Merge"가 눌리지 않고 서는 그 화면, PR이 머지되어 "Archive"를 내놓는 작업의 화면, PR의 검사가 실패해 그 검사의 출력을 행 아래에 보이는 끝난 작업의 화면, 그 작업의 PR에 다른 사람이 쓴 것을 실패한 검사의 선택 옆에 보이는 화면과, PR 구역의 맨 아래로 스크롤해 누르면 넘어서 머지할 변경 요청을 대는 단추의 문장을 보이는 그 화면, 마일스톤의 이슈를 고른 채 릴리스를 여는 대화 상자, 제안을 묻는 동안의 그 대화 상자, 제안을 보이는 그 대화 상자, 제안이 실패한 그 대화 상자, 닫는 일이 번호에 대한 사람의 말을 기다리는 릴리스에서의 그 대화 상자, 까닭의 문장과 함께 계획한 번호를 그대로 둔 릴리스에서의 그 대화 상자, 상태 줄이 새 릴리스의 알림으로 끝나는 요약 화면, 스스로 업데이트하지 않는 앱에서 "Check for Updates…"가 연 업데이트 대화 상자, 그 알림이 연 업데이트 대화 상자로 "Download"를 내놓는 것, 상태 줄이 그 내려받기가 얼마나 왔는지로 끝나는 요약 화면, 업데이트가 실패했다는 알림이 연 업데이트 대화 상자로 무엇이 실패했는지 말하고 "Download again"을 내놓는 것, 내려받은 릴리스의 알림이 연 업데이트 대화 상자로 계속 도는 세션을 적고 "Restart"를 내놓는 것, "Restart"를 누른 뒤의 그 대화 상자로 앱 폴더 안에서 띄운 데몬의 돌고 있는 세션이 설치를 붙든다고 말하는 것, 지우는 작업 폴더 하나와 남기는 작업 폴더 하나가 있는 저장소의 settle 대화 상자, 기록이 앞선 형식으로 선 저장소를 등록할 때 열리는 기록 자리의 대화 상자, 그리고 changelog 조각으로 지은 노트를 보이는 초안 릴리스 게시 대화 상자입니다.
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: **Before the broad gate and the inspection, the daemon and the chain command name each open row of the closing memo that holds no opening, whose coordinate does not resolve or that was due before the inspection, and start neither.** An inspector withholds its verdict over such a row, and the row could have been named before the gate and the inspector's session were spent.
+  to: **Before the broad gate and the inspection, the daemon and the chain command name each open row of the closing memo that holds no opening, whose coordinate does not resolve or that was due before the inspection, and start neither.** An inspector withholds its verdict over a row that holds no opening or that was due before the inspection, and it asks of no open row whether its coordinate resolves. Each such row can be named before the gate and the inspector's session are spent. Where the work item's base names a check in `Test runner`, the inspection alone is what a memo stops, beside the module's other checks.
 - change
-  file: docs/design.ko.md
-  section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  from: 화면 `merge-conflict`는 데몬의 실행 폴더에 파일 `sample-gh.conflict`를 두어 대역이 PR을 충돌로 읽게 하고 사이드바의 새로 고침을 누르며, 화면 `merge-lapsed`는 그 작업의 작업 트리에서 검수에 합격한 커밋 뒤에 파일 하나를 커밋해 검수를 실효시키고, 화면 `merge-hotfix`는 그런 파일을 다시 커밋하고 그 작업 브랜치 이름의 첫 빗금까지를 `Hotfix prefix`로 담은 `config.json`을 `main`에 커밋해, 화면이 hotfix 브랜치에서 "Merge"를 내놓고 실행이 앱을 띄우기 전에 저장소와 함께 저장한 그 예외 아래의 머지 하나의 수를 말하게 합니다. 셋 다 스크린샷을 찍은 뒤 바꾼 것을 되돌리고, 화면이 다시 GitHub의 문장 없이 "Merge"를 내놓을 때까지 기다리므로, 다른 화면은 모두 그 작업을 원래 선 대로 그립니다.
-  to: 화면 `merge-conflict`는 데몬의 실행 폴더에 파일 `sample-gh.conflict`를 두어 대역이 PR을 충돌로 읽게 하고 사이드바의 새로 고침을 누르며, 화면 `merge-lapsed`는 그 작업의 작업 트리에서 검수에 합격한 커밋 뒤에 파일 하나를 커밋해 검수를 실효시키고, 화면 `merge-hotfix`는 그런 파일을 다시 커밋하고 그 작업 브랜치 이름의 첫 빗금까지를 `Hotfix prefix`로 담은 `config.json`을 `main`에 커밋해, 화면이 hotfix 브랜치에서 "Merge"를 내놓고 실행이 앱을 띄우기 전에 저장소와 함께 저장한 그 예외 아래의 머지 하나의 수를 말하게 하며, 화면 `merge-check`는 대역이 늘어놓지 않는 검사를 `Test runner`로 밝힌 `config.json`을 `main`에 커밋하고 새로 고침을 눌러, "Merge"가 그 검사를 대는 문장과 함께 눌리지 않게 합니다. 넷 다 스크린샷을 찍은 뒤 바꾼 것을 되돌리고, 화면이 다시 GitHub의 문장 없이 "Merge"를 내놓을 때까지 기다리므로, 다른 화면은 모두 그 작업을 원래 선 대로 그립니다.
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A round after the ceiling that leaves a finding open is settled with `defer` alone, beside the `follow-up` of each `should`, since no round after it reads a fix or a rejection, and the chain goes on to the broad gate, unless the resolution of a merge of the base owes a verifying round, which counts toward the ceiling.
+  to: A round after the ceiling that leaves a finding open is settled with `defer` alone, beside the `follow-up` of each `should`, since no round after it reads a fix or a rejection, and the chain goes on to each check owed on the machine and the inspection, unless the resolution of a merge of the base owes a verifying round, which counts toward the ceiling.
 - change
-  file: docs/design.md
-  section: Components and their states
-  from: Where the pull request is open and no draft, the inspection is cleared at the head, the condition [docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7 gives on the work item's chain does not refuse a press, the pull request's head on GitHub, as Owlery last read it, is the commit the pull request stores as sent, and the branch's head, as Owlery last read it, is that head on GitHub, the button says "Merge" and the sentence "Merges pull request #12 into main through your gh, at the head where the inspection is cleared." On a hotfix branch whose head holds no cleared inspection, where the branch's head, as Owlery last read it, is the pull request's head on GitHub, as Owlery last read it, the button says "Merge" too and the sentence "Merges pull request #12 into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix `hotfix/`." with how many pull requests merged that way in the repository after it, as "No pull request has merged that way in this repository yet." or "3 pull requests have merged that way in this repository."; the dialog "Records and check" gives the same count on a line of its own after the hotfix prefix's line, as "3 pull requests have merged from Owlery on a hotfix branch without a cleared inspection." Where GitHub reports a conflict, that the base's rules block the merge or that the head is out of date, the sentence goes on with "GitHub reports a conflict with main.", "GitHub reports that the rules of main block the merge." or "GitHub reports that the head is out of date with main.", and the button stays pressable, since GitHub decides the merge.
-  to: Where the pull request is open and no draft, the inspection is cleared at the head, the condition [docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7 gives on the work item's chain does not refuse a press, the pull request's head on GitHub, as Owlery last read it, is the commit the pull request stores as sent, the branch's head, as Owlery last read it, is that head on GitHub, and the check that the work item's base, or the base the pull request merges into, names in `Test runner`, where one does, passed there as Owlery last read it, the button says "Merge" and the sentence "Merges pull request #12 into main through your gh, at the head where the inspection is cleared." On a hotfix branch whose head holds no cleared inspection, where the branch's head, as Owlery last read it, is the pull request's head on GitHub, as Owlery last read it, the button says "Merge" too and the sentence "Merges pull request #12 into main through your gh without a cleared inspection, since the branch's name starts with the hotfix prefix `hotfix/`." with how many pull requests merged that way in the repository after it, as "No pull request has merged that way in this repository yet." or "3 pull requests have merged that way in this repository."; the dialog "Records and check" gives the same count on a line of its own after the hotfix prefix's line, as "3 pull requests have merged from Owlery on a hotfix branch without a cleared inspection." Where GitHub reports a conflict, that the base's rules block the merge or that the head is out of date, the sentence goes on with "GitHub reports a conflict with main.", "GitHub reports that the rules of main block the merge." or "GitHub reports that the head is out of date with main.", and the button stays pressable, since GitHub decides the merge.
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Where it does, the work item's chain starts and merges that commit into the branch in one commit of its own, as it merges the base before a build, and then runs what the records owe at the merged head: the broad gate where the merge brought a path of its input, no round and no inspection, since git made the resolution ([docs/aicd.md *The three states, as Owlery reads them*](aicd.md#the-three-states-as-owlery-reads-them)), and the pull request stage, which pushes the merged head.
+  to: Where it does, the work item's chain starts and merges that commit into the branch in one commit of its own, as it merges the base before a build, and then runs what the records owe at the merged head: the broad gate where the merge brought a path of its input and the base names no check that runs it, no round and no inspection, since git made the resolution ([docs/aicd.md *The three states, as Owlery reads them*](aicd.md#the-three-states-as-owlery-reads-them)), and the pull request stage, which pushes the merged head.
 - change
-  file: docs/design.md
-  section: Components and their states
-  from: Where a review of another login requests changes that no later review of that login approves and that nobody dismissed, the sentence ends with "It merges over the changes dana requested.", naming each such login oldest first, as "dana and lee" or "dana, lee and kim", and "a deleted account" for a review GitHub gives no login for, and the button stays pressable, since the press is the person's own merge.
-  to: Where a review of another login requests changes that no later review of that login approves and that nobody dismissed, the sentence ends with "It merges over the changes dana requested.", naming each such login oldest first, as "dana and lee" or "dana, lee and kim", and "a deleted account" for a review GitHub gives no login for, and the button stays pressable, since the press is the person's own merge. Where the sentence of the refused button is also why Owlery held a merge it was delegated, the view leaves that line out above it, so the sentence stands once.
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The order then owes what it owes after any merge a party resolved ([docs/aicd.md *The three states, as Owlery reads them*](aicd.md#the-three-states-as-owlery-reads-them)): a verifying round, whose prompt holds the resolution and names the merge record, then the gate, the inspection and the pull request stage, which pushes the head.
+  to: The order then owes what it owes after any merge a party resolved ([docs/aicd.md *The three states, as Owlery reads them*](aicd.md#the-three-states-as-owlery-reads-them)): a verifying round, whose prompt holds the resolution and names the merge record, then the gate where one is owed on the machine, the inspection and the pull request stage, which pushes the head.
 - change
-  file: docs/design.md
-  section: Components and their states
-  from: so the body does not carry the inspection, or, on any branch where it would say "Merge" otherwise, the third case
-  to: so the body does not carry the inspection, or the check either base names has not passed at that head as Owlery last read it, or, on any branch where it would say "Merge" otherwise, the third case
+  file: docs/product.ko.md
+  section: 무엇을 약속하는가
+  from: 그 뒤로 설계, 구현, 리뷰 회차, 전체 검사, 독립 판정이 사람 없이 이어집니다.
+  to: 그 뒤로 설계, 구현, 리뷰 회차, 전체 검사, 독립 판정이 사람 없이 이어집니다. 저장소가 전체 검사를 돌리는 GitHub 검사를 밝혔으면, 전체 검사는 판정 뒤에 그 검사가 PR에서 돌립니다.
 - change
-  file: docs/design.md
-  section: A pull request that changes the window carries its screenshots
-  from: A screenshot is made from the built app, and the views are the summary, the inbox, the inbox scrolled to its groups of the cases failing on this machine and of draft releases, the question screen, a work item's view, the find bar over a pane of that view, the view of a work item parked with questions, the view of a work item whose batch waits, the view of a finished work item, that view with its proofer's place pressed and a round's record shown, that view's Changes tab on its branch, among whose files one holds Korean lines, and at a finding's line once the finding's place on the inspection sheet is pressed, the composer of a line comment open under a span of two lines, and the pending comments, three on two files, beside the bar's send, that view's Files tab with a folder open and a changed file drawn, and at a finding's line once "Open file" is pressed, a file of that work item edited and not yet saved, a file of the work item at work held read-only, the view of a work item whose inspection lapsed, that work item's commits in the inbox's preview, marked with what its records name, that work item's Changes tab on the changes not staged with the staging controls and the commit bar, and on the staged changes after one hunk was staged, the inspection sheet of a work item whose inspection lapsed and then cleared again, the view of a work item cleared with no pull request, which offers "Open pull request", the view of a work item whose pull request stage stopped with no pull request stored, which offers "Retry pull request" in its place, the view of a work item whose pull request stage stopped after its pull request opened, which offers "Retry pull request" above "Merge" standing disabled, the view of a work item whose pull request's body the watch did not rewrite for its head on GitHub, which says why under the pull request, and the view of a work item on a hotfix branch whose base names no hotfix prefix, the views of the work items made on "Review only", on "Inspection only" and on "Direct, no records", the view of a work item whose workflow's skeleton is `inspection-alone` and whose routing names the whole Owl Chain, stopped on that routing, the view of a work item whose route the orchestrator judged direct, with the step left for the person's look, the view of a work item whose frame stage failed, with the failure under its approval line, the view of a work item whose build of a phase failed, with the failure under its approval line, the step a build left for the person and a heavy decision first under the decisions, the view of a work item whose branch took another work item's unmerged commit, with the whole sentence of how to take that work, the view of a work item whose setup failed, scrolled to its setup, the view of a work item whose chain waits for its account's usage limit to reset, with the dialog of "Start now" open, a menu, the route dialog of a work item, a work item's view whose tabs carry each colour with a tab's menu open, the view of a work item whose Claude Code pane, listed again from its record after the daemon's end, offers its resume and says its turn was cut, the dialog of a repository's conversations with a row picked and a row whose folder and branch are gone, the rename dialog of a pane, "More tabs" open over a strip whose panes' tabs are wider than their part of it, the "New work item" form with "Review only" chosen, the "New work item" form listing a repository's issues, the "New work item" form with words typed and the issues GitHub's search found, the "New work item" form with two issues picked, the "New work item" form with one issue picked, asking what Create does, the "New work item" form with one issue picked and the remembered "Nothing: Owlery builds it" chosen in "Open", a repository's settings with keeping a worktree ready turned on, the Accounts dialog, the Accounts dialog while the login of an account "Add an account" adds runs, the Accounts dialog with the row that login named, the usage panel open over the usage meter, with the parked work item's view in front, the Machine dialog with a ready worktree's setup waiting at the place `ready`, the Machine dialog scrolled to its row "Hold runs at usage", the Settings dialog, the delete dialog of a work item with many commits, the archive dialog of a work item whose folder git lists, with an ignored folder it leaves out and a running pane, the restore dialog of a work item whose folder an archive removed, opened from the archived screen that marks its line, the sidebar where a filter and a search leave no repository, the dialog of the records place of a repository that holds every part and declares a list of accepted inspectors, the dialog of the records place moving the check under such a list, the dialog of a repository's shared workflows with a copy that has a newer version, the plan of that copy's update with the lines it removes and adds, that dialog listing a source, that dialog with the repositories GitHub's search found, answered again within the minute, that dialog listing a source at a GitHub address with each file's count and the note of the list of accepted inspectors, answered again within the minute, and that dialog offering the mark with what its setting does, the view of the finished work item once GitHub reads its pull request as conflicting, that view once a commit after the cleared one lapsed its inspection, that view once the base also names the hotfix prefix its branch starts with, with the hotfix sentence and the count of one hotfix merge the run stores, the view of a work item whose pull request merged, which offers "Archive", the view of the finished work item whose pull request's check failed, with that check's output shown under its row, the view of that work item with what other people wrote on its pull request beside the failed check's pick, and that view scrolled to the foot of its pull request section, with the button's sentence that names the request for changes it merges over, the dialog that opens a release, with a milestone's issues picked, that dialog while it asks for a proposal, that dialog with a proposal shown, that dialog with a proposal that failed, that dialog at a release whose close waits for the person's word on its number, that dialog at a release that kept its planned number with the sentence of why, the summary with the status line ending in the notice of a newer release, the update's dialog that "Check for Updates…" opens in an app that does not update itself, the update's dialog that notice opens, which offers "Download", the summary with the status line ending in how far that download is, the update's dialog that the notice of the update's failure opens, which says what failed and offers "Download again", the update's dialog that the notice of a downloaded release opens, which names the running sessions that keep running and offers "Restart", that dialog after "Restart", which says that the running sessions of a daemon started from inside the app's folder hold the install, the dialog of a repository's settle with a directory it removes and a directory it keeps, the dialog of the records place that a repository whose records stand in the earlier form opens at its registration, with the move of its records, whose paths read whole and wrap where they are wider than the dialog, and the dialog that publishes a draft release, with the note composed from its changelog fragments.
-  to: A screenshot is made from the built app, and the views are the summary, the inbox, the inbox scrolled to its groups of the cases failing on this machine and of draft releases, the question screen, a work item's view, the find bar over a pane of that view, the view of a work item parked with questions, the view of a work item whose batch waits, the view of a finished work item, that view with its proofer's place pressed and a round's record shown, that view's Changes tab on its branch, among whose files one holds Korean lines, and at a finding's line once the finding's place on the inspection sheet is pressed, the composer of a line comment open under a span of two lines, and the pending comments, three on two files, beside the bar's send, that view's Files tab with a folder open and a changed file drawn, and at a finding's line once "Open file" is pressed, a file of that work item edited and not yet saved, a file of the work item at work held read-only, the view of a work item whose inspection lapsed, that work item's commits in the inbox's preview, marked with what its records name, that work item's Changes tab on the changes not staged with the staging controls and the commit bar, and on the staged changes after one hunk was staged, the inspection sheet of a work item whose inspection lapsed and then cleared again, the view of a work item cleared with no pull request, which offers "Open pull request", the view of a work item whose pull request stage stopped with no pull request stored, which offers "Retry pull request" in its place, the view of a work item whose pull request stage stopped after its pull request opened, which offers "Retry pull request" above "Merge" standing disabled, the view of a work item whose pull request's body the watch did not rewrite for its head on GitHub, which says why under the pull request, and the view of a work item on a hotfix branch whose base names no hotfix prefix, the views of the work items made on "Review only", on "Inspection only" and on "Direct, no records", the view of a work item whose workflow's skeleton is `inspection-alone` and whose routing names the whole Owl Chain, stopped on that routing, the view of a work item whose route the orchestrator judged direct, with the step left for the person's look, the view of a work item whose frame stage failed, with the failure under its approval line, the view of a work item whose build of a phase failed, with the failure under its approval line, the step a build left for the person and a heavy decision first under the decisions, the view of a work item whose branch took another work item's unmerged commit, with the whole sentence of how to take that work, the view of a work item whose setup failed, scrolled to its setup, the view of a work item whose chain waits for its account's usage limit to reset, with the dialog of "Start now" open, a menu, the route dialog of a work item, a work item's view whose tabs carry each colour with a tab's menu open, the view of a work item whose Claude Code pane, listed again from its record after the daemon's end, offers its resume and says its turn was cut, the dialog of a repository's conversations with a row picked and a row whose folder and branch are gone, the rename dialog of a pane, "More tabs" open over a strip whose panes' tabs are wider than their part of it, the "New work item" form with "Review only" chosen, the "New work item" form listing a repository's issues, the "New work item" form with words typed and the issues GitHub's search found, the "New work item" form with two issues picked, the "New work item" form with one issue picked, asking what Create does, the "New work item" form with one issue picked and the remembered "Nothing: Owlery builds it" chosen in "Open", a repository's settings with keeping a worktree ready turned on, the Accounts dialog, the Accounts dialog while the login of an account "Add an account" adds runs, the Accounts dialog with the row that login named, the usage panel open over the usage meter, with the parked work item's view in front, the Machine dialog with a ready worktree's setup waiting at the place `ready`, the Machine dialog scrolled to its row "Hold runs at usage", the Settings dialog, the delete dialog of a work item with many commits, the archive dialog of a work item whose folder git lists, with an ignored folder it leaves out and a running pane, the restore dialog of a work item whose folder an archive removed, opened from the archived screen that marks its line, the sidebar where a filter and a search leave no repository, the dialog of the records place of a repository that holds every part and declares a list of accepted inspectors, the dialog of the records place moving the check under such a list, the dialog of a repository's shared workflows with a copy that has a newer version, the plan of that copy's update with the lines it removes and adds, that dialog listing a source, that dialog with the repositories GitHub's search found, answered again within the minute, that dialog listing a source at a GitHub address with each file's count and the note of the list of accepted inspectors, answered again within the minute, and that dialog offering the mark with what its setting does, the view of the finished work item once GitHub reads its pull request as conflicting, that view once a commit after the cleared one lapsed its inspection, that view once the base also names the hotfix prefix its branch starts with, with the hotfix sentence and the count of one hotfix merge the run stores, that view once the base names a check that runs the suite and GitHub lists none of that name, with "Merge" standing disabled, the view of a work item whose pull request merged, which offers "Archive", the view of the finished work item whose pull request's check failed, with that check's output shown under its row, the view of that work item with what other people wrote on its pull request beside the failed check's pick, and that view scrolled to the foot of its pull request section, with the button's sentence that names the request for changes it merges over, the dialog that opens a release, with a milestone's issues picked, that dialog while it asks for a proposal, that dialog with a proposal shown, that dialog with a proposal that failed, that dialog at a release whose close waits for the person's word on its number, that dialog at a release that kept its planned number with the sentence of why, the summary with the status line ending in the notice of a newer release, the update's dialog that "Check for Updates…" opens in an app that does not update itself, the update's dialog that notice opens, which offers "Download", the summary with the status line ending in how far that download is, the update's dialog that the notice of the update's failure opens, which says what failed and offers "Download again", the update's dialog that the notice of a downloaded release opens, which names the running sessions that keep running and offers "Restart", that dialog after "Restart", which says that the running sessions of a daemon started from inside the app's folder hold the install, the dialog of a repository's settle with a directory it removes and a directory it keeps, the dialog of the records place that a repository whose records stand in the earlier form opens at its registration, with the move of its records, whose paths read whole and wrap where they are wider than the dialog, and the dialog that publishes a draft release, with the note composed from its changelog fragments.
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 해결을 git이 만든 베이스 머지는 예외로, 검수를 그대로 두고 전체 검사는 [Owlery가 AICD를 돌리는 방식](aicd.ko.md#owlery가-aicd를-돌리는-방식)이 말하는 대로 다시 받습니다.
+  to: 해결을 git이 만든 베이스 머지는 예외로, 검수를 그대로 두고 전체 검사는 [Owlery가 AICD를 돌리는 방식](aicd.ko.md#owlery가-aicd를-돌리는-방식)이 다시 받는다고 말하는 때에만 다시 받습니다.
 - change
-  file: docs/design.md
-  section: A pull request that changes the window carries its screenshots
-  from: The view `merge-conflict` puts the file `sample-gh.conflict` in the daemon's run folder, where the stand-in then reads the pull request as conflicting, and presses the sidebar's refresh, and the view `merge-lapsed` commits a file after the cleared commit in that work item's worktree, so its inspection lapses, and the view `merge-hotfix` commits such a file again and commits on `main` a `config.json` whose `Hotfix prefix` is the start of that work item's branch up to its first slash, so the view offers "Merge" on a hotfix branch, with the count of the one merge under that exception the run stores with the repository before the app starts.
-  to: The view `merge-conflict` puts the file `sample-gh.conflict` in the daemon's run folder, where the stand-in then reads the pull request as conflicting, and presses the sidebar's refresh, and the view `merge-lapsed` commits a file after the cleared commit in that work item's worktree, so its inspection lapses, and the view `merge-hotfix` commits such a file again and commits on `main` a `config.json` whose `Hotfix prefix` is the start of that work item's branch up to its first slash, so the view offers "Merge" on a hotfix branch, with the count of the one merge under that exception the run stores with the repository before the app starts, and the view `merge-check` commits on `main` a `config.json` whose `Test runner` names a check the stand-in does not list and presses the refresh, so "Merge" stands disabled with the sentence that names it.
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: - **Claude Code 칸에서 일하면, 그 세션이 Owl Chain을 돌립니다.** Owl Chain을 쓰는 저장소에서는 칸의 세션이 자기가 만든 브랜치를 PR이 열리기 전에 리뷰 회차, 저장소의 전체 검사, 검수자까지 가져갑니다.
+  to: - **Claude Code 칸에서 일하면, 그 세션이 Owl Chain을 돌립니다.** Owl Chain을 쓰는 저장소에서는 칸의 세션이 자기가 만든 브랜치를 PR이 열리기 전에 리뷰 회차, 저장소의 전체 검사, 검수자까지 가져갑니다. 칸의 기준이 전체 검사를 돌리는 GitHub 검사를 밝혔으면 세션은 회차에서 바로 검수자로 가고, 그 검사는 PR이 열린 뒤에 돕니다.
+- change
+  file: docs/product.ko.md
+  section: 바탕: 작업함, Owl Chain, 검수 시트, 그리고 불러 쓰는 터미널
+  from: 패스, 고친 것을 읽는 리뷰 한 회차, 넓은 게이트, inspector, 그리고 새 head를 PR에 push하는 것입니다.
+  to: 패스, 고친 것을 읽는 리뷰 한 회차, 전체 검사, 검수자, 그리고 새 head를 PR에 push하는 것입니다. 작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝혔으면, 기기에서 도는 전체 검사 대신 그 검사가 push한 head에서 돕니다.
 - change
   file: docs/product.ko.md
   section: 검수
-  from: 합격한 head에서도 세 경우에는 단추가 눌리지 않고 그 밑에 까닭이 섭니다.
-  to: 합격한 head에서도 네 경우에는 단추가 눌리지 않고 그 밑에 까닭이 섭니다.
+  from: Owl Chain의 검수자는 리뷰 회차가 끝나고 전체 검사가 통과한 뒤에 일합니다.
+  to: Owl Chain의 검수자는 리뷰 회차가 끝나고 전체 검사가 통과한 뒤에 일합니다. 작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝혔으면 검수자는 회차가 끝나면 바로 일하고, Owlery는 PR의 head에서 그 검사가 통과한 뒤에만 합격한 head에서 머지합니다([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)).
 - change
   file: docs/product.ko.md
   section: 검수
-  from: 이때 까닭은 두 head를 대고, 브랜치를 push하거나 GitHub의 head를 브랜치에 가져오라고 알립니다.
-  to: 이때 까닭은 두 head를 대고, 브랜치를 push하거나 GitHub의 head를 브랜치에 가져오라고 알립니다. 넷째는 작업의 기준이나 PR이 GitHub에서 머지될 기준이 테스트 전체를 돌리는 검사를 밝혔고([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)), Owlery가 마지막으로 읽었을 때 그 검사가 PR의 head에서 통과해 있지 않을 때입니다. 이때 까닭은 그 검사의 이름과 거기서의 상태를 댑니다.
+  from: | gate | 전체 검사가 통과한 커밋 |
+  to: | gate | 전체 검사가 기기에서 통과한 커밋. 기록에 그런 실행이 있을 때만 |
+    | test runner | PR의 head에서 전체 검사를 돌리는 GitHub 검사. 작업의 기준이 밝혔을 때만. 앱이 기준에서 읽으며 어느 기록에도 없음 |
 - change
   file: docs/product.ko.md
   section: 검수
-  from: 누르면 브랜치의 head와 그 검수를 다시 읽고, GitHub의 PR head가 그 head일 때만 base에 걸린 GitHub의 규칙이 허락하는 방식([docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7)으로 사람의 `gh`를 통해 머지하며, 그 head를 밝혀서 움직인 head는 GitHub이 거절하게 합니다.
-  to: 누르면 브랜치의 head와 그 검수를 다시 읽고, GitHub의 PR head가 그 head일 때만 base에 걸린 GitHub의 규칙이 허락하는 방식([docs/aicd.ko.md *모든 워크플로에 성립하는 것*](aicd.ko.md#모든-워크플로에-성립하는-것) 7)으로 사람의 `gh`를 통해 머지하며, 그 head를 밝혀서 움직인 head는 GitHub이 거절하게 합니다. 합격한 head에서는 두 기준 가운데 어느 쪽이든 밝힌 검사가 있으면 그 검사가 거기서 통과했을 때만 머지합니다.
+  from: 베이스를 머지한 커밋은 [Owlery가 읽는 세 상태](aicd.ko.md#owlery가-읽는-세-상태)가 말하는 대로 검수를 그대로 두거나 효력을 잃게 하고, 전체 검사는 [Owlery가 AICD를 돌리는 방식](aicd.ko.md#owlery가-aicd를-돌리는-방식)의 머지 행이 말하는 대로 다시 받습니다.
+  to: 베이스를 머지한 커밋은 [Owlery가 읽는 세 상태](aicd.ko.md#owlery가-읽는-세-상태)가 말하는 대로 검수를 그대로 두거나 효력을 잃게 하고, 전체 검사는 [Owlery가 AICD를 돌리는 방식](aicd.ko.md#owlery가-aicd를-돌리는-방식)의 머지 행이 다시 받는다고 말하는 때에만 다시 받습니다.
 - change
   file: docs/product.ko.md
   section: 검수
-  from: 이 머지는 사람 자신의 것이므로 routing의 머지도, 사람이 머지하는 브랜치도 이것을 막지 않으며, 다른 모든 사람을 위해 base를 지키는 것은 필수 검사 `inspection`입니다.
-  to: 이 머지는 사람 자신의 것이므로 routing의 머지도, 사람이 머지하는 브랜치도 이것을 막지 않으며, 다른 모든 사람을 위해 base를 지키는 것은 필수 검사 `inspection`이고, base가 `Test runner`로 검사를 밝혔으면 ruleset이 함께 필수로 정해야 하는 그 검사입니다.
+  from: 곧 마지막 회차 뒤의 커밋을 놓고 리뷰 한 회차, 새 head에서 전체 검사, 그리고 검수자이고, 단계마다 프롬프트는 효력을 잃은 검수와 그 효력을 잃게 한 커밋을 밝힙니다.
+  to: 곧 마지막 회차 뒤의 커밋을 놓고 리뷰 한 회차, 작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝히지 않았으면 새 head에서 전체 검사, 그리고 검수자이고, 단계마다 프롬프트는 효력을 잃은 검수와 그 효력을 잃게 한 커밋을 밝힙니다.
 - change
   file: docs/product.ko.md
-  section: 검수
-  from: check: apps/desktop/test/merge-offer.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-pull-request-view.test.ts apps/desktop/test/view-records.test.ts
-  to: check: apps/desktop/test/merge-offer.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/merge-pull-request-view.test.ts apps/desktop/test/view-records.test.ts
+  section: 검수는 제품의 것이고, 어디서든 같은 모양으로 나옵니다
+  from: | 검수 기록 | 어느 커밋을 어느 기준에 대해 판정했는지, 전체 검사가 통과한 커밋과 그 실행이 판정한 커밋에서도 성립하는지, 리뷰 회차 수, 판정.
+  to: | 검수 기록 | 어느 커밋을 어느 기준에 대해 판정했는지, 전체 검사가 통과한 커밋과 그 실행이 판정한 커밋에서도 성립하는지(기록에 그런 실행이 있을 때), 리뷰 회차 수, 판정.
+- change
+  file: docs/product.ko.md
+  section: 검수는 제품의 것이고, 어디서든 같은 모양으로 나옵니다
+  from: 모두 같은 기록을 읽음 |
+  to: 모두 같은 기록을 읽음. 검수 시트와 PR 본문은 작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝혔으면 그 이름도 댐 |
+- change
+  file: docs/product.ko.md
+  section: 파일 탐색기와 편집기
+  from: 검수는 저장소에 정해 둔 전체 검사 명령을 그 커밋에서 다시 돌린 결과에만 기댑니다.
+  to: 테스트 결과 가운데 검수가 기대는 것은 저장소에 정해 둔 전체 검사 명령을 Owlery의 코드가 돌린 결과뿐입니다. 작업의 기준이 그 명령을 돌리는 GitHub 검사를 밝혔으면 검수는 어떤 테스트 결과에도 기대지 않고, Owlery가 합격한 head에서 하는 머지가 그 검사의 통과에 기댑니다.
+- change
+  file: docs/product.ko.md
+  section: 검수가 보장하는 것과 보장하지 않는 것
+  from: - **어느 검수자 모듈 아래의 검수든 보장하는 것:** 저장소가 전체 검사의 입력으로 밝힌 경로에서 트리가 검수한 커밋과 같은 커밋에서 전체 검사가 통과했다는 것, 그리고 작업을 하나도 만들지 않은 검수자가 이슈와 트리를 대조했다는 것.
+  to: - **어느 검수자 모듈 아래의 검수든 보장하는 것:** 작업을 하나도 만들지 않은 검수자가 이슈와 트리를 대조했다는 것. 그리고 작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝히지 않았으면, 저장소가 전체 검사의 입력으로 밝힌 경로에서 트리가 검수한 커밋과 같은 커밋에서 전체 검사가 통과했다는 것.
+- change
+  file: docs/product.ko.md
+  section: 검수가 보장하는 것과 보장하지 않는 것
+  from: 데몬은 그 검사를 모두 검수 앞에서 돌리고, 하나라도 실패하면 검수는 돌지 않으며, 검수는 어느 검사가 돌았는지 밝힙니다([docs/aicd.ko.md](aicd.ko.md#owl-chain에만-있는-것)).
+  to: Owlery는 그 검사를 모두 검수 앞에서 돌리되, 전체 검사는 기준이 그런 검사를 밝히지 않았을 때만 돌립니다. 하나라도 실패하면 검수는 돌지 않으며, 검수는 어느 검사가 돌았는지 밝힙니다([docs/aicd.ko.md](aicd.ko.md#owl-chain에만-있는-것)).
+- change
+  file: docs/product.ko.md
+  section: 검수가 보장하는 것과 보장하지 않는 것
+  from: 검수자는 그런 기록에서 만난 문장을 검수한 커밋이 부정하면 적어 두기만 하고, 그것으로 `withheld`를 내지 않습니다.
+  to: 검수자는 그런 기록에서 만난 문장을 검수한 커밋이 부정하면 적어 두기만 하고, 그것으로 `withheld`를 내지 않습니다. 작업의 기준이 전체 검사를 돌리는 GitHub 검사를 밝혔으면 검수는 테스트 전체를 두고도 아무것도 보장하지 않습니다. 그것을 보장하는 것은 PR의 head에서 그 검사가 통과했다는 사실입니다. Owlery가 합격한 head에서 하는 머지는 모두 그 통과를 기다리고, GitHub 페이지에서 하는 머지는 기준의 규칙이 그 검사를 요구할 때만 기다립니다.
+- change
+  file: docs/product.md
+  section: What we promise
+  from: Design, implementation, review rounds, the broad gate and the independent verdict then run without the person.
+  to: Design, implementation, review rounds, the broad gate and the independent verdict then run without the person. Where the repository names the check on GitHub that runs its broad gate, that check runs it on the pull request after the verdict.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Wherever the work happens, a commit that lands after the inspection lapses it, but for a merge of the base whose resolution git made, which keeps it and owes the broad gate as [How Owlery runs AICD](aicd.md#how-owlery-runs-aicd) says.
+  to: Wherever the work happens, a commit that lands after the inspection lapses it, but for a merge of the base whose resolution git made, which keeps it and owes the broad gate where [How Owlery runs AICD](aicd.md#how-owlery-runs-aicd) says it does.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: - **Work in a Claude Code pane, and its session runs the Owl Chain.** In a repository on the Owl Chain the pane's session takes the branch it built through the review rounds, the repository's broad gate and the inspector, before the pull request opens.
+  to: - **Work in a Claude Code pane, and its session runs the Owl Chain.** In a repository on the Owl Chain the pane's session takes the branch it built through the review rounds, the repository's broad gate and the inspector, before the pull request opens. Where the pane's base names the check on GitHub that runs the broad gate, the session goes from the rounds to the inspector, and that check runs once the pull request is open.
+- change
+  file: docs/product.md
+  section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
+  from: Where Owlery's chain runs the work item, the hand runs the way back to its end: the pass, one review round over the fix, the broad gate, the inspector, and the push of the new head to the pull request.
+  to: Where Owlery's chain runs the work item, the hand runs the way back to its end: the pass, one review round over the fix, the broad gate, the inspector, and the push of the new head to the pull request. Where the work item's base names the check on GitHub that runs the broad gate, that check runs on the pushed head in place of the gate on the machine.
 - change
   file: docs/product.md
   section: The inspection
-  from: At a cleared head it stands disabled too, with the reason under it, in three cases.
-  to: At a cleared head it stands disabled too, with the reason under it, in four cases.
+  from: The Owl Chain's inspector works after the review rounds end and the broad gate passes.
+  to: The Owl Chain's inspector works after the review rounds end and the broad gate passes. Where the work item's base names the check on GitHub that runs the broad gate, the inspector works once the rounds end, and Owlery merges at a cleared head only after that check passed on the pull request's head ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)).
 - change
   file: docs/product.md
   section: The inspection
-  from: The third is where the branch's head, as Owlery last read it, is not the pull request's head on GitHub, as Owlery last read it, as after a way back to a cleared inspection that pushed nothing, and the reason names both heads and tells the person to push the branch, or bring GitHub's head into it.
-  to: The third is where the branch's head, as Owlery last read it, is not the pull request's head on GitHub, as Owlery last read it, as after a way back to a cleared inspection that pushed nothing, and the reason names both heads and tells the person to push the branch, or bring GitHub's head into it. The fourth is where the work item's base, or the base the pull request merges into on GitHub, names the check that runs the suite ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)) and that check, as Owlery last read it, has not passed at the pull request's head, and the reason names the check and its state there.
+  from: | gate | The commit on which the broad gate passed |
+  to: | gate | The commit on which the broad gate passed on the machine, where the records hold such a run |
+    | test runner | The check on GitHub that runs the broad gate on the pull request's head, where the work item's base names one. The app reads it at the base, and no record holds it |
 - change
   file: docs/product.md
   section: The inspection
-  from: A press reads the branch's head and its inspection again, and merges through the person's `gh`, with the method the base's rules on GitHub allow ([docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7), only where the pull request's head on GitHub is that head, naming it so that GitHub refuses one that moved.
-  to: A press reads the branch's head and its inspection again, and merges through the person's `gh`, with the method the base's rules on GitHub allow ([docs/aicd.md *What holds for every workflow*](aicd.md#what-holds-for-every-workflow) 7), only where the pull request's head on GitHub is that head, naming it so that GitHub refuses one that moved, and at a cleared head only where the check that either of those bases names, where one does, passed there.
+  from: A merge of the base keeps it or lapses it as [The three states, as Owlery reads them](aicd.md#the-three-states-as-owlery-reads-them) says, and owes the broad gate as the row of a merge in [How Owlery runs AICD](aicd.md#how-owlery-runs-aicd) says.
+  to: A merge of the base keeps it or lapses it as [The three states, as Owlery reads them](aicd.md#the-three-states-as-owlery-reads-them) says, and owes the broad gate where the row of a merge in [How Owlery runs AICD](aicd.md#how-owlery-runs-aicd) says it does.
 - change
   file: docs/product.md
   section: The inspection
-  from: The merge is the person's own, so neither the routing's merge nor the branches the person merges hold it, and what protects a base for everyone else is the required check `inspection`.
-  to: The merge is the person's own, so neither the routing's merge nor the branches the person merges hold it, and what protects a base for everyone else is the required check `inspection`, and beside it the check the base names in `Test runner`, where it names one, which the base's ruleset has to require too.
+  from: A press starts the daemon's chain on the work item, and the chain of the pane's session owes the same steps from the same records: one review round over the commits after the last round, the broad gate on the new head, and the inspector, each prompt naming the inspection that lapsed and the commits that lapsed it.
+  to: A press starts the daemon's chain on the work item, and the chain of the pane's session owes the same steps from the same records: one review round over the commits after the last round, the broad gate on the new head where the work item's base names no check on GitHub that runs it, and the inspector, each prompt naming the inspection that lapsed and the commits that lapsed it.
 - change
   file: docs/product.md
-  section: The inspection
-  from: check: apps/desktop/test/merge-offer.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/merge-pull-request-view.test.ts apps/desktop/test/view-records.test.ts
-  to: check: apps/desktop/test/merge-offer.test.ts apps/desktop/test/daemon-merge-pull-request.test.ts apps/desktop/test/test-runner-press.test.ts apps/desktop/test/merge-pull-request-view.test.ts apps/desktop/test/view-records.test.ts
+  section: The inspection belongs to the product and looks the same everywhere
+  from: | Inspection record | Which commit was judged against which base, the commit the broad gate passed on and whether its run holds at the judged commit, the number of review rounds and the verdict.
+  to: | Inspection record | Which commit was judged against which base, the commit the broad gate passed on and whether its run holds at the judged commit, where the records hold such a run, the number of review rounds and the verdict.
+- change
+  file: docs/product.md
+  section: The inspection belongs to the product and looks the same everywhere
+  from: All of them read the same record |
+  to: All of them read the same record. The sheet and the PR body also name the check on GitHub that runs the broad gate, where the work item's base names one |
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: The inspection relies only on the result of rerunning, on that commit, the broad gate command set in the repository.
+  to: Of the suite's results, the inspection relies only on a run of the broad gate command set in the repository that Owlery's code made, and where the work item's base names the check on GitHub that runs that command, on none, and Owlery's merge at a cleared head on that check's pass.
+- change
+  file: docs/product.md
+  section: What an inspection guarantees and what it doesn't
+  from: - **Guarantees, for an inspection under any inspector module:** that the broad gate passed on a commit whose tree, at the paths the repository names as the gate's input, is the inspected commit's, and that an inspector that built none of the work checked the tree against the issue.
+  to: - **Guarantees, for an inspection under any inspector module:** that an inspector that built none of the work checked the tree against the issue, and, where the work item's base names no check on GitHub that runs the broad gate, that the broad gate passed on a commit whose tree, at the paths the repository names as the gate's input, is the inspected commit's.
+- change
+  file: docs/product.md
+  section: What an inspection guarantees and what it doesn't
+  from: The daemon runs each of them before the inspection, a failed one stops it, and the inspection says which checks ran ([docs/aicd.md](aicd.md#what-is-the-owl-chains-alone)).
+  to: Owlery runs each of them before the inspection, the broad gate only where the base names no such check, and a failed one stops it. The inspection says which checks ran ([docs/aicd.md](aicd.md#what-is-the-owl-chains-alone)).
+- change
+  file: docs/product.md
+  section: What an inspection guarantees and what it doesn't
+  from: The inspector notes a sentence it met there that the inspected commit contradicts, and withholds on none.
+  to: The inspector notes a sentence it met there that the inspected commit contradicts, and withholds on none. Where the work item's base names the check on GitHub that runs the broad gate, an inspection guarantees nothing of the suite either: that check's pass on the pull request's head does, which each merge Owlery makes at a cleared head waits for, and which a merge on GitHub's own page waits for only where the base's rules require it.
+- change
+  file: docs/testing.ko.md
+  section: GitHub의 `check`
+  from: "맥os가문제라면 어차피 브로드게이트로 로컬에서전체테스트하니까 리눅스 윈도우만 둘까?" 그리고 호스팅 실행을 릴리스의 PR에만 두자는 제안에 "그렇게하자".
+  to: "맥os가문제라면 어차피 브로드게이트로 로컬에서전체테스트하니까 리눅스 윈도우만 둘까?" 그리고 호스팅 실행을 릴리스의 PR에만 두자는 제안에 "그렇게하자". 그래서 이 저장소의 `agentory/config.json`은 `Test runner`에 아무 검사도 밝히지 않습니다([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)). 릴리스 브랜치로 향하는 PR의 어떤 검사도 테스트 묶음을 돌리지 않아 그것을 책임질 검사가 없고, 여기서는 Owlery의 체인이 전체 검사를 계속 기기에서 돌립니다.
+- change
+  file: docs/testing.md
+  section: `check` on GitHub
+  from: The owner set this on 2026-12-16: "맥os가문제라면 어차피 브로드게이트로 로컬에서전체테스트하니까 리눅스 윈도우만 둘까?", then, on keeping the hosted run for the release's pull request alone, "그렇게하자".
+  to: The owner set this on 2026-12-16: "맥os가문제라면 어차피 브로드게이트로 로컬에서전체테스트하니까 리눅스 윈도우만 둘까?", then, on keeping the hosted run for the release's pull request alone, "그렇게하자". So this repository's `agentory/config.json` names no check in `Test runner` ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)): no check of a pull request into a release branch runs the suite, so none could answer for it, and Owlery's chain keeps running the broad gate on the machine here.
 
 ## Removes
 

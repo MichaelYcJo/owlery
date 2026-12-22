@@ -12,7 +12,8 @@
 | The desktop app's whole suite with the fix pass over round 1, the files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
 | The desktop app's whole suite with phase 4's change, the test files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
 | The two committed shots of the view merge-check, which draw the sheet's row whose words phase 4 changed, taken again and looked at | before the preflight: the orchestrator runs pnpm --filter @owlery/desktop run screenshots and compares that view |
+| The desktop app's whole suite with phase 5's change, the test files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
 
 ## Not done
 
-- The role bundle's texts and the policy documents still say that the broad gate runs before every inspection. `frame/plan.md` *Phases* gives them to phase 5, and `trail/phases/phase-4.md` *What phase 5 needs* lists them.
+- The first commit of phase 5, `0c9d891c0`, holds its `AICD-Routing:` line above a blank line, so git reads it as text of the body and not as a trailer. The branch rewrites no commit, and each later commit of the phase holds it as a trailer.

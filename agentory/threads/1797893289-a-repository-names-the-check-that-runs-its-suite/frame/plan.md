@@ -32,16 +32,16 @@ A phase runs its test files from `apps/desktop` with `node scripts/test-in-elect
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
 | 1 | nothing | The daemon reads the check a repository names, and its own merge waits for that check to pass. *Scope* items 1 to 4 and 12. Delivers H1, H2 and H3 | The launcher and the typecheck above. The issue's second *Done when* item: the case of row 34, which reads `agentory/config.json` in the tree. The issue's first *Done when* item, its half on the check's result: the verdict's reader over the answer of `gh pr view <N> --json headRefOid,statusCheckRollup` for a pull request of this repository, once for a name the answer lists and once for a name it does not. That run reads a pull request on GitHub, so the orchestrator takes it | 8ae6d9638 |
-| 2 | H1, H2, H3 | A person's "Merge" in a work item's view waits for the same check and says why, and the inspection sheet and the pull request's body name the check. *Scope* items 5, 6 and 14, and three rows of `frame/design.md` *Rule changes*, each on `docs/aicd.md`: the row on *The root and its configuration*, the row on *The inspection and its check* that opens "A repository names the check", and the row on *What holds for every workflow* item 7 | The launcher and the typecheck above; `pnpm --filter @owlery/desktop run test:app` where a built-app file reads the view; `pnpm --filter @owlery/desktop run screenshots` for each view whose shot the work item commits; `node scripts/documents-check.mjs`. A case of the press that runs the daemon against the repository's sample `gh` holds row 18 | 74c98cd51 |
+| 2 | H1, H2, H3 | A person's "Merge" in a work item's view waits for the same check and says why, and the inspection sheet and the pull request's body name the check. *Scope* items 5, 6 and 14, and three rules of `docs/aicd.md`: the one on *The root and its configuration*, the one on *The inspection and its check* that opens "A repository names the check", and *What holds for every workflow* item 7 | The launcher and the typecheck above; `pnpm --filter @owlery/desktop run test:app` where a built-app file reads the view; `pnpm --filter @owlery/desktop run screenshots` for each view whose shot the work item commits; `node scripts/documents-check.mjs`. A case of the press that runs the daemon against the repository's sample `gh` holds row 18 | 74c98cd51 |
 | 3 | H1 | The pull request check asks for no gate record where the base names a check. *Scope* item 7. Delivers H4 | The launcher above, over the test files that run `chain_check.py`. The check's own entry point run over a scratch clone whose baseline names a check and whose work item holds no `trail/gate.md`, which the crafter takes | 38e5ede06 |
 | 4 | H1, H4 | The chain takes no local run of the broad gate where the base names a check, and the inspector is told so. *Scope* items 8 and 9 | The launcher and the typecheck above. The issue's first *Done when* item, its half on the local run: the built chain command, asked which step is owed in a scratch clone whose base names a check and whose rounds have settled, answers the inspection and no gate. The crafter takes it | 733126431 |
-| 5 | H1, H2, H4 | The roles' texts and the policy documents say what a named check changes. *Scope* items 10, 11 and 13, with each rule of *The rules phase 5 writes* below | The launcher above, over the test files that read the bundle's texts and the documents; `node scripts/documents-check.mjs`. Each text is held by a case that reads it in the tree (row 33) | |
+| 5 | H1, H2, H4 | The roles' texts and the policy documents say what a named check changes. *Scope* items 10, 11 and 13, with each rule of *The rules phase 5 writes* below | The launcher above, over the test files that read the bundle's texts and the documents; `node scripts/documents-check.mjs`. Each text is held by a case that reads it in the tree (row 33) | 490e0d244 |
 
 The fast checks, which the issue asked for until 2026-12-22, are no phase here (`frame/design.md` *Out* item 1).
 
 ### The rules phase 5 writes
 
-Each row names both editions of its document, and the build writes both. `frame/design.md` *Rule changes* holds the rules phases 1 to 3 wrote, as items that quote their documents, and gains an item for each row here once its document holds it.
+Each row names both editions of its document, and the build writes both. `frame/design.md` *Rule changes* holds the rules phases 4 and 5 wrote, as items that quote their documents. The rules phases 1 to 3 wrote merged with pull request #1804.
 
 | Rule | Document |
 |---|---|
@@ -72,10 +72,16 @@ Phases 1 to 3 wait for no item above: they change the merges, the window, the pu
 
 ## Operational impact
 
-- **A new key.** `agentory/config.json` may hold `Test runner`. A repository that holds none, this one among them, runs as it did.
-- **Before a repository names a check, it moves its pull request check.** The workflow `owlery-inspection.yml` fetches Owlery's check at one release. A check of a release that does not read the key refuses a work item with no gate record, so the check `inspection` fails on each pull request until the workflow names a release whose check reads the key.
-- **A person's merge on GitHub's own page is held by the base's ruleset alone.** The person who names a check also makes it a required check of the base.
-- **A daemon of an earlier release** in such a repository takes the local run and merges without reading the named check.
+- **What a repository does to turn this on.** A person takes four steps, in this order:
+  1. Move the workflow `owlery-inspection.yml` to a release of Owlery whose pull request check reads `Test runner`. A check of an earlier release refuses a work item with no gate record, so `inspection` fails on each pull request until then.
+  2. Confirm that the check on GitHub runs the `Broad gate` command of `agentory/config.json` on every pull request into the base. Owlery does not confirm it.
+  3. Make that check a required check in the base's ruleset. A merge on GitHub's own page is held by the ruleset alone.
+  4. Commit the check's name, as GitHub lists it on a pull request, as `Test runner` of `agentory/config.json`, and merge that commit into the base.
+- **What changes there.** Owlery's chain and the chain command of a pane take no run of the broad gate on the machine and owe the inspection once the rounds settle. The inspector module's other checks still run on the machine. Each merge Owlery makes of a work item's pull request at a cleared head, and a person's "Merge" there, waits until the check passed at the pull request's head. A failure of the suite then shows after the inspection, and its fix takes the inspector again.
+- **Which base answers.** Owlery reads the key at the base of the work item and never at the branch's head, so the work item that adds the key still takes the local run. A work item whose base is stored as a commit keeps that commit's answer.
+- **To turn it off,** a person removes the key from the base or sets it to `local`. A work item cleared with no local run then owes that run before its next step.
+- **What changes for a repository that names no check, this one among them.** Its chain takes the local run before the inspection as it did. A merge of a pull request into another branch than the work item's stored base waits until the clone holds that branch, since Owlery reads the key there too; the first part, pull request #1804, brought that hold.
+- **A daemon of an earlier release** takes the local run in a repository that names a check, and merges without reading that check.
 - No migration, no environment variable and no dependency is added. This pull request carries no version move.
 
 ## Judgments of the run
