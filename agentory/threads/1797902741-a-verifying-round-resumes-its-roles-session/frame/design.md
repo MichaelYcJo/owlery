@@ -156,6 +156,6 @@ The orchestrator of the release that carries the work takes it once five resumed
 ## Removes
 
 - nothing
-  why: the work adds a second way to start two stages, and the fresh start stays for every case H4 leaves out. The sentences it takes back are the `from` texts of `## Rule changes` and the docstrings of *Scope* item 6. The mechanism it adds has its own way out, *The reading that shows the saving*.
+  why: the work adds a second way to start a verifying round, and with phase 3 a later inspection, and the fresh start stays for every case H4 leaves out. The sentences it takes back are the `from` texts of `## Rule changes` and the docstrings of *Scope* item 6. The mechanism it adds has its own way out, *The reading that shows the saving*.
 
 Framed 2026-12-22 by framer, before the build.
