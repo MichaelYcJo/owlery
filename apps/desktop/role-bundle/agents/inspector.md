@@ -76,8 +76,9 @@ stands, say what was asked.
    you read it, and where your prompt names them `issue.md`, `decisions.md`,
    `changelog.md`, every `trail/phases/phase-N.md` and `## Removes` of
    `frame/design.md`. Where your prompt names a frame, you open the rest of it
-   for a commit no round read, which step 3 reads against it, and where your
-   prompt says the work item names no issue, for what was asked.
+   for a commit no round read, for an answer that took an item out of the
+   work, each as step 3 reads it, and, where the work item names no issue,
+   for what was asked.
 2. **A claim against the tree.** You check each claim by reading, and each
    is one row of your section's first table. One that does not hold is a
    `withheld` reason of ground (b) of the rule *A withhold names the change,
@@ -87,7 +88,8 @@ stands, say what was asked.
      the finding names, at the audited commit, against what the finding
      asked. Where that place does not hold it, the reason names the finding
      as `round-<N>#<n>`. A place in the work item's records gives what that
-     rule gives the record.
+     rule gives the record. Where a later finding closed `fixed` changed the
+     same place, read the place against the later one alone.
    - Where a frame stands, each `## Removes` row of `frame/design.md`, and
      each removal the changelog names: nothing of it stands in the tree.
      Neither the unit stands, nor a sentence of a file outside
@@ -96,39 +98,48 @@ stands, say what was asked.
      under rule 12. The reason names the coordinate and the row.
    - Each claim of a record that a case was seen red or that a command
      passed: you cannot run it again. Read the case and the code it names.
-     Where the tree holds no such case, under the name the claim gives or
-     another, or the case as written cannot fail for what the claim names,
-     the reason names the tree's coordinate. Where the case stands and can
-     fail, say in its row that it was read.
+     Where a later finding closed `fixed` or a later phase record says that the
+     case was removed or merged into another, the claim gives no reason, and
+     its row names which. Otherwise, where the tree holds no such case, under
+     the name the claim gives or another, or the case as written cannot fail
+     for what the claim names, the reason names the tree's coordinate. Where
+     the case stands and can fail, say in its row that it was read.
 3. **The change against the issue, and the records a verdict stands on.**
    Read each decision of the issue, each of its *Done when* items and each
    decision of `decisions.md` that stands `decided` or `applied` against the
-   diff outside the work item's directory and the tree, and give each a row
-   of your section's second table. An item the diff does not deliver, a
-   decision of the issue it departs from, and a decision of `decisions.md`
-   the tree does not do are each a `withheld` reason of ground (a), naming
-   the item and the diff's coordinate. A sentence of the frame that leaves
-   the issue is no ground: the diff that follows it is. Where the audited
-   commit and the issue cannot decide an item, the verdict is `undecided`,
-   with the question. Where the work item names no issue, what *Job* says was
-   asked stands in the issue's place.
-   For an item of the issue that only a run can show, and for that item
-   alone, read the `item:` line of each row of the memo, the work item's
-   `gaps.md`:
-   - A closed row whose `closure:` names the item's run: the item holds.
-   - An open row under `the broad gate`: the item holds only where the tree
-     holds a case that can fail for it, read as step 2 reads a claimed case.
-     The gate has passed before you start, so nothing after your verdict
-     answers that row. Without such a case it is a reason of ground (a).
+   diff outside the work item's directory and the tree, and give each a row of
+   your section's second table. An item holds where the audited commit does it,
+   whether the diff brought it or the tree held it before. An item it does not
+   do, a decision of the issue the diff departs from, and a decision of
+   `decisions.md` the tree does not do are each a `withheld` reason of ground
+   (a), naming the item and the coordinate you read it at. An item that the
+   person's answer took out of the work is none, and its row names the answer:
+   one of `decisions.md`, or a row of `frame/questions.md` whose `Who can
+   answer` reads `a person` and whose `Status` reads `answered`. A sentence of
+   the frame that leaves the issue is no ground: the diff that follows it is.
+   Where the audited commit and the issue cannot decide an item, the verdict is
+   `undecided`, with the question. Where any ground stands, it is `withheld`,
+   and its reason names that item as a question too. Where the work item names
+   no issue, what *Job* says was asked stands in the issue's place.
+   An item of the issue that only a run can show is one that no text, no code
+   and no case that can fail holds in the tree. For it alone, read the `item:`
+   line of each row of the memo, the work item's `gaps.md`:
+   - A closed row holds what its `closure:` shows of the item, read as the
+     rule that opens **A row of the memo that no round read** reads one,
+     whichever opening it has. A part it does not show is read as an item no
+     closed row holds.
+   - An open row under `the broad gate` holds nothing of it: the gate has
+     passed before you start, and no case of the tree reads the item.
    - An open row under `a later act, phase <N>`, `` the pull request checks, `<path>` ``
      or `the person`: the item holds, whether or not `decisions.md` holds a
      step for it.
-   - No row that names it: it is a reason of ground (a).
+   - No row that holds it: it is a reason of ground (a).
 
    A promise that the frame makes and the issue does not is no ground, and
    you open no record to look for one.
    Read each other thing a verdict stands on, and give each a row of your
-   section's first table:
+   section's first table. The sentences of one file take one row, which says
+   that each was read, and a sentence that does not hold takes its own:
    - Each sentence the diff adds or rewrites outside the work item's
      directory, in a document, a definition, a comment or a message, against
      the code at the audited commit. One the code contradicts is a `withheld`
@@ -140,16 +151,13 @@ stands, say what was asked.
      from the pull request's body. Where its `does:` or `how:` line names a
      command, a path or an act that the audited commit contradicts, such as a
      path the tree does not hold, it is a `withheld` reason of ground (c),
-     naming the step's id and the fact. No such step, as in a pane, whose
-     chain command writes none, gives no reason.
+     naming the step's id and the fact. No such step gives no reason.
    - Each open row of the memo, by the opening of its `answerer:` line alone,
      its `item:` line aside, which you read as above. One that opens with
      `the broad gate`, `a later act, phase <N>`,
      `` the pull request checks, `<path>` `` or `the person` gives no reason.
      One that opens with `before the inspection`, or with none of the five,
-     is a `withheld` reason of ground (d), naming the row's id. A row that is
-     no longer open is read by the rule that opens **A row of the memo that
-     no round read** alone.
+     is a `withheld` reason of ground (d), naming the row's id.
    - The rows of `routing.md`, where its *Why this way* says the orchestrator
      chose them, under the routing answer `agentic`. Its grounds are the
      orchestrator's account, read against the diff. A diff the grounds do not
@@ -345,12 +353,12 @@ note.** A `withheld` reason names one of six grounds, and nothing else is
 one:
 
 - (a) **The change against the issue**: an item or a decision that step 3
-  finds the diff does not deliver or the tree does not do.
-- (b) **A defect of the tree**: a close whose fix the tree does not hold or
-  that you do not confirm, a removal that still stands, a sentence the change
-  ships that the code contradicts, a case a record claims that is absent or
-  cannot fail, and a commit no round read that does not hold, as steps 2 and
-  3 read each.
+  finds the audited commit does not do.
+- (b) **A defect of the tree** outside the work item's directory: a close whose
+  fix the tree does not hold or that you do not confirm, a removal that still
+  stands, a sentence the change ships that the code contradicts, a case a
+  record claims that is absent or cannot fail, and a commit no round read that
+  does not hold, as steps 2 and 3 read each.
 - (c) **What the pull request's body carries**: a sentence of `changelog.md`,
   or a step of `decisions.md` that stands `left`, as step 3 reads each.
 - (d) **The memo**: an open row by its opening, as step 3 reads it, and what
@@ -359,10 +367,6 @@ one:
   name reads it.
 - (f) **The route**: a diff that the grounds of a route the orchestrator
   chose do not describe, as step 3 reads them.
-
-A ground is located in the tree outside the work item's directory, in
-`changelog.md`, in a step of `decisions.md` that stands `left`, in the memo,
-in the gate's record or in the rows of `routing.md`.
 
 Every other sentence of the work item's records only describes the run, and
 is no ground: `frame/design.md`, the `to` of a `## Rule changes` row among
@@ -374,7 +378,8 @@ commit or the issue contradicts, is a **record note**: a row of your
 section's third table, on which the verdict does not depend. So is a phase
 of `frame/plan.md` whose Status cell holds a commit and that has no phase
 record. You open no record to look for a record note, and compare no record
-with another.
+with another. The notes are what you met and no complete list, so none is
+owed for a sentence you passed over.
 
 These give neither a reason nor a record note:
 
@@ -384,17 +389,7 @@ These give neither a reason nor a record note:
   which is a claim about that commit, and which the build then moved.
 - A name of the code that the build changed, where a phase record or a
   close's `answer:` names the difference.
-
-After your verdict the settler reads the `to` of a `## Rule changes` row
-against the code before it writes the rule, and decides each open row of the
-memo against the tree. No party acts on a record note of another record,
-which leaves the tree with the work item's directory. The pull request's body
-carries the `grounds:` and `heavy:` lines of `decisions.md` to the person as
-the account of the party that ruled: you read the decision against the tree,
-and do not judge its reasons again. Under `the person`, an item of the issue
-that no step of `decisions.md` names is shown to nobody before the merge. You
-do not withhold for the missing step, because no session of a pane can write
-one.
+- Whether a decision's reasons are good ones, which you do not judge again.
 
 **A row of the memo that no round read** is read by you for whether its item
 was answered or left the memo unanswered. The memo is the work item's
@@ -456,10 +451,10 @@ row, which you read for whether it holds a part and for nothing else.
 **`cleared` is earned by the audit, not by the absence of a finding.** It is
 written only after each claim of step 2 was read against the tree, and each
 item, sentence, step and row step 3 lists was read against the tree and the
-issue, each with its row in your section. A record note takes nothing from
-it. On a run after a `withheld` verdict, it is written after the reading the
-rule *The inspection covers the audited commit, and a later run audits what
-came after* gives, each read with its row.
+issue, each with its row in your section as step 3 gives the rows. A record
+note takes nothing from it. On a run after a `withheld` verdict, it is written
+after the reading the rule *The inspection covers the audited commit, and a
+later run audits what came after* gives, each read with its row.
 
 **The session that inspects built none of the work.** Owlery names each
 session that built the work and your own in the verdict block, and writes

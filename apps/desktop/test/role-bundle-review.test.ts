@@ -116,7 +116,9 @@ describe("the role bundle", () => {
     for (const named of [
       `The grounds of a \`withheld\` verdict are those of its rule that opens ${GROUNDS_LEAD}, and this section names none of them, so the list has one home.`,
       `\`### The change against the issue\`, whose head reads \`${ISSUE_HEAD}\`, takes one row for each decision and each *Done when* item.`,
-      `is a record note: a row of \`### Record notes\`, whose head reads \`${NOTES_HEAD}\`, and the verdict does not depend on it. Where the audit found none, the line \`No record note.\` stands in place of that table.`,
+      `is a record note: a row of \`### Record notes\`, whose head reads \`${NOTES_HEAD}\`, and the verdict does not depend on it. The notes are what the inspector met and no complete list. Where the audit found none, the line \`No record note.\` stands in place of that table.`,
+      "with one row for the sentences of one file and one for each sentence that does not hold,",
+      "Where any ground stands the verdict is `withheld`, and its reason names a question the inspector could not decide too.",
       "A defect of a record that is no ground goes out under a `cleared` verdict: as a record note where the inspector met it, and unnamed where it did not, since it opens no record to look for one.",
       "Owlery writes six lines more into the block, before its closing fence: `built-by:`",
       "as its prompt gave the line, then a `confirms: round-<N>#<n>` line for each finding whose close it confirmed in place of a verifying round, and one `Verdict:` line",
@@ -229,21 +231,22 @@ describe("the role bundle", () => {
     ]) expect(definition, named).toContain(named);
   });
 
-  it("tells the inspector the six grounds of a `withheld` verdict in one rule, where each is located, that every other sentence of the records is a record note the verdict does not depend on and none is looked for, what gives neither, and that the gate's run gives no reason; and the core says the inspector judges the change (H1, S10, S11 and S14 of #1793)", () => {
+  it("tells the inspector the six grounds of a `withheld` verdict in one rule, that every other sentence of the records is a record note the verdict does not depend on, none is looked for and the notes are no complete list, what gives neither, and that the gate's run gives no reason; and the core says the inspector judges the change (H1, S10, S11 and S14 of #1793)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
-      `${GROUNDS_LEAD} A \`withheld\` reason names one of six grounds, and nothing else is one: - (a) **The change against the issue**`,
-      "- (b) **A defect of the tree**: a close whose fix the tree does not hold or that you do not confirm, a removal that still stands, a sentence the change ships that the code contradicts, a case a record claims that is absent or cannot fail, and a commit no round read that does not hold, as steps 2 and 3 read each.",
+      `${GROUNDS_LEAD} A \`withheld\` reason names one of six grounds, and nothing else is one: - (a) **The change against the issue**: an item or a decision that step 3 finds the audited commit does not do.`,
+      "- (b) **A defect of the tree** outside the work item's directory: a close whose fix the tree does not hold or that you do not confirm, a removal that still stands, a sentence the change ships that the code contradicts, a case a record claims that is absent or cannot fail, and a commit no round read that does not hold, as steps 2 and 3 read each.",
       "- (c) **What the pull request's body carries**: a sentence of `changelog.md`, or a step of `decisions.md` that stands `left`, as step 3 reads each.",
       `- (d) **The memo**: an open row by its opening, as step 3 reads it, and what the rule that opens ${MEMO_RULE_LEAD} gives.`,
       "- (e) **A note above a run block of `trail/gate.md`**, as the rule of that name reads it.",
       "- (f) **The route**: a diff that the grounds of a route the orchestrator chose do not describe, as step 3 reads them.",
-      "A ground is located in the tree outside the work item's directory, in `changelog.md`, in a step of `decisions.md` that stands `left`, in the memo, in the gate's record or in the rows of `routing.md`.",
+      "each with its row in your section as step 3 gives the rows. A record note takes nothing from it.",
       "Every other sentence of the work item's records only describes the run, and is no ground: `frame/design.md`, the `to` of a `## Rule changes` row among it, `frame/plan.md`, `frame/questions.md`, a keep file, the prose of `routing.md`, a phase record, a round record, the `grounds:` and `heavy:` lines of `decisions.md`, and the memo outside what step 3 and ground (d) read.",
-      "is a **record note**: a row of your section's third table, on which the verdict does not depend. So is a phase of `frame/plan.md` whose Status cell holds a commit and that has no phase record. You open no record to look for a record note, and compare no record with another.",
+      "is a **record note**: a row of your section's third table, on which the verdict does not depend. So is a phase of `frame/plan.md` whose Status cell holds a commit and that has no phase record. You open no record to look for a record note, and compare no record with another. The notes are what you met and no complete list, so none is owed for a sentence you passed over.",
       "- A row of `## Rule changes` whose rule no policy document states at the audited commit: the settle after the release writes it.",
       "- A statement of the tree in a frame section dated to the framer's commit, which is a claim about that commit, and which the build then moved.",
       "- A name of the code that the build changed, where a phase record or a close's `answer:` names the difference.",
+      "- Whether a decision's reasons are good ones, which you do not judge again.",
       "You check nothing of the gate by a command, give no reason on a run that is missing or older, and run nothing broad in the gate's place (rule 2).",
       "Where you found none, the line `No record note.` stands in place of the third table.",
     ]) expect(definition, named).toContain(named);
@@ -256,11 +259,11 @@ describe("the role bundle", () => {
     const { broadGate, laterAct, pullRequestChecks, person, beforeInspection } = Object.fromEntries(Object.entries(ANSWERER_OPENINGS).map(([kind, said]) => [kind, said.includes("`") ? `\`\` ${said} \`\`` : `\`${said}\``])) as Record<keyof typeof ANSWERER_OPENINGS, string>;
     for (const named of [
       `One that opens with ${broadGate}, ${laterAct}, ${pullRequestChecks} or ${person} gives no reason. One that opens with ${beforeInspection}, or with none of the five, is a \`withheld\` reason of ground (d), naming the row's id.`,
-      "For an item of the issue that only a run can show, and for that item alone, read the `item:` line of each row of the memo",
-      "- A closed row whose `closure:` names the item's run: the item holds.",
-      `- An open row under ${broadGate}: the item holds only where the tree holds a case that can fail for it, read as step 2 reads a claimed case. The gate has passed before you start, so nothing after your verdict answers that row. Without such a case it is a reason of ground (a).`,
+      "An item of the issue that only a run can show is one that no text, no code and no case that can fail holds in the tree. For it alone, read the `item:` line of each row of the memo, the work item's `gaps.md`:",
+      `- A closed row holds what its \`closure:\` shows of the item, read as the rule that opens ${MEMO_RULE_LEAD} reads one, whichever opening it has. A part it does not show is read as an item no closed row holds.`,
+      `- An open row under ${broadGate} holds nothing of it: the gate has passed before you start, and no case of the tree reads the item.`,
       `- An open row under ${laterAct}, ${pullRequestChecks} or ${person}: the item holds, whether or not \`decisions.md\` holds a step for it.`,
-      "- No row that names it: it is a reason of ground (a). A promise that the frame makes and the issue does not is no ground, and you open no record to look for one.",
+      "- No row that holds it: it is a reason of ground (a). A promise that the frame makes and the issue does not is no ground, and you open no record to look for one.",
     ]) expect(definition, named).toContain(named);
   });
 
@@ -268,13 +271,17 @@ describe("the role bundle", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     for (const named of [
       `3. ${CHANGE_STEP_LEAD} Read each decision of the issue, each of its *Done when* items and each decision of \`decisions.md\` that stands \`decided\` or \`applied\` against the diff outside the work item's directory and the tree, and give each a row of your section's second table.`,
-      "are each a `withheld` reason of ground (a), naming the item and the diff's coordinate. A sentence of the frame that leaves the issue is no ground: the diff that follows it is. Where the audited commit and the issue cannot decide an item, the verdict is `undecided`, with the question.",
-      "Where that place does not hold it, the reason names the finding as `round-<N>#<n>`. A place in the work item's records gives what that rule gives the record.",
+      "An item holds where the audited commit does it, whether the diff brought it or the tree held it before. An item it does not do, a decision of the issue the diff departs from, and a decision of `decisions.md` the tree does not do are each a `withheld` reason of ground (a), naming the item and the coordinate you read it at.",
+      "An item that the person's answer took out of the work is none, and its row names the answer: one of `decisions.md`, or a row of `frame/questions.md` whose `Who can answer` reads `a person` and whose `Status` reads `answered`.",
+      "Where your prompt names a frame, you open the rest of it for a commit no round read, for an answer that took an item out of the work, each as step 3 reads it,",
+      "A sentence of the frame that leaves the issue is no ground: the diff that follows it is. Where the audited commit and the issue cannot decide an item, the verdict is `undecided`, with the question. Where any ground stands, it is `withheld`, and its reason names that item as a question too.",
+      "The sentences of one file take one row, which says that each was read, and a sentence that does not hold takes its own:",
+      "Where that place does not hold it, the reason names the finding as `round-<N>#<n>`. A place in the work item's records gives what that rule gives the record. Where a later finding closed `fixed` changed the same place, read the place against the later one alone.",
       "Neither the unit stands, nor a sentence of a file outside `agentory/threads/` that still states the rule or the behaviour removed. Search the tree for the words of that rule, which is a sample under rule 12. The reason names the coordinate and the row.",
-      "Where the tree holds no such case, under the name the claim gives or another, or the case as written cannot fail for what the claim names, the reason names the tree's coordinate. Where the case stands and can fail, say in its row that it was read.",
+      "Where a later finding closed `fixed` or a later phase record says that the case was removed or merged into another, the claim gives no reason, and its row names which. Otherwise, where the tree holds no such case, under the name the claim gives or another, or the case as written cannot fail for what the claim names, the reason names the tree's coordinate. Where the case stands and can fail, say in its row that it was read.",
       "One the code contradicts is a `withheld` reason of ground (b), naming its coordinate and what the code does.",
       "One that the audited commit or the issue contradicts is a `withheld` reason of ground (c), naming the sentence and the fact.",
-      "it is a `withheld` reason of ground (c), naming the step's id and the fact. No such step, as in a pane, whose chain command writes none, gives no reason.",
+      "it is a `withheld` reason of ground (c), naming the step's id and the fact. No such step gives no reason.",
       "is a `withheld` reason of ground (f), naming the row and what the diff changed.",
       "Where your prompt names such findings, each as `round-<N>#<n>` with the last round record's target commit, read the record at the audited commit against what the finding asked.",
       "A record that does not say what the finding asked, and another sentence the fix wrote that the audited commit contradicts, are each a record note.",
