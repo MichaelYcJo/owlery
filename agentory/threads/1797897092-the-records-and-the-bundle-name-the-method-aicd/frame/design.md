@@ -68,7 +68,8 @@ None of these is built here.
 
 ## Rule changes
 
-The work adds, changes and removes no rule of a policy document: `docs/aicd.md` *The root and its configuration* already says that either line is the marker and that every reader takes both.
+- nothing
+  why: The work adds, changes and removes no rule of a policy document. `docs/aicd.md` *The root and its configuration* already says that either line is the marker and that every reader takes both.
 
 ## Removes
 
