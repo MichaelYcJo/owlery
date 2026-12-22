@@ -7,7 +7,8 @@
 // check is about are made by the stand-in and not by a model's turn. Every
 // other streamed request to the messages endpoint, and each one after the
 // last call, is answered with one line of text, each streamed answer with
-// the headers it was given. It answers only what a run
+// the headers it was given. A check whose sessions answer in turns of their
+// own gives the answer to each request in place of these. It answers only what a run
 // showed the CLI asks, streamed messages
 // requests: any other request, a messages request that is not streamed among
 // it, is refused with 404 and its method and path, and the check prints every
@@ -77,10 +78,12 @@ function streamed(response: ServerResponse, model: unknown, block: Block, stop: 
  * gives the headers each streamed answer carries beside its own, such as the
  * usage limit headers a check reads through the CLI, and is called for each
  * answer. `usage` gives what each streamed answer says its call used as it
- * opened, by how many tool results the request holds, such as the cache
- * counts a check reads in the ledger.
+ * opened, by how many tool results the request holds and by the request's
+ * body, such as the cache counts a check reads in the ledger. `answers`
+ * gives the answer to a streamed request from its body, a line of text or a
+ * call, or null for the answer the stand-in gives without it.
  */
-export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({}), usage: (results: number) => Record<string, unknown> = () => STAND_IN_USAGE): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
+export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({}), usage: (results: number, body: Record<string, unknown>) => Record<string, unknown> = () => STAND_IN_USAGE, answers: (body: Record<string, unknown>) => string | StandInCall | null = () => null): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
   const received: Received[] = [];
   const server = createServer((request, response) => {
     let text = "";
@@ -103,14 +106,18 @@ export async function startModelStandIn(command: () => string, after: () => read
         const tools = Array.isArray(body.tools) ? (body.tools as { name?: unknown }[]).map((tool) => tool.name) : [];
         const results = toolResults(body).length;
         const later = tools.includes("Bash") && results > 0 ? after()[results - 1] : undefined;
-        const block: Block = !tools.includes("Bash")
-          ? { type: "text", text: STAND_IN_TEXT }
-          : results === 0
-            ? { type: "tool_use", id: "toolu_stand_in_1", name: "Bash", input: { command: command(), description: "The stand-in model's first call" } }
-            : later === undefined
-              ? { type: "text", text: STAND_IN_TEXT }
-              : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input };
-        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results));
+        const said = answers(body);
+        const given: Block | null = said === null ? null : typeof said === "string" ? { type: "text", text: said } : { type: "tool_use", id: `toolu_stand_in_said_${String(received.length)}`, name: said.name, input: said.input };
+        const block: Block =
+          given ??
+          (!tools.includes("Bash")
+            ? { type: "text", text: STAND_IN_TEXT }
+            : results === 0
+              ? { type: "tool_use", id: "toolu_stand_in_1", name: "Bash", input: { command: command(), description: "The stand-in model's first call" } }
+              : later === undefined
+                ? { type: "text", text: STAND_IN_TEXT }
+                : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input });
+        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results, body));
         return;
       }
       // No run showed the CLI ask anything else, a messages request that is not streamed among it, so it is refused by name and printed.
