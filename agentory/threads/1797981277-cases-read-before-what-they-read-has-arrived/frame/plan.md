@@ -29,4 +29,4 @@ None: the work changes test files, and nothing of the app that ships.
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
-| 2026-12-23 | What did the reading of the frame against the issues propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject | The frame as the framer handed it back, in the commit that holds this row. #1155's *Done when* items stand in *Facts* of `frame/grounding.md`, S1 and S3; those of #1277 and #1757 hold at the commit read. | AgenticSeal's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-23 | What did the reading of the frame against the issues propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject | The frame as the framer handed it back, in the commit that holds this row. #1155's *Done when* items stand in *Facts* of `frame/grounding.md`, S1 and S3; those of #1277 and the first two of #1757 hold at the commit read; the third of #1757, its count of hosted jobs, stays on the issue. | AgenticSeal's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |

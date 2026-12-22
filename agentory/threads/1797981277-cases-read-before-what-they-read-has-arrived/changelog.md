@@ -6,7 +6,7 @@ Issue #1155: a case of the archive asked for the archive before the pane had pri
 - **The case of a client that left waits for the print.** It waited a fixed 500 ms for the pane to print its second line. The case now lets the pane print once the first client has left, and connects the second client once the line is printed.
 - **A new case holds that a kill loses no output.** A process prints, nothing reads it, and the process is killed. The output arrives before the exit is reported.
 
-Two issues of the same kind hold already and need no change here:
+Two issues of the same kind need no change here:
 
 - Issue #1277: pull request #1599 made both stand-in editors write their note whole by a rename, so no case reads a note that is still empty.
-- Issue #1757: pull request #1776 removed what ended the child that the case read as ended. The chain's gate ended no child that it should have left.
+- Issue #1757: pull request #1776 removed what ended the child that the case read as ended. The chain's gate ended no child that it should have left. The issue stays open for its count of hosted jobs in a row.

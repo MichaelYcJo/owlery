@@ -47,7 +47,7 @@ On #1757:
 - **A probe with that order held gives the failure.** executed: `node test_tmp_left.cjs` in `<frame>/clone/apps/desktop`, with the stand-in's earlier script. Where the folder went after the child had started its script, the child lived. Where it went first, the child ended with code 127 and `No such file or directory`.
 - **Pull request #1776 removed the cause.** Its commit `a53717871`, of 2026-12-21 and later than the failed job, has the stand-in wait until the child has read its script and said so.
 - **The chain ended no child it should leave.** The stand-in starts its child in a process group of its own, so an end of the run's group does not reach it. The gate at the commit read names such a child in its record as not ended, and the case asserts that sentence.
-- **The count on the hosted runner has started.** executed: `gh api` on the logs of the `unit` jobs. The file passed whole, 39 tests, in the first attempt of the runs 50811916012 and 51026821812, both later than #1776. The jobs that failed there failed in other files.
+- **The count on the hosted runner stands at two jobs in a row.** executed: `gh api` on the jobs and the logs of each attempt. The file passed its 39 tests in job 156812336136 of run 50811916012, which failed a case of `daemon-resume.test.ts` and so breaks the count. It then passed in job 156826482431 of that run's second attempt and in job 157540767798 of run 51026821812, both jobs that passed whole.
 
 On #1479:
 

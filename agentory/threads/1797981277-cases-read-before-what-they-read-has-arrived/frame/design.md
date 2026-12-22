@@ -15,7 +15,7 @@ In:
 Out:
 
 - **#1277.** What it asks holds at the commit read. Pull request #1599 made both stand-in editors write their note whole by a rename, and the other waits on a file's existence were read for the race (`frame/grounding.md` *Facts*). The pull request closes it with that evidence and no change.
-- **#1757.** What ended the child is named, and pull request #1776 removed it (`frame/grounding.md` *Facts*). The chain ended no child it should have left. The pull request closes it with that evidence and no change.
+- **#1757.** What ended the child is named, and pull request #1776 removed it (`frame/grounding.md` *Facts*). The chain ended no child it should have left. So this work changes nothing for it. The issue stays open for its third *Done when* item, the count of hosted `unit` jobs, which the orchestrator keeps on the issue (`docs/roadmap.md` *Releases and the tracker*), and the pull request names the issue with no closing keyword.
 - **#1479.** It is cut into a work item of its own, except the one wait of *Scope* item 2, and its issue stays open. `frame/plan.md` *Alternatives considered* gives the reason.
 - **Output a pane's background process prints more than 200 ms after the pane's own process has ended.** node-pty closes the terminal by then. No issue asks for it, and no case reads it.
 
