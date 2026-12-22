@@ -259,7 +259,7 @@ async function main() {
     run.remove();
   }
   release();
-  // The slots are free by now, so no run waits for this removal. Without the wait a short run would be over before it.
+  // The slots are free by now, so no run waits for this removal. Without the wait a short run could end before the removal has.
   await left;
   process.exit(status);
 }

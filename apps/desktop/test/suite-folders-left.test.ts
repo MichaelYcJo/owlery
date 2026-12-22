@@ -2,9 +2,9 @@
 // The removal of the folders earlier runs of the launcher left
 // (`scripts/suite-folders-left.mjs`), over a place of the case's own: which
 // entries it takes, which it leaves, two removals at once, one cut short, one
-// that fails, and the lines it says. Each condition a folder goes under is
-// the one thing that keeps a folder in its case, so a removal that drops the
-// condition fails there. The launchers that begin it stand in
+// that fails, and the lines it says. For each condition a folder goes under, a
+// case holds a folder that this condition alone keeps, so a removal that drops
+// the condition fails there. The launchers that begin it stand in
 // `suite-folder-runs.test.ts`.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";

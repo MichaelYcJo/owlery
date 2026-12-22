@@ -26,7 +26,7 @@ export const SUITE_FOLDER_PREFIX = "owlery-suite-";
 /** The file of a run's folder that says whether vitest was started: `NOT_RUNNING` from the folder's making; empty from directly before vitest's start; vitest's process id in decimal digits and a newline from directly after it; and `NOT_RUNNING` again where the launcher's own removal failed. */
 export const COMMAND_FILE = "command";
 
-/** What `COMMAND_FILE` holds while no vitest runs that was handed the folder. */
+/** What `COMMAND_FILE` holds where it says that no vitest of the run runs. */
 export const NOT_RUNNING = "none\n";
 
 /** The real path of `path`, or null where nothing stands there. */
@@ -95,7 +95,7 @@ export function sharedTemporary(handed, platform, userTemp) {
  * @typedef {object} SuiteFolder
  * @property {string} folder The folder's real path.
  * @property {Record<string, string>} variables What vitest's environment takes from the folder: `TMPDIR`, naming the folder's empty folder `tmp` by its real path, where the folder stands under `/tmp`, and nothing where it stands in the folder the launcher was handed.
- * @property {() => void} starting Empties the folder's file `COMMAND_FILE`, for the moment directly before vitest's start, and removes the file where it cannot be written, so it never says that vitest does not run while it may. It never throws.
+ * @property {() => void} starting Empties the folder's file `COMMAND_FILE`, for the moment directly before vitest's start, and removes the file where it cannot be emptied, so it stops saying that vitest does not run. Where it can be neither emptied nor removed, it stays as it was. It never throws.
  * @property {(pid: number) => void} started Writes `pid`, the id of vitest's process, into that file. It never throws.
  * @property {() => void} remove Removes the folder with all it holds, and where that fails writes one line naming the folder to the error output and `NOT_RUNNING` into that file. The launcher calls it where vitest was not started or has ended. It never throws.
  */
@@ -147,7 +147,7 @@ export function suiteFolder({ handed, shared, parent = SHARED_PARENT }) {
       try {
         rmSync(join(folder, COMMAND_FILE), { force: true });
       } catch {
-        // Where the file can be neither written nor removed, nothing more can be said of the run.
+        // The file stays as it was, and the run goes on.
       }
     },
     started: (pid) => void writeCommand(`${pid}\n`),

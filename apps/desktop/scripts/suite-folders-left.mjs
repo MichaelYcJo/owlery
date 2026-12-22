@@ -7,13 +7,16 @@
 // (docs/testing.md, "The runs of a work item").
 // A folder goes only where nothing is left to doubt, since a running vitest
 // loses its files with it: it is a folder of the person's own and no link,
-// its name is whole one that `suiteFolder` or a removal gives, no process
+// its whole name is one that `suiteFolder` or a removal gives, no process
 // holds the id of its maker, and its file `command` says that vitest was
-// never started or has ended. Every other entry stays.
-// The launcher runs this module, so a run of the suite with a break of it in
-// the tree, such as a mutant, removes by that break what stands under the
-// machine's `/tmp`. Such a run names a folder of its own in `TMPDIR`, and the
-// launcher, handed that folder, begins no removal.
+// never started or has ended, or said so to a removal that was cut short.
+// Every other entry stays.
+// The launcher runs this module, so a launcher that reads a break of it, such
+// as a mutant, removes by that break what stands under the machine's `/tmp`.
+// A run over a break therefore names a folder of its own in `TMPDIR`, for
+// which the launcher begins no removal, and runs
+// `test/suite-folders-left.test.ts` alone, since `suite-folder-runs.test.ts`
+// and `suite-environment.test.ts` start launchers that read `/tmp`.
 import { lstat, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { COMMAND_FILE, NOT_RUNNING, SHARED_PARENT, SUITE_FOLDER_PREFIX } from "./suite-folder.mjs";
