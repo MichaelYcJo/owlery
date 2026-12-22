@@ -8,6 +8,9 @@
 // `OWLERY_CUT_INSIDE` names a file, the runner's removal of a run's folder
 // stops where the system's would be once it has deleted the folder's file
 // `command`: it writes that file, and never goes on. Where
+// `OWLERY_CUT_NAMED` is set, that removal fails once it has deleted
+// `command`, and the process ends itself with `SIGKILL` directly after the
+// folder has its first name back. Where
 // `OWLERY_CUT_STARTED` is set, the process ends itself with `SIGKILL` once it
 // has started the command's shell and before it does anything more.
 import childProcess from "node:child_process";
@@ -33,6 +36,20 @@ if (inside !== undefined) {
     });
   };
 }
+if (process.env.OWLERY_CUT_NAMED !== undefined) {
+  const { rename, rm } = promises;
+  promises.rm = async (path) => {
+    await rm(join(String(path), "command"));
+    throw new Error("held");
+  };
+  let renames = 0;
+  promises.rename = async (from, to) => {
+    await rename(from, to);
+    renames += 1;
+    if (renames === 2) process.kill(process.pid, "SIGKILL");
+  };
+}
+
 if (process.env.OWLERY_CUT_STARTED !== undefined) {
   const { spawn } = childProcess;
   // The runner starts the command's shell with this call and reads the memory of what it started with others.

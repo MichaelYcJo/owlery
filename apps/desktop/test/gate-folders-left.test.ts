@@ -8,7 +8,8 @@
 // start and the makers that begin it stand in `daemon-gate.test.ts`,
 // `chain-command-gate-folders.test.ts` and `heavy-run-killed.test.ts`.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, promises, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -261,6 +262,29 @@ describe("the removal of a heavy command's run's folder an earlier run left", ()
     writeFileSync(join(parent, heavy(id, "file00")), "none\n");
     expect(await removal(parent)).toEqual([]);
     expect([readdirSync(parent).sort(), whole(elsewhere)]).toEqual([[...names, heavy(id, "file00")].sort(), ["target"]]);
+  });
+
+  it("has written `none` into the file `command` of a folder it cannot remove before it gives the folder its first name back, so what a kill between the two leaves goes later (S10, H2 of #1759)", async () => {
+    const parent = folder();
+    const left = named(parent, heavy(endedId()));
+    const { rename, rm } = promises;
+    cleanups.push(() => {
+      Object.assign(promises, { rename, rm });
+      syncBuiltinESMExports();
+    });
+    // The removal deletes the file and fails, and what the file says is read as the first name comes back.
+    const says: string[] = [];
+    promises.rm = async (path) => {
+      await rm(join(String(path), "command"));
+      throw new Error("held");
+    };
+    promises.rename = async (from, to) => {
+      await rename(from, to);
+      if (to === left) says.push(existsSync(join(left, "command")) ? readFileSync(join(left, "command"), "utf8") : "no file");
+    };
+    syncBuiltinESMExports();
+    expect(await removal(parent)).toEqual([`the folder of a heavy command's run, ${left}, was not removed: held`]);
+    expect(says).toEqual(["none\n"]);
   });
 
   it("logs one line that names a folder it cannot remove and why, gives the folder its name back, and takes it at a later removal once it can, though the file `command` went before the failure; a check's run's folder is given no such file (S10 of #1759)", async () => {

@@ -147,4 +147,15 @@ describe("the folder of a heavy command's run whose runner was killed", () => {
     const next = runner("pass");
     expect([await next.ended, next.said().sort(), readdirSync(parent)]).toEqual([0, [noDaemonSays("pass"), leftRemovedSays(join(parent, name), removing.pid, HEAVY_FOLDER_PREFIX, "was removing")].sort(), []]);
   });
+
+  it("goes at the next run where the runner was killed directly after its failed removal gave the folder its first name back, since the file `command` says `none` by then (S10, H2 of #1759)", async () => {
+    const parent = place();
+    const { runner } = await repositoryOf(parent);
+    const failing = runner("pass", { OWLERY_CUT_NAMED: "1" });
+    expect(await failing.ended).toBe("SIGKILL");
+    const [name = ""] = readdirSync(parent);
+    expect(name).toMatch(new RegExp(`^${HEAVY_FOLDER_PREFIX}${String(failing.pid)}-[A-Za-z0-9]{6}$`, "u"));
+    const next = runner("pass");
+    expect([await next.ended, next.said().sort(), readdirSync(parent)]).toEqual([0, [noDaemonSays("pass"), leftRemovedSays(join(parent, name), failing.pid, HEAVY_FOLDER_PREFIX)].sort(), []]);
+  });
 });

@@ -7,7 +7,8 @@
 // the condition fails there. The launchers that begin it stand in
 // `suite-folder-runs.test.ts`.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, promises, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -268,6 +269,64 @@ describe("the removal of the folders earlier runs of the launcher left", () => {
     expect(await ended).toBe("SIGKILL");
     expect(await removal(parent)).toEqual([removedLine(join(parent, name), child.pid ?? 0, "was removing")]);
     expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it("takes the folder of a launcher killed directly after its failed removal gave the folder its first name back, since the file `command` says `none` by then (S10, H2)", async () => {
+    const parent = folder();
+    // The process's removal deletes the file `command` and fails, and its second rename, which gives the name back, ends the process as it returns.
+    const maker = join(folder(), "maker.mjs");
+    writeFileSync(
+      maker,
+      [
+        'import fs from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        "const { renameSync, rmSync } = fs;",
+        "fs.rmSync = (path) => {",
+        '  rmSync(join(path, "command"));',
+        '  throw new Error("held");',
+        "};",
+        "let renames = 0;",
+        "fs.renameSync = (from, to) => {",
+        "  renameSync(from, to);",
+        '  if (++renames === 2) process.kill(process.pid, "SIGKILL");',
+        "};",
+        "syncBuiltinESMExports();",
+        `const { suiteFolder } = await import(${JSON.stringify(pathToFileURL(ownPath("apps/desktop/scripts/suite-folder.mjs", __filename)).href)});`,
+        `const run = suiteFolder({ handed: undefined, shared: true, parent: ${JSON.stringify(parent)} });`,
+        "run.starting();",
+        "run.remove();",
+        "",
+      ].join("\n"),
+    );
+    const { pid, signal } = spawnSync(process.execPath, [maker], { stdio: "ignore" });
+    const [name = ""] = readdirSync(parent);
+    expect([signal, name]).toEqual(["SIGKILL", expect.stringMatching(new RegExp(`^owlery-suite-${String(pid)}-[A-Za-z0-9]{6}$`, "u"))]);
+    expect(await removal(parent)).toEqual([removedLine(join(parent, name), pid)]);
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it("has written `none` into the file `command` of a folder it cannot remove before it gives the folder its first name back, so what a kill between the two leaves goes later (S10, H2)", async () => {
+    const parent = folder();
+    const left = runFolder(parent, `owlery-suite-${String(endedId())}-aB3dE6`);
+    const { rename, rm } = promises;
+    cleanups.push(() => {
+      Object.assign(promises, { rename, rm });
+      syncBuiltinESMExports();
+    });
+    // The removal deletes the file and fails, and what the file says is read as the first name comes back.
+    const says: string[] = [];
+    promises.rm = async (path) => {
+      await rm(join(String(path), "command"));
+      throw new Error("held");
+    };
+    promises.rename = async (from, to) => {
+      await rename(from, to);
+      if (to === left) says.push(existsSync(join(left, "command")) ? readFileSync(join(left, "command"), "utf8") : "no file");
+    };
+    syncBuiltinESMExports();
+    expect(await removal(parent)).toEqual([`The folder of an earlier run of the launcher, ${left}, was not removed: held`]);
+    expect(says).toEqual(["none\n"]);
   });
 
   it("says one line that names a place it cannot read and why (S10)", async () => {

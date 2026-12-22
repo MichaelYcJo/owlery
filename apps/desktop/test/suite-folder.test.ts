@@ -5,7 +5,8 @@
 // each, what its file `command` says of vitest, and its removal. The cases
 // that start the launcher stand in `suite-folder-runs.test.ts`, and the
 // removal of the folders earlier runs left in `suite-folders-left.test.ts`.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -170,6 +171,61 @@ describe("the folder of a launcher's run", () => {
     chmodSync(locked, 0o700);
     run.remove();
     expect([existsSync(run.folder), written.mock.calls.length]).toEqual([false, 1]);
+  });
+
+  it("keeps its own name and says `none` in its file `command` again where it can be neither renamed nor removed, with one line that names it (S10 of #1759)", () => {
+    const parent = folder();
+    const run = suiteFolder({ handed: parent, shared: false });
+    run.started(4321);
+    // A file of the name the removal would give keeps the folder from taking it.
+    const taken = `owlery-suite-${String(process.pid)}-removing-${basename(run.folder).slice("owlery-suite-".length)}`;
+    writeFileSync(join(parent, taken), "");
+    const locked = join(run.folder, "locked");
+    mkdirSync(locked);
+    writeFileSync(join(locked, "file"), "");
+    chmodSync(locked, 0o500);
+    cleanups.push(() => chmodSync(locked, 0o700));
+    const written = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    cleanups.push(() => written.mockRestore());
+    run.remove();
+    expect(written.mock.calls.map((call) => String(call[0]))).toEqual([expect.stringMatching(new RegExp(`^The launcher's folder of its run, ${run.folder}, was not removed: EACCES`, "u"))]);
+    expect([readdirSync(parent).sort(), readFileSync(join(run.folder, "command"), "utf8")]).toEqual([[basename(run.folder), taken].sort(), "none\n"]);
+  });
+
+  it("keeps the name its removal gave it, with `none` in its file `command`, where the removal fails and the first name cannot be given back, and the line names it by that name (S10 of #1759)", () => {
+    const parent = folder();
+    const run = suiteFolder({ handed: parent, shared: false });
+    const { rmSync: remove } = fs;
+    cleanups.push(() => {
+      fs.rmSync = remove;
+      syncBuiltinESMExports();
+    });
+    // The removal deletes the file `command` and fails, and a folder that holds something stands under the first name by then.
+    fs.rmSync = (path) => {
+      remove(join(String(path), "command"));
+      mkdirSync(join(run.folder, "another"), { recursive: true });
+      throw new Error("held");
+    };
+    syncBuiltinESMExports();
+    const written = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    cleanups.push(() => written.mockRestore());
+    run.remove();
+    const taken = join(parent, `owlery-suite-${String(process.pid)}-removing-${basename(run.folder).slice("owlery-suite-".length)}`);
+    expect(written.mock.calls.map((call) => String(call[0]))).toEqual([`The launcher's folder of its run, ${taken}, was not removed: held\n`]);
+    expect([readFileSync(join(taken, "command"), "utf8"), readdirSync(run.folder)]).toEqual(["none\n", ["another"]]);
+  });
+
+  it("throws nothing and has its name back where its removal fails and its file `command` cannot be written (S10 of #1759)", () => {
+    const run = suiteFolder({ handed: folder(), shared: false });
+    run.started(4321);
+    chmodSync(join(run.folder, "command"), 0o400);
+    // A folder the person may not write keeps the file it holds.
+    chmodSync(run.folder, 0o500);
+    cleanups.push(() => chmodSync(run.folder, 0o700));
+    const written = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    cleanups.push(() => written.mockRestore());
+    expect(run.remove()).toBeUndefined();
+    expect([written.mock.calls.length, readFileSync(join(run.folder, "command"), "utf8")]).toEqual([1, "4321\n"]);
   });
 
   it("is not made where the folder it would stand in is a file, with the second half of a sentence that says the run's folder was not made, where and why (S5)", () => {

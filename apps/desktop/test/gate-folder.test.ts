@@ -5,7 +5,8 @@
 // chain command that make a check's run's folder stand in
 // `chain-gate.test.ts` and `chain-command-stages.test.ts`, and the runner's
 // runs that make a heavy command's in `heavy-run-command.test.ts`.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, promises, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -155,6 +156,64 @@ describe("the folder of a check's run", () => {
     const parent = join(folder(), "a-file");
     writeFileSync(parent, "");
     expect(() => heavyFolder(parent)).toThrow(new RegExp(`^the run's folder was not made: ENOTDIR: not a directory, mkdtemp '.*/a-file/owlery-heavy-${String(process.pid)}-XXXXXX'$`, "u"));
+  });
+
+  it("keeps its own name, and a heavy command's says `none` in its file `command` again, where it can be neither renamed nor removed, with one line that names it (S10 of #1759)", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
+    for (const [make, prefix, holds] of [[gateFolder, GATE_FOLDER_PREFIX, ["tmp"]], [heavyFolder, HEAVY_FOLDER_PREFIX, ["command", "tmp"]]] as const) {
+      const parent = folder();
+      const run = make(parent);
+      // A file of the name the removal would give keeps the folder from taking it.
+      const taken = `${prefix}${String(process.pid)}-removing-${basename(run.folder).slice(prefix.length)}`;
+      writeFileSync(join(parent, taken), "");
+      const locked = join(run.folder, "tmp", "locked");
+      mkdirSync(locked);
+      writeFileSync(join(locked, "file"), "");
+      chmodSync(locked, 0o500);
+      cleanups.push(() => chmodSync(locked, 0o700));
+      logged.mockClear();
+      await run.remove();
+      expect(logged.mock.calls.map((call) => String(call[0]))).toEqual([expect.stringContaining(`, ${run.folder}, was not removed: EACCES`)]);
+      expect([readdirSync(parent).sort(), readdirSync(run.folder).sort()]).toEqual([[basename(run.folder), taken].sort(), holds]);
+      if (make === heavyFolder) expect(readFileSync(join(run.folder, "command"), "utf8")).toBe("none\n");
+    }
+  });
+
+  it("keeps the name its removal gave it, with `none` in its file `command`, where the removal fails and the first name cannot be given back, and the line names it by that name (S10 of #1759)", async () => {
+    const parent = folder();
+    const run = heavyFolder(parent);
+    const { rm } = promises;
+    cleanups.push(() => {
+      promises.rm = rm;
+      syncBuiltinESMExports();
+    });
+    // The removal deletes the file `command` and fails, and a folder that holds something stands under the first name by then.
+    promises.rm = async (path) => {
+      await rm(join(String(path), "command"));
+      mkdirSync(join(run.folder, "another"), { recursive: true });
+      throw new Error("held");
+    };
+    syncBuiltinESMExports();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
+    await run.remove();
+    const taken = join(parent, `${HEAVY_FOLDER_PREFIX}${String(process.pid)}-removing-${basename(run.folder).slice(HEAVY_FOLDER_PREFIX.length)}`);
+    expect(logged.mock.calls.map((call) => String(call[0]))).toEqual([`the folder of a heavy command's run, ${taken}, was not removed: held`]);
+    expect([readFileSync(join(taken, "command"), "utf8"), readdirSync(run.folder)]).toEqual(["none\n", ["another"]]);
+  });
+
+  it("rejects nothing and has its name back where its removal fails and its file `command` cannot be written (S10 of #1759)", async () => {
+    const run = heavyFolder(folder());
+    run.started(4321);
+    chmodSync(join(run.folder, "command"), 0o400);
+    // A folder the user may not write keeps the file it holds.
+    chmodSync(run.folder, 0o500);
+    cleanups.push(() => chmodSync(run.folder, 0o700));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => logged.mockRestore());
+    await expect(run.remove()).resolves.toBeUndefined();
+    expect([logged.mock.calls.length, readFileSync(join(run.folder, "command"), "utf8")]).toEqual([1, "4321\n"]);
   });
 
   it("is not made, and leaves nothing, where its folder `tmp` cannot be made in it (S5)", () => {
