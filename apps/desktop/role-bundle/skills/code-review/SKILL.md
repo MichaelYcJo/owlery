@@ -79,11 +79,13 @@ claim, and a probe settles it where reading cannot
 (`skills/verify/SKILL.md` *2. Able to fail*). Where the cell gives the run
 on the real path to the build, the round reads the build's label of it in
 the phase record. Where the cell gives the run to another party, a person
-among them, the round reads that the promise's row of `gaps.md`
-`## Not verified` names that party, and the open row is no finding, since
-that party takes the run after the rounds. A promise the code does not
-keep, that no test holds, that only a test which cannot fail holds, or
-whose run the build owed does not show is a finding.
+among them, the round reads that the `answerer:` of the promise's row of
+`gaps.md` `## Not verified` opens with the kind of that party, `the person`
+for a person and `a later act, phase <N>` for an act after the merge, `<N>`
+being the number of the phase whose cell gives it the run. The open row is
+no finding, since that party takes the run after the rounds. A promise the
+code does not keep, that no test holds, that only a test which cannot fail
+holds, or whose run the build owed does not show is a finding.
 
 **A handover and a fixed decision are compared word for word, and a
 difference is a finding where it changes behaviour.** A handover is an

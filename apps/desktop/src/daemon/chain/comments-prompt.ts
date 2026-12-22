@@ -12,6 +12,7 @@ import { RECORD_FILE } from "../decision-record";
 import { shellQuote } from "../hooks";
 import { type BatchCommentRead, WHOLE_PULL_REQUEST } from "../comment-batch";
 import { fenced } from "../issue-record";
+import type { MemoStop } from "../memo-hold";
 import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, closesForm, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./prompts";
 import { COMMENTS_FOLDER, batchFile } from "./record-names";
 import { listed } from "./says";
@@ -123,7 +124,7 @@ function placeSaid({ path, first, last }: Pick<BatchCommentRead, "path" | "first
  * (`gate-failure-stages.ts#failurePrompt`), so the window that shows the
  * prompt holds none of it.
  */
-export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: string | null; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure }): StagePrompt {
+export function commentsPrompt(given: { batch: number; worktree: string; directory: string; comments: readonly BatchCommentRead[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns; failureOf?: (check: { name: string; head: string }, batch: number) => HandedFailure }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const record = batchRecordPath(given.directory, given.batch);
   const open = given.comments.filter(({ close }) => close === null);

@@ -281,7 +281,7 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
   const before = (standing.phases ?? []).filter((each) => each.phase < step.phase && each.commit !== null).at(-1);
   const earlier = (standing.phases ?? []).filter((each) => each.phase < step.phase).map((each) => each.phase).filter((each) => existsSync(join(directory, PHASES_FOLDER, phaseFile(each))));
   const issue = (await fileAt(worktree, standing.head, issueRecordPath(standing.directory))) !== null;
-  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, [standing.head, fork]), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
+  return buildPrompt({ worktree, directory: standing.directory, phase: step.phase, of: step.of, last: step.last, head: standing.head, base: standing.base, from: before?.commit ?? fork, issue, decisions: existsSync(join(directory, RECORD_FILE)), gaps: existsSync(join(directory, "gaps.md")), memo: await memoStops(worktree, directory, { held: [standing.head, fork], started: standing.head }), earlier, commits: commits.map(({ commit, subject }) => ({ commit, subject })), drafts: loose, runs: await heavyRunsOf(worktree, standing, base, lists) });
 }
 
 /**
@@ -303,8 +303,8 @@ export async function buildStage(place: Place, standing: Standing, step: Extract
  * that holds the heading `## What this phase found` where a renderer shows
  * it; and the work item's closing memo reads, or no memo stands in the
  * worktree, at the head the prompt named, at the commit that head last
- * shared with the chain's base (`forkOf`) or at a commit since
- * (`stage-commit.ts#memoStops`), so a memo an earlier stage of
+ * shared with the chain's base (`forkOf`) or at a commit since, and no row
+ * of it stops the commit (`stage-commit.ts#memoStops`), so a memo an earlier stage of
  * the phase removed by a commit is read as removed, whatever commit of the
  * plan stands after it.
  * In the worktree's turn, before the commit, it writes the phase's
@@ -349,7 +349,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   // The cell is written in the worktree's turn, on the plan as the worktree holds it, which no change no commit holds touches.
   const write = (): void => writeRecordFile(worktree, plan, withClosed(repositoryFileText(plan) ?? "", step.phase, head));
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: [standing.head, fork] }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { write, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
   return { asks };
 }
 
@@ -505,7 +505,7 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
   // Read again from the committed records at each pass, in a daemon's chain and in a pane's alike, and kept nowhere.
   const recurring = recurrencesOf(standing.rounds, step.round, step.open);
   const returning = standing.settlements.length === 0 ? atSecond(chainsOf(standing.rounds, step.round, step.open, standing.directory)) : [];
-  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, [standing.head, standing.rounds.at(-1)?.target.commit ?? standing.head]), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
+  return { prompt: fixPassPrompt({ round: step.round, worktree: place.worktree, directory: standing.directory, open: step.open, recurring, returning, settled, reversals: step.reversals, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: [standing.head, standing.rounds.at(-1)?.target.commit ?? standing.head], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists) }), committed };
 }
 
 /**
@@ -526,7 +526,8 @@ export async function fixPassStage(place: Place, standing: Standing, step: Extra
  * holds and the round's target does not, which changed a path its finding's
  * `location:` or its close block's names, and the work item's closing memo
  * reads, or no memo stands in the worktree, at the head the order was read at,
- * at the round's target or at a commit since (`stage-commit.ts#memoStops`). The daemon's chain reads the order
+ * at the round's target or at a commit since, and no row of it stops the
+ * commit (`stage-commit.ts#memoStops`). The daemon's chain reads the order
  * before the pass; the chain command reads it after the pass, at the head the
  * pass left, so there the first check always holds. Where one does not hold,
  * nothing is written or committed. Where the record's commit does not land
@@ -572,7 +573,7 @@ export async function recordFixPass(
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers, corrected: true, memo: [standing.head, target] });
+      await commitRecords(place, [file], fixPassSubject(step.round), { write, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's round record is Owlery's alone to write, so its text the commit did not land is taken back.
