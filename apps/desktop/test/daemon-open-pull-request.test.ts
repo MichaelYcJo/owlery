@@ -21,8 +21,9 @@ import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { pullRequestFacts } from "../src/renderer/view/facts";
 import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
 import { gateText } from "../src/daemon/inspection-records";
-import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
+import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, heldGit, standing, stageWorld } from "./chain-run";
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
+import { READ_OF_THE_BRANCHES } from "./daemon-run";
 import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
 import { baseNames } from "./test-runner-merge-cases";
@@ -64,6 +65,12 @@ const hotfixCount = (stood: Stood): number | undefined => {
   return lists?.repositories[0]?.hotfixPullRequests;
 };
 
+/** The work item's hotfix reading as the newest lists carry it, a null one among them, or undefined where they carry none, as before the daemon's first read of its branch. */
+const hotfixRead = (c: Stood["c"], workItemId: number): { hotfix: unknown } | undefined => {
+  const hotfix = c.workItem(workItemId)?.hotfix;
+  return hotfix === undefined ? undefined : { hotfix };
+};
+
 describe("a person's press that opens a work item's pull request", () => {
   it("pushes a cleared head by its id and opens a ready pull request through gh with the work item's title, its base and the body of the chain's stage, stores it, answers `cleared`, and calls gh to list, create and view alone (acceptance rows 1 and 14)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
@@ -88,19 +95,26 @@ describe("a person's press that opens a work item's pull request", () => {
   });
 
   it("opens a ready pull request on a hotfix branch whose head holds no inspection, with the hotfix body and no inspection section, keeps it with the repository and counts it, and the lists carry the branch's hotfix reading from the base (acceptance rows 4 and 5, H3, H6)", async () => {
+    // The daemon's `ready` waits for the read of the branches `readyWaitMs` at most, and lists a work item it has not read yet with no `hotfix`. The case holds the first read of each of its daemons from before the hello, so each `ready` comes before it.
+    const built = await builtWork.copy(cleanups);
+    const first = heldGit(cleanups, built.base, READ_OF_THE_BRANCHES);
     // The daemon reads the branches 50 ms apart, so the base's move is read at once and not up to 3 s after it: the case asserts no interval of that read.
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
+    const stood = await standing(cleanups, ["Cleared work"], { world: { copy: () => Promise.resolve(built) }, commitPollMs: 50, readyWaitMs: 0 });
     const a = stood.workItems[0]!;
-    expect(stood.c.workItem(a.id)?.hotfix).toBeNull();
+    // The read is let go once the client has that `ready`, and the lists that carry the read come after it.
+    first.release();
+    expect(await stood.c.until(() => hotfixRead(stood.c, a.id))).toEqual({ hotfix: null });
     prefixOnMain(stood, PREFIX);
     // The base moved while the branch's head stood, and the daemon reads the prefix again at that move.
     expect(await stood.c.until(() => stood.c.workItem(a.id)?.hotfix ?? undefined)).toEqual({ prefix: PREFIX });
     // A daemon started on the base that names the prefix reads the branch as a hotfix branch.
     await stood.d.close();
-    const again = await stood.start();
+    const second = heldGit(cleanups, stood.made.base, READ_OF_THE_BRANCHES);
+    const again = await stood.start({ readyWaitMs: 0 });
     const c = await client(again, cleanups);
     await c.message("ready");
-    expect(c.workItem(a.id)?.hotfix).toEqual({ prefix: PREFIX });
+    second.release();
+    expect(await c.until(() => hotfixRead(c, a.id))).toEqual({ hotfix: { prefix: PREFIX } });
     const at = head(a.worktree);
     const answer = await c.asked({ type: "openPullRequest", requestId: 5, workItemId: a.id });
     expect(answer).toEqual({ type: "pullRequestOpened", requestId: 5, workItemId: a.id, number: 1, url: PULL_REQUEST_URL, opened: true, under: "hotfix" });

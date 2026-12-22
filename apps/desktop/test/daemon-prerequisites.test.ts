@@ -215,7 +215,7 @@ function heldOrigin(made: { base: string; repo: string }, served: string): { beg
   const folder = join(made.base, "held-origin");
   mkdirSync(folder);
   // Git first asks the command, with `-G`, which options it takes, as it asks an `ssh`, and that call is answered at once.
-  standIn(join(folder, "ssh"), [`d='${folder}'`, '[ "$1" = -G ] && exit 0', 'touch "$d/begun"', 'until [ -e "$d/release" ]; do sleep 0.05; done', `exec git upload-pack '${served}'`].join("\n"));
+  standIn(join(folder, "ssh"), [`d='${folder}'`, '[ "$1" = -G ] && exit 0', 'touch "$d/begun"', 'until [ -e "$d/release" ] || [ ! -d "$d" ]; do sleep 0.05; done', `exec git upload-pack '${served}'`].join("\n"));
   git(made.repo, "remote", "set-url", "origin", "ssh://owlery.invalid/x.git");
   git(made.repo, "config", "core.sshCommand", `'${join(folder, "ssh")}'`);
   const release = (): void => write(folder, "release", "");
