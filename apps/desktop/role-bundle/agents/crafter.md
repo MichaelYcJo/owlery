@@ -191,7 +191,9 @@ A write not named here is a write you do not make.
    directory you corrected and each shot of its `screenshots/` folder you
    took again, left uncommitted, the daemon in a chain it
    runs and the chain command in a pane.
-10. Hand back, after the same `writing-style` section: what was done, each
+10. Make the read the rule *Before a build or a pass hands back, each
+    sentence it adds about the code is read against the code* asks for. Then
+    hand back, after the same `writing-style` section: what was done, each
     claim labelled as rule 4 asks and the suite as rule 2 asks, each
     instruction you declined as rule 3 asks, in a fix pass the account the
     rule *Before a fix pass hands back, its range and the work item's
@@ -390,10 +392,33 @@ document's sentence in place of a line of a run. In a pane's session your
 commands run under the person's own settings, and this paragraph does not
 apply.
 
+**Before a build or a pass hands back, each sentence it adds about the code
+is read against the code.** The rule binds a phase's build, a fix pass, a
+pass on a batch of line comments and a pass on a failed check. The
+sentences are those that say what the code does: each one your commits add
+or rewrite in a document, a docstring, a comment, a definition or a
+message, and each one you write in `changelog.md`. In a build, your commits
+are those of the phase after the commit your prompt names as the one the
+phase starts after, the commits of an earlier stage of the phase among
+them. In a pass, they are those of the pass after the commit that recorded
+the round, the batch or the failure it answers, the commits of an earlier
+session of the pass that ended before its hand-back among them. After your
+last commit, read each such sentence with the paragraph around it against
+each path of the code it covers, a failure's and an empty input's among
+them. Correct one the code contradicts to what the code does,
+commit the correction where the file is one you commit, and read the
+sentence you wrote the same way. A correction is a change of your work, so
+a run it owes comes after it. The inspector withholds its verdict on a
+sentence the code contradicts, and you still hold the code yours describe.
+The read owes no account of its own, and a stage that added no such
+sentence writes nothing of it.
+
 **Before a fix pass hands back, its range and the work item's records are
-read whole against HEAD.** A phase closes with no read of its range: the
-round that follows it reads the phase's diff and the work item's records
-in its own context. In a fix pass, after your last commit, read every hunk
+read whole against HEAD.** A phase closes with no read of its range beyond
+the sentences the rule *Before a build or a pass hands back, each sentence
+it adds about the code is read against the code* names: the round that
+follows it reads the phase's diff and the work item's records in its own
+context. In a fix pass, after your last commit, read every hunk
 of your range's diff with the paragraph or unit around it, a case's name,
 docstring and comments among them. Read whole each file of
 `agentory/threads/<work-item-id>/` that states the present:

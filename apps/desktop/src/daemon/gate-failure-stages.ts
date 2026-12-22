@@ -17,6 +17,7 @@
 import { join, relative } from "node:path";
 import { type Ask, type StageRefusals, asksOf, blocksOf, firstDifference } from "./chain/answers";
 import { heldCases } from "./chain/failed-gate";
+import { addedSentencesLine } from "./chain/added-sentences";
 import { type HeavyRuns, type StagePrompt, TAKES_NO_UNMERGED_WORK, heavyRunsLines, memoLine, openingLine, stoppedLine } from "./chain/prompts";
 import { BUILT_BY_TRAILER, failurePassSubject } from "./chain/record-names";
 import { ChainStop, gateName } from "./chain/says";
@@ -128,8 +129,9 @@ export function failureCloseOf(answer: string, failure: Pick<Failure, "number">,
  * refuses (`failureCloseOf`); that it edits no line of the record, which
  * Owlery writes and commits with each other record of the work item's
  * directory the pass corrected, and each shot of its `screenshots/` folder it took again, and left uncommitted; then each path no commit holds that an earlier
- * stage left (`drafts`), and the heavy runs the pass owes
- * (`prompts.ts#heavyRunsLines`). What the run printed, with the sentence
+ * stage left (`drafts`), the read of the sentences the pass adds about the
+ * code (`chain/added-sentences.ts#addedSentencesLine`), and the heavy runs
+ * the pass owes (`prompts.ts#heavyRunsLines`). What the run printed, with the sentence
  * that it is the output's end where the command printed more (`ran.cut`),
  * and the notes it left, or the sentence that it left none, each in a fence
  * of its own (`issue-record.ts#fenced`), are the part the agent is given
@@ -163,6 +165,8 @@ export function failurePrompt(given: { failure: Failure & Pick<FailureStanding, 
     "Edit no line of the failure record and commit none of it: Owlery writes your close block under the record's block and commits it after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, and a review round then reads your fix against the failure.",
     "",
     ...(given.drafts.length === 0 ? [] : ["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", ...given.drafts.map((path) => `- \`${path}\``), ""]),
+    addedSentencesLine(null),
+    "",
     ...heavyRunsLines(given.runs),
   ].join("\n");
   const printed = ran.cut ? `What the run printed, its last ${String(ran.output.length)} characters: the command printed more before them.` : "What the run printed:";
