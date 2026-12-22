@@ -13,7 +13,7 @@
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | What the window does between the two messages and under a press is named, a press a person makes is kept, and each of the three cases waits for what it reads. *Scope* items 1 to 3; S1 to S4. | In `apps/desktop`: `pnpm --filter @owlery/desktop run typecheck`, and `node scripts/test-in-electron.mjs` with `test/gate-line-view.test.ts`, `test/inspection-sheet-view.test.ts`, `test/daemon-open-pull-request.test.ts` and each file `node scripts/tests-reading.mjs <the changed paths>` prints for a changed source. `node scripts/documents-check.mjs` at the top. Each of the three cases passes in ten runs under a load the build makes and ends itself. | ce74a8335 |
+| 1 | nothing | What the window does between the two messages and under a press is named, a press a person makes is kept, and each of the three cases waits for what it reads. *Scope* items 1 to 4; S1 to S5. | In `apps/desktop`: `pnpm --filter @owlery/desktop run typecheck`, and `node scripts/test-in-electron.mjs` with `test/gate-line-view.test.ts`, `test/inspection-sheet-view.test.ts`, `test/daemon-open-pull-request.test.ts` and each file `node scripts/tests-reading.mjs <the changed paths>` prints for a changed source. `node scripts/documents-check.mjs` at the top. Each of the three cases passes in ten runs, and its order of events is shown by a delay put into the page or the daemon, since other work already loaded the machine. | ce74a8335 |
 
 ## Overlap with the release
 
@@ -28,3 +28,4 @@ The work adds no migration, no environment variable, no configuration key and no
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-22 | Which prefix the pull request's title takes: `fix:`. | The issues' titles | the titles merged into the release branch |
+| 2026-12-22 | Does the window hold a press for ten seconds after it lost the focus? Yes: the cost is that the lists are drawn up to ten seconds late where a release never reaches the page, and a shorter hold loses the click of a press held past it. The number is a judgment and no measurement. | `trail/phases/phase-1.md` | `docs/architecture.md`, the rule that a press outlasts the lists |
