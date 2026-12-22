@@ -50,6 +50,12 @@ A second hang-up that comes while `/bin/ps` runs was not measured.
   };
 ```
 
+```aicd
+verdict: fixed 45e88147f
+answer: A `SIGHUP` that follows cuts nothing, whichever signal came first, and an interrupt or `SIGTERM` that follows ends the command at once. The record's change let a hang-up cut the ending after an interrupt; a person who interrupts and then closes the window did not choose that, so the rule is one for each first signal. The first handler of `SIGHUP` stands on in place of a second one, so no moment lies between the two, and a run that releases its hold meanwhile does not take it off. A second hang-up can meet the next run of `/bin/ps`, so a reading runs it again up to three times: for the first signal and for the two hang-ups. The race's window is held open by the case "...an interrupt or its hang-up, and then a hang-up, while the ending reads the processes...", which holds each reading and the run after it. The line said at the signal now names an interrupt or SIGTERM in place of a second signal. The nits on `user-flow.md` are answered in 3f07ddd45.
+location: `apps/desktop/src/daemon/chain-command-signals.ts`, `apps/desktop/src/daemon/gate-leftovers.ts`, `apps/desktop/test/chain-command-real-signals.test.ts`, `apps/desktop/test/leftover-ends.test.ts`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/user-flow.md`
+```
+
 ### 2. A `gate` that is its terminal's own program can stay for ever once that terminal has closed
 
 ```aicd
@@ -76,6 +82,12 @@ const sayAtSignal = (line: string): void => {
 // Node opens each output at its first use, and the open of a terminal that has closed can wait for ever, so both are opened while it stands.
 void process.stdout;
 void process.stderr;
+```
+
+```aicd
+verdict: fixed 45e88147f
+answer: The entry opens the standard output before any handler of `SIGHUP` stands, so for `run` too. The record's line for the error output was taken and then removed in d365a6fa7, since its mutant survived: Electron's Node has that output open before the script runs, and in twelve tries its first use after the close never waited, where that of the standard output waited in six of six. The case "...where `gate` is its terminal's own program, had printed nothing and that terminal closes" has a terminal of its own, and holds the program's own signal back so that the refusal always reaches the output first. It is red without the open, and it would be red too where a later Node opened the error output late.
+location: `apps/desktop/src/daemon/chain-main.ts`, `apps/desktop/test/chain-command-real-signals.test.ts`
 ```
 
 ### 3. The frame still promises one line on the error output, and a row of *Judgments of the run* corrects it
