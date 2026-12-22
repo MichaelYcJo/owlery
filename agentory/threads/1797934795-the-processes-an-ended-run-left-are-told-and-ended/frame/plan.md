@@ -43,7 +43,7 @@ Read on 2026-12-22: the six issues below, the frame of #1786 on its branch, and 
 
 ## Operational impact
 
-From this work on, Owlery ends processes on the machine it runs on. A command that starts a helper in its own group and means it to outlive the check, such as a local server, loses it at the check's end. A helper that puts itself into a group of its own is ended only where its arguments name the run's folder and its environment shows the run. The record names each process that was ended. No setting turns this off, no migration is owed, and no dependency is added. The version is not moved by this work item.
+From this work on, Owlery ends processes on the machine it runs on. A command that starts a helper in its own group and means it to outlive the check, such as a local server, loses it at the check's end. A helper that puts itself into a group of its own is ended where its arguments name the run's folder and its environment shows the run, or where it descends from a process that is ended. Before a check runs again because of the load, the same holds for a helper that an earlier check or a heavy command left, once that run has ended. The record names each process that was ended. No setting turns this off, no migration is owed, and no dependency is added. The version is not moved by this work item.
 
 ## Judgments of the run
 
