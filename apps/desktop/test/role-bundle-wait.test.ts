@@ -90,6 +90,7 @@ describe.each(["/bin/sh", "/bin/zsh"])("the wait on a long run the verify skill 
     writeFileSync(join(folder, "go"), "");
     expect(await ended(wait)).toBe(0);
     expect(readFileSync(scratch.exit, "utf8")).toBe("3\n");
+    expect(readFileSync(join(folder, "run.txt"), "utf8")).toBe("done\n");
     expect(scratch.slept()).toBeLessThan(AT_BOUND);
   });
 
