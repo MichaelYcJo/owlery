@@ -267,6 +267,15 @@ describe("the ending of a run's leftovers", () => {
     expect(await logged(9)).toEqual([...terms, "read", [501, "SIGKILL"], [502, "SIGKILL"], "read"]);
   });
 
+  it("tells which processes `SIGTERM` goes to directly before the first goes out, and tells nothing where it goes to none (S7c of #1773)", async () => {
+    const told: unknown[] = [];
+    const on = machine([reading(grouped(501), naming(502), grouped(503))], [501, 502, 503]);
+    await endRunLeftovers(RUN, { ...on, sending: (processes) => void told.push(processes.map(({ pid }) => pid), [...on.log]) });
+    expect(told).toEqual([[501, 503], ["read", "read"]]);
+    await endRunLeftovers(RUN, { ...machine([reading(naming(502))], [502]), sending: () => void told.push("none") });
+    expect(told).toHaveLength(2);
+  });
+
   it("gives one that got a signal and still holds its id as not ended where what runs the check is ending, in the wait after `SIGTERM`, at the reading after it and in the wait after `SIGKILL`, and one that has gone or exited by then as ended (S10)", async () => {
     const still = { not: "it still ran after Owlery's signal, as Owlery itself ended" };
     const all = reading(grouped(501), grouped(502), grouped(503));

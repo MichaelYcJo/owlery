@@ -1,7 +1,7 @@
 // layer: logic
 // The chain command's end at an interrupt, `SIGTERM` or `SIGHUP`
 // (`src/daemon/chain-command-signals.ts`): when it sets handlers, what a
-// signal ends while a run holds it, and the signal it then ends by. The
+// signal ends while a run holds it, what it says at once, and the signal it then ends by. The
 // target stands in for the process, so no case sends a real signal; the run
 // of `gate` that holds what a signal ends stands in
 // `chain-command-gate-folders.test.ts`.
@@ -81,7 +81,10 @@ describe("the chain command's end at a signal", () => {
       for (const hold of holds) hold.release();
       expect(command.raised).toEqual([signal]);
     }
-    expect(signalEndSays("SIGTERM")).toBe("The chain command got SIGTERM while a check's command ran: it ends that command's processes and removes the run's folder, and then ends by SIGTERM.");
+  });
+
+  it("says at the first signal that it ends the processes the run left, and that a second signal ends it at once (S10 of #1773)", () => {
+    expect(signalEndSays("SIGTERM")).toBe("The chain command got SIGTERM: it ends the check's command where that still runs, ends the processes the run left and removes the run's folder, and then ends by SIGTERM. A second signal ends it at once and leaves what still stands.");
   });
 
   it("sets no handler again for a hold that comes after a signal, and runs no end the signal did not find held", async () => {

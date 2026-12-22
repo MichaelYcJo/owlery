@@ -1,9 +1,11 @@
 // The chain command's end at a signal a process can catch: an interrupt,
-// `SIGTERM` or `SIGHUP`. While a run of `gate` holds a folder
+// `SIGTERM` or `SIGHUP`. While a run of `gate` stands, from the making of its
+// folder until what it left is recorded or refused
 // (`chain-command-stages.ts#gate`), such a signal ends what the run holds,
-// the command's process group as a stop ends it and then the run's folder,
-// and then ends the chain command by the same signal. While no run holds
-// one, the command sets no handler, so a signal ends it by the system's
+// the command's process group as a stop ends it, then the processes the run
+// left and then the run's folder (`chain-command-run-end.ts#paneRunEnd`),
+// and then ends the chain command by the same signal. While no run stands,
+// the command sets no handler, so a signal ends it by the system's
 // default action. The entry (`chain-main.ts`) sets the handlers on the
 // process, and `gate` holds what a signal ends through the command's context
 // (`chain-command-here.ts#CommandContext.signals`), so a case drives a
@@ -38,17 +40,18 @@ export interface SignalEnds {
   hold(end: () => Promise<void>): SignalHold;
 }
 
-/** The line the chain command says once a signal came while a run held what it ends. */
+/** The line the chain command says at once where a signal comes while a run holds what it ends: what the command does first, which can take some seconds where a process the run left goes on at `SIGTERM`, and that a second signal cuts it. */
 export function signalEndSays(signal: EndSignal): string {
-  return `The chain command got ${signal} while a check's command ran: it ends that command's processes and removes the run's folder, and then ends by ${signal}.`;
+  return `The chain command got ${signal}: it ends the check's command where that still runs, ends the processes the run left and removes the run's folder, and then ends by ${signal}. A second signal ends it at once and leaves what still stands.`;
 }
 
 /**
  * The signal ends of the chain command over `target`. The handlers stand
  * from the first hold to the release of the last one. At the first signal
  * they come off, so a second signal while the first one's ends run ends the
- * command at once by the system's default action, and what that leaves goes
- * at a later removal (`gate-folders-left.ts#removeLeftFolders`). The first
+ * command at once by the system's default action. The folder that leaves
+ * goes at a later removal (`gate-folders-left.ts#removeLeftFolders`), and a
+ * later run meets the processes it leaves. The first
  * signal marks each hold with it, says `signalEndSays` through `say`, runs
  * every held end, and once they have settled raises the signal.
  */
