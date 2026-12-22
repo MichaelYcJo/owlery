@@ -138,6 +138,8 @@ export async function writeCarried(folder: string, carry: Carry, issue: number, 
   } catch (error) {
     try {
       put(before);
+      // Under a clean filter the index can hold the size of the file as the carry wrote it, and git then lists the file it equals as changed.
+      await git(folder, ["add", "--", literal(path)]);
     } catch {
       // The caller is told why the commit was not made, not why the record could not be put back.
     }
