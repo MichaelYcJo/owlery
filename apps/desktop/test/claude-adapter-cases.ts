@@ -29,14 +29,14 @@ export function script(folder: string, name: string, body: string): string {
   return standIn(join(folder, name), body);
 }
 
-/** A folder that stands for the role bundle: the tree's workflow file, inspector module and settle's stage, each file they name, and each document a rules file can hold, with a frontmatter and a body that names it. */
+/** A folder that stands for the role bundle: the tree's workflow file, inspector module and settle's stage, each file they name, and each document a stage's rules file holds, with a frontmatter and a body that names it, the verify skill among them, which no stage of the bundle carries and a repository's own file may name. */
 export function scratchBundle(folder: string): string {
   const bundle = join(folder, "bundle");
   for (const file of ["workflows/owl-chain.json", "inspectors/owl-chain.json", SETTLE_STAGE_FILE, "templates/records/sdd-inspection.md", ...ROLE_STAGES.map((pair) => stageOf(pair).agent)]) {
     mkdirSync(dirname(join(bundle, file)), { recursive: true });
     writeFileSync(join(bundle, file), readFileSync(join(BUNDLE, file)));
   }
-  for (const document of new Set(ROLE_STAGES.flatMap((pair) => roleDocuments(stageOf(pair))))) {
+  for (const document of new Set([...ROLE_STAGES.flatMap((pair) => roleDocuments(stageOf(pair))), "skills/verify/SKILL.md"])) {
     mkdirSync(dirname(join(bundle, document)), { recursive: true });
     writeFileSync(join(bundle, document), `---\nname: taken\ndescription: |\n  Read by the harness.\n---\n\n# The body of ${document}\n\n---\n\nIts last line.\n`);
   }
