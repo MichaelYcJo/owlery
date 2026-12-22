@@ -45,12 +45,26 @@ The key's spelling is the one the AgenticSeal plugin reads, so a repository both
 
 ## Rule changes
 
-| Rule | Document |
-|---|---|
-| `agentory/config.json` may hold `Fast checks`, the command of the whole-tree checks that end in seconds, which a person writes and the daemon and the chain command read at the branch's head for a crafter's prompt | `docs/aicd.md` and `docs/aicd.ko.md`, the heading that holds the list item on `agentory/config.json` |
-| A crafter's prompt also names the command of `Fast checks`, which the crafter runs once over the tree before it hands back; what a failure asks of the crafter; that nothing gates on the run; what the value may not be; and the reading of the ledger that shows whether the key acts | `docs/architecture.md` and `docs/architecture.ko.md`, the heading that holds the paragraph opening "A crafter's prompt, for a phase's build and for a fix pass" |
-
-The build writes each rule in both editions, then the orchestrator writes these rows as the items the settle reads, with the text the documents hold.
+- change
+  file: docs/aicd.ko.md
+  section: 루트와 그 설정
+  from: Owlery는 `Commit and pull request language`, `Record language`, `Broad gate`를 쓰고, `Broad gate`, `Heavy commands`(기기에서 차례를 기다리는 명령), `Check inputs`(검사마다 읽는 경로), `Tests reading paths`(주어진 경로를 읽는 테스트 파일을 꼽는 명령), `Workflow`(작업의 routing이 워크플로를 밝히지 않을 때 저장소의 작업이 도는 워크플로의 이름)를 읽습니다.
+  to: Owlery는 `Commit and pull request language`, `Record language`, `Broad gate`를 쓰고, `Broad gate`, `Heavy commands`(기기에서 차례를 기다리는 명령), `Check inputs`(검사마다 읽는 경로), `Tests reading paths`(주어진 경로를 읽는 테스트 파일을 꼽는 명령), `Fast checks`(트리 전체를 읽고 몇 초 안에 끝나는 검사의 명령. 사람만 쓰고, 데몬과 체인 명령이 crafter의 프롬프트를 만들 때 브랜치의 head에서 읽습니다. [순서는 코드가, 판단은 orchestrator가](architecture.ko.md#순서는-코드가-판단은-orchestrator가)), `Workflow`(작업의 routing이 워크플로를 밝히지 않을 때 저장소의 작업이 도는 워크플로의 이름)를 읽습니다.
+- change
+  file: docs/aicd.md
+  section: The root and its configuration
+  from: Owlery writes `Commit and pull request language`, `Record language` and `Broad gate`, and reads `Broad gate`, `Heavy commands`, the commands that take their turn on the machine, `Check inputs`, the paths each check reads, of which the daemon and the pull request check read the broad gate's and the daemon reads each heavy command's, `Tests reading paths`, the command that lists the test files reading given paths, and `Workflow`, the name of the workflow the repository's work items run where their routing names none ([Where a workflow is stored, and how one is shared](#where-a-workflow-is-stored-and-how-one-is-shared)).
+  to: Owlery writes `Commit and pull request language`, `Record language` and `Broad gate`, and reads `Broad gate`, `Heavy commands`, the commands that take their turn on the machine, `Check inputs`, the paths each check reads, of which the daemon and the pull request check read the broad gate's and the daemon reads each heavy command's, `Tests reading paths`, the command that lists the test files reading given paths, `Fast checks`, the command of the checks that read the whole tree and end in seconds, which a person alone writes and the daemon and the chain command read at the branch's head for a crafter's prompt ([Code runs the order, the orchestrator judges](architecture.md#code-runs-the-order-the-orchestrator-judges)), and `Workflow`, the name of the workflow the repository's work items run where their routing names none ([Where a workflow is stored, and how one is shared](#where-a-workflow-is-stored-and-how-one-is-shared)).
+- add
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  to: **저장소는 트리 전체를 읽는 빠른 검사를 밝힐 수 있고, crafter는 결과를 넘기기 전에 그 검사를 돌립니다.** 기록 뿌리의 `config.json`에 있는 `Fast checks`에는 워크트리 맨 위에서 돌리는 명령 한 줄을 씁니다. 이 명령은 파일을 바꾸지 않고 몇 초 안에 끝나며, 트리가 검사를 지키면 0으로 끝납니다. `Heavy commands`의 명령이나 테스트 묶음을 부르지 않습니다. 데몬은 이 키를 브랜치의 head에서 읽고, 무거운 실행으로 끝나는 프롬프트는 모두 마지막에 이 명령을 짚습니다. 페이즈를 만드는 단계, 수정 패스, 줄 코멘트 묶음의 패스, 실패한 검사의 패스가 그렇습니다. 키가 없거나 값이 명령 줄이 아니면 프롬프트가 그렇다고 말하고, 단계는 그대로 시작합니다. crafter는 다른 실행을 마친 뒤 이 명령을 트리 전체에 한 번 돌립니다. 브랜치가 바꾼 경로에서 실패하면 고쳐 커밋하고 명령을 다시 돌립니다. 다른 경로의 실패는 고치지 않고 이름만 적습니다. 돌릴 수 없는 명령은 마감 메모의 열린 행으로 남깁니다(번들의 `skills/verify/SKILL.md`, *Scope: cheap and often, broad and once*). 이 실행에 걸린 게이트는 없습니다. 같은 검사를 전체 검사가 돌리고, 어느 머지도 이 실행을 읽지 않습니다. 데몬이 이 명령을 직접 돌리지도 않습니다. 키가 효과를 내는지는 저장소 하나를 놓고, 키를 적은 커밋 앞뒤를 견주어 읽습니다. 데몬 원장에서 실패한 `gate` 단계의 항목과, `trail/gate-failures/`의 기록 가운데 실패한 검사가 이 명령에 든 것을 봅니다. 그런 실패가 사라지고 crafter 단계의 비용이 원래의 흔들림 안에 머물면 효과가 있는 것입니다.
+    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/records-place-config.test.ts apps/desktop/test/build-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- add
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  to: **A repository can name its fast whole-tree checks, and a crafter runs them before it hands back.** The key `Fast checks` of the records root's `config.json` holds one command line, run from the worktree's top, that changes no file, ends in seconds, exits 0 where the tree holds to its checks, and names no command of `Heavy commands` and no test suite. The daemon reads it at the branch's head, and each prompt that ends with the heavy runs names it last: a phase's build, a fix pass, a pass on a batch of line comments and a pass on a failed check. The prompt says where the key is absent, and where its value is no command line, and in neither case stops the stage. The crafter runs the command once over the tree after its other runs. It repairs a failure on a path the branch changed, commits the repair and runs the command again, names a failure on another path without repairing it, and records a command it cannot run as an open row of the closing memo (the bundle's `skills/verify/SKILL.md`, *Scope: cheap and often, broad and once*). Nothing gates on the run: the broad gate runs the same checks, and no merge reads this one. The daemon does not run the command itself. Whether the key acts is read for one repository, before and after the commit that names it, from the entries of the stage `gate` in the daemon's ledger that failed and from the records under `trail/gate-failures/` whose failing check is one the command holds: it acts where such failures stop and the crafter's stages cost no more than before within their spread.
+    check: apps/desktop/test/chain-prompts.test.ts apps/desktop/test/records-place-config.test.ts apps/desktop/test/build-stages.test.ts apps/desktop/test/role-bundle-texts.test.ts
 
 ## Removes
 
