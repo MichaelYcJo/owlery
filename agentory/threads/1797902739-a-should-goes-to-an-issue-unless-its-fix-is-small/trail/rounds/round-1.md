@@ -35,6 +35,11 @@ The case goes into the `describe` of the weighing, before the case on the refuse
   });
 ```
 
+```aicd
+verdict: fixed b088850ff
+answer: the case stands in the `describe` of the weighing, before the case on the refused answer. With `inspects: true` in the call of `weighingPrompt` it failed on the sentence of the route, and at the commit it passes.
+```
+
 ### 2. The comments that list what a `judgment` stage is, and who writes close blocks, leave the weighing out
 
 ```aicd
@@ -62,6 +67,12 @@ apps/desktop/src/daemon/record-closes.ts, lines 6 to 8:
 // read back with the record's reader before it is given. A weighing and a
 // settlement write their close blocks through it
 // (`chain/settlement.ts#withSettlementCloses`), and a pass hands its closes
+```
+
+```aicd
+verdict: fixed e07dbced8
+answer: the three comments name the weighing, with "each of these judgments" in place of a count. A search of the comments under `apps/desktop` that speak of a settlement or of convergence, a sample, found four more that left it out: who a close block defers to, where the weighing's module stands, what a stored `judgment` is, and what the cases on the records hold. The evidence command still prints `daemon-chain-start.ts:251` and `record-closes.ts:43`, right as the finding says, `filing-step.ts:2` and `:3`, which name the weighing beside the settlement, and the corrected lines.
+location: `apps/desktop/src/shared/protocol-chain.ts:9`, `apps/desktop/src/shared/protocol-chain.ts:74`, `apps/desktop/src/daemon/record-closes.ts:6`, `apps/desktop/src/daemon/chain/settlement.ts:292`, `apps/desktop/src/daemon/chain/judgments.ts:8`, `apps/desktop/src/daemon/daemon-chain-run.ts:845`, `apps/desktop/test/judgment-records.test.ts:6`
 ```
 
 ## Confirmations
