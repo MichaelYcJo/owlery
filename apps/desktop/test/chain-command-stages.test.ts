@@ -530,7 +530,8 @@ describe("the chain command", () => {
     expect(alive(left.child)).toBe(true);
     expect(commandLine(left.child)).toBe(`/bin/sh ${left.tmp}/left.sh ${out}`);
     const named = `Once its command had ended, the run below left 1 process running: \`/bin/sh ${left.tmp}/left.sh ${out}\` (pid ${String(left.child)}, running for `.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    // macOS shows no environment of `/bin/sh`, so nothing shows where the child comes from; and where a gate runs the suite, the child's arguments name the folder of that run too, since the case's folder stands in it.
+    expect(git(on.repo, "show", `HEAD:${DIRECTORY}/trail/gate.md`)).toMatch(new RegExp(`\\n\\n${named}[0-9:-]+, [0-9:.]+ of CPU, not ended: (?:nothing shows that the run started it|it belongs to a run that still runs)\\)\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
     expect(existsSync(dirname(left.tmp))).toBe(false);
   });
 
@@ -658,7 +659,7 @@ describe("the chain command", () => {
     expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the signal SIGKILL ended the command")}\n` });
     expect(head(signalled.repo)).toBe(before);
 
-    const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while :; do sleep 0.05; done`, gateLimitMs: 300 });
+    const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while [ -d "$HOME" ]; do sleep 0.05; done`, gateLimitMs: 300 });
     await limited.said(["start"]);
     const second = await limited.said(["owed"]);
     await limited.said(["round", limited.answer("round-1.md", clean(givenRound(read(second.prompt))))]);

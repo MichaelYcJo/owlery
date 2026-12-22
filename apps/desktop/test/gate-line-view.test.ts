@@ -62,8 +62,8 @@ describe("the gate's line in the built app, under a module whose checks are the 
     made = temporaryRepository();
     broadPasses = join(made.base, "broad-passes");
     lintEnds = join(made.base, "lint-ends");
-    broad = `until [ -e '${broadPasses}' ]; do sleep 0.1; done`;
-    lint = `echo lint ran; until [ -e '${lintEnds}' ]; do sleep 0.1; done; exit 1`;
+    broad = `until [ -e '${broadPasses}' ] || [ ! -d '${made.base}' ]; do sleep 0.1; done`;
+    lint = `echo lint ran; until [ -e '${lintEnds}' ] || [ ! -d '${made.base}' ]; do sleep 0.1; done; exit 1`;
     // The main branch: the records root, the workflow `mine` that names the module `m`, and `m`, whose checks are the broad gate and then `lint`.
     write(made.repo, "agentory/README.md", `${MARKER}\n`);
     write(made.repo, "agentory/config.json", `${JSON.stringify({ "Commit and pull request language": "English", "Record language": "English", "Broad gate": broad, "Heavy commands": { lint }, Workflow: "mine" }, null, 2)}\n`);
