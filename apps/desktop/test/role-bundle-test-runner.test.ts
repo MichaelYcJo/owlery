@@ -40,6 +40,9 @@ describe("the role bundle under a named check (row 33 of #1795)", () => {
 
   it("gives the inspector a ground where the branch's change leaves the named check not running the broad gate's command, and none where the issue asks for the change", () => {
     expect(named).toContain("A change after which the check no longer runs the `Broad gate` command, and which the issue does not ask for, is a `withheld` reason of ground (b), naming the path.");
+    // A run that stands on an earlier section for the rest still reads the change no earlier run judged for this check.
+    expect(named).toContain("A run after an earlier verdict, on a new session or a resumed one, reads those paths too, whatever it stands on the earlier section for, unless that section holds a row that judges them for the check your prompt names and no commit since that run's target changed one of them.");
+    for (const run of ["each finding and each commit your prompt names for step 3, the changed paths", "the part that changed, and the changed paths"]) expect(inspector, run).toContain(`${run} that the rule *A check on GitHub that your prompt names answers for the suite in the gate's place* has you read`);
     expect(inspector).toContain("A change to the steps of the check that answers for the suite is one too, as the rule that opens **A check on GitHub that your prompt names** reads it.");
   });
 

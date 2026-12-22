@@ -348,7 +348,10 @@ Where your prompt names changed paths that may hold the check's steps, read
 what the branch changed there and give it a row of your section's first
 table. A change after which the check no longer runs the `Broad gate` command,
 and which the issue does not ask for, is a `withheld` reason of ground (b),
-naming the path.
+naming the path. A run after an earlier verdict, on a new session or a resumed
+one, reads those paths too, whatever it stands on the earlier section for,
+unless that section holds a row that judges them for the check your prompt
+names and no commit since that run's target changed one of them.
 
 **A note above a run block of `trail/gate.md` is read against the diff.**
 Text stands above a passing run's block in four cases: the note Owlery
@@ -547,7 +550,9 @@ record:
 - each sentence, step and open row that step 3 reads and those commits
   added or rewrote, read as step 3 reads it, each item of the issue and each
   claim of step 2 whose coordinate they touched;
-- each finding and each commit your prompt names for step 3, what
+- each finding and each commit your prompt names for step 3, the changed
+  paths that the rule *A check on GitHub that your prompt names answers for
+  the suite in the gate's place* has you read, what
   the rule that opens **A row of the memo that no round read** has you read,
   and each note the rule *A note above a run block of `trail/gate.md` is
   read against the diff* has you read, read as those give.
@@ -564,7 +569,9 @@ your prompt names the inspection this run follows, a commit after that inspectio
 commit lapsed it, and the paths and the diff your prompt carries are what
 changed since that commit. Read the earlier run's section as that run's
 claim, and check against the tree the claims of the records written after
-that inspection and the part that changed. Then name in a row of your section's
+that inspection, the part that changed, and the changed paths that the rule
+*A check on GitHub that your prompt names answers for the suite in the gate's
+place* has you read. Then name in a row of your section's
 first table the run you stand on for the rest. Your verdict is still a
 verdict on the whole branch against its base, and its target line is your
 prompt's.
