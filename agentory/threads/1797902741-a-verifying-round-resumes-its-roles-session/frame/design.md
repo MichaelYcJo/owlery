@@ -75,45 +75,15 @@ The orchestrator of the release that carries the work takes it once five resumed
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: State lives in three places
-  from: An agent starts fresh every time, and every byte it reads costs tokens
-  to: An agent starts with no conversation of another role, and every byte it reads costs tokens
-- change
-  file: docs/architecture.md
-  section: State lives in three places
-  from: until when the provider keeps it in its cache and a digest of the rules text it ran under.
-  to: until when the provider keeps it in its cache, a digest of the rules text it ran under, and the conversation the stage was started on, where it went on with an earlier one. The usage of a stage that went on with an earlier conversation is that stage's alone.
-- change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: A round is a fresh proofer session that reads files only.
-  to: A round is a proofer session that reads files only, and round 1 is always a new one.
-- add
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  to: **A verifying round resumes the session of the round before it where that costs less than a new one.** The daemon resumes it where the session's context stands at 200,000 tokens or under, the provider still keeps that context in its cache, the account, the model and the rules text are the same, the frame was not reframed since, nobody wrote to the conversation after that round ended, and no process runs it. Otherwise the round starts a new session, as round 1 always does, so no party that looks for findings starts from another's reading. What a person says in the conversation would reach the round's judgment with no record saying so, so where the daemon cannot tell whether somebody took the conversation up, the round starts a new session too. A round that runs a definition of the repository's own always does, since the rule a resumed round reads by stands in Owlery's own definition. A conversation read again from the cache costs a twentieth of its input price, and one that left the cache is written again at twice that price, so a resume past the cache's time costs more than it saves. A resumed round carries no verdict: it answers each close at the new target.
-    check: apps/desktop/test/session-resume.test.ts apps/desktop/test/chain-resume.test.ts
-- add
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  to: **A later inspection resumes the session of the newest one under the same bound, and a first inspection never does.** It is handed what changed since the commit that inspection read. Where a review round read the branch after that commit, the inspection starts a new session and audits as a first one does. The session is never one that built the work, since only an inspector's own session is resumed.
-    check: apps/desktop/test/session-resume.test.ts
-- change
-  file: docs/architecture.md
-  section: Options for launching Claude Code
-  from: and a pane a person brings a conversation into, in a new process under the same id;
-  to: and a pane a person brings a conversation into, in a new process under the same id, and it starts a verifying round on the session of the round before it in print mode. Claude Code 2.1.354 then reports the cost and the tokens of the whole conversation, and keeps the system prompt of the first start (probed 2026-12-22 against a stand-in model);
+  file: docs/architecture.ko.md
+  section: 상태는 세 곳에 둡니다
+  from: | 에이전트에게 주는 것 | 그 역할, 그 단계에 필요한 규칙과 앞 단계의 파일 | 에이전트는 매번 새로 뜨고, 읽는 바이트마다 토큰이 들기 때문입니다 |
+  to: | 에이전트에게 주는 것 | 그 역할, 그 단계에 필요한 규칙과 앞 단계의 파일 | 에이전트는 다른 역할의 대화 없이 시작하고, 읽는 바이트마다 토큰이 들기 때문입니다 |
 - change
   file: docs/architecture.ko.md
   section: 상태는 세 곳에 둡니다
-  from: 에이전트는 매번 새로 뜨고, 읽는 바이트마다 토큰이 들기 때문입니다
-  to: 에이전트는 다른 역할의 대화 없이 시작하고, 읽는 바이트마다 토큰이 들기 때문입니다
-- change
-  file: docs/architecture.ko.md
-  section: 상태는 세 곳에 둡니다
-  from: 제공자가 그 컨텍스트를 캐시에 두는 때까지의 시각, 그리고 세션이 받은 규칙 글의 다이제스트가 담깁니다.
-  to: 제공자가 그 컨텍스트를 캐시에 두는 때까지의 시각, 세션이 받은 규칙 글의 다이제스트, 그리고 앞선 대화를 이어 시작했으면 그 대화가 담깁니다. 앞선 대화를 이어 시작한 단계의 사용량은 그 단계가 쓴 것만입니다.
+  from: **데몬은 비용 장부를 실행 폴더에 두고, 끝난 단계마다 항목을 하나 적으며, 무엇을 지워도 항목은 빠지지 않습니다.** 항목에는 그 작업, 단계가 시작될 때의 저장소 폴더와 브랜치, 역할과 단계, 그 단계를 띄운 모델, 데몬의 시계로 단계가 시작된 때와 끝난 때, 어떻게 끝났는지, 어댑터가 알린 사용량, 단계의 세션이 시작될 때 워크트리의 head가 가리킨 커밋(전체 검사라면 그 명령이 돈 커밋), 에이전트가 알린 세션 자신의 id, 에이전트 정의와 모든 역할이 싣는 두 문서 다음에 워크플로가 그 단계에 준 문서, 그리고 단계가 도는 동안 계정의 사용 창마다 오른 만큼([사용량 읽기](#사용량-읽기))이 담깁니다.
+  to: **데몬은 비용 장부를 실행 폴더에 두고, 끝난 단계마다 항목을 하나 적으며, 무엇을 지워도 항목은 빠지지 않습니다.** 항목에는 그 작업, 단계가 시작될 때의 저장소 폴더와 브랜치, 역할과 단계, 그 단계를 띄운 모델, 데몬의 시계로 단계가 시작된 때와 끝난 때, 어떻게 끝났는지, 어댑터가 알린 사용량, 단계의 세션이 시작될 때 워크트리의 head가 가리킨 커밋(전체 검사라면 그 명령이 돈 커밋), 에이전트가 알린 세션 자신의 id, 에이전트 정의와 모든 역할이 싣는 두 문서 다음에 워크플로가 그 단계에 준 문서, 단계가 도는 동안 계정의 사용 창마다 오른 만큼([사용량 읽기](#사용량-읽기)), 세션의 컨텍스트가 가장 컸을 때의 크기, 제공자가 그 컨텍스트를 캐시에 두는 때까지의 시각, 세션이 받은 규칙 글의 다이제스트, 그리고 앞선 대화를 이어 시작했으면 그 대화가 담깁니다. 앞선 대화를 이어 시작한 단계의 사용량은 그 단계가 쓴 것만입니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -124,36 +94,56 @@ The orchestrator of the release that carries the work takes it once five resumed
   section: 순서는 코드가, 판단은 orchestrator가
   to: **확인 회차는 새 세션보다 싸게 들 때 앞 회차의 세션을 이어 시작합니다.** 그 세션의 컨텍스트가 200,000 토큰 이하이고, 제공자가 그 컨텍스트를 아직 캐시에 두고 있고, 계정과 모델과 규칙 글이 같고, 그 뒤로 프레임을 다시 짜지 않았고, 그 회차가 끝난 뒤로 아무도 그 대화에 쓰지 않았고, 그 대화를 돌리는 프로세스가 없을 때 데몬이 이어 시작합니다. 그 밖에는 1회차처럼 새 세션으로 시작하므로, 지적을 찾는 쪽이 다른 쪽이 읽은 것에서 출발하는 일은 없습니다. 사람이 그 대화에서 한 말은 그렇게 말해 주는 기록 없이 회차의 판단에 닿게 되므로, 누가 그 대화를 이어 갔는지 데몬이 알 수 없을 때도 회차는 새 세션으로 시작합니다. 저장소가 직접 둔 정의로 도는 회차는 언제나 새 세션으로 시작합니다. 이어 시작한 회차가 무엇을 읽는지 정한 규칙이 Owlery의 정의에 있기 때문입니다. 캐시에서 다시 읽는 대화는 입력 가격의 20분의 1이 들고, 캐시를 떠난 대화는 그 가격의 두 배로 다시 적힙니다. 그래서 캐시의 시간이 지난 뒤에 이어 시작하면 아끼는 것보다 더 듭니다. 이어 시작한 회차는 판정을 넘겨받지 않고, 닫힘 하나하나에 새 target에서 다시 답합니다.
     check: apps/desktop/test/session-resume.test.ts apps/desktop/test/chain-resume.test.ts
-- add
-  file: docs/architecture.ko.md
-  section: 순서는 코드가, 판단은 orchestrator가
-  to: **뒤의 검수는 같은 한도 안에서 가장 새 검수의 세션을 이어 시작하고, 첫 검수는 그러지 않습니다.** 이어 시작한 검수는 앞 검수가 읽은 커밋 뒤에 바뀐 것을 받습니다. 그 커밋 뒤의 브랜치를 리뷰 회차가 읽었으면 검수는 새 세션으로 시작해 첫 검수처럼 살핍니다. 이어 시작하는 것은 검수자 자신의 세션뿐이므로, 작업을 만든 세션이 검수하는 일은 없습니다.
-    check: apps/desktop/test/session-resume.test.ts
 - change
   file: docs/architecture.ko.md
   section: Claude Code를 띄우는 옵션
-  from: 같은 ID의 새 프로세스에서 그 대화로 시작합니다.
-  to: 같은 ID의 새 프로세스에서 그 대화로 시작하고, 확인 회차를 앞 회차의 세션에서 출력 모드로 이어 시작합니다. 이때 Claude Code 2.1.354는 대화 전체의 비용과 토큰을 알리고, 처음 시작할 때의 시스템 프롬프트를 그대로 씁니다(2026-12-22에 대역 모델로 실험).
+  from: | `--resume <세션 ID>`, `--session-id <uuid>` | `--resume`은 프로세스가 끝난 칸과 사람이 대화를 가져온 칸을 같은 ID의 새 프로세스에서 그 대화로 시작합니다.
+  to: | `--resume <세션 ID>`, `--session-id <uuid>` | `--resume`은 프로세스가 끝난 칸과 사람이 대화를 가져온 칸을 같은 ID의 새 프로세스에서 그 대화로 시작하고, 확인 회차를 앞 회차의 세션에서 출력 모드로 이어 시작합니다. 이때 Claude Code 2.1.354는 대화 전체의 비용과 토큰을 알리고, 처음 시작할 때의 시스템 프롬프트를 그대로 씁니다(2026-12-22에 대역 모델로 실험).
 - change
-  file: docs/product.md
-  section: The inspection belongs to the product and looks the same everywhere
-  from: The judging session starts fresh and reads only files,
-  to: The judging session holds nothing of the building session's conversation and reads only files,
+  file: docs/architecture.md
+  section: State lives in three places
+  from: | What is given to the agent | The rules that role and that stage need, and the previous stage's files | An agent starts fresh every time, and every byte it reads costs tokens |
+  to: | What is given to the agent | The rules that role and that stage need, and the previous stage's files | An agent starts with no conversation of another role, and every byte it reads costs tokens |
 - change
-  file: docs/product.md
-  section: Where performance differs
-  from: Each stage starts by reading only the previous stage's files. Context does not pile up as a conversation grows
-  to: Each stage starts by reading only the previous stage's files. A verifying round may go on from the session of the round before it, and only under a bound on its context, so context does not pile up as a conversation grows
+  file: docs/architecture.md
+  section: State lives in three places
+  from: **The daemon keeps the cost ledger in its run folder, one entry for each stage that ended, and no delete takes an entry out.** An entry holds the work item, its repository's folder and its branch as they stood when the stage started, the role and the stage, the model the stage was launched on, when the stage started and ended on the daemon's clock, how it ended, what the adapter reported it used, the commit the worktree's head named when the stage's session started, or the commit a broad gate's command ran on, the session's own id as its agent named it, the agent's definition and the documents the workflow gave the stage, after the two every role carries, and how far each usage window of its account rose while the stage ran ([Reading usage limits](#reading-usage-limits)).
+  to: **The daemon keeps the cost ledger in its run folder, one entry for each stage that ended, and no delete takes an entry out.** An entry holds the work item, its repository's folder and its branch as they stood when the stage started, the role and the stage, the model the stage was launched on, when the stage started and ended on the daemon's clock, how it ended, what the adapter reported it used, the commit the worktree's head named when the stage's session started, or the commit a broad gate's command ran on, the session's own id as its agent named it, the agent's definition and the documents the workflow gave the stage, after the two every role carries, how far each usage window of its account rose while the stage ran ([Reading usage limits](#reading-usage-limits)), how large the session's context came to stand, until when the provider keeps it in its cache, a digest of the rules text it ran under, and the conversation the stage was started on, where it went on with an earlier one. The usage of a stage that went on with an earlier conversation is that stage's alone.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: A round is a fresh proofer session that reads files only.
+  to: A round is a proofer session that reads files only, and round 1 is always a new one.
+- add
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  to: **A verifying round resumes the session of the round before it where that costs less than a new one.** The daemon resumes it where the session's context stands at 200,000 tokens or under, the provider still keeps that context in its cache, the account, the model and the rules text are the same, the frame was not reframed since, nobody wrote to the conversation after that round ended, and no process runs it. Otherwise the round starts a new session, as round 1 always does, so no party that looks for findings starts from another's reading. What a person says in the conversation would reach the round's judgment with no record saying so, so where the daemon cannot tell whether somebody took the conversation up, the round starts a new session too. A round that runs a definition of the repository's own always does, since the rule a resumed round reads by stands in Owlery's own definition. A conversation read again from the cache costs a twentieth of its input price, and one that left the cache is written again at twice that price, so a resume past the cache's time costs more than it saves. A resumed round carries no verdict: it answers each close at the new target.
+    check: apps/desktop/test/session-resume.test.ts apps/desktop/test/chain-resume.test.ts
+- change
+  file: docs/architecture.md
+  section: Options for launching Claude Code
+  from: | `--resume <session ID>`, `--session-id <uuid>` | `--resume` starts a pane whose process has ended on its conversation, and a pane a person brings a conversation into, in a new process under the same id; `--fork-session` would give it a new one.
+  to: | `--resume <session ID>`, `--session-id <uuid>` | `--resume` starts a pane whose process has ended on its conversation, and a pane a person brings a conversation into, in a new process under the same id, and it starts a verifying round on the session of the round before it in print mode. Claude Code 2.1.354 then reports the cost and the tokens of the whole conversation, and keeps the system prompt of the first start (probed 2026-12-22 against a stand-in model); `--fork-session` would give it a new one.
 - change
   file: docs/product.ko.md
   section: 검수는 제품의 것이고, 어디서든 같은 모양으로 나옵니다
-  from: 판정하는 세션은 새로 떠서 파일만 읽고 시작하므로,
-  to: 판정하는 세션은 만든 세션의 대화를 하나도 갖지 않고 파일만 읽으므로,
+  from: 판정하는 세션은 새로 떠서 파일만 읽고 시작하므로, 다른 Claude 세션이 만든 것을 Claude 세션이 판정할 수 있습니다.
+  to: 판정하는 세션은 만든 세션의 대화를 하나도 갖지 않고 파일만 읽으므로, 다른 Claude 세션이 만든 것을 Claude 세션이 판정할 수 있습니다.
 - change
   file: docs/product.ko.md
   section: 성능에서의 차이
-  from: 각 단계는 앞 단계의 파일만 읽고 시작합니다. 대화가 길어지며 컨텍스트가 쌓이지 않습니다
-  to: 각 단계는 앞 단계의 파일만 읽고 시작합니다. 확인 회차는 앞 회차의 세션을 이어 시작할 수 있지만 컨텍스트가 한도 안일 때만 그러므로, 대화가 길어지며 컨텍스트가 쌓이지 않습니다
+  from: 대화가 길어지며 컨텍스트가 쌓이지 않습니다 |
+  to: 확인 회차는 앞 회차의 세션을 이어 시작할 수 있지만 컨텍스트가 한도 안일 때만 그러므로, 대화가 길어지며 컨텍스트가 쌓이지 않습니다 |
+- change
+  file: docs/product.md
+  section: The inspection belongs to the product and looks the same everywhere
+  from: The judging session starts fresh and reads only files, so a Claude session can judge what another Claude session built.
+  to: The judging session holds nothing of the building session's conversation and reads only files, so a Claude session can judge what another Claude session built.
+- change
+  file: docs/product.md
+  section: Where performance differs
+  from: Context does not pile up as a conversation grows |
+  to: A verifying round may go on from the session of the round before it, and only under a bound on its context, so context does not pile up as a conversation grows |
 
 ## Removes
 
