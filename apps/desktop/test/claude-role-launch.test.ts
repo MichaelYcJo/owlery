@@ -8,9 +8,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { RoleEvent } from "../src/daemon/adapters/adapter";
+import type { RoleEvent, RoleStart } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, KILL_AFTER_MS } from "../src/daemon/adapters/claude";
-import { TEMPLATE_SAYS, agentOf, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
+import { TEMPLATE_SAYS, agentOf, rulesDigest, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { repositoryModules } from "../src/daemon/inspector-repository";
 import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
@@ -54,11 +54,11 @@ describe("the Claude adapter's role launch", () => {
   const placesIn = (cwd: string) => ({ write: [cwd], refuse: [], unread: [] });
 
   /** Starts one run, of a role or a refresh, and gives its events once it has exited, and how long that took. A role's run is given `commands`, or the places of `placesIn`, and `scratch`, `accountDir`, `model` and `stage` where it is given them. */
-  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage; budgetUsd?: number } = {}): Promise<{ events: RoleEvent[] }> {
+  async function run(adapter: ReturnType<typeof claudeAdapter>, cwd: string, launch: RoleStage | "refresh", bound: { commands?: { write: string[]; refuse: string[]; unread: string[] }; scratch?: string; accountDir?: string; model?: string | null; stage?: Stage; budgetUsd?: number; resume?: RoleStart["resume"] } = {}): Promise<{ events: RoleEvent[] }> {
     const events: RoleEvent[] = [];
     await new Promise<void>((resolve, reject) => {
       adapter
-        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }), ...(bound.stage === undefined ? {} : { stage: bound.stage }), ...(bound.budgetUsd === undefined ? {} : { budgetUsd: bound.budgetUsd }) }) }, (event) => {
+        .start({ prompt: "Q", cwd, ...(launch === "refresh" ? { refresh: true } : { role: launch, commands: bound.commands ?? placesIn(cwd), ...(bound.scratch === undefined ? {} : { scratch: bound.scratch }), ...(bound.accountDir === undefined ? {} : { accountDir: bound.accountDir }), ...(bound.model === undefined ? {} : { model: bound.model }), ...(bound.stage === undefined ? {} : { stage: bound.stage }), ...(bound.budgetUsd === undefined ? {} : { budgetUsd: bound.budgetUsd }), ...(bound.resume === undefined ? {} : { resume: bound.resume }) }) }, (event) => {
           events.push(event);
           if (event.type === "exit") resolve();
         })
@@ -84,6 +84,30 @@ describe("the Claude adapter's role launch", () => {
     expect(readdirSync(rulesDir)).toEqual([basename(rulesFile)]);
   });
 
+  it("names on a role's run the digest of the rules file it launched with, the definition its stage runs, the bundle's file or the repository's own, and the version it was given, and none on a refresh (S1)", async () => {
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+    const adapter = claudeAdapter(env, { bundleDir, rulesDir, version: "0.17.0" });
+    const rulesOf = async (start: Parameters<typeof adapter.start>[0], given = adapter): Promise<string | undefined> => {
+      const events: RoleEvent[] = [];
+      const started = await given.start(start, (event) => events.push(event));
+      await until(() => (events.some((event) => event.type === "exit") ? true : undefined), "the run's exit", { read: () => events });
+      return started.rules;
+    };
+    const bundled = stageOf(PROOFER);
+    const own: Stage = { ...bundled, definition: "The repository's own proofer.\n" };
+    const role = { prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) };
+    expect(await rulesOf({ ...role, stage: bundled })).toBe(rulesDigest(rulesText(bundleDir, bundled), readFileSync(join(bundleDir, "agents/proofer.md"), "utf8"), "0.17.0"));
+    expect(await rulesOf({ ...role, stage: own })).toBe(rulesDigest(rulesText(bundleDir, own), "The repository's own proofer.\n", "0.17.0"));
+    expect(await rulesOf({ prompt: "Q", cwd: folder, refresh: true })).toBeUndefined();
+    // The adapter names the same digest before a start, and none where it cannot read the rules (H4 of #1794).
+    expect([adapter.rulesOf!(PROOFER, bundled), adapter.rulesOf!(PROOFER, own), adapter.rulesOf!(PROOFER)]).toEqual([await rulesOf({ ...role, stage: bundled }), await rulesOf({ ...role, stage: own }), await rulesOf(role)]);
+    // With no version, which stands for the documents of the bundle a step opens later, it names none before a start or on its run.
+    const unversioned = claudeAdapter(env, { bundleDir, rulesDir });
+    expect(unversioned.rulesOf!(PROOFER, bundled)).toBeNull();
+    expect(await rulesOf({ ...role, stage: bundled }, unversioned)).toBeUndefined();
+    expect([claudeAdapter(env, {}).rulesOf!(PROOFER), claudeAdapter(env, { bundleDir: join(folder, "gone"), rulesDir }).rulesOf!(PROOFER)]).toEqual([null, null]);
+  });
+
   it("launches a role with the start's dollar cap as `--max-budget-usd` and with `--include-partial-messages`, and reports each model call's counts as the call ends and the turn the CLI ended at the cap as a result with `budget`, its cost marked as billed where the init line names a key (H1, H2, H3)", async () => {
     const keyed = INIT.replace('"claude_code_version"', '"apiKeySource":"ANTHROPIC_API_KEY","claude_code_version"');
     const opened = '{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_1","model":"owl-large","usage":{"input_tokens":1000,"output_tokens":1,"cache_read_input_tokens":20,"cache_creation_input_tokens":30}}},"api_message_id":"msg_1"}';
@@ -107,6 +131,21 @@ describe("the Claude adapter's role launch", () => {
     await run(claudeAdapter(refreshed.env, { bundleDir: refreshed.bundleDir, rulesDir: refreshed.rulesDir }), refreshed.folder, "refresh", { budgetUsd: 1.25 });
     expect(readFileSync(join(refreshed.folder, "args"), "utf8")).not.toContain("--max-budget-usd");
     expect(readFileSync(join(refreshed.folder, "args"), "utf8")).not.toContain("--include-partial-messages");
+  });
+
+  it("goes on with the conversation a start names, under its own id and beside no second one, and reports of the cost and the tokens the CLI gives for the whole conversation what this start used alone (S3)", async () => {
+    const whole = '{"type":"result","is_error":false,"result":"owl","total_cost_usd":0.75,"modelUsage":{"owl-large":{"inputTokens":50,"outputTokens":7,"cacheReadInputTokens":900,"cacheCreationInputTokens":30,"costUSD":0.75}}}';
+    const used = { costUsd: 0.5, converted: true, models: [{ model: "owl-large", inputTokens: 40, outputTokens: 5, cacheReadTokens: 300, cacheWriteTokens: 30, costUsd: 0.5 }] };
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, whole]);
+    const { events } = await run(claudeAdapter(env, { bundleDir, rulesDir }), folder, PROOFER, { resume: { conversation: "s-1", used } });
+    const args = readFileSync(join(folder, "args"), "utf8").split("\n").slice(0, -1);
+    expect(args.slice(args.indexOf("--resume"), args.indexOf("--add-dir"))).toEqual(["--resume", "s-1"]);
+    expect(args).not.toContain("--fork-session");
+    expect(events[0]).toEqual({ type: "result", text: "owl", isError: false, usage: { costUsd: 0.25, converted: true, models: [{ model: "owl-large", inputTokens: 10, outputTokens: 2, cacheReadTokens: 600, cacheWriteTokens: 0, costUsd: 0.25 }] } });
+    // A start on a new conversation names none.
+    const plain = launch([INIT, RESULT]);
+    await run(claudeAdapter(plain.env, { bundleDir: plain.bundleDir, rulesDir: plain.rulesDir }), plain.folder, PROOFER);
+    expect(readFileSync(join(plain.folder, "args"), "utf8")).not.toContain("--resume");
   });
 
   it("launches each role with the tools of its grant alone, as one value after --tools: a proofer, an inspector and the orchestrator with none that writes a file, a framer, a crafter and a settler with Edit and Write", async () => {

@@ -51,6 +51,7 @@ import { inspectionRowsStop } from "./memo-hold";
 import { writeRecordFile } from "./record-writer";
 import { type Asker, type JudgmentRecord, type Written, convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "./judgment-records";
 import type { Held, RepositoryStore } from "./repositories";
+import { roundMayResume } from "./session-resume";
 import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
@@ -563,8 +564,9 @@ export class ChainRunSubject {
   }
 
   /**
-   * Runs a review round: a fresh proofer session whose prompt carries the
-   * round's target, the paths the reviewed commits changed and their diff,
+   * Runs a review round: a proofer session, a new one for round 1, and for a
+   * later round the session of the round before where going on with it costs
+   * less (`session-resume.ts`), whose prompt carries the round's target, the paths the reviewed commits changed and their diff,
    * and the runs of lines each merge among them dropped, with its message
    * (`chain/prompts.ts#roundPrompt`, `build-stages.ts#roundStage`). Its answer is its round record: the
    * daemon takes it from the answer (`chain/answers.ts#roundRecordOf`), writes
@@ -579,7 +581,7 @@ export class ChainRunSubject {
   private async runRound({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
     const prompt = await roundStage(place, standing, step, base);
-    return this.runStage(item.id, "round", step.round, { role: "proofer", stage: "round" }, item.worktree, prompt, (answer, refused, _named, left) => recordRound({ ...place, left }, standing, step, answer, refused, this.turnOf(item)));
+    return this.runStage(item.id, "round", step.round, { role: "proofer", stage: "round" }, item.worktree, prompt, (answer, refused, _named, left) => recordRound({ ...place, left }, standing, step, answer, refused, this.turnOf(item)), undefined, roundMayResume(step, standing, prompt));
   }
 
   /**

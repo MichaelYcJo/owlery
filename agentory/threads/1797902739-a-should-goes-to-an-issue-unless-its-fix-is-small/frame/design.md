@@ -93,6 +93,26 @@ The work changes the flow of the person who reads a work item before its merge: 
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
+  from: A round that leaves a finding is followed by a crafter's fix pass, and a later round reads every commit of the pass
+  to: A round that leaves a finding open is followed by a crafter's fix pass, on what the weighing of the open `should` findings leaves open, and a later round reads every commit of the pass
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 지적을 남긴 회차 뒤에는 crafter의 수정 단계가 오고, 그 단계의 모든 커밋은 뒤의 회차가 읽습니
+  to: 지적을 열어 둔 회차 뒤에는 crafter의 수정 단계가 와서 열린 `should` 지적을 저울질한 뒤에도 열려 있는 지적을 맡고, 그 단계의 모든 커밋은 뒤의 회차가 읽습니
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Otherwise it asks the orchestrator agent whether the rounds are converging
+  to: Otherwise, once the round's open `should` findings are weighed and a finding other than a `should` is still open, it asks the orchestrator agent whether the rounds are converging
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 그렇지 않으면 그 회차 기록의 수정 단계 앞에서 orchestrator 에이전트에게
+  to: 그렇지 않으면 그 회차의 열린 `should` 지적을 저울질한 뒤에도 `should`가 아닌 지적이 열려 있을 때, 그 회차 기록의 수정 단계 앞에서 orchestrator 에이전트에게
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
   from: A delegated merge waits until the person's look holds every heavy decision and no step is left.
   to: A delegated merge waits until the person's look holds every heavy decision and no step is left but one that files follow-up issues.
 - change

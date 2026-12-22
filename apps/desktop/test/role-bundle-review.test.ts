@@ -15,6 +15,7 @@ import { inspectionText, readInspection, sectionOf } from "../src/daemon/inspect
 import { ANSWERER_OPENINGS, closureOpening } from "../src/daemon/memo-openings";
 import { MEMO_RULE_LEAD } from "../src/daemon/memo-unread";
 import { FINDING_BLOCK } from "../src/daemon/record-blocks";
+import { resumedRoundLine } from "../src/daemon/session-resume";
 import { ownPath } from "./own-repository";
 
 const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
@@ -655,6 +656,24 @@ describe("the role bundle", () => {
     // No frame sentence stands in for the issue's ask where the directory holds no `issue.md`.
     for (const file of ["agents/proofer.md", "skills/code-review/SKILL.md"]) expect(flat(file), file).not.toContain("what was asked from `routing.md` and the frame");
     expect(proofer).not.toContain("compliance first");
+  });
+
+  it("tells a proofer whose session ran the round before what it reads, that it works at the new target in a new clone, and that it carries no verdict, under the lead the daemon's line cites, and binds stage 1's order to a new session (S13 of #1794)", () => {
+    const proofer = read("agents/proofer.md").replace(/\s+/gu, " ");
+    const lead = /\*(A resumed round [^*]+)\*/u.exec(resumedRoundLine(1))![1]!;
+    expect(proofer).toContain(`**${lead}.**`);
+    expect(proofer).toContain(`*${lead}* below gives what you read in place of what steps 1 and 3 to 6 name`);
+    // The one rule says what a resumed round reads: the read of every record whole binds a round on a new session.
+    expect(proofer).toContain(`A finding round and a verifying round on a new session alike read these records at the commit the target names, each to its end, at step 5 of *Order of work*; a resumed round reads them as *${lead}* gives.`);
+    const rule = proofer.slice(proofer.indexOf(`**${lead}.**`));
+    for (const says of [
+      "Read the record of the round before, as it is committed with the closes the fix pass handed back, then the fix diff with the code it calls, then each record of the work item that the range changed, whole at the new target. Hold each sentence you read earlier in a record a later step acts on against the fix diff too: the range shows the records that changed, and not a record the fix made false.",
+      "Work at the new target your prompt's target line names, and in a new clone where a run needs one",
+      "Open no document of the bundle again that this conversation holds",
+      "Carry no verdict of the earlier round: answer each close at the new target, and take each run a verdict rests on again there",
+    ])
+      expect(rule).toContain(says);
+    expect(read("skills/code-review/SKILL.md").replace(/\s+/gu, " ")).toContain("The order binds a round on a new session. A resumed round, a verifying round that goes on in the session of the round before it, reads the diff with the frame already in its context");
   });
 
   it("has a round check the build's claim of a seam's break against the seams it listed from the diff, and count a rename or a move as owing no case only where it touches no seam (S13 of #1791)", () => {
