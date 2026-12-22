@@ -25,7 +25,7 @@ const PASS = { worktree: "/repos/owlery-wt-2", directory: DIRECTORY, drafts: [],
 /** The paragraph's end, which a build's and a pass's share: the places, the bar and the rule. */
 const PLACES = `add or rewrite in a document, a docstring, a comment, a definition or a message, and each one you write in \`changelog.md\`, against that code, and correct each one the code contradicts, as the rule of \`agents/crafter.md\` *Before a build or a pass hands back, each sentence it adds about the code is read against the code* states.`;
 const OF_THE_BUILD = `Before you hand back, read each sentence about the code that the commits of this phase after \`${FROM}\`, whichever stage of the phase made them, ${PLACES}`;
-const OF_THE_PASS = `Before you hand back, read each sentence about the code that the commits of this pass ${PLACES}`;
+const OF_THE_PASS = `Before you hand back, read each sentence about the code that the commits of this pass, whichever session of the pass made them, ${PLACES}`;
 
 /** The paragraph of a prompt directly above its heavy runs. */
 function aboveTheRuns(prompt: StagePrompt): string | undefined {
@@ -52,7 +52,7 @@ describe("the sentences a change adds about its code", () => {
     }
   });
 
-  it("have the prompts of a fix pass, a pass on line comments and a pass on a failed check name the same read over the pass's commits (S3)", () => {
+  it("have the prompts of a fix pass, a pass on line comments and a pass on a failed check name the same read over the pass's commits, those of an earlier session of the pass among them (S3)", () => {
     const comment = { number: 1, heading: "### 1. End the greeting", path: "feature.txt", first: 1, last: 1, side: "new" as const, handed: false, check: null, body: "The person's words: End it.", close: null };
     const failure = { number: 2, check: "broad gate", head: HEAD, exit: 1, path: `${DIRECTORY}/trail/gate-failures/failure-2.md` };
     for (const [stage, prompt] of [
@@ -70,6 +70,7 @@ describe("the sentences a change adds about its code", () => {
     for (const said of [
       "each one your commits add or rewrite in a document, a docstring, a comment, a definition or a message, and each one you write in `changelog.md`.",
       "In a build, your commits are those of the phase after the commit your prompt names as the one the phase starts after, the commits of an earlier stage of the phase among them.",
+      "In a pass, they are those of the pass after the commit that recorded the round, the batch or the failure it answers, the commits of an earlier session of the pass that ended before its hand-back among them.",
       "After your last commit, read each such sentence with the paragraph around it against each path of the code it covers",
       "Correct one the code contradicts to what the code does",
       "a stage that added no such sentence writes nothing of it.",

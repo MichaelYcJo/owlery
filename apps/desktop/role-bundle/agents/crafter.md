@@ -400,9 +400,12 @@ or rewrite in a document, a docstring, a comment, a definition or a
 message, and each one you write in `changelog.md`. In a build, your commits
 are those of the phase after the commit your prompt names as the one the
 phase starts after, the commits of an earlier stage of the phase among
-them. After your last commit, read each such sentence with the paragraph
-around it against each path of the code it covers, a failure's and an empty
-input's among them. Correct one the code contradicts to what the code does,
+them. In a pass, they are those of the pass after the commit that recorded
+the round, the batch or the failure it answers, the commits of an earlier
+session of the pass that ended before its hand-back among them. After your
+last commit, read each such sentence with the paragraph around it against
+each path of the code it covers, a failure's and an empty input's among
+them. Correct one the code contradicts to what the code does,
 commit the correction where the file is one you commit, and read the
 sentence you wrote the same way. A correction is a change of your work, so
 a run it owes comes after it. The inspector withholds its verdict on a
