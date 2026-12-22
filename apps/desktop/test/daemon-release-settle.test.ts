@@ -16,7 +16,7 @@
 // stand-in for the person's `gh` of `release-settle-world.ts`, so no case
 // reaches GitHub. What the settle decides stands in `release-settle.test.ts`,
 // and its reach to git and `gh` in `release-settle-github.test.ts`.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MergeTurns } from "../src/daemon/merge-turns";
@@ -69,6 +69,13 @@ function addWork(w: Awaited<ReturnType<typeof settling>>, { id, destination, cre
   w.set(`base-${String(1000 + id)}`, BRANCH);
   store.repositories[0]!.workItems.push({ ...work, id, createdAt, worktree, branch, route: { route: "whole", destination, answeredAt: NOW }, pullRequest: { ...(work!.pullRequest as object), number: 1000 + id, url: urlOf(1000 + id), state: "open" } });
   writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+}
+
+/** Commits a routing of the branch given, whose row `Merge` holds the answer, in one more directory of the records on the branch the worktree stands on. */
+function addRouting(worktree: string, directory: string, branch: string, merge: "Owlery" | "the person"): void {
+  write(worktree, `${T}/${directory}/routing.md`, `${routing(branch)}| Merge | ${merge} |\n`);
+  git(worktree, "add", "--all");
+  git(worktree, "commit", "--quiet", "-m", "docs: one more routing");
 }
 
 /** Marks the world's own work item archived in the run folder's store. */
@@ -417,6 +424,8 @@ describe("the settle the daemon starts in a release's close", () => {
   it("leaves out, while the release holds, the delegated work and its pull request, of the release and of none, and waits for the work whose merge the person kept, in the window or in the routing its branch commits, which it names (#1739's A4, A5, H2)", async () => {
     const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
     addWork(w, { id: 2, destination: "merge", merge: "Owlery" });
+    // Its branch also holds the records of other work, whose routing says nothing of this one.
+    addRouting(join(w.root, "work-2"), "9-other", "feat/other", "the person");
     addWork(w, { id: 3, destination: "merge", createdAt: NOW - 60_000 });
     addWork(w, { id: 4, destination: "pull-request" });
     addWork(w, { id: 5, destination: "merge", merge: "the person" });
@@ -432,6 +441,34 @@ describe("the settle the daemon starts in a release's close", () => {
     }
     await run.release((release) => release.state === "closed");
     expect(w.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 91", "merged 92"]);
+  });
+
+  it.each<[string, (worktree: string, routing: string, w: Awaited<ReturnType<typeof settling>>) => void, string]>([
+    ["whose worktree lacks the routing, deleted and not committed", (worktree, file) => rmSync(join(worktree, file)), "Waits for the work to merge: a work item with no issue (feat/work-2) has its pull request #1002 open."],
+    ["whose worktree's folder is gone", (worktree) => rmSync(worktree, { recursive: true }), "Waits for the work to merge: a work item with no issue (feat/work-2) has its pull request #1002 open."],
+    ["whose worktree stands on another commit", (worktree) => git(worktree, "switch", "--quiet", "--detach", "main"), "Waits for the work to merge: a work item with no issue (feat/work-2) has its pull request #1002 open."],
+    ["whose branch commits a second routing for its name that gives Owlery the merge", (worktree) => addRouting(worktree, "3-again", "feat/work-2", "Owlery"), "Waits for the work to merge: a work item with no issue (feat/work-2) has its pull request #1002 open."],
+    [
+      "whose committed routing git cannot read, with git's failure in the place of the wait",
+      (_, file, w) => {
+        const object = git(w.repo, "rev-parse", `feat/work-2:${file}`).trim();
+        rmSync(join(w.repo, ".git", "objects", object.slice(0, 2), object.slice(2)));
+      },
+      `git could not read ${T}/2-more/routing.md`,
+    ],
+  ])("merges nothing of a release beside delegated work whose branch commits a routing that keeps its merge with the person, %s (#1739's H2)", async (_, change, says) => {
+    const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
+    addWork(w, { id: 2, destination: "merge", merge: "the person" });
+    openInto(w, 1002);
+    change(join(w.root, "work-2"), `${T}/2-more/routing.md`, w);
+    const run = await w.start();
+    // The first sentence the close keeps is the one of its wait, or the case would read a release that went on.
+    const first = await run.release((release) => typeof release.close?.says === "string");
+    expect(first.close?.says).toContain(says);
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
+    expect(run.said()).toEqual([first.close?.says]);
+    expect(w.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("pr create"))).toEqual([]);
   });
 
   it("says that a closing release's pull request waits for the person's merge where its settle does nothing, and reads no settle with the setting off (A2, A5)", async () => {

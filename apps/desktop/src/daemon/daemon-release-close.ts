@@ -56,8 +56,9 @@
 // in a daemon whose options turn it on (`ReleaseCloseOptions.releaseClose`).
 // The daemon's close ends each git and `gh` under way, starts no step after
 // it, and waits for the read under way (`close`).
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { type Release, releaseMergeOf, waitsForWord } from "../shared/protocol-release";
+import { ROOT } from "../shared/protocol-repository";
 import { branchHead } from "./branch-since-base";
 import { fileAt } from "./commit-reads";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
@@ -81,6 +82,7 @@ import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readSettledAt } from "./settle";
+import { declaredAt } from "./settle-removal";
 import { versionAt } from "./version-files-git";
 import { worktreesRoot } from "./worktrees";
 
@@ -278,8 +280,8 @@ export class ReleaseCloseSubject {
    * branch on GitHub, both without what the release's hold keeps back
    * (`release-hold.ts#heldBack`, #1739's H2), which are left out here once
    * for the number, the settle and the close, and which it judges with the row
-   * `Merge` of the routing a work item's branch commits, as the watch reads it
-   * (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), and its branch's tip as a fetch
+   * `Merge` of the routing a work item's branch commits, whatever its
+   * worktree shows, and its branch's tip as a fetch
    * of its remote reads it, read settled or not at that commit (`settle.ts#readSettledAt`), with what
    * the version files owe there against the release's version, the number it
    * took or the number the person's word gave, read only once no wait for
@@ -339,14 +341,16 @@ export class ReleaseCloseSubject {
     // What the release's hold keeps back is left out once, of the work items and the pull requests alike, so the number, the settle and the close read the same (#1739's H2).
     const holding = this.uses.releases.release(asRead.id) ?? asRead;
     const patterns = this.uses.personMergesOf(folder);
-    // Of the work items their stored route would leave out, the ones whose branch commits a routing that gives the merge to another party: the watch merges none of them, so the close waits for them.
+    // Of the work items their stored route would leave out, the ones whose branch commits a routing that gives the merge to another party: the watch merges none of them, so the close waits for them. The routing is found at the branch's head (`settle-removal.ts#declaredAt`), since the worktree may lack it, be gone or stand on another commit. Where the branch commits more than one for its name, one that gives the merge away is enough. Where git cannot read one, this read of the close fails and merges nothing.
     const keeping = new Set<number>();
     const delegated = heldBack(holding, this.uses.store.workItems(), patterns).workItems;
     for (const { item } of this.uses.store.workItems()) {
-      const directory = delegated.has(item.id) ? workItemDirectory(item.worktree, item.branch) : null;
-      const head = directory === null || item.branch === null ? null : await branchHead(folder, item.branch);
-      const rows = directory === null || head === null ? null : routeRows((await fileAt(folder, head, relative(item.worktree, join(directory, ROUTING_FILE)))) ?? "");
-      if (rows !== null && rows.merge !== "Owlery") keeping.add(item.id);
+      const head = delegated.has(item.id) && item.branch !== null ? await branchHead(folder, item.branch) : null;
+      if (head === null) continue;
+      for (const [directory, branch] of await declaredAt(folder, head, `${ROOT}/threads`)) {
+        const rows = branch === item.branch ? routeRows((await fileAt(folder, head, `${directory}/${ROUTING_FILE}`)) ?? "") : null;
+        if (rows !== null && rows.merge !== "Owlery") keeping.add(item.id);
+      }
     }
     const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: keeping.has(item.id) } })), patterns);
     const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
@@ -380,7 +384,7 @@ export class ReleaseCloseSubject {
     };
     const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, hold }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
     const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests, unsettled, version });
-    // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, and at no other.
+    // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
     if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
     // A settle's closed pull request lifts the hold only once the read knows that the close does not go on past it, so a hold that stands is not lifted and begun again in one read.
     if (settleClosed && liftsHold({ state: release.state, owed: settle === null && owed.owed, settled: unsettled.length === 0 && !versionSettles(version) })) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });
