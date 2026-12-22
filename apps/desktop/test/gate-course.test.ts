@@ -17,9 +17,11 @@
 // `scripts/gate.mjs` itself, and its listing of the files that read a change
 // is this checkout's, over the copy's tree. The line of the files a run
 // skipped whole (`scripts/gate-skipped.mjs`, #1140) is read from that record
-// and from the copy's `apps/desktop/package.json`.
+// and from the copy's `apps/desktop/package.json`. The cases of a moved
+// version (S8 and S9 of #561) give the copy a `version-files.test.ts`, which
+// `scripts/suite-reads.mjs` declares a reader of that file.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CALM, CALM_LOAD } from "./gate-load-lines";
@@ -297,6 +299,71 @@ describe("a change the listing cannot answer for (R3)", () => {
     const gated = gate(copy);
     expect(gated).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
     expect(gated.stdout).toMatch(new RegExp(`holds apps/desktop/src/x\\.ts, which is no document; the listing of the test files that read it failed: .+, so the typecheck and every test file run\\.\\n${line(headOf(copy), "the typecheck and every test file", SINCE_RUN(ran)).replaceAll(".", "\\.")}\\n`, "u"));
+  });
+});
+
+describe("a package.json moved since the last run (#561)", () => {
+  const APP_PACKAGE = "apps/desktop/package.json";
+  const READER = "apps/desktop/test/version-files.test.ts";
+  const FIXTURE = "apps/desktop/test/fixtures/package.json";
+
+  /** The text of a `package.json` at `version`, with `fields` beside it. */
+  const packageAt = (version: string, fields: object = {}): string => `${JSON.stringify({ name: "x", version, dependencies: { a: "1.0.0" }, ...fields }, null, 2)}\n`;
+
+  /** A copy whose last run, which failed in `failed`, read three `package.json` files at the version 1.0.0, a lock file and a reader of the app's, with `app` as the `test:app` entry, and that run's commit. */
+  async function versioned(app: string[], failed: string[] = []): Promise<{ copy: Copy; ran: string }> {
+    const copy = await repository.copy(cleanups);
+    for (const path of ["package.json", APP_PACKAGE, FIXTURE]) write(copy.repo, path, packageAt("1.0.0"));
+    write(copy.repo, "pnpm-lock.yaml", "a: 1.0.0\n");
+    write(copy.repo, READER, "// layer: logic\nexport const v = 1;\n");
+    write(copy.repo, "agentory/config.json", `${JSON.stringify({ "Broad gate": "node scripts/gate.mjs", "Check inputs": { install: [":(glob)**/package.json", "pnpm-lock.yaml"], "test:app": app } })}\n`);
+    const ran = commitAll(copy.repo, "chore: the version");
+    recorded(copy, [line(ran, "the typecheck and every test file", SINCE_RELEASE(copy), failed.length === 0 ? "passed" : `failed in ${failed.map((file) => `\`${file}\``).join(", ")}`)]);
+    return { copy, ran };
+  }
+
+  it("runs the typecheck, the files that read it, each built-app file where the test:app entry selects it and the files the last run failed in, for a committed move of the version alone, and says so (S8)", async () => {
+    const { copy, ran } = await versioned([APP_PACKAGE], ["apps/desktop/test/b.test.ts"]);
+    write(copy.repo, APP_PACKAGE, packageAt("1.0.1"));
+    commitAll(copy.repo, "chore: move the version");
+    const gated = gate(copy);
+    expect(gated).toMatchObject({ status: 0, pnpm: [TYPECHECK, run("test/b.test.ts", "test/c.test.ts", "test/version-files.test.ts")] });
+    expect(gated.stdout).toContain(`${CHANGE_SINCE_RUN(ran)} holds ${APP_PACKAGE}, which is no document, and of ${APP_PACKAGE} the top-level version alone differs, so the typecheck runs, and 3 test files, `);
+    expect(gated.stdout).toContain(`${line(headOf(copy), "the typecheck and 3 test files", SINCE_RUN(ran))}\n`);
+  });
+
+  it("runs the files that read them alone for a move of two files' versions in the working tree, and names both files (S8)", async () => {
+    const { copy, ran } = await versioned(["apps/desktop/assets/"]);
+    for (const path of ["package.json", APP_PACKAGE]) write(copy.repo, path, packageAt("1.0.1"));
+    const gated = gate(copy);
+    expect(gated).toMatchObject({ status: 0, pnpm: [TYPECHECK, run("test/version-files.test.ts")] });
+    expect(gated.stdout).toContain(`${CHANGE_SINCE_RUN(ran)} holds ${APP_PACKAGE}, which is no document, and of ${APP_PACKAGE} and package.json the top-level version alone differs, so the typecheck runs, and 1 test file, ${READER}, which read it, run.\n`);
+  });
+
+  it("runs every test file, and names the path, where a package.json changed in more than its version, stands or reads on one side alone, is a link, or is one of the fixtures, and where another path of the harness changed beside the moved version (S9)", async () => {
+    const cases: [string, string, (repo: string) => void][] = [
+      ["a dependency", APP_PACKAGE, (repo) => write(repo, APP_PACKAGE, packageAt("1.0.1", { dependencies: { a: "1.0.1" } }))],
+      ["a file taken out", "package.json", (repo) => rmSync(join(repo, "package.json"))],
+      ["a file added", "apps/desktop/extra/package.json", (repo) => write(repo, "apps/desktop/extra/package.json", packageAt("1.0.1"))],
+      ["a file that does not parse", APP_PACKAGE, (repo) => write(repo, APP_PACKAGE, packageAt("1.0.1").slice(0, 20))],
+      ["a link", APP_PACKAGE, (repo) => {
+        write(repo, APP_PACKAGE, packageAt("1.0.1"));
+        renameSync(join(repo, APP_PACKAGE), join(repo, "apps/desktop/linked.json"));
+        symlinkSync("linked.json", join(repo, APP_PACKAGE));
+      }],
+      ["a fixture", FIXTURE, (repo) => write(repo, FIXTURE, packageAt("1.0.1"))],
+      ["a lock file", "pnpm-lock.yaml", (repo) => {
+        write(repo, APP_PACKAGE, packageAt("1.0.1"));
+        write(repo, "pnpm-lock.yaml", "a: 1.0.1\n");
+      }],
+    ];
+    for (const [name, path, change] of cases) {
+      const { copy } = await versioned([APP_PACKAGE]);
+      change(copy.repo);
+      const gated = gate(copy);
+      expect(gated, name).toMatchObject({ status: 0, pnpm: [TYPECHECK, run()] });
+      expect(gated.stdout, name).toContain(`, and it holds ${path}, a path of the suite's harness, so the typecheck and every test file run.\n`);
+    }
   });
 });
 
