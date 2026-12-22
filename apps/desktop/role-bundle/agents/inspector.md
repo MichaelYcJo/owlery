@@ -309,13 +309,13 @@ head, the input being what `Check inputs` of `agentory/config.json` names,
 or every path outside the work item's directory where it names none. That
 commit is the audited one, or an earlier one your prompt names, and Owlery
 writes no verdict where the head moved while you read. You check nothing
- of the gate by a command, give no reason on a run that is missing or older,
- and run nothing broad in the gate's place (rule 2). Nor do you run a case
- again to learn whether it passes, where that run passed it, or where a run
- that a phase record or a close block's `answer:` names passed it and no
- commit since changes what the case reads: read that run. A probe of a
- question of your own, such as whether a case fails once you break the code
- it holds, stays yours to run.
+of the gate by a command, give no reason on a run that is missing or older,
+and run nothing broad in the gate's place (rule 2). Nor do you run a case
+again to learn whether it passes, where that run passed it, or where a run
+that a phase record or a close block's `answer:` names passed it and no
+commit since changes what the case reads: read that run. A probe of a
+question of your own, such as whether a case fails once you break the code
+it holds, stays yours to run.
 
 **A note above a run block of `trail/gate.md` is read against the diff.**
 Text stands above a passing run's block in four cases: the note Owlery
