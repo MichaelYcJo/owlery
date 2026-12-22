@@ -129,7 +129,7 @@ The work changes the flow of the person who reads a work item before its merge: 
   file: docs/aicd.ko.md
   section: Owl Chain에만 있는 것
   from: Owlery의 데몬이 체인을 돌리면 그 회차부터 열린 `must`는 orchestrator가 정리하고, 열린 `should`는 저마다 후속 이슈로 갑니다.
-  to: Owlery의 데몬이 체인을 돌리면 그 회차부터 열린 `must`는 orchestrator가 정리하고, 열린 `should`는 저마다 후속 이슈로 갑니다. 그 앞의 회차에서도 고치는 일이 작다고 orchestrator가 판단한 것이 아니면 열린 `should`는 후속 이슈로 갑니다.
+  to: Owlery의 데몬이 체인을 돌리면 그 회차부터 열린 `must`는 orchestrator가 정리하고, 열린 `should`는 저마다 후속 이슈로 갑니다. 그 앞의 회차에서도 고치는 일이 작지 않으면 열린 `should`는 후속 이슈로 갑니다.
 - change
   file: docs/product.md
   section: Foundation: the inbox, the Owl Chain and the inspection sheet, with terminals on call
