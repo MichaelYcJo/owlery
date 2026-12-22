@@ -150,9 +150,10 @@ describe("the role bundle's shared texts", () => {
     expect(flat("agents/inspector.md")).toContain("`skills/verify/SKILL.md` *The hand-back's labels carry the claims, and the one inspection is the inspector's*");
   });
 
-  it("opens the verification skill with the build stage's whole carry and the section each other party opens, and holds no sentence that the orchestrator reads it too", () => {
+  it("opens the verification skill with the section each party opens at the step that cites it, claims no whole carry, and holds no sentence that the orchestrator reads it too", () => {
     const verify = flat("skills/verify/SKILL.md");
-    expect(verify).toContain("The build stage's rules file carries this file whole. Every other party opens the section its own text cites.");
+    expect(verify).toContain("Each party opens the section its own text cites, at the step that cites it. The broad gate is Owlery's to run,");
+    expect(verify).not.toContain("carries this file whole");
     expect(verify).not.toContain("The orchestrator reads it too");
     expect(verify).toContain("Each instruction below that names no actor binds the party making the claim.");
   });

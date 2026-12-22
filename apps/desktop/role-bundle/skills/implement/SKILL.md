@@ -11,8 +11,9 @@ description: |
 # implement, spec-driven implementation
 
 Methodology for implementing against a written design, leaving a case behind
-each rule, and closing the loop with review. Opened by the `crafter` agent at
-its first step; usable directly.
+each rule, and closing the loop with review. The crafter opens the parts of
+this file that `agents/crafter.md` *Order of work* names, each at the step
+that names it. The file is also usable directly.
 
 **`skills/agent-contract/SKILL.md` binds a session that drives the work
 directly too, and reaches it only where that session loads it.** Such a

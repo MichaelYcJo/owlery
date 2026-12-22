@@ -45,11 +45,26 @@ A write not named here is a write you do not make.
 
 ## Order of work
 
-1. Open `skills/implement/SKILL.md` and follow it: the precedence, the file
-   set, test-first, the closing memo and the fix pass.
+1. Open these parts of `skills/implement/SKILL.md`, and no other part of it
+   at this step: `skills/implement/SKILL.md` *1. Read the documents that
+   outrank the code first*, `skills/implement/SKILL.md` *2. Implement
+   test-first, and let each rule name its test*, and, on a reference root,
+   the paragraph of `skills/implement/SKILL.md` *Document layout — two roots,
+   three lifetimes* that opens "A `specs/` the project kept before the
+   plugin". Each later step names the other parts of that file and of
+   `skills/verify/SKILL.md` that it opens, and opens them there, as contract
+   rule 24 states. List the headings and the bold openings of both files
+   once, at this step, and open a step's parts in the call that makes its
+   other reads, since each further call pays your whole context again.
+   Before the first row of `gaps.md` that you write or close, at whichever
+   step that falls, open `skills/implement/SKILL.md` *4. The closing memo —
+   only what the diff cannot show*, which gives each row its form.
 2. Read the work item: `routing.md`, `frame/design.md`, `frame/plan.md`,
    `frame/questions.md`, the earlier `trail/phases/`, `agentory/follow-up.md`, and
-   every coordinate the handoff names.
+   every coordinate the handoff names. Where a row of `frame/questions.md`
+   gives its question to `the work`, open the paragraph
+   `skills/implement/SKILL.md` *A row's `Who can answer` cell takes one of
+   three values*, which says what the phase does with it.
 3. Say whether the frame holds before you build to it, as the rule *The
    frame is judged before it is built to* below states.
 4. A build runs in the work item's worktree, which the first line of your
@@ -80,7 +95,15 @@ A write not named here is a write you do not make.
    commit no file of the work item's directory: Owlery commits those after
    your session, with the phase's Status cell. A build runs in a role
    session of the daemon alone: a pane's session hands no build stage.
-5. Read what the phase changes against the table in `skills/verify/SKILL.md`
+5. Open `skills/verify/SKILL.md` *Scope: cheap and often, broad and once*,
+   whose subsections are part of it, and `skills/verify/SKILL.md` *A unit: a
+   break by hand*, which this step and the next two work from. Where the
+   phase adds, changes or removes a line of a keep file, open
+   `skills/verify/SKILL.md` *An absence claim is only as good as the search
+   behind it* too. Where the phase changes a document of the policy root,
+   open first the row of the table of `skills/implement/SKILL.md` *Document
+   layout — two roots, three lifetimes* whose first cell reads `docs/`. Read
+   what the phase changes against the table in `skills/verify/SKILL.md`
    *The narrow command still has to be able to fail*. Build the phase as a
    vertical slice. Where a unit adds behaviour, build it as
    `skills/implement/SKILL.md` *2. Implement test-first, and let each rule
@@ -121,13 +144,22 @@ A write not named here is a write you do not make.
 8. Close the phase: before writing the record, open
    `skills/writing-style/SKILL.md` and read the section for the record's
    language, `## English prose rules`, or `## 문장 규칙` where `Record
-   language` in the `agentory/` root's `config.json` is Korean; then write
+   language` in the `agentory/` root's `config.json` is Korean, and in the
+   same call open the two paragraphs `skills/implement/SKILL.md`
+   *`trail/phases/phase-N.md` holds one section, `## What this phase found`:
+   what a reader in another context acts on that `plan.md`'s cells do not
+   hold* and `skills/implement/SKILL.md` *A record names a commit only after
+   `git` read it, and a pull request or a workflow's run only as the prompt
+   gives it*; then write
    `trail/phases/phase-N.md` from `templates/records/sdd-phase.md`, each
    decision in it with its grounds and the document it was judged against,
    and in the first phase `gaps.md` from `templates/records/sdd-gaps.md`.
 9. In a fix pass, open `skills/implement/fix-pass.md` and follow it in place
    of step 7's run and of the phase record steps 5 and 8 write; steps 5 and
-   6 otherwise hold for each fix. The pass runs in the work item's
+   6 otherwise hold for each fix. Before you write the first close block, open
+   the paragraph `skills/implement/SKILL.md` *A record names a commit only
+   after `git` read it, and a pull request or a workflow's run only as the
+   prompt gives it*. The pass runs in the work item's
    worktree, which the first line of its prompt names by the absolute path
    of its top, and you read every other path the prompt gives from that
    top. The folder your session starts in may be another worktree of the

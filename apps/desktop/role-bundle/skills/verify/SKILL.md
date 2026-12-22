@@ -10,8 +10,8 @@ description: |
 
 # The Inspection Test
 
-The build stage's rules file carries this file whole. Every other party
-opens the section its own text cites. The broad gate is Owlery's to run, as
+Each party opens the section its own text cites, at the step that cites it.
+The broad gate is Owlery's to run, as
 `agents/inspector.md` *Owlery holds that the gate passed on the audited
 commit's input* states. Each instruction below that names no actor binds the
 party making the claim.
