@@ -3,8 +3,8 @@
 // for the daemon's merge, which stores it with the pull request
 // (`daemon/chain/pull-request.ts#mergeOwed`), and for a person's, whose button
 // shows it and whose press answers with it (`merge-offer.ts#mergeOffer`). The
-// inspection sheet and the body of a pull request name the check in the place
-// of the broad gate's line.
+// inspection sheet and the body of a pull request name the check beside what
+// they say of the broad gate.
 import { asCode } from "./code-span";
 import type { TestRunnerCheck } from "./protocol-github";
 

@@ -96,8 +96,8 @@ export function namedCheck(answer: BaseTestRunner): string | null {
  * the daemon pushes to. The branch's head is never read. A base that names a
  * check gives the answer, whatever the other says. Where the two name
  * different checks, the answer is `unreadable`, as it is where git gives no
- * commit for one of them or fails, and its sentence says which branch to
- * fetch. A work item that stores no base has none that names a check, so the
+ * commit for one of them or fails, and where git cannot read `merges` its
+ * sentence says to fetch that branch. A work item that stores no base has none that names a check, so the
  * stored base then reads `local`. `merges` is left out by a caller that has
  * read no pull request. It throws nothing.
  */
