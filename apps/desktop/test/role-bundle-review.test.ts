@@ -374,16 +374,16 @@ describe("the role bundle", () => {
     expect(document).toContain(`at the step of \`agents/inspector.md\` *Order of work* that opens ${CHANGE_STEP_LEAD}`);
   });
 
-  it("says in the definition and the form that a merge of the base whose resolution git made owes no new run and leaves an inspection standing, and that a merge a person resolved or one whose resolution cannot be read owes it (S7 of #700's third work item)", () => {
+  it("says in the definition and the form that a merge of the base whose resolution git made owes no new run and leaves an inspection standing, unless it brings the name of a check to a branch that changes a workflow or an action, and that a merge a person resolved or one whose resolution cannot be read owes it (S7 of #700's third work item)", () => {
     const definition = read("agents/inspector.md").replace(/\s+/gu, " ");
     const form = read("docs/forms/the-inspection.md").replace(/\s+/gu, " ");
     for (const named of [
-      "except a commit touching only the closing records, `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each `pr.<lang>.md` directly in the work item's directory, and a merge of the base whose resolution git made, which owes no new run.",
+      "except a commit touching only the closing records, `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md` and each `pr.<lang>.md` directly in the work item's directory, and a merge of the base whose resolution git made, which owes no new run unless it brings the name of a check in `Test runner` to a branch that changes a workflow or an action.",
       "a merge that a person resolved by hand, and one whose resolution cannot be read, owe the run like any other commit",
     ]) expect(definition, named).toContain(named);
     for (const named of [
       "names a commit that only the closing records follow, a merge of the base whose resolution git made aside.**",
-      "A merge git made changes nothing, so a commit after the inspected one owes a new run where it changes more than the closing records, and a merge a person resolved by hand or one whose resolution cannot be read does.",
+      "A merge git made changes nothing, so a commit after the inspected one owes a new run where it changes more than the closing records, and a merge a person resolved by hand or one whose resolution cannot be read does. A merge git made that brings the name of a check in `Test runner` to a branch that changes a workflow or an action owes a new run in Owlery's order, and the pull request check still passes the inspection before it.",
     ]) expect(form, named).toContain(named);
     expect(definition).not.toContain("A commit after it, other than one touching only the closing records");
   });
