@@ -15,6 +15,9 @@
 | The rows of `## Removes` left nothing standing | `frame/design.md` *Removes* | `git grep -n -i -E "one spelling\|list of the spellings\|IADD line" -- . ':!agentory/threads' ':!docs/experiments'` and `git grep -n -E 'optin\.py#MARKER' -- . ':!agentory/threads'`, a sample by wording | holds: no sentence still pins this root to the IADD line, gives a form one spelling as a rule for every form, or cites `lib/optin.py#MARKER` |
 | Finding 1 of round 1 is closed by `0a8dc264f`, which touched records alone | `trail/rounds/round-1.md:29` | `git show --stat 0a8dc264f`, and the phase record read against the crafter's and the fix pass's kept outputs | holds: the record gives the result and exit code of `agentic mode`, of the typecheck and of the two test runs, and the figures match the outputs. The finding asked for no change outside the records |
 | `apps/desktop/test/gate-line-view.test.ts` failed in the broad run's first pass and passed when run again | `trail/gate.md:3` | the kept output of the gate, and `git diff --stat c68d29521...HEAD` | the change does not reach it: the case read "The check lint is running." where it expected the failure's sentence, and the diff changes neither the test, nor a source of the app. The built app carries the changed core as text, and the case starts no role session |
+| After `56830cb01`, only the closing records and *Rule changes* of `frame/design.md` changed, and the section keeps its words | the message of `9d1be76d4` | `git log --ignore-submodules=none --no-merges --name-only 56830cb01..9d1be76d4 ^c68d29521` and `git diff 56830cb01..9d1be76d4 -- agentory/threads/` | holds: no path outside the work item's directory, no round record and no sentence of `changelog.md` changed. The section is the block `- nothing` with its `why:`, which says what the sentence before it said, and `docs/aicd.md:55` says the same of the marker |
+| This repository's own pull request check reads *Rule changes* | the message of `9d1be76d4` | `python3 -B pr-check/skills/code-review/scripts/chain_check.py --baseline c68d29521` at `9d1be76d4` | holds: the check names the lapsed inspection alone |
+| The broad gate's run covers the commit audited | `trail/gate.md:10` | `git log --ignore-submodules=none --no-merges --name-only 56830cb01..9d1be76d4 ^c68d29521` | holds: the run is at `56830cb01`, and only paths of the work item's directory follow it |
 
 ## The change against the issue
 
@@ -32,6 +35,12 @@ No note.
 
 ```aicd
 target: 56830cb01 against c68d29521
+confirms: round-1#1
+Verdict: cleared
+```
+
+```aicd
+target: 9d1be76d4 against c68d29521
 confirms: round-1#1
 Verdict: cleared
 ```
