@@ -1,0 +1,54 @@
+# Implementation Plan: a connected repository's records are settled by Owlery
+
+## Alternatives considered
+
+Each alternative a `chosen` row was weighed against is a row of `frame/grounding.md` *Alternatives dropped*.
+
+| Approach | Failure scenario | Verdict |
+|---|---|---|
+| The carry reads and writes the record the main checkout's commit holds, from the dialog of the repository's settle | The main checkout stands on a branch that does not hold the record, and the dialog then shows no row to carry. The person checks the branch out, as for the settle's own commit. | chosen: the settle keeps a directory for what that commit holds (`frame/grounding.md` *Facts*, F2), so the state has to change there, and the dialog is where the person reads the row that keeps the directory. |
+| The issue is opened at the person's press through the person's `gh`, or the person names an issue that exists | `gh` is not logged in, or the repository takes no issues: the carry is refused with `gh`'s words (`frame/design.md` A6), and the record stands. | chosen: the tree already makes an act that leaves the machine this way (F5), and `gh` answers the number, so nobody types it. A pull request's number and a closed issue are refused before the write, and the answer names the issue's title, since a wrong issue is how a carry loses a decision (`frame/design.md` A4). The field for an issue that exists is also the way on after `frame/design.md` A8 and after a daemon that ended between the issue and the commit. |
+| The daemon checks the checkout, then opens the issue, then writes and commits, and keeps nothing between the steps | The commit fails after the issue stands: the answer names the issue (`frame/design.md` A8). The daemon ends between the two: the edge `frame/design.md` *Scope* states. | chosen: every refusal the daemon can read before GitHub is read first, so a carry that cannot land opens no issue (`frame/design.md` A5). |
+| The whole carry runs in the queue of the main checkout's changes | A creation or a delete waits while `gh` opens the issue, for at most the limit every call of `gh` has. | chosen: the queue is what makes the second of two carries of one decision meet the first one's commit (`frame/design.md` A9), and a commit may already hold it for longer (F4). |
+| The state's home is `#<number>` | A reader outside the repository cannot tell which repository the number is of. | chosen: the record stands in the repository the issue is opened in, the grammar and the readers hold the form at this commit (F3), and an address would put a host's name into a record. |
+| The plan's row keeps its sentence and gains one optional field (`frame/design.md` H1) | A later act on another kind of row needs a field of its own. | chosen: the premise that keeps the row's shape is that the carry is the one act a row takes and that the sentence is the settle command's own words, which the dialog shows as they are (F1); both were read. Rows of a structured kind with fields for each would change every reader of the plan for one press. |
+| The carry stands in modules of its own, and only the row's field is added to the settle reader's files (`frame/design.md` *Scope* items 1 to 3) | A reader has more files to open for one press. | chosen: the removal's files answer for the removal (`frame/grounding.md` *Policy clauses*), and `renderer.ts` stands near its limit (F11). |
+| The close's sentence names the dialog with the branch and the push, and the setting, and names apart a directory the reader cannot read | The sentence grows by a clause for each way. | chosen: a person who reads only that row has to learn that the dialog's commit reaches the remote by their push (`frame/design.md` A12), and no settle removes a directory that does not read (F10). |
+| The view of a release's settle before its close goes to an issue of its own | Issue #139's second item stays held for the main checkout alone until that issue is built. | chosen: it is a second surface with its own read, and a pull request that waits for it holds the carry off the release branch (`frame/grounding.md` *Policy clauses*). |
+| The close's sentence is the last phase and stands on no other | A phase that fails late holds the phases before it. | chosen: it changes one decision and its cases, and the orchestrator can cut it into a pull request of its own where the carry's rounds run long. |
+| The words of each sentence this work adds, each label that no item of `frame/design.md` *Rule changes* states, and the words and the layout of the drafted title and body inside what `frame/design.md` A2 states | | left to the build: a person reads them in the dialog and changes the draft before the press, no program reads them, and the cases pin the words the build writes. |
+| What `gh issue create` prints and how the daemon reads the number from it, and whether GitHub bounds a title's length | | left to the build: the orchestrator's run on the real path and the proofer stand on what the build learnt (F7, F12), and read it in `trail/phases/phase-2.md` under `## What this phase found`. |
+| Each further place outside the policy root that states the close's sentence or lists the settle dialog's parts, beyond the places `frame/design.md` *Scope* item 4 names | | left to the build: the proofer stands on the list of places the build changed, and reads it in the phase record of the phase that changed each, `trail/phases/phase-3.md` or `trail/phases/phase-4.md`, under `## What this phase found`. |
+
+## Phases
+
+Each phase's commands run in `apps/desktop` unless the cell says otherwise. "The phase's files" are the test files the phase changed and those `node apps/desktop/scripts/tests-reading.mjs <paths>`, run at the repository's top, prints for the paths it changed.
+
+| Phase | Stands on | Delivers | Verified by | Status |
+|---|---|---|---|---|
+| 1 | nothing | The settle's plan says which decision a row keeps a directory for, and Owlery can draft an issue from that decision and write it `carried` in one commit of the main checkout. *Scope* items 1 (`decision-carry.ts`, `decision-carry-checkout.ts`) and 2; H1 and H4; the checks of A5 and the draft of A2. | `node scripts/test-in-electron.mjs test/<file>` for the phase's files; `pnpm run typecheck`; `node scripts/documents-check.mjs` at the repository's top. | |
+| 2 | H1, H4 | The daemon answers a window that asks for a carry's draft and for the carry, and opens the issue through the person's `gh`. *Scope* item 1 (`issue-opening.ts`, `daemon-carry.ts`, `protocol-carry.ts`); H2 and H3; A3 to A10 in the daemon; the items of `frame/design.md` *Rule changes* on *Records are committed to the repository*, both editions. | `node scripts/test-in-electron.mjs test/<file>` for the phase's files; `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/<file>` once for each file of the layers `process`, `daemon` and `pty` whose cases it adds or changes; `pnpm run typecheck`; `node scripts/documents-check.mjs` at the repository's top. | |
+| 3 | H1, H2, H3 | A person presses "Carry to an issue…" on a row of the settle's dialog, reads and changes the draft, and carries the decision to a new issue or to one that exists. *Scope* item 3; A1 to A4, A8 and A11 in the window; the items of `frame/design.md` *Rule changes* on *Components and their states*, both editions; `user-flow.md`. | `node scripts/test-in-electron.mjs test/<file>` for the phase's files of the first four layers; `OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs test/<file>` for each built-app file it changes, once more with `OWLERY_TEST_SLOW=1`, and `OWLERY_BACKGROUND=1 pnpm run test:app` at its end; `pnpm --filter @owlery/desktop run screenshots` for the views whose shots the work item commits; `pnpm run typecheck`; `node scripts/documents-check.mjs` at the repository's top. The run on the real path of the issue's third *Done when* item: in the app built from the branch, on a repository connected to Owlery whose remote is on GitHub and whose main checkout holds a record with a `reversed` decision, press "Settle the records…", then "Carry to an issue…", open the issue, and read the issue on GitHub, the commit in the main checkout and the plan after it. The run opens an issue on GitHub, which contract rule 6 withholds from the build, so the orchestrator takes it. | |
+| 4 | nothing | A release's row says how its records are settled while its close waits for a settle. *Scope* item 4; A12 and A13; the items of `frame/design.md` *Rule changes* on *Code runs the order, the orchestrator judges*, both editions. | `node scripts/test-in-electron.mjs test/<file>` for the phase's files, the test files of *Scope* item 4 among them; `OWLERY_TEST_SLOW=1 node scripts/test-in-electron.mjs test/<file>` once for each file of the layers `process`, `daemon` and `pty` whose cases it changes; `pnpm run typecheck`; `node scripts/documents-check.mjs` at the repository's top. | |
+
+## Overlap with the release
+
+Read on 2026-12-23.
+
+| Work item | Where both change | Merges first | Grounds |
+|---|---|---|---|
+| #1773 | `docs/architecture.md` and `docs/architecture.ko.md`, *Code runs the order, the orchestrator judges*: its branch changes one rule's paragraph and check line there, and this work's items of `frame/design.md` *Rule changes* on that section write into another rule of it. Its branch changes no other file this work names. | #1773 | Its review rounds stood at their third on the day of the read, and each phase of this work was still to build, so the merge of the base lands inside rounds this work spends anyway. |
+
+The branches of #581 with #561 and of #1277 with #1757 held no change outside their records on the day of the read, and #1155 and #1479 had no branch. Those items change cases that wait. Whether one of them rewrites a case of a test file this work changes is unverified until its frame stands, and the orchestrator reads that frame against *Scope* items 3 and 4.
+
+## Operational impact
+
+No migration, no new environment variable and no new dependency. The carry calls `gh issue create` and `gh issue view` through the person's `gh`, in the repository's main checkout, at a press. A record that holds `carried #<number>` reads in every build that reads records.
+
+The frame gives this work no move of the release's version.
+
+## Judgments of the run
+
+| Date | Judgment | Grounds | Judged against |
+|---|---|---|---|
+| 2026-12-23 | What did the reading of the frame against the issue propose? 2 proposals: 1 agree, 1 agree with a change, 0 reject. The rule changes stand as items the pull request check reads. A number that names a pull request or a closed issue is refused before the write, where the proposal was to tell the person of a closed one. | The frame as the framer first handed it back, uncommitted, at `a308fa8d7`. | AgenticSeal's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
