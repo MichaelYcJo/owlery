@@ -114,7 +114,11 @@ stands, say what was asked.
    whether the diff brought it or the tree held it before. An item it does not
    do, a decision of the issue the diff departs from, and a decision of
    `decisions.md` the tree does not do are each a `withheld` reason of ground
-   (a), naming the item and the coordinate you read it at. An item that the
+   (a), naming the item and the coordinate you read it at. A decision that
+   weighs or settles the findings of a round is read by the close of each
+   finding it names: one that gives a finding `fix` is no reason for that
+   finding where a later decision settles it, or where its close reads
+   `rejected`. An item that the
    person's answer took out of the work is none, and its row names the answer:
    one of `decisions.md`, or a row of `frame/questions.md` whose `Who can
    answer` reads `a person` and whose `Status` reads `answered`. A sentence of
