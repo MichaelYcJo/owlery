@@ -50,6 +50,12 @@ a closed row for this whether or not a line of your prompt names it.
 
 The first two blocks replace the ends of the two bullets, and the last paragraph stands below the list. The sentence that opens "Where no line of your prompt says that the memo does not read" gets this reading as a second exception beside the open row. The command above prints the other statements the fix owes: S9, the two items of `## Rule changes`, the `chosen` row at `frame/plan.md:24`, both editions of `docs/aicd.md`, and the pinned case with its title. It also prints round 1's record, which stands. The search is a sample, since a statement in other words escapes it.
 
+```aicd
+verdict: fixed 4c602da7b
+answer: Both bullets ask whether another row holds the part, and one paragraph below the list says what holding is, as S9 states it: an open row whose item names the part, or a closed row whose own closure shows it. It adds to the round's text that a third row changes nothing of what a closed row holds, that a reason also names the id of a closed row that names the part and does not show it, and that two closed rows which each name a part neither shows do not excuse each other. The reading of a closed row for this is the second exception to not reading a row again. The pinned case with its title, both editions of `docs/aicd.md` and the second open row of `gaps.md` follow. Each of four breaks turns the pinned case red: `holds` put back to `names` in each bullet, the closure that has to show the part taken out, and the sentence on a closed row that holds nothing taken out; so does taking out the second exception. The command of `evidence:`, run again at `4c602da7b`, prints the changed texts, S9, the items of `## Rule changes` and the row of `frame/plan.md`, which state the new condition, and the records of rounds 1 and 2, which stand as what each round found.
+location: `apps/desktop/role-bundle/agents/inspector.md:317`, `apps/desktop/test/role-bundle-review.test.ts:184`, `docs/aicd.md:183`, `docs/aicd.ko.md:183`, `agentory/threads/1797894933-the-inspector-withholds-on-the-change-alone/gaps.md:8`
+```
+
 ### 2. The closure the bundle shows as its example is still read two ways
 
 ```aicd
@@ -71,6 +77,12 @@ that the item was seen is enough, or the closure states the result of the look, 
 as what the gates rendered as. The definition then says which, with one closure that
 shows its item and one that does not, and the example in `skills/implement/SKILL.md`
 is a closure that shows its item under that choice.
+```
+
+```aicd
+verdict: fixed 4c602da7b
+answer: The definition takes the choice S9 now makes: words that say the item was seen, answered or done show no part of it, and a closure that says a person looked shows a part only where its words say what the look showed of that part. It gives, for the item on how the gates render, one closure that shows it and `seen on screen, session of 2026-08-25` as one that does not. Each of three breaks turns the pinned case red: `seen` taken out of the words that show nothing, the condition on a look taken out, and the closure that does not show its item taken out. The example in `apps/desktop/role-bundle/skills/implement/SKILL.md` still reads `seen on screen, session of 2026-08-25`: the merge of issue #1792's work replaces it, and phase 2's *Verified by* cell checks that it did.
+location: `apps/desktop/role-bundle/agents/inspector.md:317`, `apps/desktop/test/role-bundle-review.test.ts:184`, `docs/aicd.md:183`, `docs/aicd.ko.md:183`, `agentory/threads/1797894933-the-inspector-withholds-on-the-change-alone/gaps.md:8`
 ```
 
 ## Confirmations

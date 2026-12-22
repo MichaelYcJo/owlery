@@ -59,3 +59,4 @@ The work adds no migration, no environment variable and no dependency, and chang
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-22 | What did the reading of the frame against the issue propose? 3 proposals: 1 agree, 2 agree with a change, 0 reject | The frame as committed at `4a9e89384` | AgenticSeal's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-22 | No round of its own reads the fixes of round 2. The round after phase 2 reads them with that phase, over the range from round 2's target. | Phase 2 waits for the merge of #1792, and its round reads the same paragraph again once phase 2 stands on it. Nothing of this work item merges before that round, so no fix goes out unread. | `skills/core/SKILL.md` of the plugin, the invariant *No fix that no round reads* |
