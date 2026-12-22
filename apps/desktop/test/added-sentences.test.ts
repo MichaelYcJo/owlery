@@ -63,7 +63,7 @@ describe("the sentences a change adds about its code", () => {
       expect(aboveTheRuns(prompt), stage).toBe(OF_THE_PASS);
   });
 
-  it("are read by a rule of the crafter's definition that opens as the prompts cite it, and that binds a build and each pass, names the places, and has the read come after the last commit and a sentence the code contradicts corrected (S1, S3, S5)", () => {
+  it("are read by a rule of the crafter's definition that opens as the prompts cite it, and that binds a build and the passes whose prompts cite it, names the places and the commits, and has the read come after the last commit and a sentence the code contradicts corrected (S1, S3, S5)", () => {
     const crafter = read(join(BUNDLE, "agents/crafter.md")).replace(/\s+/gu, " ");
     expect(addedSentencesLine(null)).toContain(`*${ADDED_SENTENCES_RULE}*`);
     expect(crafter).toContain(`**${ADDED_SENTENCES_RULE}.** The rule binds a phase's build, a fix pass, a pass on a batch of line comments and a pass on a failed check.`);
