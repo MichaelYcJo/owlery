@@ -409,10 +409,11 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * are then what changed since that commit, and otherwise since the branch
  * left its base. The target line is the caller's either way, so the verdict
  * still names the inspected commit against the base. `read` is the newest
- * inspection, one that did not clear, where the prompt is for a session that
- * goes on from it (`stage-records.ts#inspectionStage`): its run and the commit
- * it read, since which the paths and the diff then stand, as the line above
- * the paths says. Absent or null for every other session.
+ * inspection where the prompt is for a session that goes on from it
+ * (`stage-records.ts#inspectionStage`): its run and the commit it read, since
+ * which the paths and the diff then stand. The line above the paths names
+ * both, or says what `earlier` has it say where that is given too. Absent or
+ * null for every other session.
  *
  * `batches` is the records of the batches of the person's line comments the
  * run reads where the route takes no review round: those the commit of the

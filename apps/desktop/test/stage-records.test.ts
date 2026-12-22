@@ -25,7 +25,7 @@ import { rejectedNoteSays } from "../src/daemon/gate-stage";
 import { inspectionStage, recordFailed, recordGate, recordVerdict } from "../src/daemon/stage-records";
 import { RESUMED_INSPECTION_LINE } from "../src/daemon/session-resume";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
-import { closeFinding, commitFix, commitGateRun, commitInspection, gateRecord, roundRecord, runSection, withOwleryLines } from "./chain-roles";
+import { closeFinding, commitFix, commitGateRun, commitInspection, commitVerdict, gateRecord, roundRecord, runSection, withOwleryLines } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { type Cleanups, DIRECTORY, HEADING, NAME, TODAY, TRAILER, VERSION, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -351,8 +351,9 @@ describe("the part of the branch the inspector is handed (#516)", () => {
     expect((await gated()).mayResume).toBeNull();
     // A verdict on a commit of another line, which the repository holds and the branch does not.
     const apart = await gated(undefined, undefined, (repo, main) => {
-      const other = git(repo, "commit-tree", "-m", "a commit of another line", "HEAD^{tree}").trim();
-      commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, verdict: "withheld reason: another line", target: other });
+      commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, inspection: false });
+      const other = git(repo, "commit-tree", "-p", "HEAD", "-m", "a commit of another line", "HEAD^{tree}").trim();
+      commitVerdict(repo, { workItem: NAME, verdict: "withheld reason: another line", at: other });
       write(repo, `${DIRECTORY}/changelog.md`, "# Changelog\n");
       return commitAll(repo, "docs: write the changelog");
     });

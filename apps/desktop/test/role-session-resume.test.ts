@@ -20,7 +20,7 @@ import { LAST_WRITE_MS, RESUMED_INSPECTION_LINE, resumedRoundLine } from "../src
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { closesBlock, givenFix, givenInspection, givenRound, judges, proofs, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
-import { type Cleanups, commitAll, DIRECTORY, write } from "./chain-work-item";
+import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { type StandInCall, startModelStandIn } from "./model-stand-in";
 import { ownPath } from "./own-repository";
 import { removeFolder } from "./remove-folder";
@@ -84,8 +84,9 @@ describe.skipIf(!RESUME)("a verifying round and a later inspection on the person
       return chain?.state === "rested" || chain?.state === "stopped" ? chain : undefined;
     }, 200_000);
     expect([withheld.state, withheld.stages.at(-1)?.kind, withheld.stages.at(-1)?.state]).toEqual(["stopped", "inspection", "finished"]);
-    // A commit of the changelog alone answers the verdict, and owes no round and no gate.
-    write(worktree, `${DIRECTORY}/changelog.md`, "# Changelog\n");
+    // A commit of the changelog alone answers the verdict, and owes no round and no gate. The work item's directory is named for the machine's clock here, so git lists it.
+    const inspection = git(worktree, "ls-files", "--", "agentory/threads/*/inspection.md").trim();
+    write(worktree, inspection.replace(/inspection\.md$/u, "changelog.md"), "# Changelog\n");
     commitAll(worktree, "docs: write the changelog");
     expect(await c.startChain(id)).toBe("done");
     const ended = await c.until(() => {

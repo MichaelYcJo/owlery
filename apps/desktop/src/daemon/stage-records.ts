@@ -200,8 +200,6 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   const prompt = inspectionPrompt(given);
   const before = earlierInspection(standing, await verdictReads(worktree, standing, step.commit));
   if (before === null || standing.verdictCommit === null) return { prompt, target, mayResume: null };
-  // The prompt that follows a cleared inspection hands what changed since its commit already.
-  if (earlier !== null) return { prompt, target, mayResume: inspectionMayResume(before, prompt) };
   const since = await diffBetween(worktree, standing.verdictCommit, step.commit, false);
   return { prompt, target, mayResume: inspectionMayResume(before, inspectionPrompt({ ...given, read: { run: step.run - 1, commit: standing.verdictCommit }, paths: since.paths, diff: since.text })) };
 }
