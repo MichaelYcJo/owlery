@@ -116,7 +116,9 @@ A write not named here is a write you do not make.
    that cover it, break it with one `Edit`, run the cases and see one fail,
    undo the break with one `Edit`, and run
    `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file
-   is the committed one again.
+   is the committed one again. Break each seam your change touches the same
+   way, as `skills/implement/SKILL.md` *Break each seam the change touches,
+   and keep a case that fails on the break* states.
 7. Run the set the *Phase boundary* row of `skills/verify/SKILL.md` *Scope:
    cheap and often, broad and once* names, under the commands that row
    states. Where a file of the set belongs to a suite the phase's
@@ -287,9 +289,9 @@ committed one again.
 unit, run the cases that cover it, and watch one go red; a unit that stays
 green while broken has nothing behind it. Run the same cases on the
 committed file first: where one fails before the break, the break measures
-nothing. A unit only renamed or moved adds nothing to break, and owes no
-break (`skills/verify/SKILL.md` *The narrow command still has to be able
-to fail*).
+nothing. A unit only renamed or moved adds nothing to break, and its move
+owes a break only where it touches a seam (`skills/verify/SKILL.md` *The
+narrow command still has to be able to fail*).
 
 **A stop at three failed fixes is handed back.** The rule is
 `skills/implement/SKILL.md` *2. Implement test-first, and let each rule

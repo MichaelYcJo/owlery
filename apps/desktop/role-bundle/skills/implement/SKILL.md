@@ -270,6 +270,25 @@ counterfeit pass* — applied one step earlier. An edit that cannot fail is an
 unverified edit, and reporting it as made is the same claim as reporting a
 `read` as passing.
 
+**Break each seam the change touches, and keep a case that fails on the
+break.** After its commit the party that builds lists the seams its diff
+touches, by the row of the table of `skills/verify/SKILL.md` *The narrow
+command still has to be able to fail* that opens "A seam the change touches".
+It breaks each one by hand, as `skills/verify/SKILL.md` *A unit: a break by
+hand* states, and runs the narrow tests of the modules on both sides of the
+seam against the break. Where no case fails on a break, it keeps the case or
+the assertion that held the seam, or writes a case that fails on the break.
+Where a row of `frame/design.md` `## Removes`, or a sort the frame gave, had
+it remove that case, keeping the case is a departure from the frame, which
+goes where the rule of `agents/crafter.md` *The frame is judged before it is
+built to* sends one. Each break is a break's claim in the phase record, in the
+form *3. The SDD file set* below gives. The sentence that introduces its
+fenced block names each seam the run broke: a case by its test file and the
+opening words of its title, a call by its `path#unit`. Where a break survived,
+that sentence also names the case the party kept or wrote, and the line of the
+run that shows it red. A fix pass writes no phase record, so it writes the
+seam, the command and the last line it printed in its close block's `answer:`.
+
 **Three failed fixes stop the work.** The same bug through three failed
 fixes is the architecture talking: stop, and the next step is the
 architecture question, not a fourth fix. Three returns through the broad

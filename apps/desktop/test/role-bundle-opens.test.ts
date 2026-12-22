@@ -2,9 +2,10 @@
 // What the role bundle has a role read and how: the parts each step of the
 // crafter's definition opens, the contract's rule on where a shell command
 // reads, its rule on a search's paths and a file's part, the framer's citation
-// of that rule, and the bundle's bar on polling a run. Each case reads the
-// files in the tree. The wait on a long run, which runs the commands the
-// bundle states, stands in `role-bundle-wait.test.ts`.
+// of that rule, the bundle's bar on polling a run, and the seams a builder
+// breaks. Each case reads the files in the tree. The wait on a long run, which
+// runs the commands the bundle states, stands in `role-bundle-wait.test.ts`,
+// and what a round reads of a seam's break in `role-bundle-review.test.ts`.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -59,6 +60,7 @@ describe("what the role bundle has a role read", () => {
       [1, ["implement: 1. Read the documents that outrank the code first", testFirst, layout, "implement: 4. The closing memo — only what the diff cannot show"]],
       [2, ["implement: A row's `Who can answer` cell takes one of three values"]],
       [5, ["verify: Scope: cheap and often, broad and once", "verify: A unit: a break by hand", "verify: An absence claim is only as good as the search behind it", "verify: The narrow command still has to be able to fail", layout, testFirst]],
+      [6, ["verify: A unit: a break by hand", "implement: Break each seam the change touches, and keep a case that fails on the break"]],
       [8, ["implement: `trail/phases/phase-N.md` holds one section, `## What this phase found`: what a reader in another context acts on that `plan.md`'s cells do not hold", commitRead]],
       [9, [commitRead]],
     ];
@@ -123,5 +125,37 @@ describe("what the role bundle has a role read", () => {
   it("asks no party to poll a run: the word stands in the one sentence of the verify skill that forbids it (S11 of #1791)", () => {
     const held = filesOf(BUNDLE).flatMap((file) => [...flat(file).matchAll(/[^.]*\bpoll(?:s|ed|ing)?\b[^.]*\./giu)].map(([sentence]) => `${file}: ${sentence.trim()}`));
     expect(held).toEqual(["skills/verify/SKILL.md: No call polls a run or reads its output before it ends, since each such call pays the party's whole context again."]);
+  });
+
+  it("has a builder break each seam its change touches and keep a case that fails on the break, a move that touches one owing that break, and hold each break as a claim (S12 of #1791)", () => {
+    for (const said of [
+      "6. Commit, then break each unit that adds behaviour by hand,",
+      "Break each seam your change touches the same way, as `skills/implement/SKILL.md` *Break each seam the change touches, and keep a case that fails on the break* states.",
+      "A unit only renamed or moved adds nothing to break, and its move owes a break only where it touches a seam (`skills/verify/SKILL.md` *The narrow command still has to be able to fail*).",
+    ])
+      expect(flat("agents/crafter.md"), said).toContain(said);
+    const implement = flat("skills/implement/SKILL.md");
+    for (const said of [
+      "**Break each seam the change touches, and keep a case that fails on the break.** After its commit the party that builds lists the seams its diff touches,",
+      "that opens \"A seam the change touches\".",
+      "It breaks each one by hand, as `skills/verify/SKILL.md` *A unit: a break by hand* states, and runs the narrow tests of the modules on both sides of the seam against the break.",
+      "Where no case fails on a break, it keeps the case or the assertion that held the seam, or writes a case that fails on the break.",
+      "keeping the case is a departure from the frame, which goes where the rule of `agents/crafter.md` *The frame is judged before it is built to* sends one.",
+      "Each break is a break's claim in the phase record, in the form *3. The SDD file set* below gives.",
+      "names each seam the run broke: a case by its test file and the opening words of its title, a call by its `path#unit`.",
+      "A fix pass writes no phase record, so it writes the seam, the command and the last line it printed in its close block's `answer:`.",
+    ])
+      expect(implement, said).toContain(said);
+    const rows = read("skills/verify/SKILL.md").split("\n");
+    const moved = rows.find((line) => line.startsWith("| Names or places only:")) ?? "";
+    expect(moved).toContain("A move that touches a seam of the next row owes that seam's break. A case only re-pointed to the new name or path, with its assertions unchanged, touches no seam.");
+    const seam = rows[rows.indexOf(moved) + 1] ?? "";
+    for (const said of [
+      "| A seam the change touches: a call that wires in a unit the change moves out of a module it splits, or a behaviour a case held that the change removes, moves or narrows |",
+      "A call a split wires in is held by the cases of the modules on both sides of it, and a case that holds only the extracted unit does not hold the call.",
+      "Where no case fails on the break, the seam is unheld: the case or the assertion that held it stays, or a case that fails on the break is written, whether or not a case at the base failed on the same break.",
+      "No party breaks a seam at the base to decide whether a case is owed.",
+    ])
+      expect(seam, said).toContain(said);
   });
 });
