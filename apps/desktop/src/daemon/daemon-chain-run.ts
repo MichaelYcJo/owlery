@@ -366,7 +366,7 @@ export class ChainRunSubject {
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
         const reads = baseReads(held.item, stands);
         const base = await this.chainBase(held.item, directory, head, reads);
-        const standing = await standingOf(worktree, directory, head, base.named, "worktree");
+        const standing = await standingOf(worktree, directory, head, base.named, "worktree", [held.item.baseBranch, held.item.baseCommit]);
         if (this.closed) return;
         // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
         const skeleton = await this.skeletonAt(worktree, directory, head);
@@ -925,8 +925,8 @@ export class ChainRunSubject {
    * none of the daemon's lines; the session named its id and a model; the
    * daemon was given its version; one session or more is named as having
    * built the work, and the inspecting session is none of them; and the
-   * worktree's head is the one the step was read at, so the gate still
-   * holds there, with no change outside the work item's directory. Where
+   * worktree's head is the one the step was read at, so each check the step
+   * found to hold still holds there, with no change outside the work item's directory. Where
    * one does not hold, nothing is written, and the stage fails with a
    * sentence that says which.
    *

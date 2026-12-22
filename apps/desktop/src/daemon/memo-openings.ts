@@ -17,7 +17,7 @@ import { stripped } from "./markdown-walk";
  * ends at its opening, or goes on with a colon and any text.
  */
 export const ANSWERER_OPENINGS = {
-  /** Owlery's run of the broad gate answers the item. */
+  /** The broad gate answers the item, run by Owlery or by the check on GitHub that the base names in `Test runner`. */
   broadGate: "the broad gate",
   /** An act after the pull request's merge first applies the promise, and phase `<N>` of the plan gives the run to that act. */
   laterAct: "a later act, phase <N>",

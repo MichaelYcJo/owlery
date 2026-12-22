@@ -3,8 +3,8 @@
 ```mermaid
 flowchart TD
     named["A person commits the name of the check that runs the suite, as Test runner of agentory/config.json, and the commit reaches the base"]
-    cleared["Owlery's chain runs the broad gate on the machine and the inspector clears the work item"]
-    opened["The pull request opens, and its body and the inspection sheet name the check"]
+    cleared["The review rounds settle, and the inspector clears the work item with no run of the broad gate on the machine"]
+    opened["The pull request opens, its body and the inspection sheet name the check, and the check runs at its head"]
     who{"Who merges the pull request?"}
     owlery{"Has the check passed at the head, with every other condition of Owlery's merge met?"}
     held["The view says which check Owlery waits for and its state"]

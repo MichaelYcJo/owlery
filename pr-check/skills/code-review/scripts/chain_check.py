@@ -2402,8 +2402,8 @@ def inspection(reader, root, item, base, notices=None, behind=None):
                 "the pane's session or by Owlery's daemon. The question of an "
                 "`undecided` verdict is decided by the pane's session or by "
                 "Owlery's orchestrator agent, or answered by the person. The chain "
-                "then runs the broad gate and the inspector's stage on the new "
-                "head, and each appends its block",
+                "then runs each check it owes and the inspector's stage on the "
+                "new head, and each appends its block",
             )
         )
     inspector = newest.fields.get(FIELDS.INSPECTED_BY)

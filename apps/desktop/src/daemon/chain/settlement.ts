@@ -107,7 +107,7 @@ function whySays(why: SettlementWhy, round: number, ceiling: number, chains: rea
   if (why === "unconverged") return `You judged after ${after} that the review rounds are not converging, so the rounds end in your settlement of its open findings, before any fix pass.`;
   if (why === "settled") return `A settlement stands after an earlier round, so each later round that leaves a finding open is settled, before any fix pass, and the judgment of convergence is not asked again.`;
   if (why === "ceiling") return `Round ${String(round)} is the ceiling of rounds, ${String(ceiling)}, so the rounds end in your settlement of its open findings: a fix or a rejection is read by one more round, which is settled with \`defer\` alone.`;
-  return `Round ${String(round)} comes after the ceiling of rounds, ${String(ceiling)}, and no round after it would read a fix or a rejection, so each open finding is deferred to the person, and the chain then goes on to the broad gate.`;
+  return `Round ${String(round)} comes after the ceiling of rounds, ${String(ceiling)}, and no round after it would read a fix or a rejection, so each open finding is deferred to the person, and the chain then goes on to each check owed on this machine and the inspection.`;
 }
 
 /**

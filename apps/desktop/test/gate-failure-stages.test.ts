@@ -63,7 +63,7 @@ function failed(memo?: string) {
   const recorded = commitAll(worktree, "chore: record failure 1 of a check");
   const place = { worktree, branch: "work", directory: join(worktree, DIRECTORY) };
   const standing: Standing = {
-    ...{ rounds: [], openQuestion: false, reversals: [], head: recorded, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null },
+    ...{ rounds: [], openQuestion: false, reversals: [], head: recorded, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null },
     ...{ verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failuresAfter: [] },
     failures: [],
   };

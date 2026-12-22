@@ -261,10 +261,11 @@ describe("an unsaved edit kept by the daemon across a reload of the page, in the
   it("hands the whole text to the daemon while the person types, one hand-over at a time, which a second client reads with the file's path in its lists (U8)", async () => {
     await viewFiles();
     await open("notes.txt");
-    // Each hand-over the page sends and each answer it takes are noted in order.
-    await app.evaluate(`(() => { window.handOvers = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (!this.noted) { this.noted = true; this.addEventListener("message", (event) => { if (JSON.parse(event.data).type === "unsavedEditKept") window.handOvers.push("kept"); }); } try { if (JSON.parse(data).type === "keepUnsavedEdit") window.handOvers.push("sent"); } catch {} send.call(this, data); }; })()`);
+    // Each hand-over the page sends and each answer it takes are noted in order. An answer is noted at the first read of its text, which is the page's own: the page sends the edit that waited while it takes the answer, so a listener of the case, which runs after the page's, would note that send before the answer (#1752).
+    await app.evaluate(`(() => { window.handOvers = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { try { if (JSON.parse(data).type === "keepUnsavedEdit") window.handOvers.push("sent"); } catch {} send.call(this, data); }; const text = Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data"); const read = new WeakSet(); Object.defineProperty(MessageEvent.prototype, "data", { ...text, get() { const data = text.get.call(this); if (!read.has(this)) { read.add(this); try { if (JSON.parse(data).type === "unsavedEditKept") window.handOvers.push("kept"); } catch {} } return data; } }); })()`);
     await typeAtFirstLine(" typed");
-    for (const word of [" on", " and", " on"]) await app.type(CONTENT, word);
+    // The words are typed in one task of the page, so the later ones wait while a hand-over is on its way.
+    await app.evaluate(`(() => { for (const word of [" on", " and", " on"]) document.execCommand("insertText", false, word); })()`);
     await kept("notes.txt", NOTES.replace("the first line", "the first line typed on and on"));
     expect(await head()).toMatchObject({ unsaved: true, tab: true, save: true });
     const handOvers = await app.evaluate<string[]>("window.handOvers");

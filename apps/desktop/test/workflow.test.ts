@@ -142,7 +142,7 @@ describe("the Owl Chain's workflow", () => {
     const cases: [(json: Record<string, unknown>) => unknown, (bundle: string) => string][] = [
       [(json) => ({ ...json, inspector: "another" }), (b) => `The inspector module ${file(b)} is refused at \`inspector\`: it names "another", where the file is the module ${OWL_CHAIN}.`],
       [(json) => ({ ...json, checks: [] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: it holds no list of one check or more, in the order they run.`],
-      [(json) => ({ ...json, checks: [{ name: "lint", command: { config: "lint" } }] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run the pull request check owes whatever the module names.`],
+      [(json) => ({ ...json, checks: [{ name: "lint", command: { config: "lint" } }] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run is owed whatever the module names.`],
       // A repository's own module may name more checks, and the Owl Chain's runs the broad gate alone.
       [(json) => ({ ...json, checks: [{ name: "lint", command: { config: "lint" } }, { name: "broad gate", command: { config: "Broad gate" } }] }), (b) => `The inspector module ${file(b)} is refused at \`checks\`: the Owl Chain's module runs the broad gate alone, so the list holds { "name": "broad gate", "command": { "config": "Broad gate" } } and no other check.`],
       [(json) => ({ ...json, stage: { ...(json.stage as object), role: "proofer" } }), (b) => `The inspector module ${file(b)} is refused at \`stage.role\`: it names "proofer", and the skeleton ${SKELETON} runs the stage inspection as the inspector.`],
@@ -183,7 +183,7 @@ describe("the Owl Chain's workflow", () => {
       [[{ name: "lint", command: { config: 3 } }, broad], refusedAt("checks.0.command.config", "it names no key of config.json, as a text that is not empty")],
       [[{ name: "lint", command: { config: " " } }, broad], refusedAt("checks.0.command.config", "it names no key of config.json, as a text that is not empty")],
       [[lint, { name: "lint again", command: { config: "lint" } }, broad], refusedAt("checks.1.command.config", 'another check of the list runs "lint", and each check runs a command of its own')],
-      [[lint], refusedAt("checks", 'it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run the pull request check owes whatever the module names')],
+      [[lint], refusedAt("checks", 'it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run is owed whatever the module names')],
       [[lint, { name: "broad gate", command: { config: "test" } }], refusedAt("checks.1.command.config", 'it names "test", and the check "broad gate" runs the command config.json names under "Broad gate"')],
       [[lint, { name: "suite", command: { config: "Broad gate" } }], refusedAt("checks.1.name", 'it names "suite", and the check that runs "Broad gate" is named "broad gate"')],
       // A second broad gate is refused by the rule of one name, before the rule of one command.

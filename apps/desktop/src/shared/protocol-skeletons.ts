@@ -28,11 +28,13 @@ export interface Skeleton {
 /**
  * The skeletons. `rounds-then-inspection` runs the frame, the build, review
  * rounds with their fix passes and the orchestrator's judgments between
- * them, then the broad gate and the inspection, and holds every route.
+ * them, then the checks of the inspector module and the inspection, and
+ * holds every route.
  * `inspection-alone` runs the frame, the build, the orchestrator's judgment
- * of a route left to it, then the broad gate and the inspection, and no
+ * of a route left to it, then those checks and the inspection, and no
  * review round, so it holds the routes whose `Review` row reads `straight to
- * the PR`.
+ * the PR`. The broad gate is among the checks but where the base names the
+ * check on GitHub that runs it (`daemon/chain/step.ts#checkOwed`).
  */
 export const SKELETONS: Readonly<Record<SkeletonName, Skeleton>> = {
   "rounds-then-inspection": {

@@ -436,14 +436,20 @@ export async function commitsOutside(worktree: string, from: string, to: string,
 }
 
 /**
- * The newest commit on `to`'s own line after `from` that changes a path
- * `leftOut` does not take: the newest of the commits `lineCommitsOutside`
- * gives. A merge on that line is read against its first parent, so a merge
- * of the base that brought a path is such a commit. Null where no such
- * commit is. It throws git's words where either names no commit.
+ * The newest commit on `to`'s own line after `from` that is a merge or
+ * changes a path `leftOut` does not take: the newest of the commits
+ * `lineCommitsOutside` gives and of the merges on that line. A merge is such
+ * a commit whatever it brought. It moves the commit `to` last shares with
+ * its base and may hold a resolution that `pathsSinceCleared` reads, so an
+ * inspection of a commit before it may not hold at `to`, though the merge
+ * changed no path against its first parent. Null where no such commit is.
+ * It throws git's words where either names no commit.
  */
 export async function newestCommitOutside(worktree: string, from: string, to: string, leftOut: (path: string) => boolean): Promise<string | null> {
-  return (await lineCommitsOutside(worktree, from, to, leftOut)).at(-1)?.commit ?? null;
+  const newest = (await lineCommitsOutside(worktree, from, to, leftOut)).at(-1)?.commit ?? null;
+  const merge = (await git(worktree, ["rev-list", "--first-parent", "--merges", "--max-count=1", `${from}..${to}`])).trim();
+  if (merge === "") return newest;
+  return newest !== null && (await holdsCommit(worktree, newest, merge)) ? newest : merge;
 }
 
 /**
@@ -453,11 +459,14 @@ export async function newestCommitOutside(worktree: string, from: string, to: st
  * where the cleared commit changed the path (`head`), or where only a merge's
  * resolution changed it, with the oldest such merge (`resolution`); at a
  * path whose content on the base moved since the cleared commit forked from
- * it and the head does not hold (`base`); or at a merge after the cleared
+ * it and the head does not hold (`base`); at a merge after the cleared
  * commit whose resolution cannot be read, with why (`unread`), which has no
- * path.
+ * path; or at a path the branch changed that may hold the steps of the check
+ * `check`, which the base the head stands on names as the one that runs the
+ * suite and the base the cleared commit stood on did not (`runner`), which
+ * `chain/standing.ts#standingOf` adds and `pathsSinceCleared` does not read.
  */
-export type LapsedPath = { path: string; on: "head" | "base" } | { path: string; on: "resolution"; merge: string } | { path: null; on: "unread"; merge: string; why: string };
+export type LapsedPath = { path: string; on: "head" | "base" } | { path: string; on: "resolution"; merge: string } | { path: string; on: "runner"; check: string } | { path: null; on: "unread"; merge: string; why: string };
 
 /** What the trees of `cleared`, `to` and the commits they last shared with `base` say, as `pathsSinceCleared` reads them; null where `base` names no commit or git names no commit that `to` or `cleared` shares with it. */
 async function treesSince(worktree: string, cleared: string, to: string, base: string, pathspecs: readonly string[]): Promise<{ moved: string[]; based: Set<string>; still: string[]; left: string } | { moved: string[]; based: null; still: null; left: null }> {

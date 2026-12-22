@@ -241,7 +241,7 @@ describe("the role bundle", () => {
       expect(verify, said).toContain(said);
     // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).
     for (const said of [
-      "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",
+      "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate, which Owlery runs after the rounds, or which the check on GitHub that the work item's base names runs on the pull request's head. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",
       "A merge is the moment the tree stops being the one that was tested, at the paths its diff changed and nowhere else. A heavy command whose runs make files a work item commits in its directory, such as the screenshot run, runs again at a merge only in a work item that commits such a file and where the merge changed a path of its input, and opens and compares those files alone. A work item that commits none runs it at no merge.",
       "the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes |",
       "| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed |",
@@ -255,7 +255,7 @@ describe("the role bundle", () => {
     expect(read("templates/records/sdd-gaps.md")).toContain("<only where the work item has no `plan.md`: the one line that replaces it; delete otherwise>");
     // S3 of #541: one owner of the broad gate, Owlery, in the contract's rule 2, the verify skill and the proofer's rule, and no text of the bundle names the orchestrator as that owner.
     expect(read("skills/agent-contract/SKILL.md")).toContain("## 2 Narrow and often; the broad gate is Owlery's\n");
-    for (const said of ["The broad gate is Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states.", "The last row is Owlery's: it runs the broad gate, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states."]) expect(verify, said).toContain(said);
+    for (const said of ["The broad gate is Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states, or the check's on GitHub that the work item's base names, as the rule after it there states.", "The last row is Owlery's: it runs the broad gate, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states."]) expect(verify, said).toContain(said);
     expect(read("agents/proofer.md").replace(/\s+/gu, " ")).toContain("what comes due is Owlery's run of the broad gate, and the inspector's stage after it.");
     for (const file of filesOf(BUNDLE).filter((name) => name.endsWith(".md"))) {
       const text = read(file).replace(/\s+/gu, " ");
@@ -753,7 +753,7 @@ describe("the role bundle", () => {
     // A judgment of direct on a built branch also leaves the person's look as a step, in the same commit (scenario 12 of #453).
     expect(pane).toContain("The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit.");
     // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
-    expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
+    expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1, the broad gate or the inspection on the records alone.");
     expect(pane).toContain("run `route \"<file>\"`");
     expect(pane).toContain("For `route`, `round`, `fix-pass`, `comments` and `inspection`, `owed` prints these values beside the step:");
     // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
@@ -882,7 +882,7 @@ describe("the role bundle", () => {
       "A socket refused to a run made without that form is no reason to leave its test: run the file again in that form.",
       "A test whose run in that form still meets one of those refusals is not worked around: no code or test is bent to pass it, and no other command is changed to reach past the sandbox.",
       "Of the files you run, only a file the sandbox refuses in that form goes to the broad gate.",
-      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` opens with `the broad gate`, which the daemon runs outside any role session.",
+      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` opens with `the broad gate`, which runs outside any role session: the daemon runs it before the inspection, or the check on GitHub that the work item's base names in `Test runner` runs it on the pull request's head.",
       "Where the repository's testing document names the tests a role session leaves, leave those without running them, and the `item:` of each quotes that document's sentence in place of a line of a run.",
       "In a pane's session your commands run under the person's own settings, and this paragraph does not apply.",
     ]) expect(crafter, named).toContain(named);

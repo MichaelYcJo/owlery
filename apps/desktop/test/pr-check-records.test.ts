@@ -299,7 +299,7 @@ describe("the pull request check", () => {
     const design = ["# Design: x (#1)", "", "## Scope", "", "1. **x holds one line.**", "", "## Rule changes", "", "- change", "  file: docs/x.md", "  section: X", "  from: x holds no line.", "  to: **x holds one line.** Its reader reads one.", "", "## Removes", "", "| Removes | Coordinate | Where it lands, or why it can go |", "|---|---|---|", "| nothing | | |", "", "Framed 2026-11-29 by framer, before the build.", ""].join("\n");
     for (const [file, text] of [["design.md", design], ["plan.md", "# Implementation Plan: x (#1)\n"], ["questions.md", "# Questions for the planner: x (#1)\n"]] as const) write(made.repo, `agentory/threads/1-x/frame/${file}`, text);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] });
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] });
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the frame of the work item\nAICD-Routing: 1-x");
     const framed = check(made, "draft");
     for (const line of framed.output.split("\n").filter((said) => said.includes("frame/") || /rule changes|Rule changes/u.test(said))) expect(line).toBe("");
@@ -315,7 +315,7 @@ describe("the pull request check", () => {
     commitAll(made.repo, "chore: record the frame of the work item", "1-x");
     write(made.repo, "agentory/threads/1-x/frame/design.md", `${design.replace("1. **x holds one line.**", "1. **x holds one line, which ends with a full stop.**")}Reframed 2026-12-01 by framer, after round 1.\n`);
     const at = git(made.repo, "rev-parse", "HEAD").trim();
-    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] }, undefined, undefined, 1);
+    await recordFrame({ worktree: made.repo, branch: "feature", directory: join(made.repo, "agentory/threads/1-x") }, { rounds: [], openQuestion: false, reversals: [], head: at, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: "agentory/threads/1-x", checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: "framer", implementation: null, phases: null, framed: true, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] }, undefined, undefined, 1);
     expect(git(made.repo, "log", "-1", "--format=%s%n%b").trim()).toBe("chore: record the reframe after round 1\nAICD-Routing: 1-x");
     const reframed = check(made, "draft");
     for (const line of reframed.output.split("\n").filter((said) => said.includes("frame/"))) expect(line).toBe("");
@@ -557,12 +557,13 @@ describe("the pull request check", () => {
     expect(check(made, "ready", false, false).exit).toBe(0);
   });
 
-  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command, with the body the command composes, which names the check the base names in `Test runner`, and with none", async () => {
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command, with the body the command composes, which names the check the base names in `Test runner`, and with none, and no record of the broad gate, which no step ran", async () => {
     const on = await commandOn(cleanups);
     baseNames(on.repo, "main", "suite");
     git(on.repo, "checkout", "--quiet", BRANCH);
     git(on.repo, "merge", "--quiet", "--no-edit", "main");
-    await inspectThrough(on);
+    await inspectThrough(on, "agent-inspector", false);
+    expect(git(on.repo, "ls-files", "*/trail/gate.md")).toBe("");
     const made = { base: on.folder, repo: on.repo };
     const { body } = await on.said<{ body: string }>(["body"]);
     expect(readFileSync(body, "utf8")).toContain(testRunnerBodySays("suite"));
@@ -726,7 +727,7 @@ describe("the pull request check", () => {
 
   it("says of a verdict that is not cleared what Owlery does next, at the verdict's line: the person fixes what a withheld reason names and the chain is started again, in the pane's session or by the daemon, an undecided question is decided by the pane's session or by the orchestrator agent, or answered by the person, and the gate and the inspector's stage then append their blocks", async () => {
     const next =
-      ": a ready pull request needs `cleared`. Where the reason of a `withheld` verdict names something to fix, fix it and start the chain again, in the pane's session or by Owlery's daemon. The question of an `undecided` verdict is decided by the pane's session or by Owlery's orchestrator agent, or answered by the person. The chain then runs the broad gate and the inspector's stage on the new head, and each appends its block";
+      ": a ready pull request needs `cleared`. Where the reason of a `withheld` verdict names something to fix, fix it and start the chain again, in the pane's session or by Owlery's daemon. The question of an `undecided` verdict is decided by the pane's session or by Owlery's orchestrator agent, or answered by the person. The chain then runs each check it owes and the inspector's stage on the new head, and each appends its block";
     const made = await reviewed();
     gated(made);
     inspected(made, section(1, made.gate, ...DAEMONS_LINES).replace("Verdict: cleared", "Verdict: withheld reason: the changelog names `gone.ts`, which the tree does not hold"));

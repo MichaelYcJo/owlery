@@ -19,6 +19,7 @@ import { routingText } from "../src/daemon/chain/routing";
 import { ChainStop } from "../src/daemon/chain/says";
 import { type ChainBase, standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
+import { runnerLine } from "../src/daemon/chain/test-runner-lines";
 import { gateText } from "../src/daemon/inspection-records";
 import { failureRecordText } from "../src/daemon/gate-failure-record";
 import { rejectedNoteSays } from "../src/daemon/gate-stage";
@@ -193,7 +194,7 @@ describe("the verdict Owlery writes (#54, #55)", () => {
   it("writes no verdict where the tree moved under the inspector: a commit that landed on the branch during the inspection, and a file left outside the work item's directory, each with a sentence that names the two commits or the path", async () => {
     const landed = await gated();
     const after = commitFix(landed.repo);
-    await expect(landed.verdict()).rejects.toThrow(new ChainStop(`the worktree's head moved during the inspection, from ${landed.standing.head.slice(0, 7)} to ${after.slice(0, 7)}, so the broad gate no longer holds at the head the inspector read`));
+    await expect(landed.verdict()).rejects.toThrow(new ChainStop(`the worktree's head moved during the inspection, from ${landed.standing.head.slice(0, 7)} to ${after.slice(0, 7)}, so the head the inspector read is no longer the branch's`));
     expect([inspectionAt(landed.repo), existsSync(join(landed.repo, INSPECTION))]).toEqual([null, false]);
 
     const left = await gated();
@@ -323,7 +324,7 @@ async function toInspection(repo: string, main: string): Promise<string> {
 }
 
 describe("the part of the branch the inspector is handed (#516)", () => {
-  it("gives the inspection after the newest verdict what it is started with to go on from that one's session: the session and the head it started on, and the prompt with the paths and the diff since the commit it read, where a new session after a withheld verdict is handed the branch's whole diff; and gives none to a first inspection and where the branch no longer holds the commit the verdict names, and one under a route with no review round (S7, S9 of #1794)", async () => {
+  it("gives the inspection after the newest verdict what it is started with to go on from that one's session: the session and the head it started on, and the prompt with the paths and the diff since the commit it read, where a new session after a withheld verdict is handed the branch's whole diff, each prompt naming the check the base names and the workflow the branch changed (#1795); and gives none to a first inspection and where the branch no longer holds the commit the verdict names, and one under a route with no review round (S7, S9 of #1794)", async () => {
     /** Commits run 1 with the verdict given on the gate's commit, then a repair of the changelog alone, which owes no round and no gate, and gives the commit run 1 names. */
     const repaired = (verdict: string, committed: { on: string; read: string }) => async (repo: string, main: string) => {
       committed.read = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, verdict });
@@ -347,6 +348,25 @@ describe("the part of the branch the inspector is handed (#516)", () => {
     const cleared = await gated(undefined, undefined, repaired("cleared", { on: "", read: "" }));
     expect(cleared.mayResume?.prompt).toEqual({ ...cleared.prompt, shown: cleared.prompt.shown.replace("\n\n", `\n\n${RESUMED_INSPECTION_LINE}\n`) });
     expect(cleared.prompt.shown).toContain("since the commit run 1 cleared:");
+
+    // Both sessions are told which check answers for the suite, and what the branch changed that it may run from.
+    const named = await gated(
+      (repo) => {
+        git(repo, "checkout", "--quiet", "main");
+        const config = join(repo, "agentory/config.json");
+        writeFileSync(config, `${JSON.stringify({ ...(JSON.parse(readFileSync(config, "utf8")) as object), "Test runner": "suite" }, null, 2)}\n`);
+        commitAll(repo, "chore: name the check");
+        git(repo, "checkout", "--quiet", BRANCH);
+        write(repo, ".github/workflows/check.yml", "jobs: {}\n");
+        commitAll(repo, "ci: change the check");
+      },
+      undefined,
+      repaired("withheld reason: the changelog is missing", { on: "", read: "" }),
+    );
+    for (const { shown } of [named.prompt, named.mayResume!.prompt]) {
+      expect(shown).toContain(runnerLine("suite", "agentory/config.json", `${DIRECTORY}/trail/gate.md`));
+      expect(shown).toMatch(/they may hold the steps of the check `suite`,[^\n]*\n- `\.github\/workflows\/check\.yml`\n/u);
+    }
 
     expect((await gated()).mayResume).toBeNull();
     // A verdict on a commit of another line, which the repository holds and the branch does not.

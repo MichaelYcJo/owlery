@@ -80,7 +80,7 @@ describe("the settlement's prompt", () => {
 
   it("offers `defer` alone after the ceiling, says that no cost is held where the ledger holds none, names one open finding as one, and leaves out a record of decisions that does not stand", () => {
     const past = settlementPrompt({ ...given, round: 7, rounds: [6, 7], open: [2], why: "past", cost: null, decisions: false }).shown;
-    expect(past).toContain("\nRound 7 comes after the ceiling of rounds, 6, and no round after it would read a fix or a rejection, so each open finding is deferred to the person, and the chain then goes on to the broad gate.\n");
+    expect(past).toContain("\nRound 7 comes after the ceiling of rounds, 6, and no round after it would read a fix or a rejection, so each open finding is deferred to the person, and the chain then goes on to each check owed on this machine and the inspection.\n");
     expect(past).toContain("\nsettles: <the finding's number> <defer>\n");
     expect(past).toContain("by the rule of your definition, as `defer`. Your answer");
     expect(past).toContain("\nOwlery's ledger holds no cost of this work item's stages.\n");
@@ -225,7 +225,7 @@ describe("what the daemon records of a settlement", () => {
 
 describe("the settlement of a round a hand resolution owes (#538 scenario 19, with #536's H3)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
   /** The round the order owes after round `at`, whose findings a settlement closed, with a merge of the base after it whose resolution changed `src/a.ts`. */
   const owed = (at: number): number => {
     const step = stepOwed({ ...NOTHING, rounds: [round(at, closedRecord(at, TARGET, { 1: "deferred decision 4" }))] });

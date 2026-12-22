@@ -69,10 +69,11 @@ function lapsed(commit: string, why: string): Inspection {
   return { state: "lapsed", commit, why };
 }
 
-/** The sentence of a lapsed inspection at a path or a merge (`commit-reads.ts#pathsSinceCleared`): whether the head's content there moved, by a commit or by a merge's resolution, which it names, or the base's and the head does not hold it, or which merge's resolution cannot be read, and why. */
+/** The sentence of a lapsed inspection at a path or a merge (`commit-reads.ts#pathsSinceCleared`): whether the head's content there moved, by a commit or by a merge's resolution, which it names, or the base's and the head does not hold it, or which merge's resolution cannot be read, and why, or which check the base came to name whose steps the branch may have changed there. */
 function lapsedSays(lapse: LapsedPath, commit: string): string {
   if (lapse.on === "unread") return `The resolution of merge \`${shown(lapse.merge)}\` after the cleared commit \`${shown(commit)}\` cannot be read: ${lapse.why}.`;
   if (lapse.on === "resolution") return `The resolution of merge \`${shown(lapse.merge)}\` changed \`${lapse.path}\` after the cleared commit \`${shown(commit)}\`.`;
+  if (lapse.on === "runner") return `A merge of the base after the cleared commit \`${shown(commit)}\` brought \`${lapse.check}\` as the check that runs the suite, and the branch changes \`${lapse.path}\`, which that check may run from.`;
   if (lapse.on === "head") return `\`${lapse.path}\` changed after the cleared commit \`${shown(commit)}\`.`;
   return `The base's \`${lapse.path}\` changed after the cleared commit \`${shown(commit)}\` forked from it, and the head does not hold the base's content there.`;
 }
@@ -115,17 +116,20 @@ function unconfirmedSays(round: number, unconfirmed: readonly string[], commit: 
  * - Otherwise lapsed, and the sentence names the first merge whose
  *   resolution cannot be read or path that is no closing record at which
  *   the inspection lapsed by the head, read against the base the order
- *   reads (`commit-reads.ts#pathsSinceCleared`), or, where none did, the
+ *   reads (`Standing.sinceCleared`), or, where none did, the
  *   step the order owes: the gate, after a merge of the base whose
- *   resolution git made, or the verifying round, where the verdict confirms
+ *   resolution git made or where the base stopped naming the check that ran
+ *   the suite in its place, or the verifying round, where the verdict confirms
  *   no close of a finding a small last fix pass owes a confirmation
  *   (`chain/step.ts#unconfirmedBy`), naming those findings.
  *
  * `base` is what round 1's target names the branch against (`roundBase`),
+ * `stored` the bases the work item stores, whose `Test runner` the order
+ * reads (`chain/standing.ts#standingOf`),
  * and `workflowOf` reads the work item's workflow (`NO_BUNDLE` where none is
  * given). It throws what git throws other than through a `ChainStop`.
  */
-export async function inspectionAt(worktree: string, directory: string, head: string, base: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
+export async function inspectionAt(worktree: string, directory: string, head: string, base: string, stored: readonly (string | null)[], workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
   const place = relative(worktree, directory);
   const text = await fileAt(worktree, head, join(place, INSPECTION_FILE));
   const verdict = text === null ? null : lastVerdict(text);
@@ -135,13 +139,13 @@ export async function inspectionAt(worktree: string, directory: string, head: st
   if (!(await holdsCommit(worktree, head, whole))) return lapsed(whole, `The branch no longer holds the cleared commit \`${shown(whole)}\`.`);
   let step: Step;
   let read: string;
-  let against: string;
+  let since: LapsedPath[];
   let unconfirmed: string[] = [];
   try {
-    const standing = await standingOf(worktree, directory, head, base, "head");
+    const standing = await standingOf(worktree, directory, head, base, "head", stored);
     step = await stepAt(workflowOf, worktree, directory, head, standing);
     read = standing.directory;
-    against = standing.base;
+    since = standing.sinceCleared ?? (await pathsSinceCleared(worktree, whole, head, standing.base, read));
     const last = standing.rounds.at(-1);
     if (step.is === "round" && last !== undefined) unconfirmed = unconfirmedBy(standing, confirmationsOwed(last, standing.recordsOnly));
   } catch (error) {
@@ -149,7 +153,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
     return lapsed(whole, `The records at the head do not read: ${error.message.replace(/\.+$/u, "")}.`);
   }
   if (step.is === "cleared") return { state: "cleared", commit: whole, why: null };
-  const at = (await pathsSinceCleared(worktree, whole, head, against, read)).find(({ path }) => path === null || !closingRecord(path, read));
+  const at = since.find(({ path }) => path === null || !closingRecord(path, read));
   if (at === undefined && step.is === "round" && unconfirmed.length > 0) return lapsed(whole, unconfirmedSays(step.round, unconfirmed, whole));
   return lapsed(whole, at === undefined ? owedSays(step, whole) : lapsedSays(at, whole));
 }
@@ -164,7 +168,7 @@ export async function inspectionAt(worktree: string, directory: string, head: st
 export async function workItemInspection(item: Pick<WorkItem, "worktree" | "branch" | "baseBranch" | "baseCommit">, head: string, workflowOf: WorkflowReader = NO_BUNDLE): Promise<Inspection | null> {
   const directory = workItemDirectory(item.worktree, item.branch);
   if (directory === null) return null;
-  return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), workflowOf);
+  return inspectionAt(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), [item.baseBranch, item.baseCommit], workflowOf);
 }
 
 /**
@@ -206,7 +210,7 @@ export async function routeAt(item: Pick<WorkItem, "worktree" | "branch" | "base
   // A choice or a workflow file that does not read owes no step, as `stepAt` reads a refusal, so `reviewed` is null, as for records that do not read.
   if (skeleton === null) return { route: shown, reviewed: null, roles, skeleton };
   try {
-    const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head"));
+    const step = stepUnder(skeleton, await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head", [item.baseBranch, item.baseCommit]));
     return { route: shown, reviewed: step.is === "reviewed" ? head : null, roles, skeleton };
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;
@@ -229,7 +233,7 @@ export async function refusedAt(item: Pick<WorkItem, "worktree" | "branch" | "ba
   const directory = workItemDirectory(item.worktree, item.branch);
   if (directory === null) return null;
   try {
-    await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head");
+    await standingOf(item.worktree, directory, head, roundBase(item.baseBranch, item.baseCommit, head), "head", [item.baseBranch, item.baseCommit]);
     return null;
   } catch (error) {
     if (!(error instanceof ChainStop)) throw error;

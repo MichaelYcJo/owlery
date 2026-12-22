@@ -15,7 +15,7 @@ describe("the check the base names, in a pull request's body", () => {
   it("stands on a line of its own after the verdict block, inside the inspection section, whatever its name holds, and gives way with the section where the base names none (acceptance row 20 of #1795)", () => {
     const at = (testRunner: string | null): string => inspectionSection({ directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], testRunner });
     expect(at(null)).toBe(SECTION);
-    expect(testRunnerBodySays("the `suite`")).toBe("The check `` the `suite` `` runs the suite on this pull request's head commit, as the repository's key `Test runner` names it.");
+    expect(testRunnerBodySays("the `suite`")).toBe("The check `` the `suite` `` runs the suite on this pull request's head commit, in the place of a run by Owlery before the inspection, as the repository's key `Test runner` names it.");
     expect(at("suite")).toBe(SECTION.replace(`\n${SECTION_CLOSE}`, `\n\n${testRunnerBodySays("suite")}\n${SECTION_CLOSE}`));
     expect(withInspectionSection(`${at("suite")}\n\nA person's line.\n`, at(null))).toBe(`${SECTION}\n\nA person's line.\n`);
   });

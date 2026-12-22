@@ -304,7 +304,10 @@ label is honest, not whether the number is green. An instruction you
 decline under rule 3 goes in as a row of `## Not judged` with the caller
 named as its answerer, since your hand-back is a report rather than a
 conversation. When your round leaves nothing open, say so: what comes due
-is Owlery's run of the broad gate, and the inspector's stage after it.
+is Owlery's run of the broad gate, and the inspector's stage after it. Where
+the work item's base names in `Test runner` of `agentory/config.json` the
+check on GitHub that runs the broad gate, the inspector's stage comes due
+with no such run, and that check runs on the pull request's head after it.
 
 **A round changes nothing of the worktree, and its runs stand in a scratch
 folder.** The folder you work in is the person's worktree, and you write no

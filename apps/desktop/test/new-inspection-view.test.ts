@@ -137,7 +137,7 @@ describe("the control of a new inspection at the view's foot in the built app", 
     await app.until(`document.getElementById("view-inspection-head").textContent.startsWith("Inspection lapsed") && !document.querySelector("#view-inspection .new-inspection").hidden`, "the lapsed inspection and its control at the view's foot");
     const lapsed = await drawn();
     expect(lapsed).toMatchObject({ shown: true, words: "New inspection", off: false, refusal: "", after: true });
-    expect(lapsed.title).toBe("Start the work item's chain for a new inspection of its branch's head: a review round over what changed where one is owed, the broad gate and the inspector");
+    expect(lapsed.title).toBe("Start the work item's chain for a new inspection of its branch's head: a review round over what changed where one is owed, each check owed on this machine and the inspector");
 
     // A change no commit holds: the start refuses, and the sentence stands under the button.
     write(worktree, "notes.txt", "A note\n");

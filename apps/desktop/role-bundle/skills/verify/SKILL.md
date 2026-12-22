@@ -13,7 +13,8 @@ description: |
 Each party opens the section its own text cites, at the step that cites it.
 The broad gate is Owlery's to run, as
 `agents/inspector.md` *Owlery holds that the gate passed on the audited
-commit's input* states. Each instruction below that names no actor binds the
+commit's input* states, or the check's on GitHub that the work item's base
+names, as the rule after it there states. Each instruction below that names no actor binds the
 party making the claim.
 
 A completion claim is a mark, and a mark must be *earned*: **a check that
@@ -181,7 +182,9 @@ account of a run.
   inspector's inspection covers a tree nobody is still editing, which is why the rule
   that nothing edits between the broad run and the pull request
   (`agents/inspector.md` *Owlery holds that the gate passed on the audited
-  commit's input*) is one that inspection rests on.
+  commit's input*) is one that inspection rests on. Where the work item's base
+  names the check on GitHub that runs the broad gate, that tree is the
+  audited commit's, which only the closing records follow.
 - **Form.** The inspector's inspection is the only mark drawn, and only over a verdict
   that earned it: Owlery draws the inspection from the records, from the
   inspector's `inspection.md` reading `cleared`. The broad gate draws nothing:
@@ -211,6 +214,10 @@ them measures a tree that is going to change.
 
 The last row is Owlery's: it runs the broad gate, as `agents/inspector.md`
 *Owlery holds that the gate passed on the audited commit's input* states.
+Where the work item's base names in `Test runner` of the `agentory/` root's
+`config.json` the check on GitHub that runs the broad gate, Owlery takes no
+such run, and that check takes it on the pull request's head after the
+inspection.
 
 **The command of `Fast checks` is the crafter's to run, before it hands
 back.** `Fast checks` of the `agentory/` root's `config.json` names
@@ -329,7 +336,7 @@ command from:
 | Logic | The tests covering that file. |
 | Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no break of a unit, because it adds no behaviour. A move that touches a seam of the next row owes that seam's break. A case only re-pointed to the new name or path, with its assertions unchanged, touches no seam. A unit whose body, signature or output changes beside its name is the *Logic* row. |
 | A seam the change touches: a call that wires in a unit the change moves out of a module it splits, or a behaviour a case held that the change removes, moves or narrows | A break of the seam that a case left after the change fails on: the call taken out or turned into a failed try, or the code changed so that the removed assertion would be false. A call a split wires in is held by the cases of the modules on both sides of it, and a case that holds only the extracted unit does not hold the call. Where no case fails on the break, the seam is unheld: the case or the assertion that held it stays, or a case that fails on the break is written, whether or not a case at the base failed on the same break. No party breaks a seam at the base to decide whether a case is owed. |
-| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |
+| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate, which Owlery runs after the rounds, or which the check on GitHub that the work item's base names runs on the pull request's head. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |
 
 A merge is the moment the tree stops being the one that was tested, at the
 paths its diff changed and nowhere else. A heavy command whose runs make

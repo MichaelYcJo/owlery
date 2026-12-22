@@ -8,7 +8,7 @@
 | Merge | the orchestrator |
 | Planning | framer |
 | Implementation | crafter |
-| Branch | feat/1795-a-repository-cannot-name-the-ci-check-that-runs-its-suite |
+| Branch | feat/1795-the-chain-takes-no-local-gate-where-the-base-names-a-check |
 
 Answered 2026-12-22 by the person for how far this run goes and for the framer's model, and by the orchestrator for the other rows, before the first edit.
 
@@ -23,3 +23,5 @@ The framer runs on Fable: the owner's message names it, and the issue's comment 
 `Implementation` and `Review` follow the same comment, which names a crafter, a proofer and an inspector, each on Opus.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The order of the milestone's description, read on 2026-12-22, puts this work item after #1791, since both change `agents/crafter.md` and `skills/implement/SKILL.md` of the role bundle. The frame is drawn before #1791 is built, and `frame/plan.md` *Overlap with the release* says which phases of the build wait for it and for the release's other items.
+
+The work merges in two parts. Phases 1 to 3 merged on 2026-12-22 as pull request #1804, from the branch `feat/1795-a-repository-cannot-name-the-ci-check-that-runs-its-suite`, and `trail/gate.md`, `inspection.md` and `pr.md` held that part's records when this branch was cut. The branch the table names holds phases 4 and 5.

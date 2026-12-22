@@ -589,7 +589,8 @@ describe("the prompts of the two parties that judge the build", () => {
     const drops = { why: null, merged: B, runs: [{ path: "src/a.ts", first: 3, last: 3, lines: ["const kept = 1;"], commits: [B] }], notRead: [{ path: "src/b.png", why: "no lines" as const }] };
     const round = roundPrompt({ ...where, round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], merges: [{ merge: B, paths: ["src/a.ts"], why: null }, { merge: A, paths: [], why: "it has 3 parents" }], dropped: [{ merge: B, message: "Merge main", drops }], changed, lapsed: { run: 1, commit: A, commits: [{ commit: B, subject: "feat: say more" }] }, batches, failures: [`${DIRECTORY}/trail/gate-failures/failure-1.md`], merged: [`${DIRECTORY}/trail/merges/merge-1.md`] });
     const inspection = inspectionPrompt({ ...where, run: 2, target: `${A} against main`, gate: B, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: { run: 1, commit: B }, carried: [{ id: 4, question: "Which base?" }], owed: ["round-1#1"], changed, checks: [{ name: "lint", commit: B }, { name: "types", commit: HEAD, after: true }], checkChanges: [{ check: "lint", key: "`Broad gate`", before: "lint .", after: null }], notes: true, lastRound: { target: B, recordsOnly: ["round-1#2"], unread: [HEAD] }, batches });
-    for (const { shown } of [round, inspection]) expect(shown.split("\n").filter((line) => RUN_ORDER.test(line))).toEqual([]);
+    const named = inspectionPrompt({ ...where, run: 1, target: `${A} against main`, gate: null, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: null, testRunner: "suite", runnerChanges: { key: { before: null, after: '"suite"' }, workflows: [".github/workflows/check.yml"] } });
+    for (const { shown } of [round, inspection, named]) expect(shown.split("\n").filter((line) => RUN_ORDER.test(line))).toEqual([]);
     const ordered = heavyRunsLines({ ...NO_RUNS, runs: [{ name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/"], changed: ["src/renderer/view.ts"], refused: null, files: [] }], tests: { command: "node list.mjs", asked: 1, files: ["test/view.test.ts"], failed: null } });
     expect(ordered.filter((line) => RUN_ORDER.test(line)).some((line) => line.startsWith("Run each command whose input changed"))).toBe(true);
   });
@@ -728,6 +729,30 @@ describe("the inspection's prompt", () => {
       "",
     ]);
     expect(inspectionPrompt({ ...given, checks: [], checkChanges: [] }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
+  it("names, in the place of the gate's record and its commit, the check the base names as the one that runs the broad gate, that no run of it is owed on the machine, that the check answers a claim that the suite passes, and that the absent run is no ground for `withheld` or `undecided` (acceptance row 31 of #1795)", () => {
+    const lines = inspectionPrompt({ ...given, gate: B, testRunner: "su`ite", checks: [{ name: "lint", commit: null }] }).shown.split("\n");
+    const at = lines.findIndex((line) => line.startsWith("- The broad gate: "));
+    expect(lines[at]).toBe(`- The broad gate: the work item's base names the check \`\`su\`ite\`\` in \`Test runner\` of \`agentory/config.json\` as the one that runs the \`Broad gate\` command, on the pull request's head, and Owlery merges the pull request only once it passed there. Owlery owes no run of it on this machine before your inspection, so no run of it has to stand in \`${DIRECTORY}/trail/gate.md\` for your target. That check answers a claim that the suite passes, and the absent run is no ground for \`withheld\` or \`undecided\``);
+    // Another check of the module still ran on the machine, and its line follows.
+    expect(lines[at + 1]).toContain("- The check `lint` of the work item's inspector module");
+    for (const gone of ["The broad gate's record:", "newest run passed on"]) expect(lines.join("\n")).not.toContain(gone);
+    expect(inspectionPrompt({ ...given, testRunner: null }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
+  it("names, last, a change the branch makes of the key `Test runner` with both values, under a name or none, and under a name each changed path the check may run from with the question whether it still runs the `Broad gate` command; and nothing of either where neither changed (acceptance rows 32 and 36 of #1795)", () => {
+    const key = { before: null, after: '"mine"' };
+    const workflows = [".github/workflows/check.yml", ".github/actions/run/action.yml"];
+    const said = "The branch changed `Test runner` of `agentory/config.json` since the commit it last shared with its base: absent at that commit, `\"mine\"` at your target. The key names the check on GitHub that runs the broad gate in the place of Owlery's run on the machine. Owlery reads it as the base holds it, so the change decides nothing for this work item and decides for each later one: read it as a claim to check.";
+    const both = inspectionPrompt({ ...given, testRunner: "suite", runnerChanges: { key, workflows } }).shown.split("\n");
+    expect(both.slice(-7)).toEqual(["", said, "", "The branch changed these paths since the commit it last shared with its base, and they may hold the steps of the check `suite`, since a pull request's workflow runs from the pull request's own tree. Judge from what the branch changed there since that commit whether the check still runs the `Broad gate` command:", "- `.github/workflows/check.yml`", "- `.github/actions/run/action.yml`", ""]);
+    // Where the base names no check, a changed workflow runs nothing in the broad gate's place, and the key's change is still named.
+    const none = inspectionPrompt({ ...given, runnerChanges: { key, workflows } }).shown;
+    expect(none.split("\n").slice(-3)).toEqual(["", said, ""]);
+    expect(none).not.toContain("may hold the steps");
+    expect(inspectionPrompt({ ...given, runnerChanges: { key: null, workflows: [] } }).shown).toBe(inspectionPrompt(given).shown);
+    expect(inspectionPrompt({ ...given, testRunner: "suite", runnerChanges: { key: null, workflows: [] } }).shown).toBe(inspectionPrompt({ ...given, testRunner: "suite" }).shown);
   });
 
   it("says of a check whose newest run passed on a commit after the target that the commit differs from the target in the work item's closing records alone, and of one given no `after` that it is a commit before the target (#768 review round 1)", () => {

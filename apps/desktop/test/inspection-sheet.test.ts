@@ -427,11 +427,11 @@ describe("the inspection sheet, composed", () => {
   });
 
   it("names the check the base names in `Test runner` in a row after the broad gate's, which stays, or in its place where the record holds no gate, and in none where the record stands not (acceptance row 20 of #1795)", () => {
-    const row = { label: "Test runner", value: "`suite`, which runs the suite on the pull request's head" };
+    const row = { label: "Test runner", value: "`suite`, which runs the suite on the pull request's head in the place of a run on this machine" };
     const rows = (more: Partial<BackRecords>) => composeBack(records([], { testRunner: "suite", ...more }), [], 0).record;
     expect(rows({}).slice(3, 6)).toEqual([{ label: "Gate", value: "`3f2a9c1`" }, row, { label: "Rounds", value: "3" }]);
     expect(rows({ record: { ...RECORD, gate: null } }).slice(3, 5)).toEqual([row, { label: "Rounds", value: "3" }]);
-    expect(rows({ testRunner: "a`b" })[4]?.value).toBe("``a`b``, which runs the suite on the pull request's head");
+    expect(rows({ testRunner: "a`b" })[4]?.value).toBe("``a`b``, which runs the suite on the pull request's head in the place of a run on this machine");
     expect(rows({ record: null })).toEqual([]);
   });
 

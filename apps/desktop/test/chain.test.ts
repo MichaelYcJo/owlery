@@ -34,7 +34,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -243,6 +243,17 @@ describe("the step a chain owes", () => {
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: A, inspected: A, sinceGate: CLOSING, verdicts: [verdict("withheld"), verdict("undecided")] })).toEqual({ ...inspection, commit: A, run: 3 });
     // An inspection of a commit other than the gate's is no inspection of this gate.
     expect(stepOwed({ ...NOTHING, rounds: SETTLED, gateCommit: HEAD, inspected: HEAD, verdicts: [verdict("cleared", A)], clearedCommit: A })).toEqual({ ...inspection, run: 2 });
+  });
+
+  it("is the inspection with no run of the broad gate where the base names the check that runs it, then cleared, and the round comes first as without the name (acceptance rows 24 and 28 of #1795)", () => {
+    const named = { ...NOTHING, testRunner: "suite", rounds: SETTLED, inspected: A };
+    expect(stepOwed(named)).toEqual({ is: "inspection", round: 2, commit: A, run: 1, owed: [] });
+    expect(stepOwed({ ...named, verdictCommit: A, verdicts: [verdict("cleared", A)], clearedCommit: A, sinceCleared: lapsedAt(...CLOSING) })).toEqual({ is: "cleared", round: 2, at: A });
+    expect(stepOwed({ ...named, rounds: [] })).toMatchObject({ is: "round", round: 1 });
+    expect(stepOwed({ ...named, changed: ["feature.txt"] })).toMatchObject({ is: "round", round: 3 });
+    // A route that takes no review round owes the inspection after round 0, and one that takes no inspection rests at its rounds.
+    expect(stepOwed({ ...named, rounds: [], review: "straight to the PR" })).toMatchObject({ is: "inspection", round: 0 });
+    expect(stepOwed({ ...named, inspection: "none" })).toEqual({ is: "reviewed", round: 2 });
   });
 
   it("is cleared at the gate's commit where the gate holds at the head and the newest verdict block clears that commit", () => {
