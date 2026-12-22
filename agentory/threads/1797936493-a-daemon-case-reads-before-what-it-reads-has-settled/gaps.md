@@ -9,5 +9,5 @@
 
 ## Not done
 
-- **The daemon's other calls that make several reads at once and throw before the others settle.** `trail/phases/phase-1.md` lists them; `frame/design.md` *Scope* leaves them to issues the orchestrator files.
+- **The daemon's other calls that make several reads at once and throw before the others settle.** `trail/phases/phase-1.md` lists them; `frame/design.md` *Scope* leaves them to an issue, which is #1829.
 - **The count of hosted `unit` jobs in a row that #1755 asks for.** It starts from the merge, and `docs/roadmap.md` *Releases and the tracker* has the orchestrator keep it on the issue.
