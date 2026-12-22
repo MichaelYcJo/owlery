@@ -16,5 +16,6 @@
     "install": [":(glob)**/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/"]
   },
   "Tests reading paths": "node apps/desktop/scripts/tests-reading.mjs",
+  "Fast checks": "node scripts/documents-check.mjs",
   "Version files": ["apps/desktop/package.json", ".github/workflows/owlery-inspection.yml"]
 }

@@ -12,7 +12,7 @@ import { ISSUE_FILE } from "../issue-record";
 import { BUILD_AFTER } from "../prerequisites-record";
 import { INSPECTION_FILE, runHeading } from "../inspection-records";
 import { type MemoUnread, memoUnreadLines } from "../memo-unread";
-import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
+import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
 import type { MemoStop } from "../memo-hold";
@@ -633,7 +633,9 @@ export const HEAVY_RUNS_NAMED = 20;
  * holds in the folder of the work item's directory named as the command;
  * the sentences of the entries no command takes; and the test files the
  * command of `Tests reading paths` lists for the paths changed outside the
- * work item's directory since that commit, null where no such key stands.
+ * work item's directory since that commit, null where no such key stands;
+ * and the command of `Fast checks`, or why its value is not taken, null
+ * where no such key stands.
  */
 export interface HeavyRuns {
   directory: string;
@@ -641,6 +643,7 @@ export interface HeavyRuns {
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
   tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
+  fast: { command: string } | { unread: string } | null;
 }
 
 /** Each item between backticks, joined by commas, the first `HEAVY_RUNS_NAMED` alone where there are more, with how many more. */
@@ -666,7 +669,9 @@ function namedCut(items: readonly string[]): string {
  * value that does not read, no such path, or the command's failure; and
  * that the crafter lists the paths its own change touches with that
  * command. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more there
- * are.
+ * are. Last, a line on the command of `Fast checks`: the command, to run
+ * once over the tree before the hand-back, or that the repository names
+ * none, or why the key's value is not taken.
  */
 export function heavyRunsLines(given: HeavyRuns): string[] {
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
@@ -695,6 +700,11 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
   else if (tests.asked === 0) listing = `No path outside the work item's directory changed since then, so no test file is listed. ${own(`\`${tests.command}\``)}`;
   else if (tests.failed !== null || tests.files === null) listing = `The command \`${tests.command}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: ${tests.failed ?? "it named no file"}. This prompt names no test file. ${own("the same command")}`;
   else listing = `The test files that read the paths changed outside the work item's directory since then, as \`${tests.command}\` lists them: ${tests.files.length === 0 ? "none" : namedCut(tests.files)}. ${own("the same command")}`;
+  const { fast } = given;
+  let checks: string;
+  if (fast === null) checks = `\`${config}\` names no command under \`${FAST_CHECKS_KEY}\`.`;
+  else if ("unread" in fast) checks = `In \`${config}\`, ${fast.unread}, so this prompt names no command of fast checks.`;
+  else checks = `Run \`${fast.command}\`, the command \`${FAST_CHECKS_KEY}\` of \`${config}\` names, once over the tree after your other runs and before you hand back, and act on its result as \`skills/verify/SKILL.md\` *Scope: cheap and often, broad and once* says.`;
   return [
     `Heavy runs since \`${given.since.commit.slice(0, 8)}\`, ${where}:`,
     ...(runs.length === 0 ? [`- \`${CHECK_INPUTS_KEY}\` of \`${config}\` names the input of no heavy command.`] : runs),
@@ -702,6 +712,8 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above."]),
     "",
     listing,
+    "",
+    checks,
     "",
   ];
 }

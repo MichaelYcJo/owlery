@@ -244,7 +244,7 @@ person and rewrites nothing without the person's word.
 
 **Before each commit, lint and format the files it changes**, with the
 tools the repository configures; the repository-wide run of each is the
-broad gate's. The typecheck is contract rule 2's: before each commit where
+broad gate's, apart from the run contract rule 2 excepts. The typecheck is contract rule 2's: before each commit where
 the checker takes files, and once before the hand-back of a phase or a fix
 pass where it reads a project. Nothing runs them when a file is saved, so
 the party that commits runs them. The project's own package

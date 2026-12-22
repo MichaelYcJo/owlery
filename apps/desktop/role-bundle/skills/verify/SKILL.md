@@ -204,13 +204,34 @@ them measures a tree that is going to change.
 |---|---|---|
 | Each slice | the tests for what the slice just wrote | `executed`, narrow |
 | Phase boundary | the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files, with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes | `executed`, scoped |
-| Handoff to review | nothing broad | the suite is `unverified`, and says so |
+| Handoff to review | nothing broad but the command of `Fast checks`, where the prompt names one, as *The command of `Fast checks`* below states | the suite is `unverified`, and says so |
 | Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed | `executed`, scoped |
 | **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits |
 | **After the rounds settle** | full suite, lint, **once** | `executed`, broad, once |
 
 The last row is Owlery's: it runs the broad gate, as `agents/inspector.md`
 *Owlery holds that the gate passed on the audited commit's input* states.
+
+**The command of `Fast checks` is the crafter's to run, before it hands
+back.** `Fast checks` of the `agentory/` root's `config.json` names
+the checks that read the whole tree in seconds, and the crafter's prompt names
+their command. In every phase and every fix pass, run it once over the tree,
+after your other runs and before you hand back, and name the run in the
+hand-back with its command and exit code. Where it fails on a path the
+branch changed outside the work item's directory, repair that path, commit
+the repair, and run the command again until it names no such path. In the
+work item's directory, correct only a record your definition's *Job* lets
+you write, and leave it uncommitted, since Owlery commits it. Name a failure
+on any other record there as a failure on another path, and repair nothing
+in it. Where it fails on another path, as one a merge of the base brought,
+repair nothing there, and name the path and the check in the hand-back and,
+in a build, in the phase's record. A value that chains
+its checks with `&&` runs none after the first failure, so run each check
+after that one on its own. A command you cannot run, because the sandbox
+refuses it or its tool is missing, is one row of `gaps.md` *Not verified*,
+whose `item:` quotes the line that refused it and whose `answerer:` opens
+with `the broad gate`. The run is no broad gate, and the suite stays
+`unverified`.
 
 **A suite's command runs to its exit code in one call.** The party running
 a set types each suite's command in one call that ends when the command

@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { gateInputOf, heavyCommandsFrom, heavyInputsOf, proposedBroadGate, readHeavyCommands, testsReadingOf } from "../src/daemon/records-place";
+import { fastChecksOf, gateInputOf, heavyCommandsFrom, heavyInputsOf, proposedBroadGate, readHeavyCommands, testsReadingOf } from "../src/daemon/records-place";
 import { MARKER } from "../src/shared/protocol-repository";
 import { heavyCommandsOf } from "../src/daemon/records-migration";
 import { ownFile } from "./own-repository";
@@ -98,6 +98,12 @@ describe("the records place", () => {
     for (const value of ["", "  ", 3, ["node"], null, {}]) expect(testsReadingOf(JSON.stringify({ "Tests reading paths": value })), JSON.stringify(value)).toEqual({ unread: "`Tests reading paths` holds no command line, a text that is not white space alone" });
   });
 
+  it("reads the command of the fast checks from `Fast checks`, none where the key is absent or the text is none, and names a value that is no command line (S2 and S3 of #1796)", () => {
+    expect(fastChecksOf(JSON.stringify({ "Fast checks": "node scripts/documents-check.mjs" }))).toEqual({ command: "node scripts/documents-check.mjs" });
+    for (const none of [null, "{ not json", JSON.stringify({ "Broad gate": "pnpm test" })]) expect(fastChecksOf(none), String(none)).toBeNull();
+    for (const value of ["", "  ", 3, ["node"], null, {}]) expect(fastChecksOf(JSON.stringify({ "Fast checks": value })), JSON.stringify(value)).toEqual({ unread: "`Fast checks` holds no command line, a text that is not white space alone" });
+  });
+
   it("reads this repository's own declaration of the broad gate's input as written, so a change of it that does not read fails here and not as a gate run nobody asked for", () => {
     // The read opens the root's config.json, which scripts/suite-reads.mjs names.
     const own = readFileSync(ownFile("agentory/config.json", __filename), "utf8");
@@ -116,6 +122,7 @@ describe("the records place", () => {
     // Each heavy command but `test` names its input: the suite's narrow runs are by file, which the listing names, and its whole run is the broad gate's.
     expect(read.inputs.map(({ name }) => name).sort()).toEqual(Object.keys(heavy).filter((name) => name !== "test").sort());
     expect(testsReadingOf(own)).toEqual({ command: "node apps/desktop/scripts/tests-reading.mjs" });
+    expect(fastChecksOf(own)).toEqual({ command: "node scripts/documents-check.mjs" });
   });
 
   it("proposes a broad gate command from the package.json of the repository: its check script before its test script, run by the package manager whose lock file stands, and none where it reads neither", () => {
