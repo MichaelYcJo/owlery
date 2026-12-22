@@ -247,7 +247,9 @@ export class GateSubject {
    * commits nothing and runs nothing once more: a stop lets the ending finish
    * and fails the stage (`gate-stage.ts#stopRead`), and a close sends no
    * further signal and ends the chain as a close does below, the stage stored
-   * as working. The folder is removed
+   * as working. Where the daemon had signalled one of them by then, it logs
+   * what became of each, as it does where it closes later, before the record
+   * of a passed run is committed. The folder is removed
    * with all it holds once the run ends, whatever ended it, before the stage
    * gives its result; a run the daemon's close ended removes it after its
    * command has ended, and the close does not wait for that removal, so a

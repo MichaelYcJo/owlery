@@ -130,7 +130,7 @@ describe("the words that name the leftovers", () => {
   });
 
   it("say of each leftover what became of it: ended by Owlery, ended with SIGKILL, or not ended and why (H3 of #1761)", () => {
-    const why = ["nothing shows that the run started it", "it belongs to a run that still runs", "a run that still runs stands on it", "the processes were not read again", "the system refused the signal", "it still ran after SIGKILL"] as const;
+    const why = ["nothing shows that the run started it", "it belongs to a run that still runs", "a run that still runs stands on it", "the processes were not read again", "the system refused the signal", "it still ran after SIGKILL", "it still ran after Owlery's signal, as Owlery itself ended"] as const;
     const said = leftItems([ended(1), ended(2, undefined, { ended: "SIGKILL" }), ...why.map((not, index) => ended(index + 3, undefined, { not }))]);
     expect(said.split("; ").map((item) => /0:00\.01 of CPU, (.*)\)$/u.exec(item)?.[1])).toEqual(["ended by Owlery", "ended by Owlery with SIGKILL", ...why.map((not) => `not ended: ${not}`)]);
   });
