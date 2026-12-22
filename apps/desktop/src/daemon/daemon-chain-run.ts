@@ -842,9 +842,8 @@ export class ChainRunSubject {
    * writes alone are taken back where the commit fails, since the order
    * reads that ruling from the commit subjects and asks it again. An answer
    * that does not rule on each question once fails the stage, and nothing is
-   * recorded. The stage is stored as a `ruling`, so
-   * `chain/step.ts#gateBefore` reads a stored `judgment` as the
-   * orchestrator's judgment of convergence or fold after the round alone.
+   * recorded. The stage is stored as a `ruling`, apart from the stages stored
+   * as a `judgment` (`shared/protocol-chain.ts#CHAIN_STAGE_KINDS`).
    * Where `defers` is true, which the ruling on an inspector's question gives
    * once the inspection holds more `undecided` verdicts than the ceiling of
    * rulings (`chain/step.ts#inspectionBefore`), a ruling may also be a

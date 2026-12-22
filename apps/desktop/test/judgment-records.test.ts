@@ -3,8 +3,8 @@
 // decisions, the commit that carries it and what a failed commit takes back
 // (`src/daemon/judgment-records.ts`): the orchestrator's judgment of
 // convergence, Owlery's decision that the rounds are not converging, a
-// round's settlement, the orchestrator's fold and its ruling on a stage's
-// questions, with the role a ruling's prompt names and the round its stage
+// round's settlement, the weighing of its open `should` findings, the
+// orchestrator's fold and its ruling on a stage's questions, with the role a ruling's prompt names and the round its stage
 // is listed at. Each case calls a function with the values the chain's run
 // holds once the session's answer is read, and starts no process. The
 // daemon's writes, commits and take-backs in their order, a hook that

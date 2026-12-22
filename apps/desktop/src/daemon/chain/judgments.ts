@@ -5,7 +5,8 @@
 // what it is told of a build's count of `Small change` (`countShown`),
 // and what is said and recorded of what it judged, the sentences of
 // convergence and of the fold among them, which `convergedOf` and `foldsOf`
-// read back for the standing. The settlement stands in `settlement.ts`.
+// read back for the standing. The settlement stands in `settlement.ts`, and
+// the weighing in `should-weighing.ts`.
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";

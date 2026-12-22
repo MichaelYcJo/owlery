@@ -289,7 +289,7 @@ export function settlementsBy(sentence: RegExp, decisions: readonly Pick<Decisio
   });
 }
 
-/** The verdict of the close block a settled finding takes, or null for one left to fix, which the fix pass closes: a deferred finding and a `follow-up` one are both closed to the settlement's decision. */
+/** The verdict of the close block a settled finding takes, or null for one left to fix, which the fix pass closes: a deferred finding and a `follow-up` one are both closed to the decision that settled or weighed it. */
 function verdictOf(settled: Pick<Settled, "settles">, id: number): string | null {
   if (settled.settles === "reject") return "rejected";
   return settled.settles === "defer" || settled.settles === FOLLOW_UP ? `deferred decision ${String(id)}` : null;
