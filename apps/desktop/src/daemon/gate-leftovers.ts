@@ -7,8 +7,8 @@
 // a run that still runs (`run-makers.ts#runState`), with the CPU they use,
 // which the sentences of the run again name (`chain/says.ts#gateAgainSays`,
 // `#earlierRunSays`, `#twiceFailedWhy`). This module reads and names, and
-// sends no signal: `leftover-ends.ts` calls it at the end of each run of the
-// daemon's chain and of the chain command's `gate` in a pane, and ends the
+// sends no signal: `leftover-ends.ts` calls it at the end of a run of the
+// daemon's chain or of the chain command's `gate` in a pane, and ends the
 // processes that are shown to come from the run (docs/architecture.md, "Code
 // runs the order, the orchestrator judges").
 import { execFile } from "node:child_process";
@@ -21,7 +21,7 @@ import { type RunState, runState } from "./run-makers";
 /** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the parent's id, the group, the state, the age, the CPU time, the share of a core used and the start, and the whole command line last. */
 export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,lstart=,command="];
 
-/** The arguments `/bin/ps` reads the environments with: on each line the id, the start, and the whole command line followed by the environment, where the system shows one. macOS shows none for its own programs, such as `/bin/sh`, nor for another user's process. */
+/** The arguments `/bin/ps` reads the environments with: on each line the id, the start, and the whole command line followed by the environment, where the system shows one. macOS shows none for its own programs, such as `/bin/sh`. */
 export const ENVIRONMENTS_ARGS: readonly string[] = ["-axwwE", "-o", "pid=,lstart=,command="];
 
 /** How long the reading may run before it is ended. */

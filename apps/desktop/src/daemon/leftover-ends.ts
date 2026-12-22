@@ -4,11 +4,10 @@
 // the signals, and what became of each process, which the run's record or
 // its failure then names (`gate-leftovers.ts#leftItems`). The daemon's chain
 // (`daemon-gate.ts#GateSubject.runGate`) and the chain command's `gate` in a
-// pane (`chain-command-stages.ts#gate`) call it at the end of each run. In
-// any doubt a process keeps running and is named with why: a signal goes to
-// one id, never to a group, and to no process that a reading made since the
-// last wait does not show to be the one to end (docs/architecture.md, "Code
-// runs the order, the orchestrator judges").
+// pane (`chain-command-stages.ts#gate`) call it at a run's end. In any doubt
+// a process keeps running and is named with why. A signal goes to one id,
+// never to a group, and follows a reading made for it that shows the process
+// (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { performance } from "node:perf_hooks";
 import { GATE_KILL_AFTER_MS } from "./gate";
 import { GATE_NOTES_VARIABLE } from "./gate-folder";
@@ -128,7 +127,7 @@ export function judgedOf(processes: readonly MachineProcess[], run: { group: num
  * its id and its start, unless it is spared now. Its origin is not asked
  * again: a process whose parent ended by the first signal no longer descends
  * from it. After a second wait at most, a last reading tells whether one
- * still runs. A reading that fails sends nothing.
+ * still runs. No signal follows a reading that failed.
  */
 export async function endShown(found: readonly Leftover[], judge: (processes: readonly MachineProcess[]) => Judged, ending: Ending = {}): Promise<EndedLeftover[]> {
   const { read = readProcesses, signal = (pid, name) => void process.kill(pid, name), stopped = () => false, waitMs = GATE_KILL_AFTER_MS } = ending;
