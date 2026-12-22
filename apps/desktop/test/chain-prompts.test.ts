@@ -359,7 +359,7 @@ describe("a stage's prompt", () => {
     expect(alone).not.toContain("fix-pass.md");
     // A fix pass the daemon's end cut left its edit, which the next pass is given as a draft before the heavy runs.
     const drafted = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: ["src/a.ts", `${DIRECTORY}/trail/rounds/round-1.md`], runs: NO_RUNS }).shown;
-    expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 4), -NO_RUNS_LINES.length)).toEqual(["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, ""]);
+    expect(drafted.split("\n").slice(-(NO_RUNS_LINES.length + 6), -NO_RUNS_LINES.length)).toEqual(["An earlier stage left these paths uncommitted. They are a draft no party has read: read it, then keep or undo each.", "- `src/a.ts`", `- \`${DIRECTORY}/trail/rounds/round-1.md\``, "", addedSentencesLine(null), ""]);
     // The sentence the chain's last pass stopped with stands among the list's lines, after the record of decisions (#869 S10).
     const stopped = fixPassPrompt({ round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: "its answer closes finding 1 twice: a pass hands back one `closes:` block", runs: NO_RUNS }).shown.split("\n");
     expect(stopped.slice(5, 7)).toEqual([`- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``, "- The chain's last pass stopped: its answer closes finding 1 twice: a pass hands back one `closes:` block. Read why before you hand back your answer."]);

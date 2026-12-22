@@ -405,10 +405,10 @@ around it against each path of the code it covers, a failure's and an empty
 input's among them. Correct one the code contradicts to what the code does,
 commit the correction where the file is one you commit, and read the
 sentence you wrote the same way. A correction is a change of your work, so
-a run it owes comes after it. The inspector withholds its verdict on such a
-sentence, and you still hold the code it describes. The read owes no
-account of its own, and a stage that added no such sentence writes nothing
-of it.
+a run it owes comes after it. The inspector withholds its verdict on a
+sentence the code contradicts, and you still hold the code yours describe.
+The read owes no account of its own, and a stage that added no such
+sentence writes nothing of it.
 
 **Before a fix pass hands back, its range and the work item's records are
 read whole against HEAD.** A phase closes with no read of its range beyond
