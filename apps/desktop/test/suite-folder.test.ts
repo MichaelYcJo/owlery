@@ -2,13 +2,14 @@
 // The folder of one run of the launcher (`scripts/suite-folder.mjs`): how the
 // launcher tells the person's shared temporary folder from a folder it was
 // handed, where the run's folder stands and what it holds and hands vitest in
-// each, and its removal. The cases that start the launcher stand in
-// `suite-folder-runs.test.ts`.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+// each, what its file `command` says of vitest, and its removal. The cases
+// that start the launcher stand in `suite-folder-runs.test.ts`, and the
+// removal of the folders earlier runs left in `suite-folders-left.test.ts`.
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { darwinUserTemp, SHARED_PARENT, SUITE_FOLDER_PREFIX, sharedTemporary, suiteFolder } from "../scripts/suite-folder.mjs";
+import { COMMAND_FILE, darwinUserTemp, SHARED_PARENT, SUITE_FOLDER_PREFIX, sharedTemporary, suiteFolder } from "../scripts/suite-folder.mjs";
 import { removeFolder } from "./remove-folder";
 
 const cleanups: (() => void)[] = [];
@@ -76,28 +77,28 @@ describe("the person's shared temporary folder", () => {
 });
 
 describe("the folder of a launcher's run", () => {
-  it("is made under `/tmp` by its real path, readable by the person alone, as `owlery-suite-` and six characters, where the launcher was handed the shared folder, and holds an empty folder `tmp` readable by the person alone, which vitest is handed as `TMPDIR`; two runs get two folders (H1, S1, S4)", () => {
+  it("is made under `/tmp` by its real path, readable by the person alone, as `owlery-suite-`, this process's id, a hyphen and six characters, where the launcher was handed the shared folder, and holds an empty folder `tmp` readable by the person alone, which vitest is handed as `TMPDIR`; two runs get two folders (H1, S1, S4)", () => {
     const run = suiteFolder({ handed: undefined, shared: true });
     const other = suiteFolder({ handed: "/tmp", shared: true });
     // The cleanup reads none of the unit, so a break of its removal leaves nothing under `/tmp`.
     cleanups.push(() => rmSync(run.folder, { recursive: true, force: true }), () => rmSync(other.folder, { recursive: true, force: true }));
     expect([SHARED_PARENT, SUITE_FOLDER_PREFIX]).toEqual(["/tmp", "owlery-suite-"]);
-    expect(run.folder).toMatch(new RegExp(`^${realpathSync("/tmp")}/owlery-suite-[A-Za-z0-9]{6}$`, "u"));
+    expect(run.folder).toMatch(new RegExp(`^${realpathSync("/tmp")}/owlery-suite-${String(process.pid)}-[A-Za-z0-9]{6}$`, "u"));
     expect(other.folder).not.toBe(run.folder);
     expect(run.variables).toEqual({ TMPDIR: join(run.folder, "tmp") });
-    expect([readdirSync(run.folder), readdirSync(join(run.folder, "tmp"))]).toEqual([["tmp"], []]);
+    expect([readdirSync(run.folder).sort(), readdirSync(join(run.folder, "tmp"))]).toEqual([["command", "tmp"], []]);
     expect([statSync(run.folder).mode & 0o777, statSync(join(run.folder, "tmp")).mode & 0o777]).toEqual([0o700, 0o700]);
     run.remove();
     other.remove();
   });
 
-  it("is made inside the folder the launcher was handed, by its real path, as `owlery-suite-` and six characters, holding no `tmp`, and hands vitest nothing, so vitest keeps that `TMPDIR` (H1, S2)", () => {
+  it("is made inside the folder the launcher was handed, by its real path, as `owlery-suite-`, this process's id, a hyphen and six characters, holding no `tmp`, and hands vitest nothing, so vitest keeps that `TMPDIR` (H1, S2)", () => {
     const handed = folder();
     const link = join(folder(), "handed-link");
     symlinkSync(handed, link);
     const run = suiteFolder({ handed: `${link}/`, shared: false });
-    expect(run.folder).toMatch(new RegExp(`^${handed}/owlery-suite-[A-Za-z0-9]{6}$`, "u"));
-    expect([readdirSync(handed), readdirSync(run.folder), run.variables]).toEqual([[run.folder.slice(handed.length + 1)], [], {}]);
+    expect(run.folder).toMatch(new RegExp(`^${handed}/owlery-suite-${String(process.pid)}-[A-Za-z0-9]{6}$`, "u"));
+    expect([readdirSync(handed), readdirSync(run.folder), run.variables]).toEqual([[run.folder.slice(handed.length + 1)], ["command"], {}]);
     expect(statSync(run.folder).mode & 0o777).toBe(0o700);
     run.remove();
   });
@@ -112,8 +113,34 @@ describe("the folder of a launcher's run", () => {
     expect(run.remove()).toBeUndefined();
   });
 
-  it("writes one line naming the folder to the error output where its removal fails, and throws nothing (S3)", () => {
+  it("says in its file `command`, wherever it is made, `none` until vitest is started, nothing from directly before that start, and then vitest's id (H2 of #1759)", () => {
+    expect(COMMAND_FILE).toBe("command");
+    for (const shared of [true, false]) {
+      const parent = folder();
+      const run = suiteFolder({ handed: parent, shared, parent });
+      const says = (): string => readFileSync(join(run.folder, "command"), "utf8");
+      const made = says();
+      run.starting();
+      const starting = says();
+      run.started(4321);
+      expect([shared, made, starting, says()]).toEqual([shared, "none\n", "", "4321\n"]);
+    }
+  });
+
+  it("holds no file `command` where the file cannot be emptied before vitest's start, so it says nothing of vitest then, and no write that fails throws (H2 of #1759)", () => {
     const run = suiteFolder({ handed: folder(), shared: false });
+    chmodSync(join(run.folder, "command"), 0o400);
+    run.starting();
+    expect(readdirSync(run.folder)).toEqual([]);
+    // A folder in the file's place can be neither written nor removed as a file.
+    mkdirSync(join(run.folder, "command"));
+    expect([run.starting(), run.started(4321), readdirSync(run.folder)]).toEqual([undefined, undefined, ["command"]]);
+  });
+
+  it("writes one line naming the folder to the error output where its removal fails, says `none` in its file `command` again, and throws nothing (S3, S10 of #1759)", () => {
+    const run = suiteFolder({ handed: folder(), shared: false });
+    run.starting();
+    run.started(4321);
     const locked = join(run.folder, "locked");
     mkdirSync(locked);
     writeFileSync(join(locked, "file"), "");
@@ -126,12 +153,13 @@ describe("the folder of a launcher's run", () => {
     expect(written).toHaveBeenCalledTimes(1);
     expect(String(written.mock.calls[0]?.[0])).toMatch(new RegExp(`^The launcher's folder of its run, ${run.folder}, was not removed: EACCES[^\\n]*\\n$`, "u"));
     expect(existsSync(join(locked, "file"))).toBe(true);
+    expect(readFileSync(join(run.folder, "command"), "utf8")).toBe("none\n");
   });
 
   it("is not made where the folder it would stand in is a file, with the second half of a sentence that says the run's folder was not made, where and why (S5)", () => {
     const file = join(folder(), "a-file");
     writeFileSync(file, "");
-    expect(() => suiteFolder({ handed: undefined, shared: true, parent: file })).toThrow(new RegExp(`^the run's folder was not made in ${file}: ENOTDIR: not a directory, mkdtemp '${file}/owlery-suite-XXXXXX'$`, "u"));
+    expect(() => suiteFolder({ handed: undefined, shared: true, parent: file })).toThrow(new RegExp(`^the run's folder was not made in ${file}: ENOTDIR: not a directory, mkdtemp '${file}/owlery-suite-${String(process.pid)}-XXXXXX'$`, "u"));
     expect(() => suiteFolder({ handed: file, shared: false })).toThrow(new RegExp(`^the run's folder was not made in ${file}: ENOTDIR: `, "u"));
   });
 
@@ -144,7 +172,7 @@ describe("the folder of a launcher's run", () => {
     // Under a mask that takes every bit the folder is made with no mode, so nothing can be made in it.
     const mask = process.umask(0o777);
     try {
-      expect(() => suiteFolder({ handed: undefined, shared: true, parent })).toThrow(/^the run's folder was not made in .*: EACCES: permission denied, mkdir '.*\/owlery-suite-[A-Za-z0-9]{6}\/tmp'$/u);
+      expect(() => suiteFolder({ handed: undefined, shared: true, parent })).toThrow(/^the run's folder was not made in .*: EACCES: permission denied, mkdir '.*\/owlery-suite-[1-9][0-9]*-[A-Za-z0-9]{6}\/tmp'$/u);
     } finally {
       process.umask(mask);
     }

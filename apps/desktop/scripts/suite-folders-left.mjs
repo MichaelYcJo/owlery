@@ -1,0 +1,130 @@
+// The folders under `/tmp` that earlier runs of the launcher
+// `test-in-electron.mjs` left: a run's folder (`suite-folder.mjs`) whose
+// launcher ended before its own removal did, as a `SIGKILL` leaves one, or
+// whose own removal failed. The launcher begins this removal once it has made
+// its own folder under `/tmp`, asks for the machine and starts vitest without
+// waiting for it, and waits for it before it exits at vitest's end
+// (docs/testing.md, "The runs of a work item").
+// A folder goes only where nothing is left to doubt, since a running vitest
+// loses its files with it: it is a folder of the person's own and no link,
+// its name is whole one that `suiteFolder` or a removal gives, no process
+// holds the id of its maker, and its file `command` says that vitest was
+// never started or has ended. Every other entry stays.
+// The launcher runs this module, so a run of the suite with a break of it in
+// the tree, such as a mutant, removes by that break what stands under the
+// machine's `/tmp`. Such a run names a folder of its own in `TMPDIR`, and the
+// launcher, handed that folder, begins no removal.
+import { lstat, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { COMMAND_FILE, NOT_RUNNING, SHARED_PARENT, SUITE_FOLDER_PREFIX } from "./suite-folder.mjs";
+
+/** A process's id, as a name and the file `command` write one: decimal digits with no leading zero. */
+const ID = "[1-9][0-9]*";
+
+/** What `suiteFolder` puts after the prefix: its process's id, a hyphen and the six characters the system picks. */
+const MADE = `${ID}-[A-Za-z0-9]{6}`;
+
+/** The whole name of a run's folder as `suiteFolder` made it, with its maker's id. */
+const MADE_NAME = new RegExp(`^${SUITE_FOLDER_PREFIX}(${ID})-[A-Za-z0-9]{6}$`, "u");
+
+/** The whole name of a run's folder a removal took: the id of the process that took it, `-removing-` and what followed the prefix before, which may be such a name's rest again. */
+const TAKEN_NAME = new RegExp(`^${SUITE_FOLDER_PREFIX}(${ID})-removing-(?:${ID}-removing-)*${MADE}$`, "u");
+
+/** The file `command` of a folder whose vitest was started: that process's id and a newline. */
+const STARTED = new RegExp(`^(${ID})\n$`, "u");
+
+/** Whether no process holds the id, as the system answers a signal 0 with `ESRCH`. Any other answer reads as held, such as the `EPERM` for another user's process and the refusal of a number that is no id. */
+function unheld(/** @type {string} */ id) {
+  try {
+    process.kill(Number(id), 0);
+    return false;
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === "ESRCH";
+  }
+}
+
+/** Whether the file `command` of `folder` says that its vitest does not run: it holds `none` and a newline, or the id of a process that has ended and a newline. An absent file, one that cannot be read, an entry of the name that is no file, a link among them, and any other content say nothing. */
+async function commandNotRunning(/** @type {string} */ folder) {
+  const file = join(folder, COMMAND_FILE);
+  let text;
+  try {
+    if (!(await lstat(file)).isFile()) return false;
+    text = await readFile(file, "utf8");
+  } catch {
+    return false;
+  }
+  if (text === NOT_RUNNING) return true;
+  const started = STARTED.exec(text);
+  return started !== null && unheld(started[1] ?? "");
+}
+
+/** What an error says. */
+function why(/** @type {unknown} */ error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Removes from `parent`, `SHARED_PARENT` where none is named, each folder an
+ * earlier run of the launcher left, with all it holds: an entry read directly
+ * in `parent`, with no link followed, that is a folder `user` owns, the user
+ * of this process where none is named, whose whole name is a run's folder's
+ * and whose maker's id no process holds. The maker's is the first id of the
+ * name. A folder named as `suiteFolder` named it goes only where its file
+ * `command` says its vitest does not run. One a removal took was judged by
+ * that removal, so it goes without the file. It says nothing of an entry it
+ * leaves so.
+ *
+ * It first renames the folder to a name that holds this process's own id, so
+ * of two removals at once one takes each folder and the other passes it by as
+ * gone, and a removal ended meanwhile leaves the folder named for a process
+ * that no longer runs. It says one line for each folder it removed, with the
+ * folder's path and its maker's id, and one for each failure, with the path
+ * and why. Where a removal failed, it gives the folder its name back and, where
+ * the file `command` went before the failure, writes it again as `none`, so a
+ * later removal takes the folder. It runs off the event loop, and never
+ * rejects.
+ *
+ * @param {{ parent?: string, user?: number | undefined, say?: (line: string) => void }} [where]
+ * @returns {Promise<void>}
+ */
+export async function removeLeftSuiteFolders({ parent = SHARED_PARENT, user = process.getuid?.(), say = (line) => process.stderr.write(`${line}\n`) } = {}) {
+  /** @type {string[]} */
+  let names;
+  try {
+    names = await readdir(parent);
+  } catch (error) {
+    say(`The folders earlier runs of the launcher left in ${parent} were not read: ${why(error)}`);
+    return;
+  }
+  await Promise.all(
+    names.map(async (name) => {
+      const made = MADE_NAME.exec(name);
+      const maker = (made ?? TAKEN_NAME.exec(name))?.[1];
+      // The maker is read before the file it writes: once it has ended, the file changes no more.
+      if (maker === undefined || !unheld(maker)) return;
+      const folder = join(parent, name);
+      const failed = (/** @type {unknown} */ error) => say(`The folder of an earlier run of the launcher, ${folder}, was not removed: ${why(error)}`);
+      const taken = join(parent, `${SUITE_FOLDER_PREFIX}${process.pid}-removing-${name.slice(SUITE_FOLDER_PREFIX.length)}`);
+      try {
+        const entry = await lstat(folder);
+        if (!entry.isDirectory() || entry.uid !== user) return;
+        if (made !== null && !(await commandNotRunning(folder))) return;
+        await rename(folder, taken);
+      } catch (error) {
+        // An entry another removal took first is gone, which is no failure.
+        if (/** @type {NodeJS.ErrnoException} */ (error).code !== "ENOENT") failed(error);
+        return;
+      }
+      try {
+        await rm(taken, { recursive: true, force: true });
+      } catch (error) {
+        failed(error);
+        // `wx` writes over no file and through no link that stands.
+        await writeFile(join(taken, COMMAND_FILE), NOT_RUNNING, { flag: "wx" }).catch(() => undefined);
+        await rename(taken, folder).catch(() => undefined);
+        return;
+      }
+      say(`The folder of an earlier run of the launcher, ${folder}, was removed: the process ${maker} that made it no longer runs`);
+    }),
+  );
+}
