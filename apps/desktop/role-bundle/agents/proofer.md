@@ -188,11 +188,11 @@ finding where its reader, acting on it, would do something wrong, and the
 round names it as a finding of the kind `acted-on record` located in that
 record; a difference that changes nothing its reader does is a nit and no
 finding, a row of `## Nits` as `skills/code-review/SKILL.md` *The record*
-gives it. The inspector reads such a sentence
-against the audited commit only where it stands in a record that
-`agents/inspector.md` *Order of work* lists at the step opening **The
-outgoing records against the tree and the issue.**, and holds it there to
-the same test. The coordinates and statements of
+gives it. The inspector withholds on such a
+sentence only where it is a ground of the rule of `agents/inspector.md` that
+opens **A withhold names the change, and a record of the run gives a record
+note.**, and names any other it meets as a record note, on which its verdict
+does not depend. The coordinates and statements of
 the tree in a frame section dated to the commit the framer read state that
 commit, and the target does not contradict them; a sentence there that
 says what the work does or concludes is read against the target
