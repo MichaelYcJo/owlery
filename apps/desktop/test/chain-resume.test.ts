@@ -69,6 +69,10 @@ describe("a verifying round and an inspection that go on from the stage before t
     }) as FakeAdapter;
   /** The starts of an adapter's proofers. */
   const rounds = (adapter: FakeAdapter) => adapter.starts.filter(({ role }) => role?.role === "proofer");
+  /** Waits for the start of each round up to `last`, one after another, so no wait of a case spans a whole chain of rounds. */
+  async function started(adapter: FakeAdapter, last: number): Promise<void> {
+    for (let round = 1; round <= last; round += 1) await until(() => (rounds(adapter).length >= round ? true : undefined), `the start of round ${String(round)}`);
+  }
   /** The entries the daemon's ledger holds of the work item's rounds. */
   async function entriesOf(c: Awaited<ReturnType<typeof client>>, workItemId: number): Promise<LedgerEntry[]> {
     const answer = await c.asked({ type: "readLedger", requestId: 900, workItemId });
@@ -143,6 +147,7 @@ describe("a verifying round and an inspection that go on from the stage before t
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
     const { id } = workItems[0]!;
     expect(await c.startChain(id)).toBe("done");
+    await started(adapter, 6);
     await c.chain(id, "rested");
     expect(rounds(adapter).map(({ resume }) => resume?.conversation)).toEqual([undefined, undefined, undefined, undefined, undefined, "round-5"]);
     expect(rounds(adapter).map(({ prompt }) => prompt.includes("- This session ran round"))).toEqual([false, false, false, false, false, true]);
@@ -218,6 +223,7 @@ describe("a verifying round and an inspection that go on from the stage before t
       if (next === 5) now += HOUR;
     };
     expect(await c.startChain(id)).toBe("done");
+    await started(adapter, 5);
     await c.chain(id, "rested");
     expect(rounds(adapter).map(({ model, accountDir, resume }) => [model, accountDir, resume?.conversation])).toEqual([
       ["sonnet", work, undefined],
