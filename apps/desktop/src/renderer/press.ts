@@ -16,17 +16,21 @@ export type Delay = (ms: number, run: () => void) => () => void;
 
 /**
  * How long a press holds the draws after the window lost the focus. A press
- * that a notification or another window interrupts is released within it, and
- * its click lands; a release outside the window reaches no listener of the
- * window, so without this end the draws would wait until the pointer came back.
+ * that a notification or another window interrupts keeps its click where it is
+ * released within it. A release outside the window, sent through the
+ * debugging port, reaches the window's listeners as one inside it does, so
+ * this end is for a release that never reaches the page: without it the draws
+ * would wait until the pointer came back. At 1 s, a press released 1.2 s
+ * after a `blur` lost its click to an `inbox` that moved the lines (issue
+ * #1816).
  */
-export const BLUR_HOLD_MS = 1_000;
+export const BLUR_HOLD_MS = 10_000;
 
 /** The hold: what a press, its end and a request to draw do. */
 export interface DrawHold {
   /** The main button went down. */
   press(): void;
-  /** The press ended, by a release, a cancel, or a second after the window lost the focus. Each draw kept during it runs once, in a later task. */
+  /** The press ended, by a release, a cancel, or `BLUR_HOLD_MS` after the window lost the focus. Each draw kept during it runs once, in a later task. */
   release(): void;
   /** Runs `draw` at once where no press is held. During a press it keeps `draw` for the release, once however often it is asked for. */
   draw(draw: () => void): void;
@@ -80,8 +84,8 @@ export function drawHold(schedule: Schedule): DrawHold {
  * events are read in the capture phase, before any element of the page can
  * stop them. A release where no press is held changes nothing, so a
  * `pointermove` with no press costs one test of a flag. A press, a release
- * and a cancel let the wait a blur started go, so the second after a blur
- * never ends a press that began after it.
+ * and a cancel let the wait a blur started go, so that wait never ends a
+ * press that began after the blur.
  */
 export function holdDraws(target: Pick<EventTarget, "addEventListener">, schedule: Schedule = (run) => setTimeout(run), delay: Delay = defaultDelay): DrawHold {
   const hold = drawHold(schedule);

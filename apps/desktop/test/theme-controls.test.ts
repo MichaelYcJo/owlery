@@ -477,7 +477,7 @@ describe("the theme and the appearance in the built app", () => {
       // A folder handed over that holds no login is named by its last name.
       other.send(JSON.stringify({ type: "addAccount", requestId: 1, folder: home }));
       await app.until("window.tookHome", "the window's socket taking the accounts message that lists Home");
-      // The window loses the focus with the button down, as to a notification or another window under a loaded gate (#626), and the release comes within the second the hold keeps after a blur (`src/renderer/press.ts#BLUR_HOLD_MS`).
+      // The window loses the focus with the button down, as to a notification or another window under a loaded gate (#626), and the release comes within the time the hold keeps after a blur (`src/renderer/press.ts#BLUR_HOLD_MS`).
       await app.evaluate(`window.dispatchEvent(new Event("blur"))`);
       // The window took the accounts, and holds the dialog's drawing while the button is down, across the blur.
       const drawnWhilePressed = await app.evaluate<boolean>(homeDrawn);
