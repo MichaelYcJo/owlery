@@ -59,8 +59,6 @@
 import { join } from "node:path";
 import { type Release, releaseMergeOf, waitsForWord } from "../shared/protocol-release";
 import { ROOT } from "../shared/protocol-repository";
-import { branchHead } from "./branch-since-base";
-import { fileAt } from "./commit-reads";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
@@ -131,6 +129,27 @@ interface Reach {
   cli: GitHubCli;
   git: ReleaseGit;
   settles: boolean;
+}
+
+/**
+ * Whether a release's hold may leave out the work item of `branch` (#1739's
+ * H2): only where git read the branch's head and each routing that head
+ * commits for the branch's name (`settle-removal.ts#declaredAt`) gives Owlery
+ * the merge, or that head commits none that reads. Otherwise, a branch that
+ * is gone and a call of git that failed among it, the close waits for the
+ * work item and names it. It reads no worktree, which may be gone or stand on
+ * another commit.
+ */
+async function readsAsOwlerys(folder: string, git: ReleaseGit, branch: string | null): Promise<boolean> {
+  try {
+    const head = (await git(["rev-parse", "--verify", `refs/heads/${branch ?? ""}^{commit}`])).trim();
+    for (const [directory, named] of await declaredAt(folder, head, `${ROOT}/threads`)) {
+      if (named === branch && routeRows(await git(["cat-file", "blob", `${head}:${directory}/${ROUTING_FILE}`]))?.merge !== "Owlery") return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export class ReleaseCloseSubject {
@@ -279,9 +298,8 @@ export class ReleaseCloseSubject {
    * from its work items as the store holds them, the pull requests into its
    * branch on GitHub, both without what the release's hold keeps back
    * (`release-hold.ts#heldBack`, #1739's H2), which are left out here once
-   * for the number, the settle and the close, and which it judges with the row
-   * `Merge` of the routing a work item's branch commits, whatever its
-   * worktree shows, and its branch's tip as a fetch
+   * for the number, the settle and the close, and which leaves out a work
+   * item only where `readsAsOwlerys` answers for it, and its branch's tip as a fetch
    * of its remote reads it, read settled or not at that commit (`settle.ts#readSettledAt`), with what
    * the version files owe there against the release's version, the number it
    * took or the number the person's word gave, read only once no wait for
@@ -341,24 +359,21 @@ export class ReleaseCloseSubject {
     // What the release's hold keeps back is left out once, of the work items and the pull requests alike, so the number, the settle and the close read the same (#1739's H2).
     const holding = this.uses.releases.release(asRead.id) ?? asRead;
     const patterns = this.uses.personMergesOf(folder);
-    // Of the work items their stored route would leave out, the ones whose branch commits a routing that gives the merge to another party: the watch merges none of them, so the close waits for them. The routing is found at the branch's head (`settle-removal.ts#declaredAt`), since the worktree may lack it, be gone or stand on another commit. Where the branch commits more than one for its name, one that gives the merge away is enough. Where git cannot read one, this read of the close fails and merges nothing.
-    const keeping = new Set<number>();
+    // Of the work items their stored route would leave out, the ones `readsAsOwlerys` answers for. The close waits for every other one, since the watch may never merge it and the release would ship without it.
+    const owlerys = new Set<number>();
     const delegated = heldBack(holding, this.uses.store.workItems(), patterns).workItems;
     for (const { item } of this.uses.store.workItems()) {
-      const head = delegated.has(item.id) && item.branch !== null ? await branchHead(folder, item.branch) : null;
-      if (head === null) continue;
-      for (const [directory, branch] of await declaredAt(folder, head, `${ROOT}/threads`)) {
-        const rows = branch === item.branch ? routeRows((await fileAt(folder, head, `${directory}/${ROUTING_FILE}`)) ?? "") : null;
-        if (rows !== null && rows.merge !== "Owlery") keeping.add(item.id);
-      }
+      if (delegated.has(item.id) && (await readsAsOwlerys(folder, git, item.branch))) owlerys.add(item.id);
     }
-    const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: keeping.has(item.id) } })), patterns);
+    const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: !owlerys.has(item.id) } })), patterns);
     const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
     const members = this.workItemsOf(asRead).filter(({ item }) => !held.workItems.has(item.id));
     const workItems: CloseWorkItem[] = members.map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
-      const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
+      // The watch reads no pull request of a work item whose worktree is gone, so GitHub's list also ends the wait for one the hold would else have left out.
+      const merged = delegated.has(item.id) && pulls.merged.some(({ number }) => number === item.pullRequest?.number);
+      const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: merged ? "merged" : item.pullRequest.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
     // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
