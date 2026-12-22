@@ -445,6 +445,8 @@ describe("the watch's merge of a delegated pull request", () => {
       gh.set("running-2");
     }, { 1: "release/old" });
     await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
+    // The press reads which check runs the suite at release/old too, a base the store does not name, so the clone holds a copy of that branch.
+    git(w.second.worktree, "update-ref", "refs/remotes/origin/release/old", "main");
     // The press into release/old merges while the watch's merge into release/x is still held.
     expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.second.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.second.id });
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`, `${basename(w.second.worktree)} pr merge ${urlOf(2)} --squash --match-head-commit ${head(w.second.worktree)}`]);

@@ -426,6 +426,15 @@ describe("the inspection sheet, composed", () => {
     expect([bare.record.map(({ label }) => label), bare.record[0]?.value, bare.unread]).toEqual([["Tree", "Base", "Item", "Rounds"], "`3f2a9c1`", ["1 line of the ledger was not read."]]);
   });
 
+  it("names the check the base names in `Test runner` in a row after the broad gate's, which stays, or in its place where the record holds no gate, and in none where the record stands not (acceptance row 20 of #1795)", () => {
+    const row = { label: "Test runner", value: "`suite`, which runs the suite on the pull request's head" };
+    const rows = (more: Partial<BackRecords>) => composeBack(records([], { testRunner: "suite", ...more }), [], 0).record;
+    expect(rows({}).slice(3, 6)).toEqual([{ label: "Gate", value: "`3f2a9c1`" }, row, { label: "Rounds", value: "3" }]);
+    expect(rows({ record: { ...RECORD, gate: null } }).slice(3, 5)).toEqual([row, { label: "Rounds", value: "3" }]);
+    expect(rows({ testRunner: "a`b" })[4]?.value).toBe("``a`b``, which runs the suite on the pull request's head");
+    expect(rows({ record: null })).toEqual([]);
+  });
+
   it("gives each earlier inspection its run and the commit it cleared, the commit that lapsed it with its subject and, where that commit was made outside the chain, the words that say so, and the sum of what the chain's stages that started at a commit of its way back cost, or that they reported none or ran outside the daemon; and none where the daemon sends none (#66, acceptance rows 11, 14 and 15)", () => {
     const [C, D, E] = ["c0ffee1", "d00d1e5", "e1e2e3e"].map((short, at) => short.padEnd(40, "cde"[at] ?? "")) as [string, string, string];
     const earlier: NonNullable<BackRecords["earlier"]> = [

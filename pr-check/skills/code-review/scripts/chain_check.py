@@ -97,7 +97,12 @@ not judged (`carried_by`). The arms are ten:
                 broad gate, or with a line the reader refuses, fails; a
                 block whose `check:` line names another check of the
                 inspector module is the daemon's to judge, and this arm
-                reads none
+                reads none; where `Test runner` of that `config.json` names
+                a check at the commit `--baseline` names, never at HEAD,
+                this arm opens no `trail/gate.md` and prints one notice
+                that names the key and the check, and a value that does not
+                read names none and is printed
+                (`lib/config.py#test_runner`, `runner_at`)
   inspection    the last verdict block of `inspection.md`, the newest run of
                 the inspector, read through `lib/fields.py`, names a commit
                 HEAD descends from after which no path the pull request
@@ -2290,6 +2295,42 @@ def broad_gate(reader, root, item, base, home, notices=None, behind=None):
     return [(rel, 0, said)]
 
 
+# The check a repository names as the one that runs its suite, `Test runner` of
+# the records root's `config.json`, read as the base holds it
+# (`lib/config.py#test_runner`), so a branch cannot free itself of the gate
+# record. This check does not read how the named check ended: Owlery's merge
+# of a work item's pull request at a cleared head does, and the base's rules
+# on GitHub do where they require it.
+RUNNER_NAMED = (
+    "`{key}` of `{config}` at `{baseline}` names `{name}` as the check that "
+    "runs the repository's suite, so this check asks for no gate record "
+    f"`{BROAD_GATE_FILE}`, and it does not read how `{{name}}` ended"
+)
+RUNNER_UNREAD = (
+    "the check that runs the repository's suite does not read: {why}, in "
+    "`{config}` at `{baseline}`, so this check asks for the gate record "
+    f"`{BROAD_GATE_FILE}`"
+)
+
+
+def runner_at(root, home, baseline):
+    """`(name, notice)` for the check HOME's `config.json` names under `Test
+    runner` as the commit BASELINE names holds it, never as HEAD or the
+    working tree does: NAME is None where it names none, where its value does
+    not read and where git gives no such file, and each of the three leaves
+    the gate record owed. NOTICE is `(config, 0, sentence)` where a check is
+    named or the value does not read, and None otherwise."""
+    config = sibling.load("lib/config.py")
+    rel = f"{home}/{config.CONFIG}"
+    name, unread = config.test_runner(git(root, "show", f"{baseline}:{rel}"))
+    if unread is not None:
+        return None, (rel, 0, RUNNER_UNREAD.format(why=unread, config=rel, baseline=baseline))
+    if name is None:
+        return None, None
+    said = RUNNER_NAMED.format(key=config.RUNNER_KEY, config=rel, baseline=baseline, name=name)
+    return name, (rel, 0, said)
+
+
 # An inspection with no verdict block: one of the older shape, its verdict
 # written outside any block, or one the inspector never filled.
 NO_VERDICT_BLOCK = (
@@ -3144,6 +3185,9 @@ def judge(args):
     # block judged and at no other point; whether it did not read, and each
     # module it leaves out, which `outcome` titles first.
     listed, unlisted, unaccepted = None, False, []
+    # The base's answer on the check that runs the suite, read at the first
+    # work item whose gate record would be judged and at no other point.
+    runner = None
     for rel in declarations:
         item = os.path.dirname(rel)
         text = texts[rel]
@@ -3198,7 +3242,13 @@ def judge(args):
         else:
             direct.append(item)
         notices.extend(unread(reader, routing, root, item, item in chained))
-        gate = broad_gate(reader, root, item, args.baseline, home, notices, closing)
+        if runner is None:
+            runner = runner_at(root, home, args.baseline)
+            if runner[1] is not None:
+                notices.append(runner[1])
+        gate = []
+        if runner[0] is None:
+            gate = broad_gate(reader, root, item, args.baseline, home, notices, closing)
         inspecting = inspection(reader, root, item, args.baseline, notices, closing)
         judged_block = newest_verdict(root, item)
         if judged_block is not None:

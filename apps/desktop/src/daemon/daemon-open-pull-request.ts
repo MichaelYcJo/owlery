@@ -17,6 +17,7 @@ import type { WebSocket } from "ws";
 import type { OpenPullRequest, PullRequestOpened } from "../shared/protocol-open-pull-request";
 import type { ServerMessage } from "../shared/protocol";
 import { branchHead } from "./branch-since-base";
+import { recordedBase } from "./chain/standing";
 import { commitNamed } from "./commit-reads";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { ReadsSubject } from "./daemon-reads";
@@ -28,6 +29,7 @@ import type { Ledger } from "./ledger";
 import { pressPlan, pressSays, pressTurn, sendFailedSays } from "./pull-request-press";
 import { type SendBody, clearedBody, sendHead } from "./pull-request-send";
 import type { RepositoryStore } from "./repositories";
+import { testRunnerAt } from "./test-runner";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface OpenPullRequestOptions {
@@ -136,8 +138,9 @@ export class OpenPullRequestSubject {
    * base's hotfix prefix again, and refuses where
    * `pull-request-press.ts#pressPlan` refuses from them. At a cleared head
    * it sends the body the chain's pull request stage sends
-   * (`pull-request-send.ts#clearedBody`), and on a hotfix branch the hotfix
-   * body. It stores the pull request with the work item, with the comment
+   * (`pull-request-send.ts#clearedBody`), which names the check that the base
+   * the chain reads the branch against names in `Test runner`, and on a hotfix
+   * branch the hotfix body. It stores the pull request with the work item, with the comment
    * events and the failed-check events of the one it stored where both have
    * one address, judged against what it read, has the watch read
    * it again after the shorter wait, and under `hotfix` keeps it with the
@@ -162,13 +165,13 @@ export class OpenPullRequestSubject {
     });
     if ("refused" in sends) throw new Error(sends.refused);
     const { head, from, under } = sends;
-    const body = (): Promise<SendBody> => (sends.under === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: sends.prefix }) : clearedBody(item.worktree, sends.directory, head, this.ledger.read(item.id, item.createdAt)));
+    const body = (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: sends.prefix }) : clearedBody(item.worktree, sends.directory, head, this.ledger.read(item.id, item.createdAt), runner));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
     let sent: Awaited<ReturnType<typeof sendHead>>;
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, baseBranch: item.baseBranch, baseCommit: item.baseCommit, title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedBase(item.worktree, sends.directory, head) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
       throw new Error(sendFailedSays(error));
