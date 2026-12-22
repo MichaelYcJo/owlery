@@ -124,7 +124,7 @@ The work changes the flow of the person who reads a work item before its merge: 
   file: docs/aicd.md
   section: What is the Owl Chain's alone
   from: Where Owlery's daemon runs the chain, from that round on the orchestrator settles each open `must`, and each open `should` goes to a follow-up issue.
-  to: Where Owlery's daemon runs the chain, from that round on the orchestrator settles each open `must`, and each open `should` goes to a follow-up issue. Before that round, an open `should` goes to one too unless the orchestrator judges its fix small.
+  to: Where Owlery's daemon runs the chain, from that round on the orchestrator settles each open `must`, and each open `should` goes to a follow-up issue. Before that round, an open `should` goes to one too unless its fix is small.
 - change
   file: docs/aicd.ko.md
   section: Owl Chain에만 있는 것
