@@ -450,7 +450,11 @@ opens with exactly one of the five spellings below, in lower case and with
 single spaces, and either ends there or goes on with a colon and the
 writer's own words, which no code reads:
 
-- `the broad gate`: Owlery's run of the broad gate answers the item.
+- `the broad gate`: the run of the broad gate answers the item. Owlery takes
+  that run before the inspection. Where the work item's base names in
+  `Test runner` of `agentory/config.json` the check on GitHub that runs the
+  broad gate, Owlery takes none, and that check on the pull request's head
+  answers the item after the inspection. The row opens the same way in both.
 - `a later act, phase <N>`: an act that runs only after the pull request
   merges first applies the promise, and `<N>`, a whole number from 1 with no
   leading zero, is the number of the phase of `frame/plan.md` *Phases* whose

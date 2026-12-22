@@ -381,7 +381,9 @@ a file the sandbox refuses in that form goes to the broad gate. Run the rest
 of your narrow set, and write each file you leave as one row of `gaps.md`
 *Not verified*: its `item:` names the file and quotes the line of its run
 in that form that shows the refusal, and its `answerer:` opens with
-`the broad gate`, which the daemon runs outside any role session. Where the
+`the broad gate`, which runs outside any role session: the daemon runs it
+before the inspection, or the check on GitHub that the work item's base names
+in `Test runner` runs it on the pull request's head. Where the
 repository's testing document names the tests a role session leaves, leave
 those without running them, and the `item:` of each quotes that
 document's sentence in place of a line of a run. In a pane's session your
