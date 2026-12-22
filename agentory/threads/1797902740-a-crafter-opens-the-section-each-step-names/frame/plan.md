@@ -51,3 +51,4 @@ The work adds no migration, no environment variable and no dependency. A crafter
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-22 | Which prefix the pull request's title takes: `perf:`, since a crafter carried two skills whole and polled its long runs, and now opens the section each step names and waits once. No saving is claimed: the measurement showed none beyond the spread of its runs. | The issue's title; `frame/questions.md` Q1 | the titles merged into the release branch |
