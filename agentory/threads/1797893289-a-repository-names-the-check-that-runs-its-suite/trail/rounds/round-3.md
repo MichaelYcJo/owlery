@@ -41,6 +41,11 @@ In `chain_check.py`, the comment's last two sentences:
 # on GitHub do where they require it.
 ```
 
+```aicd
+verdict: fixed b7094c18c
+answer: the sentence stands as the record gives it, in each place the finding names
+```
+
 ### 2. The user flow says that a press refused over a base it cannot read names a branch to fetch, whichever base that is
 
 ```aicd
@@ -56,6 +61,11 @@ Why it matters: it is the inspector's third reason, in the one text the repair l
     unread["The press is refused with the sentence that a base could not be read, which also says to fetch the branch the pull request merges into where the clone lacks it, or that the two bases name different checks"]
 ```
 
+```aicd
+verdict: fixed b7094c18c
+answer: the sentence stands as the record gives it, in each place the finding names
+```
+
 ### 3. The plan has the second pull request come from the branch the first one merged from, which the repository's rule refuses
 
 ```aicd
@@ -69,6 +79,11 @@ Why it matters: `e76cc170b` wrote that phases 4 and 5 merge as the second pull r
 
 ```markdown
 and phases 4 and 5 as the second, which closes it. The second is built on a branch of a new name, cut from the release branch once the first pull request, #1793, #1790 and #1791 have merged, and the routing record the second part is built under names that branch.
+```
+
+```aicd
+verdict: fixed b7094c18c
+answer: the sentence stands as the record gives it, in each place the finding names
 ```
 
 ## Confirmations
