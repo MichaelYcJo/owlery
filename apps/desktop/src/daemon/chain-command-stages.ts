@@ -53,6 +53,7 @@ import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-re
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
 import { newestCommitOf, worktreeHead } from "./commit-reads";
+import { namedCheck, testRunnerAt } from "./test-runner";
 import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
@@ -688,7 +689,10 @@ export async function inspect(context: CommandContext, args: readonly string[]):
  * writes no file, where the list of accepted inspectors the base holds, read
  * at the base `owed` reads (`chain-command-here.ts#baseHere`), leaves out the
  * module the work item's workflow names, or does not read
- * (`chain-command-here.ts#acceptedHere`).
+ * (`chain-command-here.ts#acceptedHere`). The inspection section names the
+ * check that base names in `Test runner` (`test-runner.ts#testRunnerAt`), and
+ * none where the head stands in for a base nothing names, since no reader
+ * takes the check from the branch's head.
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -699,7 +703,11 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
   } catch (error) {
     throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}, so the body has no inspection to carry.`);
   }
-  await acceptedHere(at, await baseHere(context, at, undefined));
+  const base = await baseHere(context, at, undefined);
+  await acceptedHere(at, base);
+  // A base that names neither a commit nor a branch is the head's stand-in (`chain-command-here.ts#baseHere`), and the head names no check.
+  const stands = base.commit !== null || base.branch !== null;
+  records = { ...records, testRunner: stands ? namedCheck(await testRunnerAt(at.worktree, [base.reads])) : null };
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
   const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
   try {

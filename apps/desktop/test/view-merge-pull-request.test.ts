@@ -7,6 +7,7 @@ import { DRAFT_SAYS, NO_INSPECTION_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, bran
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
 import type { CommentEvent, PullRequest } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { LOGIN } from "./view-fixtures";
 
 const CLEARED: Inspection = { state: "cleared", commit: "c".repeat(40), why: null };
@@ -69,6 +70,12 @@ describe("mergeShown", () => {
     expect(mergeShown(item({ chain: { ...STOPPED, state: "rested", stages: [...STOPPED.stages, { ...FAILED_STAGE, state: "finished", failure: null }] } }), IDLE)).toMatchObject({ disabled: false, says: MERGES });
     // The daemon's refusal of the last press stands beside the sentence.
     expect(mergeShown(item({ chain: STOPPED }), { pressing: false, refusal: STAGE_STOPPED_SAYS })).toMatchObject({ disabled: true, says: STAGE_STOPPED_SAYS, refused: STAGE_STOPPED_SAYS });
+  });
+
+  it("stands Merge disabled while the check the base names did not pass, naming the check and its state, and offers it once it passed (acceptance row 18 of #1795)", () => {
+    const named = (state: "pending" | "passed") => mergeShown(item({ pullRequest: { ...OPEN, testRunner: { name: "suite", state } } }), IDLE);
+    expect(named("pending")).toEqual({ act: "merge", label: "Merge", disabled: true, says: testRunnerHeldSays("suite", "pending"), refused: "", wayBack: true });
+    expect(named("passed")).toMatchObject({ disabled: false, says: MERGES });
   });
 
   it("stands Merge disabled where the branch's head is not the pull request's head on GitHub, at a cleared head and on a hotfix branch, saying to push the branch, and offers it again once the two are one (S1, S3)", () => {

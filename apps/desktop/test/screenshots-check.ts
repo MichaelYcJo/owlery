@@ -1,4 +1,9 @@
-// The view of the screenshot run that shows a failed check's output in a
+// Two views of the screenshot run on a check of the finished work item's pull
+// request. `merge-check` (#1795) shows "Merge" standing disabled while the
+// check the base names in `Test runner` did not pass: it commits on `main` a
+// `config.json` that names a check the stand-in for `gh` does not list, and
+// presses the sidebar's refresh, and its leave takes that commit back.
+// `check-failed` shows a failed check's output in a
 // work item's view (#70, `frame/design.md` *Scope* item 7 and P10), apart from
 // ./screenshots-views.ts, which stands near its limit of lines. While the file
 // `sample-gh.check-failed` stands in the daemon's run folder, the stand-in for
@@ -13,16 +18,25 @@
 // refusal stands under the row, then takes the file back and presses the
 // refresh again, so every other view draws the pull request whose checks
 // passed, as the scene stores it.
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHECK_OUTPUT_FOLDER } from "../src/daemon/check-output";
+import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
 import { CHECK_OUTPUT_SHOWS } from "../src/renderer/view/facts";
+import { testRunnerHeldSays, testRunnerRow } from "../src/shared/test-runner-says";
 import { pressRefresh } from "./refresh-press";
-import { app } from "./screenshots-app";
+import { git } from "./repositories";
+import { app, made } from "./screenshots-app";
 import { FINISHED, WORK_ITEMS } from "./screenshots-scene";
 
-/** The view this file draws. */
-type CheckView = "check-failed";
+/** The views this file draws. */
+type CheckView = "merge-check" | "check-failed";
+
+/** The check the view `merge-check` has the base name, which the stand-in for gh lists on no pull request. */
+const NAMED = "suite";
+const CONFIG = "agentory/config.json";
+/** Whether the merge button of the view's pull request stands disabled, and its sentence. */
+const OFFER = `[document.getElementById("pull-request-act").disabled, document.querySelector("#pull-request-offer [data-pull-request-says]").textContent]`;
 
 /** The file whose presence has the stand-in for gh read the check `records` failed at the finished work item's pull request's head. */
 export const FAILED_FILE = (): string => join(app.userData, "run", "sample-gh.check-failed");
@@ -48,9 +62,25 @@ export function readsTheFailure(call: string): boolean {
   return /^api repos\/owner\/project\/commits\/[0-9a-f]{40}\/check-runs\?check_name=records&/u.test(call) || call.startsWith("api repos/owner/project/check-runs/21/annotations?") || call.startsWith("run view --job 21 --log-failed ");
 }
 
-/** The ways to the front and back of the view. */
+/** The ways to the front and back of the views. */
 export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: Partial<Record<CheckView, () => Promise<void>>> } = {
   show: {
+    "merge-check": async () => {
+      // The finished work item's view once the base names the check that runs the suite and the daemon read the pull request again: "Merge" stands disabled at the cleared head, its sentence names the check and that GitHub does not list it, and the inspection's record on the sheet holds the check's row.
+      const file = join(made.repo, CONFIG);
+      writeFileSync(file, `${JSON.stringify({ ...(JSON.parse(readFileSync(file, "utf8")) as object), [TEST_RUNNER_KEY]: NAMED }, null, 2)}\n`);
+      git(made.repo, "add", CONFIG);
+      git(made.repo, "commit", "--quiet", "-m", "chore: name the check that runs the suite");
+      // The sheet asks for its records as it comes in front, so another screen stands first.
+      await app.click("#nav-inbox");
+      await app.click(`#repositories button[data-work-item="${String(FINISHED_ID)}"]`);
+      await pressRefresh(app);
+      await app.until(`(() => { const [disabled, says] = ${OFFER}; return disabled && says === ${JSON.stringify(testRunnerHeldSays(NAMED, "absent"))}; })()`, "the merge button disabled, with the sentence of the named check");
+      // The merge is delegated to Owlery, whose hold says the same sentence, and the view says it once.
+      await app.until(`document.getElementById("pull-request-held").textContent === ""`, "the sentence of the hold once");
+      await app.until(`document.getElementById("back").textContent.includes(${JSON.stringify(testRunnerRow(NAMED).replaceAll("`", ""))})`, "the named check's row on the inspection sheet");
+      await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+    },
     "check-failed": async () => {
       // The finished work item's view once the daemon read its check failed and kept what GitHub gave of the failure: the row opens with the box that picks it for the hand to the crafter (#72) and ends with "Show output", and its press draws the text under the row.
       writeFileSync(FAILED_FILE(), "");
@@ -64,6 +94,12 @@ export const checkViews: { show: Record<CheckView, () => Promise<void>>; leave: 
     },
   },
   leave: {
+    "merge-check": async () => {
+      // The base names no check again, so the view offers the merge at the cleared head, as every other view draws it.
+      git(made.repo, "reset", "--quiet", "--keep", "HEAD~1");
+      await pressRefresh(app);
+      await app.until(`!${OFFER}[0]`, "the merge button pressable again, with no named check");
+    },
     "check-failed": async () => {
       // Once the text the daemon keeps of the failure is gone, a press of "Show output" is refused, and the refusal stands under the row in the daemon's words.
       rmSync(join(app.userData, "run", CHECK_OUTPUT_FOLDER, String(FINISHED_ID)), { recursive: true, force: true });

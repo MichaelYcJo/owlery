@@ -61,9 +61,9 @@ export function hotfixMergedSays(count: number): string {
  * The button of a work item's view, or null where the merge offers nothing.
  * At a cleared head whose chain does not stand stopped where its pull request
  * stage failed, whose pull request's head on GitHub is its stored `pushed`,
- * the commit Owlery last sent with the body, and is the branch's head, it
- * reads "Merge", and its sentence says that it merges
- * the pull request into its base, where the stored pull request names one,
+ * the commit Owlery last sent with the body, and is the branch's head, and
+ * whose named check passed there where the base names one, it reads "Merge",
+ * and its sentence says that it merges the pull request into its base, where the stored pull request names one,
  * through the person's `gh`, then what GitHub says of the merge. On a hotfix
  * branch without a cleared inspection the sentence says that it merges
  * without one because of the branch's prefix where the pull request's head is

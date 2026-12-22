@@ -8,8 +8,10 @@ import { describe, expect, it } from "vitest";
 import { OPEN_PULL_REQUEST, type MergeReads, type RepositoryFacts, mergeOwed, pullRequestOwed } from "../src/daemon/chain/pull-request";
 import { heavyUnreadSays } from "../src/daemon/chain/says";
 import type { MergeReviews } from "../src/daemon/merge-reviews";
+import type { BaseTestRunner } from "../src/daemon/test-runner";
 import type { Inspection } from "../src/shared/protocol-chain";
 import type { PullRequest, PullRequestCheck } from "../src/shared/protocol-github";
+import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 
 describe("whether a cleared chain owes the pull request stage", () => {
   const HEAD = "c".repeat(40);
@@ -50,6 +52,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     head: HEAD,
     pushed: HEAD,
     inspection: CLEARED,
+    testRunner: { is: "local" },
     personMerges: ["~DEFAULT_BRANCH"],
     facts: FACTS,
     unread: { heavy: 0, steps: 0 },
@@ -182,5 +185,26 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     expect(mergeOwed(given({ unread: { heavy: 0, steps: 0 } }))).toEqual({ owed: true, method: "squash" });
     // Where nothing was asked of Owlery, a heavy decision holds nothing either.
     expect(mergeOwed(given({ merge: "the person", unread: { heavy: 1, steps: 1 } }))).toEqual({ owed: false, why: null });
+  });
+
+  it("owes the merge where the base names a check only where the pull request holds that check's state as passed, and says the check and its state otherwise, before any other check that runs or failed (acceptance row 17 of #1795)", () => {
+    const testRunner: BaseTestRunner = { is: "named", name: "suite" };
+    expect(mergeOwed(given({ testRunner }, { testRunner: { name: "suite", state: "passed" } }))).toEqual({ owed: true, method: "squash" });
+    for (const state of ["absent", "failed", "pending", "neutral", "skipped"] as const) {
+      for (const reads of [READS, null]) expect(mergeOwed(given({ testRunner, reads }, { testRunner: { name: "suite", state } })), state).toEqual({ owed: false, why: testRunnerHeldSays("suite", state) });
+      expect(mergeOwed(given({ testRunner }, { testRunner: { name: "suite", state }, checks: "pending", list: [{ name: "suite", state: "pending", link: null }] })), state).toEqual({ owed: false, why: testRunnerHeldSays("suite", state) });
+    }
+    // No state, and the state of another check, are no pass of the named one.
+    expect(mergeOwed(given({ testRunner }))).toEqual({ owed: false, why: testRunnerHeldSays("suite", "absent") });
+    expect(mergeOwed(given({ testRunner }, { testRunner: { name: "unit", state: "passed" } }))).toEqual({ owed: false, why: testRunnerHeldSays("suite", "absent") });
+    // The conditions of a merge without a named check still hold beside it.
+    const failed = given({ testRunner }, { testRunner: { name: "suite", state: "passed" }, checks: "failed", list: [{ name: "lint", state: "failed", link: null }] });
+    expect(mergeOwed(failed)).toEqual({ owed: false, why: "The check lint failed on the pull request's head, so Owlery does not merge it." });
+    expect(mergeOwed(given({ testRunner, merge: "the person" }))).toEqual({ owed: false, why: null });
+  });
+
+  it("holds the merge where git could not read the base's config.json, and holds nothing on a value there that does not read, which means the local run (#1795, H1)", () => {
+    expect(mergeOwed(given({ testRunner: { is: "unreadable", says: "The base was not read." } }))).toEqual({ owed: false, why: "The base was not read." });
+    expect(mergeOwed(given({ testRunner: { is: "unread", unread: "empty", says: "It holds an empty string" } }))).toEqual({ owed: true, method: "squash" });
   });
 });

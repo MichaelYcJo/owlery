@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerMessage } from "../src/shared/protocol";
 import { hotfixBody } from "../src/daemon/pull-request-send";
+import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { pullRequestFacts } from "../src/renderer/view/facts";
 import { clean, inspectionWith, roles, roundRecord } from "./chain-roles";
 import { gateText } from "../src/daemon/inspection-records";
@@ -24,6 +25,7 @@ import { COMMENTS_CALL, HANG_MS, PULL_REQUEST_URL, client, standing, stageWorld 
 import { type Cleanups, NOW, commitAll, head, write } from "./chain-work-item";
 import { recordReading } from "./recorded-times";
 import { git } from "./repositories";
+import { baseNames } from "./test-runner-merge-cases";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -356,7 +358,7 @@ describe("a person's press that opens a work item's pull request", () => {
     return { stood, worktree, first, opened, carries, clear, twoReads, edits };
   }
 
-  it("has the watch rewrite the body of a pull request the press opened once the person pushes a later cleared head, with that head's inspection section and no push of its own, as the stage rewrites one the chain opened; and leave it at a head that holds no cleared inspection, at a cleared head GitHub does not carry and while the branch has a second open pull request (*Done when* 11, round 2's finding 3)", async () => {
+  it("has the watch rewrite the body of a pull request the press opened once the person pushes a later cleared head, with that head's inspection section, which names the check the base names in `Test runner` by then, and no push of its own, as the stage rewrites one the chain opened; and leave it at a head that holds no cleared inspection, at a cleared head GitHub does not carry and while the branch has a second open pull request (*Done when* 11, round 2's finding 3)", async () => {
     const { stood, worktree, first, opened, carries, clear, twoReads, edits } = await pressedForTheWatch();
     // A commit by hand lapses the inspection, and the person pushes it: the body stays.
     write(worktree, "feature.txt", "A greeting, by hand.\n");
@@ -378,6 +380,9 @@ describe("a person's press that opens a work item's pull request", () => {
     stood.gh.answer("list", { out: JSON.stringify([1, 2].map((number) => ({ number, url: `https://github.com/owner/project/pull/${String(number)}`, headRefOid: cleared, body: opened }))) });
     await twoReads();
     expect([edits(), stood.c.workItem(1)?.pullRequest?.pushed === cleared]).toEqual([[], false]);
+    // The base names the check that runs the suite since the press, and every read from here on reads it: a read under way at the commit read the base before it.
+    baseNames(stood.made.repo, "main", "suite");
+    await twoReads();
     // The second closes, and the next read rewrites the body the press sent.
     carries(cleared, opened);
     await stood.c.until(() => (stood.c.workItem(1)?.pullRequest?.pushed === cleared ? true : undefined));
@@ -388,6 +393,7 @@ describe("a person's press that opens a work item's pull request", () => {
     const firstTarget = /target: ([0-9a-f]{40}) against main/u.exec(opened)?.[1] ?? "";
     expect([firstTarget === "", firstTarget === reviewed]).toEqual([false, false]);
     expect(edited).toContain(`target: ${reviewed} against main`);
+    expect([opened.includes(testRunnerBodySays("suite")), edited.includes(testRunnerBodySays("suite"))]).toEqual([false, true]);
     expect(edited).not.toContain(`target: ${firstTarget} against main`);
     // The daemon pushed nothing after the press: the remote holds the head the person pushed.
     expect(branchesOf(stood.remote)).toEqual([`owlery/cleared-work ${cleared}`]);

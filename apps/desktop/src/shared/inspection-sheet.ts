@@ -35,6 +35,7 @@ import type { ChainStageKind } from "./protocol-chain";
 import type { LedgerEntry, Usage } from "./protocol-ledger";
 import { shareWords, windowWords } from "./protocol-accounts";
 import { MODEL_WORDS, isModelChoice } from "./stage-models";
+import { testRunnerRow } from "./test-runner-says";
 
 /** The words over the cells of a stage's line in the table of the pull request's body. The window's sheet has its own, `SHEET_COLUMNS`. */
 export const STAGE_COLUMNS = ["Stage", "Model", "Ended", "Time", "Tokens in / out", "Cache read / written", "Cost", "Limit used"] as const;
@@ -113,7 +114,7 @@ export interface EarlierPart {
 export interface Back {
   /** The earlier inspections, the oldest first, which the window draws above the inspection's record and the pull request's body does not write. */
   earlier: EarlierPart[];
-  /** The inspection's record as rows, and none where the records hold no inspection. */
+  /** The inspection's record as rows, the check the base names in `Test runner` after the broad gate's commit, and none where the records hold no inspection. */
   record: { label: string; value: string }[];
   /** The line of a lapsed inspection that names the commit that lapsed it, and the commit's subject. */
   lapsedBy: { says: string; subject: string } | null;
@@ -453,6 +454,7 @@ export function composeBack(records: BackRecords, entries: readonly LedgerEntry[
           { label: "Base", value: `\`${record.base}\`` },
           { label: "Item", value: `\`${record.item}\`` },
           ...(record.gate === null ? [] : [{ label: "Gate", value: `\`${shown(record.gate)}\`` }]),
+          ...(records.testRunner === undefined ? [] : [{ label: "Test runner", value: testRunnerRow(records.testRunner) }]),
           { label: "Rounds", value: String(record.rounds) },
           ...(record.builtBy.length === 0 ? [] : [{ label: "Built by", value: record.builtBy.join(", ") }]),
           ...(record.inspectedBy === null ? [] : [{ label: "Inspected by", value: record.inspectedBy }]),
