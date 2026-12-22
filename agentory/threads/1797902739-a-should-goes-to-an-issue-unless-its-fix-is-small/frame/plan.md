@@ -27,7 +27,7 @@ The build starts once #1792 has merged, by a merge of the base. The narrow runs 
 | 3 | H2, H3 | Owlery decides alone where nothing is to be judged, asks no judgment of convergence over `should` findings alone, and gives the fix pass the grounds of what it is to fix. The rest of *Scope* item 4; item 5; S5; the added rule of `docs/architecture.md`, in both editions. | The narrow runs, files of `test:unit`. For the first *Done when* item, on the real path: the built app, started as `docs/architecture.md` *Measure before building* states, continues the chain of a work item in a temporary repository whose first round record leaves one large and one small `should` open. The run reads the decision, the close and the step in the commit, then the fix pass on the small one, then the step the chain owes. It spawns agents, so the orchestrator takes it. | |
 | 4 | H4 | A merge the person delegated goes out without waiting for the follow-up issues to be filed, and the work item keeps saying they are still to file. *Scope* item 8; S9, S10 and S11 for a filing step; the items of `docs/architecture.md` on a delegated merge and of `docs/product.md`, in both editions; `user-flow.md`. | The narrow runs, files of `test:unit` and of `test:app`. No *Done when* item stands on this phase. The run on the real path for S10: the built window on a temporary repository's merged work item whose record holds a filing step, its line read before and after "Mark taken". The screenshot run follows where the `screenshots` entry of `Check inputs` selects a changed path. | |
 
-Each phase can end the work item where it stands. Were it cut, phases 1 to 3 merge first, and phase 4 stands alone after them.
+Phase 1 cannot merge without phase 2: its texts say that the daemon's chain sends a `should` to a follow-up issue unless its fix is small, which is so once phase 2 stands. The work item can end at phase 2, 3 or 4. Were it cut, phases 1 to 3 merge first, and phase 4 stands alone after them.
 
 ## The reading that shows the change acted
 
@@ -58,3 +58,4 @@ The work adds no migration, no environment variable, no configuration key and no
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-22 | H1's sentence on where a `should` goes names the daemon's chain, and says that in a pane the fix pass takes it. | A pane's proofer reads the same definition and form, and *Scope* leaves a pane's chain as it is. | `frame/design.md` H1 and *Scope*; `trail/phases/phase-1.md` |
