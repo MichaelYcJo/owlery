@@ -10,7 +10,7 @@
 
 | Item of the issue or decision | Read against | Result |
 |---|---|---|
-| <one decision or *Done when* item of the issue, or one decision of `decisions.md`, by its number or its words> | <the diff's coordinate, or the fact of the audited commit it was read against> | <holds, or does not hold: what the diff does instead> |
+| <one decision or *Done when* item of the issue, or one decision of `decisions.md`, by its number or its words> | <the diff's coordinate, or the fact of the audited commit it was read against> | <holds, or does not hold: what the audited commit does instead> |
 
 ### Record notes
 

@@ -62,6 +62,7 @@ describe("the role bundle", () => {
     // H2 of #1793: each table's head stands below its heading, spelt as the form names it.
     const lines = template.split("\n");
     for (const [heading, head] of [["### Claims checked by reading", "| Claim | Source | Read at | Result |"], ["### The change against the issue", ISSUE_HEAD], ["### Record notes", NOTES_HEAD]] as const) expect(lines[lines.indexOf(heading) + 2], heading).toBe(head);
+    expect(template).toContain("<holds, or does not hold: what the audited commit does instead>");
     expect(template).toContain("where the audit found none, the line `No record note.` stands in place of this table");
     const target = `${"a".repeat(40)} against main`;
     const filled = template.replace("<N>", "3").replace(/^target: .*$/mu, `target: ${target}`).replace(/^confirms: .*\n/mu, "").replace(/^Verdict: .*$/mu, "Verdict: withheld reason: the changelog names `gone.ts`, which the tree does not hold");
