@@ -85,8 +85,8 @@ export function roundMayResume(step: Pick<Extract<Step, { is: "round" }>, "round
 
 /**
  * The conversation a stage goes on with, as far as the ledger and the start
- * say, or null where it starts on a new one. `entries` is the work item's entries of the ledger, in the order they
- * were added. The conversation is the session of the newest entry of the
+ * say, or null where it starts on a new one. `entries` is the work item's
+ * entries of the ledger, in the order they were added. The conversation is the session of the newest entry of the
  * earlier stage, and the stage goes on with it only where each of these
  * holds: that entry's run started on the commit the stage's record names; no
  * later entry names the conversation, and the entry finished, so neither a
