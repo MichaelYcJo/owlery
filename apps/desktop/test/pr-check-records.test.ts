@@ -19,13 +19,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { planRecords, setUpRecords } from "../src/daemon/records-place";
+import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { recordFrame } from "../src/daemon/stages-before-build";
 import { acceptedInspectors } from "../src/daemon/accepted-inspectors";
 import { migrateRecords, planMigration } from "../src/daemon/records-migration";
 import { givenInspection, runSection } from "./chain-roles";
-import { commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-command-run";
+import { BRANCH, commandOn, inspectThrough, moduleOnMain, writeAlone } from "./chain-command-run";
 import { ownPath } from "./own-repository";
 import { git } from "./repositories";
+import { baseNames } from "./test-runner-merge-cases";
 import { world } from "./worlds";
 import { AICD_MARKER, bare, bytecode, check, cleanups, clearedBuild, commitAll, configOnMain, DAEMONS_LINES, declaredBuild, fixPassBuild, type FixPass, gated, inspected, manyLines, moduleLines, REFUSED_CALLS, reviewedBuild, rootedBuild, routing, run, runsTheCheck, section, write } from "./pr-check-cases";
 import { configWith, LIST_INPUTS, type ListUnread } from "./accepted-inspectors-cases";
@@ -555,11 +557,15 @@ describe("the pull request check", () => {
     expect(check(made, "ready", false, false).exit).toBe(0);
   });
 
-  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command, with the body the command composes and with none", async () => {
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command, with the body the command composes, which names the check the base names in `Test runner`, and with none", async () => {
     const on = await commandOn(cleanups);
+    baseNames(on.repo, "main", "suite");
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    git(on.repo, "merge", "--quiet", "--no-edit", "main");
     await inspectThrough(on);
     const made = { base: on.folder, repo: on.repo };
     const { body } = await on.said<{ body: string }>(["body"]);
+    expect(readFileSync(body, "utf8")).toContain(testRunnerBodySays("suite"));
     const composed = await run(made, { body: readFileSync(body, "utf8") });
     expect(composed.output).not.toContain("inspection.md:");
     expect(composed.exit, composed.output).toBe(0);

@@ -15,9 +15,12 @@
 // GitHub again, last, and merges nothing where that base is not the one it
 // read at the press or the read fails (`base-again.ts`). The routing's `Merge` row, the base the person
 // chose and the branches the person merges do not hold it, nor does a review's
-// request for changes, which it does not read, and it reads no
-// check GitHub lists: GitHub enforces the base's required checks, and its
-// refusal is the press's answer. A merge on a hotfix branch without a cleared inspection
+// request for changes, which it does not read. Of the checks GitHub lists it
+// reads one, the check that the work item's stored base, or the base the pull
+// request merges into on GitHub, names in `Test runner`
+// (`test-runner.ts#baseTestRunner`), and at a cleared head it merges only
+// where that check passed at the head it read; GitHub enforces the base's
+// required checks, and its refusal is the press's answer. A merge on a hotfix branch without a cleared inspection
 // is kept with the repository before the press answers
 // (`repositories.ts#RepositoryStore.addHotfixMerge`). The root (`daemon.ts#Daemon`) builds it once and passes
 // it the state it reads and the acts of other subjects it calls
@@ -37,11 +40,12 @@ import { branchHead } from "./branch-since-base";
 import { workItemDirectory } from "./decision-record";
 import { commitMarks } from "./inspection-sheet-records";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest } from "./github";
+import { type GitHubCli, type Viewed, ghCall, mergePullRequest, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import { basePrefix, hotfixBranch } from "./hotfix-prefix";
 import { readMergeMethod } from "./merge-method";
 import type { MergeTurns } from "./merge-turns";
 import type { Held, RepositoryStore } from "./repositories";
+import { type BaseTestRunner, baseTestRunner } from "./test-runner";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface MergePullRequestOptions {
@@ -128,10 +132,17 @@ export class MergePullRequestSubject {
    * it stores no pull request or a merged or closed one, the branch is gone,
    * or the offer read at the branch's head with the stored pull request, whose
    * head on GitHub is read again below, is not to merge, whose sentence names the commit that lapsed the inspection
-   * where it lapsed (`lapseMarks`). It then reads the pull request with `gh pr view` and stores what
-   * it read (`store`), and refuses where GitHub reads it merged or closed, or
-   * where its head on GitHub is not the branch's head, or where the offer read
-   * again with what it read is not to merge, as for a draft or for a head that
+   * where it lapsed (`lapseMarks`). The stored state of the check that runs
+   * the suite refuses nothing there, since that check may have ended after the
+   * store was written. At a cleared head it refuses there too where git could
+   * not read `Test runner` at the work item's stored base, which may name a
+   * check. It then reads the pull request with `gh pr view`, and with the base
+   * that answer gives, which check the stored base or that base names
+   * (`test-runner.ts#baseTestRunner`); a merge under the hotfix prefix reads no
+   * such check. It stores what
+   * it read (`store`), the named check's state at that head among it, and refuses where GitHub reads it merged or closed, or
+   * where its head on GitHub is not the branch's head, or where Owlery cannot tell which check the two bases name, or where the offer read
+   * again with what it read is not to merge, as for a draft, for a named check in any state but `passed`, or for a head that
    * is not the stored `PullRequest.pushed`, the commit Owlery last sent with the body, which a pull request found open stores as "" until its body carries the inspection. It reads the merge
    * methods the repository allows and the person's default with `gh repo
    * view`, and the rules on the base with `gh api`, and refuses where no
@@ -162,14 +173,21 @@ export class MergePullRequestSubject {
     const reading = this.uses.branches.get(item.id);
     const reviewed = reading?.head === head ? reading.reviewed : null;
     const commitMarks = await this.lapseMarks(item, head, inspection);
-    // GitHub's head is read again below, so what the stored pull request holds of it judges nothing yet: the offer reads it as the commit Owlery sent.
-    this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: { ...stored, head: stored.pushed } });
+    // GitHub's head and the named check are read again below, so what the stored pull request holds of them judges nothing yet: the offer reads the head as the commit Owlery sent, and no check.
+    const { testRunner: _stored, ...unjudged } = stored;
+    const sought = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: { ...unjudged, head: stored.pushed } });
+    const reads = sought !== "hotfix";
+    const chosen: BaseTestRunner = reads ? await baseTestRunner(item) : { is: "local" };
+    if (chosen.is === "unreadable") throw new Refused(chosen.says);
     const cli = { ...this.uses.githubCli(await this.uses.commandEnvironment(), item.worktree, "merge the pull request"), ended: this.closing.signal };
     const now = this.options.now ?? Date.now;
     let viewed: Omit<Viewed, "inspected">;
+    let runner: BaseTestRunner;
     try {
-      const { inspected: _, ...fields } = await viewPullRequest(cli, stored.url);
+      const answer = await viewPullRequestUpdated(cli, stored.url, reads ? (into) => baseTestRunner(item, into) : undefined);
+      const { inspected: _, ...fields } = answer.viewed;
       viewed = fields;
+      runner = answer.runner;
     } catch (error) {
       throw new Refused(`Owlery could not read pull request #${String(stored.number)} again: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.`);
     }
@@ -179,6 +197,7 @@ export class MergePullRequestSubject {
     if (read.state === "merged") throw new Refused(`Pull request #${String(read.number)} merged already.`);
     if (read.state === "closed") throw new Refused(`Pull request #${String(read.number)} is closed, so it does not merge.`);
     if (read.head !== head) throw new Refused(`The head of pull request #${String(read.number)} on GitHub is ${short(read.head)}, and the branch's head is ${short(head)}, so Owlery does not merge it. Push the branch, or bring GitHub's head into it.`);
+    if (runner.is === "unreadable") throw new Refused(runner.says);
     const under = this.refuseOffer({ ...item, inspection, reviewed, commitMarks, hotfix, pullRequest: read });
     let methods;
     try {
@@ -207,7 +226,7 @@ export class MergePullRequestSubject {
     }
     let again: Omit<Viewed, "inspected"> | null;
     try {
-      const { inspected: _, ...fields } = await viewPullRequest(cli, read.url);
+      const { inspected: _, ...fields } = await viewPullRequest(cli, read.url, () => Promise.resolve(runner));
       again = fields;
     } catch {
       again = null;
@@ -279,7 +298,7 @@ function withoutHeld({ held: _, changesHold: _changes, ...rest }: PullRequest): 
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `mergeState` and `inspectionCheck`: why the watch held the merge, whose request for changes held it, what GitHub says of the merge and the newest run of the check `inspection` stand only where the read after gives them again. */
-function afterRead({ held: _, changesHold: _changes, mergeState: __, inspectionCheck: ___, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again. */
+function afterRead({ held: _, changesHold: _changes, mergeState: __, inspectionCheck: ___, testRunner: ____, ...rest }: PullRequest): PullRequest {
   return rest;
 }
