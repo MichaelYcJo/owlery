@@ -1,11 +1,10 @@
 // layer: logic
 // What a carry of a reversed decision to an issue decides from what it read
 // (`src/daemon/decision-carry.ts`, issue #139): the draft of the issue, with
-// every text of the record kept inside a fence or a code span, what blocks a
-// carry, and its commit's subject. The reads and the commit in a checkout
-// stand in `decision-carry-checkout.test.ts`.
+// every text of the record kept inside a fence or a code span, and what blocks
+// a carry. The reads and the commit in a checkout, with its subject, stand in `decision-carry-checkout.test.ts`.
 import { describe, expect, it } from "vitest";
-import { CARRY_MOVED_SAYS, carryDraft, carrySubject, whyNotHere, whyNotThis } from "../src/daemon/decision-carry";
+import { CARRY_MOVED_SAYS, carryDraft, whyNotHere, whyNotThis } from "../src/daemon/decision-carry";
 import { type DecisionBlock, decisionLines, readDecisionRecord } from "../src/daemon/decision-record-text";
 import { gfmLines, walk } from "../src/daemon/markdown-walk";
 import { NO_BRANCH_SAYS } from "../src/daemon/settle-removal";
@@ -102,9 +101,5 @@ describe("what blocks a carry", () => {
       [{ is: "carried", message: "Frame it.", home: "#5" }, "carried to #5 already"],
     ];
     for (const [state, says] of states) expect(whyNotThis(PATH, false, decision(state))).toBe(`Decision 1 of ${PATH} is ${says}, and only a reversed decision is carried to an issue.`);
-  });
-
-  it("names the issue in the commit's subject (H4)", () => {
-    expect(carrySubject(12)).toBe("chore: carry a reversed decision to #12");
   });
 });
