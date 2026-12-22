@@ -3,9 +3,10 @@
 // process that run left once its command had ended, with the words that name
 // them in the record of a run that passed and in the failure of a run that
 // failed; and, where that run runs once more for the machine's load, the
-// processes earlier runs of a check or of a heavy command left, with the CPU
-// they use, which the sentences of the run again name
-// (`chain/says.ts#gateAgainSays`, `#earlierRunSays`, `#twiceFailedWhy`). The
+// processes earlier runs of a check or of a heavy command left, less those of
+// a run that still runs (`run-makers.ts#runState`), with the CPU they use,
+// which the sentences of the run again name (`chain/says.ts#gateAgainSays`,
+// `#earlierRunSays`, `#twiceFailedWhy`). The
 // daemon's chain and the chain command's `gate` in a pane call it at the end
 // of each run (`daemon-gate.ts#GateSubject.runGate`,
 // `chain-command-stages.ts#gate`). It ends no process: it names them, so a
@@ -14,9 +15,10 @@
 // order, the orchestrator judges").
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { listed } from "./chain/says";
-import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "./gate-folder";
+import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX, runEnded } from "./gate-folder";
+import { type RunState, runState } from "./run-makers";
 
 /** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the parent's id, the group, the state, the age, the CPU time and the share of a core used, and the whole command line last. */
 export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,command="];
@@ -146,11 +148,11 @@ function pathsOf(path: string): string[] {
   return path.startsWith("/private/") ? [path, path.slice("/private".length)] : [path];
 }
 
-/** Whether a command line names a path inside a run's folder directly in `parent`: `parent`, `/`, a name that opens with `GATE_FOLDER_PREFIX`, a check's run's (`gate-folder.ts#gateFolder`), or `HEAVY_FOLDER_PREFIX`, a heavy command's run the runner made (`gate-folder.ts#heavyFolder`), and holds no `/` and no white space, then `/`, where no letter, digit, `.`, `_`, `~`, `-` or `/` stands before `parent`, since a folder of a longer path that ends with `parent`'s name is under another parent. */
-function namesRunFolderIn(command: string, parent: string): boolean {
+/** The paths of the runs' folders directly in `parent` that a command line names a path inside: `parent`, `/`, a name that opens with `GATE_FOLDER_PREFIX`, a check's run's (`gate-folder.ts#gateFolder`), or `HEAVY_FOLDER_PREFIX`, a heavy command's run the runner made (`gate-folder.ts#heavyFolder`), and holds no `/` and no white space, then `/`, where no letter, digit, `.`, `_`, `~`, `-` or `/` stands before `parent`, since a folder of a longer path that ends with `parent`'s name is under another parent. */
+function runFoldersIn(command: string, parent: string): string[] {
   // The prefixes hold letters and `-` alone, so they stand in the pattern as they are.
-  const inside = new RegExp(`(?<![\\p{L}\\p{N}._~/-])${parent.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/(?:${GATE_FOLDER_PREFIX}|${HEAVY_FOLDER_PREFIX})[^/\\s]*/`, "u");
-  return inside.test(command);
+  const inside = new RegExp(`(?<![\\p{L}\\p{N}._~/-])${parent.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}/((?:${GATE_FOLDER_PREFIX}|${HEAVY_FOLDER_PREFIX})[^/\\s]*)/`, "gu");
+  return [...command.matchAll(inside)].map(([, name = ""]) => join(parent, name));
 }
 
 /**
@@ -159,25 +161,32 @@ function namesRunFolderIn(command: string, parent: string): boolean {
  * having exited, whose parent is process 1 and whose command line names a
  * path inside a run's folder, a check's or a heavy command's, in the folder
  * that holds this run's (`run.folder`, its real path), by that folder's path
- * or by that path with its leading `/private` taken off (`namesRunFolderIn`),
+ * or by that path with its leading `/private` taken off (`runFoldersIn`),
  * and each process that has not exited and descends from such a process,
- * whatever its command line; less the
- * leftovers of this run (`leftoversOf`), which its own words name. They are
- * ordered by the share of a core each used, the most first, and by the lower
- * id between two equal.
+ * whatever its command line; less the leftovers of this run
+ * (`leftoversOf`), which its own words name, and less each process whose
+ * command line names a path inside the folder of a run that still runs, with
+ * what descends from either. Whether a run still runs is `stateOf`'s answer
+ * for its folder, `run-makers.ts#runState` where none is given, and the
+ * parent says nothing of it, since a process a live run detached has process
+ * 1 for its parent too. A run that cannot be told counts as an earlier one.
+ * The leftovers are ordered by the share of a core each used, the most
+ * first, and by the lower id between two equal.
  */
-export function earlierLeftoversOf(processes: readonly MachineProcess[], run: { group: number; folder: string }): EarlierLeftover[] {
+export function earlierLeftoversOf(processes: readonly MachineProcess[], run: { group: number; folder: string }, stateOf: (folder: string) => RunState = runState): EarlierLeftover[] {
   const parents = pathsOf(dirname(run.folder));
+  const foldersNamed = (command: string): string[] => parents.flatMap((parent) => runFoldersIn(command, parent));
   const own = new Set(leftoversOf(processes, run).map(({ pid }) => pid));
   const children = new Map<number, MachineProcess[]>();
   for (const each of processes) children.set(each.parent, [...(children.get(each.parent) ?? []), each]);
   const found = new Map<number, MachineProcess>();
   const reach = (from: MachineProcess): void => {
     if (found.has(from.pid) || from.state.startsWith("Z") || own.has(from.pid)) return;
+    if (foldersNamed(from.command).some((folder) => stateOf(folder) === "runs")) return;
     found.set(from.pid, from);
     for (const child of children.get(from.pid) ?? []) reach(child);
   };
-  for (const each of processes) if (each.parent === 1 && parents.some((parent) => namesRunFolderIn(each.command, parent))) reach(each);
+  for (const each of processes) if (each.parent === 1 && foldersNamed(each.command).length > 0) reach(each);
   return [...found.values()].sort((a, b) => b.percent - a.percent || a.pid - b.pid).map(({ pid, percent }) => ({ pid, percent }));
 }
 
@@ -189,10 +198,14 @@ export function earlierLeftoversOf(processes: readonly MachineProcess[], run: { 
  * they were not read. A run whose command did not start, so whose shell led
  * no group (`group` undefined), left none, and nothing is read for it. `read`
  * reads the processes, `readProcesses` where none is given, and is called
- * once.
+ * once. Its caller calls it once the command has ended, so it first notes
+ * that the run has (`gate-folder.ts#runEnded`): another run of this process
+ * whose reading comes while this one's folder still stands then counts what
+ * this one left.
  */
 export async function runLeftovers(run: { group: number | undefined; folder: string }, read: () => Promise<ProcessesRead> = readProcesses): Promise<RunReading> {
   const { group, folder } = run;
+  runEnded(folder);
   if (group === undefined) return { left: { left: [] }, earlier: () => ({ unread: "its command did not start, so nothing was read" }) };
   const got = await read();
   if ("unread" in got) return { left: got, earlier: () => got };

@@ -7,15 +7,16 @@
 // `/tmp`, and holds the folder the command's programs make their temporary
 // files in, so a process the run left names the run's folder in its
 // arguments, and a check's run's folder holds the file the command may leave
-// its notes in too. The caller removes it once the run has ended, however it
-// ended. A check's run's folder whose maker ended before that removal goes at
+// its notes in too. This module holds which runs of its own process have not
+// ended, which `run-makers.ts#runState` reads. The caller removes the folder
+// once the run has ended, however it ended. A check's run's folder whose maker ended before that removal goes at
 // the removal of the folders earlier runs left (`gate-folders-left.ts`),
 // which reads no heavy command's folder. Starting a check's command is
 // `gate.ts#startGate`'s
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 /** The variable that names to a check's command the file it may leave its notes in, which a run that passes places above its run block (`inspection-records.ts#gateText`). */
 export const GATE_NOTES_VARIABLE = "OWLERY_GATE_NOTES";
@@ -28,6 +29,19 @@ export const GATE_FOLDER_PREFIX = "owlery-gate-";
 
 /** How the name of each heavy command's run's folder begins, which the runner makes: the id of the process that made the folder, a hyphen and the characters the system picks follow it, as they follow `GATE_FOLDER_PREFIX`. */
 export const HEAVY_FOLDER_PREFIX = "owlery-heavy-";
+
+/** The names of the folders of this process's runs that have not ended. A name holds the process's id and the characters the system picked, so it tells the run by either path macOS gives the folder. */
+const held = new Set<string>();
+
+/** Whether this process holds the run whose folder has this name as not ended. */
+export function runHeld(name: string): boolean {
+  return held.has(name);
+}
+
+/** Notes that the run of this folder, a path whose last name is the folder's, has ended, as it has once its command has. A run this process does not hold changes nothing. */
+export function runEnded(folder: string): void {
+  held.delete(basename(folder));
+}
 
 /** The folder of one run of a check's command. */
 export interface GateFolder {
@@ -55,7 +69,8 @@ export interface HeavyFolder {
  * Makes the folder of one run in `parent`: `prefix`, this process's id, a
  * hyphen and the characters the system picks, readable by the user alone,
  * holding an empty folder `tmp`, readable by the user alone too, and gives
- * its real path. It throws an `Error` whose message is the second half of a
+ * its real path. This process holds the run as not ended from then until
+ * `runEnded` or the folder's removal. It throws an `Error` whose message is the second half of a
  * sentence where the folder was not made, and leaves no folder then.
  */
 function madeFolder(parent: string, prefix: string): string {
@@ -64,6 +79,7 @@ function madeFolder(parent: string, prefix: string): string {
     made = mkdtempSync(join(parent, `${prefix}${String(process.pid)}-`));
     const folder = realpathSync(made);
     mkdirSync(join(folder, "tmp"), { mode: 0o700 });
+    held.add(basename(folder));
     return folder;
   } catch (error) {
     // The folder holds nothing yet, and a folder made with no mode cannot be read for a recursive removal.
@@ -72,9 +88,10 @@ function madeFolder(parent: string, prefix: string): string {
   }
 }
 
-/** The removal of a run's folder, which logs a removal that failed with `whose` naming the run, and never rejects. */
+/** The removal of a run's folder, which first notes that the run has ended (`runEnded`), logs a removal that failed with `whose` naming the run, and never rejects. */
 function removal(folder: string, whose: string): () => Promise<void> {
   return async () => {
+    runEnded(folder);
     try {
       await rm(folder, { recursive: true, force: true });
     } catch (error) {

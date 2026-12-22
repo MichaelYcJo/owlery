@@ -16,8 +16,8 @@ import { until } from "./waits";
 /** The program of a process a command leaves: it marks that it runs, then waits while the folder it is given stands, and forks nothing, so no child of its own joins the group. */
 export const LEFT_PROGRAM = `open F, ">$ARGV[0]/$ARGV[1].on"; sleep 1 while -d $ARGV[0]`;
 
-/** A command that leaves a Perl process named `name`, with the arguments `more` after its name, in the group of the command's shell, where it names no folder of the run; it writes the process's id into `$OUT/<name>.pid` and ends once the process runs. */
-export const leaves = (name: string, more = ""): string => `/usr/bin/perl -e '${LEFT_PROGRAM}' "$OUT" ${name}${more} >/dev/null 2>&1 & echo $! > "$OUT/${name}.pid"; while [ ! -e "$OUT/${name}.on" ]; do sleep 0.01; done`;
+/** A command that leaves a Perl process named `name`, with the arguments `more` after its name, in the group of the command's shell, where it names no folder of the run; it writes the process's id into `$OUT/<name>.pid` and ends once the process runs, or once the folder `$OUT` names is gone. */
+export const leaves = (name: string, more = ""): string => `/usr/bin/perl -e '${LEFT_PROGRAM}' "$OUT" ${name}${more} >/dev/null 2>&1 & echo $! > "$OUT/${name}.pid"; while [ ! -e "$OUT/${name}.on" ] && [ -d "$OUT" ]; do sleep 0.01; done`;
 
 /** A text with each character a pattern reads as more escaped. */
 export const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -36,7 +36,7 @@ export const LEFT_TIMES = "[0-9:-]+, [0-9:.]+ of CPU\\)";
 export const leftNamed = (cleanups: Cleanups, out: string, name: string): string => `${escaped(`\`/usr/bin/perl -e ${LEFT_PROGRAM} ${out} ${name}\` (pid ${leftPid(cleanups, out, name)}, running for `)}${LEFT_TIMES}`;
 
 /** The id of a process's parent as the machine's `ps` prints it, or null where no process holds the id. */
-function parentOf(pid: number): number | null {
+export function parentOf(pid: number): number | null {
   try {
     return Number(execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], { encoding: "utf8" }).trim());
   } catch {

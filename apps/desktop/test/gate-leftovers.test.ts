@@ -3,14 +3,19 @@
 // (`src/daemon/gate-leftovers.ts`): which processes of a reading are the
 // run's, and the paragraph and the clause that name them; and which are
 // earlier runs', with the words that name them inside a sentence of a run
-// again (#603). Each case gives the module a listing of processes, or a
+// again (#603), and the sentence of the architecture document that says which
+// they are. Each other case gives the module a listing of processes, or a
 // reading's end, and reads what it answers; none starts a process. The
 // reading of the machine's own processes at a gate's end stands in
 // `chain-gate.test.ts` and `chain-gate-leftovers.test.ts`.
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
+import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "../src/daemon/gate-folder";
 import { type Leftover, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, runLeftovers, withLeftClause } from "../src/daemon/gate-leftovers";
 import { gateText, readGate } from "../src/daemon/inspection-records";
+import type { RunState } from "../src/daemon/run-makers";
+import { ownPath } from "./own-repository";
 
 const FOLDER = "/private/tmp/owlery-gate-AbC123";
 const RUN = { group: 500, folder: FOLDER };
@@ -185,6 +190,12 @@ describe("the leftovers of earlier runs", () => {
     ]);
   });
 
+  it("are told in both editions of the architecture document by the two kinds of folder the code counts, a check's run's and a heavy command's, by the names the code makes them with (#1781)", () => {
+    const rule = (path: string): string => readFileSync(ownPath(path, __filename), "utf8");
+    expect(rule("docs/architecture.md")).toContain(`whose arguments name a path inside a run's folder, a check's run's folder \`${GATE_FOLDER_PREFIX}\` or the folder \`${HEAVY_FOLDER_PREFIX}\` the runner makes for a heavy command, `);
+    expect(rule("docs/architecture.ko.md")).toContain(`인자가 어떤 실행의 폴더, 곧 검사의 실행 폴더 \`${GATE_FOLDER_PREFIX}\`나 실행기가 무거운 명령마다 만드는 폴더 \`${HEAVY_FOLDER_PREFIX}\` 안의 경로를 밝히는 프로세스`);
+  });
+
   it("leave out a process whose parent is not 1 and that descends from no leftover, one that names a folder under another parent or of another prefix, the launcher's `owlery-suite-` among them, one that names a run's folder itself and no path inside it, one with parent 1 that names no run's folder, one that has exited, and what the run that just failed left, with what descends from it (A7)", () => {
     const processes = [
       // A run beside: its process still has its parent.
@@ -207,6 +218,25 @@ describe("the leftovers of earlier runs", () => {
     expect(earlierLeftoversOf(processes, RUN)).toEqual([{ pid: 907, percent: 0 }]);
     // A parent whose path holds characters a pattern reads as more is matched as the characters it holds.
     expect(earlierLeftoversOf([orphan(1, "/bin/sh /x/aXb/owlery-gate-k/z"), orphan(2, "/bin/sh /x/a.b/owlery-gate-k/z")], { group: 9, folder: "/x/a.b/owlery-gate-1-q" }).map(({ pid }) => pid)).toEqual([2]);
+  });
+
+  it("leave out a process that names a path in the folder of a run that runs, with what descends from it, whatever its parent is and whatever other run's folder it names, and count one whose run has ended or cannot be told, the state asked by the folder's path as the arguments name it (S1, S2, S3 of #1760)", () => {
+    const states: Record<string, RunState> = { "/tmp/owlery-gate-1-live": "runs", "/private/tmp/owlery-heavy-2-live": "runs", "/tmp/owlery-gate-3-over": "ended", "/tmp/owlery-gate-lost": "untold" };
+    const stateOf = (folder: string): RunState => states[folder] ?? "untold";
+    const processes = [
+      orphan(1001, "/bin/sh /tmp/owlery-gate-1-live/tmp/a"),
+      listed(1002, { parent: 1001 }),
+      orphan(1003, "/bin/sh /private/tmp/owlery-heavy-2-live/tmp/a"),
+      // One that names an ended run's folder and a live run's is the live run's.
+      orphan(1004, "/bin/sh /tmp/owlery-gate-3-over/tmp/a /tmp/owlery-gate-1-live/tmp/b"),
+      orphan(1005, "/bin/sh /tmp/owlery-gate-3-over/tmp/a"),
+      listed(1006, { parent: 1005 }),
+      // A process of a live run that an ended run's leftover started, and what descends from it.
+      listed(1007, { parent: 1005, command: "/bin/sh /tmp/owlery-gate-1-live/tmp/c" }),
+      listed(1008, { parent: 1007 }),
+      orphan(1009, "/bin/sh /tmp/owlery-gate-lost/tmp/a"),
+    ];
+    expect(earlierLeftoversOf(processes, RUN, stateOf).map(({ pid }) => pid)).toEqual([1005, 1006, 1009]);
   });
 
   it("are taken from the one reading at the run's end, and only where they are asked for, so a run that does not run once more reads nothing more; a reading that failed gives why, and a command that did not start reads nothing (A13, A6)", async () => {

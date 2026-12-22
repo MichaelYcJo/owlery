@@ -7,15 +7,16 @@
 // the earlier run's below that run's sentence; and the processes earlier
 // runs left, which the line the command says before its second run asks
 // for its turn, the sentence above a run again's block and the refusal
-// where both runs failed name (#603). Each command leaves a real process,
+// where both runs failed name (#603), and which leave out what a run that
+// still runs detached (#1760). Each command leaves a real process,
 // and a case starts a real spinning process with parent 1
 // (`left-processes.ts`), which the command reads with the machine's `ps`.
 // Each case calls the subcommands in a temporary repository, in the case's
 // own process, and no case starts an agent. The child a program
 // leaves in a group of its own stands in `chain-command-stages.test.ts`.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
 import { earlierRunSays, gateAgainSays, twiceFailedWhy } from "../src/daemon/chain/says";
@@ -27,8 +28,10 @@ import { clean, givenRound } from "./chain-roles";
 import { head } from "./chain-work-item";
 import { commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
-import { escaped, leaves, leftNamed, spinsLeft, spunNamed } from "./left-processes";
+import { commandLine, endChild, leavingCommand, leftIn } from "./left-child";
+import { escaped, leaves, leftNamed, parentOf, spinsLeft, spunNamed } from "./left-processes";
 import { git } from "./repositories";
+import { until } from "./waits";
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -46,10 +49,10 @@ function outside(): string {
 /** The folder of `out` each run's folder is made in, so only the processes a case leaves count among the leftovers of earlier runs. */
 const runsOf = (out: string): string => join(out, "runs");
 
-/** Runs the chain through the command to its gate, the routing and a round 1 with no finding, in a repository whose broad gate is `gate`, given `OUT` the folder `out`, whose folder `runs` holds each run's folder. */
-async function toGate(gate: string, out: string): Promise<Awaited<ReturnType<typeof commandOn>>> {
+/** Runs the chain through the command to its gate, the routing and a round 1 with no finding, in a repository whose broad gate is `gate`, given `OUT` the folder `out`, whose folder `runs` holds each run's folder where `parent` names no other. */
+async function toGate(gate: string, out: string, parent = runsOf(out)): Promise<Awaited<ReturnType<typeof commandOn>>> {
   mkdirSync(runsOf(out), { recursive: true });
-  const on = await commandOn(cleanups, { gate, env: { OUT: out }, gateFolderParent: runsOf(out) });
+  const on = await commandOn(cleanups, { gate, env: { OUT: out }, gateFolderParent: parent });
   await on.said(["start"]);
   const round = await on.said(["owed"]);
   await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
@@ -150,5 +153,30 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
     expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(head(failing.repo)).toBe(before);
+  });
+
+  it("leave out a process that a `gate` which still runs detached, whose parent is process 1 and whose arguments name a path in that run's folder, and name it once that run has ended (S1, S2 of #1760)", async () => {
+    // The run beside leaves a child in a group of its own and goes on until the case lets it go.
+    const beside = outside();
+    const parent = runsOf(beside);
+    const going = await toGate(`${leavingCommand(beside)}; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done`, beside);
+    const ran = going.run(["gate"]);
+    const { child, tmp } = await until(() => (existsSync(join(beside, "left.json")) && read(join(beside, "left.json")).endsWith("}") ? leftIn(beside) : undefined), "the child the run beside detached");
+    cleanups.push(() => endChild(child));
+    await until(() => (parentOf(child) === 1 ? true : undefined), "the parent of the detached child to be process 1", { read: () => parentOf(child) });
+    expect([commandLine(child), dirname(dirname(tmp))]).toEqual([`/bin/sh ${join(tmp, "left.sh")} ${beside}`, parent]);
+
+    /** The line of the run again that a `gate` which fails under load says, its runs' folders made beside the other run's. */
+    const againSays = async (): Promise<string | undefined> => {
+      const out = outside();
+      const failing = await toGate("exit 3", out, parent);
+      await overLoad(failing);
+      expect((await failing.run(["gate"])).code).toBe(1);
+      return failing.told.find((line) => line.startsWith(gateAgainSays(BROAD_GATE, "LEFT").split("LEFT")[0] ?? ""));
+    };
+    expect(await againSays()).toBe(gateAgainSays(BROAD_GATE, earlierLeftWords({ left: [] })));
+    writeFileSync(join(beside, "go"), "");
+    expect((await ran).code).toBe(0);
+    expect(await againSays()).toMatch(new RegExp(`^${escaped(gateAgainSays(BROAD_GATE, "LEFT")).replace("LEFT", () => `[1-9][0-9]* process.* left by earlier runs .*pids? .*${String(child)}.*`)}$`, "u"));
   });
 });
