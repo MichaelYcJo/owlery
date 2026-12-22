@@ -27,9 +27,9 @@ export const SUITE_READERS = {
   // The source of every token's value, in both editions.
   "docs/design.md": ["apps/desktop/test/themes.test.ts", "apps/desktop/test/tests-reading.test.ts"],
   "docs/design.ko.md": ["apps/desktop/test/themes.test.ts"],
-  // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds.
-  "docs/aicd.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
-  "docs/aicd.ko.md": ["apps/desktop/test/records-place-workflow-text.test.ts"],
+  // The method's definition, in both editions, whose sentence of the line Owlery writes a case holds, and whose rule of the check a repository names another.
+  "docs/aicd.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
+  "docs/aicd.ko.md": ["apps/desktop/test/pr-check-test-runner.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
   // This repository's records root: its `config.json` for the heavy commands, their inputs, the listing the daemon reads and the check that runs the suite, and its `README.md` for the marker it opens with.
   "agentory/config.json": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/test-runner.test.ts", "apps/desktop/test/version-files.test.ts"],
   "agentory/README.md": ["apps/desktop/test/records-place-config.test.ts", "apps/desktop/test/records-place-workflow-text.test.ts"],
@@ -137,11 +137,13 @@ export const PATH_READERS = {
     "apps/desktop/test/pr-check-records.test.ts",
     "apps/desktop/test/pr-check-shots.test.ts",
     "apps/desktop/test/pr-check-small-change.test.ts",
+    "apps/desktop/test/pr-check-test-runner.test.ts",
     "apps/desktop/test/record-blocks.test.ts",
     "apps/desktop/test/record-texts.ts",
     "apps/desktop/test/records-place-workflow-text.test.ts",
     "apps/desktop/test/round-record.test.ts",
     "apps/desktop/test/small-change.test.ts",
+    "apps/desktop/test/test-runner.test.ts",
   ],
 };
 

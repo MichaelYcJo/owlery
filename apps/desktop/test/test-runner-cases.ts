@@ -51,10 +51,12 @@ export const RUNNER_INPUTS: RunnerInput[] = [
   holding("an array of a name", ["test"], null, "value"),
   holding("an object", { name: "test" }, null, "value"),
   holding("an empty string", "", null, "empty"),
-  ...["\n", "\r", "\v", "\f", "\u001c", "\u0085", "\u2028", "\u2029"].map((end) => holding(`a name with ${JSON.stringify(end)} inside`, `unit${end}test`, null, "lines")),
+  ...["\n", "\v", "\f", "\r", "\u001c", "\u001d", "\u001e", "\u0085", "\u2028", "\u2029"].map((end) => holding(`a name with ${JSON.stringify(end)} inside`, `unit${end}test`, null, "lines")),
   holding("a name that ends in a line break", "test\n", null, "lines"),
-  ...[" ", "\t", "\u001f", "\u00a0", "\u3000", "\ufeff"].flatMap((blank) => [holding(`a name after ${JSON.stringify(blank)}`, `${blank}test`, null, "blank"), holding(`a name before ${JSON.stringify(blank)}`, `test${blank}`, null, "blank")]),
+  ...["\t", "\u001f", " ", "\u00a0", "\u1680", ...Array.from({ length: 11 }, (_, at) => String.fromCharCode(0x2000 + at)), "\u202f", "\u205f", "\u3000", "\ufeff"].flatMap((blank) => [holding(`a name after ${JSON.stringify(blank)}`, `${blank}test`, null, "blank"), holding(`a name before ${JSON.stringify(blank)}`, `test${blank}`, null, "blank")]),
   holding("a blank alone", " ", null, "blank"),
+  // Characters beside the two classes, which no reader takes for a blank or a line break.
+  ...["\u001b", "\u180e", "\u200b", "\u2060"].map((beside) => holding(`a name between two of ${JSON.stringify(beside)}`, `${beside}test${beside}`, `${beside}test${beside}`, null)),
   holding("local with a blank at its end", "local ", null, "blank"),
   holding("Owlery's own check", "inspection", null, "inspection"),
 ];

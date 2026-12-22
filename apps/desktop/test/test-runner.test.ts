@@ -3,17 +3,21 @@
 // key `Test runner` of the records root's `config.json`, read to the answer
 // each input of `./test-runner-cases.ts` gives, the value this repository's
 // own file holds, and the read of the key as a work item's stored base holds
-// it and never at the branch's head. The cases of the reader call it with
-// their input, and the cases of the base read a repository's commits with git.
-import { readFileSync } from "node:fs";
+// it and never at the branch's head. The pull request check's reader
+// (`pr-check/lib/config.py#test_runner`) is held to the same answers, and its
+// read of the base (`chain_check.py#runner_at`) to the daemon's. The cases of
+// the daemon's reader call it with their input, the cases of the base read a
+// repository's commits with git, and the check's readers run in `python3`.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TEST_RUNNER_KEY, baseTestRunner, namedCheck, testRunner } from "../src/daemon/test-runner";
+import { TEST_RUNNER_KEY, baseTestRunner, namedCheck, testRunner, testRunnerAt } from "../src/daemon/test-runner";
 import { configWith } from "./accepted-inspectors-cases";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
-import { ownFile } from "./own-repository";
+import { ownFile, ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
-import { RUNNER_INPUTS } from "./test-runner-cases";
+import { RUNNER_INPUTS, type RunnerUnread } from "./test-runner-cases";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -22,6 +26,27 @@ afterEach(async () => {
 });
 
 const CONFIG = "agentory/config.json";
+const PR_CHECK = ownPath("pr-check", __filename);
+
+const VALUE = ", and its value is `local` or the name of one check, as GitHub lists it on a pull request";
+/** The words the check's reader says for each case of a value that does not read, as `pr-check/lib/config.py#test_runner` writes them. */
+const CHECK_SAYS: Record<RunnerUnread, string> = {
+  parse: "`config.json` does not parse as JSON (",
+  object: "where the config is one object of keys, so `Test runner` cannot be read",
+  twice: "`Test runner` appears 2 times",
+  value: VALUE,
+  empty: `\`Test runner\` holds an empty string${VALUE}`,
+  lines: `, which holds a line break${VALUE}`,
+  blank: `, which has a blank at an end${VALUE}`,
+  inspection: `\`Test runner\` holds \`inspection\`, Owlery's own check, which runs no suite${VALUE}`,
+};
+
+/** Runs a script of the lines given in `python3`, with `argument` as its one argument and `input` as its input in JSON, and gives the JSON it printed. */
+function python(lines: string[], argument: string, input: unknown): unknown {
+  const ran = spawnSync("python3", ["-B", "-I", "-c", lines.join("\n"), argument], { input: JSON.stringify(input), encoding: "utf8", env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+  expect(ran.status, ran.stderr).toBe(0);
+  return JSON.parse(ran.stdout) as unknown;
+}
 
 /** A repository whose `main` names the check `suite` in its second commit, and whose checked out branch `work` names `mine` in its own. */
 const runnerWorld = world(() => {
@@ -48,6 +73,84 @@ describe("the check a repository names in `Test runner`", () => {
     // The sentence says the value it did not read.
     expect(says(" test")).toBe('`Test runner` of `agentory/config.json` holds " test", which has a blank at an end, and its value is `local` or the name of one check, as GitHub lists it on a pull request');
     expect(says("inspection")).toBe("`Test runner` of `agentory/config.json` holds `inspection`, Owlery's own check, which runs no suite, and its value is `local` or the name of one check, as GitHub lists it on a pull request");
+  });
+
+  it("reads each input in the pull request check's reader to the answer the daemon's gives, the same name byte for byte and the same case of a value that does not read, each said in a sentence that names the key (acceptance rows 1 to 3 of #1795, H1)", () => {
+    const answers = python(
+      ["import json, sys", "sys.path.insert(0, sys.argv[1])", "import config", "texts = json.loads(sys.stdin.buffer.read().decode('utf-8'))", "json.dump([config.test_runner(text) for text in texts], sys.stdout)"],
+      join(PR_CHECK, "lib"),
+      RUNNER_INPUTS.map(({ text }) => text),
+    ) as [string | null, string | null][];
+    expect(answers.map(([name]) => name)).toEqual(RUNNER_INPUTS.map(({ name }) => name));
+    RUNNER_INPUTS.forEach(({ is, unread }, index) => {
+      const says = answers[index]?.[1] ?? null;
+      if (unread === null) expect(says, is).toBeNull();
+      else expect([says?.includes(CHECK_SAYS[unread]), says?.includes("`Test runner`")], `${is}: ${String(says)}`).toEqual([true, true]);
+    });
+    // A value of another type is named by its JSON type, an object among them, which the check's reader parses into a list.
+    const typed = (is: string): string | null | undefined => answers[RUNNER_INPUTS.findIndex((input) => input.is === is)]?.[1];
+    expect([typed("null"), typed("a number"), typed("an array of a name"), typed("an object")]).toEqual(["null", "number", "array", "object"].map((type) => `\`Test runner\` holds a JSON ${type}${VALUE}`));
+  });
+
+  it("reads each object a base can hold at `agentory/config.json` to one answer in the daemon and in the pull request check: bytes that are no UTF-8 as the same name, a folder and a link as a file that does not parse, and a submodule's commit the repository lacks and no object as no file (acceptance rows 1 to 4 of #1795, H1)", async () => {
+    const { repo } = await runnerWorld.copy(cleanups);
+    const at = join(repo, CONFIG);
+    const put = (bytes: Buffer): void => writeFileSync(at, bytes);
+    const cut = [0xff, 0x20, 0xe2, 0x82, 0x74, 0xed, 0xa0, 0x80, 0xf0, 0x9f, 0x98, 0x73];
+    const objects: { is: string; place: () => void; name: string | null; unread: RunnerUnread | null }[] = [
+      { is: "bytes that are no UTF-8 inside the name", place: () => put(Buffer.concat([Buffer.from(`{ "${TEST_RUNNER_KEY}": "s`), Buffer.from(cut), Buffer.from('" }')])), name: "s\ufffd \ufffdt\ufffd\ufffd\ufffd\ufffds", unread: null },
+      { is: "a byte order mark and lines that end in CR LF", place: () => put(Buffer.from(`\ufeff{\r\n  "${TEST_RUNNER_KEY}": "suite"\r\n}\r\n`)), name: "suite", unread: null },
+      {
+        is: "a folder",
+        place: () => {
+          rmSync(at);
+          mkdirSync(at);
+          writeFileSync(join(at, "inner.json"), configWith({ [TEST_RUNNER_KEY]: "suite" }));
+        },
+        name: null,
+        unread: "parse",
+      },
+      {
+        is: "a link to a file that names a check",
+        place: () => {
+          rmSync(at, { recursive: true });
+          writeFileSync(join(repo, "agentory", "other.json"), configWith({ [TEST_RUNNER_KEY]: "suite" }));
+          symlinkSync("other.json", at);
+        },
+        name: null,
+        unread: "parse",
+      },
+      { is: "no object", place: () => rmSync(at), name: null, unread: null },
+    ];
+    const commits = objects.map(({ is, place }) => {
+      place();
+      commitAll(repo, `chore: ${is}`);
+      return git(repo, "rev-parse", "HEAD").trim();
+    });
+    git(repo, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},${CONFIG}`);
+    git(repo, "commit", "--quiet", "-m", "chore: a submodule's commit");
+    commits.push(git(repo, "rev-parse", "HEAD").trim());
+    const expected = [...objects, { is: "a submodule's commit", name: null, unread: null }];
+
+    const daemons = await Promise.all(commits.map((commit) => testRunnerAt(repo, [commit])));
+    expect(daemons.map((read, index) => ({ is: expected[index]?.is, name: namedCheck(read), unread: read.is === "unread" ? read.unread : null, unreadable: read.is === "unreadable" }))).toEqual(expected.map(({ is, name, unread }) => ({ is, name, unread, unreadable: false })));
+    const checks = python(
+      [
+        "import importlib.util, json, sys",
+        "spec = importlib.util.spec_from_file_location('chain_check', sys.argv[1])",
+        "cc = importlib.util.module_from_spec(spec)",
+        "sys.modules['chain_check'] = cc",
+        "spec.loader.exec_module(cc)",
+        "repo, commits = json.loads(sys.stdin.buffer.read().decode('utf-8'))",
+        "json.dump([cc.runner_at(repo, 'agentory', commit) for commit in commits], sys.stdout)",
+      ],
+      join(PR_CHECK, "skills", "code-review", "scripts", "chain_check.py"),
+      [repo, commits],
+    ) as [string | null, [string, number, string] | null][];
+    expect(checks.map(([name]) => name)).toEqual(expected.map(({ name }) => name));
+    // A notice stands where a check is named or a value does not read, at the config, and nowhere else.
+    expect(checks.map(([, notice]) => notice?.[0] ?? null)).toEqual(expected.map(({ name, unread }) => (name === null && unread === null ? null : CONFIG)));
+    expect(checks.map(([, notice]) => notice?.[2].includes(CHECK_SAYS.parse) ?? false)).toEqual(expected.map(({ unread }) => unread === "parse"));
   });
 
   it("reads this repository's own config.json as the local run, since it names no check (acceptance row 34 of #1795)", () => {
