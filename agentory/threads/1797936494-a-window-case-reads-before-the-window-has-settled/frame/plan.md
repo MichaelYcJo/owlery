@@ -17,7 +17,7 @@
 
 ## Overlap with the release
 
-Read on 2026-12-22: the frames of #1739, #1760 and #1786 on their branches. #1739 calls the delegated merge of `apps/desktop/src/daemon/release-merge.ts` and does not change it, and its phase 1 changes `apps/desktop/test/watch-merge.test.ts` and `apps/desktop/test/daemon-release-close.test.ts`. #1760 fixes #1801. No order is owed: the one that merges second merges the base.
+Read on 2026-12-22: the frames of #1739, #1760 and #1786 on their branches. #1739 calls the delegated merge of `apps/desktop/src/daemon/release-merge.ts` and does not change it, and the test files its phases name are none of those this work changes. Both works change `docs/architecture.md` and its Korean edition, in different paragraphs. #1760 fixes #1801. No order is owed: the one that merges second merges the base.
 
 ## Operational impact
 
