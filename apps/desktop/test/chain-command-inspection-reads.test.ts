@@ -146,7 +146,7 @@ describe("the inspection's prompt, from the chain command's records", () => {
     expect(read((await late.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"))).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. ${reads}`]);
   });
 
-  it("names the rows changed since the second round's target alone, where two round records stand (S15 of #1793)", async () => {
+  it("names the rows changed since the second round's target alone, and no commit the second round read, where two round records stand (S15 of #1793)", async () => {
     const on = await commandOn(cleanups, {});
     await on.said(["start"]);
     write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null], [2, "The screenshots.", null]));
@@ -166,7 +166,10 @@ describe("the inspection's prompt, from the chain command's records", () => {
     write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", "ran `true`"], [2, "The screenshots.", "seen at 0123abc"]));
     commitAll(on.repo, "docs: close row 2 of the memo");
     await on.said(["gate"]);
-    const lines = read((await on.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"));
+    const prompt = read((await on.said(["owed"])).prompt);
+    // The fix of round 1's finding stands before round 2's target.
+    expect(prompt).not.toContain(UNREAD_LINE);
+    const lines = prompt.split("\n").filter((line) => line.includes("closing memo"));
     expect(lines).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. Read each by the paragraph of your definition that opens ${MEMO_RULE_LEAD}`]);
   });
 
