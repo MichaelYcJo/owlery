@@ -27,7 +27,7 @@ The narrow runs are the test files `node apps/desktop/scripts/tests-reading.mjs 
 
 **What the work item holds until the run is taken.** The phase writes a row of `gaps.md` that names the run, what it holds (S3) and the orchestrator as who answers it. The row stays open until the orchestrator ran the script at a commit that holds *Scope* item 3, and no broad gate closes it, since the gate skips the file whole.
 
-**How the run is read.** It passes the line where the script exits 0, or where the case fails at an expectation that stands below the two on the builders. In the second case #1632's item holds, and the orchestrator files the other failure after a search of the open issues. Where the case fails above those expectations, or at them, the line was not passed: the row stays open and the pull request does not close #1632.
+**How the run is read.** It passes the line where the script exits 0, or where the case fails at an expectation that stands below the two on the builders. In the second case #1632's item holds, and the orchestrator files the other failure after a search of the open issues. Where the case fails above those expectations, or at them, the line was not passed: the row stays open and the pull request does not close `#1632`.
 
 ## Overlap with the release
 
@@ -51,3 +51,4 @@ The work adds no migration, no environment variable and no dependency. After the
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-22 | What did the reading of the frame against the issue propose? 0 proposals: 0 agree, 0 agree with a change, 0 reject | The frame as the framer handed it back, in the commit that holds this row | AgenticSeal's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-22 | Which prefix the pull request's title takes: `chore:`. The work moves the first line of this repository's own records root, a rule text of the role bundle's core and expectations of test files, and no source under `apps/desktop/src` changes. | Issue #1522, whose title opens with `chore:`, and #1632, whose title opens with `test:`; the diff against `origin/release/next` | the AgenticSeal plugin's `skills/commit-pr-convention/SKILL.md`, its prefix vocabulary |
