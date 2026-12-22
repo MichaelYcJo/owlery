@@ -36,6 +36,11 @@ of *Order of work*; a resumed round reads them as *A resumed round reads
 what changed* gives.
 ```
 
+```aicd
+verdict: fixed db9a9c495
+answer: the round's text is taken as proposed. *A resumed round reads what changed* now has the round hold each sentence it read earlier against the fix diff, and the sentence that has every record read whole binds a round on a new session and sends a resumed one to that rule. The case of S13 holds both, and is red without either. The finding's command still prints `apps/desktop/role-bundle/agents/proofer.md:187`, the sentence as reworded, and `:238`, the rule itself.
+```
+
 ### 2. A round resumes a conversation that a person has gone on with, or that another process still runs
 
 ```aicd
@@ -73,6 +78,11 @@ if (start.goneOnSince(conversation, ran.endedAt)) return null;
 // measures this against the installed CLI and allows the margin it finds.
 ```
 
+```aicd
+verdict: fixed 261511e24
+answer: smaller than the proposal: `goneOnSince` is not taken. As the session starts, past its wait for the machine, `daemon-role-sessions.ts#RoleSessionsSubject.startAnewWhereTaken` asks `ResumeSubject.checkNoneRuns` and then whether the transcript was written later than 1,000 ms after the entry's `endedAt`, and either one, or an answer that cannot be read, starts the round on a new session with its own prompt. It takes the place of `keeps` and `agentLooked`, whose two reads it holds. Claude Code 2.1.354 wrote its last line 2 to 19 ms after its result in 28 starts, and 3 ms after the entry in the run by hand. Commit 57fd03b8b keeps the read of the time from failing on a file beside the project folders. The finding's first command also prints the pane's resume and the bring-in, which stand as they were. What `trail/phases/phase-2.md` calls *An edge that stays* no longer holds, and the wait it names `agentLooked` stands in the new method.
+```
+
 ### 3. A round under a repository's own proofer definition is told to follow a rule that definition does not hold
 
 ```aicd
@@ -93,6 +103,11 @@ The frame leaves open what a round does whose stage runs a repository's own defi
 present). It can start on a new session, by one more condition beside those of H4. Or it can be resumed on a line
 that carries the rule's sentences itself and cites no definition. The first costs such a repository the saving. The
 second states the rule in two places. Either way a case of the decision has to hold it.
+```
+
+```aicd
+verdict: fixed 261511e24
+answer: as `frame/plan.md` *Judgments of the run* decided, a stage that runs a definition of the repository's own goes on with no conversation: one condition in `beginHeadless`, H4 (g), S17, and a case over the daemon under such a workflow, red without the condition.
 ```
 
 ### 4. No case fails where the decision is given a wrong clock, a wrong model or a wrong account, or where the adapter is given no version
@@ -122,6 +137,12 @@ rules: options.version === undefined ? undefined : rulesDigest(text, definition,
 // `rulesOf` then gives null and `RoleRun.rules` is absent, which `keptOf` and `resumeOf` already read as "start fresh".
 ```
 
+```aicd
+verdict: fixed 261511e24
+answer: one case over the daemon runs five rounds: under a chosen model and an account of the person's round 2 goes on, and after the model, the account and the cache's time change each round starts anew. The clock at 0, the model `null` and the account 0 each turn it red. An adapter given no version names no digest before a start or on its run, held by a case of the adapter, so a missing version makes each round start on a new session and the paragraph of `gaps.md` *Not done* is gone. The line of `main.ts` itself stands unchanged, and the finding's `git grep` for `OWLERY_VERSION` in the tests still prints nothing.
+location: `apps/desktop/test/chain-resume.test.ts`, `apps/desktop/src/daemon/adapters/claude.ts`, `apps/desktop/test/claude-role-launch.test.ts`
+```
+
 ### 5. The first pull request's body will say that two stages can go on from an earlier session
 
 ```aicd
@@ -143,6 +164,11 @@ These are the two statements of the frame that leave the frame. The search is on
 so the first verifying round after an update starts fresh. Every inspection starts a new session until phase 3 merges.
 ```
 
+```aicd
+verdict: fixed c67920910
+answer: the orchestrator rewrote both sentences as proposed. The finding's command prints `frame/design.md` *Removes*, which now names the round and leaves the inspection to phase 3, and this record's own quotes.
+```
+
 ### 6. A row left the closing memo without being closed
 
 ```aicd
@@ -156,6 +182,11 @@ Why it matters: commit `91cff9ab1` opened a row on whether a real session's `mes
 
 ```markdown
 | closed The stream of a real session on a login names the lifetime of its cache writes in each call's `message_start`, as the counts of the recorded role stream's `assistant` lines do | answered 2026-12-22 by the orchestrator's measurement for Q1, on a login: each write was kept one hour, and each call's `message_start` named it (`frame/grounding.md` *What the measurement of Q1 showed*) |
+```
+
+```aicd
+verdict: fixed c67920910
+answer: the orchestrator put the row back, marked closed, with the measurement that answered it.
 ```
 
 ## Confirmations
