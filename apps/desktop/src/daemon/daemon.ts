@@ -23,7 +23,7 @@ import type { BranchReading } from "./daemon-work-items";
 import type { StopCounts } from "./stop-record";
 import { SourceReads } from "./source-reads";
 import { removeLeftFolders } from "./gate-folders-left";
-import type { ProcessesRead } from "./gate-leftovers";
+import type { ReadProcesses } from "./gate-leftovers";
 import type { CommitBounds } from "./worktree-stands";
 import type { PortsOptions } from "./worktree-ports";
 import type { DaemonParts, Wiring } from "./daemon-parts";
@@ -113,8 +113,8 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   gateLimitMs?: number;
   /** The folder the folder of each run of a check is made in, and that the daemon's start and each such making remove the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
-  /** How the daemon reads the machine's processes once each run of a check's command has ended (`gate-leftovers.ts#runLeftovers`); `gate-leftovers.ts#readProcesses`, one run of `/bin/ps`, when absent. */
-  readProcesses?: () => Promise<ProcessesRead>;
+  /** How the daemon reads the machine's processes once each run of a check's command has ended, and again before it signals one that run or an earlier one left (`leftover-ends.ts#endRunLeftovers`); `gate-leftovers.ts#readProcesses`, which runs `/bin/ps`, when absent. */
+  readProcesses?: ReadProcesses;
   /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.resumeCut`); `CUT_WAIT_MS` of `daemon-chain-start.ts` when absent. */
   cutWaitMs?: number;
   /** The environment a broad gate's command runs with. When absent, it is a pane's without the variables that say a terminal stands and without the variables and the ports of the pane the daemon was started from (`hooks.ts#withoutPaneVariables`), with the `PATH` the person's interactive login shell prints, which the daemon asks that shell for once (`gate.ts#gateEnvironment`). */

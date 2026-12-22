@@ -121,7 +121,9 @@ export const PATH_READERS = {
   "apps/desktop/src/daemon/heavy-runs.ts": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/index.html": ["apps/desktop/test/tests-reading.test.ts"],
   "apps/desktop/src/renderer/press.ts": ["apps/desktop/test/tests-reading.test.ts"],
-  "docs/architecture.md": ["apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
+  // A case holds the sentence of both editions that names the two kinds of a run's folder the code counts.
+  "docs/architecture.ko.md": ["apps/desktop/test/gate-leftovers.test.ts"],
+  "docs/architecture.md": ["apps/desktop/test/gate-leftovers.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/usage-forecast.test.ts", "apps/desktop/test/usage-hold.test.ts"],
   "pr-check/lib/small_change.py": ["apps/desktop/test/tests-reading.test.ts"],
   ".github/scripts/rerun-unstarted.mjs": ["apps/desktop/test/rerun-unstarted.test.ts", "apps/desktop/test/unplaced-checks.test.ts"],
   "scripts/checks-wait.mjs": ["apps/desktop/test/checks-wait.test.ts"],

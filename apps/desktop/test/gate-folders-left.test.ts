@@ -10,7 +10,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { leftRemovedSays, makerGone, removeLeftFolders } from "../src/daemon/gate-folders-left";
+import { leftRemovedSays, removeLeftFolders } from "../src/daemon/gate-folders-left";
+import { makerGone } from "../src/daemon/run-makers";
 import { removeFolder } from "./remove-folder";
 import { until } from "./waits";
 
@@ -78,12 +79,12 @@ describe("the removal of the folders earlier runs left", () => {
     expect(readdirSync(parent).sort()).toEqual(kept.map((each) => each.slice(parent.length + 1)).sort());
   });
 
-  it("leaves every entry whose name is no run's folder that names its maker, and an entry named as one that is a file or a link, whatever it holds (S6)", async () => {
+  it("leaves every entry whose name is no check's run's folder that names its maker, a heavy command's run's folder whose maker has ended among them, and an entry named as one that is a file or a link, whatever it holds (S6)", async () => {
     const parent = folder();
     const ended = endedId();
     const elsewhere = folder();
     writeFileSync(join(elsewhere, "file"), "elsewhere\n");
-    const named = ["owlery-gate-aB3dE6", "owlery-gate-123456", "owlery-gate-case-aB3dE6", "owlery-gate-failures-aB3dE6", `owlery-gate-0${String(ended)}-aB3dE6`, `owlery-gate-${String(ended)}-`, `owlery-gate-${String(ended)}`];
+    const named = ["owlery-gate-aB3dE6", "owlery-gate-123456", "owlery-gate-case-aB3dE6", "owlery-gate-failures-aB3dE6", `owlery-gate-0${String(ended)}-aB3dE6`, `owlery-gate-${String(ended)}-`, `owlery-gate-${String(ended)}`, `owlery-heavy-${String(ended)}-aB3dE6`];
     for (const name of named) mkdirSync(join(parent, name, "tmp"), { recursive: true });
     writeFileSync(join(parent, `owlery-gate-${String(ended)}-file00`), "a file\n");
     symlinkSync(elsewhere, join(parent, `owlery-gate-${String(ended)}-link00`));
