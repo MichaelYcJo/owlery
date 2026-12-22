@@ -34,6 +34,7 @@ import type { RepositoryStore, StoredRepository, StoredWorkItem } from "./reposi
 import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, writableFolder } from "./role-grants";
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
+import { type SessionCache, keptOf, withCache } from "./stage-kept";
 import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { type WorkflowReader, bundleWorkflow } from "./workflow-choice";
@@ -168,6 +169,8 @@ export interface HeadlessSession {
   hold: LaunchCap | null;
   /** What the session's model calls used, added up as each call ended (`budget-hold.ts#withCall`), or null until one ended. */
   calls: Usage | null;
+  /** What the session's model calls said of its context and of its cache, kept as each call ended (`stage-kept.ts#withCache`), or null until one ended, from which its entry of the ledger takes `kept`. */
+  cache: SessionCache | null;
   /** Whether the session's turn reached its `result`, whose usage then stands in its entry of the ledger in place of `calls`. */
   resulted: boolean;
   /** The limit values the session handed over, in the order they arrived, from which its entry of the ledger takes its windows (`stage-windows.ts#stageWindows`). */
@@ -480,6 +483,7 @@ export class RoleSessionsSubject {
       // What each model call used is added up, for the session's entry where it ends with no result, and a session held to a cap in tokens is stopped once the calls reach it.
       if (event.type === "used") {
         session.calls = withCall(session.calls, event.usage);
+        session.cache = withCache(session.cache, event, (this.options.now ?? Date.now)());
         const used = usageTokens(session.calls);
         if (session.hold?.unit === "tokens" && capReached(session.hold, used)) void this.stopHeadless(session, reachedSays(session.hold, used), "limit");
         return;
@@ -623,6 +627,7 @@ export class RoleSessionsSubject {
       writable,
       hold: hold.cap,
       calls: null,
+      cache: null,
       resulted: false,
       limits: [],
     };
@@ -699,14 +704,16 @@ export class RoleSessionsSubject {
    * cost, and null where none reported any, the model it was launched
    * on, which is null for the CLI's own default, the head its run started
    * on, its own id as its agent named it, what its stage of the workflow
-   * gave its launch, and the windows of its account judged from the limit
-   * values it handed over before it ended (`stage-windows.ts#stageWindows`).
+   * gave its launch, the windows of its account judged from the limit
+   * values it handed over before it ended (`stage-windows.ts#stageWindows`),
+   * and how its context and its cache stood after its last model call, with
+   * the rules it was launched under (`stage-kept.ts#keptOf`).
    */
   enter(session: HeadlessSession, state: LedgerEntry["state"], stopped: LedgerEntry["stopped"]): void {
     if (session.entered) return;
     session.entered = true;
     const { info } = session;
-    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given, windows: stageWindows(session.limits) });
+    this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given, windows: stageWindows(session.limits), kept: keptOf(session.cache, session.run?.rules) });
   }
 
   /** The ids of the sessions that wait for the machine, in the order they start (`agent-queue.ts#queueOrder`). */

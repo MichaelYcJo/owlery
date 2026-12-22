@@ -4,7 +4,7 @@
 // sessions run detached from the user's environment"). Owlery never turns a
 // permission check off (docs/roadmap.md, milestone 1).
 import { execFile, spawn } from "node:child_process";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,7 +16,7 @@ import type { PermissionAction, RoleAdapter, RoleEvent, RoleRun, RoleStart } fro
 import { CONFIG_DIR_VARIABLE, claudeLogins, conversationsIn } from "./claude-accounts";
 import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
-import { agentOf, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
+import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { loadWorkflow, stageFor } from "../workflow";
 
 /** How much of the end of what the CLI printed on its error stream a run keeps, in a string's characters. A crash prints its cause last. */
@@ -413,14 +413,26 @@ function limitsOf(record: Record<string, unknown>): RoleEvent[] {
   return windows.length > 0 ? windows : [limitOf(info, info.rateLimitType)];
 }
 
-/** The model calls that opened and have not closed: for each, by the id the stream names it with, its model and its input and cache counts, which its `message_start` carries. */
-export type OpenCalls = Map<string, { model: string; inputTokens: number | null; cacheReadTokens: number | null; cacheWriteTokens: number | null }>;
+/** The model calls that opened and have not closed: for each, by the id the stream names it with, its model, its input and cache counts and how long the provider keeps what it wrote to its cache, which its `message_start` carries. */
+export type OpenCalls = Map<string, { model: string; counted: { inputTokens: number | null; cacheReadTokens: number | null; cacheWriteTokens: number | null }; cacheMs: number | undefined }>;
+
+/** The lifetimes a call's `cache_creation` counts its cache writes under, by the names the API gives them, the shorter first, each in milliseconds. */
+const CACHE_LIFETIMES: readonly (readonly [string, number])[] = [
+  ["ephemeral_5m_input_tokens", 5 * 60_000],
+  ["ephemeral_1h_input_tokens", 60 * 60_000],
+];
+
+/** How long the provider keeps what a call wrote to its cache, from the counts of its usage: the shorter of the lifetimes it wrote tokens under, or nothing where it names none. */
+function cacheMsOf(counts: Record<string, unknown>): number | undefined {
+  const written = recordOrNothing(counts.cache_creation) ?? {};
+  return CACHE_LIFETIMES.find(([name]) => (numberOf(written[name]) ?? 0) > 0)?.[1];
+}
 
 /**
  * What a `stream_event` line, which a launch with `--include-partial-messages`
  * prints for each piece of a call, says of a call's counts. A call's
- * `message_start` is kept in `open` with its model and its input and cache
- * counts, and says nothing yet. Its `message_delta` carries the call's final
+ * `message_start` is kept in `open` with its model, its input and cache
+ * counts and the lifetime of its cache writes, and says nothing yet. Its `message_delta` carries the call's final
  * `output_tokens`, as the call ends: the `assistant` line carries the count
  * as the call opened, 1 for a call that wrote 777 (read 2026-12-16 on 2.1.347).
  * It closes the call and gives one `used` event. A line of another kind of
@@ -434,14 +446,14 @@ function callEventsOf(record: Record<string, unknown>, keyed: boolean, open: Ope
   if (event.type === "message_start") {
     const message = recordOrNothing(event.message);
     const counts = recordOrNothing(message?.usage) ?? {};
-    if (typeof message?.model === "string" && message.model !== "") open.set(id, { model: message.model, inputTokens: numberOf(counts.input_tokens), cacheReadTokens: numberOf(counts.cache_read_input_tokens), cacheWriteTokens: numberOf(counts.cache_creation_input_tokens) });
+    if (typeof message?.model === "string" && message.model !== "") open.set(id, { model: message.model, counted: { inputTokens: numberOf(counts.input_tokens), cacheReadTokens: numberOf(counts.cache_read_input_tokens), cacheWriteTokens: numberOf(counts.cache_creation_input_tokens) }, cacheMs: cacheMsOf(counts) });
     return [];
   }
   const call = open.get(id);
   if (event.type !== "message_delta" || call === undefined) return [];
   open.delete(id);
-  const { model, ...counted } = call;
-  return [{ type: "used", usage: { costUsd: null, converted: !keyed, models: [{ model, ...counted, outputTokens: numberOf(recordOrNothing(event.usage)?.output_tokens), costUsd: null }] } }];
+  const { model, counted, cacheMs } = call;
+  return [{ type: "used", usage: { costUsd: null, converted: !keyed, models: [{ model, ...counted, outputTokens: numberOf(recordOrNothing(event.usage)?.output_tokens), costUsd: null }] }, ...(cacheMs === undefined ? {} : { cacheMs }) }];
 }
 
 /**
@@ -532,8 +544,10 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * and locale. `bundleDir` is the role bundle's folder and `rulesDir` the
  * folder the adapter writes each role's rules file into; an adapter given
  * neither launches no role, and so only the refresh of an account's usage.
+ * `version` is Owlery's, which the digest of a launch's rules covers
+ * (`claude-roles.ts#rulesDigest`), as an empty text where none is given.
  */
-export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string } = {}): RoleAdapter {
+export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string } = {}): RoleAdapter {
   type Lookup = NonNullable<ReturnType<typeof parseLookup>>;
   // Asked of the login shell once per daemon process, for the sessions and the notices together; a lookup that failed is asked again.
   let found: Promise<Lookup> | undefined;
@@ -575,13 +589,15 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * The tools and the places are the pair's grant's, whatever the stage
    * holds. The folder
    * and the file are the user's alone, as the daemon's other files are. The
+   * digest of the rules covers the definition the stage runs, the
+   * repository's own or the bundle's file (`RoleRun.rules`). The
    * session's commands write where `commands` lets them, and are refused the
    * bundle's folder beside what `commands` refuses. They read no file of the
    * folders `commands` names unread, but of the scratch folder and of the
    * folder of shell snapshots that `start` adds once it knows the session's
    * config folder.
    */
-  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"]): RoleLaunch => {
+  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"]): RoleLaunch & { rules: string } => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
     const { bundleDir, rulesDir } = options;
     if (!bundleDir) throw new Error("this adapter was given no role bundle, so it launches no role");
@@ -591,7 +607,8 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
     const rulesFile = join(rulesDir, sessionRulesFileName(role, text));
     writeWholeFile(rulesFile, text);
-    return { bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }) };
+    const definition = stage.definition ?? readFileSync(join(bundleDir, stage.agent), "utf8");
+    return { rules: rulesDigest(text, definition, options.version ?? ""), bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }) };
   };
 
   // The folder the login shell names, which a pane's `claude` reads, and `.claude` of the home where it names none, as Claude Code itself reads it.
@@ -738,7 +755,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
         }
       });
       // The CLI's own process, whose resident memory the daemon reads as the agent's.
-      return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }) };
+      return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }), ...(launch === "refresh" ? {} : { rules: launch.rules }) };
     },
     async notice() {
       try {

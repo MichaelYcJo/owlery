@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, KILL_AFTER_MS } from "../src/daemon/adapters/claude";
-import { TEMPLATE_SAYS, agentOf, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
+import { TEMPLATE_SAYS, agentOf, rulesDigest, rulesText, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import { ROLE_STAGES, type RoleStage } from "../src/shared/protocol-roles";
 import { repositoryModules } from "../src/daemon/inspector-repository";
 import { BUNDLE_MODULES, loadWorkflow, type Stage, stageFor } from "../src/daemon/workflow";
@@ -82,6 +82,23 @@ describe("the Claude adapter's role launch", () => {
     expect(statSync(rulesDir).mode & 0o777).toBe(0o700);
     // The file was written whole: no partial file is left beside it.
     expect(readdirSync(rulesDir)).toEqual([basename(rulesFile)]);
+  });
+
+  it("names on a role's run the digest of the rules file it launched with, the definition its stage runs, the bundle's file or the repository's own, and the version it was given, and none on a refresh (S1)", async () => {
+    const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
+    const adapter = claudeAdapter(env, { bundleDir, rulesDir, version: "0.17.0" });
+    const rulesOf = async (start: Parameters<typeof adapter.start>[0]): Promise<string | undefined> => {
+      const events: RoleEvent[] = [];
+      const started = await adapter.start(start, (event) => events.push(event));
+      await until(() => (events.some((event) => event.type === "exit") ? true : undefined), "the run's exit", { read: () => events });
+      return started.rules;
+    };
+    const bundled = stageOf(PROOFER);
+    const own: Stage = { ...bundled, definition: "The repository's own proofer.\n" };
+    const role = { prompt: "Q", cwd: folder, role: PROOFER, commands: placesIn(folder) };
+    expect(await rulesOf({ ...role, stage: bundled })).toBe(rulesDigest(rulesText(bundleDir, bundled), readFileSync(join(bundleDir, "agents/proofer.md"), "utf8"), "0.17.0"));
+    expect(await rulesOf({ ...role, stage: own })).toBe(rulesDigest(rulesText(bundleDir, own), "The repository's own proofer.\n", "0.17.0"));
+    expect(await rulesOf({ prompt: "Q", cwd: folder, refresh: true })).toBeUndefined();
   });
 
   it("launches a role with the start's dollar cap as `--max-budget-usd` and with `--include-partial-messages`, and reports each model call's counts as the call ends and the turn the CLI ended at the cap as a result with `budget`, its cost marked as billed where the init line names a key (H1, H2, H3)", async () => {

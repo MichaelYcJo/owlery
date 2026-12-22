@@ -52,11 +52,15 @@ export interface FakeAdapterOptions {
   running?: ((folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]>) | null;
 }
 
-/** One model call a fake session makes: what the call used, which the session reports as a `used` event as the call ends, and what the call costs in US dollars, which the session adds up against its start's `budgetUsd`. */
+/** One model call a fake session makes: what the call used, which the session reports as a `used` event as the call ends, how long the provider keeps what it wrote to its cache where a case names it, and what the call costs in US dollars, which the session adds up against its start's `budgetUsd`. */
 export interface FakeCall {
   usage: Usage;
+  cacheMs?: number;
   costUsd: number;
 }
+
+/** The digest of its rules every role's session of the fake adapter names, which launches nothing and so reads no rules. */
+export const FAKE_RULES = "fake-rules";
 
 /** The fake adapter, and what each of its starts was given, in their order, a start it was told to refuse among them: the places of a role's commands and its scratch folder, which it launches nothing to hold, are read there. */
 export type FakeAdapter = RoleAdapter & { readonly starts: RoleStart[] };
@@ -137,7 +141,7 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
         if (stopped) return;
         const made: FakeCall[] = [];
         for (const call of options.calls?.(prompt, role) ?? []) {
-          await report({ type: "used", usage: call.usage });
+          await report({ type: "used", usage: call.usage, ...(call.cacheMs === undefined ? {} : { cacheMs: call.cacheMs }) });
           made.push(call);
           if (stopped) return;
           const spent = made.reduce((sum, each) => sum + each.costUsd, 0);
@@ -162,6 +166,7 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
       // No process runs, so the stop has nothing to wait for.
       const ended = Promise.resolve();
       return Promise.resolve({
+        ...(role === undefined ? {} : { rules: FAKE_RULES }),
         stop: () => {
           stopped = true;
           clearTimeout(timer);

@@ -40,15 +40,18 @@ export function toolResults(body: Record<string, unknown> | null): Record<string
   return messages.flatMap((message) => (Array.isArray(message.content) ? (message.content as Record<string, unknown>[]).filter((block) => block.type === "tool_result") : []));
 }
 
-/** An assistant message of the API, holding the blocks given and the reason it stopped. */
-function message(model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null): Record<string, unknown> {
-  return { id: "msg_stand_in", type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
+/** What a call used as its answer opens, where a check gives the stand-in no other. */
+const STAND_IN_USAGE: Record<string, unknown> = { input_tokens: 1, output_tokens: 1 };
+
+/** An assistant message of the API, holding the blocks given and the reason it stopped, with what the call used as it opened. */
+function message(model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null, usage: Record<string, unknown>): Record<string, unknown> {
+  return { id: "msg_stand_in", type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage };
 }
 
-/** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own. */
-function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>): void {
+/** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own and `usage` as what the call used as it opened. */
+function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>, usage: Record<string, unknown>): void {
   const events = [
-    { type: "message_start", message: message(model, [], null) },
+    { type: "message_start", message: message(model, [], null, usage) },
     { type: "content_block_start", index: 0, content_block: block.type === "tool_use" ? { ...block, input: {} } : { type: "text", text: "" } },
     { type: "content_block_delta", index: 0, delta: block.type === "tool_use" ? { type: "input_json_delta", partial_json: JSON.stringify(block.input) } : { type: "text_delta", text: block.text } },
     { type: "content_block_stop", index: 0 },
@@ -73,9 +76,11 @@ function streamed(response: ServerResponse, model: unknown, block: Block, stop: 
  * It is called when such a request arrives, for the same reason. `headers`
  * gives the headers each streamed answer carries beside its own, such as the
  * usage limit headers a check reads through the CLI, and is called for each
- * answer.
+ * answer. `usage` gives what each streamed answer says its call used as it
+ * opened, by how many tool results the request holds, such as the cache
+ * counts a check reads in the ledger.
  */
-export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({})): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
+export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({}), usage: (results: number) => Record<string, unknown> = () => STAND_IN_USAGE): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
   const received: Received[] = [];
   const server = createServer((request, response) => {
     let text = "";
@@ -105,7 +110,7 @@ export async function startModelStandIn(command: () => string, after: () => read
             : later === undefined
               ? { type: "text", text: STAND_IN_TEXT }
               : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input };
-        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers());
+        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results));
         return;
       }
       // No run showed the CLI ask anything else, a messages request that is not streamed among it, so it is refused by name and printed.

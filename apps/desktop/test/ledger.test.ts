@@ -66,6 +66,7 @@ function entry(startedAt: number, more: Partial<LedgerEntry> = {}): LedgerEntry 
     session: "s-7f3",
     given: { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] },
     windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1_797_775_200_000 }],
+    kept: { context: 87_000, until: 1_797_503_600_000, rules: "3f2a9c1be04d7a55" },
     ...more,
   };
 }
@@ -110,6 +111,16 @@ describe("Ledger", () => {
     const { windows: _, ...before } = entry(1300);
     appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { windows: null })], unread: 0 });
+  });
+
+  it("gives each entry how its stage's session stood as it ended, none for a pane's stage and a broad gate, and a line written before entries named it with none and not as a line it could not read (S2)", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const named = [entry(1000), entry(1100, { kept: { context: 0, until: 5, rules: "r" } }), entry(1200, { usage: null, session: null, kept: null }), entry(1250, { stage: { role: null, stage: "gate" }, chain: { kind: "gate", round: 1 }, kept: null })];
+    for (const added of named) ledger.add(added);
+    const { kept: _, ...before } = entry(1300);
+    appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
+    expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { kept: null })], unread: 0 });
   });
 
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
@@ -258,6 +269,16 @@ describe("Ledger", () => {
       { ...good, windows: [{ window: "seven_day", from: 0.5, to: 0.52 }] },
       { ...good, windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: "1" }] },
       { ...good, windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1 }, "five_hour"] },
+      // How a session stood holds a whole context, a time and a digest that is no empty text.
+      { ...good, kept: "87000" },
+      { ...good, kept: [] },
+      { ...good, kept: { until: 1, rules: "r" } },
+      { ...good, kept: { context: 1.5, until: 1, rules: "r" } },
+      { ...good, kept: { context: -1, until: 1, rules: "r" } },
+      { ...good, kept: { context: 1, rules: "r" } },
+      { ...good, kept: { context: 1, until: "1", rules: "r" } },
+      { ...good, kept: { context: 1, until: 1 } },
+      { ...good, kept: { context: 1, until: 1, rules: "" } },
     ];
     const right = [
       entry(1001, { stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 } }),
@@ -278,7 +299,7 @@ describe("Ledger", () => {
       entry(1014, { head: null, session: null, given: null }),
     ];
     // A field the protocol does not name is not given with the entry.
-    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" }, given: { ...good.given, more: "x" }, windows: good.windows!.map((window) => ({ ...window, status: "ok" })) };
+    const more = { ...entry(1005), vendor: "x", stage: { role: "proofer", stage: "round", more: "x" }, chain: { kind: "round", round: 1, more: "x" }, usage: { ...good.usage, raw: "x", models: [{ ...model, raw: "x" }] }, account: { id: 0, name: "System default", folder: "x" }, given: { ...good.given, more: "x" }, windows: good.windows!.map((window) => ({ ...window, status: "ok" })), kept: { ...good.kept, more: "x" } };
     // A line a build before the chain's stage was named wrote: every field but `chain`.
     const { chain: _, ...earlier } = entry(1011);
     writeFileSync(join(runDir, "ledger.jsonl"), `${[...wrong, ...right, more, earlier].map((value) => JSON.stringify(value)).join("\n")}\n`);

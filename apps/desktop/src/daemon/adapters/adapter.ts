@@ -17,8 +17,8 @@ export type RoleEvent =
   | { type: "text"; text: string }
   // The end of the turn: the whole answer, or the error's text where `isError`; what the turn used, and null where the agent reported neither a cost nor a model's tokens. `budget` is true where the turn ended because it reached the dollar cap `RoleStart.budgetUsd` gave, which is an error too, and is absent at every other end.
   | { type: "result"; text: string; isError: boolean; usage: Usage | null; budget?: true }
-  // What one model call of the turn used, reported as the call ends and before the turn's `result`: one model, with its four counts as they stood at the call's end, and no cost, on the turn and on the model. `converted` is as the adapter reads the session's login. An adapter whose agent does not report a call as it ends reports none.
-  | { type: "used"; usage: Usage }
+  // What one model call of the turn used, reported as the call ends and before the turn's `result`: one model, with its four counts as they stood at the call's end, and no cost, on the turn and on the model. `converted` is as the adapter reads the session's login. An adapter whose agent does not report a call as it ends reports none. `cacheMs` is how long, in milliseconds, the provider keeps what the call wrote to its cache, the shorter where the call named two lifetimes, and is absent where it wrote nothing there or its agent names no lifetime.
+  | { type: "used"; usage: Usage; cacheMs?: number }
   // The agent's process ended. `errorOutput` is the last of what it printed on its error stream, and empty where it printed nothing there. Nothing follows it.
   | { type: "exit"; exitCode: number; errorOutput: string }
   // The agent asks to make one call, and makes none of it before `RoleRun.answer` is called with this `id`. `path` is the file a read or a write names, and null otherwise. `text` is what a person reads of the call: the path, the command, or the call's input, 2,000 characters at most, and a cut text ends with a mark that says so.
@@ -36,6 +36,8 @@ export interface RoleRun {
   stop(): Promise<void>;
   /** The id of the agent's own process, which the daemon reads the resident memory of, or none where the adapter runs no process of its own, as the fake adapter does. */
   readonly pid?: number;
+  /** A digest of the rules a role's session was launched under: its rules text, its agent's definition and Owlery's version, so two sessions of one digest were given the same rules. The daemon only compares it with another of the same adapter's. None for a refresh, and where the adapter gives a session no rules it can name. */
+  readonly rules?: string;
   /** Answers the request `id`: the call runs, or the agent is told `reason`. An id the run does not wait on is ignored. */
   answer(id: string, answer: { allow: true } | { allow: false; reason: string }): void;
 }

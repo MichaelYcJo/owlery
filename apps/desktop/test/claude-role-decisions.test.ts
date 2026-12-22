@@ -10,7 +10,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudeAdapter, roleCheck } from "../src/daemon/adapters/claude";
-import { sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
+import { rulesDigest, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { cleanups, scratchBundle, script, temporaryFolder } from "./claude-adapter-cases";
 
@@ -70,6 +70,15 @@ describe("the first line of a role launch", () => {
 
   it("waits for another line where the line is neither: another system line, a message, or no JSON", () => {
     for (const line of ['{"type":"system","subtype":"hook_started"}', '{"type":"assistant","message":{"content":[]}}', "not json", "null", ""]) expect(roleCheck(line, "owlery:proofer"), line).toEqual({ seen: false, failure: null });
+  });
+});
+
+describe("rulesDigest", () => {
+  it("gives one digest for the same rules, and another where the rules text, the agent's definition or Owlery's version differs, or where text moves from one of them to the next (S1)", () => {
+    const digest = rulesDigest("rules", "definition", "0.17.0");
+    expect(rulesDigest("rules", "definition", "0.17.0")).toBe(digest);
+    const others = [rulesDigest("rules.", "definition", "0.17.0"), rulesDigest("rules", "definition.", "0.17.0"), rulesDigest("rules", "definition", "0.17.1"), rulesDigest("rulesd", "efinition", "0.17.0")];
+    expect(new Set([digest, ...others]).size).toBe(5);
   });
 });
 
