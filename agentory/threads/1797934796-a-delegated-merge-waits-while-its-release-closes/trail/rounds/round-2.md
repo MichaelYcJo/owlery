@@ -47,6 +47,11 @@ for (const { item } of this.uses.store.workItems()) {
 // imports: `declaredAt` from "./settle-removal", `ROOT` from "../shared/protocol-repository"; `relative` of "node:path" is no longer used
 ```
 
+```aicd
+verdict: fixed 0f93e1d5b
+answer: `openClose` finds the routing at the branch's head with `settle-removal.ts#declaredAt`, as proposed, whatever the worktree shows. Where the branch commits more than one routing for its name, one that gives the merge to another party than Owlery is enough for the close to wait. Where git cannot read a routing, that read of the close fails, keeps git's words as its sentence and merges nothing, and the next read tries again. One table of cases in `daemon-release-settle.test.ts` holds the three states of the finding and these two, each red without the fix. The case "leaves out, while the release holds" now also has the delegated branch carry another branch's routing, which changes nothing for it. The nit's comment names the read of `followClose` too.
+```
+
 ## Confirmations
 
 ```aicd
