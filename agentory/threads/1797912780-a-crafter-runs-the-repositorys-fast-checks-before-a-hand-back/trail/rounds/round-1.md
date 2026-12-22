@@ -38,6 +38,12 @@ failure on another path, and repair nothing in it.
 
 `docs/architecture.md` then says "It repairs a failure on a path the branch changed outside the work item's directory, commits the repair and runs the command again, corrects a record it writes without committing it, names a failure on any other path without repairing it, and records ...". The Korean edition, the frame's two `to:` texts, row S4, the changelog and the pinned sentence at `role-bundle-texts.test.ts:161` follow.
 
+```aicd
+verdict: fixed a620a68a6
+answer: The repair and commit now hold to a path the branch changed outside the work item's directory; a record there that the crafter's Job lets it write is corrected uncommitted, and any other is named as a failure on another path. The pinned sentence was seen red with `agentic red --from 93d310051` over the verify skill. `git grep -n -c -E 'on a path the branch changed|브랜치가 바꾼 경로에서 실패하면'` at ee1b7a814 still prints changelog.md, frame/design.md, role-bundle-texts.test.ts and docs/architecture.md, each with the new words that go on to "outside the work item's directory", and phase-1.md and this record, which are history; a search, so a sample. The range 7826a9b5b..ee1b7a814 was read to line 460 of 460 and showed no statement HEAD contradicts.
+location: `apps/desktop/role-bundle/skills/verify/SKILL.md`, `apps/desktop/test/role-bundle-texts.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1797912780-a-crafter-runs-the-repositorys-fast-checks-before-a-hand-back/frame/design.md`, `agentory/threads/1797912780-a-crafter-runs-the-repositorys-fast-checks-before-a-hand-back/changelog.md`
+```
+
 ### 2. No case holds that the prompt of a pass on line comments names the command
 
 ```aicd
@@ -54,6 +60,11 @@ The code keeps the promise today: a probe that gave the prompt a command found i
 ```ts
     // The prompt ends with the heavy runs, the line on the fast checks last (S1 of #1796).
     expect(lines.slice(-NO_RUNS_LINES.length)).toEqual(NO_RUNS_LINES);
+```
+
+```aicd
+verdict: fixed ee1b7a814
+answer: The case on the line comments pass now holds that the prompt ends with the heavy runs. It was seen red with `...heavyRunsLines(given.runs),` taken out of comments-prompt.ts by `agentic mutate`.
 ```
 
 ### 3. `records-place.ts` grew past the guide with a reader that belongs to its second subject
@@ -78,6 +89,11 @@ Move `readHeavyCommands`, `heavyCommandsIn`, `heavyCommandsFrom`, the keys
 The new module imports `configFrom`, `configTextOf` and `rootOf` from
 `records-place.ts`. Each import and each comment that cites a moved name as
 `records-place.ts#<name>` points at the new module.
+```
+
+```aicd
+verdict: deferred #1682
+answer: The split of records-place.ts is that open issue's, and it moves calls in modules this change does not touch. The orchestrator posts the comment there.
 ```
 
 ## Confirmations
