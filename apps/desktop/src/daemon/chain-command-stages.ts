@@ -20,7 +20,7 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, gateAgainSays, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
 import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
@@ -38,6 +38,7 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
@@ -260,6 +261,10 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * and no round record stands, it prints the step `build` with the phase and
  * the plan's phases, or `unplanned`, with a sentence (`BUILD_IN_A_PANE`),
  * and hands no stage: the crafter's build runs in the daemon's chain alone.
+ * Where the step is a check or the inspection and the memo the head holds has
+ * an open row the inspection cannot clear, it prints the step `memo` with the
+ * step it stands before (`before`), the round and the sentence the daemon's
+ * chain stops with (`memo-hold.ts#inspectionRowsStop`), and hands no stage.
  * Where the step is the inspection and the branch changed the inspector
  * module the work item's workflow names, it refuses with the paths it
  * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Where
@@ -314,6 +319,10 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return none({ step: "cleared", round: step.round, commit: step.at });
   }
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
+  if (step.is === "gate" || step.is === "inspection") {
+    const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
+    if (stops !== null) return none({ step: "memo", before: step.is, round: step.round, says: chainStoppedSays(stops) });
+  }
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
@@ -535,7 +544,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the base's list of accepted inspectors leaves the module out or does not
  * read (`chain-command-here.ts#acceptedHere`), where the workflow or the
  * module does not read and where the branch changed the module
- * (`chain-command-here.ts#inspectorHere`).
+ * (`chain-command-here.ts#inspectorHere`). It refuses in the same way over an
+ * open row of the head's memo that `owed` prints the step `memo` for.
  */
 export async function gate(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -548,6 +558,8 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   await inspectorHere(at, base, owedNow.workflow);
   const place = placeOf(at);
   const { check } = step;
+  const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
+  if (stops !== null) throw new Refusal(chainStoppedSays(stops));
   const first = await gateRun(context, at.worktree, place, standing, base, check, false);
   let passed = first;
   let earlier: { says: string; left: string | null } | null = null;

@@ -479,6 +479,19 @@ describe("the role bundle", () => {
       expect(flat, said).toContain(said);
   });
 
+  it("tells a pane's session what the step `memo` means: which row it names, what mends one, and that the memo is committed alone before `owed` runs again, since the command reads the head's memo (S6 and S12 of #1792)", () => {
+    const row = read("skills/inspection/SKILL.md").split("\n").find((line) => line.startsWith("| `memo` |"));
+    for (const said of [
+      "The work item's `gaps.md`, as the head holds it, has an open row the inspection cannot clear.",
+      "`says` names each such row and why, and `before` the step the stop stands before, `gate` or `inspection`, which has not started.",
+      "Close the row where a run or a record answered its item.",
+      "or spell the kind the row is where it stands open at the inspection.",
+      "Commit the memo alone and run `owed`.",
+      "The command reads the memo the head holds, so `owed` prints `memo` again until the mend is committed.",
+    ])
+      expect(row, said).toContain(said);
+  });
+
   it("tells a pane's session, in *The loop*, to run `drops` once every conflict of a merge is staged and before it commits the merge, to restore each run it did not mean to drop and run it again, and to write in the merge commit's message where each run left went or that it was dropped on purpose and why (A12 of #825)", () => {
     const loop = /^## The loop\n([\s\S]*?)^## /mu.exec(read("skills/inspection/SKILL.md"))?.[1]?.replace(/\s+/gu, " ") ?? "";
     for (const said of [

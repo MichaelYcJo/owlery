@@ -1,15 +1,17 @@
 // layer: process
 // Which rows of a work item's closing memo stop a crafter stage's record
-// commit, and why (`src/daemon/memo-hold.ts`, H3 of #1792): each case calls
-// the judgment on a repository of its own, with rows and coordinates it
-// writes. How a stage's record commit and its prompt read it stands in
-// `build-stages.test.ts`, `gate-failure-stages.test.ts` and, for the passes
-// of a pane, `chain-command-memo.test.ts`.
-import { linkSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+// commit, and which stop a check and the inspection, and why
+// (`src/daemon/memo-hold.ts`, H3 of #1792): each case calls the judgment on a
+// repository of its own, with rows and coordinates it writes. How a stage's
+// record commit and its prompt read it stands in `build-stages.test.ts` and
+// `gate-failure-stages.test.ts`, how the daemon's chain reads it before the
+// gate and the inspection in `chain-memo.test.ts`, and both in a pane in
+// `chain-command-memo.test.ts`.
+import { linkSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type MemoRow, readClosingMemo } from "../src/daemon/closing-memo";
-import { ROWS_HOLD_UNTIL, closedRowsHeld, openRowsHeld, stageRowsStop } from "../src/daemon/memo-hold";
+import { ROWS_HOLD_UNTIL, closedRowsHeld, inspectionRowsStop, openRowsHeld, stageRowsStop } from "../src/daemon/memo-hold";
 import { MEMO, OLD_FORM_MEMO, memoOf, planOf } from "./chain-roles";
 import { type Cleanups, DIRECTORY, commitAll, head, write } from "./chain-work-item";
 import { git, temporaryRepository } from "./repositories";
@@ -135,5 +137,40 @@ describe("the hold on a closing memo's rows", () => {
     expect((await stageRowsStop(at, [closed(1, "seen")], at.head))?.why).toBe(`${says}${closedWhy}. In that form ${closures}`);
     expect(await stageRowsStop(at, [closed(1, "seen")], NOWHERE)).toEqual({ why: expect.stringMatching(/^the rows of the closing memo .+gaps\.md cannot be held to the memo at fffffff, where the stage started, and git said "fatal: .+"$/u) as string, until: "git gives that memo" });
     expect(await stageRowsStop(at, [open(1, "the person")], at.head)).toBeNull();
+  });
+
+  it("stops the inspection over each open row of the head's memo that says no kind, whose coordinate does not resolve or that was due before it, in the memo's order, and says what closes a row and that the mend is committed; the worktree's memo is not read (S6 of #1792)", async () => {
+    const { worktree, at } = held();
+    const stops = (commit: string) => inspectionRowsStop({ ...at, head: commit });
+    write(worktree, MEMO, memoOf({ answerer: "before the inspection: phase 2" }, { answerer: "the person" }, { answerer: "the orchestrator" }, { answerer: "a later act, phase 9" }));
+    expect(await stops(at.head)).toBeNull();
+    const commit = commitAll(worktree, "chore: write the closing memo");
+    write(worktree, MEMO, memoOf({ answerer: "the person" }));
+    expect(await stops(commit)).toBe(
+      [
+        `the closing memo ${MEMO} at the head ${commit.slice(0, 7)} holds an open row the inspection cannot clear: `,
+        "row 1 at line 5 is open, and its `answerer:` line opens with `before the inspection`, and no stage closed it; ",
+        "row 3 at line 19 is open, and its `answerer:` line opens with no kind of open row; ",
+        `row 4 at line 26 is open, and its \`answerer:\` line names phase 9, and frame/plan.md at the head ${commit.slice(0, 7)} holds no such phase. `,
+        "A row that stands open at the inspection opens its `answerer:` line with one of \"the broad gate\", \"a later act, phase <N>\", \"the pull request checks, `<path>`\", \"the person\", with a coordinate that resolves, ",
+        "and any other row is closed by `state: closed` and a `closure:` line that opens with one of \"ran `<command>` at `<commit>`\", \"recorded in `<path>`\". ",
+        "Commit the mended memo before the chain is started again, because this step reads the memo the head holds",
+      ].join(""),
+    );
+  });
+
+  it("stops the inspection over no row closed in free text, no memo that does not read, a removed one and none, and says what git said where it cannot give the memo (S5 and S8 of #1792)", async () => {
+    const { worktree, at } = held();
+    const stops = (commit: string) => inspectionRowsStop({ ...at, head: commit });
+    const unspelt = memoOf({ answerer: "the orchestrator" });
+    const read = ["old form", "unread", "no block", "rows", "none"].map((is, index) => [is, [OLD_FORM_MEMO, unspelt.replace("state: open", "state: done"), "# Closing memo\n", memoOf({ answerer: "before the inspection", closure: "seen on screen" }), "# Closing memo\n\n```aicd\nunverified: none\ngrounds: Every run was taken.\n```\n"][index] ?? ""] as const);
+    for (const [is, memo] of read) {
+      write(worktree, MEMO, memo);
+      expect(readClosingMemo(memo).is).toBe(is);
+      expect(await stops(commitAll(worktree, `chore: write a memo that reads ${is}`)), is).toBeNull();
+    }
+    rmSync(join(worktree, MEMO));
+    expect(await stops(commitAll(worktree, "chore: remove the memo"))).toBeNull();
+    expect(await stops(NOWHERE)).toMatch(/^the closing memo .+gaps\.md at the head fffffff cannot be read, and git said "fatal: .+"$/u);
   });
 });

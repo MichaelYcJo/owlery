@@ -6,7 +6,12 @@
 // whether the phase, the commit or the path an opening names is there,
 // against git and the worktree, and which rows of a memo are held at all.
 //
-// A crafter stage's record commit reads it (`stage-commit.ts#memoStops`).
+// A crafter stage's record commit reads it (`stage-commit.ts#memoStops`), and
+// so do the start of a check and of the inspection, over the memo the head
+// holds (`inspectionRowsStop`): in the daemon's chain
+// `daemon-gate.ts#GateSubject.runGate` and
+// `daemon-chain-run.ts#ChainRunSubject.runInspection`, and in the chain
+// command `owed` and `gate` (`chain-command-stages.ts`).
 // A coordinate is text a role wrote. No command is run from one, a path is
 // asked of git only where it is a plain path below the top, behind `--` and
 // as a literal pathspec, and a commit's digits reach git on its input. The
@@ -164,15 +169,19 @@ export async function closedRowsHeld(at: HeldAt, rows: readonly MemoRow[], start
   return held;
 }
 
+/** Held rows as a sentence names them, each with its id, its line and why. */
+const rowsSay = (held: readonly HeldRow[]): string => held.map(({ id, line, why }) => `row ${String(id)} at line ${String(line)} ${why}`).join("; ");
+
+/** A line's openings as a sentence names them, each as the form spells it. */
+const quoted = (openings: Readonly<Record<string, string>>): string => Object.values(openings).map((opening) => `"${opening}"`).join(", ");
+
 /** The sentence, with no stop at its end, that names held rows of the memo at `path`, each with its id, its line and why, and then the openings a line of theirs takes. */
 export function heldSays(path: string, held: readonly HeldRow[]): string {
-  const rows = held.map(({ id, line, why }) => `row ${String(id)} at line ${String(line)} ${why}`).join("; ");
-  const quoted = (openings: Readonly<Record<string, string>>): string => Object.values(openings).map((opening) => `"${opening}"`).join(", ");
   const takes = [
     ...(held.some(({ of }) => of === "answerer") ? [`an open row's \`answerer:\` line opens with one of ${quoted(ANSWERER_OPENINGS)}`] : []),
     ...(held.some(({ of }) => of === "closure") ? [`a closed row's \`closure:\` line opens with one of ${quoted(CLOSURE_OPENINGS)}`] : []),
   ].join(", and ");
-  return `the closing memo ${path} holds a row out of its form: ${rows}. In that form ${takes}`;
+  return `the closing memo ${path} holds a row out of its form: ${rowsSay(held)}. In that form ${takes}`;
 }
 
 /**
@@ -191,4 +200,37 @@ export async function stageRowsStop(at: HeldAt, rows: readonly MemoRow[], starte
     return { why: `the rows of the closing memo ${path} cannot be held to the memo at ${started.slice(0, 7)}, where the stage started, ${gitSaid(error)}`, until: "git gives that memo" };
   }
   return held.length === 0 ? null : { why: heldSays(path, held), until: ROWS_HOLD_UNTIL };
+}
+
+/**
+ * Why a check of the inspector module and the inspection do not start over
+ * the closing memo the head holds, as a sentence with no stop at its end, or
+ * null where no row stops them (H3 of #1792). A row stops them where it is
+ * open and is held as a crafter stage's record commit holds it
+ * (`openRowsHeld`), or where its kind says that a stage closes it before the
+ * inspection. The sentence names each such row in the memo's order, says how
+ * a row is mended or closed, and says that the mend is committed, since the
+ * worktree's memo is not read. No closed row is read, and a memo that reads
+ * as anything but rows, or that the head does not hold as a file, stops
+ * nothing here. Where git cannot give the memo, the sentence says what git
+ * said.
+ */
+export async function inspectionRowsStop(at: HeldAt): Promise<string | null> {
+  const path = relative(at.worktree, join(at.directory, CLOSING_MEMO_FILE)).split("\\").join("/");
+  const memo = `the closing memo ${path} at the head ${at.head.slice(0, 7)}`;
+  let text: string | null;
+  try {
+    const found = await fileAt(at.worktree, at.head, path);
+    text = found.is === "file" ? found.text : null;
+  } catch (error) {
+    return `${memo} cannot be read, ${gitSaid(error)}`;
+  }
+  const reading = text === null ? null : readClosingMemo(text);
+  if (reading?.is !== "rows") return null;
+  const due = reading.rows.filter(({ state, answerer }) => state === "open" && answererOpening(answerer)?.kind === "beforeInspection");
+  const { beforeInspection, ...standing } = ANSWERER_OPENINGS;
+  const owed = due.map(({ id, line }): HeldRow => ({ id, line, of: "answerer", why: `is open, and its \`answerer:\` line opens with \`${beforeInspection}\`, and no stage closed it` }));
+  const held = [...(await openRowsHeld(at, reading.rows)), ...owed].sort((a, b) => a.line - b.line);
+  if (held.length === 0) return null;
+  return `${memo} holds an open row the inspection cannot clear: ${rowsSay(held)}. A row that stands open at the inspection opens its \`answerer:\` line with one of ${quoted(standing)}, with a coordinate that resolves, and any other row is closed by \`state: closed\` and a \`closure:\` line that opens with one of ${quoted(CLOSURE_OPENINGS)}. Commit the mended memo before the chain is started again, because this step reads the memo the head holds`;
 }

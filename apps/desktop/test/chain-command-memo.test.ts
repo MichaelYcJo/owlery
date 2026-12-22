@@ -4,11 +4,15 @@
 // after the pass, at the head the pass left, so a row a commit of the pass
 // closed is read against the memo at the newest commit that wrote the record
 // the pass answers (`chain-command-stages.ts#passPlaceOf`). What holds a row
-// is `memo-hold.test.ts`'s. No case starts an agent or reaches a remote.
+// is `memo-hold.test.ts`'s. The step `memo` that `owed` prints before a check
+// and the inspection over an open row of the head's memo stands here too, and
+// the daemon's stop there in `chain-memo.test.ts`. No case starts an agent or reaches a remote.
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ROWS_HOLD_UNTIL } from "../src/daemon/memo-hold";
+import { chainStoppedSays } from "../src/daemon/chain/says";
+import { ROWS_HOLD_UNTIL, inspectionRowsStop } from "../src/daemon/memo-hold";
 import { batchRecordText } from "../src/daemon/comment-batch";
-import { closesBlock, commitFix, givenRound, memoOf, memoSaid } from "./chain-roles";
+import { clean, closesBlock, commitFix, givenRound, memoOf, memoSaid } from "./chain-roles";
 import { TODAY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
 import { commandOn, commandWorld } from "./chain-command-run";
 import { DIRECTORY, cleanups, finds, read } from "./chain-command-cases";
@@ -61,5 +65,31 @@ describe("the closing memo's rows at a pass in a pane", () => {
       expect(await on.said(call), pass).toMatchObject({ recorded: pass });
       expect(commitsAfterMain(on.repo).at(-1)?.paths, pass).toContain(MEMO);
     }
+  });
+});
+
+describe("the closing memo's open rows before the gate and the inspection in a pane", () => {
+  it("`owed` prints the step `memo` with the daemon's sentence in place of the gate and of the inspection, and `gate` refuses with it and runs nothing, until the mend is committed, which owes no round and no second gate (S6, S7 and S12 of #1792)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    /** Commits the memo with the row unspelt, reads the stop, mends it uncommitted and then in a commit, and gives the step owed then. */
+    const stopsAt = async (before: "gate" | "inspection", unspelt: string) => {
+      write(on.repo, MEMO, memoOf({ answerer: unspelt }));
+      const at = commitAll(on.repo, "docs: write the closing memo");
+      const why = await inspectionRowsStop({ worktree: on.repo, directory: join(on.repo, DIRECTORY), head: at });
+      const stop = { step: "memo", before, round: 1, says: chainStoppedSays(why ?? "the memo stops nothing") };
+      expect(await on.said(["owed"])).toEqual(stop);
+      if (before === "gate") expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `${stop.says}\n` });
+      write(on.repo, MEMO, memoOf({ answerer: `the broad gate: ${before}` }));
+      expect(await on.said(["owed"])).toEqual(stop);
+      expect(head(on.repo)).toBe(at);
+      commitAll(on.repo, "docs: spell the closing memo's row");
+      return on.said(["owed"]);
+    };
+    expect(await stopsAt("gate", "the orchestrator")).toEqual({ step: "gate", round: 1, head: head(on.repo), check: "broad gate" });
+    await on.said(["gate"]);
+    expect(await stopsAt("inspection", "before the inspection")).toMatchObject({ step: "inspection", round: 1, commit: head(on.repo) });
   });
 });
