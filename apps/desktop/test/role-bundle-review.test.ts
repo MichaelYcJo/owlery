@@ -565,12 +565,12 @@ describe("the role bundle", () => {
       expect(crafter, said).toContain(said);
   });
 
-  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to no such read; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
+  it("binds whoever makes a fix pass to the read of its range and the work item's records whole, a pane's session as well as the crafter, and a phase to the read of the sentences it adds about the code alone; has a fix pass correct a fact at every place that states it, and has the close block name the search and the places it corrected (S4 of #1179)", () => {
     // Read with each run of white space as one space, so a sentence is found however its lines are wrapped.
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     for (const [file, said] of [
-      // H6 of #1179: the rule binds a fix pass, and a phase closes with no read of its range.
-      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
+      // H6 of #1179: the rule binds a fix pass. A phase reads the sentences it adds about the code (#1786), and leaves the rest of its range to the round.
+      ["agents/crafter.md", "**Before a fix pass hands back, its range and the work item's records are read whole against HEAD.** A phase closes with no read of its range beyond the sentences the rule *Before a build or a pass hands back, each sentence it adds about the code is read against the code* names: the round that follows it reads the phase's diff and the work item's records in its own context. In a fix pass, after your last commit, read every hunk of your range's diff"],
       ["agents/crafter.md", "At a build and in a fix pass, fix every statement HEAD contradicts that your work or this read shows you in a file your *Job* lets you write."],
       ["agents/crafter.md", "in a fix pass the account the rule *Before a fix pass hands back, its range and the work item's records are read whole against HEAD* asks for,"],
       // The read binds a pane's session that makes the pass itself, and the text says what the crafter's Job and hand-back stand for there (issue #236).
