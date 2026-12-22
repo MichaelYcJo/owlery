@@ -91,3 +91,50 @@ Rounds 3 and 4 were written after the block above, so this run audits the whole 
 target: ade0b1585ea5a9645de5ff37ae6a67200e8baad4 against dc924f3bf2929e609ed3817072e6ac9fcb3400c6
 Verdict: cleared
 ```
+
+# Third inspection, at 3d4b49edc
+
+This run audits the second part, phases 4 and 5 with rounds 5 to 7, against a base that holds the first part as #1804. `<clone>` is this run's own clone at the audited commit, in its scratch folder. Each break ran there with `agentic mutate`, over the cases named, which passed first.
+
+## Claims re-run
+
+| Claim | Source | Command | Result |
+|---|---|---|---|
+| The order owes no broad gate where the base names a check, and owes it where none is named | `trail/phases/phase-4.md` *Mutations* | two breaks of `apps/desktop/src/daemon/chain/step.ts#checkOwed`, with `test/chain-test-runner.test.ts` and `test/gate-checks-values.test.ts` | holds: 2 red |
+| The key is read at round 1's base and then the stored ones, never at the head; a run of the broad gate in the record is read by no step under a name; a cleared inspection with no such run holds | `trail/phases/phase-4.md` *Mutations* | four breaks of `apps/desktop/src/daemon/chain/standing.ts`, with `test/chain-test-runner.test.ts` and `test/pr-check-gate.test.ts` | holds: 4 red |
+| A name that a merge of the base brings lapses the inspection of a branch that changes a workflow | `trail/rounds/round-5.md` finding 1 | the lapse taken out of `apps/desktop/src/daemon/chain/standing.ts`, with the same two files | holds: red |
+| One cleared inspection settles a merge after the inspected commit, under a name or none | `trail/rounds/round-6.md` finding 1, `trail/rounds/round-7.md` *Probes* | the merges left out of `apps/desktop/src/daemon/commit-reads.ts#newestCommitOutside`, and the closing records left out in `standing.ts` where they alone differ | holds: 2 red, the first by the two cases of row 27a that round 7 names |
+| The inspection's stage hands the branch's changes of the check, and no notes of a broad gate the order does not read | `trail/phases/phase-4.md` *Mutations* | two breaks of `apps/desktop/src/daemon/stage-records.ts`, with `test/chain-test-runner.test.ts` | holds: 2 red |
+| A pane's chain reads the key at its base, and `gate` says why it runs where the value does not read | `trail/phases/phase-4.md` *Mutations* | two breaks of `apps/desktop/src/daemon/chain-command-stages.ts`, with `test/chain-test-runner.test.ts` | holds: 2 red |
+| The prompt names the check in place of the gate's record, says the absent run is no ground, and names workflows under a name alone | `trail/phases/phase-4.md` *Mutations* | two breaks of `apps/desktop/src/daemon/chain/test-runner-lines.ts` and one of `apps/desktop/src/daemon/chain/prompts.ts`, with `test/chain-prompts.test.ts` | holds: 3 red |
+| The daemon's chain reads the stored bases, and its sentences say which value did not read | `trail/phases/phase-4.md` *Mutations* | one break of `apps/desktop/src/daemon/daemon-chain-run.ts` and two of `apps/desktop/src/daemon/daemon-gate.ts`, with `test/chain-gate.test.ts -t 1795` | holds: 3 red |
+| The sheet and the body say the check stands in the place of the local run | `trail/phases/phase-4.md` *Mutations* | two breaks of `apps/desktop/src/shared/test-runner-says.ts`, with `test/inspection-sheet.test.ts` and `test/pull-request-sections.test.ts` | holds: 2 red |
+| The roles' texts are pinned | `trail/phases/phase-5.md` *Mutations* | two breaks of `apps/desktop/role-bundle/agents/inspector.md` and one of `apps/desktop/role-bundle/skills/core/SKILL.md`, with `test/role-bundle-test-runner.test.ts` | holds: 3 red |
+| The case of U8 fails where the window sends a second hand-over before the answer to the first | `trail/rounds/round-7.md` *Confirmations* | the wait taken out of `apps/desktop/src/renderer/view/unsaved-edits.ts`, with `test/unsaved-edit-kept.test.ts -t "hands the whole text"` | holds: red with `sent sent kept kept`. A first try with `-t U8` gave no baseline: two later cases of the file failed where the filter skipped the cases before them. The file whole passes, 19 of 19 |
+| The removed invariant row and the replaced messages are gone | `frame/design.md` *Removes*, `changelog.md` | `git grep` for the row's words, for the old words of each message and for the sentences that said the chain still runs the gate under a name, a sample | holds: only the case that pins the row's absence names it |
+
+## The change against the issue
+
+| Item of the issue | Read against | Result |
+|---|---|---|
+| *Done when* 1: a repository names the check, and the daemon reads its result on the pull request's head in place of a local broad run | `apps/desktop/src/daemon/chain/step.ts#checkOwed`, `apps/desktop/src/daemon/chain/standing.ts#standingOf`, and the merge of the first part, `apps/desktop/src/daemon/chain/pull-request.ts:162` | holds |
+| The same, *as the core's row states* | `apps/desktop/role-bundle/skills/core/SKILL.md:115` | holds: the row `No merge without the broad gate` states both cases |
+| *Done when* 2: this repository keeps the local broad run | `agentory/config.json`, which the diff does not touch and which holds no `Test runner`; `docs/testing.md:218` gives the reason | holds |
+| *Merged in two pull requests*: the second takes the local run away, writes the roles' texts and the policy documents, and closes the issue | the diff of `apps/desktop/src/daemon/`, `apps/desktop/role-bundle/` and `docs/`, both editions | holds |
+| *Narrowed on 2026-12-22*: the fast checks are #1796's | the diff, which adds no such key | holds |
+| *How the weighing is done*: a text's release moves only where every listed commit is weighed | `apps/desktop/role-bundle/taken.json`, unchanged | holds. What is left goes on #1469 in the closing comment, after this run |
+| The same: the frame names the reading that shows the change acted | `frame/design.md:110` | holds: the entries of `ledger.jsonl` for the stages `gate` and `inspection` |
+| The sentences the diff adds to the documents, the role bundle, both editions of `README.md`, the docstrings and the messages | the code at the audited commit | holds: none contradicted |
+| `changelog.md` | the code at the audited commit and the issue | holds: none contradicted |
+| The fix of #1752, which the issue does not ask for | `apps/desktop/test/unsaved-edit-kept.test.ts`, `frame/plan.md` *Judgments of the run* | one test case and no shipped code. Each of its reads waits on a state the page or the daemon reached |
+
+## Notes
+
+| Record | What HEAD or the issue gives |
+|---|---|
+| `trail/phases/phase-5.md` *Where the frame's words no longer fit* | It says that *Scope* item 10 of `frame/design.md` leaves `skills/implement/SKILL.md` unchanged. `frame/design.md:32` now says that the file changes in one line |
+
+```aicd
+target: 3d4b49edc6cc9988068ad41183aa517219f44f99 against c0f4dfc1470fa36f9f4fc61870b92e8389aadad8
+Verdict: cleared
+```
