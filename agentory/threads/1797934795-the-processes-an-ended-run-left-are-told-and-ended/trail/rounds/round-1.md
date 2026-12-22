@@ -34,6 +34,11 @@ The fix says the paragraph before the second run asks for its turn, so it covers
     if (earlier.left !== null) context.say(earlier.left);
 ```
 
+```aicd
+verdict: fixed 7a26a67b8
+answer: `gate` says the first run's paragraph directly after the line of the run again, as proposed, and its docstring says so. The case that opens "are named before the second run asks for its turn" runs probe 1's command and is red without the line.
+```
+
 ### 2. A process Owlery ended is recorded nowhere where the daemon closes, or a signal ends a pane's `gate`, after the `SIGTERM` went out
 
 ```aicd
@@ -71,6 +76,11 @@ The search printed the two sentences named in `location:`. Statements in other w
           }
 ```
 
+```aicd
+verdict: fixed 7a26a67b8
+answer: The daemon logs, at both places named, what became of each process of this run and of earlier ones, where a signal went out; the words are the pass's own, since the proposed ones also logged where Owlery had ended nothing. In the pane, what the run holds at a signal waits for the ending under way and says the same before the signal is raised, and does neither where no signal went out; the hold now ends after the folder's removal, so a signal during the removal is covered. A process that got the signal and is still there is no longer given as ended but as `not ended: it still ran after Owlery's signal, as Owlery itself ended`, a word H3 does not list. Cases: "get no further signal once a signal ends the command", "of earlier runs that Owlery ended are named too where a signal ends the command", the two that open "are named in the daemon's log", "gives one that got a signal and still holds its id as not ended", and "holds no handler of a signal before the gate runs". `git grep -n -e 'nothing more is recorded' -e 'recorded by no caller'` now prints this record alone, which quotes the old text. A signal to a pane's `gate` after the hold has ended, while the record of a pass is committed, still ends the command with nothing said.
+```
+
 ### 3. The pull request's body will say that a helper in a group of its own is ended only by its arguments and its environment, and Owlery ends one by its descent too
 
 ```aicd
@@ -86,6 +96,11 @@ The search printed this one place. H2, S4 and `docs/architecture.md` name the de
 
 ```text
 A helper that puts itself into a group of its own is ended where its arguments name the run's folder and its environment shows the run, or where it descends from a process that is ended. Before a check runs again because of the load, the same holds for a helper that an earlier check or a heavy command left, once that run has ended.
+```
+
+```aicd
+verdict: fixed 55642d5ee
+answer: *Operational impact* holds the text as given, read against `judgment` and `earlierJudgedOf`. `git grep -n -e 'is ended only where its arguments'` now prints this record alone, which quotes the old text. No case holds a sentence of the frame.
 ```
 
 ## Confirmations
