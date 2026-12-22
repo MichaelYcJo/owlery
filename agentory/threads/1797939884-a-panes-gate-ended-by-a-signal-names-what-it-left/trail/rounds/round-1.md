@@ -37,6 +37,12 @@ function ps(args: readonly string[], again = true): Promise<{ read: ProcessesRea
 }
 ```
 
+```aicd
+verdict: fixed e1377995a
+answer: `gate-leftovers.ts#ps` runs `/bin/ps` once more where a signal that its own limit did not send ended it, so the retry holds for the reading at the run's end, for both runs of `/bin/ps` in each later reading and for those before a second run, which all go through it. A process group of its own was weighed and not taken: in a probe that sent `SIGINT` to the group without pause, 126 of 400 `/bin/ps` started with `detached` still ended by it, so a window stays. A second signal of the group ends the chain command itself (S7c). The race's window is held open by the case "ends what the check's command of `gate` left where a terminal sends its whole process group...", which holds each of the five readings open, sends the signal to the group the case started, and is red without the retry. The old lines handled a start that failed, an exit code, a signal, the size limit and the time limit; the first, second, fourth and fifth still give "not read" after one run, and a signal does after two. The case "is not read where a signal ended the second run too..." holds the signal, an exit code and an end through the handle, as the limit sends it; a probe read that Node gives no signal for a failed start and for the size limit, and no case holds that those two are run once.
+location: `apps/desktop/src/daemon/gate-leftovers.ts`, `apps/desktop/test/leftover-ends.test.ts`, `apps/desktop/test/chain-command-real-signals.test.ts`
+```
+
 ### 2. The frame's handover promises one line on the error output, and the pane prints up to three
 
 ```aicd
@@ -61,6 +67,12 @@ that a signal during the commit of a pass waits for no commit and names the
 processes even where the commit stands.
 ```
 
+```aicd
+verdict: fixed 169506935
+answer: Not as proposed. The text of `frame/design.md` stays as it was framed, and H2, S7, S7b and S7c still read there as before. A dated row of `frame/plan.md` *Judgments of the run* states each departure this finding names, and that the build was judged right in it, so a reader of the frame finds both the plan and what replaced it.
+location: `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md`
+```
+
 ### 3. `## Rule changes`, `## Removes` and *Scope* item 2 leave out what the build changed
 
 ```aicd
@@ -82,6 +94,12 @@ each edition, quoted from the documents at the head. Add the second case to
 `## Removes`, with the case that replaced it and that its promise is reversed.
 Name apps/desktop/src/daemon/chain-command-run-end.ts and
 apps/desktop/test/chain-command-run-end.test.ts in Scope item 2.
+```
+
+```aicd
+verdict: fixed 169506935
+answer: Not as proposed. `## Rule changes`, `## Removes` and *Scope* item 2 of `frame/design.md` stay as they were framed. A second dated row of `frame/plan.md` *Judgments of the run* names each changed document sentence, the `check:` path, the second case removed with its promise reversed, and the module with its test file. `pr.md` says the reversed promise too, since the pull request's body copies `## Removes`.
+location: `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md`
 ```
 
 ### 4. No case holds what a signal says once the ending of earlier runs' leftovers is over
@@ -109,6 +127,11 @@ Why it matters: the hold stands until the run's folder is removed, so a signal c
       expect(on.log.slice(before)).toEqual(["stop", ...said, "removed"]);
     }
   });
+```
+
+```aicd
+verdict: fixed e1377995a
+answer: The record's case stands in `apps/desktop/test/chain-command-run-end.test.ts`, with the issue's number added to its S7. It is red without `unsaid = null;` and red without the condition on `became`, each in a run of its own.
 ```
 
 ## Confirmations
