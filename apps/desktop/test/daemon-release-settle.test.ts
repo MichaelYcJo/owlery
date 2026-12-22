@@ -230,6 +230,26 @@ describe("the settle the daemon starts in a release's close", () => {
     expect([...new Set(run.holds())]).toEqual([NOW - 1]);
   });
 
+  it("keeps the hold lifted once the branch moved past the tip whose settle's pull request a person closed, while other work is open into it (#1739's A6)", async () => {
+    const w = await settling({ release: CLOSING });
+    w.set("branch-92", BRANCH);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+    const run = await w.start();
+    await run.release((release) => release.close?.holdsSince === null);
+    // One of the pull requests that waited merges, and another is still open.
+    w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, "feat: more work", "open")}\n`);
+    git(w.repo, "switch", "--quiet", BRANCH);
+    write(w.repo, "more.txt", "more of the release's work\n");
+    git(w.repo, "add", "--all");
+    git(w.repo, "commit", "--quiet", "-m", "feat: more work");
+    git(w.repo, "push", "--quiet", "origin", BRANCH);
+    git(w.repo, "switch", "--quiet", "main");
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
+    expect(run.latest()?.close?.holdsSince).toBeNull();
+    expect(run.holds().filter((since) => typeof since === "number")).toEqual([]);
+  });
+
   it("lifts the hold where the view of the settle's pull request reads it closed without a merge, which the list still read open, and asks no merge (#1739's A6)", async () => {
     const w = await settling({ release: OWLERY });
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "OPEN" }]));

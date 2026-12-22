@@ -508,6 +508,22 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
     expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 1"]);
   });
 
+  it("stores the pull request merged with no hold where the press's read after the merge fails, though the watch stored the release's hold while the merge was asked (H3)", async () => {
+    const w = await watching((gh) => gh.set("merge-held"), {}, holding);
+    const held = () => w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
+    await held();
+    const answer = w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.callsIn(w.first).some((call) => call.startsWith("pr merge")) ? true : undefined));
+    expect(w.c.workItem(w.first.id)?.pullRequest?.releaseHold).toBeUndefined();
+    w.c.send({ type: "readLists", requestId: 7 });
+    await held();
+    w.gh.set("view-fails-1");
+    w.gh.set("merge-released");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
+    const merged = await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? w.c.workItem(w.first.id)?.pullRequest : undefined));
+    expect([merged?.held, merged?.releaseHold]).toEqual([undefined, undefined]);
+  });
+
   it("holds no merge into another branch of the repository than the release's (A15)", async () => {
     const w = await watching((gh) => gh.set("behind", "0"), {}, { ...holding, branch: "release/old" });
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.state === "merged" ? true : undefined));
@@ -541,6 +557,9 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === HELD ? true : undefined));
     expect([w.first, w.second].map(({ id }) => w.c.workItem(id)?.pullRequest?.releaseHold)).toEqual(["0.8.0", "0.8.0"]);
     expect(w.callsIn(w.second)).toContain(comparePath(head(w.second.worktree)));
+    // The daemon reads both again at once after this turn, as the client came while GitHub was asked, so the sentence is read in each of the lists it sent.
+    const said = w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? m.workItems.flatMap(({ id, pullRequest }) => (id === w.second.id && pullRequest?.held ? [pullRequest.held] : [])) : []));
+    expect([...new Set(said)]).toEqual([HELD]);
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
 });
