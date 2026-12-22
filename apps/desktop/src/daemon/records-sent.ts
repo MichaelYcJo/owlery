@@ -94,6 +94,7 @@ export function backRecordsSent(records: BackRecords): BackRecords {
   return {
     head: records.head,
     record: record === null ? null : { ...record, commit: cutText(record.commit), branch: cutText(record.branch), base: cutText(record.base), item: cutText(record.item), gate: cutText(record.gate), builtBy: record.builtBy.map(cutText), inspectedBy: cutText(record.inspectedBy), model: cutText(record.model), rules: cutText(record.rules) },
+    ...(records.testRunner === undefined ? {} : { testRunner: cutText(records.testRunner) }),
     lapsedBy: lapsedBy === null ? null : { commit: lapsedBy.commit, subject: cutText(lapsedBy.subject) },
     ...(records.earlier === undefined
       ? {}

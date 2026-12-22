@@ -209,7 +209,7 @@ judge is a row of `## Not judged`, never a silent pass.
 | | What | Handling |
 |---|---|---|
 | Probe | a temporary test that settles what reading cannot | the proofer writes it, named `test_tmp_*`, and runs it once; contract rule 7 says where it is deleted and where it stays; what it settled goes into the record's `## Probes` |
-| Regression test | a test that should exist and does not, judged by `skills/verify/SKILL.md` *The narrow command still has to be able to fail*: a rename or a move owes no case written new and no break of a unit, so neither is missing from one | the proofer does not write it: it is a `should` finding whose `location:` names the file it belongs in |
+| Regression test | a test that should exist and does not, judged by `skills/verify/SKILL.md` *The narrow command still has to be able to fail*: a rename or a move that touches no seam that section's table names owes no case written new and no break, so neither is missing from one | the proofer does not write it: it is a `should` finding whose `location:` names the file it belongs in |
 
 Contract rule 7 is about leavings, not files: outside the scratch directory,
 a worktree, a branch or a virtual environment a probe made for itself goes
@@ -231,9 +231,14 @@ stand in a scratch folder* holds no installed dependency. It reads no
 logic of a unit the diff adds, which the build's own break covers
 (`skills/implement/SKILL.md` *2. Implement test-first, and let each rule
 name its test*), and reads the build's claim of that break in stage 2 as
-a claim. A diff that splits no module and removes, moves or narrows no
-case touches no such seam, and the yes to stage 1's third question says
-so. A verifying round lists the seams from the fix diff.
+a claim. It reads there too the build's claim of a seam's break, in the
+phase record or in a close block's `answer:`: that the claim names each seam
+the round listed, that what the break replaced is the seam, and that the run
+held the tests of the modules on both sides of it. A claim that does not is
+no ground that a case holds the seam. A diff that splits no module and
+removes, moves or narrows no case touches no such seam, and the yes to stage
+1's third question says so. A verifying round lists the seams from the fix
+diff.
 
 A fixture chain is `&&`, never `|`: a pipe feeds one command's output to the
 next instead of ordering them, and the chain can sit waiting on stdin with

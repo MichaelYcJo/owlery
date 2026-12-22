@@ -17,12 +17,12 @@
 // on a row whose release takes the word, with its hint and the refusal of its
 // press, and the message of the press of "Take this number". Like every
 // module of this folder, it draws nothing.
+import { asCode } from "../../shared/code-span";
 import type { DraftRelease, ListedIssue } from "../../shared/protocol-github";
 import { type AnswerReleaseNumber, type ListedRelease, type Milestone, type OpenRelease, type OpeningStep, type ReleasePlan, type TakeOnIssues, type TakenNumber, releaseMergeOf, releaseMergeWords, releaseTag, takesWord, waitsForWord } from "../../shared/protocol-release";
 import { DESTINATION_LABELS, type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../../shared/protocol-route";
 import type { WorkItem } from "../../shared/protocol-work-item";
 import { releaseOfWorkItem } from "../../shared/release-members";
-import { asCode } from "./inspection";
 import { NO_PROPOSAL, type ProposalPart, carried } from "./release-proposal";
 
 /** What a closed release's row adds where a draft of its tag waits on GitHub (#1261): its build was made by the package workflow, and the person publishes it. */

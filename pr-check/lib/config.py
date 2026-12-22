@@ -804,3 +804,85 @@ def hotfix_prefix(text):
     if not isinstance(value, str):
         return None, f"`{HOTFIX_KEY}` holds a JSON {json_type(value)}, {HOTFIX_VALUE}"
     return value, None
+
+
+# -- Test runner --------------------------------------------------------------
+#
+# The check on GitHub that runs the repository's suite. The pull request check
+# reads it as the work item's base holds it, and asks for no gate record where
+# it names one (`chain_check.py#runner_at`), so a branch cannot free itself of
+# the record. Owlery's daemon reads the same key through a reader of its own,
+# held to this one by the same inputs in the cases of both
+# (`apps/desktop/test/test-runner-cases.ts`).
+
+RUNNER_KEY = "Test runner"
+RUNNER_LOCAL = "local"
+# The name of Owlery's own check, `chain_check.py#CHECK_NAME`.
+RUNNER_NO_SUITE = "inspection"
+RUNNER_VALUE = (
+    f"and its value is `{RUNNER_LOCAL}` or the name of one check, as GitHub "
+    "lists it on a pull request"
+)
+# Both classes are written out by code point, as the daemon's reader writes
+# them, since `str.splitlines` and `str.strip` take other characters than
+# JavaScript's `trim`.
+LINE_BREAKS = frozenset("\n\v\f\r\x1c\x1d\x1e\x85\u2028\u2029")
+BLANKS = frozenset(
+    "\t\x1f \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
+    "\u2009\u200a\u202f\u205f\u3000\ufeff"
+)
+
+
+def test_runner(text):
+    """`(name, unread)` for the check TEXT, a records root's `config.json`,
+    names under `Test runner`.
+
+      (None, None)    TEXT is None, the object holds no such key, or the key
+                      holds `local`: no check is named
+      (name, None)    the key's string, as it is written
+      (None, unread)  TEXT is no JSON object, the key is written twice, or its
+                      value is no string, an empty string, a string with a
+                      line break or with a blank at either end, or
+                      `inspection`; UNREAD says which, and names the key
+
+    **A value that does not read names no check**, so a typo costs a gate
+    record and never skips one. TEXT is read as the daemon's `JSON.parse`
+    reads it (`as_the_daemon_parses`)."""
+    if text is None:
+        return None, None
+    parsed, why = as_the_daemon_parses(text)
+    if why is not None:
+        return None, f"`{CONFIG}` does not parse as JSON ({why}), so `{RUNNER_KEY}` cannot be read"
+    if not isinstance(parsed, Members):
+        return None, (
+            f"`{CONFIG}` holds a JSON {json_type(parsed)} where the config is one "
+            f"object of keys, so `{RUNNER_KEY}` cannot be read"
+        )
+    found = [value for key, value in parsed if key == RUNNER_KEY]
+    if not found:
+        return None, None
+    if len(found) > 1:
+        return None, doubled_row(RUNNER_KEY, len(found))
+    value = found[0]
+    if not isinstance(value, str):
+        return None, f"`{RUNNER_KEY}` holds a JSON {json_type(value)}, {RUNNER_VALUE}"
+    if value == RUNNER_LOCAL:
+        return None, None
+    if value == "":
+        return None, f"`{RUNNER_KEY}` holds an empty string, {RUNNER_VALUE}"
+    if not LINE_BREAKS.isdisjoint(value):
+        return None, (
+            f"`{RUNNER_KEY}` holds {json.dumps(value)}, which holds a line break, "
+            f"{RUNNER_VALUE}"
+        )
+    if value[0] in BLANKS or value[-1] in BLANKS:
+        return None, (
+            f"`{RUNNER_KEY}` holds {json.dumps(value)}, which has a blank at an "
+            f"end, {RUNNER_VALUE}"
+        )
+    if value == RUNNER_NO_SUITE:
+        return None, (
+            f"`{RUNNER_KEY}` holds `{RUNNER_NO_SUITE}`, Owlery's own check, which "
+            f"runs no suite, {RUNNER_VALUE}"
+        )
+    return value, None

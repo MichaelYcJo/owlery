@@ -30,7 +30,7 @@ import { commentsCarried, withComments } from "./comment-events";
 import { PullRequestCommentsSubject } from "./daemon-pull-request-comments";
 import { type CheckOutputRead, type GhRead, type HandedFailure, KeptOutputs, checkOutputAnswer, handedFailure, readCheckOutput } from "./check-output";
 import { CHAIN_STAGES_KEPT } from "./chain/store";
-import type { ChainBase } from "./chain/standing";
+import { type ChainBase, recordedBase } from "./chain/standing";
 import { ChainStop, StageStopped, pullRequestCarriesSays, pullRequestOpenSays, runningSays, stoppedSays } from "./chain/says";
 import { type MergeReads, OPEN_PULL_REQUEST, type RepositoryFacts, type RepositoryMethods, mergeOwed, pullRequestOwed } from "./chain/pull-request";
 import type { Standing, Step } from "./chain/step";
@@ -58,6 +58,7 @@ import { readMergeMethod } from "./merge-method";
 import { readMergeReviews } from "./merge-reviews";
 import { type MergeTurn, MergeTurns, mergeOrder } from "./merge-turns";
 import { clearedBody, followCleared, sendHead } from "./pull-request-send";
+import { type BaseTestRunner, baseTestRunner, namedCheck, testRunnerAt } from "./test-runner";
 import { type MergeAsk, type RewriteReads, type SaidRewrite, type WatchReads, mergeChosen, mergeRefusedSays, mergeTurn, owesMerge, rewriteFailureSays, rewriteOf, unreadBeforeMerge, unrewrittenSays, watches } from "./pull-request-watch";
 import type { LastLook } from "./last-look";
 import type { Ledger } from "./ledger";
@@ -300,7 +301,8 @@ export class PullRequestSubject {
       const head = await worktreeHead(worktree);
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, baseBranch: base.branch, baseCommit: base.commit, title, bodyFile: body.file, body: () => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt)) });
+      // The bases `daemon-chain-run.ts#ChainRunSubject.chainBase` reads in its order, less the head it takes where none stands, since the head names no check.
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, baseBranch: base.branch, baseCommit: base.commit, title, testRunner: await testRunnerAt(worktree, [await recordedBase(worktree, directory, head), item.baseBranch, item.baseCommit]), bodyFile: body.file, body: (runner) => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt), runner) });
       if (this.closed) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
       this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
@@ -421,7 +423,10 @@ export class PullRequestSubject {
   /**
    * Reads a work item's open pull request again from GitHub, with one call
    * of the person's `gh` (`github.ts#viewPullRequestUpdated`), and stores what it
-   * gives with the commit the stage pushed. Where GitHub's head is not that
+   * gives with the commit the stage pushed, and with the state at GitHub's
+   * head of the check that the work item's stored base, or the base the pull
+   * request merges into, names in `Test runner`, both read again at each read
+   * (`test-runner.ts#baseTestRunner`). Where GitHub's head is not that
    * commit, the read rewrites the body for it where it is a cleared head the
    * branch still stands at, and stores why where that rewrite did not go
    * (`followHead`). Where the work item owes a merge
@@ -469,14 +474,14 @@ export class PullRequestSubject {
     let updatedAt: string | null | undefined;
     try {
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
-      const { viewed, updatedAt: updated } = await viewPullRequestUpdated(cli, before.url);
+      const { viewed, updatedAt: updated, runner } = await viewPullRequestUpdated(cli, before.url, (base) => baseTestRunner(item, base));
       updatedAt = updated;
-      // Why the merge was held, whose request for changes held it, what GitHub says of the merge, why the body was not rewritten, and the newest run of the check `inspection`, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
-      const { held: _, changesHold: ____, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, ...kept } = before;
+      // Why the merge was held, whose request for changes held it, what GitHub says of the merge, why the body was not rewritten, the newest run of the check `inspection`, and the state of the check that runs the suite, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
+      const { held: _, changesHold: ____, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
       read = await this.followHead(held, read, cli);
-      if (owesMerge(item, this.watchReads)) read = await this.mergeRead(held, read, viewed, cli, turn);
+      if (owesMerge(item, this.watchReads)) read = await this.mergeRead(held, read, viewed, runner, cli, turn);
       ({ read, owed } = this.judgeFailures(item.id, before.failedChecks, read));
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
     } catch (error) {
@@ -531,6 +536,8 @@ export class PullRequestSubject {
    * the sentence that says why in `rewriteFailure`
    * (`pull-request-watch.ts#rewriteFailureSays`); where none was owed, as at
    * a head the branch no longer stands at, or the body went, it holds none.
+   * The inspection section names the check that the base the chain reads the
+   * branch against names in `Test runner`, as the stage's does.
    */
   private async followHead({ repository, item }: Held, read: PullRequest, cli: GitHubCli): Promise<PullRequest> {
     // The daemon reads the branch only while a client is connected (`daemon-reads.ts#ReadsSubject.scheduleCommitRead`) and keeps its last reading after the last client leaves, so where it holds none, or holds one at another head than GitHub's, as one a pane's session moved past with no window connected, and the head is one the body may be rewritten for, git is asked for the branch's head now, as the merge asks it (`mergeRead`), and the inspection is read only where the branch stands at GitHub's head, the one head `rewriteOf` rewrites at.
@@ -554,7 +561,7 @@ export class PullRequestSubject {
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
       const remote = pushedAs(branch, await branchRefs(repository.folder, [{ ...item, branch }]), item.baseBranch) ?? branch;
-      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
+      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: async () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt), namedCheck(await testRunnerAt(item.worktree, [await recordedBase(item.worktree, directory, read.head), item.baseBranch, item.baseCommit]))) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });
@@ -577,7 +584,10 @@ export class PullRequestSubject {
    * form, the stored route, beside it (`pull-request-watch.ts#mergeChosen`),
    * the heavy decisions the person has not read and the steps left or marked
    * taken that the record at that head does not hold taken
-   * (`pull-request-watch.ts#unreadBeforeMerge`), with the base the person
+   * (`pull-request-watch.ts#unreadBeforeMerge`), what the work
+   * item's stored base and the pull request's base said of the check that
+   * runs the suite at this read (`testRunner`),
+   * with the base the person
    * chose, the work item's stored base as GitHub names it
    * (`github.ts#pushTarget`), which git reads in the worktree only where the
    * person chose the merge. What it does with `mergeOwed`'s answer is
@@ -614,7 +624,7 @@ export class PullRequestSubject {
    * `pushTarget` names no remote; the read of the head again that fails
    * merges nothing either, and the next read of the watch asks again.
    */
-  private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, cli: GitHubCli, turn: MergeTurn | undefined): Promise<PullRequest> {
+  private async mergeRead({ repository, item }: Held, read: PullRequest, viewed: Viewed, testRunner: BaseTestRunner, cli: GitHubCli, turn: MergeTurn | undefined): Promise<PullRequest> {
     if (item.branch === null || viewed.state !== "open") return read;
     let head: string | null;
     let given: Omit<Parameters<typeof mergeOwed>[0], "reads">;
@@ -632,7 +642,7 @@ export class PullRequestSubject {
       const [inspection, facts, chosenBase, committed] = await Promise.all([this.inspectionOf(item, head), repositoryFacts(cli).catch(() => null), chosen ? pushTarget(item.worktree, item.baseBranch).then(({ base }) => base) : null, fileAt(item.worktree, head, join(relative(item.worktree, directory), RECORD_FILE))]);
       const text = this.word.recordText({ repository, item });
       const unread = unreadBeforeMerge({ workItemId: item.id, read: this.recordsRead.get(item.id), look: this.lastLook.get(), committed, text });
-      given = { merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, pushed: read.pushed, inspection, personMerges: this.repositories.personMergesOf(repository.folder), facts, unread };
+      given = { merge: rows.merge, destination: rows.destination, chosen, chosenBase, pullRequest: viewed, head, pushed: read.pushed, inspection, testRunner, personMerges: this.repositories.personMergesOf(repository.folder), facts, unread };
       owed = mergeOwed({ ...given, reads: null });
     } catch (error) {
       console.error(`the merge of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -739,12 +749,12 @@ export class PullRequestSubject {
     let updatedAt: string | null;
     try {
       const cli = this.watchCli(await this.commandEnvironment(), item.worktree);
-      const { viewed, updatedAt: updated } = await viewPullRequestUpdated(cli, url);
+      const { viewed, updatedAt: updated, runner } = await viewPullRequestUpdated(cli, url, (base) => baseTestRunner(item, base));
       updatedAt = updated;
       const { inspected: _, ...shown } = viewed;
       found = { ...shown, pushed: "", readAt: now(), failure: null };
       found = await this.followHead(held, found, cli);
-      if (owesMerge(item, this.watchReads)) found = await this.mergeRead(held, found, viewed, cli, undefined);
+      if (owesMerge(item, this.watchReads)) found = await this.mergeRead(held, found, viewed, runner, cli, undefined);
     } catch (error) {
       console.error(`the pull request of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);
       return false;
