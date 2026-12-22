@@ -146,6 +146,30 @@ describe("the inspection's prompt, from the chain command's records", () => {
     expect(read((await late.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"))).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. ${reads}`]);
   });
 
+  it("names the rows changed since the second round's target alone, where two round records stand (S15 of #1793)", async () => {
+    const on = await commandOn(cleanups, {});
+    await on.said(["start"]);
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null], [2, "The screenshots.", null]));
+    commitAll(on.repo, "docs: open the closing memo");
+    const first = givenRound(read((await on.said(["owed"])).prompt));
+    await on.said(["round", on.answer("round-1.md", roundRecord(first.heading, first.target, [1]))]);
+    expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass" });
+    // The pass closes row 1, and round 2 reads that close.
+    const fix = commitFix(on.repo);
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", "ran `true`"], [2, "The screenshots.", null]));
+    commitAll(on.repo, "docs: close row 1 of the memo");
+    await on.said(["fix-pass", on.answer("fix-pass-1.md", closesBlock(1, `fixed ${fix}`)), "--by", "agent-crafter"]);
+    const second = await on.said(["owed"]);
+    expect(second).toMatchObject({ step: "round", round: 2 });
+    const given = givenRound(read(second.prompt));
+    await on.said(["round", on.answer("round-2.md", roundRecord(given.heading, given.target, [], ["round-1#1"]))]);
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", "ran `true`"], [2, "The screenshots.", "seen at 0123abc"]));
+    commitAll(on.repo, "docs: close row 2 of the memo");
+    await on.said(["gate"]);
+    const lines = read((await on.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"));
+    expect(lines).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. Read each by the paragraph of your definition that opens ${MEMO_RULE_LEAD}`]);
+  });
+
   it("says that the closing memo does not read, and why, where a commit after the round broke its form, and names no row of it (S15 of #1793)", async () => {
     const on = await commandOn(cleanups, {});
     await on.said(["start"]);

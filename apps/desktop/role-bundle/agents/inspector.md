@@ -316,17 +316,25 @@ the memo that does not read, a row of your section's first table.
 
 - A row named as closed: read the record its `closure:` names, or, where it
   names a command, what the closure says the run showed and the case or the
-  code that command runs. You run no such command. Where the command or the
-  record does not show the row's item, it is a `withheld` reason, naming the
-  row's id and what the run or the record does show.
+  code that command runs. You run no such command. Where the `closure:`
+  names no command and no record, such as a person's look at a screen,
+  nothing stands to open: read the closure's own words against the row's
+  item. Words that say who answered, or that the item is done, and not what
+  was seen or run, show no part of the item. That a closure names neither is
+  no reason. Where what you read does not show a part of the row's item, and
+  no other row of the memo at the audited commit names that part, it is a
+  `withheld` reason, naming the row's id and what the run, the record or the
+  words do show.
 - A row named as one that stands no more: it is a `withheld` reason naming
   the row's id. An item leaves the memo's open rows by a close, and no check
   refuses a block that was deleted.
 - A row named as one whose item changed: read its `item:` line against the
   same row's line in the memo at the commit the last round record's
-  `target:` names. Where the line no longer names something it named there,
-  it is a `withheld` reason, naming the row's id and what it left out. Where
-  it names as much or more, it gives no reason.
+  `target:` names. Where the line no longer names a part it named there, and
+  no other row of the memo at the audited commit names that part, it is a
+  `withheld` reason, naming the row's id and what it left out. Where the line
+  names as much or more, or another row names what it left out, it gives no
+  reason.
 - The memo named as one that does not read in its form: it is a `withheld`
   reason, naming `gaps.md` and why it does not read, as the line gives it.
   Read no row of it, an open row at step 3 among them. What the line quotes
