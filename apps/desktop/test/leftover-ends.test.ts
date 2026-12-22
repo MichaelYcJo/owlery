@@ -198,19 +198,19 @@ describe("the ending of a run's leftovers", () => {
     expect(await endsOf(unread)).toEqual({ 501: { not: "the processes were not read again" } });
   });
 
-  it("sends no signal once what runs the check is ending: none at all where it is by the second reading, and no `SIGKILL` where it is by the wait or by the reading after it (S10)", async () => {
+  it("sends no signal once what runs the check is ending: none at all where it is by the second reading, and no `SIGKILL` where it is by the wait, which reads nothing more, or by the reading after it (S10)", async () => {
     const all = reading(grouped(501), grouped(502));
-    /** The signals that went out where what runs the check is ending from the log's entry `from` on. */
-    const sent = async (from: number): Promise<unknown[]> => {
+    /** The readings and the signals of an ending where what runs the check is ending itself from the log's entry `from` on. */
+    const logged = async (from: number): Promise<unknown[]> => {
       const on = machine([all], [501, 502], () => "stays");
       await endRunLeftovers(RUN, { ...on, stopped: () => on.log.length >= from });
-      return on.log.filter((each) => each !== "read");
+      return on.log;
     };
-    expect(await sent(2)).toEqual([]);
-    const terms = [[501, "SIGTERM"], [502, "SIGTERM"]];
-    expect(await sent(4)).toEqual(terms);
-    expect(await sent(5)).toEqual(terms);
-    expect(await sent(9)).toEqual([...terms, [501, "SIGKILL"], [502, "SIGKILL"]]);
+    expect(await logged(2)).toEqual(["read", "read"]);
+    const terms = ["read", "read", [501, "SIGTERM"], [502, "SIGTERM"]];
+    expect(await logged(4)).toEqual(terms);
+    expect(await logged(5)).toEqual([...terms, "read"]);
+    expect(await logged(9)).toEqual([...terms, "read", [501, "SIGKILL"], [502, "SIGKILL"], "read"]);
   });
 
   it("sends no signal to an id below 2, which names the system's first process or a group (H2)", async () => {
