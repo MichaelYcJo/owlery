@@ -412,10 +412,9 @@ export class ReleaseCloseSubject {
    * person's `gh` (`github.ts#viewPullRequest`). One closed without a merge
    * stops the close until it is open again (A9), and lifts the release's hold
    * on the merges into its branch, which begins again at the read that finds
-   * it open again (`reopened`, #1739's H1). A hold the settle's closed pull
-   * request lifted begins again there only where the person kept the release's
-   * merge and the repository's setting has the daemon settle no release any
-   * more. An open one waits for the
+   * it open again (`reopened`, #1739's H1). A hold that something else
+   * lifted begins again there only where the person kept the release's
+   * merge and the repository's setting has the daemon settle no release. An open one waits for the
    * person's merge where the person kept it (A8), where the repository's
    * setting has the daemon start the settle of its releases after the
    * release's settle is read again (`openClose` with the sentence of that
@@ -436,9 +435,8 @@ export class ReleaseCloseSubject {
     let viewed = await viewPullRequest(cli, stored.url);
     if (viewed.state === "closed") return this.keep(release.id, { says: closeSays.closed(stored.number), holdsSince: null, liftedBy: "release" });
     if (viewed.state === "open") {
-      // A hold the settle's closed pull request lifted stays lifted, but where the person kept the release's merge and Owlery settles no release of the repository any more: no later read then asks whether the close is owed, and the release's pull request stands open.
-      const by = release.close?.holdsSince === null ? release.close.liftedBy : undefined;
-      if (by === "release" || (by === "settle" && !owlery && !reach.settles)) await this.reopened(release, reach);
+      // A hold that something else than the release's own closed pull request lifted stays lifted here, but where the person kept the release's merge and Owlery settles no release of the repository: no later read then asks whether the close is owed, and the release's pull request stands open.
+      if (release.close?.holdsSince === null && (release.close.liftedBy === "release" || (!owlery && !reach.settles))) await this.reopened(release, reach);
       if (!owlery) {
         // A work item made later for the release may have merged into its branch after the release's pull request opened, so where the repository's setting asks for it the settle is read again before the person's merge, as `merge` reads it before Owlery's (#239, A13); where it keeps a sentence, the release keeps that one, which goes on to this sentence where it names the directories the settle keeps.
         const personMerges = closeSays.personMerges(stored.number, release.defaultBranch, name);
@@ -514,8 +512,8 @@ export class ReleaseCloseSubject {
 
   /**
    * Begins the hold of a `closing` release again whose own pull request
-   * reads open after it was closed, or whose settle Owlery makes no more
-   * (`followClose`), but where the repository's setting has
+   * reads open after it was closed, or whose merge the person kept while
+   * Owlery settles no release of the repository (`followClose`), but where the repository's setting has
    * the daemon settle its releases and the settle's pull request for the
    * branch's tip reads closed without a merge: that one then keeps the hold
    * lifted, and the read of whether the close

@@ -2,7 +2,7 @@
 // The hold a closing release puts on the merges a person gave Owlery into its
 // branch, end to end in one daemon (`src/daemon/daemon-release-close.ts` and
 // `src/daemon/daemon-pull-request.ts`, #1739's `frame/design.md` A1, A2, A4,
-// A6, A6b, A7, A8, A9 and A11): two work items whose chains cleared and whose merge into
+// A6, A6b, A6d, A7, A8, A9 and A11): two work items whose chains cleared and whose merge into
 // `release/x` a person gave Owlery, on a repository with a bare remote and
 // real git, a release of that branch whose close waits, or runs beside the
 // one of them it holds back, and a stand-in for `gh` that answers for their

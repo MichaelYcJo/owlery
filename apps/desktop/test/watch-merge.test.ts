@@ -545,7 +545,7 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
         gh.set("view-held-80");
       },
       {},
-      heldRelease({ close: closeOf({ holdsSince: null }) }),
+      heldRelease({ close: closeOf({ holdsSince: null, liftedBy: "release" }) }),
     );
     await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
     expect(latestRelease(w.c.messages)?.close?.holdsSince).toBeNull();

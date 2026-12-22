@@ -320,6 +320,10 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.c.message("done", (m) => m.requestId === 1);
     const held = await run.release((release) => typeof release.close?.holdsSince === "number");
     expect([held.state, held.close?.liftedBy]).toEqual(["closing", undefined]);
+    // A lifted hold that names no pull request begins again there too, as one lifted for want of work before the person took the release's merge back.
+    const unnamed = await settling({ settles: false, release: { ...CLOSING, close: { ...CLOSING.close!, holdsSince: null } } });
+    unnamed.set("branch-92", BRANCH);
+    await (await unnamed.start()).release((release) => typeof release.close?.holdsSince === "number");
   });
 
   it("keeps the hold lifted where the release's pull request opens again while the settle's of the tip reads closed, also once the branch moved past that tip, and begins it again where it opens again at a tip whose settle has none (#1739's A6)", async () => {
