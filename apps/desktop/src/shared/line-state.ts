@@ -82,7 +82,7 @@ function waitedSince(workItem: WorkItem, parked: readonly Question[] | null, wai
 
 /**
  * The state and the row a pull request gives a line where its rows of the
- * rule hold (`lineState`, rows 16 to 19 and 21): an open one works while
+ * rule hold (`lineState`, rows 16 to 19 and 22): an open one works while
  * its checks run, `checks`, and waits where one failed, `check`; a merged
  * one and a closed one finish, `merged` and `closed`; and an open one whose
  * checks passed, or that has none, finishes, `pull-request`. The window's
@@ -137,18 +137,19 @@ export function commentsHolding(pullRequest: PullRequest): CommentEvent[] {
  * 17. `waiting`, `check`: its pull request is open and a check failed;
  * 18. `finished`, `merged`: its pull request merged;
  * 19. `finished`, `closed`: its pull request closed;
- * 20. `cleared`, `cleared`: the inspection its head holds is cleared;
- * 21. `finished`, `pull-request`: its pull request is open and its checks passed, or it has none;
- * 22. `finished`, `reviewed`: its route takes no inspection and its head owes the step `reviewed` (`WorkItem.reviewed`);
- * 23. `finished`, `pane`: that pane finished its turn;
- * 24. null, null: none of these, a line asleep.
+ * 20. `cleared`, `release`: the inspection its head holds is cleared, its pull request is open, and the daemon's last read of it that succeeded held the merge the person delegated for a release that closes (`PullRequest.releaseHold`);
+ * 21. `cleared`, `cleared`: the inspection its head holds is cleared;
+ * 22. `finished`, `pull-request`: its pull request is open and its checks passed, or it has none;
+ * 23. `finished`, `reviewed`: its route takes no inspection and its head owes the step `reviewed` (`WorkItem.reviewed`);
+ * 24. `finished`, `pane`: that pane finished its turn;
+ * 25. null, null: none of these, a line asleep.
  *
  * `since` is, for rows 1, 2 and 4, the earliest of the times the daemon
  * first read each open question of row 1 or 2 and the time a stopped chain
  * stopped (`waitedSince`); for row 7 the stage's start; for row 9 the time
  * the chain took its rest (`Chain.since`); for row 14 the earliest of the
  * times the daemon first read each event that holds the line
- * (`CommentEvent.since`); for rows 6, 8, 10, 11, 12, 22 and 23 the time of
+ * (`CommentEvent.since`); for rows 6, 8, 10, 11, 12, 23 and 24 the time of
  * the state of the pane the line reads, where one stands; and null
  * otherwise, since the daemon keeps no time of the other rows' readings.
  */
@@ -180,7 +181,8 @@ export function lineState(workItem: WorkItem, workItems: readonly WorkItem[], se
   if (pullRequest?.state === "open" && (pullRequest.changesHold?.length ?? 0) > 0) return at("waiting", "changes", null);
   const pulled = pullRequest && pullRequestRow(pullRequest);
   if (pulled && pulled.why !== "pull-request") return at(pulled.is, pulled.why, null);
-  if (inspection?.state === "cleared") return at("cleared", "cleared", null);
+  // A pull request that is not open gave its row above, so the one that holds a release here is open.
+  if (inspection?.state === "cleared") return at("cleared", pullRequest?.releaseHold === undefined ? "cleared" : "release", null);
   if (pulled) return at(pulled.is, pulled.why, null);
   if (workItem.reviewed) return at("finished", "reviewed", paneSince);
   if (pane?.state === "finished") return at("finished", "pane", paneSince);

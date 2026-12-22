@@ -52,8 +52,8 @@ export function handMadeLapse(workItem: Pick<WorkItem, "inspection" | "cameBack"
   return workItem.inspection?.state === "lapsed" && workItem.cameBack?.cleared === null;
 }
 
-/** The rows of the rule of a line's state that a way back ends on: its inspection cleared, and an open pull request whose checks passed (`line-state.ts#lineState`, rows 20 and 21). */
-const ENDS_ON: readonly string[] = ["cleared", "pull-request"] satisfies LineWhy[];
+/** The rows of the rule of a line's state that a way back ends on: its inspection cleared, whether or not its merge waits for a release that closes, and an open pull request whose checks passed (`line-state.ts#lineState`, rows 20 to 22). */
+const ENDS_ON: readonly string[] = ["release", "cleared", "pull-request"] satisfies LineWhy[];
 
 /** Whether a work item's way back ends in it: what came back names a cleared commit and the row of its line is one `ENDS_ON` names. */
 function ended(workItem: Pick<WorkItem, "cameBack">, why: string | null): boolean {

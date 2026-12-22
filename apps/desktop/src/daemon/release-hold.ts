@@ -85,17 +85,21 @@ export function heldBack(release: Release, workItems: readonly { repository: { i
  * merge waits for, where the window says what the close waits for, and the
  * ways past the hold. Those are the person's own merge and, until the close
  * read the release's pull request merged (`ReleaseClose.mergeCommit`), the
- * close of the settle's or the release's pull request without a merge. From
- * then on the sentence says that the tag is missing, and does not offer to
- * close a pull request that has merged (A8). It repeats nothing of what the
- * close waits for, which a later read of the close changes.
+ * close, without a merge, of the release's pull request, or of the pull
+ * request of a settle the release's close still waits for. The sentence says
+ * that condition of the settle's, since a close that needs nothing of its
+ * settle goes on past that pull request closed (`liftsHold`), so closing it
+ * then stops nothing. Once the close read the release's pull request merged,
+ * the sentence says that the tag is missing, and does not offer to close a
+ * pull request that has merged (A8). It repeats nothing of what the close
+ * waits for, which a later read of the close changes.
  */
 export function holdSays({ version, close }: Pick<Release, "version" | "close">): string {
   const tag = releaseTag(version);
   const waits = `the row of release ${version} in the dialog "Open a release" says what its close waits for`;
   const merge = `merge this pull request yourself, by "Merge" or on GitHub`;
   if ((close?.mergeCommit ?? null) !== null) return `Release ${version} is closing: its pull request has merged, and its tag ${tag} is still missing, so Owlery holds this merge until the tag stands; ${waits}. To go ahead sooner, ${merge}.`;
-  return `Release ${version} is closing, so Owlery holds this merge until the release's tag ${tag} stands; ${waits}. To go ahead sooner, ${merge}, or, while the pull request of the release's settle or of the release itself is open, close that one without a merge, which stops the close.`;
+  return `Release ${version} is closing, so Owlery holds this merge until the release's tag ${tag} stands; ${waits}. To go ahead sooner, ${merge}, or, while the release's own pull request is open, or that of a settle its close still waits for, close that one without a merge, which stops the close.`;
 }
 
 /**

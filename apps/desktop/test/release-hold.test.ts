@@ -80,7 +80,7 @@ describe("what the close leaves out while its release holds (H2, A4, A5, A6)", (
 
 describe("what a held work item is told (H3, A7, A8)", () => {
   it("names the release, the tag it waits for, where the window says what the close waits for, and both ways past the hold, and repeats nothing of the close's own sentence", () => {
-    const says = 'Release 0.8.0 is closing, so Owlery holds this merge until the release\'s tag v0.8.0 stands; the row of release 0.8.0 in the dialog "Open a release" says what its close waits for. To go ahead sooner, merge this pull request yourself, by "Merge" or on GitHub, or, while the pull request of the release\'s settle or of the release itself is open, close that one without a merge, which stops the close.';
+    const says = 'Release 0.8.0 is closing, so Owlery holds this merge until the release\'s tag v0.8.0 stands; the row of release 0.8.0 in the dialog "Open a release" says what its close waits for. To go ahead sooner, merge this pull request yourself, by "Merge" or on GitHub, or, while the release\'s own pull request is open, or that of a settle its close still waits for, close that one without a merge, which stops the close.';
     expect(holdSays(releaseOf())).toBe(says);
     // A close that failed, waits for a person or was opened by an earlier build says the same.
     for (const close of [closeOf({ says: "Owlery could not read the close of release 0.8.0" }), closeOf({ pullRequest: { number: 80, url: "u" } }), null]) expect(holdSays(releaseOf({ state: "closing", close }))).toBe(says);
