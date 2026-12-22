@@ -53,3 +53,5 @@ The work adds no migration, no environment variable and no dependency. A work it
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-22 | What did the reading of the frame against the issue propose? 3 proposals: 3 agree, 0 agree with a change, 0 reject | The frame as committed at `96c71aa96` | AgenticSeal's `skills/implement/frame-reading.md` *The frame is read against the issue at the spawn* |
+| 2026-12-22 | Finding 1 of round 1, a `should`, goes to #1802 and no fix pass runs. | Its fix is not small, it takes a session that departs from its prompt to meet it, and a round would stand only to read the fix. | `skills/code-review/orchestration.md` of the plugin, *Orchestrator: the run ends with a verifying round* |
+| 2026-12-22 | Which prefix the pull request's title takes: `fix:`, since the chain withheld an inspection over a row's wording and named no such row before it. | The issue's title and its *What happens* | the titles merged into the release branch |
