@@ -526,7 +526,7 @@ describe("the role bundle", () => {
     const proofer = read("agents/proofer.md").replace(/\s+/gu, " ");
     const lead = /\*(A resumed round [^*]+)\*/u.exec(resumedRoundLine(1))![1]!;
     expect(proofer).toContain(`**${lead}.**`);
-    expect(proofer).toContain(`*${lead}* below gives what you read in place of steps 1 to 6`);
+    expect(proofer).toContain(`*${lead}* below gives what you read in place of what steps 1 and 3 to 6 name`);
     const rule = proofer.slice(proofer.indexOf(`**${lead}.**`));
     for (const says of [
       "Read the record of the round before, as it is committed with the closes the fix pass handed back, then the fix diff with the code it calls, then each record of the work item that the range changed",

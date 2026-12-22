@@ -47,7 +47,7 @@ its runs stand in a scratch folder.** below.
    record of the round before first, as *A verifying round answers the
    closed findings* below states. Where your prompt says that this session
    ran the round before, *A resumed round reads what changed* below gives
-   what you read in place of steps 1 to 6.
+   what you read in place of what steps 1 and 3 to 6 name.
 4. Review the target your prompt names: the branch against its base, or in a
    verifying round the diff of the last fixes, with the code the diff calls,
    as stage 1 of `skills/code-review/SKILL.md` *Two stages, in order*
