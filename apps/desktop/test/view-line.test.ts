@@ -15,7 +15,7 @@ import type { Look } from "../src/shared/protocol";
 import type { AskedQuestion, SessionInfo } from "../src/shared/protocol-sessions";
 import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
 import type { CommitInfo, WorkItem } from "../src/shared/protocol-work-item";
-import type { Decision, Question } from "../src/shared/protocol-decisions";
+import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
 import type { Machine } from "../src/shared/protocol-machine";
 import type { FailedCheck, PullRequest } from "../src/shared/protocol-github";
 import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session, lineAge, secondRow } from "./view-fixtures";
@@ -920,5 +920,17 @@ describe("a work item's pull request", () => {
     expect(decisionLines(merged, 4000).map((line) => line.id)).toEqual([2, 1]);
     // A closed pull request takes nothing off.
     expect(decisionMark({ ...CLOSED, decisions }, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
+  });
+
+  it("counts on a merged work item's line each step left that files follow-up issues, beside no decision and no other step, until the person marks it taken (#1790 S10, S11)", () => {
+    const step = (id: number, fields: Partial<LeftStep> = {}): LeftStep => ({ id, does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", how: "File an issue.", grounds: "Filing an issue leaves the machine.", by: "owlery", state: "left", ...fields });
+    const other = step(3, { does: "Publish the page.", by: "crafter" });
+    const heavy: Decision = { id: 1, kind: "chosen", says: "Keep the key optional.", grounds: "The choice easiest to undo.", heavy: "A record format.", by: "orchestrator", state: "decided", reversal: null, landed: null, since: 2000 };
+    const merged = { ...MERGED, decisions: [heavy] };
+    expect(decisionMark({ ...merged, steps: [step(2), other] }, null)).toEqual({ text: "1 step for you", title: "1 step for you" });
+    // The step of an earlier build words what follows its opening otherwise.
+    const earlier = step(4, { does: "File one follow-up issue for each open `should` the settlement of round 2 sent to one: round-2#1." });
+    expect(decisionMark({ ...merged, steps: [step(2), earlier], wordOwed: { waits: "retry", why: "the hook says no" } }, null)).toEqual({ text: "2 steps for you, word not committed", title: "2 steps for you, word not committed" });
+    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), other] }, null)).toEqual({ text: "", title: "" });
   });
 });

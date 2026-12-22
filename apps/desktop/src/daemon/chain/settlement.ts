@@ -15,6 +15,7 @@
 // (`should-weighing.ts`). The run of the stage and its commit stand in
 // `daemon-chain-run.ts#ChainRunSubject.runSettlement`. It starts no process
 // and reads no file.
+import { FILING_STEP_OPENS } from "../../shared/filing-step";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
 import { STATE_TEXT_CHARS } from "../daemon-text";
 import { RECORD_FILE } from "../decision-record";
@@ -227,7 +228,7 @@ export function settlementGrounds(round: number, settled: readonly Settled[]): s
   return settled.map(({ grounds }, at) => `${names[at] ?? ""}${grounds.length > share ? `${grounds.slice(0, Math.max(0, share - 1))}…` : grounds}`).join("; ");
 }
 
-/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: the step of its follow-up issue holds a delegated merge (`followUpStep`). */
+/** The decision's `heavy:` line, naming each finding the settlement defers, or null where it defers none. A `follow-up` finding is named on no such line: the issue its step files changes nothing of the pull request, so a delegated merge waits for neither (`followUpStep`). */
 export function settlementHeavy(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string | null {
   const deferred = settled.filter(({ settles }) => settles === "defer").map(({ finding }) => named(round, finding));
   if (deferred.length === 0) return null;
@@ -348,11 +349,10 @@ const SETTLED_RECORD: FindingsRecord = { read: readRoundRecord, record: "the rou
  * `round` as `round-<N>#<n>`, how the person takes it, with each finding's
  * heading, the path of the round's record from the worktree's top
  * (`record`), the branch, and that the record stands on the base once the
- * pull request merged, and why. A step by `owlery` whose `does:` opens
- * ``File one follow-up issue for each open `should` `` is such a step, in
- * the wording of any build. Null where `settled` names no
- * `follow-up` finding. A delegated merge waits until the person marks it
- * taken, as for every step.
+ * pull request merged, and why. Its `does:` opens with
+ * `shared/filing-step.ts#FILING_STEP_OPENS`, by which `isFilingStep` tells it
+ * from every other step. Null where `settled` names no `follow-up` finding.
+ * A delegated merge does not wait for it, unlike every other step.
  */
 export function followUpStep(round: number, settled: readonly Pick<Settled, "finding" | "settles">[], findings: readonly Pick<Finding, "number" | "heading">[], record: string, branch: string): { does: string; how: string; grounds: string } | null {
   const followed = settled.filter(({ settles }) => settles === FOLLOW_UP).map(({ finding }) => finding);
@@ -361,7 +361,7 @@ export function followUpStep(round: number, settled: readonly Pick<Settled, "fin
   const names = followed.map((finding) => named(round, finding));
   const headings = followed.map((finding) => `${named(round, finding)}, ${JSON.stringify(findings.find(({ number }) => number === finding)?.heading ?? "")}`);
   return {
-    does: `File one follow-up issue for each open \`should\` of round ${String(round)} that goes to one: ${listedWords(names)}.`,
+    does: `${FILING_STEP_OPENS} of round ${String(round)} that goes to one: ${listedWords(names)}.`,
     how: `For ${one ? "the finding" : "each finding"}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings.join("; ")}. Then mark this step taken.`,
     grounds: `An open \`should\` goes to a follow-up issue where its fix is not small, or once the rounds stop fixing every finding, and filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges").`,
   };
