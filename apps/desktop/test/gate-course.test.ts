@@ -306,17 +306,18 @@ describe("a package.json moved since the last run (#561)", () => {
   const APP_PACKAGE = "apps/desktop/package.json";
   const READER = "apps/desktop/test/version-files.test.ts";
   const FIXTURE = "apps/desktop/test/fixtures/package.json";
+  const PATCH = "patches/a-package.json";
 
   /** The text of a `package.json` at `version`, with `fields` beside it. */
   const packageAt = (version: string, fields: object = {}): string => `${JSON.stringify({ name: "x", version, dependencies: { a: "1.0.0" }, ...fields }, null, 2)}\n`;
 
-  /** A copy whose last run, which failed in `failed`, read three `package.json` files at the version 1.0.0, a lock file and a reader of the app's, with `app` as the `test:app` entry, and that run's commit. */
+  /** A copy whose last run, which failed in `failed`, read three `package.json` files and a file of the `install` entry named otherwise, each at the version 1.0.0, a lock file and a reader of the app's, with `app` as the `test:app` entry, and that run's commit. */
   async function versioned(app: string[], failed: string[] = []): Promise<{ copy: Copy; ran: string }> {
     const copy = await repository.copy(cleanups);
-    for (const path of ["package.json", APP_PACKAGE, FIXTURE]) write(copy.repo, path, packageAt("1.0.0"));
+    for (const path of ["package.json", APP_PACKAGE, FIXTURE, PATCH]) write(copy.repo, path, packageAt("1.0.0"));
     write(copy.repo, "pnpm-lock.yaml", "a: 1.0.0\n");
     write(copy.repo, READER, "// layer: logic\nexport const v = 1;\n");
-    write(copy.repo, "agentory/config.json", `${JSON.stringify({ "Broad gate": "node scripts/gate.mjs", "Check inputs": { install: [":(glob)**/package.json", "pnpm-lock.yaml"], "test:app": app } })}\n`);
+    write(copy.repo, "agentory/config.json", `${JSON.stringify({ "Broad gate": "node scripts/gate.mjs", "Check inputs": { install: [":(glob)**/package.json", "pnpm-lock.yaml", "patches/"], "test:app": app } })}\n`);
     const ran = commitAll(copy.repo, "chore: the version");
     recorded(copy, [line(ran, "the typecheck and every test file", SINCE_RELEASE(copy), failed.length === 0 ? "passed" : `failed in ${failed.map((file) => `\`${file}\``).join(", ")}`)]);
     return { copy, ran };
@@ -340,7 +341,7 @@ describe("a package.json moved since the last run (#561)", () => {
     expect(gated.stdout).toContain(`${CHANGE_SINCE_RUN(ran)} holds ${APP_PACKAGE}, which is no document, and of ${APP_PACKAGE} and package.json the top-level version alone differs, so the typecheck runs, and 1 test file, ${READER}, which read it, run.\n`);
   });
 
-  it("runs every test file, and names the path, where a package.json changed in more than its version, stands or reads on one side alone, is a link, or is one of the fixtures, and where another path of the harness changed beside the moved version (S9)", async () => {
+  it("runs every test file, and names the path, where a package.json changed in more than its version, stands or reads on one side alone, is a link, or is one of the fixtures, where a file of the install entry is no package.json, and where another path of the harness changed beside the moved version (S9)", async () => {
     const cases: [string, string, (repo: string) => void][] = [
       ["a dependency", APP_PACKAGE, (repo) => write(repo, APP_PACKAGE, packageAt("1.0.1", { dependencies: { a: "1.0.1" } }))],
       ["a file taken out", "package.json", (repo) => rmSync(join(repo, "package.json"))],
@@ -352,6 +353,7 @@ describe("a package.json moved since the last run (#561)", () => {
         symlinkSync("linked.json", join(repo, APP_PACKAGE));
       }],
       ["a fixture", FIXTURE, (repo) => write(repo, FIXTURE, packageAt("1.0.1"))],
+      ["a file of another name", PATCH, (repo) => write(repo, PATCH, packageAt("1.0.1"))],
       ["a lock file", "pnpm-lock.yaml", (repo) => {
         write(repo, APP_PACKAGE, packageAt("1.0.1"));
         write(repo, "pnpm-lock.yaml", "a: 1.0.1\n");
