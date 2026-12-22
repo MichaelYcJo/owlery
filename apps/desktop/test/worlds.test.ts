@@ -1,12 +1,14 @@
 // layer: process
 // A world built once in a file and the copies its cases take (`test/worlds.ts`).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { git, temporaryRepository } from "./repositories";
 import { BODY, standIn } from "./stand-ins";
+import { pause } from "./waits";
 import { readWorld, world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -137,6 +139,21 @@ describe("a world", () => {
 
   it("is removed once the cases of the group that built it have run", () => {
     expect([inner !== undefined, existsSync(inner?.base ?? "")]).toEqual([true, false]);
+  });
+
+  describe("built for longer than the limit of a hook that names none", () => {
+    // The world's hook names a limit of its own, so the build outlasts this one, short so the case is (#1815).
+    const HOOK_MS = 1_000;
+    vi.setConfig({ hookTimeout: HOOK_MS });
+    const slow = world(async () => {
+      // A wait that measures time on purpose: a hook under the limit above is cut within it.
+      await pause(HOOK_MS + 200, "a build longer than the limit of a hook that names none");
+      return { base: mkdtempSync(join(tmpdir(), "slow-world-")) };
+    });
+    vi.resetConfig();
+    it("is copied by the group's cases", async () => {
+      expect(existsSync((await slow.copy(cleanups)).base)).toBe(true);
+    });
   });
 
   it("refuses a world whose git keeps the world's folder in a commit, since a copy cannot rewrite what git stores compressed", () => {
