@@ -82,6 +82,12 @@ describe("the order where the base names the check that runs the suite (#1795)",
       const none = await settled(value);
       expect(await read(none.repo), String(value)).toMatchObject({ testRunner: null, testRunnerUnread: null, inspected: null });
       expect(stepOwed(await read(none.repo)), String(value)).toEqual({ is: "gate", round: 1, head: none.round, check: "broad gate" });
+      // With no name the inspection is owed on the gate's commit, a path that a later commit changed and another took back among what follows it.
+      commitGateRun(none.repo, { workItem: NAME, base: none.main });
+      write(none.repo, `${DIRECTORY}/notes.md`, "A note\n");
+      commitAll(none.repo, "docs: a note");
+      git(none.repo, "revert", "--no-edit", "HEAD");
+      expect(await read(none.repo), String(value)).toMatchObject({ gateCommit: none.round, inspected: none.round });
     }
   });
 

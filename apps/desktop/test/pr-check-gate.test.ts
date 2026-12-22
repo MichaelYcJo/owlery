@@ -14,7 +14,7 @@ import { gateHolds, stepOwed } from "../src/daemon/chain/step";
 import { standingOf } from "../src/daemon/chain/standing";
 import { gateText } from "../src/daemon/inspection-records";
 import { workflowText } from "../src/daemon/records-place";
-import { commitInspection, inspectionWith, roundRecord } from "./chain-roles";
+import { commitInspection, commitVerdict, inspectionWith, roundRecord } from "./chain-roles";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { VERSION } from "./records-place-cases";
@@ -260,7 +260,7 @@ describe("the pull request check", () => {
     expect(gateLines()).toEqual([`${GATE_AT}:0  no run block of the broad gate: a passed run of the broad gate stands in an \`aicd\` block holding \`run: <tree> against <base commit>\` and no \`check:\` line, which Owlery's daemon appends below the text already there`]);
   });
 
-  it("lapses the inspection, in the check and in the daemon, at a merge of three parents that changes no path after a cleared commit on a route that takes no rounds, though the gate ran at the cleared commit and the trees outside the closing records did not move (S5)", async () => {
+  it("lapses the inspection, in the check and in the daemon, at a merge of three parents that changes no path after a cleared commit on a route that takes no rounds, though the gate ran at the cleared commit and the trees outside the closing records did not move, and owes it on that merge, which one cleared inspection settles in both (S5)", async () => {
     const { baseCommit: base, ...made } = await featureWork.copy(cleanups);
     const gate = commitInspection(made.repo, { workItem: "1-x", branch: "feature", base, route: { route: "inspection", destination: "stop", answered: "2026-12-02" } });
     const third = git(made.repo, "rev-parse", "main~1").trim();
@@ -268,10 +268,13 @@ describe("the pull request check", () => {
     const merge = newestMerge(made.repo);
     const head = git(made.repo, "rev-parse", "HEAD").trim();
     const at = await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), head, "main", "head");
-    expect(at.inspected).toBe(gate);
-    expect(stepOwed(at)).toEqual({ is: "inspection", round: 0, commit: gate, run: 2, owed: [] });
+    expect(at.inspected).toBe(merge);
+    expect(stepOwed(at)).toEqual({ is: "inspection", round: 0, commit: merge, run: 2, owed: [] });
     const printed = check(made, "ready", false, false).output.split("\n").filter((said) => said.startsWith("agentory/threads/1-x/"));
     expect(printed).toEqual([UNREAD_AT(gate, merge, THREE_PARENTS)]);
+    commitVerdict(made.repo, { workItem: "1-x", at: merge });
+    expect(stepOwed(await standingOf(made.repo, join(made.repo, "agentory/threads/1-x"), git(made.repo, "rev-parse", "HEAD").trim(), "main", "head"))).toEqual({ is: "cleared", round: 0, at: merge });
+    expect(check(made, "ready", false, false).output.split("\n").filter((said) => said.startsWith("agentory/threads/1-x/"))).toEqual([]);
   });
 
   it("lapses the inspection and owes a round, in the check and in the daemon, after a merge whose remerge fails, as under a git older than 2.36, naming the merge and git's first line (S5)", async () => {
