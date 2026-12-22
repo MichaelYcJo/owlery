@@ -39,6 +39,11 @@ The test should be what the item asks for, and not only what the tree lacks. The
 
 S2, the two `add` items of `## Rule changes` with both editions of `docs/aicd.md`, the row of *Judgments of the run*, the changelog's bullet and the pinned case state the same definition.
 
+```aicd
+verdict: fixed ac4d475b1
+answer: The rule now asks two things of an item. Whether the audited commit holds all that the item asks to be built: where it does not, the commit does not do the item, whatever a row says. Where it does, whether reading or a case that can fail tells that the result asked for comes out: where neither tells, only a run can show it. The paste-ready text listed kinds of result and kinds of item, and this one lists none. A button nobody built is a reason of ground (a). A dialog built and untimed is an item only a run can show. S2, both editions of `docs/aicd.md` with their `add` items, the row of *Judgments of the run*, the changelog and the pinned case say the same. Four mutants of the definition's sentences were seen red.
+```
+
 ### 2. A fix that a later fix undid gives no reason, where both findings name one place
 
 ```aicd
@@ -62,6 +67,11 @@ The word "place" adds a second reading, since it can be a line, a function or a 
 
 S3 and the pinned case take the same condition.
 
+```aicd
+verdict: fixed ac4d475b1
+answer: The condition is now what the two findings asked, and not which place changed: the later finding is read in place of this one only for what cannot stand together with what this one asked, and the row names it. Whatever else the later fix changed is read against this one still, so a guard that a later fix dropped unasked is a reason of ground (b). S3 and the pinned case say the same. Three mutants of the sentences were seen red.
+```
+
 ### 3. A question named in a `withheld` reason is asked of nobody, and the next run drops it
 
 ```aicd
@@ -83,6 +93,11 @@ The next run reads the reason by the rule on a run after a `withheld` verdict. T
 ```
 
 S13 says what such a run does with a question, and the pinned case takes the sentence.
+
+```aicd
+verdict: fixed ac4d475b1
+answer: The rule on a run after a `withheld` verdict now has an item that the reason names as a question read again as step 3 reads an item, and never as a record note, so the verdict is `undecided` where it still cannot be decided and no ground stands. S13, the changelog and the pinned case say the same. The sentence of step 3 and S1 that name the item in the reason stand as they were, since the question now outlives that verdict. Two mutants of the sentence were seen red.
+```
 
 ## Confirmations
 
