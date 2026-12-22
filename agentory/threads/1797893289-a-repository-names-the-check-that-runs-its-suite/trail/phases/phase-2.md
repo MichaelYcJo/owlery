@@ -20,7 +20,7 @@
 
 - **The stored state judges nothing before the press's own read.** The check may have passed since the watch read it. The press takes the stored `testRunner` out of its first look at the offer, reads the pull request, and refuses on what that read gave.
 - **What the press stores.** It stores the check's state at the head it read, and again after the merge, so the note of phase 1 that a press drops the state no longer holds. A press on a hotfix branch without a cleared inspection reads no named check and stores none until the watch reads again.
-- **A base git cannot read.** The press refuses with the sentence the daemon's merge holds with, before it calls `gh`. The sheet and the body then name no check.
+- **A base git cannot read.** The press refuses with the sentence the daemon's merge holds with: before it calls `gh` where the stored base does not read, and after its one `gh pr view` where the base the pull request merges into does not. The sheet and the body then name no check.
 - **The press reads the check once.** A run of the check that starts at the same head while the press waits for its turn of the base is not seen. `frame/design.md` *Scope* item 5 gives the verdict at the press's own read.
 - **A body is not written again where the base names a check later.** Owlery writes the body at a new head, so a pull request open before the key reached the base takes the line at its next head.
 
