@@ -184,7 +184,7 @@ describe("the order where the base names the check that runs the suite (#1795)",
     }
   });
 
-  it("keeps the inspection where a merge brings the name and the branch changes no workflow and no action of its own, and owes the broad gate and no inspection where a merge takes the name away (acceptance rows 26, 27 and 27a)", async () => {
+  it("keeps the inspection where a merge brings the name and the branch changes no workflow and no action of its own, and owes the broad gate and no inspection where a merge takes the name away or the base's tip names none any more (acceptance rows 26, 27 and 27a)", async () => {
     const other = await clearedWith(".github/dependabot.yml");
     onMain(other.repo, () => {
       write(other.repo, WORKFLOW, "name: the base's\n");
@@ -200,6 +200,15 @@ describe("the order where the base names the check that runs the suite (#1795)",
     expect(stepOwed(await read(taken.repo))).toEqual({ is: "gate", round: 1, head: head(taken.repo), check: "broad gate" });
     commitGateRun(taken.repo, { workItem: NAME, base: git(taken.repo, "rev-parse", "main").trim() });
     expect(stepOwed(await read(taken.repo))).toEqual({ is: "cleared", round: 1, at: taken.at });
+
+    // Once the base's tip names none, the run on the machine answers for the merged head, whatever name the merge brought.
+    const back = await clearedWith(WORKFLOW);
+    onMain(back.repo, () => setRunner(back.repo, "suite"));
+    mergeMain(back.repo);
+    onMain(back.repo, () => setRunner(back.repo, undefined));
+    expect(stepOwed(await read(back.repo))).toEqual({ is: "gate", round: 1, head: head(back.repo), check: "broad gate" });
+    commitGateRun(back.repo, { workItem: NAME, base: git(back.repo, "rev-parse", "main").trim() });
+    expect(stepOwed(await read(back.repo))).toEqual({ is: "cleared", round: 1, at: back.at });
   });
 
   it("reads no run of the broad gate that the record holds, one that failed in files failing at the base too among them, which stops the chain once the base names no check", async () => {
