@@ -216,11 +216,40 @@ The last row is Owlery's: it runs the broad gate, as `agents/inspector.md`
 a set types each suite's command in one call that ends when the command
 does, with its output in a file under its scratch directory (contract rule
 17), reads the exit code as contract rule 1 states, and opens the file for
-its failing lines where the code is not 0. A suite that runs longer than
-one call may run starts in the background, and the party waits on it with
-one command that ends when the run ends. No call polls a run or reads its
-output before it ends, since each such call pays the party's whole context
-again.
+its failing lines where the code is not 0.
+
+**A run that lasts longer than one call may run starts in the background, and
+the party waits on it with a bound inside its command.** Any other run the
+party starts to work beside, such as a timing script or a probe, starts the
+same way. The command that starts it writes the run's PID to a file under the
+scratch directory as its first act, and the run's exit code to a file there
+as its last act. Each run has two such files of its own. A command that holds a
+single quote stands in a script under the scratch directory, which `<command>`
+then names:
+
+```
+sh -c 'echo $$ > <scratch>/<run>.pid; <command> > <scratch>/<run>.txt 2>&1; echo $? > <scratch>/<run>.exit'
+```
+
+The party waits with a foreground call, whose timeout is 600,000 ms, the most
+one call may run. Its command ends at the first of three: the exit-code file
+stands, the run's PID is gone, or the bound of 540 seconds has passed:
+
+```
+i=0; until [ -f <scratch>/<run>.exit ] || kill -0 "$(cat <scratch>/<run>.pid)" 2>&1 | grep -qi 'no such process' || [ "$i" -ge 540 ]; do sleep 5; i=$((i+5)); done
+```
+
+The command reads the words `no such process` and not the exit code of
+`kill -0`: in a role session each call runs in a sandbox of its own, which
+refuses `kill -0` on a run that another call started, so its exit code says a
+running run is gone. Where the call ends with no exit-code file and the PID
+still stands, the party takes the next such call. Where it ends with no file
+and the PID gone, the run was killed before its last act. No call waits on a
+run while another call waits on it, and no wait waits for a line of the run's
+output, which a run that dies first never prints. No call polls a run or reads
+its output before it ends, since each such call pays the party's whole context
+again. The party opens the output after that, for its failing lines or for why
+the run died.
 
 **A test file reads a path when its cases open it, import it or load it,
 directly or through another test file.** A file that writes the path's name

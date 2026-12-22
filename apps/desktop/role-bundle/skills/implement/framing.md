@@ -287,5 +287,6 @@ you through a round's finding of the kind `frame gap` and a reframe.
 one call whatever their number, as rule 10 says. Each call of the reading
 after that holds about six reads or ranges, never the whole reading list of
 steps 2 and 3 at once; six is a default and not a measured limit. A large
-file is read by range: `Read` pages it, `sed -n '<a>,<b>p'` is the shell
-form, and a `wc -l` goes out beside the other reads.
+file is opened at the section the step names, as contract rule 24 states, and
+`Read` pages it where the step names none. A `wc -l` goes out beside the
+other reads.

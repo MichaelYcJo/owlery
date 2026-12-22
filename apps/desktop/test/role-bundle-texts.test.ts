@@ -197,12 +197,19 @@ describe("the role bundle", () => {
     for (const gone of ["docs/running/the-run.md", "`frame/plan.md`'s Status cell for the phase", "stop and hand back that `routing.md` and the directory disagree"]) expect(flat, gone).not.toContain(gone);
     expect(existsSync(join(BUNDLE, "templates/records/sdd-phase.md"))).toBe(true);
     expect(read("templates/records/sdd-phase.md")).toContain("\n## What this phase found\n");
-    // The verify skill the build's launch carries states the break by hand, and the suites a phase's set runs under.
+    // The verify skill states the break by hand, and the suites a phase's set runs under.
     const verify = read("skills/verify/SKILL.md").replace(/\s+/gu, " ");
     for (const said of ["#### A unit: a break by hand", "since the bundle ships no command that breaks one", "and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file is the committed one again.", "It owes no case written new and no break of a unit, because it adds no behaviour.", "with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names", "**A suite is a command the repository runs test files with**"]) expect(verify, said).toContain(said);
     expect(verify).not.toMatch(/seal\s+mutate/u);
-    // S6 of #1179: a suite's command runs to its exit code in one call, and no call polls a run.
-    expect(verify).toContain("**A suite's command runs to its exit code in one call.** The party running a set types each suite's command in one call that ends when the command does, with its output in a file under its scratch directory (contract rule 17), reads the exit code as contract rule 1 states, and opens the file for its failing lines where the code is not 0. A suite that runs longer than one call may run starts in the background, and the party waits on it with one command that ends when the run ends. No call polls a run or reads its output before it ends,");
+    // S6 of #1179: a suite's command runs to its exit code in one call, and no call polls a run. A run longer than one call is waited on with a bound inside the wait's command (#1791), which `role-bundle-wait.test.ts` runs.
+    for (const said of [
+      "**A suite's command runs to its exit code in one call.** The party running a set types each suite's command in one call that ends when the command does, with its output in a file under its scratch directory (contract rule 17), reads the exit code as contract rule 1 states, and opens the file for its failing lines where the code is not 0.",
+      "**A run that lasts longer than one call may run starts in the background, and the party waits on it with a bound inside its command.** Any other run the party starts to work beside, such as a timing script or a probe, starts the same way.",
+      "The party waits with a foreground call, whose timeout is 600,000 ms, the most one call may run. Its command ends at the first of three: the exit-code file stands, the run's PID is gone, or the bound of 540 seconds has passed:",
+      "No call waits on a run while another call waits on it, and no wait waits for a line of the run's output, which a run that dies first never prints.",
+      "No call polls a run or reads its output before it ends,",
+    ])
+      expect(verify, said).toContain(said);
     // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).
     for (const said of [
       "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",

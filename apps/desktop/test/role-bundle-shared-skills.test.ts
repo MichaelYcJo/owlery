@@ -187,14 +187,14 @@ describe("the role bundle's shared texts", () => {
   it("cites no rule number the contract does not hold, in any text of the bundle or any file of the daemon's sources, and names the file and the number where one does", () => {
     const held = [...read("skills/agent-contract/SKILL.md").matchAll(/^## (\d+) /gmu)].map(([, number]) => Number(number));
     // The numbers the contract holds now, and the three it retired.
-    expect(held).toEqual([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22]);
+    expect(held).toEqual([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22, 23, 24]);
     const bundle = Object.fromEntries(filesUnder(BUNDLE, BUNDLE, () => true).map((file) => [`apps/desktop/role-bundle/${file}`, read(file)] as const));
     const sources = Object.fromEntries(filesUnder(SOURCES, SOURCES, (path) => /\.tsx?$/u.test(path)).map((file) => [`apps/desktop/src/${file}`, readFileSync(join(SOURCES, file), "utf8")] as const));
     // The citations exist to be read: the bundle and the sources hold some.
     expect(citedRules(Object.values(bundle).join("\n"))).toEqual(expect.arrayContaining([2, 11, 15, 19]));
     expect(refusedCitations({ ...bundle, ...sources }, held)).toEqual([]);
     // The reading itself: a retired number, a number past the highest and a list of numbers where one is retired are each refused by file and number, and a held one passes.
-    expect(refusedCitations({ "a.md": "A prompt cites contract rule 8.", "b.md": "As contract rules 12 and 20 state.", "c.md": "As contract rule 19 and contract rule 23\nstate.", "d.md": "Held: contract rule 2, and contract rules 12, 15 and 19." }, held)).toEqual(["a.md: rule 8", "b.md: rule 20", "c.md: rule 23"]);
+    expect(refusedCitations({ "a.md": "A prompt cites contract rule 8.", "b.md": "As contract rules 12 and 20 state.", "c.md": "As contract rule 19 and contract rule 25\nstate.", "d.md": "Held: contract rule 2, and contract rules 12, 15 and 19." }, held)).toEqual(["a.md: rule 8", "b.md: rule 20", "c.md: rule 25"]);
   });
 
   it("states in rule 22 the three ways to older code that write nothing another worktree reads and the bar on the stash, the worktree add and a branch or tag, and sends rule 15, the verify skill and the crafter's run at the base to it without stating them again", () => {

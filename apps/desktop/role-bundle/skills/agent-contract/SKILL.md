@@ -334,3 +334,59 @@ the scratch folder that held it is removed at a session's end. So is a branch
 or a tag made for the run. These are members of what the rule bars, not the
 whole of it: any command that writes what another worktree reads is barred
 the same way.
+
+## 23 Keep shell reads inside your three directories, and open no saved result
+
+A shell command that reads a path outside your session's folders can wait for
+a person's approval. In a pane a background agent's prompt waits in the
+session that started it, and nobody may answer it for as long as the run
+lasts. In a role session of the daemon no person is asked, and the system
+refuses some of those reads. Claude Code saves a result longer than it shows
+inline to a folder of its own, so a read of that file is such a read.
+
+- **A shell command reads no file outside the worktree you work in, a clone
+  you made and your scratch directory** (rule 17), by `cat`, `sed`, `head`,
+  `tail`, `grep`, `wc` or a redirect from it. These name the rule, not a list
+  of it. Running a program is not such a read, and neither is a git command
+  run in the worktree, such as `git show <branch>:<path>`.
+- **A file outside the three is opened with the `Read` tool**, a document of
+  the bundle and a file of the records root in the git common directory among
+  them. `Read` pages a file by `offset` and `limit`, and `Grep` and `Glob`
+  search such a file where you hold them. No shell `grep`, `find` or `rg`
+  names its path.
+- **A command whose output may pass what Claude Code shows inline is narrowed,
+  or writes its output to a file of your scratch directory** in the form rule
+  1 gives for its exit code, `cmd >"<scratch>/out.txt" 2>&1; echo $?`, and you
+  read that file by range.
+- **No tool opens a file Claude Code saved a result to**, the path a result
+  names beside its preview. Make the call again, narrowed so that it fits, or
+  with its output in your scratch directory.
+
+## 24 Print a search's paths before its lines, and open a file at its section
+
+A call's output stays in your context, and you pay for it again on every later
+turn. A search over more than one file and a file opened at a section take the
+forms below, and you read the whole of what a form prints.
+
+- **A search over more than one file prints its paths first**: `Grep` in the
+  mode that lists files, `git grep -l '<words>'`, or `git grep -c '<words>'`
+  where the count in each file is what the step reads. A later call prints the
+  matching lines of only the files the step reads next.
+- **A file is opened at the part its step names.** A section runs from its
+  heading's line to the next heading of the same or a higher level. A
+  paragraph a step names by its bold opening, and a row of a table a step
+  names by its first cell, is that paragraph or that row alone. Find the part
+  by the words the step gives, and never by a line range you guess. A `Grep`
+  for `^(#{2,6} |\*\*)` with line numbers lists a document's headings and its
+  bold openings, and `Read` then takes the part by `offset` and `limit`. In
+  the worktree, a clone or your scratch directory,
+  `sed -n '/^## <heading words>/,/^## /p' <file>` prints a section whose
+  heading has two `#`, and
+  `sed -n '/^### <heading words>/,/^#\{2,3\} /p' <file>` one whose heading has
+  three. A part your rules already hold is read there. Where a step names a
+  file and no part of it, or the part is not found, read the file whole.
+- **A command whose whole output the step acts on stays whole.** Examples, and
+  no list, are a search whose every matching line the step judges, such as the
+  list of a fact's statements that rules 12 and 19 ask for, the absence search
+  of a keep file and a finding's `evidence:` command; a diff a round or an
+  inspection reads; and a probe's figures.
