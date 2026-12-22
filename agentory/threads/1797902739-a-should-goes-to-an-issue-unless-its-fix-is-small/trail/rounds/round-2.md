@@ -38,6 +38,12 @@ In `apps/desktop/test/role-bundle-review.test.ts`, the case on what the inspecto
       "A decision that weighs or settles the findings of a round is read by the close of each finding it names: one that gives a finding `fix` is no reason for that finding where a later decision settles it, or where its close reads `rejected`.",
 ```
 
+```aicd
+verdict: fixed 14872fcc9
+answer: the sentence stands in step 3 as the finding gives it, and the case on what the inspector reads against the issue holds it: with the sentence taken out, that case failed on it. `changelog.md` says the same of a finding answered `fix`. A finding given `fix` that the pass closes `deferred <home>` with no later decision is not named in the sentence, so step 3 reads its decision as before.
+location: `apps/desktop/role-bundle/agents/inspector.md:117`, `apps/desktop/test/role-bundle-review.test.ts:314`, `agentory/threads/1797902739-a-should-goes-to-an-issue-unless-its-fix-is-small/changelog.md:5`
+```
+
 ## Confirmations
 
 ```aicd
