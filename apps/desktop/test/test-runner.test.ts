@@ -2,8 +2,9 @@
 // Which check runs a repository's suite (`src/daemon/test-runner.ts`): the
 // key `Test runner` of the records root's `config.json`, read to the answer
 // each input of `./test-runner-cases.ts` gives, the value this repository's
-// own file holds, and the read of the key as a work item's stored base holds
-// it and never at the branch's head. The pull request check's reader
+// own file holds, and the read of the key as a work item's stored base and
+// the base its pull request merges into hold it, never at the branch's head,
+// by the chain command's body too. The pull request check's reader
 // (`pr-check/lib/config.py#test_runner`) is held to the same answers, and its
 // read of the base (`chain_check.py#runner_at`) to the daemon's. The cases of
 // the daemon's reader call it with their input, the cases of the base read a
