@@ -13,9 +13,10 @@
 // last read of GitHub, against the base the caller judged; and it calls `gh pr
 // merge` with the method and `--match-head-commit` at the head the caller
 // read, with no call of `gh` between that read and the merge. It ends the turn
-// whatever came of those steps, and reads the pull request again where the
-// merge went through. Where a step holds, no later step runs. It stores
-// nothing and keeps no sentence: the caller keeps what it gives.
+// whatever came of those steps, once each read it began in the turn has
+// settled, and reads the pull request again where the merge went through.
+// Where a step holds, no later step runs. It stores nothing and keeps no
+// sentence: the caller keeps what it gives.
 import type { GhRead } from "./check-output";
 import { readBaseAgain } from "./base-again";
 import { readBaseTip } from "./base-tip";
@@ -47,7 +48,7 @@ export interface DelegatedMerge {
 /** How a delegated merge ended: the merge went through, with the pull request as GitHub read it again after; or no merge went through, with the sentence of what held it or of GitHub's refusal, and null where nothing is to be said, as where the daemon's close ended the turn's wait. */
 export type DelegatedMergeEnd = { asked: true; after: Viewed } | { asked: false; says: string | null };
 
-/** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again. A call of `gh` that throws in the reads of the turn, `gh repo view` or a read of the pull request again after the merge, throws out of it, after the turn has ended. */
+/** Merges the pull request given in its turn of its base, after the reads of the turn, the caller's judgment of them and the read of its base again. A call of `gh` that throws in the reads of the turn, `gh repo view` or a read of the pull request again after the merge, throws out of it, after the turn has ended. Where one of the turn's reads made at once throws, the others are waited for before the turn ends, so no `gh` of the merge runs on after it or after the throw (#1755). */
 export async function delegatedMerge({ folder, cli, turns, pullRequest, judge }: DelegatedMerge): Promise<DelegatedMergeEnd> {
   const { url, number, base, head } = pullRequest;
   const ask: GhRead = (group, call, args, keepEnd) => ghCall(cli, group, call, args, keepEnd);
@@ -55,7 +56,9 @@ export async function delegatedMerge({ folder, cli, turns, pullRequest, judge }:
   try {
     await turn.ready;
     if (cli.ended?.aborted === true) return { asked: false, says: null };
-    const [reviews, method, runs, tip] = await Promise.all([readMergeReviews(ask, url, number), repositoryFacts(cli).then(({ methods }) => readMergeMethod(ask, base, methods)), readHeadRuns(ask, head), readBaseTip(ask, base, head)]);
+    const reads = [readMergeReviews(ask, url, number), repositoryFacts(cli).then(({ methods }) => readMergeMethod(ask, base, methods)), readHeadRuns(ask, head), readBaseTip(ask, base, head)] as const;
+    // `Promise.all` throws at the first read that fails, while the others' processes still run.
+    const [reviews, method, runs, tip] = await Promise.all(reads).finally(() => Promise.allSettled(reads));
     const owing = judge({ reviews, method, runs, tip });
     if (owing.owed !== true) return { asked: false, says: owing.owed === false ? owing.says : null };
     // `--match-head-commit` pins the head on GitHub and nothing pins the base, so the base is the last read of GitHub before the merge.

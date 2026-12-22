@@ -21,7 +21,7 @@ import { LIST_ARGS } from "../src/daemon/pull-request-find";
 import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { cleanups, daemon, client } from "./daemon-run";
 import { leastSpan } from "./timer-bounds";
-import { pause, until } from "./waits";
+import { CASE_MS, pause, until } from "./waits";
 
 // Each case's daemon reads a stored pull request through a stand-in for gh, so no case reaches GitHub.
 describe("the watch of an open pull request", () => {
@@ -871,7 +871,8 @@ describe("the watch of an open pull request", () => {
   });
 
   it("answers a `readLists` once `listsWaitMs` has passed where gh has not answered, with the pull request as the last read gave it", async () => {
-    const w = await watched({ listsWaitMs: 300, githubLimitMs: 10_000 });
+    // No limit of the daemon ends the call before the case has read that its stand-in ran.
+    const w = await watched({ listsWaitMs: 300, githubLimitMs: CASE_MS });
     // The read at the daemon's start takes the stand-in's answer where none is set, so the hello's read of the check passed changes the lists, whose inbox says that read ended.
     await until(() => (w.inStore()?.readAt === 7 ? true : undefined), "the read at the daemon's start");
     w.answer([run("inspection", "COMPLETED", "SUCCESS")]);
@@ -883,6 +884,8 @@ describe("the watch of an open pull request", () => {
     await c.message("done", (m) => m.requestId === 1);
     // The one timer of `listsWaitMs`.
     expect(Date.now() - sent).toBeGreaterThanOrEqual(leastSpan(300));
+    // The stand-in notes its call only once it runs, which on a loaded machine can be after the answer (#1812). The pull request's next timed read is a minute off, past the bound of this wait, so the third call is the request's.
+    await until(() => (w.gh.calls().length >= 3 ? true : undefined), "the `readLists`'s call of gh");
     expect(w.gh.calls()).toHaveLength(3);
     expect(answered(c)).toEqual({ before: passed, last: { type: "done", requestId: 1 } });
   });
