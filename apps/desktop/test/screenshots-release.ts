@@ -7,7 +7,8 @@
 // proposal shown and with a proposal that failed (#1677, A15), and that
 // dialog scrolled to the open release whose close waits for the person's word
 // on its number and to the one that kept its planned number with the
-// sentence of why (#1699, V1), apart
+// sentence of why (#1699, V1), and the view "inbox" scrolled to the line of
+// the work item whose merge waits for the closing release (#1739), apart
 // from ./screenshots-views.ts, which stands near its limit of lines. The
 // stand-in for `gh` (fixtures/sample-gh/gh) lists the repository's open
 // milestones and a milestone's open issues, reads each picked issue for a
@@ -25,8 +26,8 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TAKE_NUMBER, WORD_HINTS } from "../src/renderer/view/release";
 import { PROPOSAL_ASKING, WITHDRAW_LABEL } from "../src/renderer/view/release-proposal";
-import { app, listed, made } from "./screenshots-app";
-import { CLAUDE_CONFIG, FAIL_PROPOSAL, HOLD_PROPOSAL, KEPT_RELEASE, WAITING_RELEASE } from "./screenshots-scene";
+import { app, BEHIND_ID, listed, made } from "./screenshots-app";
+import { BEHIND_SAYS, CLAUDE_CONFIG, FAIL_PROPOSAL, HOLD_PROPOSAL, KEPT_RELEASE, WAITING_RELEASE } from "./screenshots-scene";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -136,6 +137,32 @@ const toRow = (index: number): Promise<unknown> =>
 
 /** Scrolls the dialog to the picks, so the part of the proposal and the fields it fills stand in sight under them. */
 const toPicks = (): Promise<unknown> => app.evaluate(`document.getElementById("release-picks").previousElementSibling.scrollIntoView({ block: "start" })`);
+
+/**
+ * The view `inbox` as the run captures it: the inbox `inbox` puts in front,
+ * once the line of the work item whose merge waits for the closing release
+ * names that release, with the list scrolled no further than brings that line
+ * into sight, since the lines that wait and the ones at work fill the list's
+ * height above the cleared ones. Its leave scrolls the list back to its top,
+ * where every other view that starts from the inbox reads it.
+ */
+export function releaseHoldViews(inbox: () => Promise<void>): Record<"show" | "leave", { inbox: () => Promise<void> }> {
+  const line = `document.querySelector('#inbox-lines button[data-work-item="${String(BEHIND_ID)}"]')`;
+  return {
+    show: {
+      inbox: async () => {
+        await inbox();
+        await app.until(`${line}?.querySelector(".second .says")?.textContent === ${JSON.stringify(BEHIND_SAYS)} && ${line}.querySelector('.mark[data-inspection="cleared"]') !== null`, `the line that says ${BEHIND_SAYS}, with the lit mark`);
+        await app.evaluate(`${line}.scrollIntoView({ block: "nearest" })`);
+      },
+    },
+    leave: {
+      inbox: async () => {
+        await app.evaluate(`document.getElementById("inbox-lines").scrollTop = 0`);
+      },
+    },
+  };
+}
 
 /** The ways to the front and back of the views. `inbox` is the view that puts the inbox in front, which ./screenshots-views.ts passes in. */
 export function releaseViews(inbox: () => Promise<void>): { show: Record<ReleaseView, () => Promise<void>>; leave: Partial<Record<ReleaseView, () => Promise<void>>> } {

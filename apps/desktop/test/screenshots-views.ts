@@ -392,7 +392,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.until(`document.querySelector("#changes .changes-bar select")?.value === "staged" && document.querySelectorAll("#changes .diff-file").length === 1 && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-hunk button[data-index-act="unstage"]') && document.querySelector('#changes [data-path="${AFTER_THE_INSPECTION}"] .cm-line.diff-added')`, "the staged changes with the one hunk staged");
   },
   "cleared-again": async () => {
-    // The scene's twenty-six work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
+    // The scene's twenty-seven work items run the sidebar's list past the status line, and this line stands under it until the list scrolls it into sight.
     await app.evaluate(`document.querySelector('#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]').scrollIntoView({ block: "nearest" })`);
     await app.click(`#repositories button[data-work-item="${CLEARED_AGAIN_ID}"]`);
     const earlier = `document.querySelector("#back .earlier-run")`;

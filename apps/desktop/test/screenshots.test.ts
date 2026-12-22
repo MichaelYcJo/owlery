@@ -1,7 +1,7 @@
 // layer: app
 // The screenshot command: `pnpm run screenshots` sets `OWLERY_SCREENSHOTS`
 // and this file then starts the built app in the background, on a temporary
-// repository with twenty-six work items, one in each state a work item has, one
+// repository with twenty-seven work items, one in each state a work item has, one
 // parked with questions, a finished one whose inspection holds, one whose
 // pull request merged, so its view offers "Archive", one whose inspection
 // a later commit lapsed, one whose line carries the count of its
@@ -18,7 +18,9 @@
 // where the build of its second phase failed, whose record holds the step
 // its first phase's build left and, once the look is taken, a heavy
 // decision of a ruling during its second phase's build, one whose branch merged another work item's commit that the
-// base does not hold, so its line waits and says how to take that work, and
+// base does not hold, so its line waits and says how to take that work,
+// one cleared whose merge the person gave Owlery and which waits for the
+// scene's closing release, so its line names that release, and
 // two handed over together from two invented issues as one request, whose
 // questions wait for the person's answers, beside one more made through
 // the form and archived with its folder removed before the look,
@@ -206,7 +208,7 @@
 // shows a stage at work: a chain stored as running is read as stopped at the
 // daemon's start (`chain/store.ts#chainRead`), and the stage of the chain the
 // daemon resumes waits for the machine until the views of a release's
-// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-six
+// proposal start it, which the stand-in for the CLI fails at once. Once the twenty-seven
 // work items stand, and before any inspection is given, a
 // second client of the daemon sends `looked`, so the daemon's look holds
 // each work item with no inspection. From then on the page's own `looked` is held
@@ -268,12 +270,13 @@ import { MILESTONES_ENDPOINT, milestoneIssuesArgs } from "../src/daemon/mileston
 import { commentsArgs } from "../src/daemon/pull-request-comments";
 import { WINDOW_SIZE } from "../src/main/window-size";
 import { pngSize, runFolder, type Shot, shots, themesAsked, type View } from "./screenshots";
-import { APP_DIR, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER } from "./screenshots-scene";
+import { APP_DIR, BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER, FOUND_WORD, PULL_REQUEST_ADDRESS, RUN, STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER, UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER } from "./screenshots-scene";
 import { app, held as sceneFolder, startApp } from "./screenshots-app";
 import { DRAWN_TEXT, drawsMachine, foldersDrawn, judgedHere } from "./screenshots-drawn-paths";
 import { readsTheFailure } from "./screenshots-check";
 import { readsForTheMerge } from "./screenshots-comments";
 import { heldViews } from "./screenshots-held";
+import { releaseHoldViews } from "./screenshots-release";
 import { updateViews } from "./screenshots-update";
 import { usageViews } from "./screenshots-usage";
 import { leave as leaveViews, show as showViews } from "./screenshots-views";
@@ -282,12 +285,13 @@ import { pause } from "./waits";
 describe.skipIf(!RUN)("the screenshots of the built app", () => {
   startApp();
 
-  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's, which stand over the summary.
+  // Each view's way to the front and back: ./screenshots-views.ts's, with the usage panel's, which opens over the parked work item's view, and the update's, which stand over the summary. The view `inbox` is ./screenshots-release.ts's, which scrolls the inbox's list to the line whose merge waits for a release.
   const usage = usageViews(() => showViews.parked());
   const update = updateViews(() => showViews.summary());
   const held = heldViews(() => showViews.inbox());
-  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show };
-  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave };
+  const behind = releaseHoldViews(() => showViews.inbox());
+  const show: Record<View, () => Promise<void>> = { ...showViews, ...usage.show, ...update.show, ...held.show, ...behind.show };
+  const leave: Partial<Record<View, () => Promise<void>>> = { ...leaveViews, ...usage.leave, ...update.leave, ...held.leave, ...behind.leave };
 
   /** The page at rest: the pointer on nothing, and the one motion of the layout over. */
   const rest = async (): Promise<void> => {
@@ -352,11 +356,15 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const STOPPED_COMMENTS_READ = ["api", "graphql", ...commentsArgs(STOPPED_PULL_REQUEST_ADDRESS, STOPPED_PULL_REQUEST_NUMBER)].join(" ");
     /** The same read of the pull request the work item of the view `rewrite-failed` stores. */
     const UNREWRITTEN_COMMENTS_READ = ["api", "graphql", ...commentsArgs(UNREWRITTEN_PULL_REQUEST_ADDRESS, UNREWRITTEN_PULL_REQUEST_NUMBER)].join(" ");
+    /** The same read of the pull request of the work item whose merge waits for the closing release. */
+    const BEHIND_COMMENTS_READ = ["api", "graphql", ...commentsArgs(BEHIND_PULL_REQUEST_ADDRESS, BEHIND_PULL_REQUEST_NUMBER)].join(" ");
     const calls = readFileSync(join(app.userData, "run", "sample-gh.calls"), "utf8").split("\n").filter((line) => line !== "");
     expect(calls.filter((call) => call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     // The view `rewrite-failed`'s work item owes a rewrite of its pull request's body at its first read, which lists the branch's open pull requests and finds none, so no `gh pr edit` follows.
     expect(calls.filter((call) => call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
+    // The line that names the closing release comes of the daemon's own read of its pull request, whose merge the release holds.
+    expect(calls.filter((call) => call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("pr list --head ")).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("pr edit "))).toEqual([]);
     expect(calls.filter((call) => call.startsWith("issue list ")).length).toBeGreaterThan(0);
@@ -378,6 +386,6 @@ describe.skipIf(!RUN)("the screenshots of the built app", () => {
     const PRESS_READ = `${DRAFTS_ARGS.slice(0, 6).join(" ")} -f tag=v0.3.0 `;
     expect(calls.filter((call) => call.startsWith(PRESS_READ)).length).toBeGreaterThan(0);
     expect(calls.filter((call) => call.startsWith("release "))).toEqual([]);
-    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ)).toEqual([]);
+    expect(calls.filter((call) => !call.startsWith(`pr view ${PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${STOPPED_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${UNREWRITTEN_PULL_REQUEST_ADDRESS} `) && !call.startsWith(`pr view ${BEHIND_PULL_REQUEST_ADDRESS} `) && !call.startsWith("pr list --head ") && !call.startsWith("issue list ") && !call.startsWith("issue view ") && !call.startsWith("search repos ") && !call.startsWith("search code ") && !call.startsWith("repo view ") && call !== DRAFTS_CALL && !call.startsWith(PRESS_READ) && call !== TAGS_CALL && !call.startsWith(MILESTONES_READ) && call !== MILESTONE_ISSUES_READ && !call.startsWith(CLOSE_PULLS_READ) && !readsTheFailure(call) && !readsForTheMerge(call) && call !== COMMENTS_READ && call !== STOPPED_COMMENTS_READ && call !== UNREWRITTEN_COMMENTS_READ && call !== BEHIND_COMMENTS_READ)).toEqual([]);
   }, 300_000);
 });
