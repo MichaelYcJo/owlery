@@ -51,8 +51,8 @@ export function mergeHold(releases: readonly Release[], { repositoryId, base, cl
   return first === undefined ? null : { release: first.version, says: holdSays(first) };
 }
 
-/** A work item as `heldBack` reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
-export type HeldItem = Pick<WatchedItem, "id" | "archivedAt" | "route"> & { baseBranch: string | null; pullRequest: { number: number; state: string } | null };
+/** A work item as `heldBack` reads it, each member but `keepsMerge` as `repositories.ts#StoredWorkItem` holds it. `keepsMerge` says whether the routing committed at the head of its branch reads and gives the merge to another party than Owlery (`routing-declaration.ts#routeRows`), and is absent where the caller read none. */
+export type HeldItem = Pick<WatchedItem, "id" | "archivedAt" | "route"> & { baseBranch: string | null; pullRequest: { number: number; state: string } | null; keepsMerge?: boolean };
 
 /** What a holding release leaves out of the reads of its close: the ids of the work items whose merge its hold keeps back, and the numbers of the pull requests they store. */
 export interface HeldBack {
@@ -70,12 +70,16 @@ export interface HeldBack {
  * (`protocol-route.ts#mergesInto`, with `personMerges`, the patterns of the
  * branches the person merges in the repository), with the number of the pull
  * request it stores. The close waits for the work to merge and that merge
- * waits for the close, so neither would end without this.
+ * waits for the close, so neither would end without this. One whose committed
+ * routing gives the merge to another party than Owlery (`HeldItem.keepsMerge`)
+ * is not left out, whatever the store says: the watch never merges it, so the
+ * hold keeps nothing of it back, and the close waits for it and names it. One
+ * whose branch commits no routing that reads yet is left out.
  */
 export function heldBack(release: Release, workItems: readonly { repository: { id: number }; item: HeldItem }[], personMerges: readonly string[]): HeldBack {
   const held =
     holds(release) && mergesInto(release.branch, false, personMerges, release.defaultBranch)
-      ? workItems.filter(({ repository, item }) => repository.id === release.repositoryId && item.archivedAt === null && item.pullRequest?.state !== "merged" && ofRelease(item.baseBranch, release.branch) && mergeChosen(item)).map(({ item }) => item)
+      ? workItems.filter(({ repository, item }) => repository.id === release.repositoryId && item.archivedAt === null && item.pullRequest?.state !== "merged" && ofRelease(item.baseBranch, release.branch) && mergeChosen(item) && item.keepsMerge !== true).map(({ item }) => item)
       : [];
   return { workItems: new Set(held.map(({ id }) => id)), pullRequests: new Set(held.flatMap(({ pullRequest }) => (pullRequest === null ? [] : [pullRequest.number]))) };
 }
@@ -90,7 +94,9 @@ export function heldBack(release: Release, workItems: readonly { repository: { i
  * that condition of the settle's, since a close that needs nothing of its
  * settle goes on past that pull request closed (`liftsHold`), so closing it
  * then stops nothing. Once the close read the release's pull request merged,
- * the sentence says that the tag is missing, and does not offer to close a
+ * the sentence says that the tag does not stand on that merge yet, which holds
+ * where the tag is missing and where it stands on another commit
+ * (`release-close.ts#closeSays.tagElsewhere`), and does not offer to close a
  * pull request that has merged (A8). It repeats nothing of what the close
  * waits for, which a later read of the close changes.
  */
@@ -98,7 +104,7 @@ export function holdSays({ version, close }: Pick<Release, "version" | "close">)
   const tag = releaseTag(version);
   const waits = `the row of release ${version} in the dialog "Open a release" says what its close waits for`;
   const merge = `merge this pull request yourself, by "Merge" or on GitHub`;
-  if ((close?.mergeCommit ?? null) !== null) return `Release ${version} is closing: its pull request has merged, and its tag ${tag} is still missing, so Owlery holds this merge until the tag stands; ${waits}. To go ahead sooner, ${merge}.`;
+  if ((close?.mergeCommit ?? null) !== null) return `Release ${version} is closing: its pull request has merged, and its tag ${tag} does not stand on that merge yet, so Owlery holds this merge until it does; ${waits}. To go ahead sooner, ${merge}.`;
   return `Release ${version} is closing, so Owlery holds this merge until the release's tag ${tag} stands; ${waits}. To go ahead sooner, ${merge}, or, while the release's own pull request is open, or that of a settle its close still waits for, close that one without a merge, which stops the close.`;
 }
 

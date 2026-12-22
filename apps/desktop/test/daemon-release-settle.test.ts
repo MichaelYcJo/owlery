@@ -23,7 +23,8 @@ import type { MergeTurns } from "../src/daemon/merge-turns";
 import { settleBranch, settleSays } from "../src/daemon/release-settle";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
-import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
+import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
+import { MARKER } from "../src/shared/protocol-repository";
 import { BRANCH, NOW, RELEASE, SETTLE_TITLE, T, WORK, named, pullLine, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
@@ -49,6 +50,47 @@ const OWLERY: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerg
 
 /** The release `RELEASE` read `closing` with its pull request #92 into `main` open. */
 const CLOSING: Release = { ...RELEASE, state: "closing", close: { pullRequest: { number: 92, url: urlOf(92) }, mergeCommit: null, tagged: false, says: null, readAt: NOW } };
+
+/** Adds a work item to the run folder's store beside the world's own, with its worktree on `feat/work-<id>`, the destination its route answers, and its pull request #1000 + `id` open into the release's branch, and where `merge` is given, commits a routing on its branch whose row `Merge` holds that answer. The case lists the pull request among those into the branch (`openInto`). */
+function addWork(w: Awaited<ReturnType<typeof settling>>, { id, destination, createdAt = NOW, merge }: { id: number; destination: "merge" | "pull-request"; createdAt?: number; merge?: "Owlery" | "the person" }): void {
+  const stored = join(w.base, "run", "repositories.json");
+  const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+  const [work] = store.repositories[0]!.workItems;
+  const branch = `feat/work-${String(id)}`;
+  const worktree = join(w.root, `work-${String(id)}`);
+  git(w.repo, "worktree", "add", "--quiet", "-b", branch, worktree, "main");
+  if (merge !== undefined) {
+    write(worktree, "agentory/README.md", `${MARKER}\n`);
+    write(worktree, `${T}/${String(id)}-more/routing.md`, `${routing(branch)}| Merge | ${merge} |\n`);
+    git(worktree, "add", "--all");
+    git(worktree, "commit", "--quiet", "-m", "docs: the routing");
+  }
+  w.set(`branch-${String(1000 + id)}`, BRANCH);
+  w.set(`base-${String(1000 + id)}`, BRANCH);
+  store.repositories[0]!.workItems.push({ ...work, id, createdAt, worktree, branch, route: { route: "whole", destination, answeredAt: NOW }, pullRequest: { ...(work!.pullRequest as object), number: 1000 + id, url: urlOf(1000 + id), state: "open" } });
+  writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+}
+
+/** Marks the world's own work item archived in the run folder's store. */
+function archiveWork(w: Awaited<ReturnType<typeof settling>>): void {
+  const stored = join(w.base, "run", "repositories.json");
+  const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+  store.repositories[0]!.workItems[0]!.archivedAt = NOW;
+  writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+}
+
+/** Has the stand-in list the pull requests of those numbers open into the release's branch, beside the world's merged one. */
+const openInto = (w: Awaited<ReturnType<typeof settling>>, ...numbers: number[]): void => w.set(`pulls-${named(BRANCH)}`, `${[WORK, ...numbers.map((number) => pullLine(number, `feat: work ${String(number)}`, "open"))].join("\n")}\n`);
+
+/** Pushes one more commit to the release's branch, as the merge of other work makes it. */
+function tipMoved(repo: string): void {
+  git(repo, "switch", "--quiet", BRANCH);
+  write(repo, "more.txt", "more of the release's work\n");
+  git(repo, "add", "--all");
+  git(repo, "commit", "--quiet", "-m", "feat: more work");
+  git(repo, "push", "--quiet", "origin", BRANCH);
+  git(repo, "switch", "--quiet", "main");
+}
 
 describe("the settle the daemon starts in a release's close", () => {
   it("pushes the settle's branch and opens its pull request once the release's work merged, opens no second one at later reads, after a restart or with its releases lost, and the close opens the release's pull request once the person merged the settle's (A4, A8, A9, A12)", async () => {
@@ -238,16 +280,97 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.release((release) => release.close?.holdsSince === null);
     // One of the pull requests that waited merges, and another is still open.
     w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, "feat: more work", "open")}\n`);
-    git(w.repo, "switch", "--quiet", BRANCH);
-    write(w.repo, "more.txt", "more of the release's work\n");
-    git(w.repo, "add", "--all");
-    git(w.repo, "commit", "--quiet", "-m", "feat: more work");
-    git(w.repo, "push", "--quiet", "origin", BRANCH);
-    git(w.repo, "switch", "--quiet", "main");
+    tipMoved(w.repo);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
     expect(run.latest()?.close?.holdsSince).toBeNull();
     expect(run.holds().filter((since) => typeof since === "number")).toEqual([]);
+  });
+
+  it("keeps the hold the settle's closed pull request lifted over a restart after the branch moved past that tip, and with the setting turned off, so the release waits for the delegated work it was stopped for, names it and merges nothing (#1739's A6c)", async () => {
+    const w = await settling({ release: { ...OWLERY, state: "closing", close: { ...CLOSING.close!, holdsSince: NOW - 1 } } });
+    w.set("branch-92", BRANCH);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+    addWork(w, { id: 2, destination: "merge" });
+    openInto(w, 1002);
+    const waits = "Waits for the work to merge: a work item with no issue (feat/work-2) has its pull request #1002 open.";
+    const first = await w.start();
+    await first.release((release) => release.close?.holdsSince === null && release.close.says === waits);
+    await first.d.close();
+    tipMoved(w.repo);
+    const run = await w.start();
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
+    expect([run.said(), [...new Set(run.holds())]]).toEqual([[waits], [null]]);
+    run.c.send({ type: "setRepository", requestId: 1, id: 1, settlesReleases: false });
+    await run.c.message("done", (m) => m.requestId === 1);
+    const off = w.reads();
+    await run.c.until(() => (w.reads() >= off + 3 ? true : undefined));
+    expect([run.said(), [...new Set(run.holds())]]).toEqual([[waits], [null]]);
+    expect(w.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("pr create"))).toEqual([]);
+  });
+
+  it("begins the hold the settle's closed pull request lifted again once the person who kept the release's merge turns the setting off, while the release's pull request waits for that merge (#1739's H1)", async () => {
+    const w = await settling({ release: CLOSING });
+    w.set("branch-92", BRANCH);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+    const run = await w.start();
+    await run.release((release) => release.close?.holdsSince === null);
+    run.c.send({ type: "setRepository", requestId: 1, id: 1, settlesReleases: false });
+    await run.c.message("done", (m) => m.requestId === 1);
+    const held = await run.release((release) => typeof release.close?.holdsSince === "number");
+    expect([held.state, held.close?.liftedBy]).toEqual(["closing", undefined]);
+  });
+
+  it("keeps the hold lifted where the release's pull request opens again while the settle's of the tip reads closed, and begins it again where it opens again at a tip whose settle has none (#1739's A6)", async () => {
+    const w = await settling({ release: CLOSING });
+    w.set("branch-92", BRANCH);
+    w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+    const run = await w.start();
+    const settleClosed = (release: ListedRelease): boolean => release.close?.says?.startsWith("The settle's pull request #88 was closed") === true;
+    const releaseClosed = (release: ListedRelease): boolean => release.close?.says?.startsWith("The release's pull request #92 was closed") === true;
+    /** Waits until the newest lists carry the release as `where` takes it. */
+    const newest = (where: (release: ListedRelease) => boolean) => run.c.until(() => (where(run.latest()!) ? true : undefined));
+    await newest(settleClosed);
+    w.set("closed-92", "");
+    await newest(releaseClosed);
+    w.drop("closed-92");
+    await newest(settleClosed);
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
+    expect(run.holds().filter((since) => typeof since === "number")).toEqual([]);
+    w.set("closed-92", "");
+    await newest(releaseClosed);
+    // Pull request #85 holds the settle of the new tip, so the release's own pull request is what begins the hold.
+    openInto(w, 85);
+    tipMoved(w.repo);
+    w.drop("closed-92");
+    await newest((release) => typeof release.close?.holdsSince === "number");
+  });
+
+  it("lifts the hold of a closing release that no work item is left to close with, once, also where its pull request was closed and opened again before (#1739's A6d)", async () => {
+    const w = await settling({ release: { ...OWLERY, state: "closing", close: { ...CLOSING.close!, holdsSince: null, liftedBy: "release" } } });
+    w.set("branch-92", BRANCH);
+    archiveWork(w);
+    const run = await w.start();
+    await run.release((release) => release.close?.holdsSince === null && release.close.says === "No work item of this release is left that is not archived, so there is nothing to close.");
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
+    // The pull request that opened again began the hold once, and no later read began another.
+    expect(run.holds().filter((since, at, all) => since !== all[at - 1])).toEqual([null, NOW, null]);
+  });
+
+  it("lifts the hold of an open release whose merge the person kept where no work item is left to close with, and keeps it where the release's pull request waits for that merge (#1739's A6d)", async () => {
+    const close = { ...CLOSING.close!, holdsSince: NOW - 1 };
+    const open = await settling({ release: { ...RELEASE, close: { ...close, pullRequest: null } } });
+    archiveWork(open);
+    await (await open.start()).release((release) => release.close?.holdsSince === null);
+    const closing = await settling({ release: { ...CLOSING, close } });
+    closing.set("branch-92", BRANCH);
+    archiveWork(closing);
+    const run = await closing.start();
+    await run.c.until(() => (closing.reads() >= 3 ? true : undefined));
+    expect([run.latest()?.state, [...new Set(run.holds())]]).toEqual(["closing", [NOW - 1]]);
   });
 
   it("lifts the hold where the view of the settle's pull request reads it closed without a merge, which the list still read open, and asks no merge (#1739's A6)", async () => {
@@ -285,28 +408,22 @@ describe("the settle the daemon starts in a release's close", () => {
     expect([...new Set(run.holds())].filter((since) => since !== undefined)).toEqual([NOW]);
   });
 
-  it("leaves out, while the release holds, the delegated work and its pull request, of the release and of none, and waits for the work whose merge the person kept, which it names (#1739's A4, A5)", async () => {
+  it("leaves out, while the release holds, the delegated work and its pull request, of the release and of none, and waits for the work whose merge the person kept, in the window or in the routing its branch commits, which it names (#1739's A4, A5, H2)", async () => {
     const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
-    const stored = join(w.base, "run", "repositories.json");
-    const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-    const [work] = store.repositories[0]!.workItems;
-    for (const [id, destination, createdAt] of [[2, "merge", NOW], [3, "merge", NOW - 60_000], [4, "pull-request", NOW]] as const) {
-      const worktree = join(w.root, `work-${String(id)}`);
-      git(w.repo, "worktree", "add", "--quiet", "-b", `feat/work-${String(id)}`, worktree, "main");
-      w.set(`branch-${String(1000 + id)}`, BRANCH);
-      w.set(`base-${String(1000 + id)}`, BRANCH);
-      store.repositories[0]!.workItems.push({ ...work, id, createdAt, worktree, branch: `feat/work-${String(id)}`, route: { route: "whole", destination, answeredAt: NOW }, pullRequest: { ...(work!.pullRequest as object), number: 1000 + id, url: urlOf(1000 + id), state: "open" } });
-    }
-    writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
-    const open = [1002, 1003, 1004].map((number) => pullLine(number, `feat: work ${String(number)}`, "open"));
-    w.set(`pulls-${named(BRANCH)}`, `${[WORK, ...open].join("\n")}\n`);
+    addWork(w, { id: 2, destination: "merge", merge: "Owlery" });
+    addWork(w, { id: 3, destination: "merge", createdAt: NOW - 60_000 });
+    addWork(w, { id: 4, destination: "pull-request" });
+    addWork(w, { id: 5, destination: "merge", merge: "the person" });
+    openInto(w, 1002, 1003, 1004, 1005);
     const run = await w.start();
     await run.release((release) => release.close?.says?.startsWith("Waits for") === true);
-    expect(run.said()).toEqual(["Waits for the work to merge: a work item with no issue (feat/work-4) has its pull request #1004 open."]);
+    expect(run.said()).toEqual(["Waits for the work to merge: a work item with no issue (feat/work-4) has its pull request #1004 open and a work item with no issue (feat/work-5) has its pull request #1005 open."]);
     expect(w.opened(w.settle)).toEqual([]);
-    // The person merges #1004, and the other two stay open while the release settles, merges and is tagged.
-    w.set("merged-1004", w.tip);
-    w.closePull(1004, true);
+    // The person merges #1004 and #1005, and the other two stay open while the release settles, merges and is tagged.
+    for (const number of [1004, 1005]) {
+      w.set(`merged-${String(number)}`, w.tip);
+      w.closePull(number, true);
+    }
     await run.release((release) => release.state === "closed");
     expect(w.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 91", "merged 92"]);
   });

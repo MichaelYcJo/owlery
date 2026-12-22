@@ -23,7 +23,7 @@ import { BASE, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world
 import { client, standing } from "./chain-run";
 import { type Cleanups, NOW, head } from "./chain-work-item";
 import { HELD, RELEASE_PULL_REQUEST, closeOf, heldRelease, latestRelease, writeRelease } from "./held-release";
-import { OPEN, T, named, pullLine, settleGh } from "./release-settle-world";
+import { OPEN, SETTLE_TITLE, T, named, pullLine, settleGh } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -100,7 +100,7 @@ async function waiting(release: Release) {
  * release itself: the first is the release's own, made after it opened, its
  * pull request #1 merged, and the second belongs to no release, with the
  * pull request #2 open into `release/x`, or with none where `opened` is
- * false. The remote's `release/x` holds the files given, and the release
+ * false. Where `late` says, the second is the release's own too. The remote's `release/x` holds the files given, and the release
  * reads `open` with the close given. The close's calls of `gh`, which run in
  * the repository's folder, are answered by `release-settle-world.ts#settleGh`
  * in the folder `close-gh`, where `set` and `unset` write, and each other
@@ -109,7 +109,7 @@ async function waiting(release: Release) {
  * release's close every 200 ms, and each pull request and the repository's
  * open ones at its start and again after `restMs`, with a client.
  */
-async function beside(files: Record<string, string>, close: Release["close"], opened = true) {
+async function beside(files: Record<string, string>, close: Release["close"], opened = true, late = false) {
   const stood = await standing(cleanups, TITLES, { world: twoWork });
   await stood.d.close();
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
@@ -139,7 +139,7 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   for (const item of store.repositories[0]!.workItems) {
     const at = head(item.worktree);
     git(item.worktree, "push", "--quiet", "origin", "HEAD");
-    if (item.id === first.id) item.createdAt = NOW;
+    if (item.id === first.id || late) item.createdAt = NOW;
     if (item.id === first.id || opened) item.pullRequest = { number: item.id, url: urlOf(item.id), state: item.id === first.id ? "merged" : "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: BASE, draft: false };
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
@@ -153,11 +153,14 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   const lines = (at: string): string[] => readFileSync(at, "utf8").split("\n");
   return {
     ...stood,
+    first,
     second,
     tip,
     start,
     set,
     openSecond,
+    /** Has GitHub list the pull requests into the release's branch as the lines given, beside the first work item's merged one. */
+    listInto: (...pulls: string[]): void => set(`pulls-${named(BASE)}`, `${[merged, ...pulls].join("\n")}\n`),
     unset: (name: string): void => rmSync(join(folder, name), { force: true }),
     /** The pull requests the close merged, and those the watch merged, each in its order. */
     closeMerged: (): string[] => lines(join(folder, "calls")).filter((call) => call.startsWith("merged ")),
@@ -253,5 +256,28 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     expect(latestRelease(c.messages)).toMatchObject({ state: "closed", close: { pullRequest: { number: 91 }, holdsSince: NOW } });
     await c.until(() => (c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect([w.closeMerged(), w.watchMerged()]).toEqual([["merged 91"], ["merged 2"]]);
+  });
+
+  it("lifts the hold once the release's merged work item is archived while the settle's pull request is open, so the release's late delegated work item merges, and then waits for that settle's pull request, which it names, and goes on to a new settle and the tag once it is closed (A6d)", async () => {
+    const w = await beside({ [`${T}/1-a/routing.md`]: "# Routing\n" }, closeOf({ pullRequest: null, holdsSince: NOW }), true, true);
+    // A check of the settle's pull request #91 runs, so Owlery does not merge it.
+    w.set("pending-91");
+    const c = await w.start(200);
+    await c.until(() => (latestRelease(c.messages)?.close?.says?.includes("#91") === true && c.workItem(w.second.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
+    c.send({ type: "archiveWorkItem", requestId: 7, id: w.first.id, running: { panes: [], headless: [] } });
+    await c.message("done", (m) => m.requestId === 7);
+    await c.until(() => (c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect([w.watchMerged(), w.closeMerged(), latestRelease(c.messages)?.close?.holdsSince]).toEqual([["merged 2"], [], null]);
+    // GitHub lists the settle's pull request of the earlier tip open still, and the close waits for it as for any other, with no hold.
+    const late = pullLine(2, TITLES[1] as string, "closed", "2026-12-16T09:00:00Z");
+    w.listInto(late, pullLine(91, SETTLE_TITLE, "open"));
+    await c.until(() => (latestRelease(c.messages)?.close?.says === `Waits for the pull requests open into \`${BASE}\` to merge or close: #91 (${SETTLE_TITLE}).` ? true : undefined));
+    expect(latestRelease(c.messages)).toMatchObject({ state: "open", close: { holdsSince: null } });
+    w.set("closed-91");
+    w.listInto(late, pullLine(91, SETTLE_TITLE, "closed"));
+    await c.until(() => (latestRelease(c.messages)?.state === "closed" ? true : undefined));
+    expect(w.closeMerged()).toEqual(["merged 92", "merged 93"]);
+    // The tagged tree holds the late work.
+    expect(git(w.remote, "rev-list", "v0.8.0").split("\n")).toContain(head(w.second.worktree));
   });
 });

@@ -10,6 +10,7 @@
 // merges it keeps back in `watch-merge.test.ts` and
 // `daemon-release-hold.test.ts`.
 import { describe, expect, it } from "vitest";
+import { closeSays } from "../src/daemon/release-close";
 import { type HeldItem, heldBack, holdSays, holds, liftsHold, mergeHold, settleHold } from "../src/daemon/release-hold";
 import type { SettleStep } from "../src/daemon/release-settle";
 import type { VersionOwed } from "../src/daemon/version-files";
@@ -63,11 +64,11 @@ describe("what the close leaves out while its release holds (H2, A4, A5, A6)", (
   };
 
   it("leaves out each delegated work item that has not merged, with the pull request it stores, whether that one is open or closed or it stores none", () => {
-    expect(of([entry(1), entry(2, { pullRequest: null }), entry(3, { pullRequest: { number: 103, state: "closed" } }), entry(4, { baseBranch: "release/next" })])).toEqual([[1, 2, 3, 4], [101, 103, 104]]);
+    expect(of([entry(1), entry(2, { pullRequest: null }), entry(3, { pullRequest: { number: 103, state: "closed" } }), entry(4, { baseBranch: "release/next" }), entry(5, { keepsMerge: false })])).toEqual([[1, 2, 3, 4, 5], [101, 103, 104, 105]]);
   });
 
-  it("leaves in one that merged, is archived, whose merge the person kept or whose route is unanswered, of another repository, and of another base or none", () => {
-    const left = [entry(1, { pullRequest: { number: 101, state: "merged" } }), entry(2, { archivedAt: AT }), entry(3, { route: { destination: "pull-request" } }), entry(4, { route: null }), entry(5, {}, 2), entry(6, { baseBranch: "origin/main" }), entry(7, { baseBranch: null })];
+  it("leaves in one that merged, is archived, whose merge the person kept, in the window or in the routing its branch commits, or whose route is unanswered, of another repository, and of another base or none", () => {
+    const left = [entry(1, { pullRequest: { number: 101, state: "merged" } }), entry(2, { archivedAt: AT }), entry(3, { route: { destination: "pull-request" } }), entry(4, { route: null }), entry(5, {}, 2), entry(6, { baseBranch: "origin/main" }), entry(7, { baseBranch: null }), entry(8, { keepsMerge: true })];
     for (const each of left) expect(of([each]), String(each.item.id)).toEqual([[], []]);
   });
 
@@ -86,9 +87,9 @@ describe("what a held work item is told (H3, A7, A8)", () => {
     for (const close of [closeOf({ says: "Owlery could not read the close of release 0.8.0" }), closeOf({ pullRequest: { number: 80, url: "u" } }), null]) expect(holdSays(releaseOf({ state: "closing", close }))).toBe(says);
   });
 
-  it("names the missing tag and the person's own merge once the release's pull request has merged, and does not offer to close a pull request that has merged", () => {
-    const says = holdSays(releaseOf({ state: "closing", close: closeOf({ pullRequest: { number: 80, url: "u" }, mergeCommit: "a".repeat(40) }) }));
-    expect(says).toBe('Release 0.8.0 is closing: its pull request has merged, and its tag v0.8.0 is still missing, so Owlery holds this merge until the tag stands; the row of release 0.8.0 in the dialog "Open a release" says what its close waits for. To go ahead sooner, merge this pull request yourself, by "Merge" or on GitHub.');
+  it("says that the tag does not stand on the merge of the release's pull request yet, which holds where the tag is missing and where it stands on another commit, names the person's own merge, and does not offer to close a pull request that has merged", () => {
+    const says = holdSays(releaseOf({ state: "closing", close: closeOf({ pullRequest: { number: 80, url: "u" }, mergeCommit: "a".repeat(40), says: closeSays.tagElsewhere("v0.8.0", "on the remote origin", "b".repeat(40), "a".repeat(40)) }) }));
+    expect(says).toBe('Release 0.8.0 is closing: its pull request has merged, and its tag v0.8.0 does not stand on that merge yet, so Owlery holds this merge until it does; the row of release 0.8.0 in the dialog "Open a release" says what its close waits for. To go ahead sooner, merge this pull request yourself, by "Merge" or on GitHub.');
   });
 });
 
