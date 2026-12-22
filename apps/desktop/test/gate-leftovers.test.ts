@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "../src/daemon/gate-folder";
-import { type EndedLeftover, type Leftover, type LeftoverEnd, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, readerEnvironment, runLeftovers, withEarlierClause, withEnvironments, withLeftClause } from "../src/daemon/gate-leftovers";
+import { type EndedLeftover, type Leftover, type LeftoverEnd, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, readerEnvironment, runLeftovers, sendingSays, withEarlierClause, withEnvironments, withLeftClause } from "../src/daemon/gate-leftovers";
 import { gateText, readGate } from "../src/daemon/inspection-records";
 import type { RunState } from "../src/daemon/run-makers";
 import { ownPath } from "./own-repository";
@@ -127,6 +127,17 @@ describe("the words that name the leftovers", () => {
     expect(leftParagraph({ left: [ended(501)] }, "below")).toBe("Once its command had ended, the run below left 1 process running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU, ended by Owlery).");
     expect(leftParagraph({ left: [ended(501), ended(502)] }, "earlier")).toBe("Once its command had ended, the earlier run left 2 processes running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU, ended by Owlery); `/bin/sleep 502` (pid 502, running for 00:05, 0:00.01 of CPU, ended by Owlery).");
     expect([leftParagraph({ left: [] }, "below"), leftParagraph({ left: [] }, "earlier")]).toEqual([null, null]);
+  });
+
+  it("are, before what became of them is known, a line that says which processes Owlery sends `SIGTERM` and which run left them, the first ten by their command lines and every other by its id (S7c of #1773)", () => {
+    const item = (pid: number): string => `\`/bin/sleep ${String(pid)}\` (pid ${String(pid)}, running for 00:05, 0:00.01 of CPU)`;
+    const left = (count: number): Leftover[] => Array.from({ length: count }, (_, index) => ended(index + 1));
+    expect(sendingSays(left(1), "earlier runs")).toBe(`Owlery sends SIGTERM to 1 process earlier runs left: ${item(1)}.`);
+    const ten = left(10).map(({ pid }) => item(pid)).join("; ");
+    expect(sendingSays(left(10), "the run")).toBe(`Owlery sends SIGTERM to 10 processes the run left: ${ten}.`);
+    expect(sendingSays(left(11), "the run")).toBe(`Owlery sends SIGTERM to 11 processes the run left: ${ten}; and pid 11.`);
+    expect(sendingSays(left(12), "the run")).toBe(`Owlery sends SIGTERM to 12 processes the run left: ${ten}; and pids 11 and 12.`);
+    expect(sendingSays([ended(1, "/Users/x/a")], "the run", "/Users/x")).toContain("`~/a`");
   });
 
   it("say of each leftover what became of it: ended by Owlery, ended with SIGKILL, or not ended and why (H3 of #1761)", () => {

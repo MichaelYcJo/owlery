@@ -47,7 +47,7 @@ export interface CommandContext {
   gateLimitMs?: number;
   /** The folder the folder of each run of a check and of each heavy command `run` runs is made in, and that each such making removes the folders earlier runs left from (`gate-folders-left.ts#removeLeftFolders`); `GATE_FOLDER_PARENT` of `gate-folder.ts` when absent. */
   gateFolderParent?: string;
-  /** What an interrupt, `SIGTERM` or `SIGHUP` sent to the command ends while a run of `gate` holds a folder (`chain-command-signals.ts#signalEnds`), which the entry sets on the process; a run given none catches no signal. */
+  /** What an interrupt, `SIGTERM` or `SIGHUP` sent to the command ends while a run of `gate` stands (`chain-command-signals.ts#signalEnds`), which the entry sets on the process; a run given none catches no signal. */
   signals?: SignalEnds;
   /** Where an interrupt, `SIGTERM` and `SIGHUP` sent to the command come from, and how the command ends by one, which `run` keeps from the making of its command's folder to its removal (`chain-command-own-ends.ts#run`): the process, in the entry. A run given none keeps no signal. */
   signalTarget?: SignalTarget;

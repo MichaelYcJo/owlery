@@ -10,16 +10,21 @@
 // where both runs failed name (#603), and which leave out what a run that
 // still runs detached (#1760). Owlery ends each that is shown to come from
 // its run, at the end of a run its time limit stopped too and before a second
-// run for what earlier runs left, and ends no more once a signal ends the
-// command (#1761). Each command leaves a real process,
+// run for what earlier runs left (#1761). A signal that ends the command has
+// what the run left ended and said before the command ends, whether it comes
+// while the check's command runs, while the daemon's answer is awaited, while
+// they are being ended or while their record is committed (#1773); it is
+// driven through the context's target, which stands in for the process. Each
+// command leaves a real process,
 // and a case starts a real spinning process with parent 1
 // (`left-processes.ts`), which the command reads with the machine's `ps`.
 // Each case calls the subcommands in a temporary repository, in the case's
 // own process, and no case starts an agent. The child a program
 // leaves in a group of its own stands in `chain-command-stages.test.ts`.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { signalEnds } from "../src/daemon/chain-command-signals";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
@@ -35,8 +40,9 @@ import { head } from "./chain-work-item";
 import { commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { commandLine, endChild, leavingCommand, leftIn } from "./left-child";
-import { LEAVES_DEAF, LEFT_AGES, STILL_RAN, escaped, leaves, leftNamed, leftPid, oneOfTwoEnded, parentOf, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
+import { LEAVES_DEAF, LEFT_AGES, escaped, leaves, leftNamed, leftPid, parentOf, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 
 afterEach(async () => {
@@ -200,56 +206,130 @@ describe("the processes a run of the chain command's `gate` left", () => {
     await until(() => (alive(Number(pid)) ? undefined : true), "the end of the process that goes on at `SIGTERM`");
   });
 
-  /** The signals of a command a case sends one to with no real one: the lines on the signal the command had said on its error output when the signal was raised, or null while none was. */
-  function driven(told: () => readonly string[]): { signals: ReturnType<typeof signalEnds>; send: () => void; raisedAt: () => readonly string[] | null } {
+  /** The signals of a command a case sends one to with no real one: `raisedAt` gives the lines on processes a run left that the command had said on its error output when the signal was raised, or null while none was. */
+  function driven(): { signals: ReturnType<typeof signalEnds>; send: () => void; saidOf: (told: readonly string[]) => void; raisedAt: () => readonly string[] | null } {
     const listeners = new Map<string, () => void>();
     let raised: readonly string[] | null = null;
+    let told: readonly string[] = [];
     return {
-      signals: signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: () => void (raised = told().filter((line) => line.startsWith("The chain command got SIGTERM"))) }, () => undefined),
+      signals: signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: () => void (raised = told.filter((line) => / left(?: |: )/u.test(line))) }, () => undefined),
       send: () => listeners.get("SIGTERM")?.(),
+      saidOf: (lines) => void (told = lines),
       raisedAt: () => raised,
     };
   }
 
-  it("get no further signal once a signal ends the command while it ends them, which commits nothing, refuses with the signal and says what became of each before it raises the signal (S10 of #1761)", async () => {
+  /** Runs the chain to its gate as `toGate` does, with the signals of `driven`. */
+  async function toSignalledGate(gate: string, out: string): Promise<{ on: Awaited<ReturnType<typeof commandOn>>; send: () => void; raised: () => Promise<readonly string[]> }> {
+    const command = driven();
+    const on = await toGate(gate, out, runsOf(out), { signals: command.signals });
+    command.saidOf(on.told);
+    return { on, send: command.send, raised: () => until(() => command.raisedAt() ?? undefined, "the signal raised again", { read: () => on.told }) };
+  }
+
+  /** The refusal of a run that a signal ended. */
+  const SIGNALLED = { code: 1, out: "", err: "The broad gate failed: the chain command got SIGTERM, which ended the command.\n" };
+  /** The pattern of the process `LEAVES_DEAF` left in `out`, ended with `SIGKILL`. */
+  const deafKilled = (out: string): string => `\`/usr/bin/perl [^\`]*\` \\(pid ${leftPid(out, "deaf")}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)`;
+  /** Matches one line that holds each of the patterns between its lead and its end, in whatever order the machine's reading gives them. */
+  const holds = (lead: string, ...patterns: string[]): RegExp => new RegExp(`^${escaped(lead)}${patterns.map((pattern) => `(?=.*${pattern})`).join("")}.*\\.$`, "u");
+
+  it("are ended at a signal that ends the command while the check's command runs, by the rule of a run's own end, and each is said with what became of it before the signal is raised, one that nothing shows to come from the run left running with why (S4 of #1773)", async () => {
     const out = outside();
-    let told: () => readonly string[] = () => [];
-    const command = driven(() => told());
-    const on = await toGate(`${leaves("gone")}; ${LEAVES_DEAF}`, out, runsOf(out), { signals: command.signals });
-    told = () => on.told;
+    const { on, send, raised } = await toSignalledGate(`${LEAVES_DEAF}; ${leavingCommand(out)}; while [ -d "$OUT" ]; do sleep 0.05; done`, out);
     const before = head(on.repo);
+    const ran = on.run(["gate"]);
+    const { child } = await until(() => (existsSync(join(out, "left.json")) && read(join(out, "left.json")).endsWith("}") ? leftIn(out) : undefined), "the child the check's command detached");
+    cleanups.push(() => endChild(child));
+    send();
+    expect(await raised()).toEqual([
+      expect.stringMatching(new RegExp(`^Owlery sends SIGTERM to 1 process the run left: \`/usr/bin/perl [^\`]*\` \\(pid ${leftPid(out, "deaf")}, running for ${LEFT_AGES}\\)\\.$`, "u")),
+      expect.stringMatching(holds("Once its command had ended, the run left 2 processes running: ", deafKilled(out), `\`/bin/sh [^\`]*\` \\(pid ${String(child)}, running for ${LEFT_AGES}, not ended: nothing shows that the run started it\\)`)),
+    ]);
+    expect([alive(Number(leftPid(out, "deaf"))), alive(child)]).toEqual([false, true]);
+    expect(await ran).toEqual(SIGNALLED);
+    expect(head(on.repo)).toBe(before);
+  });
+
+  it("are ended to the end where a signal ends the command while its own end ends them: no second ending starts, those already sent `SIGTERM` are said at once and what became of each before the signal is raised, and what earlier runs left is neither ended nor said, since no second run follows (S7, S7c of #1773)", async () => {
+    const out = outside();
+    const { on, send, raised } = await toSignalledGate(`${leaves("gone")}; ${LEAVES_DEAF}; exit 3`, out);
+    const earlier = await spinsEnded(cleanups, out, runsOf(out));
+    await overLoad(on);
     const ran = on.run(["gate"]);
     // The process tells that `SIGTERM` reached it, so the command waits for its end, and `SIGKILL` is still to come.
     await until(() => (existsSync(join(out, "deaf.told")) && !alive(Number(leftPid(out, "gone"))) ? true : undefined), "the `SIGTERM` of the processes the run left");
-    command.send();
-    const end = await ran;
-    expect([end.code, end.err]).toEqual([1, "The broad gate failed: the chain command got SIGTERM, which ended the command.\n"]);
-    expect(alive(Number(leftPid(out, "deaf")))).toBe(true);
-    expect(head(on.repo)).toBe(before);
-    const said = await until(() => command.raisedAt() ?? undefined, "the signal raised again");
-    expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/^The chain command got SIGTERM before the run of the check broad gate was recorded, and once its command had ended it left 2 processes running: .*\.$/u);
-    expect(said[0]).toMatch(new RegExp(leftNamed(out, "gone"), "u"));
-    expect(said[0]).toMatch(new RegExp(`\\(pid ${leftPid(out, "deaf")}, running for ${LEFT_AGES}, ${escaped(STILL_RAN)}\\)`, "u"));
+    const quiet = on.told.length;
+    send();
+    const sending = holds("Owlery sends SIGTERM to 2 processes the run left: ", `\\(pid ${leftPid(out, "gone")}, `, `\\(pid ${leftPid(out, "deaf")}, `);
+    expect(on.told.slice(quiet)).toEqual([expect.stringMatching(sending)]);
+    expect(await ran).toEqual(SIGNALLED);
+    expect(await raised()).toEqual([expect.stringMatching(sending), expect.stringMatching(holds("Once its command had ended, the run left 2 processes running: ", leftNamed(out, "gone"), deafKilled(out)))]);
+    expect([alive(Number(leftPid(out, "deaf"))), alive(earlier)]).toEqual([false, true]);
   });
 
-  it("of earlier runs that Owlery ended are named too where a signal ends the command while it ends them, before the signal is raised (S10 of #1761)", async () => {
+  it("of earlier runs that Owlery was ending are ended to the end and said too where a signal ends the command meanwhile, before the signal is raised, and no second run starts (S10 of #1761, S7 of #1773)", async () => {
     const out = outside();
-    let told: () => readonly string[] = () => [];
-    const command = driven(() => told());
-    const on = await toGate("exit 3", out, runsOf(out), { signals: command.signals });
-    told = () => on.told;
+    const { on, send, raised } = await toSignalledGate('echo run >> "$OUT/runs.txt"; exit 3', out);
     const gone = await spinsEnded(cleanups, out, runsOf(out));
     const deaf = await spinsEnded(cleanups, out, runsOf(out), true);
     await overLoad(on);
     const ran = on.run(["gate"]);
     await until(() => (alive(gone) ? undefined : true), "the end of the process an earlier run left");
-    command.send();
-    expect((await ran).code).toBe(1);
-    expect(alive(deaf)).toBe(true);
-    const said = await until(() => command.raisedAt() ?? undefined, "the signal raised again");
-    expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(new RegExp(`^The chain command got SIGTERM before the run of the check broad gate was recorded, and ${oneOfTwoEnded(gone, deaf)}\\.$`, "u"));
+    send();
+    expect(await ran).toEqual(SIGNALLED);
+    const both = `pids (?:${String(gone)} and ${String(deaf)}|${String(deaf)} and ${String(gone)})`;
+    expect(await raised()).toEqual([
+      expect.stringMatching(holds("Owlery sends SIGTERM to 2 processes earlier runs left: ", `\\(pid ${String(gone)}, `, `\\(pid ${String(deaf)}, `)),
+      expect.stringMatching(new RegExp(`^2 processes left by earlier runs were running, using [0-9]+\\.[0-9] cores \\(${both}\\), of which Owlery ended 2 \\(${both}\\)\\.$`, "u")),
+    ]);
+    expect(alive(deaf)).toBe(false);
+    expect(read(join(out, "runs.txt"))).toBe("run\n");
+  });
+
+  it("are said where a signal ends the command while git commits the record of the run that passed, before the signal is raised (S7b of #1773)", async () => {
+    const out = outside();
+    const { on, send, raised } = await toSignalledGate(leaves("gone"), out);
+    // The hook holds the commit until the case lets it go.
+    standIn(resolve(on.repo, git(on.repo, "rev-parse", "--git-path", "hooks/pre-commit").trim()), `touch '${out}/held'\nwhile [ -d '${out}' ] && [ ! -e '${out}/go' ]; do sleep 0.05; done`);
+    const before = head(on.repo);
+    const ran = on.run(["gate"]);
+    await until(() => (existsSync(join(out, "held")) ? true : undefined), "the commit the hook holds");
+    send();
+    expect(await raised()).toEqual([expect.stringMatching(new RegExp(`^Once its command had ended, the run left 1 process running: ${leftNamed(out, "gone")}\\.$`, "u"))]);
+    expect(head(on.repo)).toBe(before);
+    writeFileSync(join(out, "go"), "");
+    await ran;
+  });
+
+  it("are ended and said at a signal while the daemon holds the turn's connection open and answers nothing at the turn's end, and the run, which passed, is not recorded (S8 of #1773)", async () => {
+    const out = outside();
+    const { on, send, raised } = await toSignalledGate(LEAVES_DEAF, out);
+    const before = head(on.repo);
+    let ended = false;
+    // It gives the turn at once and answers the run's end with nothing.
+    const silent = createServer((socket) => {
+      socket.setEncoding("utf8").on("data", (text: string) => {
+        if (text.includes('"is":"ask"')) socket.write(`${JSON.stringify({ is: "turn", load: null })}\n`);
+        if (text.includes('"is":"ended"')) ended = true;
+      });
+      closes.push(() => socket.destroy());
+    });
+    const closes: (() => void)[] = [];
+    await new Promise<void>((listening) => void silent.listen(join(on.runDir, TURN_SOCKET), listening));
+    const close = (): void => {
+      for (const each of closes.splice(0)) each();
+      silent.close();
+    };
+    cleanups.push(close);
+    const ran = on.run(["gate"]);
+    await until(() => (ended ? true : undefined), "the end of the turn the command tells");
+    send();
+    expect((await raised())[1]).toMatch(holds("Once its command had ended, the run left 1 process running: ", deafKilled(out)));
+    expect(readdirSync(runsOf(out))).toEqual([]);
+    close();
+    expect(await ran).toEqual(SIGNALLED);
+    expect(head(on.repo)).toBe(before);
   });
 
   it("are named before the second run asks for its turn, so the pane reads what became of each where that run is refused before its command starts (S4 of #1761)", async () => {
