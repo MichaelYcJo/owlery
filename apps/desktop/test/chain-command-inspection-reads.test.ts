@@ -146,7 +146,7 @@ describe("the inspection's prompt, from the chain command's records", () => {
     expect(read((await late.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"))).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. ${reads}`]);
   });
 
-  it("names the rows changed since the second round's target alone, and no commit the second round read, where two round records stand (S15 of #1793)", async () => {
+  it("names the rows changed since the second round's target alone, and no commit the second round read, and takes no confirmation of the first round's finding, where two round records stand (S15 of #1793)", async () => {
     const on = await commandOn(cleanups, {});
     await on.said(["start"]);
     write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null], [2, "The screenshots.", null]));
@@ -171,6 +171,10 @@ describe("the inspection's prompt, from the chain command's records", () => {
     expect(prompt).not.toContain(UNREAD_LINE);
     const lines = prompt.split("\n").filter((line) => line.includes("closing memo"));
     expect(lines).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. Read each by the paragraph of your definition that opens ${MEMO_RULE_LEAD}`]);
+    const section = runSection(givenInspection(prompt), "cleared", ["round-1#1"]);
+    const refused = await on.run(["inspect", on.answer("inspection.md", section), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    expect([refused.code, refused.out]).toEqual([1, ""]);
+    expect(refused.err).toContain("`confirms: round-1#1` line names no finding of the last round record");
   });
 
   it("says that the closing memo does not read, and why, where a commit after the round broke its form, and names no row of it (S15 of #1793)", async () => {
