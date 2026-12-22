@@ -54,6 +54,12 @@ The later removal already has the answer: it renames the folder to the second fo
 
 The fix owes a case that opens the window: a process that makes a folder with `suiteFolder` in a place of the case's own, is ended by `SIGKILL` inside `remove()`, and whose folder `removeLeftSuiteFolders` over that place then takes. It belongs in `apps/desktop/test/suite-folders-left.test.ts`. The docstring of `remove` and the header of `suite-folder.mjs` follow. Phase 2 owes the same for the runner's own removal, and H2 of `frame/design.md` does not say so.
 
+```aicd
+verdict: fixed 11d0a9c3c
+answer: `remove()` first renames the folder to this process's id, `-removing-` and the rest of its name, so a later launcher takes what a kill inside it leaves. The snippet was not taken as it stood: a failed removal writes `none` before it gives the name back, since a kill between the two in the snippet's order leaves the first name with no `command`, and the line names the folder where it stands. The case "takes the folder of a launcher killed inside its own removal" of `suite-folders-left.test.ts` kills a real process there: its `rmSync` deletes `command`, writes a file the case waits for, and blocks until the `SIGKILL`. It is red with `suite-folder.mjs` as `4dab28ebe` holds it. What the replaced lines handled stands, each with its case in `suite-folder.test.ts`: a folder already gone, silent ("a second removal ... gives nothing"); a link inside, not followed ("is removed under its own name where it cannot be renamed"); a removal that fails, one line, `none` and the first name, and gone at a later one ("writes one line naming the folder"); and no error thrown (the same cases). The new input, a rename that fails, is the case of the link. Five mutants of `remove()` are red and none survives: no rename, the fallback name dropped, the name not given back, `none` not written, and `none` written to the first name while the folder stands under the other. No case holds the order of `none` before the name. The docstrings, the header, both editions of `docs/testing.md` and `changelog.md` say it. `4285a36b2` corrects two sentences of `suite-folders-left.mjs` that said a cut removal had read the file, which the launcher's own does not, and gives `phase-1.md` a dated part for phase 2, as the orchestrator asked. For the orchestrator's answer to *Not judged*, `11d0a9c3c` has a run that measures begin no removal, with a case in `suite-folder-runs.test.ts`; three mutants of that condition are red.
+location: `apps/desktop/scripts/suite-folders-left.mjs`, `apps/desktop/scripts/test-in-electron.mjs`, `apps/desktop/test/suite-folders-left.test.ts`, `apps/desktop/test/suite-folder-runs.test.ts`, `scripts/suite-reads.mjs`, `docs/testing.md`, `docs/testing.ko.md`, `agentory/threads/1797939883-the-folder-a-killed-run-left-goes-at-a-later-one/changelog.md`, `agentory/threads/1797939883-the-folder-a-killed-run-left-goes-at-a-later-one/trail/phases/phase-1.md`
+```
+
 ### 2. The line for a folder a cut removal left says that the wrong process made it
 
 ```aicd
@@ -72,6 +78,12 @@ The search printed the launcher's line, the helper `removedLine` of its test fil
 ```
 
 The case at `apps/desktop/test/suite-folders-left.test.ts:223` and the owner's case at line 204 then expect the other word for a name of the second form, and the docstring says "and the id the name opens with".
+
+```aicd
+verdict: fixed 11d0a9c3c
+answer: The line reads "that was removing it no longer runs" for a name of the second form and "that made it" for one of the first. The docstring of `removeLeftSuiteFolders` calls the first id the maker's or that of the process that last began to remove the folder, and `changelog.md` says so too. The cases "takes what a removal that was cut left" and "leaves ... a folder of another user" expect the word, and each word given to both forms is a red mutant. `git grep -n -F "that made it no longer runs" -- .` after the last fix commit still prints: line 14 of `phase-1.md`, which was true of its own commit and holds today for a folder in the first form, with the later part of that record giving the other wording; this round record; and `apps/desktop/src/daemon/gate-folders-left.ts:36` with its case at `apps/desktop/test/gate-folders-left.test.ts:65`, the line of a check's run's folder, which phase 2 takes over.
+location: `agentory/threads/1797939883-the-folder-a-killed-run-left-goes-at-a-later-one/changelog.md`, `agentory/threads/1797939883-the-folder-a-killed-run-left-goes-at-a-later-one/trail/phases/phase-1.md`
+```
 
 ## Confirmations
 
