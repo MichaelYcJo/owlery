@@ -1,6 +1,6 @@
 # Inspection: 1797893288-the-chains-withholds-stand-on-how-a-row-is-written
 
-The breaks and the runs at an earlier commit's code were made in a clone of the audited commit, from `apps/desktop`. `<run>` stands for `node scripts/test-in-electron.mjs`.
+The breaks and the runs at an earlier commit's code were made in a clone of the audited commit, from `apps/desktop`, at `0661a7ad0`. No later commit touches a path outside the work item's directory, so the run at `c5e5579b2` took none of them again. `<run>` stands for `node scripts/test-in-electron.mjs`.
 
 ## Claims re-run
 
@@ -19,10 +19,11 @@ The breaks and the runs at an earlier commit's code were made in a clone of the 
 | Item of the issue | Read against | Result |
 |---|---|---|
 | *Done when* 1: no text of the bundle has a party write a correction row | `git grep -n -i correction -- apps/desktop/role-bundle`, each line read | holds: no line has a party write such a row |
-| *Done when* 2: each closed `gaps.md` row a role writes says in the opening of its `closure:` line the run or the record that closed it, and goes on with what that run or record showed | `apps/desktop/role-bundle/skills/implement/SKILL.md:501` to `:528`, `apps/desktop/role-bundle/templates/records/sdd-gaps.md`, `apps/desktop/src/daemon/memo-hold.ts#closedRowsHeld`, `apps/desktop/role-bundle/agents/settler.md:80` | does not hold for one role. A crafter and a pane's session are given the two openings. The settler is a role of the bundle that closes rows (`apps/desktop/src/shared/protocol-roles.ts:30`), and the diff adds the sentence "A row the settler closes takes neither opening" at `apps/desktop/role-bundle/skills/implement/SKILL.md:522`, repeated in `docs/aicd.md:133` and its Korean edition. The issue names no such exception, and neither narrowing of 2026-12-22 does |
+| *Done when* 2: each closed `gaps.md` row a role writes says in the opening of its `closure:` line the run or the record that closed it, and goes on with what that run or record showed | `apps/desktop/role-bundle/skills/implement/SKILL.md:501` to `:528`, `apps/desktop/role-bundle/templates/records/sdd-gaps.md`, `apps/desktop/src/daemon/memo-hold.ts#closedRowsHeld`, `apps/desktop/role-bundle/agents/settler.md:80` | holds at `c5e5579b2`: a crafter and a pane's session are given the two openings, and the code holds a row a crafter stage closed to them. The first run withheld over the settler, which `apps/desktop/role-bundle/skills/implement/SKILL.md:522` and `docs/aicd.md:133` with its Korean edition except. The issue's body now states that exception, and the three sentences say what it says |
 | *Done when* 3: the `answerer:` of an open row opens with one of a fixed set, and the daemon names an open row in none before it starts the inspection | `apps/desktop/src/daemon/memo-openings.ts`, `apps/desktop/src/daemon/daemon-chain-run.ts#ChainRunSubject.runInspection`, `apps/desktop/src/daemon/daemon-gate.ts#GateSubject.runGate`, `apps/desktop/src/daemon/chain-command-stages.ts` | holds: the stop stands before the broad gate and before the inspection, in the daemon's chain and in a pane |
 | Narrowed: a ruling's write into the frame is #1797's | the diff outside the work item's directory | holds: the diff builds none |
 | Narrowed: the daemon closes no row from a run it ran | the diff of `apps/desktop/src/daemon` | holds: no code writes a `closure:` |
+| Narrowed: the second item covers the rows a role of a work item's chain closes, and not those the settler closes at a release's settle | `apps/desktop/role-bundle/skills/implement/SKILL.md:522`, `apps/desktop/role-bundle/agents/settler.md` step 2, the first bullet of `changelog.md` | holds: the settler's grounds are a search of the tree, a record, or that nothing on record stands on the answer. The changelog gives the form of a row in general, as the chain's roles write it, and says nothing of the settler's closes |
 | Each AgenticSeal change is taken, filed or left with its grounds, and a text's release moves only where each listed commit is weighed | `frame/grounding.md` *Facts*, `apps/desktop/role-bundle/taken.json` | holds: the four are weighed, and the template's release alone moves |
 | The frame names the reading that shows the change acted | `frame/design.md` *The reading that shows the change acted* | holds |
 
@@ -33,4 +34,9 @@ No note.
 ```aicd
 target: 0661a7ad0a4ba5a7155c3e25a9761b592ad1e996 against 6ec1da435523dd9f91e9939e207f86231aad6bb4
 Verdict: withheld reason: ground (a), the issue's second Done when item: it asks that each closed gaps.md row a role writes opens its closure: with the run or the record that closed it, and the diff exempts the settler, a role that closes rows, at apps/desktop/role-bundle/skills/implement/SKILL.md:522 and docs/aicd.md:133 with its Korean edition, an exception the issue body does not state; it clears where the owner's narrowing of that item stands in the issue body, or where the settler's closes take an opening too
+```
+
+```aicd
+target: c5e5579b21fa7878d5cbd58dea0edfa7fd7f930c against 6ec1da435523dd9f91e9939e207f86231aad6bb4
+Verdict: cleared
 ```
