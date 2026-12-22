@@ -26,6 +26,11 @@ The search printed one more statement of the fact, `frame/design.md:7`. It limit
 The crafter that wrote such a sentence in a phase's build was told to leave the read of its changes to a review round, and no text asked the round to read each sentence a change adds to a document, a comment or a message against the code.
 ```
 
+```aicd
+verdict: fixed 25cf1d5e6
+answer: The changelog's opening takes the round's sentence, read against the base's `agents/crafter.md` and `agents/proofer.md`. The finding's `git grep`, run again at `15a6be530`, still prints `frame/design.md:7`, which limits both halves itself, `frame/plan.md`, whose row is about a phase's range and says what no text asks of the sentences, and this record. The search is a sample.
+```
+
 ### 2. The changelog and the rule of the architecture document say every pass of a crafter makes the read, and the pass on a merge does not
 
 ```aicd
@@ -55,6 +60,12 @@ docs/architecture.ko.md, after the sentence that ends "패스에서는 그 패�
 frame/design.md, both `to:` texts of Rule changes: the same sentences at the same places.
 ```
 
+```aicd
+verdict: fixed 15a6be530
+answer: The changelog's row names the four stages. Both editions of the architecture document, and both `to:` texts of the frame's *Rule changes* with them, say that the pass on a merge of the base gets no such prompt and that a round reads its resolution against its account. The round's sentence stood before one that opened with "It lists no sentence", whose "It" would then have named the account, so that sentence now names the prompt. A case's title that said "each pass" names the passes whose prompts cite the rule. The finding's `git grep`, run again at `15a6be530`, still prints the bold opening of the rule in `docs/architecture.md` and in `frame/design.md`, which the body bounds, the row of `frame/plan.md` on the chosen approach, the words finding 3 corrected, this record, and two comments on other passes. The search is a sample.
+location: `apps/desktop/test/added-sentences.test.ts:66`
+```
+
 ### 3. A pass that goes on after a cut one is not told to read the sentences the cut one committed
 
 ```aicd
@@ -76,6 +87,12 @@ Who breaks: the crafter's session that takes the pass up again, which cannot tel
 
 Where the answer is yes, the words of `addedSentencesLine` for a pass and the rule in `agents/crafter.md` can say so as they do for a build, with no new input: the earlier session's commits are those after the commit that recorded the round, the batch or the failure. The docstring of `addedSentencesLine`, the cases that pin the paragraph in `apps/desktop/test/added-sentences.test.ts`, and the words "for a pass its own" in both editions of `docs/architecture.md` state the same fact and follow.
 Where the answer is no, the definition says that a pass reads the commits of its own session alone.
+```
+
+```aicd
+verdict: fixed 25cf1d5e6
+answer: As S3 and H1 of `frame/design.md` now have it, `addedSentencesLine` for a pass says "the commits of this pass, whichever session of the pass made them", with no new input. Its docstring, the rule in `agents/crafter.md`, which counts from the commit that recorded the round, the batch or the failure, both editions of the architecture document with the frame's `to:` texts, and the changelog's first bullet say the same. The case over the three passes' prompts and the case that reads the definition were seen red: `agentic red --from 896201046 --timeout 1500 --tests "sh <script>" apps/desktop/src/daemon/chain/added-sentences.ts apps/desktop/role-bundle/agents/crafter.md`, `<script>` running `test/added-sentences.test.ts`, ended on `agentic red: red (exit 1 with the paths as 896201046 holds them, exit 0 at HEAD 25cf1d5e6; 0 of 2 paths did not stand at 896201046, and 0 files of HEAD's were taken out; 664.2s)`. The run of S1 on a real crafter, taken at `06032e3a1`, stands: it built phases, and the fix changes no word of a build's prompt and adds to the definition one sentence on a pass.
+location: `apps/desktop/test/added-sentences.test.ts:28`, `docs/architecture.md:508`, `docs/architecture.ko.md:508`, `agentory/threads/1797934797-a-sentence-about-the-code-is-read-before-the-inspection/changelog.md:5`
 ```
 
 ## Confirmations
