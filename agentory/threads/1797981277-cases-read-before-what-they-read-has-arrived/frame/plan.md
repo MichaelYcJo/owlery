@@ -15,7 +15,7 @@
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | The archive's case and the replay's case wait for the line their pane prints, and a new case holds that a pane's output nobody has read is kept when its process is killed. *Scope* items 1, 2 and 3 | The suite: `node scripts/test-in-electron.mjs test/daemon-work-items-archive-panes.test.ts test/daemon-panes-sessions.test.ts test/pty.test.ts`, run in `apps/desktop`. S1 and S2: each case is run with a delay of 1 s put before the print it waits for, where the case as it stood fails and the case as changed passes; the delay is not committed. S3: `agentic mutate` on `apps/desktop/src/daemon/pty.ts`, with the session's kill replaced by node-pty's `destroy`, turns the new case red. Every run is on a real pseudo-terminal and a real daemon, with no stand-in for either | |
+| 1 | nothing | The archive's case and the replay's case wait for the line their pane prints, and a new case holds that a pane's output nobody has read is kept when its process is killed. *Scope* items 1, 2 and 3 | The suite: `node scripts/test-in-electron.mjs test/daemon-work-items-archive-panes.test.ts test/daemon-panes-sessions.test.ts test/pty.test.ts`, run in `apps/desktop`. S1 and S2: each case is run with a delay of 1 s put before the print it waits for, where the case as it stood fails and the case as changed passes; the delay is not committed. S3: `agentic mutate` on `apps/desktop/src/daemon/pty.ts`, with the session's kill replaced by node-pty's `destroy`, turns the new case red. Every run is on a real pseudo-terminal and a real daemon, with no stand-in for either | f93465a84 |
 
 ## Overlap with the release
 
