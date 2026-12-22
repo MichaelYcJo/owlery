@@ -28,8 +28,8 @@ const mergedWork = world(() => stageWorld("built", ["Merged work"]));
 const clearedWork = world(() => stageWorld("cleared"));
 
 const inspection = { ...suite("SUCCESS"), name: "inspection" };
-/** The body the stand-in's call of `gh pr create` was given. */
-const createdBody = (gh: Awaited<ReturnType<typeof standing>>["gh"]): string => gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+/** The body the stand-in's first call of `gh pr create` or `gh pr edit` was given. */
+const writtenBody = (gh: Awaited<ReturnType<typeof standing>>["gh"], by: "create" | "edit"): string => gh.bodies()[gh.calls().findIndex((call) => call[1] === by)] ?? "";
 
 describe("a merge where the base names the check that runs the suite", () => {
   it("names the check in the body the stage opens the pull request with, stores the check's state at the stage and at each read of the watch, holds the merge with a sentence that names the check and its state while every other condition holds, and merges once the check passed (acceptance rows 6, 8, 12 and 17 of #1795)", async () => {
@@ -46,7 +46,7 @@ describe("a merge where the base names the check that runs the suite", () => {
     const first = c.until(() => stored() ?? undefined);
     expect(await c.startChain(a.id)).toBe("done");
     expect((await first).testRunner).toEqual({ name: "suite", state: "absent" });
-    expect(createdBody(stood.gh)).toContain(testRunnerBodySays("suite"));
+    expect(writtenBody(stood.gh, "create")).toContain(testRunnerBodySays("suite"));
     await c.chain(a.id, "rested");
     const at = head(a.worktree);
     // `viewAt` lists `inspection` passed alone, so every condition of the merge but the named check holds.
@@ -82,7 +82,7 @@ describe("a merge where the base names the check that runs the suite", () => {
     await c.until(() => (stored() != null && !("testRunner" in stored()!) ? true : undefined));
   });
 
-  it("stores the check's state with a pull request the look finds, as one a pane's session opened, and merges it at that read where the check passed (#1795, H3)", async () => {
+  it("stores the check's state with a pull request the look finds, as one a pane's session opened, names the check in the body it writes there, and merges it at that read where the check passed (#1795, H3)", async () => {
     // The chain clears with no gh on its PATH, so the daemon stores no pull request.
     const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean }), gh: undefined, gateEnv: { PATH: "/usr/bin:/bin" } });
     const a = stood.workItems[0]!;
@@ -101,6 +101,7 @@ describe("a merge where the base names the check that runs the suite", () => {
     const c = await client({ url, d }, cleanups);
     await c.message("ready");
     expect((await c.until(() => c.workItem(a.id)?.pullRequest ?? undefined)).testRunner).toEqual({ name: "suite", state: "passed" });
+    expect(writtenBody(stood.gh, "edit")).toContain(testRunnerBodySays("suite"));
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toHaveLength(1);
   });
 
@@ -113,7 +114,7 @@ describe("a merge where the base names the check that runs the suite", () => {
     const viewed = (oid: string, conclusion: string) => viewAt(oid, { baseRefName: "main", statusCheckRollup: [inspection, suite(conclusion)] });
     gh.answer("view", viewed(at, "SUCCESS"));
     expect(await c.asked({ type: "openPullRequest", requestId: 90, workItemId: a.id })).toMatchObject({ type: "pullRequestOpened" });
-    expect(createdBody(gh)).toContain(testRunnerBodySays("suite"));
+    expect(writtenBody(gh, "create")).toContain(testRunnerBodySays("suite"));
     expect((await c.until(() => c.workItem(a.id)?.pullRequest ?? undefined)).testRunner).toEqual({ name: "suite", state: "passed" });
     const other = "d".repeat(40);
     gh.answer("view", viewed(other, "FAILURE"));
