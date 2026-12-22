@@ -232,8 +232,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
     expect(all).toHaveLength(582);
     expect(new Set(all.map((shot) => shot.file)).size).toBe(582);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[557]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
-    expect(all.slice(558).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[563]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all.slice(564).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

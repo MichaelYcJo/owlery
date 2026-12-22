@@ -61,8 +61,8 @@ export function hotfixMergedSays(count: number): string {
  * The button of a work item's view, or null where the merge offers nothing.
  * At a cleared head whose chain does not stand stopped where its pull request
  * stage failed, whose pull request's head on GitHub is its stored `pushed`,
- * the commit Owlery last sent with the body, and is the branch's head, it
- * reads "Merge", and its sentence says that it merges
+ * the commit Owlery last sent with the body, and is the branch's head, and
+ * whose named check passed there where the base names one, it reads "Merge", and its sentence says that it merges
  * the pull request into its base, where the stored pull request names one,
  * through the person's `gh`, then what GitHub says of the merge. On a hotfix
  * branch without a cleared inspection the sentence says that it merges
@@ -78,7 +78,9 @@ export function hotfixMergedSays(count: number): string {
  * press waits for the daemon it reads "Merging…", disabled. Where the merge
  * is not offered it reads "Merge", disabled, and its sentence is why. Once
  * the pull request merged it reads "Archive", and its sentence says that the
- * pull request merged. The daemon's refusal of the last press stands under it.
+ * pull request merged. The daemon's refusal of the last press stands under it,
+ * but where the disabled button says the same sentence, as after a press that
+ * stored what it refused for.
  * The place of the way back stands beside a refused button and a hotfix
  * branch's, and not beside a cleared head's nor the archive.
  */
@@ -89,7 +91,7 @@ export function mergeShown(workItem: WorkItem, press: MergePress, hotfixMerges =
   const refused = press.refusal ?? "";
   const number = `#${String(pullRequest.number)}`;
   if (offer.is === "archive") return { act: "archive", label: "Archive", disabled: false, says: `Pull request ${number} merged.`, refused: "", wayBack: false };
-  if (offer.is === "refused") return { act: "merge", label: "Merge", disabled: true, says: offer.why, refused, wayBack: true };
+  if (offer.is === "refused") return { act: "merge", label: "Merge", disabled: true, says: offer.why, refused: refused === offer.why ? "" : refused, wayBack: true };
   const into = pullRequest.base === undefined ? "" : ` into ${pullRequest.base}`;
   const github = githubSentence(offer.github, pullRequest.base);
   const how = offer.is === "hotfix" ? ` without a cleared inspection, since the branch's name starts with the hotfix prefix \`${offer.prefix}\`. ${hotfixMergedSays(hotfixMerges)}` : ", at the head where the inspection is cleared.";
