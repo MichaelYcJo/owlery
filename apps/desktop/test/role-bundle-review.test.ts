@@ -521,6 +521,15 @@ describe("the role bundle", () => {
     expect(proofer).not.toContain("compliance first");
   });
 
+  it("has a round check the build's claim of a seam's break against the seams it listed from the diff, and count a rename or a move as owing no case only where it touches no seam (S13 of #1791)", () => {
+    const skill = read("skills/code-review/SKILL.md").replace(/\s+/gu, " ");
+    for (const said of [
+      "It reads there too the build's claim of a seam's break, in the phase record or in a close block's `answer:`: that the claim names each seam the round listed, that what the break replaced is the seam, and that the run held the tests of the modules on both sides of it. A claim that does not is no ground that a case holds the seam.",
+      "a rename or a move that touches no seam that section's table names owes no case written new and no break, so neither is missing from one",
+    ])
+      expect(skill, said).toContain(said);
+  });
+
   it("writes a difference that stands in the records alone as a row of the round record's `## Nits`, between its confirmations and what it could not judge, which holds no block and no round open; the template, the form and the definition name the section (S11 of #1179, H4)", () => {
     const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
     const skill = flat("skills/code-review/SKILL.md");

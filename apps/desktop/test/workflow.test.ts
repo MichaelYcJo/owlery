@@ -48,10 +48,10 @@ describe("the Owl Chain's workflow", () => {
     expect([OWL_CHAIN, SKELETON]).toEqual(["owl-chain", "rounds-then-inspection"]);
     expect(ROLE_STAGES.map((pair) => stageFor(workflow, pair))).toEqual([
       { pair: { role: "framer", stage: "frame" }, agent: "agents/framer.md", agentName: "framer", documents: ["skills/implement/SKILL.md", "skills/implement/framing.md", "docs/forms/the-rule-changes.md"], provider: "claude", model: "opus" },
-      // The crafter's build is a stage of its own, apart from its fix pass: the same definition, with the verify skill in place of the fix pass's document (scenario 1 of #54).
-      { pair: { role: "crafter", stage: "build" }, agent: "agents/crafter.md", agentName: "crafter", documents: ["skills/implement/SKILL.md", "skills/verify/SKILL.md"], provider: "claude", model: "opus" },
+      // The crafter's build is a stage of its own, apart from its fix pass: the same definition, with no document where the fix pass has its own (scenario 1 of #54; S1 and S2 of #1791).
+      { pair: { role: "crafter", stage: "build" }, agent: "agents/crafter.md", agentName: "crafter", documents: [], provider: "claude", model: "opus" },
       { pair: { role: "proofer", stage: "round" }, agent: "agents/proofer.md", agentName: "proofer", documents: ["skills/code-review/SKILL.md"], provider: "claude", model: "opus" },
-      { pair: { role: "crafter", stage: "fix-pass" }, agent: "agents/crafter.md", agentName: "crafter", documents: ["skills/implement/SKILL.md", "skills/implement/fix-pass.md"], provider: "claude", model: "opus" },
+      { pair: { role: "crafter", stage: "fix-pass" }, agent: "agents/crafter.md", agentName: "crafter", documents: ["skills/implement/fix-pass.md"], provider: "claude", model: "opus" },
       { pair: { role: "inspector", stage: "inspection" }, agent: "agents/inspector.md", agentName: "inspector", documents: [], provider: "claude", model: "opus" },
       { pair: { role: "orchestrator", stage: "judgment" }, agent: "agents/orchestrator.md", agentName: "orchestrator", documents: ["docs/forms/the-round-record.md"], provider: "claude", model: "opus" },
       // The settle's stage stands in a file of its own, and no skeleton runs it (#1633, H1).
