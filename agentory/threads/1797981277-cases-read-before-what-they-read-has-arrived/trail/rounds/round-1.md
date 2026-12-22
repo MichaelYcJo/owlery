@@ -46,6 +46,12 @@ Two issues of the same kind need no change here:
 - The count of hosted `unit` jobs that pass `apps/desktop/test/chain-command-stages.test.ts`, the third *Done when* item of #1757: the orchestrator keeps it on the issue, which stays open for it. It stood at two in a row on 2026-12-23, in jobs 156826482431 and 157540767798.
 ```
 
+```aicd
+verdict: fixed 0157d176a
+answer: the five records say that issue 1757 stays open for its count of hosted jobs, that the pull request names it with no closing keyword, and that the count stands at two; the orchestrator posted the count on the issue
+location: `agentory/threads/1797981277-cases-read-before-what-they-read-has-arrived/frame/design.md`, `agentory/threads/1797981277-cases-read-before-what-they-read-has-arrived/frame/plan.md`, `agentory/threads/1797981277-cases-read-before-what-they-read-has-arrived/frame/grounding.md`, `agentory/threads/1797981277-cases-read-before-what-they-read-has-arrived/changelog.md`, `agentory/threads/1797981277-cases-read-before-what-they-read-has-arrived/gaps.md`
+```
+
 ### 2. `docs/testing.md` *Waits* sends every wait through `waits.ts`, and the new case holds its thread in a wait that cannot go there
 
 ```aicd
@@ -69,6 +75,12 @@ A case whose fact is that its own thread gives the event loop no turn, such as o
 
 <!-- docs/testing.ko.md:106, after "... 제 루프 안에서 스레드를 막고 기다립니다." -->
 죽이는 순간까지 아무도 읽지 않은 출력처럼, 테스트의 스레드가 이벤트 루프에 차례를 주지 않는 것 자체가 사실인 테스트는 `STATE_MS`를 한도로 하는 제 기다림으로 스레드를 붙잡고, 루프가 차례를 받으면 무엇을 잃는지를 주석에 적습니다.
+```
+
+```aicd
+verdict: fixed da215447f
+answer: both editions of the rule on waits name the case that gives the event loop no turn, and `## Rule changes` of the frame carries one item for each edition
+location: `docs/testing.md`, `docs/testing.ko.md`, `agentory/threads/1797981277-cases-read-before-what-they-read-has-arrived/frame/design.md`
 ```
 
 ## Confirmations
