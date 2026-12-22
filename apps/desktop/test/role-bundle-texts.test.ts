@@ -123,7 +123,7 @@ describe("the role bundle", () => {
       // C1: the tests of the slice, while the party works.
       "Run the tests for the slice you touched while you work.",
       // C3, C5: the full suite and the repository-wide lint are the broad gate's, and no agent runs either.
-      "The broad gate, the full suite and the repository-wide lint, is one act, taken once after the review rounds settle, and no agent runs either.",
+      "The broad gate, the full suite and the repository-wide lint, is one act, taken once after the review rounds settle, and no agent runs either, apart from what the command of `Fast checks` runs, which a crafter runs as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states.",
       "Hand over with the suite labelled `unverified` and the broad gate named as its answerer: a suite that is not mentioned reads as a suite that passed.",
       // C6: a checker that takes files runs over a commit's files, before that commit.
       "A typecheck is run by the party that commits code, over what its checker reads. Where the checker takes files, run it over the files a commit changes, before that commit.",
@@ -144,13 +144,38 @@ describe("the role bundle", () => {
     ])
       expect(contract, said).toContain(said);
     // C4: lint and format before each commit, and the typecheck sent to rule 2.
-    expect(flat("skills/implement/SKILL.md")).toContain("**Before each commit, lint and format the files it changes**, with the tools the repository configures; the repository-wide run of each is the broad gate's. The typecheck is contract rule 2's: before each commit where the checker takes files, and once before the hand-back of a phase or a fix pass where it reads a project. Nothing runs them when a file is saved, so the party that commits runs them.");
+    expect(flat("skills/implement/SKILL.md")).toContain("**Before each commit, lint and format the files it changes**, with the tools the repository configures; the repository-wide run of each is the broad gate's, apart from the run contract rule 2 excepts. The typecheck is contract rule 2's: before each commit where the checker takes files, and once before the hand-back of a phase or a fix pass where it reads a project. Nothing runs them when a file is saved, so the party that commits runs them.");
     // C6, C7: the scope table names the typecheck before a phase or a fix pass hands back, in rule 2's two kinds of checker, and leaves it out after the rounds.
     expect(flat("skills/verify/SKILL.md")).toContain("| **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits | | **After the rounds settle** | full suite, lint, **once** |");
     // C7, C12: no text of the bundle keeps the typecheck in the broad gate's list, or calls it a heavy command; the framer's case pins its Never item in the new words.
     for (const file of filesOf(BUNDLE).filter((path) => path.endsWith(".md"))) {
       for (const gone of ["the full suite, the repository-wide lint, the typecheck", "full suite, lint, typecheck", "lint, format and typecheck", "Run a heavy command: the repository's whole suite, its typecheck"]) expect(flat(file), `${file}: ${gone}`).not.toContain(gone);
     }
+  });
+
+  it("states once, in the verify skill, that a crafter runs the command of `Fast checks` after its other runs and before it hands back, what a failure asks, on the branch's path, on another path and where it cannot run, and has the crafter's definition, the fix pass and contract rule 2 point there (S4 to S6 of #1796)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const verify = flat("skills/verify/SKILL.md");
+    for (const said of [
+      "**The command of `Fast checks` is the crafter's to run, before it hands back.**",
+      "In every phase and every fix pass, run it once over the tree, after your other runs and before you hand back, and name the run in the hand-back with its command and exit code.",
+      "Where it fails on a path the branch changed outside the work item's directory, repair that path, commit the repair, and run the command again until it names no such path.",
+      "In the work item's directory, correct only a record your definition's *Job* lets you write, and leave it uncommitted, since Owlery commits it.",
+      "Name a failure on any other record there as a failure on another path, and repair nothing in it.",
+      "Where it fails on another path, as one a merge of the base brought, repair nothing there, and name the path and the check in the hand-back and, in a build, in the phase's record.",
+      "A value that chains its checks with `&&` runs none after the first failure, so run each check after that one on its own.",
+      "A command you cannot run, because the sandbox refuses it or its tool is missing, is one row of `gaps.md` *Not verified*, whose `item:` quotes the line that refused it and whose `answerer:` opens with `the broad gate`.",
+      "The run is no broad gate, and the suite stays `unverified`.",
+      "| Handoff to review | nothing broad but the command of `Fast checks`, where the prompt names one,",
+    ])
+      expect(verify, said).toContain(said);
+    for (const [file, said] of [
+      ["agents/crafter.md", "After these runs, run the command of `Fast checks` where the prompt names one, and act on its result, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
+      ["agents/crafter.md", "so does step 7's run of the command of `Fast checks`."],
+      ["skills/implement/fix-pass.md", "it also runs the command of `Fast checks`, where the prompt names one, as that section states."],
+      ["skills/agent-contract/SKILL.md", "apart from what the command of `Fast checks` runs, which a crafter runs as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
+    ] as const)
+      expect(flat(file), file).toContain(said);
   });
 
   it("states what a person is asked before the first edit once, in core, in the words of the route's section: Owlery's batch for every work item a request hands over, a pane's session the route and the stages' models alone, a later question first decided from the code and the policy; the implement skill cites core, `frame/questions.md` starts from no batch, and no text sends the batch to the route's section (Scope item 11 of #489)", () => {

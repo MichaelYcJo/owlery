@@ -103,7 +103,7 @@ export function gateRecord(workItem: string, runs: readonly (readonly [head: str
   return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => ["```aicd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
 }
 
-/** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the two tables, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
+/** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the three tables, the last of which the line `No record note.` stands in place of, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
 export function runSection(given: { heading: string; target: string }, verdict = "cleared", confirms: readonly string[] = []): string {
   return [
     given.heading,
@@ -114,11 +114,15 @@ export function runSection(given: { heading: string; target: string }, verdict =
     "|---|---|---|---|",
     "| The greeting ends with a full stop | `trail/rounds/round-1.md:9` | `feature.txt:1` | holds |",
     "",
-    "### The parties",
+    "### The change against the issue",
     "",
-    "| Party | Says | Agrees with | Disagrees with |",
-    "|---|---|---|---|",
-    "| the build | The branch adds a greeting | the last round | none |",
+    "| Item of the issue or decision | Read against | Result |",
+    "|---|---|---|",
+    "| The branch adds a greeting | `feature.txt:1` | holds |",
+    "",
+    "### Record notes",
+    "",
+    "No record note.",
     "",
     "```aicd",
     `target: ${given.target}`,

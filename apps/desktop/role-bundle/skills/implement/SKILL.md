@@ -244,7 +244,7 @@ person and rewrites nothing without the person's word.
 
 **Before each commit, lint and format the files it changes**, with the
 tools the repository configures; the repository-wide run of each is the
-broad gate's. The typecheck is contract rule 2's: before each commit where
+broad gate's, apart from the run contract rule 2 excepts. The typecheck is contract rule 2's: before each commit where
 the checker takes files, and once before the hand-back of a phase or a fix
 pass where it reads a project. Nothing runs them when a file is saved, so
 the party that commits runs them. The project's own package
@@ -515,8 +515,9 @@ the silent direction is "still open". A closed row without its `closure:`,
 and an open row with one, are refused. No check at the pull request refuses
 a deleted block, or a deleted file: the proofer reads the closing memo's
 diff, where a row that left without being closed shows, and so does a memo
-that left whole. That reading is what keeps "I verified it" and "I tidied
-it away" from being the same edit.
+that left whole. After the last round's target the inspector reads such a
+row, which its prompt names. Those readings are what keep "I verified it"
+and "I tidied it away" from being the same edit.
 
 **The `closure:` of a closed row names exactly what closed the item.** For
 a run, it names the command as it ran, the commit it ran at, read as

@@ -11,7 +11,8 @@ import { shellQuote } from "../hooks";
 import { ISSUE_FILE } from "../issue-record";
 import { BUILD_AFTER } from "../prerequisites-record";
 import { INSPECTION_FILE, runHeading } from "../inspection-records";
-import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
+import { type MemoUnread, memoUnreadLines } from "../memo-unread";
+import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
 import type { MemoStop } from "../memo-hold";
@@ -445,7 +446,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * does not confirm is named in a `withheld` reason. Where it names none,
  * the block holds the target line and the `Verdict:` line alone.
  *
- * Three lines stand only where their condition holds. `notes` is true where
+ * These lines stand only where their condition holds. `notes` is true where
  * the gate's record the head holds has text the newest run of a check of
  * the work item's inspector module wrote above that run's block, its heading
  * aside (`inspection-records.ts#holdsNotes`): text above an older block of
@@ -458,7 +459,9 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * item's directory, merges aside
  * (`stage-records.ts#roundsUnread`), a commit a close names among them. A line names each of the last two
  * lists where it holds one, with the target. Absent or null, and for a list
- * that is empty, no such line stands.
+ * that is empty, no such line stands. `memo` is the rows of the closing memo
+ * no round read, or why the memo does not read, whose lines stand below those
+ * (`memo-unread.ts#memoUnreadLines`).
  *
  * `carried` is given where the daemon's chain passed the ceiling of rulings
  * (`step.ts#inspectionBefore`): the prompt then says that the verdict is
@@ -468,7 +471,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; batches?: readonly string[] }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[] }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
@@ -496,6 +499,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...(given.notes === true ? [`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`] : []),
     ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
     ...(last === null || last.unread.length === 0 ? [] : [`- ${UNREAD_LINE} ${last.unread.map((commit) => `\`${commit}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
+    ...(given.memo ? memoUnreadLines(given.memo) : []),
     "",
     owed.length === 0
       ? `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`
@@ -636,7 +640,9 @@ export const HEAVY_RUNS_NAMED = 20;
  * holds in the folder of the work item's directory named as the command;
  * the sentences of the entries no command takes; and the test files the
  * command of `Tests reading paths` lists for the paths changed outside the
- * work item's directory since that commit, null where no such key stands.
+ * work item's directory since that commit, null where no such key stands;
+ * and the command of `Fast checks`, or why its value is not taken, null
+ * where no such key stands.
  */
 export interface HeavyRuns {
   directory: string;
@@ -644,6 +650,7 @@ export interface HeavyRuns {
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
   tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
+  fast: { command: string } | { unread: string } | null;
 }
 
 /** Each item between backticks, joined by commas, the first `HEAVY_RUNS_NAMED` alone where there are more, with how many more. */
@@ -669,7 +676,9 @@ function namedCut(items: readonly string[]): string {
  * value that does not read, no such path, or the command's failure; and
  * that the crafter lists the paths its own change touches with that
  * command. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more there
- * are.
+ * are. Last, a line on the command of `Fast checks`: the command, to run
+ * once over the tree before the hand-back, or that the repository names
+ * none, or why the key's value is not taken.
  */
 export function heavyRunsLines(given: HeavyRuns): string[] {
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
@@ -698,6 +707,11 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
   else if (tests.asked === 0) listing = `No path outside the work item's directory changed since then, so no test file is listed. ${own(`\`${tests.command}\``)}`;
   else if (tests.failed !== null || tests.files === null) listing = `The command \`${tests.command}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: ${tests.failed ?? "it named no file"}. This prompt names no test file. ${own("the same command")}`;
   else listing = `The test files that read the paths changed outside the work item's directory since then, as \`${tests.command}\` lists them: ${tests.files.length === 0 ? "none" : namedCut(tests.files)}. ${own("the same command")}`;
+  const { fast } = given;
+  let checks: string;
+  if (fast === null) checks = `\`${config}\` names no command under \`${FAST_CHECKS_KEY}\`.`;
+  else if ("unread" in fast) checks = `In \`${config}\`, ${fast.unread}, so this prompt names no command of fast checks.`;
+  else checks = `Run \`${fast.command}\`, the command \`${FAST_CHECKS_KEY}\` of \`${config}\` names, once over the tree after your other runs and before you hand back, and act on its result as \`skills/verify/SKILL.md\` *Scope: cheap and often, broad and once* says.`;
   return [
     `Heavy runs since \`${given.since.commit.slice(0, 8)}\`, ${where}:`,
     ...(runs.length === 0 ? [`- \`${CHECK_INPUTS_KEY}\` of \`${config}\` names the input of no heavy command.`] : runs),
@@ -705,6 +719,8 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above."]),
     "",
     listing,
+    "",
+    checks,
     "",
   ];
 }

@@ -335,7 +335,7 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     const worktree = made.repo;
     // The stand-in writes each argument it was given on a line of its own, and prints a path the worktree holds twice and one it does not.
     const lister = standIn(join(made.base, "lists"), 'printf \'%s\\n\' "$@" >> "$0.args"\nif [ -f "$0.fail" ]; then echo "no graph here" >&2; exit 3; fi\nprintf \'src/part.ts\\nsrc/gone.ts\\nsrc/part.ts\\n\'');
-    write(worktree, CONFIG, `${JSON.stringify({ "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["src/renderer/"] }, "Tests reading paths": shellQuote(lister) })}\n`);
+    write(worktree, CONFIG, `${JSON.stringify({ "Heavy commands": { screenshots: "pnpm run screenshots" }, "Check inputs": { screenshots: ["src/renderer/"] }, "Tests reading paths": shellQuote(lister), "Fast checks": "node checks.mjs" })}\n`);
     const base = commitAll(worktree, "chore: hold the records root's config");
     git(worktree, "checkout", "--quiet", "-b", "work");
     write(worktree, `${DIRECTORY}/routing.md`, crafterRouting("work"));
@@ -358,6 +358,8 @@ describe("the heavy runs a crafter's prompt names (#472)", () => {
     expect(still).toContain(`\nHeavy runs since \`${recorded.slice(0, 8)}\`, where the build of phase 1 was recorded:\n- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`: no path of its input changed. The work item commits \`${shots[0] ?? ""}\`, \`${shots[1] ?? ""}\` of it.\n`);
     expect(still).toContain("\nNo path outside the work item's directory changed since then, so no test file is listed. List the paths your own change touches with ");
     expect(existsSync(args)).toBe(false);
+    // The command of `Fast checks` is read at the head and named last (S1 of #1796).
+    expect(still).toContain("\nRun `node checks.mjs`, the command `Fast checks` of `agentory/config.json` names, once over the tree ");
 
     write(worktree, "src/renderer/view.ts", "export {};\n");
     write(worktree, "src/my part.ts", "export {};\n");

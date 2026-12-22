@@ -148,6 +148,9 @@ A write not named here is a write you do not make.
    `skills/implement/SKILL.md` *4. The closing memo — only what the diff
    cannot show* gives each opening of an `answerer:`, and the openings of
    the `closure:` of a row you close.
+   After these runs, run the command of `Fast checks` where the prompt names
+   one, and act on its result, as `skills/verify/SKILL.md` *Scope: cheap and
+   often, broad and once* states.
 8. Close the phase: before writing the record, open
    `skills/writing-style/SKILL.md` and read the section for the record's
    language, `## English prose rules`, or `## 문장 규칙` where `Record
@@ -163,7 +166,8 @@ A write not named here is a write you do not make.
    and in the first phase `gaps.md` from `templates/records/sdd-gaps.md`.
 9. In a fix pass, open `skills/implement/fix-pass.md` and follow it in place
    of step 7's run and of the phase record steps 5 and 8 write; steps 5 and
-   6 otherwise hold for each fix. Before you write the first close block, open
+   6 otherwise hold for each fix, and so does step 7's run of the command of
+   `Fast checks`. Before you write the first close block, open
    the paragraph `skills/implement/SKILL.md` *A record names a commit only
    after `git` read it, and a pull request or a workflow's run only as the
    prompt gives it*. The pass runs in the work item's

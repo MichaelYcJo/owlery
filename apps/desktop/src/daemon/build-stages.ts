@@ -29,7 +29,7 @@ import { withClosed } from "./plan-record";
 import { gfmLines, stripped, walk } from "./markdown-walk";
 import { isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
-import { CHECK_INPUTS_KEY, defaultGateInput, heavyCommandsFrom, heavyInputsOf, testsReadingOf } from "./records-place";
+import { CHECK_INPUTS_KEY, defaultGateInput, fastChecksOf, heavyCommandsFrom, heavyInputsOf, testsReadingOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { INSPECTION_FILE } from "./inspection-records";
 import { AT_ONCE, type InTurn, type Place, commitRecords, memoStops, noChangeOutside } from "./stage-commit";
@@ -108,7 +108,9 @@ export async function runsSince(worktree: string, standing: Standing, base: Chai
  * directory since that commit, each line a file the worktree holds, once each.
  * The command is run once, and not where no such path changed. A command that
  * exits with a code other than 0, or is ended, names no file, and the block
- * quotes the first line it printed.
+ * quotes the first line it printed. The command of `Fast checks` is given
+ * as that `config.json` names it (`records-place.ts#fastChecksOf`), and is
+ * not run.
  */
 export async function heavyRunsOf(worktree: string, standing: Standing, base: ChainBase, lists: Lists): Promise<HeavyRuns> {
   const directory = standing.directory.split("\\").join("/");
@@ -150,7 +152,7 @@ export async function heavyRunsOf(worktree: string, standing: Standing, base: Ch
       }
     }
   }
-  return { directory, since, runs, unread, tests };
+  return { directory, since, runs, unread, tests, fast: fastChecksOf(text) };
 }
 
 /** Whether a path, from the worktree's top, names a plain file the worktree holds, through no link. */
