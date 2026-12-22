@@ -23,7 +23,7 @@
 
 ### The work item the lists had not read (#1816 item 1, S4)
 
-- **The work item stood in the lists, and its branch had not been read yet.** The daemon's `ready` waits 500 ms at most for its first read of the branches (`apps/desktop/src/daemon/daemon-clients.ts#greet`), and until that read a work item carries no `hotfix`. The case now waits for the reading, at its first daemon and at its second, which had the same single read, and sets `readyWaitMs` to 0, so the order comes up at full speed.
+- **The work item stood in the lists, and its branch had not been read yet.** The daemon's `ready` waits 500 ms at most for its first read of the branches (`apps/desktop/src/daemon/daemon-clients.ts#greet`), and until that read a work item carries no `hotfix`. The case now waits for the reading, at its first daemon and at its second, which had the same single read. It holds each daemon's first read of the branches, with `apps/desktop/test/chain-run.ts#heldGit` put in place before that daemon starts, until the client has its `ready`, so that `ready` comes before the read at each run. `readyWaitMs` 0 alone did not give that order at each run: the inspection put each wait back to its single read, and the case still passed in 1 of 8 runs at the first daemon and in 5 of 8 at the second.
 
 ### Departures and gaps of the frame
 
@@ -48,11 +48,11 @@ agentic mutate apps/desktop/src/renderer/press.ts --replace "BLUR_HOLD_MS = 10_0
 agentic mutate: 3 mutants, 3 red, 0 SURVIVED, 0 with no verdict (72.1s)
 ```
 
-The two waits of the hotfix case, each put back to its single read:
+The two waits of the hotfix case, each put back to its single read, at `962192b05`. The run gave the first `--replace` pair eight times and then the second eight times, and the block writes each once. The first gave `expected undefined to be null` in 8 of 8 runs, the second `expected undefined to deeply equal { prefix: 'owlery/' }` in 8 of 8, and the case with both waits passed in 8 of 8:
 
 ```
-agentic mutate apps/desktop/test/daemon-open-pull-request.test.ts --replace "expect(await stood.c.until(() => hotfixRead(stood.c, a.id))).toEqual({ hotfix: null });" "expect(stood.c.workItem(a.id)?.hotfix).toBeNull();" --replace "expect(await c.until(() => hotfixRead(c, a.id))).toEqual({ hotfix: { prefix: PREFIX } });" "expect(c.workItem(a.id)?.hotfix).toEqual({ prefix: PREFIX });" --timeout 0 --tests "node apps/desktop/scripts/test-in-electron.mjs test/daemon-open-pull-request.test.ts -t 'on a hotfix branch whose head holds no inspection'"
-agentic mutate: 2 mutants, 2 red, 0 SURVIVED, 0 with no verdict (34.5s)
+agentic mutate apps/desktop/test/daemon-open-pull-request.test.ts --replace "expect(await stood.c.until(() => hotfixRead(stood.c, a.id))).toEqual({ hotfix: null });" "expect(stood.c.workItem(a.id)?.hotfix).toBeNull();" --replace "expect(await c.until(() => hotfixRead(c, a.id))).toEqual({ hotfix: { prefix: PREFIX } });" "expect(c.workItem(a.id)?.hotfix).toEqual({ prefix: PREFIX });" --timeout 0 --cwd apps/desktop --tests "node scripts/test-in-electron.mjs test/daemon-open-pull-request.test.ts -t 'on a hotfix branch whose head holds no inspection'"
+agentic mutate: 16 mutants, 16 red, 0 SURVIVED, 0 with no verdict (320.4s)
 ```
 
 The note of a `blur` in `apps/desktop/test/built-app-presses.ts`: the window's own `blur` alone, that it is noted, and its time before the release:
