@@ -37,6 +37,11 @@ three would be the memo rule's own, whether the closure shows the item, with the
 it does not show read as an item no closed row holds.
 ```
 
+```aicd
+verdict: fixed c655c9751
+answer: A closed row now holds what its `closure:` shows of the item, by the test of the memo's rule and whichever opening it has, and a part it does not show is read as an item no closed row holds. Step 3 also says which item only a run can show: one that no text, no code and no case that can fail holds in the tree. So an open row under `the broad gate` holds nothing of such an item. S2, both editions of `docs/aicd.md` and the `add` items say the same. Three mutants of these sentences were seen red under `agentic mutate`: the opening, the broad gate and the case that can fail.
+```
+
 ### 2. A claim that a case was seen red withholds after a later finding took the case out
 
 ```aicd
@@ -71,6 +76,11 @@ The text below replaces the claim's bullet and ends the first one. It excuses on
 
 S3 and S6 take the same two exceptions, and the pinned case the new sentences.
 
+```aicd
+verdict: fixed c655c9751
+answer: A claim gives no reason where a later finding closed `fixed` or a later phase record says the case was removed or merged, and its row names which. A place that a later `fixed` finding changed is read against the later one alone. S3 and S6 say the same, and both sentences were seen red under `agentic mutate`.
+```
+
 ### 3. Ground (a) withholds on an item the person cut, since the inspector no longer reads the answer in a pane
 
 ```aicd
@@ -100,6 +110,11 @@ The same sentence has a second reading for an item the tree held before the work
 
 Step 1 names the file among what is opened, H1 (a) and S1 say the same, and `frame/questions.md` stays no ground of its own, since a wrong sentence of it is still a record note.
 
+```aicd
+verdict: fixed c655c9751
+answer: An item holds where the audited commit does it, whether the diff brought it or the tree held it before. An item the person's answer took out, in `decisions.md` or in an answered row of `frame/questions.md` that a person answers, is no reason, and its row names the answer. Step 1 opens the frame for that answer, and `frame/questions.md` stays no ground of its own. S1, ground (a) and both editions of `docs/aicd.md` say the same. The template asked what the diff does in place of an item, and 84dd6eaf1 has it ask what the audited commit does. Each sentence was seen red under `agentic mutate`.
+```
+
 ### 4. `cleared` asks one table row for each sentence the diff adds, in comments and messages too
 
 ```aicd
@@ -124,6 +139,11 @@ The text below keeps the reading of every sentence and bounds the rows.
 
 The rule on `cleared` then ends "each with its row in your section, as step 3 gives the rows", and the form's "takes each claim, sentence, step" says a file's sentences.
 
+```aicd
+verdict: fixed c655c9751
+answer: The sentences of one file take one row, which says that each was read, and a sentence that does not hold takes its own. The rule on `cleared` ends "as step 3 gives the rows", and the form and S5 say the same. Each of the three sentences was seen red under `agentic mutate`.
+```
+
 ### 5. `docs/aicd.md` says the settler reads a record note, and it reads none
 
 ```aicd
@@ -144,6 +164,11 @@ No party reads a record note after the verdict. At the settle the settler reads 
 ```
 
 The Korean edition and the two `add` items of `## Rule changes` take the same change. The last sentence of `frame/design.md:88` says "a reader beyond the settler", and the notes have no reader yet, so it says "a reader".
+
+```aicd
+verdict: fixed c655c9751
+answer: Both editions of `docs/aicd.md` and the two `add` items say that no party reads a record note after the verdict, and name the two parts of the second ground they left out. H1 says the same, and the sentence under *What the daemon could do beyond the issue* says "a reader". The finding's command, run again at the fix, prints no line and exits 1. The nit: the dropped bullet stays out, and `## Removes` holds its row, since ground (a) reads each item and decision against the audited commit and step 2 reads each case and command a phase record claims. The read after the last fix commit was `agentic range <item> --from 9fcfe93aa --out <file>`, which wrote 959 lines for 9fcfe93aa to 84dd6eaf1. Two statements stay that this pass does not write, in `frame/plan.md` *Alternatives considered*: "H1 says who acts on each record note after the verdict" and "H1 names the reader each kind of record note has". H1 now says no party reads one.
+```
 
 ## Confirmations
 
