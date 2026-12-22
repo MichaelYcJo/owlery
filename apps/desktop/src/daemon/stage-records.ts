@@ -40,11 +40,15 @@ import { ISSUE_FILE } from "./issue-record";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { writeRecordFile } from "./record-writer";
 import { configTextOf } from "./records-place";
+import { CLOSING_MEMO_FILE } from "./closing-memo";
+import { type MemoUnread, memoUnread } from "./memo-unread";
+import { runnerChanges } from "./test-runner-changes";
 import { checkChanges, commandsOf, configPathOf } from "./gate-checks";
 import { GATE_FILE, INSPECTION_FILE, type Verdict, gateText, holdsNotes, inspectionText, readInspection, sectionOf } from "./inspection-records";
 import { routeRows } from "./routing-declaration";
+import { type MayResume, type VerdictReads, earlierInspection, inspectionMayResume } from "./session-resume";
 import { AT_ONCE, type InTurn, type Place, commitRecords, looseOutside, noChangeOutside } from "./stage-commit";
-import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
+import { commitNamed, commitsOutside, diffBetween, fileAt, holdsCommit, newestCommitOf, sharedCommit, trailerValues, worktreeHead } from "./commit-reads";
 import { BROAD_GATE_CHECK, type Check, WorkflowRefusal } from "./workflow";
 import { inspectorChoiceAt, workflowChanged } from "./workflow-choice";
 import { type Failure, failureRecordText } from "./gate-failure-record";
@@ -156,20 +160,31 @@ export async function recordFailed(place: Place, failure: Failure, inTurn: InTur
  * value of `config.json` a check runs or reads that the inspected commit
  * holds differently from the commit it last shared with the base
  * (`gate-checks.ts#checkChanges`).
+ * Where the base names the check on GitHub that runs the broad gate
+ * (`Standing.testRunner`), it names that check in the place of the gate's
+ * record and its commit, with each path the branch changed that the check may
+ * run from, and under a name or none it names a change the branch makes of
+ * that key (`test-runner-changes.ts#runnerChanges`).
  * It also names, where each holds, that the gate's record at the head holds
  * text the newest run of a check of the inspector module
  * (`Standing.checks`) wrote above that run's block
  * (`inspection-records.ts#holdsNotes`), the last round
  * record's findings fixed in the records alone and the commits after its
  * target that change a path outside the work item's directory
- * (`roundsUnread`), which the inspector's definition tells it to
+ * (`roundsUnread`), and the rows of the closing memo no round read,
+ * or why that memo does not read (`memoRowsUnread`), which the inspector's definition tells it to
  * read. Where the route takes no review round, it names the batches of the
  * person's line comments no cleared inspection read (`batchesCleared`).
  * `carried` is the questions the orchestrator carried to the person, given
  * where the daemon's chain offers `cleared` and `withheld` alone
  * (`chain/step.ts#inspectionBefore`), and null where it offers all three.
+ * `mayResume` is what the daemon's chain starts the inspection with where it
+ * goes on from the session of the newest one, whose paths and diff are what
+ * changed since the commit that inspection read, whatever its verdict reads,
+ * and null where it starts on a new session whatever the ledger holds
+ * (`session-resume.ts#earlierInspection`).
  */
-export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase, carried: readonly Carried[] | null = null): Promise<{ prompt: StagePrompt; target: string }> {
+export async function inspectionStage(place: Place, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase, carried: readonly Carried[] | null = null): Promise<{ prompt: StagePrompt; target: string; mayResume: MayResume | null }> {
   const { worktree, directory } = place;
   const target = `${step.commit} against ${standing.base}`;
   // An inspection a later commit lapsed, which the newest verdict block names, hands the inspector the part that changed since its commit: the newest block's run is the one before this.
@@ -182,12 +197,40 @@ export async function inspectionStage(place: Place, standing: Standing, step: Ex
   // A check the module orders after the broad gate ran on a commit after the target, which the closing records alone follow it by, so the prompt tells the two orders apart.
   const checks = await Promise.all(standing.beyond.map(async ({ name, commit }) => ({ name, commit: commit === step.commit ? null : commit, after: commit !== null && commit !== step.commit && (await holdsCommit(worktree, commit, step.commit)) })));
   const stands = (...path: string[]): boolean => existsSync(join(directory, ...path));
-  // Each check of the module writes its own blocks and notes, so the notes are read per check, a block of the broad gate naming no check.
-  const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "", standing.checks.map(({ name }) => (name === BROAD_GATE_CHECK.name ? null : name)));
+  const runner = await runnerChanges(worktree, configPathOf(standing.directory), step.commit, base.reads);
+  // Each check of the module writes its own blocks and notes, so the notes are read per check, a block of the broad gate naming no check. Where the base names the check that runs the broad gate, a run of it in the record is owed by no step, and its notes are read for none.
+  const noted = standing.checks.filter(({ name }) => standing.testRunner === null || name !== BROAD_GATE_CHECK.name);
+  const notes = holdsNotes((await fileAt(worktree, standing.head, join(standing.directory, GATE_FILE))) ?? "", noted.map(({ name }) => (name === BROAD_GATE_CHECK.name ? null : name)));
   const lastRound = await roundsUnread(worktree, standing, step.commit);
+  const memo = await memoRowsUnread(worktree, standing, step.commit);
   const batches = standing.review === "straight to the PR" ? await batchesCleared(worktree, standing, step.commit) : [];
-  const prompt = inspectionPrompt({ run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound, batches });
-  return { prompt, target };
+  const given = { run: step.run, worktree, directory: standing.directory, target, gate: standing.gateCommit === step.commit ? null : standing.gateCommit, rounds: standing.rounds.map(({ round }) => round), decisions: stands(RECORD_FILE), frame: stands("frame"), phases: stands("trail", "phases"), changelog: stands("changelog.md"), issue: stands(ISSUE_FILE), earlier, carried, paths, diff, owed: step.owed, changed, checks, checkChanges: changes, notes, lastRound, memo, batches, testRunner: standing.testRunner, runnerChanges: runner };
+  const prompt = inspectionPrompt(given);
+  const before = earlierInspection(standing, await verdictReads(worktree, standing, step.commit));
+  if (before === null || standing.verdictCommit === null) return { prompt, target, mayResume: null };
+  const since = await diffBetween(worktree, standing.verdictCommit, step.commit, false);
+  return { prompt, target, mayResume: inspectionMayResume(before, inspectionPrompt({ ...given, read: { run: step.run - 1, commit: standing.verdictCommit }, paths: since.paths, diff: since.text })) };
+}
+
+/**
+ * What git says of the commit the newest verdict names, for the inspection
+ * of `inspected` (`session-resume.ts#VerdictReads`), or null where no verdict
+ * stands or the repository holds no commit of that name. The head the
+ * verdict's inspection started on is the parent of the newest commit that
+ * changed `inspection.md`, since `recordVerdict` writes none where the head
+ * moved. The last round record answers for the earlier ones, since each
+ * round's target follows the one before it.
+ */
+async function verdictReads(worktree: string, standing: Standing, inspected: string): Promise<VerdictReads | null> {
+  const { verdictCommit } = standing;
+  if (verdictCommit === null) return null;
+  const recorded = await newestCommitOf(worktree, join(standing.directory, INSPECTION_FILE));
+  const last = standing.rounds.at(-1);
+  return {
+    startedOn: recorded === null ? null : await commitNamed(worktree, `${recorded}^`),
+    held: await holdsCommit(worktree, inspected, verdictCommit),
+    roundAfter: last !== undefined && !(await holdsCommit(worktree, verdictCommit, last.target.commit)),
+  };
 }
 
 /**
@@ -223,6 +266,13 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
   return { target: last.target.commit, recordsOnly, unread };
 }
 
+/** The rows of the closing memo no round read, or why it does not read, from the memo as the inspected commit and the last round record's target hold it (`memo-unread.ts#memoUnread`). */
+async function memoRowsUnread(worktree: string, standing: Standing, inspected: string): Promise<MemoUnread> {
+  const memoAt = (commit: string): Promise<string | null> => fileAt(worktree, commit, join(standing.directory, CLOSING_MEMO_FILE));
+  const last = standing.rounds.at(-1);
+  return memoUnread(await memoAt(inspected), last === undefined ? null : { memo: await memoAt(last.target.commit) });
+}
+
 /**
  * Writes an inspector's answer as its run's section of the inspection: it
  * takes the section from the answer (`inspection-records.ts#sectionOf`), puts
@@ -240,8 +290,8 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
  * are named, and the inspecting session is not `the session`, which names a
  * builder; one session or more is named as
  * having built the work, and the inspecting session is none of them; and the
- * worktree's head is the one the step was read at, so the gate still holds
- * there, with no change outside the work item's directory; and the row and
+ * worktree's head is the one the step was read at, so each check the step
+ * found to hold still holds there, with no change outside the work item's directory; and the row and
  * the key of the inspected commit choose a workflow that names an inspector
  * module there (`workflow-choice.ts#inspectorChoiceAt`), whose names the
  * block's `workflow:` and `inspector:` lines hold. Where one does not hold,
@@ -284,7 +334,7 @@ export async function recordVerdict(
   if (given.inspectedBy === THE_SESSION) throw new ChainStop(`the inspecting session is named \`${THE_SESSION}\`, which names the session that built the work, and a session that built gives no verdict`);
   if (given.model === null) throw new ChainStop("its session named no model, and a verdict names the model that inspected");
   const head = await worktreeHead(worktree);
-  if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the inspection, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the broad gate no longer holds at the head the inspector read`);
+  if (head !== standing.head) throw new ChainStop(`the worktree's head moved during the inspection, from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)}, so the head the inspector read is no longer the branch's`);
   await noChangeOutside(worktree, directory);
   let chosen: { workflow: string; inspector: string };
   try {

@@ -4,7 +4,7 @@
 // sessions run detached from the user's environment"). Owlery never turns a
 // permission check off (docs/roadmap.md, milestone 1).
 import { execFile, spawn } from "node:child_process";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,8 +16,9 @@ import type { PermissionAction, RoleAdapter, RoleEvent, RoleRun, RoleStart } fro
 import { CONFIG_DIR_VARIABLE, claudeLogins, conversationsIn } from "./claude-accounts";
 import { claudeRunning, keepsIn, keptIn } from "./claude-conversations";
 import { stateFileOf } from "./claude-first-start";
-import { agentOf, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
-import { loadWorkflow, stageFor } from "../workflow";
+import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
+import { usageLess } from "../usage-sums";
+import { loadWorkflow, type Stage, stageFor } from "../workflow";
 
 /** How much of the end of what the CLI printed on its error stream a run keeps, in a string's characters. A crash prints its cause last. */
 export const ERROR_OUTPUT_CHARS = 2000;
@@ -79,7 +80,8 @@ function firstOf(text: string): string {
  * the role's agent of it, the model it is launched on where it has one,
  * the file of rules appended to the system prompt, the option that has its
  * stream carry each model call's counts as the call ends, the dollar cap
- * where it has one, and the bundle's folder
+ * where it has one, the conversation it goes on with where it is given one, under
+ * that conversation's own id, and the bundle's folder
  * among the folders the session works in, so it reads the bundle's other
  * documents. A role launch also turns Claude Code's own sandbox on in the
  * settings it passes, which on macOS runs each command under
@@ -118,7 +120,7 @@ export function claudeArgs(cwd: string, launch: RoleLaunch | "refresh"): string[
     "default",
     "--permission-prompt-tool",
     "stdio",
-    ...(launch === "refresh" ? ["--tools", "", "--max-turns", "1", "--no-session-persistence"] : ["--tools", launch.tools.join(","), "--plugin-dir", launch.bundleDir, "--agent", launch.agent, ...(launch.model === null ? [] : ["--model", launch.model]), "--append-system-prompt-file", launch.rulesFile, "--include-partial-messages", ...(launch.budgetUsd === undefined ? [] : ["--max-budget-usd", dollarsOf(launch.budgetUsd)])]),
+    ...(launch === "refresh" ? ["--tools", "", "--max-turns", "1", "--no-session-persistence"] : ["--tools", launch.tools.join(","), "--plugin-dir", launch.bundleDir, "--agent", launch.agent, ...(launch.model === null ? [] : ["--model", launch.model]), "--append-system-prompt-file", launch.rulesFile, "--include-partial-messages", ...(launch.budgetUsd === undefined ? [] : ["--max-budget-usd", dollarsOf(launch.budgetUsd)]), ...(launch.resume === undefined ? [] : ["--resume", launch.resume])]),
     // Last, because it takes every argument that follows it as a folder.
     "--add-dir",
     cwd,
@@ -140,8 +142,10 @@ export interface RoleLaunch {
   tools: readonly string[];
   sandbox: { allowWrite: readonly string[]; denyWrite: readonly string[]; denyRead: readonly string[]; allowRead: readonly string[] };
   scratch: string | null;
-  /** The dollar cap of the launch, as `--max-budget-usd`, or none. */
+  /** The dollar cap of the launch, as `--max-budget-usd`, or none. Claude Code 2.1.354 holds a session that goes on with a conversation to its own spend alone, though it reports the whole conversation's cost (probed 2026-12-22). */
   budgetUsd?: number;
+  /** The conversation the launch goes on with, as `--resume`, or none. */
+  resume?: string;
 }
 
 /**
@@ -413,14 +417,26 @@ function limitsOf(record: Record<string, unknown>): RoleEvent[] {
   return windows.length > 0 ? windows : [limitOf(info, info.rateLimitType)];
 }
 
-/** The model calls that opened and have not closed: for each, by the id the stream names it with, its model and its input and cache counts, which its `message_start` carries. */
-export type OpenCalls = Map<string, { model: string; inputTokens: number | null; cacheReadTokens: number | null; cacheWriteTokens: number | null }>;
+/** The model calls that opened and have not closed: for each, by the id the stream names it with, its model, its input and cache counts and how long the provider keeps what it wrote to its cache, which its `message_start` carries. */
+export type OpenCalls = Map<string, { model: string; counted: { inputTokens: number | null; cacheReadTokens: number | null; cacheWriteTokens: number | null }; cacheMs: number | undefined }>;
+
+/** The lifetimes a call's `cache_creation` counts its cache writes under, by the names the API gives them, the shorter first, each in milliseconds. */
+const CACHE_LIFETIMES: readonly (readonly [string, number])[] = [
+  ["ephemeral_5m_input_tokens", 5 * 60_000],
+  ["ephemeral_1h_input_tokens", 60 * 60_000],
+];
+
+/** How long the provider keeps what a call wrote to its cache, from the counts of its usage: the shorter of the lifetimes it wrote tokens under, or nothing where it names none. */
+function cacheMsOf(counts: Record<string, unknown>): number | undefined {
+  const written = recordOrNothing(counts.cache_creation) ?? {};
+  return CACHE_LIFETIMES.find(([name]) => (numberOf(written[name]) ?? 0) > 0)?.[1];
+}
 
 /**
  * What a `stream_event` line, which a launch with `--include-partial-messages`
  * prints for each piece of a call, says of a call's counts. A call's
- * `message_start` is kept in `open` with its model and its input and cache
- * counts, and says nothing yet. Its `message_delta` carries the call's final
+ * `message_start` is kept in `open` with its model, its input and cache
+ * counts and the lifetime of its cache writes, and says nothing yet. Its `message_delta` carries the call's final
  * `output_tokens`, as the call ends: the `assistant` line carries the count
  * as the call opened, 1 for a call that wrote 777 (read 2026-12-16 on 2.1.347).
  * It closes the call and gives one `used` event. A line of another kind of
@@ -434,14 +450,14 @@ function callEventsOf(record: Record<string, unknown>, keyed: boolean, open: Ope
   if (event.type === "message_start") {
     const message = recordOrNothing(event.message);
     const counts = recordOrNothing(message?.usage) ?? {};
-    if (typeof message?.model === "string" && message.model !== "") open.set(id, { model: message.model, inputTokens: numberOf(counts.input_tokens), cacheReadTokens: numberOf(counts.cache_read_input_tokens), cacheWriteTokens: numberOf(counts.cache_creation_input_tokens) });
+    if (typeof message?.model === "string" && message.model !== "") open.set(id, { model: message.model, counted: { inputTokens: numberOf(counts.input_tokens), cacheReadTokens: numberOf(counts.cache_read_input_tokens), cacheWriteTokens: numberOf(counts.cache_creation_input_tokens) }, cacheMs: cacheMsOf(counts) });
     return [];
   }
   const call = open.get(id);
   if (event.type !== "message_delta" || call === undefined) return [];
   open.delete(id);
-  const { model, ...counted } = call;
-  return [{ type: "used", usage: { costUsd: null, converted: !keyed, models: [{ model, ...counted, outputTokens: numberOf(recordOrNothing(event.usage)?.output_tokens), costUsd: null }] } }];
+  const { model, counted, cacheMs } = call;
+  return [{ type: "used", usage: { costUsd: null, converted: !keyed, models: [{ model, ...counted, outputTokens: numberOf(recordOrNothing(event.usage)?.output_tokens), costUsd: null }] }, ...(cacheMs === undefined ? {} : { cacheMs }) }];
 }
 
 /**
@@ -487,6 +503,12 @@ export function eventsForLine(line: string, held?: readonly string[], keyed = fa
   return [];
 }
 
+/** The errors a `result` line that ended with one names, joined as one text, or null where it names none. */
+function errorsOf(record: Record<string, unknown>): string | null {
+  const errors = record.is_error === true && Array.isArray(record.errors) ? record.errors.filter((error): error is string => typeof error === "string" && error !== "") : [];
+  return errors.length === 0 ? null : errors.join("; ");
+}
+
 /**
  * Reads one line of a role launch's output for whether the session runs on a
  * checked version of Claude Code and holds the role's agent. The `init` line
@@ -504,12 +526,15 @@ export function eventsForLine(line: string, held?: readonly string[], keyed = fa
  * missing, the first plugin that did not load is named as the reason, and
  * the agent's name where no plugin is listed. `seen` is true once the line
  * settles it, the `init` line or a `result` that arrived with none before
- * it, and `failure` is then why the launch failed, or null.
+ * it, and `failure` is then why the launch failed, or null. A `result` with
+ * none before it that names the CLI's own errors fails the launch with them:
+ * Claude Code 2.1.354 ends so where it is to go on with a conversation it does
+ * not find (probed 2026-12-22).
  */
 export function roleCheck(line: string, agent: string): { seen: boolean; failure: string | null } {
   const record = recordOf(line);
   if (!record) return { seen: false, failure: null };
-  if (record.type === "result") return { seen: true, failure: "the session did not say which agents it holds" };
+  if (record.type === "result") return { seen: true, failure: errorsOf(record) ?? "the session did not say which agents it holds" };
   if (record.type !== "system" || record.subtype !== "init") return { seen: false, failure: null };
   const version: unknown = record.claude_code_version;
   if (typeof version !== "string" || !/\d+\.\d+\.\d+/.test(version)) return { seen: true, failure: "the session did not say which version of Claude Code it is, so its sandbox was not checked" };
@@ -532,8 +557,10 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * and locale. `bundleDir` is the role bundle's folder and `rulesDir` the
  * folder the adapter writes each role's rules file into; an adapter given
  * neither launches no role, and so only the refresh of an account's usage.
+ * `version` is Owlery's, which the digest of a launch's rules covers
+ * (`claude-roles.ts#rulesDigest`); an adapter given none names no digest.
  */
-export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string } = {}): RoleAdapter {
+export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string } = {}): RoleAdapter {
   type Lookup = NonNullable<ReturnType<typeof parseLookup>>;
   // Asked of the login shell once per daemon process, for the sessions and the notices together; a lookup that failed is asked again.
   let found: Promise<Lookup> | undefined;
@@ -562,6 +589,12 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       throw error;
     }));
 
+  /** The rules a role's launch from a stage reads: the text of its rules file, and the digest that covers that text, the definition the stage runs, the repository's own or the bundle's file, and Owlery's version (`RoleRun.rules`), or null with no version, which stands for the documents a session opens later. It throws where the bundle lacks a file. */
+  const rulesAt = (bundleDir: string, stage: Stage): { text: string; rules: string | null } => {
+    const text = rulesText(bundleDir, stage);
+    return { text, rules: options.version === undefined ? null : rulesDigest(text, stage.definition ?? readFileSync(join(bundleDir, stage.agent), "utf8"), options.version) };
+  };
+
   /**
    * What a role launch adds to the arguments, after taking the pair's stage
    * and writing the stage's rules file: whole, so a session that starts
@@ -581,17 +614,17 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * folder of shell snapshots that `start` adds once it knows the session's
    * config folder.
    */
-  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"]): RoleLaunch => {
+  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"], resume: string | undefined): RoleLaunch & { rules: string | null } => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
     const { bundleDir, rulesDir } = options;
     if (!bundleDir) throw new Error("this adapter was given no role bundle, so it launches no role");
     if (!rulesDir) throw new Error("this adapter was given no folder for the rules files, so it launches no role");
     const stage = given ?? stageFor(loadWorkflow(bundleDir), role);
-    const text = rulesText(bundleDir, stage);
+    const { text, rules } = rulesAt(bundleDir, stage);
     mkdirSync(rulesDir, { recursive: true, mode: 0o700 });
     const rulesFile = join(rulesDir, sessionRulesFileName(role, text));
     writeWholeFile(rulesFile, text);
-    return { bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }) };
+    return { rules, bundleDir, agent: agentOf(stage), model: model === undefined ? stage.model : model, rulesFile, tools: toolsOf(role), sandbox: { allowWrite: commands.write, denyWrite: [...commands.refuse, bundleDir], denyRead: commands.unread, allowRead: scratch === undefined ? [] : [scratch] }, scratch: scratch ?? null, ...(budgetUsd === undefined ? {} : { budgetUsd }), ...(resume === undefined ? {} : { resume }) };
   };
 
   // The folder the login shell names, which a pane's `claude` reads, and `.claude` of the home where it names none, as Claude Code itself reads it.
@@ -602,10 +635,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
   return {
     name: "claude",
     features: ["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"],
-    async start({ prompt, cwd, role, accountDir, refresh, commands, scratch, model, stage, budgetUsd }, listener) {
+    async start({ prompt, cwd, role, accountDir, refresh, commands, scratch, model, stage, budgetUsd, resume }, listener) {
       // The daemon launches a role's session or a refresh. A session that is neither would hold Claude Code's default tools with no grant to answer its calls, so none is launched.
       if (!role && refresh !== true) throw new Error("the Claude adapter launches a role or a refresh of an account's usage, and was given neither");
-      const made = role ? launchOf(role, commands, scratch, model, stage, budgetUsd) : "refresh";
+      const made = role ? launchOf(role, commands, scratch, model, stage, budgetUsd, resume?.conversation) : "refresh";
       const { cli, path, configDir } = await located();
       // The account's folder, and under System default the folder the login shell names, as a pane of the work item would run under it.
       const folder = accountDir ?? configDir;
@@ -734,11 +767,21 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
           if (event.type === "permission-withdrawn") waiting.delete(event.id);
           // The turn is over, and the end of the input ends the session. An answer given after it is written nowhere: the ended stream takes none.
           if (event.type === "result") child.stdin.end();
-          listener(event);
+          // A session that goes on with a conversation reports what the whole of it used, so what its earlier starts used is taken away.
+          listener(event.type === "result" && event.usage !== null && resume !== undefined ? { ...event, usage: usageLess(event.usage, resume.used) } : event);
         }
       });
       // The CLI's own process, whose resident memory the daemon reads as the agent's.
-      return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }) };
+      return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }), ...(launch === "refresh" || launch.rules === null ? {} : { rules: launch.rules }) };
+    },
+    rulesOf(role, stage) {
+      try {
+        const { bundleDir } = options;
+        return bundleDir === undefined ? null : rulesAt(bundleDir, stage ?? stageFor(loadWorkflow(bundleDir), role)).rules;
+      } catch {
+        // The start reads the same files, and fails with the sentence that names the one it lacks.
+        return null;
+      }
     },
     async notice() {
       try {

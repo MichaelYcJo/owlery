@@ -44,7 +44,8 @@
 // inspectors, the dialog of the records place moving the check under
 // such a list, and the finished work item's view once GitHub reads its pull
 // request as conflicting, once a commit after the cleared one lapsed its
-// inspection, once GitHub reads a check of it failed, with the failure's
+// inspection, once the base names a check GitHub does not list, with "Merge"
+// disabled, once GitHub reads a check of it failed, with the failure's
 // text shown under that check's row (./screenshots-check.ts), and once other
 // people and a bot wrote on its pull request, with their texts shown
 // (./screenshots-comments.ts), each taken

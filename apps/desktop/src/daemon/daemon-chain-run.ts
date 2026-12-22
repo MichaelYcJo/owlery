@@ -1,7 +1,7 @@
 // The chain's run, one subject of the daemon: the loop over the steps a work
 // item's records owe, from a chain's start until it rests, and each stage it
 // runs: the frame, the build, a round, a fix pass, the orchestrator's
-// judgments, settlements and rulings, and the inspection. One stage's session and its
+// judgments, weighings, settlements and rulings, and the inspection. One stage's session and its
 // commit stand in `daemon-chain-stage.ts`, the broad gate in
 // `daemon-gate.ts`, and what each judgment writes into the record of
 // decisions, its commit and what a failed commit takes back in
@@ -23,6 +23,7 @@ import { ChainStop, StageStopped, chainStoppedSays, withheldSays } from "./chain
 import { settledWhole, settlementOf, settlementOffers, settlementPrompt, settlementSplit, settlementWhy, withSettlementCloses, workItemCost } from "./chain/settlement";
 import { type ChainBase, baseOf, recordedBase, roundBase, standingOf } from "./chain/standing";
 import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILING, type Fold, failedPass, inspectionBefore } from "./chain/step";
+import { weighingOf, weighingPrompt, weighingSplit } from "./chain/should-weighing";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
 import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
@@ -33,6 +34,7 @@ import type { ReleasesSubject } from "./daemon-releases";
 import type { PrerequisitesSubject } from "./daemon-prerequisites";
 import { type ChainStartSubject, baseReads } from "./daemon-chain-start";
 import type { GatePass, GateSubject } from "./daemon-gate";
+import { configPathOf } from "./gate-checks";
 import { failurePassRound, failurePassSays, failureStage, recordFailure } from "./gate-failure-stages";
 import { handsOver } from "./chain/failed-gate";
 import { runMergePass } from "./daemon-merge-pass";
@@ -45,9 +47,12 @@ import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { Ledger } from "./ledger";
+import { inspectionRowsStop } from "./memo-hold";
 import { writeRecordFile } from "./record-writer";
-import { type Asker, type JudgmentRecord, type Written, convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord } from "./judgment-records";
+import { type Asker, type JudgmentRecord, type Written, convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "./judgment-records";
 import type { Held, RepositoryStore } from "./repositories";
+import { roundMayResume } from "./session-resume";
+import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
@@ -286,7 +291,9 @@ export class ChainRunSubject {
    * does, read from the branch's head. An inspector's `withheld` verdict stops
    * the chain with its reason.
    * Before a fix pass it reads what the chain owes first, one act for each
-   * turn (`chain-turn.ts#fixPassAct`, over `chain/step.ts#gateBefore`): the orchestrator's judgment of whether the
+   * turn (`chain-turn.ts#fixPassAct`, over `chain/step.ts#gateBefore`): the
+   * weighing of the round's open `should` findings, the orchestrator's or
+   * Owlery's own (`runWeighing`), the orchestrator's judgment of whether the
    * rounds are converging (`runConvergence`), or, where an open finding of
    * the round is at a chain's third finding, Owlery's own decision that they
    * are not, which starts no session (`recordUnconverged`); the settlement
@@ -359,7 +366,7 @@ export class ChainRunSubject {
         // The base follows the records: round 1's record names it once it stands, and the work item's stored base before that.
         const reads = baseReads(held.item, stands);
         const base = await this.chainBase(held.item, directory, head, reads);
-        const standing = await standingOf(worktree, directory, head, base.named, "worktree");
+        const standing = await standingOf(worktree, directory, head, base.named, "worktree", [held.item.baseBranch, held.item.baseCommit]);
         if (this.closed) return;
         // The step is the one the skeleton of the work item's workflow at that head owes, read again at each step.
         const skeleton = await this.skeletonAt(worktree, directory, head);
@@ -431,7 +438,8 @@ export class ChainRunSubject {
           if (owed.is === "judgment") {
             // A yes is answered for this run; a no is read back from the record, which then owes the settlement. Either way the judgment's commit moved the branch's head, so the next step starts from the records as they now stand.
             if (await this.runConvergence(held, directory, standing, step.round)) judged = owed.judged;
-          } else if (owed.is === "chained") await this.recordUnconverged(held, directory, standing, step.round);
+          } else if (owed.is === "weighing") await this.runWeighing(held, directory, standing, step);
+          else if (owed.is === "chained") await this.recordUnconverged(held, directory, standing, step.round);
           else if (owed.is === "settlement") await this.runSettlement(held, directory, standing, step, ceiling);
           else if (owed.is === "fold") await this.runFold(held, directory, standing, step.round, step.open);
           else if (owed.is === "reframe") await this.runReframe(held, directory, standing, owed.fold);
@@ -556,8 +564,9 @@ export class ChainRunSubject {
   }
 
   /**
-   * Runs a review round: a fresh proofer session whose prompt carries the
-   * round's target, the paths the reviewed commits changed and their diff,
+   * Runs a review round: a proofer session, a new one for round 1, and for a
+   * later round the session of the round before where going on with it costs
+   * less (`session-resume.ts`), whose prompt carries the round's target, the paths the reviewed commits changed and their diff,
    * and the runs of lines each merge among them dropped, with its message
    * (`chain/prompts.ts#roundPrompt`, `build-stages.ts#roundStage`). Its answer is its round record: the
    * daemon takes it from the answer (`chain/answers.ts#roundRecordOf`), writes
@@ -572,7 +581,7 @@ export class ChainRunSubject {
   private async runRound({ item }: Held, directory: string, standing: Standing, step: Extract<Step, { is: "round" }>, base: ChainBase): Promise<Ask[]> {
     const place = this.placeOf(item, directory);
     const prompt = await roundStage(place, standing, step, base);
-    return this.runStage(item.id, "round", step.round, { role: "proofer", stage: "round" }, item.worktree, prompt, (answer, refused, _named, left) => recordRound({ ...place, left }, standing, step, answer, refused, this.turnOf(item)));
+    return this.runStage(item.id, "round", step.round, { role: "proofer", stage: "round" }, item.worktree, prompt, (answer, refused, _named, left) => recordRound({ ...place, left }, standing, step, answer, refused, this.turnOf(item)), undefined, roundMayResume(step, standing, prompt));
   }
 
   /**
@@ -591,7 +600,7 @@ export class ChainRunSubject {
    * names a commit the branch's head holds and the round's target does not,
    * which changed a path its finding's `location:` or its close block's names,
    * the worktree holds no change outside the work item's directory, and the
-   * work item's closing memo reads, or none stands
+   * work item's closing memo reads and no row of it stops the commit, or none stands
    * (`stage-commit.ts#memoStops`). Where one does not hold, nothing is committed. The record's commit
    * carries each decision the prompt gave as reversed, written `applied`
    * with the branch's head after the pass, and the trailer `AICD-Built-By:`
@@ -689,6 +698,26 @@ export class ChainRunSubject {
   }
 
   /**
+   * Weighs a round's open `should` findings, which the fix pass fixes and
+   * which go to a follow-up issue, before that pass and before the judgment
+   * of convergence. It asks the orchestrator
+   * (`chain/should-weighing.ts#weighingPrompt`, `#weighingOf`), and records
+   * the answer with the ones Owlery decides itself (`#weighingSplit`) as
+   * `recordSettlement` does. Where Owlery decides each, no session starts, and
+   * the weighing is made by `owlery`. An answer the reader refuses
+   * fails the stage, a `judgment` of the round, and nothing is recorded.
+   */
+  private async runWeighing(held: Held, directory: string, standing: Standing, { round, open }: Extract<Step, { is: "fix-pass" }>): Promise<void> {
+    const { item } = held;
+    const inspects = standing.inspection !== "none";
+    const { owlery, asked, others } = weighingSplit(standing.rounds.find((each) => each.round === round)?.findings ?? [], open, standing.directory, inspects);
+    if (asked.length === 0) return this.recordSettlement(held, directory, standing, round, owlery, OWLERY_DECIDES, {}, "weighing");
+    const bound = await smallChangeBoundAt(item.worktree, standing.head, configPathOf(standing.directory));
+    const prompt = weighingPrompt({ round, worktree: item.worktree, directory: standing.directory, rounds: standing.rounds.map((each) => each.round), asked, others, taken: owlery.map(({ finding }) => finding), inspects, bound, decisions: existsSync(join(directory, RECORD_FILE)) });
+    await this.runStage(item.id, "judgment", round, ORCHESTRATOR, item.worktree, prompt, (answer, refused, _named, left) => this.recordSettlement(held, directory, standing, round, settledWhole(weighingOf(answer, asked), owlery), ORCHESTRATOR.role, { refused, left }, "weighing"));
+  }
+
+  /**
    * Settles the open findings of a round before the fix pass on its record.
    * Owlery settles each open `should` `follow-up` itself, and asks the
    * orchestrator to settle each other open finding, as
@@ -724,8 +753,9 @@ export class ChainRunSubject {
   }
 
   /**
-   * Records a round's settlement, as `judgment-records.ts#settlementRecord`
-   * gives it (`recordJudgment`): one decision of the kind `route`, made by
+   * Records a round's settlement, or the weighing of its open `should`
+   * findings, as `judgment-records.ts#settlementRecord` or
+   * `#weighingRecord` gives it (`recordJudgment`): one decision of the kind `route`, made by
    * `by`, with each finding's value and grounds and, where it defers one, the
    * `heavy:` line that names each deferred finding; the step that files a
    * follow-up issue for each `follow-up` finding, made by `owlery`, where it
@@ -739,15 +769,15 @@ export class ChainRunSubject {
    * takes the decision out of the record again before any commit, and a
    * commit that fails takes the decision and the step out of it.
    */
-  private async recordSettlement({ item }: Held, directory: string, standing: Standing, round: number, settled: readonly Settled[], by: string, stage: Parameters<ChainStageSubject["chainCommit"]>[4]): Promise<void> {
-    const judgment = settlementRecord({ directory, inside: standing.directory, round, settled, by, findings: standing.rounds.find((each) => each.round === round)?.findings ?? [], branch: chainBranch(item) });
+  private async recordSettlement({ item }: Held, directory: string, standing: Standing, round: number, settled: readonly Settled[], by: string, stage: Parameters<ChainStageSubject["chainCommit"]>[4], what: "settlement" | "weighing" = "settlement"): Promise<void> {
+    const judgment = (what === "weighing" ? weighingRecord : settlementRecord)({ directory, inside: standing.directory, round, settled, by, findings: standing.rounds.find((each) => each.round === round)?.findings ?? [], branch: chainBranch(item) });
     const [roundPath] = judgment.files;
     // The record is closed as the head holds it, so a draft a cut left in the worktree takes no second close block.
     const committed = await fileAt(item.worktree, standing.head, relative(item.worktree, roundPath));
     if (committed === null) throw new ChainStop(`the round record no longer stands at ${relative(item.worktree, roundPath)}`);
     // The record's checks and its read-back with the close blocks run here, before the decision is written, so a refusal leaves no decision, no close block and no commit.
-    const closed = withSettlementCloses(committed, settled);
-    // The close blocks name the settlement's decision, its first write, and the commit writes them into the round's record.
+    const closed = withSettlementCloses(committed, settled, `the ${what}'s`);
+    // The close blocks name the judgment's decision, its first write, and the commit writes them into the round's record.
     await this.recordJudgment(item, directory, judgment, stage, (written) => {
       const text = closed(written.decisions[0]!);
       return () => writeRecordFile(item.worktree, roundPath, text);
@@ -814,9 +844,8 @@ export class ChainRunSubject {
    * writes alone are taken back where the commit fails, since the order
    * reads that ruling from the commit subjects and asks it again. An answer
    * that does not rule on each question once fails the stage, and nothing is
-   * recorded. The stage is stored as a `ruling`, so
-   * `chain/step.ts#gateBefore` reads a stored `judgment` as the
-   * orchestrator's judgment of convergence or fold after the round alone.
+   * recorded. The stage is stored as a `ruling`, apart from the stages stored
+   * as a `judgment` (`shared/protocol-chain.ts#CHAIN_STAGE_KINDS`).
    * Where `defers` is true, which the ruling on an inspector's question gives
    * once the inspection holds more `undecided` verdicts than the ceiling of
    * rulings (`chain/step.ts#inspectionBefore`), a ruling may also be a
@@ -863,11 +892,15 @@ export class ChainRunSubject {
   }
 
   /**
-   * Runs the inspection: a fresh inspector session that resumes no
-   * conversation, in
+   * Runs the inspection: an inspector session, a new one for a first
+   * inspection, and for a later one the session of the newest where going on
+   * with it costs less and no round read the branch since
+   * (`session-resume.ts`), in
    * the work item's worktree, launched from the inspector module the work
    * item's workflow names, and started by no step where that module does
    * not read or the branch changed it (`daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`),
+   * nor, with the ruling below, where the memo the head holds has an open row
+   * the inspection cannot clear (`memo-hold.ts#inspectionRowsStop`),
    * whose prompt names its run, the `target:`
    * line its verdict carries, `<inspected commit> against <base>`
    * (`chain/step.ts#Standing.inspected`), the records
@@ -876,6 +909,8 @@ export class ChainRunSubject {
    * with their diff (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
    * block clears, where it clears and is an ancestor of the inspected commit,
    * which a later commit lapsed, and otherwise since the branch left its base.
+   * A session that goes on from the newest inspection is handed what changed
+   * since the commit that one read, whatever its verdict.
    * Its answer is its run's section of the inspection. The daemon takes the
    * section from the answer (`inspection-records.ts#sectionOf`), puts its own
    * lines into the section's verdict block, appends the section to
@@ -890,8 +925,8 @@ export class ChainRunSubject {
    * none of the daemon's lines; the session named its id and a model; the
    * daemon was given its version; one session or more is named as having
    * built the work, and the inspecting session is none of them; and the
-   * worktree's head is the one the step was read at, so the gate still
-   * holds there, with no change outside the work item's directory. Where
+   * worktree's head is the one the step was read at, so each check the step
+   * found to hold still holds there, with no change outside the work item's directory. Where
    * one does not hold, nothing is written, and the stage fails with a
    * sentence that says which.
    *
@@ -923,18 +958,20 @@ export class ChainRunSubject {
   private async runInspection(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase): Promise<string | null> {
     const { item } = held;
     const place = this.placeOf(item, directory);
+    const stops = await inspectionRowsStop({ worktree: item.worktree, directory, head: standing.head });
+    if (stops !== null) throw new ChainStop(stops);
     const at = inspectionBefore(standing, this.options.undecidedCeiling ?? UNDECIDED_CEILING, { settles: true });
     if (at.is === "ruling") {
       await this.runRuling(held, directory, standing.directory, "inspection", step.round, [undecidedAsk(at.run, at.question)], at.defers);
       return null;
     }
     await this.inspectorUnchanged(item.worktree, directory, standing.head, base);
-    const { prompt, target } = await inspectionStage(place, standing, step, base, at.carried);
+    const { prompt, target, mayResume } = await inspectionStage(place, standing, step, base, at.carried);
     const verdict = await this.runStage(item.id, "inspection", step.round, INSPECTOR, item.worktree, prompt, async (answer, refused, named, left) => {
       const version = this.options.version;
       if (version === undefined) throw new ChainStop("this daemon was given no version of Owlery, and a verdict names the version of the rules it was inspected under");
       return recordVerdict({ ...place, left }, standing, step, base, { answer, target, inspectedBy: named?.id ?? null, model: named?.model ?? null, version, refused, offersUndecided: at.carried === null }, this.turnOf(item));
-    });
+    }, undefined, mayResume);
     return verdict.is === "withheld" ? withheldSays(verdict.says ?? "") : null;
   }
 }

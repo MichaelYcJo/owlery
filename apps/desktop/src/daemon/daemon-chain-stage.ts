@@ -28,6 +28,7 @@ import { type ChainStartSubject, withoutPid } from "./daemon-chain-start";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import { type HeadlessSession, type LaunchReads, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
 import type { WordSubject } from "./daemon-word";
+import type { MayResume } from "./session-resume";
 import { workItemDirectory } from "./decision-record";
 import { ModelsRowRefusal } from "./routing-declaration";
 import { runListing } from "./gate";
@@ -51,7 +52,7 @@ import type { AccountStore } from "./accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { type Hold, type HeldAccount, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
 
-/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
+/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and, from the round records, the decision that the rounds are not converging, the `follow-up` of a settlement and the weighing of a round whose `should` findings leave nothing to judge (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
 
 /** The options of the daemon the chain's stage reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -217,9 +218,13 @@ export class ChainStageSubject {
    * none, each with the sentence `usage-hold.ts#limitEndSays` gives. A
    * session a person, its time limit or its budget stopped leaves the stage a failure
    * whatever the account's values say, so the chain stops and no reset
-   * starts again what the stop ended.
+   * starts again what the stop ended. `mayResume` is what a stage that may go
+   * on from an earlier session is started with, and null for each other
+   * stage: whether it does is decided as its session begins and as it starts
+   * (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`), and a
+   * session that goes on and fails fails the stage as any other does.
    */
-  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round)): Promise<T> {
+  async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null): Promise<T> {
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
     const read = await this.launchReads(worktree, directory, role.stage);
     const held = this.store.workItem(workItemId);
@@ -254,7 +259,7 @@ export class ChainStageSubject {
         working = { ...was, startedAt: info.startedAt };
         if (chain) this.chainStart.chainSet(workItemId, { ...chain, stages: withStageReplaced(chain.stages, was, working) });
         void session.started.then(holdsPid);
-      });
+      }, mayResume);
     } catch (error) {
       // A work item with nothing left of its budget begins no session, and the chain stops with the clause that names the budget, listing no stage.
       if (error instanceof BudgetReached) throw new StageStopped(stoppedSays(kind, round, error.message));

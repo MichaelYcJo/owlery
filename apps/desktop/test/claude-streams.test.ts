@@ -234,6 +234,23 @@ describe("the output stream of a role launch, as one real run of Claude Code 2.1
     expect(lines.filter((line) => line.includes('"session_id":"00000000-0000-4000-8000-000000000001"')).length).toBeGreaterThan(1);
   });
 
+  it("names with each recorded call how long the provider keeps what it wrote to its cache: an hour, as the counts of its usage say (S1)", () => {
+    // The run was recorded without the stream's events. Each `assistant` line holds the usage its call opened with, which the call's `message_start` carries, and the lines of one call hold the same one.
+    const usages = new Set(lines.flatMap((line) => {
+      const { type, message } = JSON.parse(line) as { type: string; message?: { usage: object } };
+      return type === "assistant" && message !== undefined ? [JSON.stringify(message.usage)] : [];
+    }));
+    const open: OpenCalls = new Map();
+    const events = [...usages].flatMap((usage) => [
+      ...eventsForLine(`{"type":"stream_event","event":{"type":"message_start","message":{"model":"owl","usage":${usage}}},"api_message_id":"msg_1"}`, undefined, false, open),
+      ...eventsForLine('{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens":1}},"api_message_id":"msg_1"}', undefined, false, open),
+    ]);
+    expect(events.map((event) => (event.type === "used" ? [event.usage.models[0]?.cacheReadTokens, event.usage.models[0]?.cacheWriteTokens, event.cacheMs] : event))).toEqual([
+      [0, 33_249, 3_600_000],
+      [33_249, 260, 3_600_000],
+    ]);
+  });
+
   it("reads an init line for the session: an id that is no string, or an empty one, names no session, and a model that is no string, or an empty one, is none", () => {
     const init = (fields: object): string => JSON.stringify({ type: "system", subtype: "init", ...fields });
     expect(sessionOf(init({ session_id: "s-1", model: "owl" }))).toEqual({ id: "s-1", model: "owl" });
@@ -413,6 +430,19 @@ describe("the output stream, as one real run printed it", () => {
       eventsForLine(start("msg_4", model, { input_tokens: 1 }), undefined, false, open);
       expect(eventsForLine(delta("msg_4", { output_tokens: 1 }), undefined, false, open), String(model)).toEqual([]);
     }
+  });
+
+  it("names a call's cache lifetime by the counts its `message_start` gives each: the shorter where it wrote under both, and none where it wrote nothing or named no lifetime (S1)", () => {
+    const cacheMs = (cache_creation: unknown): unknown => {
+      const open: OpenCalls = new Map();
+      eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_start", message: { id: "msg_1", model: "owl", usage: { input_tokens: 1, cache_creation_input_tokens: 9, cache_creation } } }, api_message_id: "msg_1" }), undefined, false, open);
+      const [event] = eventsForLine(JSON.stringify({ type: "stream_event", event: { type: "message_delta", usage: { output_tokens: 1 } }, api_message_id: "msg_1" }), undefined, false, open);
+      return event?.type === "used" ? event.cacheMs : event;
+    };
+    expect(cacheMs({ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 9 })).toBe(3_600_000);
+    expect(cacheMs({ ephemeral_5m_input_tokens: 9, ephemeral_1h_input_tokens: 0 })).toBe(300_000);
+    expect(cacheMs({ ephemeral_1h_input_tokens: 4, ephemeral_5m_input_tokens: 5 })).toBe(300_000);
+    for (const none of [{ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 }, {}, undefined, null, 9, { ephemeral_1h_input_tokens: "9" }, { ephemeral_24h_input_tokens: 9 }]) expect(cacheMs(none), JSON.stringify(none)).toBeUndefined();
   });
 
   it("reads no call's counts without a record of the open calls, from a stream event of another kind, from a line naming no call, or from an `assistant` line, whose output count is the call's as it opened", () => {

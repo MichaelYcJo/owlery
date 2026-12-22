@@ -11,16 +11,20 @@ import { shellQuote } from "../hooks";
 import { ISSUE_FILE } from "../issue-record";
 import { BUILD_AFTER } from "../prerequisites-record";
 import { INSPECTION_FILE, runHeading } from "../inspection-records";
-import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
+import { type MemoUnread, memoUnreadLines } from "../memo-unread";
+import { CHECK_INPUTS_KEY, FAST_CHECKS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
+import type { MemoStop } from "../memo-hold";
 import type { MergeAfter } from "../round-commits";
 import { type MergeDropped, droppedLines } from "./merge-drops-lines";
 import type { WorkflowChanged } from "../workflow-choice";
 import type { CheckChange } from "../gate-checks";
+import type { RunnerChanges } from "../test-runner-changes";
+import { runnerChangeLines, runnerLine } from "./test-runner-lines";
 import type { FindingChain } from "./finding-chains";
 import type { Recurrence } from "./recurrences";
-import type { Carried, Reversal, Settlement } from "./step";
+import type { Carried, Reversal, Settlement, Weighing } from "./step";
 
 /** How many characters of the reviewed commits' diff a round's prompt carries. A longer diff is cut there, and the prompt says so. */
 export const PROMPT_DIFF_CHARS = 200_000;
@@ -239,9 +243,10 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * (`returning`, `finding-chains.ts#atSecond`), with the finding before it,
  * under a line that says one more return of it ends the fixing of every
  * finding, which the caller gives where no settlement stands, and no line of
- * them where none is, then, where the orchestrator's settlement of the round
- * stands (`settled`), each open finding it left to
- * fix with its grounds, under the settlement's decision, the decisions the
+ * them where none is, then, where the weighing of the round's open `should`
+ * findings stands (`weighed`) and where the orchestrator's settlement of the
+ * round does (`settled`), each open finding it left to fix with its grounds,
+ * under its decision (`toFixLines`), the decisions the
  * person reversed with the person's message for each, the path of the
  * record of decisions, and that each fix is made and committed in that worktree, with
  * `git -C` and its path quoted for a POSIX shell (`hooks.ts#shellQuote`), so
@@ -266,11 +271,10 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * (`memo`, `stage-commit.ts#memoStops`), the list's last line says why
  * (`memoLine`), whether or not the last pass stopped over it.
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: string | null; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; weighed?: Weighing | null; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns }): StagePrompt {
   const recurring = given.recurring ?? [];
   const returning = given.returning ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
-  const toFix = (given.settled?.settled ?? []).filter(({ finding, settles }) => settles === "fix" && given.open.includes(finding));
   const shown = [
     openingLine(`The fix pass of review round ${String(given.round)} of the work item \`${workItem}\``, given.worktree),
     "",
@@ -279,7 +283,8 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...(given.open.length === 0 ? [] : [`- For each fix you make, the pass owes, by \`skills/implement/fix-pass.md\` *${FIX_CLASS_SECTION}*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives`]),
     ...(recurring.length === 0 ? [] : [`- The open findings whose \`recurs:\` line says they stand in a function or a method an earlier finding of the work item named. For each, the pass owes the unit's whole class, and not the coordinate the finding names, by \`skills/implement/fix-pass.md\` *${RECURRING_UNIT_SECTION}*:`, ...recurring.map(recurrenceLine)]),
     ...(returning.length === 0 ? [] : [`- The open findings at a chain's second finding, each joined by its \`reopens:\` or \`recurs:\` line to the finding before it. One more return of such a finding ends the fixing of every finding: where Owlery's daemon runs the chain, an open \`must\` is then settled and each open \`should\` goes to a follow-up issue, and in a pane the chain stops for the person's word.`, ...returning.map(({ finding, findings }) => `  - finding ${String(finding)}, after \`${findings.at(-2) ?? ""}\``)]),
-    ...(toFix.length === 0 ? [] : [`- The orchestrator's settlement, decision ${String(given.settled?.id ?? 0)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)]),
+    ...toFixLines("The weighing of the round's open `should` findings", given.weighed ?? null, given.open),
+    ...toFixLines("The orchestrator's settlement", given.settled ?? null, given.open),
     ...(given.reversals.length === 0 ? [] : ["- The decisions the person reversed, each to take in:", ...given.reversals.map((reversal) => `  - decision ${String(reversal.id)}, ${JSON.stringify(reversal.decided)}: the person says ${JSON.stringify(reversal.message)}`)]),
     `- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``,
     ...stoppedLine(given.stopped ?? null),
@@ -296,6 +301,12 @@ export function fixPassPrompt(given: { round: number; worktree: string; director
     ...heavyRunsLines(given.runs),
   ].join("\n");
   return { shown, diff: "" };
+}
+
+/** The lines of a fix pass's list that name each finding of `open` a judgment left to fix, with its grounds, under the judgment's name and decision, and none where no judgment is given or it left none of them to fix. */
+function toFixLines(name: string, judgment: Settlement | Weighing | null, open: readonly number[]): string[] {
+  const toFix = (judgment?.settled ?? []).filter(({ finding, settles }) => settles === "fix" && open.includes(finding));
+  return judgment === null || toFix.length === 0 ? [] : [`- ${name}, decision ${String(judgment.id)}, left these to fix, each with its grounds:`, ...toFix.map(({ finding, grounds }) => `  - finding ${String(finding)}: ${grounds}`)];
 }
 
 /**
@@ -321,9 +332,9 @@ export function stoppedLine(stopped: string | null): string[] {
   return stopped === null ? [] : [`- The chain's last pass stopped: ${stopped}. Read why before you hand back your answer.`];
 }
 
-/** The line of a crafter stage's list that names why the work item's closing memo would stop the stage's record commit as the worktree holds it (`stage-commit.ts#memoStops`), and none where the caller gives no sentence. */
-export function memoLine(memo: string | null): string[] {
-  return memo === null ? [] : [`- Owlery would not commit this stage's record as the worktree stands: ${memo}. It commits the record only once the memo reads, so mend the memo in this stage.`];
+/** The line of a crafter stage's list that names why the work item's closing memo would stop the stage's record commit as the worktree holds it, with what ends the stop (`stage-commit.ts#memoStops`), and none where the caller gives no stop. */
+export function memoLine(memo: MemoStop | null): string[] {
+  return memo === null ? [] : [`- Owlery would not commit this stage's record as the worktree stands: ${memo.why}. It commits the record only once ${memo.until}, so mend the memo in this stage.`];
 }
 
 /** The role and the stage the inspector is launched as. */
@@ -406,7 +417,12 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * one: its run and its cleared commit, which the prompt names. The paths and the diff
  * are then what changed since that commit, and otherwise since the branch
  * left its base. The target line is the caller's either way, so the verdict
- * still names the inspected commit against the base.
+ * still names the inspected commit against the base. `read` is the newest
+ * inspection where the prompt is for a session that goes on from it
+ * (`stage-records.ts#inspectionStage`): its run and the commit it read, since
+ * which the paths and the diff then stand. The line above the paths names
+ * both, or says what `earlier` has it say where that is given too. Absent or
+ * null for every other session.
  *
  * `batches` is the records of the batches of the person's line comments the
  * run reads where the route takes no review round: those the commit of the
@@ -420,6 +436,13 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * inspected commit, and null where it is: the prompt then names it under the
  * gate's record, and says that no path of the gate's input differs between
  * it and the target.
+ *
+ * `testRunner` is the name of the check on GitHub that the work item's base
+ * names as the one that runs the broad gate (`Standing.testRunner`). Where it
+ * is given, one line stands in the place of the gate's record and its commit
+ * (`test-runner-lines.ts#runnerLine`). `runnerChanges` is what the branch
+ * changed of that key, given under no name too, and of the files the check
+ * may run from (`test-runner-lines.ts#runnerChangeLines`).
  *
  * `checks` names each check of the work item's inspector module beyond the
  * broad gate, with the commit its newest run passed on where that is not the
@@ -437,7 +460,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * does not confirm is named in a `withheld` reason. Where it names none,
  * the block holds the target line and the `Verdict:` line alone.
  *
- * Three lines stand only where their condition holds. `notes` is true where
+ * These lines stand only where their condition holds. `notes` is true where
  * the gate's record the head holds has text the newest run of a check of
  * the work item's inspector module wrote above that run's block, its heading
  * aside (`inspection-records.ts#holdsNotes`): text above an older block of
@@ -450,7 +473,9 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * item's directory, merges aside
  * (`stage-records.ts#roundsUnread`), a commit a close names among them. A line names each of the last two
  * lists where it holds one, with the target. Absent or null, and for a list
- * that is empty, no such line stands.
+ * that is empty, no such line stands. `memo` is the rows of the closing memo
+ * no round read, or why the memo does not read, whose lines stand below those
+ * (`memo-unread.ts#memoUnreadLines`).
  *
  * `carried` is given where the daemon's chain passed the ceiling of rulings
  * (`step.ts#inspectionBefore`): the prompt then says that the verdict is
@@ -460,12 +485,13 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * as in a pane and before the ceiling, it says nothing of the three
  * verdicts, which the inspector's definition names.
  */
-export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; batches?: readonly string[] }): StagePrompt {
+export function inspectionPrompt(given: { run: number; worktree: string; directory: string; target: string; gate: string | null; rounds: readonly number[]; decisions: boolean; frame: boolean; phases: boolean; changelog: boolean; issue: boolean; earlier: { run: number; commit: string } | null; read?: { run: number; commit: string } | null; carried?: readonly Carried[] | null; paths: readonly string[]; diff: string; owed?: readonly string[]; changed?: WorkflowChanged | null; checks?: readonly { name: string; commit: string | null; after?: boolean }[]; checkChanges?: readonly CheckChange[]; notes?: boolean; lastRound?: { target: string; recordsOnly: readonly string[]; unread: readonly string[] } | null; memo?: MemoUnread | null; batches?: readonly string[]; testRunner?: string | null; runnerChanges?: RunnerChanges | null }): StagePrompt {
   const owed = given.owed ?? [];
   const last = given.lastRound ?? null;
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
-  const since = given.earlier === null ? "since it left its base" : `since the commit run ${String(given.earlier.run)} cleared`;
+  const read = given.read ?? null;
+  const since = given.earlier !== null ? `since the commit run ${String(given.earlier.run)} cleared` : read !== null ? `since \`${read.commit}\`, the commit run ${String(read.run)} read` : "since it left its base";
   const shown = [
     openingLine(`Run ${String(given.run)} of the inspector on the work item \`${workItem}\``, given.worktree),
     "",
@@ -474,8 +500,8 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     `- Your verdict's target line: \`target: ${given.target}\``,
     `- The routing: \`${given.directory}/routing.md\``,
     given.rounds.length === 0 ? "- The round records: none, since the work item's route takes no review round" : `- The round records, the oldest first: ${given.rounds.map((round) => `\`${given.directory}/trail/rounds/${roundFile(round)}\``).join(", ")}`,
-    `- The broad gate's record: \`${given.directory}/trail/gate.md\``,
-    ...(given.gate === null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
+    given.testRunner == null ? `- The broad gate's record: \`${given.directory}/trail/gate.md\`` : runnerLine(given.testRunner, config, `${given.directory}/trail/gate.md`),
+    ...(given.gate === null || given.testRunner != null ? [] : [`- The broad gate's newest run passed on \`${given.gate}\`, a commit before your target, and no path of the gate's input, as \`${CHECK_INPUTS_KEY}\` of \`${config}\` names it, differs between that commit and your target`]),
     ...checkLines(given.checks ?? []),
     ...(given.decisions ? [`- The decisions and the answers to hold to: \`${given.directory}/${RECORD_FILE}\``] : []),
     ...(given.frame ? [`- The frame: \`${given.directory}/frame/\``] : []),
@@ -488,6 +514,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     ...(given.notes === true ? [`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`] : []),
     ...(last === null || last.recordsOnly.length === 0 ? [] : [`- ${RECORDS_ONLY_LINE} ${last.recordsOnly.map((name) => `\`${name}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
     ...(last === null || last.unread.length === 0 ? [] : [`- ${UNREAD_LINE} ${last.unread.map((commit) => `\`${commit}\``).join(", ")}. The last round record's target commit is \`${last.target}\``]),
+    ...(given.memo ? memoUnreadLines(given.memo) : []),
     "",
     owed.length === 0
       ? `Your answer is your run's section of the inspection, whole, from its heading to its end, in the form of the inspection's template that your definition names. Its verdict block holds the target line above and one \`Verdict:\` line, and no other line: Owlery adds who built the work and who inspected it, appends the section to \`${given.directory}/${INSPECTION_FILE}\` and commits it. Write no file of that worktree: read its files.`
@@ -499,6 +526,7 @@ export function inspectionPrompt(given: { run: number; worktree: string; directo
     "",
     ...workflowChangedLines(given.changed ?? null),
     ...checkChangeLines(given.checkChanges ?? [], config),
+    ...(given.runnerChanges ? runnerChangeLines(given.runnerChanges, given.testRunner ?? null, config) : []),
   ].join("\n");
   return { shown, diff: diffGiven(given.diff) };
 }
@@ -628,7 +656,9 @@ export const HEAVY_RUNS_NAMED = 20;
  * holds in the folder of the work item's directory named as the command;
  * the sentences of the entries no command takes; and the test files the
  * command of `Tests reading paths` lists for the paths changed outside the
- * work item's directory since that commit, null where no such key stands.
+ * work item's directory since that commit, null where no such key stands;
+ * and the command of `Fast checks`, or why its value is not taken, null
+ * where no such key stands.
  */
 export interface HeavyRuns {
   directory: string;
@@ -636,6 +666,7 @@ export interface HeavyRuns {
   runs: readonly { name: string; command: string; input: readonly string[]; changed: readonly string[]; refused: string | null; files: readonly string[] }[];
   unread: readonly string[];
   tests: { command: string; asked: number; files: readonly string[] | null; failed: string | null } | { unread: string } | null;
+  fast: { command: string } | { unread: string } | null;
 }
 
 /** Each item between backticks, joined by commas, the first `HEAVY_RUNS_NAMED` alone where there are more, with how many more. */
@@ -661,7 +692,9 @@ function namedCut(items: readonly string[]): string {
  * value that does not read, no such path, or the command's failure; and
  * that the crafter lists the paths its own change touches with that
  * command. Each list is cut at `HEAVY_RUNS_NAMED`, with how many more there
- * are.
+ * are. Last, a line on the command of `Fast checks`: the command, to run
+ * once over the tree before the hand-back, or that the repository names
+ * none, or why the key's value is not taken.
  */
 export function heavyRunsLines(given: HeavyRuns): string[] {
   const config = posix.join(posix.dirname(posix.dirname(given.directory)), "config.json");
@@ -690,6 +723,11 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
   else if (tests.asked === 0) listing = `No path outside the work item's directory changed since then, so no test file is listed. ${own(`\`${tests.command}\``)}`;
   else if (tests.failed !== null || tests.files === null) listing = `The command \`${tests.command}\`, which lists the test files that read the paths changed outside the work item's directory since then, failed: ${tests.failed ?? "it named no file"}. This prompt names no test file. ${own("the same command")}`;
   else listing = `The test files that read the paths changed outside the work item's directory since then, as \`${tests.command}\` lists them: ${tests.files.length === 0 ? "none" : namedCut(tests.files)}. ${own("the same command")}`;
+  const { fast } = given;
+  let checks: string;
+  if (fast === null) checks = `\`${config}\` names no command under \`${FAST_CHECKS_KEY}\`.`;
+  else if ("unread" in fast) checks = `In \`${config}\`, ${fast.unread}, so this prompt names no command of fast checks.`;
+  else checks = `Run \`${fast.command}\`, the command \`${FAST_CHECKS_KEY}\` of \`${config}\` names, once over the tree after your other runs and before you hand back, and act on its result as \`skills/verify/SKILL.md\` *Scope: cheap and often, broad and once* says.`;
   return [
     `Heavy runs since \`${given.since.commit.slice(0, 8)}\`, ${where}:`,
     ...(runs.length === 0 ? [`- \`${CHECK_INPUTS_KEY}\` of \`${config}\` names the input of no heavy command.`] : runs),
@@ -697,6 +735,8 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
     ...(runs.length === 0 ? [] : ["Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above."]),
     "",
     listing,
+    "",
+    checks,
     "",
   ];
 }
@@ -731,7 +771,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: string | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;

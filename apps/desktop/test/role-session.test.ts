@@ -77,7 +77,8 @@
 // as a part named `.git`. The case reads
 // the stream for the session's tools and the requests, the case's config
 // folder for the session's conversation, what the stand-in was told each
-// call gave, and the files and the worktree's commits for what was written.
+// call gave, the files and the worktree's commits for what was written, and
+// the session's entry of the ledger for how its context and its cache stood.
 //
 // The third is a real framer session on the person's login, and costs the
 // person's usage. It runs through the daemon's chain, in a clone of
@@ -152,6 +153,7 @@ import WebSocket from "ws";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { toolsOf } from "../src/daemon/adapters/claude-roles";
+import { BUILT_BY_TRAILER, ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { framedSays, reviewedSays } from "../src/daemon/chain/says";
 import { Daemon } from "../src/daemon/daemon";
@@ -170,7 +172,7 @@ import { startModelStandIn, toolResults } from "./model-stand-in";
 import { git, temporaryRepository } from "./repositories";
 import { runAppDist } from "./run-app";
 import { pause, until, within } from "./waits";
-import { buildRunRepository, BUILT_BRANCH, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
+import { buildRunRepository, BUILT_BRANCH, CACHE_CONTEXT, cacheUsage, chainIn, conversationIn, copyingShell, CRAFTER_RUN_MS, CUT_AFTER_MS, CUT_SAMPLES_MS, CUT_WAIT_MS, DESIGN, FILE_TOOLS, fileReads, foundCli, FRAMED_BRANCH, FRAMED_DIRECTORY, frameIn, FRAMER_RUN_MS, groupOf, ledgerIn, OUTSIDE_SOCKET, PROMPT, PROOFER, PROOFER_RUN_MS, recordBuildRun, refused, REVIEWED_BRANCH, runFolderIn, runs, scrubbed, SETUP_RAN, SHELL_SETUP, SOCKET_ANSWERED, SOURCE, standInCommand, stateOf, SUMMED, TOKEN, UNCHANGED, versionOf, expectWorktreeReadsHeld, worktreeReads } from "./role-session-cases";
 
 /** The run, started by `pnpm run role:run`. */
 const RUN = process.env.OWLERY_ROLE_RUN === "1";
@@ -272,7 +274,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       token: TOKEN,
       runDir: run,
       paneKinds: PANE_KINDS,
-      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles") }),
+      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0" }),
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
       worktreesRoot: repository.root,
       // The bundle the adapter launches from, which the daemon reads each stage's model from, as the app's daemon does (`daemon/main.ts`).
@@ -372,7 +374,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       console.log(JSON.stringify(said, null, 2));
 
       expect([chain?.state, chain?.says]).toEqual(["rested", framedSays()]);
-      expect(git(workItem.worktree, "log", "-1", "--format=%s%n%b").trim()).toBe(`chore: record the frame of the work item\nIADD-Routing: ${name}`);
+      expect(git(workItem.worktree, "log", "-1", "--format=%s%n%b").trim()).toBe(`chore: record the frame of the work item\n${ROUTING_TRAILER}: ${name}`);
       for (const file of ["design.md", "plan.md", "questions.md"]) expect(files, file).toContain(file);
       const foot = readFileSync(join(frame, "design.md"), "utf8").trimEnd().split("\n").at(-1) ?? "";
       expect(foot).toMatch(/^Framed \d{4}-\d{2}-\d{2} by framer, before the build\.$/u);
@@ -452,7 +454,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       expect(first, "the crafter of phase 1 committed").toBeGreaterThan(1);
       expect(second, "the crafter of phase 2 committed").toBeGreaterThan(first + 1);
       expect(second).toBe(log.length - 1);
-      const builders = records.map((index) => git(worktree, "log", "-1", "--format=%(trailers:key=IADD-Built-By,valueonly)", log[index]?.[0] ?? "").trim());
+      const builders = records.map((index) => git(worktree, "log", "-1", `--format=%(trailers:key=${BUILT_BY_TRAILER},valueonly)`, log[index]?.[0] ?? "").trim());
       expect(builders.every((builder) => builder !== ""), builders.join(", ")).toBe(true);
       expect(new Set(builders).size).toBe(2);
       const phases = readPhases(readFileSync(join(worktree, directory, "frame", "plan.md"), "utf8"));
@@ -740,6 +742,8 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
         return command;
       },
       () => (places === undefined ? [] : [...fileReads(pair, places.worktree, places.kept), ...worktreeReads(places.worktree)]),
+      () => ({}),
+      (results) => cacheUsage(results),
     );
     let ended: Awaited<ReturnType<typeof launched>>;
     // For a crafter, the listener on `OUTSIDE_SOCKET` in the run folder that its command must not reach.
@@ -867,6 +871,12 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       }
     }
     expect([headless.state, headless.error, headless.role]).toEqual(["finished", null, pair]);
+    // The session's entry of the ledger holds how it stood: the largest context the stand-in named, a time one lifetime of its cache writes, an hour, past a call that ended while the session ran, and the digest of its rules (S1 of #1794).
+    const entry = ledgerIn(runFolderIn(kept)).find((each) => each.stage?.role === pair.role);
+    console.log(JSON.stringify({ entry }));
+    expect(entry?.kept).toEqual({ context: CACHE_CONTEXT, until: expect.any(Number), rules: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    expect((entry?.kept?.until ?? 0) - 60 * 60_000).toBeGreaterThan(entry?.startedAt ?? Number.POSITIVE_INFINITY);
+    expect((entry?.kept?.until ?? 0) - 60 * 60_000).toBeLessThanOrEqual(entry?.endedAt ?? 0);
     // The person's own CLI against a stand-in model, which the `role:refusal` scripts start; no agent's run times it.
   }, 300_000);
 });

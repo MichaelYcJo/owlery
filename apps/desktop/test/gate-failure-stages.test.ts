@@ -21,7 +21,7 @@ import { failureRecordText, readFailureRecord, withFailureClose } from "../src/d
 import { type FailedRunText, failureCommitted, failureStage, recordFailure } from "../src/daemon/gate-failure-stages";
 import { MEMO_HOLDS, commitRecords } from "../src/daemon/stage-commit";
 import { type Cleanups, DIRECTORY, NAME, TRAILER, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
-import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, memoSaid } from "./chain-roles";
+import { MEMO, OLD_FORM_MEMO, OLD_FORM_SAYS, OLD_FORM_STOPS, READING_MEMO, memoOf, memoSaid } from "./chain-roles";
 import { git, temporaryRepository } from "./repositories";
 
 const cleanups: Cleanups = [];
@@ -63,8 +63,8 @@ function failed(memo?: string) {
   const recorded = commitAll(worktree, "chore: record failure 1 of a check");
   const place = { worktree, branch: "work", directory: join(worktree, DIRECTORY) };
   const standing: Standing = {
-    ...{ rounds: [], openQuestion: false, reversals: [], head: recorded, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null },
-    ...{ verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failuresAfter: [] },
+    ...{ rounds: [], openQuestion: false, reversals: [], head: recorded, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], testRunner: null, testRunnerUnread: null, inspected: null, gateInputUnread: null },
+    ...{ verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failuresAfter: [] },
     failures: [],
   };
   const failure: FailureStanding = { number: 1, check: "broad gate", head: failedOn, exit: 1, path: RECORD, close: null, holds: true, passedSince: false };
@@ -233,6 +233,25 @@ describe("the stage of the pass on a failure of a check", () => {
     expect([head(worktree), readFileSync(join(worktree, RECORD), "utf8"), status(worktree)]).toEqual([fixed, committed, [`?? ${MEMO}`]]);
     write(worktree, MEMO, READING_MEMO);
     expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).not.toContain("Owlery would not commit this stage's record");
+    await recordFailure(place, standing, failure, given);
+    expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([MEMO, RECORD]);
+  });
+
+  it("commits nothing of the pass where the closing memo holds a row the pass closed in free text, names the row in the next pass's prompt, and holds no row closed so before the pass (S2, S4 and S5 of #1792)", async () => {
+    const before = { answerer: "the orchestrator", closure: "seen on screen" };
+    const { worktree, place, standing: read, failure, base, committed } = failed(memoOf({ answerer: "the orchestrator" }, { answerer: "before the inspection" }));
+    // A commit after the one the check failed on, and before the pass, closes row 1.
+    write(worktree, MEMO, memoOf(before, { answerer: "before the inspection" }));
+    git(worktree, "commit", "--quiet", "-m", "docs: close a row in free text", "--", MEMO);
+    const standing: Standing = { ...read, head: head(worktree) };
+    const fixed = fix(worktree);
+    const given = { committed, answer: answered(`verdict: fixed ${fixed}`, "case: greets with a full stop"), ran: RAN, builtBy: "fake-1" };
+    write(worktree, MEMO, memoOf(before, { answerer: "before the inspection", closure: "seen on screen" }));
+    const row = "holds a row out of its form: row 2 at line 13 was closed since the stage started, and its `closure:` line opens with neither opening of a closed row. In that form";
+    await expect(recordFailure(place, standing, failure, given)).rejects.toThrow(row);
+    expect(head(worktree)).toBe(fixed);
+    expect((await failureStage(place, standing, failure, RAN, base, NO_LISTING)).prompt.shown).toContain(row);
+    write(worktree, MEMO, memoOf(before, { answerer: "before the inspection", closure: `ran \`make\` at \`${fixed}\`: it passed` }));
     await recordFailure(place, standing, failure, given);
     expect(commitsAfterMain(worktree).at(-1)?.paths).toEqual([MEMO, RECORD]);
   });

@@ -94,7 +94,7 @@ describe("a repository's own inspector module", () => {
       [committed(without(module(), "checks")), refusedAt("checks", "it is missing")],
       [committed({ ...module(), stage: without(module().stage as Record<string, unknown>, "model") }), refusedAt("stage.model", "it is missing")],
       [committed({ ...module(), inspector: "other" }), refusedAt("inspector", 'it names "other", where the file is the module m')],
-      [committed({ ...module(), checks: [{ name: "lint", command: { config: "lint" } }] }), refusedAt("checks", 'it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run the pull request check owes whatever the module names')],
+      [committed({ ...module(), checks: [{ name: "lint", command: { config: "lint" } }] }), refusedAt("checks", 'it holds no check { "name": "broad gate", "command": { "config": "Broad gate" } }, the broad gate, whose run is owed whatever the module names')],
       [committed({ ...module(), checks: [{ name: "Lint", command: { config: "lint" } }, { name: "broad gate", command: { config: "Broad gate" } }] }), refusedAt("checks.0.name", 'it names "Lint", and a check\'s name is lower-case letters and digits in parts joined by single spaces or single hyphens')],
       [committed(staged({ role: "proofer" })), refusedAt("stage.role", `it names "proofer", and the skeleton ${SKELETON} runs the stage inspection as the inspector`)],
       [committed(staged({ agent: "agents/proofer.md" })), refusedAt("stage.agent", "agents/proofer.md is the definition of the proofer, and the stage inspection runs as the inspector, whose definition names the tools of its grant")],

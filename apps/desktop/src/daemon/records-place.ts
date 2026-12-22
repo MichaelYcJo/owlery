@@ -44,7 +44,7 @@ function readmeText(): string {
     "",
     "Owlery keeps the work records of this repository here, and commits them. The first line of this file is the marker the pull request check reads: leave it as it is.",
     "",
-    "- `config.json` holds what this repository says about itself. `Broad gate` is the command that must pass on a commit before it is inspected. `Commit and pull request language` and `Record language` name the language of commits and of records.",
+    "- `config.json` holds what this repository says about itself. `Broad gate` is the command that must pass on a commit before it is inspected, or, where `Test runner` names the check on GitHub that runs it, on the pull request's head before Owlery merges. `Commit and pull request language` and `Record language` name the language of commits and of records.",
     "- `threads/<work-item-id>/` holds one work item's records: how it was routed, its design, its review rounds, the broad gate's run, the inspection, and `decisions.md`, the decisions made for it without asking and the questions it was parked with.",
     "",
     `The check runs on every pull request from \`${WORKFLOW}\`. It judges a pull request whose branch a \`routing.md\` under \`threads/\` names, and passes every other one unjudged.`,
@@ -415,17 +415,30 @@ export function heavyInputsOf(configText: string | null, heavy: Readonly<Record<
 /** The key of a records root's `config.json` that names the command which lists the test files reading given paths (`build-stages.ts#heavyRunsOf`). */
 export const TESTS_READING_KEY = "Tests reading paths";
 
+/** The key of a records root's `config.json` that names the command of the checks that read the repository's whole tree in seconds, which a crafter runs before it hands back (`build-stages.ts#heavyRunsOf`). The AgenticSeal plugin reads the same spelling, so a repository both run in names its checks once. */
+export const FAST_CHECKS_KEY = "Fast checks";
+
 /**
- * The command line `Tests reading paths` of the text of a records root's
- * `config.json` names, or the sentence that says its value is no text that
- * is not white space alone. Null where the text is null, holds no JSON
- * object, or holds no such key: the repository names no such command.
+ * The command line a key of the text of a records root's `config.json`
+ * names, or the sentence that says its value is no text that is not white
+ * space alone. Null where the text is null, holds no JSON object, or holds
+ * no such key: the repository names no such command.
  */
-export function testsReadingOf(configText: string | null): { command: string } | { unread: string } | null {
+function commandLineOf(configText: string | null, key: string): { command: string } | { unread: string } | null {
   const config = configFrom(configText);
-  if (config === null || !(TESTS_READING_KEY in config)) return null;
-  const command = config[TESTS_READING_KEY];
-  return typeof command === "string" && command.trim() !== "" ? { command } : { unread: `\`${TESTS_READING_KEY}\` holds no command line, a text that is not white space alone` };
+  if (config === null || !(key in config)) return null;
+  const command = config[key];
+  return typeof command === "string" && command.trim() !== "" ? { command } : { unread: `\`${key}\` holds no command line, a text that is not white space alone` };
+}
+
+/** The command line of `Tests reading paths`, read as `commandLineOf` reads a key. */
+export function testsReadingOf(configText: string | null): { command: string } | { unread: string } | null {
+  return commandLineOf(configText, TESTS_READING_KEY);
+}
+
+/** The command line of `Fast checks`, read as `commandLineOf` reads a key. */
+export function fastChecksOf(configText: string | null): { command: string } | { unread: string } | null {
+  return commandLineOf(configText, FAST_CHECKS_KEY);
 }
 
 /**
@@ -750,7 +763,7 @@ export async function setUpRecords(folder: string, broadGate: string, version: s
   if (plan.blocked !== null) throw new Error(plan.blocked);
   const writes = plan.files.filter((file): file is { path: string; text: string } => file.text !== null);
   if (writes.length === 0) return;
-  if (broadGate.trim() === "" && writes.some((file) => file.path.endsWith("/config.json"))) throw new Error("The broad gate command is empty. Type the command that must pass before a commit is inspected.");
+  if (broadGate.trim() === "" && writes.some((file) => file.path.endsWith("/config.json"))) throw new Error("The broad gate command is empty. Type the command that must pass on a work item's commit before Owlery merges it.");
   const paths = writes.map((file) => file.path);
   const madeFiles: string[] = [];
   const madeFolders: string[] = [];

@@ -34,13 +34,15 @@ const REWRITTEN = (record: string, item: string): string => `- The worktree did 
 /** The line of a fix pass's prompt that names the section holding each fix to its class, which stands where the round leaves a finding open (S5 of #700's first work item). */
 const FIX_CLASS_LINE = "- For each fix you make, the pass owes, by `skills/implement/fix-pass.md` *A fix covers the class, not the coordinate*, the list of what a replaced mechanism handled, the case that opens a race's window, and the close of each surviving mutant, each where you judge that the fix replaces a mechanism, fixes a race or leaves a mutant that survives";
 /** The heavy runs of a work item whose records root names neither a heavy command's input nor a listing, since the branch left its base at `HEAD`. */
-const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null };
+const NO_RUNS: HeavyRuns = { directory: DIRECTORY, since: { commit: HEAD, stage: null }, runs: [], unread: [], tests: null, fast: null };
 /** The block a prompt ends with for `NO_RUNS`. */
 const NO_RUNS_LINES = [
   `Heavy runs since \`${HEAD.slice(0, 8)}\`, where the branch left its base:`,
   "- `Check inputs` of `agentory/config.json` names the input of no heavy command.",
   "",
   "No command lists the test files that read given paths: `Tests reading paths` of `agentory/config.json` names none.",
+  "",
+  "`agentory/config.json` names no command under `Fast checks`.",
   "",
 ];
 
@@ -368,11 +370,12 @@ describe("a stage's prompt", () => {
 
   it("names, as the last line of the list of a build's, a fix pass's and a line comments pass's prompt, why the closing memo would stop the stage's record commit, after the sentence the last pass stopped with, and no such line where it would not (#1626 A5)", () => {
     const memo = `the closing memo ${DIRECTORY}/gaps.md holds no row block and no \`unverified: none\` block of the closing memo's form`;
+    const stop = { why: memo, until: "the memo reads" };
     const said = `- Owlery would not commit this stage's record as the worktree stands: ${memo}. It commits the record only once the memo reads, so mend the memo in this stage.`;
     const built = { worktree: WORKTREE, directory: DIRECTORY, phase: 1, of: 1, last: true, head: HEAD, base: "main", from: "main", issue: false, decisions: false, gaps: true, earlier: [], commits: [], drafts: [], runs: NO_RUNS };
     const passed = { round: 1, worktree: WORKTREE, directory: DIRECTORY, open: [1], reversals: [], drafts: [], stopped: memo, runs: NO_RUNS };
     const commented = { batch: 1, worktree: WORKTREE, directory: DIRECTORY, comments: [], drafts: [], stopped: memo, runs: NO_RUNS };
-    for (const [stage, shown, before] of [["build", buildPrompt({ ...built, memo }).shown, `- The closing memo: \`${DIRECTORY}/gaps.md\``], ["fix pass", fixPassPrompt({ ...passed, memo }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`], ["comments", commentsPrompt({ ...commented, memo }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`]] as const) expect(shown, stage).toContain(`\n${before}\n${said}\n\n`);
+    for (const [stage, shown, before] of [["build", buildPrompt({ ...built, memo: stop }).shown, `- The closing memo: \`${DIRECTORY}/gaps.md\``], ["fix pass", fixPassPrompt({ ...passed, memo: stop }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`], ["comments", commentsPrompt({ ...commented, memo: stop }).shown, `- The chain's last pass stopped: ${memo}. Read why before you hand back your answer.`]] as const) expect(shown, stage).toContain(`\n${before}\n${said}\n\n`);
     for (const shown of [buildPrompt(built).shown, fixPassPrompt({ ...passed, memo: null }).shown, commentsPrompt(commented).shown]) expect(shown).not.toContain("Owlery would not commit");
   });
 
@@ -394,6 +397,8 @@ describe("a stage's prompt", () => {
       "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
       "",
     ]);
+    // The prompt ends with the heavy runs, the line on the fast checks last (S1 of #1796).
+    expect(lines.slice(-NO_RUNS_LINES.length)).toEqual(NO_RUNS_LINES);
     expect(commentsPrompt(given).shown).not.toMatch(/append/u);
     expect(commentsPrompt({ ...given, stopped: "the pass of the person's line comments, batch 1, handed back no `closes:` block for comment 1" }).shown).toContain(
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n- The chain's last pass stopped: the pass of the person's line comments, batch 1, handed back no \`closes:\` block for comment 1. Read why before you hand back your answer.\n`,
@@ -483,6 +488,23 @@ describe("a stage's prompt", () => {
     for (const given of [null, undefined, { ...settled, settled: [{ finding: 1, settles: "reject" as const, grounds: "It does not hold." }, { finding: 4, settles: "defer" as const, grounds: "No policy settles it." }] }]) expect(fixPassPrompt({ round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 4], settled: given, reversals: [], drafts: [], runs: NO_RUNS }).shown).not.toContain("settlement");
   });
 
+  it("gives a fix pass after a weighing each open `should` weighed `fix` with its grounds and the decision, and none it sent on or a settlement closed since (#1790 Scope 5)", () => {
+    const weighed = { id: 3, round: 2, settled: [{ finding: 2, settles: "fix" as const, grounds: "One condition keeps the line." }, { finding: 3, settles: "follow-up" as const, grounds: "It alters a stored file." }, { finding: 4, settles: "fix" as const, grounds: "One word." }] };
+    const given = { round: 2, worktree: WORKTREE, directory: DIRECTORY, open: [1, 2], weighed, reversals: [], drafts: [], runs: NO_RUNS };
+    expect(fixPassPrompt(given).shown.split("\n").slice(3, 8)).toEqual([
+      "- Its open findings: 1 and 2",
+      FIX_CLASS_LINE,
+      "- The weighing of the round's open `should` findings, decision 3, left these to fix, each with its grounds:",
+      "  - finding 2: One condition keeps the line.",
+      `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
+    ]);
+    // After a `no` the settlement closed each `should`, so its own findings alone are named.
+    const settled = { id: 5, round: 2, settled: [{ finding: 1, settles: "fix" as const, grounds: "The code says how." }, { finding: 2, settles: "follow-up" as const, grounds: "A `should`." }] };
+    const after = fixPassPrompt({ ...given, open: [1], settled }).shown;
+    expect(after).toContain("\n- The orchestrator's settlement, decision 5, left these to fix, each with its grounds:\n  - finding 1: The code says how.\n");
+    for (const shown of [after, fixPassPrompt({ ...given, weighed: null }).shown]) expect(shown).not.toContain("weighing");
+  });
+
   it("has the fix pass's prompt name each open finding at a chain's second finding with the finding before it, and say that one more return ends the fixing of every finding (#801 scenario 21, H5)", () => {
     // Finding 3 is located in the records alone, so its chain names it last and does not count it: the finding before it is the one counted before it.
     const returning = [{ finding: 1, findings: ["round-1#4", "round-3#1"], counts: 2 }, { finding: 3, findings: ["round-1#2", "round-2#3", "round-3#3"], counts: 2 }];
@@ -515,6 +537,7 @@ describe("a stage's prompt", () => {
       ],
       unread: ["`lint` of `Check inputs` names neither `Broad gate` nor a command of `Heavy commands`, so no command takes its paths"],
       tests: { command: "node list.mjs", asked: 2, files: ["test/view.test.ts"], failed: null },
+      fast: null,
     };
     expect(heavyRunsLines(given)).toEqual([
       `Heavy runs since \`${A.slice(0, 8)}\`, where the fix pass of round 1 was recorded:`,
@@ -524,6 +547,8 @@ describe("a stage's prompt", () => {
       "Run each command whose input changed, and each one whose input your own change touches, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says, but not a command whose runs make files the work item commits, such as the screenshot run, where a merge of the base alone changed its input and the work item commits no file of it, as named above.",
       "",
       "The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: `test/view.test.ts`. List the paths your own change touches with the same command before you hand back.",
+      "",
+      "`agentory/config.json` names no command under `Fast checks`.",
       "",
     ]);
     expect(heavyRunsLines({ ...given, since: { commit: A, stage: { phase: 2 } } })[0]).toBe(`Heavy runs since \`${A.slice(0, 8)}\`, where the build of phase 2 was recorded:`);
@@ -535,14 +560,39 @@ describe("a stage's prompt", () => {
     const cut = heavyRunsLines({ ...given, runs: [{ ...given.runs[0]!, changed: many, files: [] }], unread: [], tests: { command: "node list.mjs", asked: many.length, files: many, failed: null } });
     const named = many.slice(0, HEAVY_RUNS_NAMED).map((path) => `\`${path}\``).join(", ");
     expect(cut[1]).toBe(`- \`screenshots\` (\`pnpm run screenshots\`), whose input is \`src/renderer/\`, \`docs/design.md\`: its input changed in ${named}, and 3 more. The work item commits no file of it in \`${DIRECTORY}/screenshots/\`.`);
-    expect(cut.at(-2)).toBe(`The test files that read the paths changed outside the work item's directory since then, as \`node list.mjs\` lists them: ${named}, and 3 more. List the paths your own change touches with the same command before you hand back.`);
+    expect(cut.at(-4)).toBe(`The test files that read the paths changed outside the work item's directory since then, as \`node list.mjs\` lists them: ${named}, and 3 more. List the paths your own change touches with the same command before you hand back.`);
     // The listing's other ends: no path to list, a failed command, no file listed, and a value that does not read.
-    const tests = (value: HeavyRuns["tests"]): string | undefined => heavyRunsLines({ ...given, tests: value }).at(-2);
+    const tests = (value: HeavyRuns["tests"]): string | undefined => heavyRunsLines({ ...given, tests: value }).at(-4);
     expect(tests({ command: "node list.mjs", asked: 0, files: [], failed: null })).toBe("No path outside the work item's directory changed since then, so no test file is listed. List the paths your own change touches with `node list.mjs` before you hand back.");
     expect(tests({ command: "node list.mjs", asked: 2, files: null, failed: "it exited with code 3: no graph here" })).toBe("The command `node list.mjs`, which lists the test files that read the paths changed outside the work item's directory since then, failed: it exited with code 3: no graph here. This prompt names no test file. List the paths your own change touches with the same command before you hand back.");
     expect(tests({ command: "node list.mjs", asked: 2, files: [], failed: null })).toBe("The test files that read the paths changed outside the work item's directory since then, as `node list.mjs` lists them: none. List the paths your own change touches with the same command before you hand back.");
     expect(tests({ unread: "`Tests reading paths` holds no command line, a text that is not white space alone" })).toBe("In `agentory/config.json`, `Tests reading paths` holds no command line, a text that is not white space alone, so this prompt lists no test file.");
     expect(heavyRunsLines(NO_RUNS)).toEqual(NO_RUNS_LINES);
+  });
+
+  it("ends a crafter's block with the command of `Fast checks`, to run once over the tree before the hand-back, after the block's other lines, and says in one line that the repository names none or that the value does not read, with no command (S1 to S3 of #1796)", () => {
+    const last = (fast: HeavyRuns["fast"]): string[] => heavyRunsLines({ ...NO_RUNS, fast }).slice(NO_RUNS_LINES.length - 2);
+    expect(last({ command: "node scripts/documents-check.mjs" })).toEqual(["Run `node scripts/documents-check.mjs`, the command `Fast checks` of `agentory/config.json` names, once over the tree after your other runs and before you hand back, and act on its result as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* says.", ""]);
+    expect(last(null)).toEqual(["`agentory/config.json` names no command under `Fast checks`.", ""]);
+    expect(last({ unread: "`Fast checks` holds no command line, a text that is not white space alone" })).toEqual(["In `agentory/config.json`, `Fast checks` holds no command line, a text that is not white space alone, so this prompt names no command of fast checks.", ""]);
+  });
+});
+
+describe("the prompts of the two parties that judge the build", () => {
+  /** An order to run something: `run` as the verb that opens a clause or follows who is told, or a tool that runs the suite. A prompt also names runs, such as one a check passed or a run of lines, which orders nothing. */
+  const RUN_ORDER = /(?:^|[.:;,`] |\b(?:and|or|then|to|you|must|may|not|never) )run (?!\d)|\bre-?run\b|\b(?:pnpm|npm|npx|vitest)\b|test-in-electron|Tests reading paths/iu;
+
+  it("order no run in a round's prompt and in the inspection's, with every line either can hold, so neither party is sent to the cases a passed run answers; the block of a crafter's prompt that orders runs is found by the same reading (S8 of #1790)", () => {
+    const where = { worktree: WORKTREE, directory: DIRECTORY, decisions: true, paths: ["src/a.ts"], diff: "" };
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json"] };
+    const batches = [`${DIRECTORY}/trail/comments/batch-1.md`];
+    const drops = { why: null, merged: B, runs: [{ path: "src/a.ts", first: 3, last: 3, lines: ["const kept = 1;"], commits: [B] }], notRead: [{ path: "src/b.png", why: "no lines" as const }] };
+    const round = roundPrompt({ ...where, round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], merges: [{ merge: B, paths: ["src/a.ts"], why: null }, { merge: A, paths: [], why: "it has 3 parents" }], dropped: [{ merge: B, message: "Merge main", drops }], changed, lapsed: { run: 1, commit: A, commits: [{ commit: B, subject: "feat: say more" }] }, batches, failures: [`${DIRECTORY}/trail/gate-failures/failure-1.md`], merged: [`${DIRECTORY}/trail/merges/merge-1.md`] });
+    const inspection = inspectionPrompt({ ...where, run: 2, target: `${A} against main`, gate: B, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: { run: 1, commit: B }, carried: [{ id: 4, question: "Which base?" }], owed: ["round-1#1"], changed, checks: [{ name: "lint", commit: B }, { name: "types", commit: HEAD, after: true }], checkChanges: [{ check: "lint", key: "`Broad gate`", before: "lint .", after: null }], notes: true, lastRound: { target: B, recordsOnly: ["round-1#2"], unread: [HEAD] }, batches });
+    const named = inspectionPrompt({ ...where, run: 1, target: `${A} against main`, gate: null, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: null, testRunner: "suite", runnerChanges: { key: { before: null, after: '"suite"' }, workflows: [".github/workflows/check.yml"] } });
+    for (const { shown } of [round, inspection, named]) expect(shown.split("\n").filter((line) => RUN_ORDER.test(line))).toEqual([]);
+    const ordered = heavyRunsLines({ ...NO_RUNS, runs: [{ name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/"], changed: ["src/renderer/view.ts"], refused: null, files: [] }], tests: { command: "node list.mjs", asked: 1, files: ["test/view.test.ts"], failed: null } });
+    expect(ordered.filter((line) => RUN_ORDER.test(line)).some((line) => line.startsWith("Run each command whose input changed"))).toBe(true);
   });
 });
 
@@ -681,6 +731,30 @@ describe("the inspection's prompt", () => {
     expect(inspectionPrompt({ ...given, checks: [], checkChanges: [] }).shown).toBe(inspectionPrompt(given).shown);
   });
 
+  it("names, in the place of the gate's record and its commit, the check the base names as the one that runs the broad gate, that no run of it is owed on the machine, that the check answers a claim that the suite passes, and that the absent run is no ground for `withheld` or `undecided` (acceptance row 31 of #1795)", () => {
+    const lines = inspectionPrompt({ ...given, gate: B, testRunner: "su`ite", checks: [{ name: "lint", commit: null }] }).shown.split("\n");
+    const at = lines.findIndex((line) => line.startsWith("- The broad gate: "));
+    expect(lines[at]).toBe(`- The broad gate: the work item's base names the check \`\`su\`ite\`\` in \`Test runner\` of \`agentory/config.json\` as the one that runs the \`Broad gate\` command, on the pull request's head, and Owlery merges the pull request only once it passed there. Owlery owes no run of it on this machine before your inspection, so no run of it has to stand in \`${DIRECTORY}/trail/gate.md\` for your target. That check answers a claim that the suite passes, and the absent run is no ground for \`withheld\` or \`undecided\``);
+    // Another check of the module still ran on the machine, and its line follows.
+    expect(lines[at + 1]).toContain("- The check `lint` of the work item's inspector module");
+    for (const gone of ["The broad gate's record:", "newest run passed on"]) expect(lines.join("\n")).not.toContain(gone);
+    expect(inspectionPrompt({ ...given, testRunner: null }).shown).toBe(inspectionPrompt(given).shown);
+  });
+
+  it("names, last, a change the branch makes of the key `Test runner` with both values, under a name or none, and under a name each changed path the check may run from with the question whether it still runs the `Broad gate` command; and nothing of either where neither changed (acceptance rows 32 and 36 of #1795)", () => {
+    const key = { before: null, after: '"mine"' };
+    const workflows = [".github/workflows/check.yml", ".github/actions/run/action.yml"];
+    const said = "The branch changed `Test runner` of `agentory/config.json` since the commit it last shared with its base: absent at that commit, `\"mine\"` at your target. The key names the check on GitHub that runs the broad gate in the place of Owlery's run on the machine. Owlery reads it as the base holds it, so the change decides nothing for this work item and decides for each later one: read it as a claim to check.";
+    const both = inspectionPrompt({ ...given, testRunner: "suite", runnerChanges: { key, workflows } }).shown.split("\n");
+    expect(both.slice(-7)).toEqual(["", said, "", "The branch changed these paths since the commit it last shared with its base, and they may hold the steps of the check `suite`, since a pull request's workflow runs from the pull request's own tree. Judge from what the branch changed there since that commit whether the check still runs the `Broad gate` command:", "- `.github/workflows/check.yml`", "- `.github/actions/run/action.yml`", ""]);
+    // Where the base names no check, a changed workflow runs nothing in the broad gate's place, and the key's change is still named.
+    const none = inspectionPrompt({ ...given, runnerChanges: { key, workflows } }).shown;
+    expect(none.split("\n").slice(-3)).toEqual(["", said, ""]);
+    expect(none).not.toContain("may hold the steps");
+    expect(inspectionPrompt({ ...given, runnerChanges: { key: null, workflows: [] } }).shown).toBe(inspectionPrompt(given).shown);
+    expect(inspectionPrompt({ ...given, testRunner: "suite", runnerChanges: { key: null, workflows: [] } }).shown).toBe(inspectionPrompt({ ...given, testRunner: "suite" }).shown);
+  });
+
   it("says of a check whose newest run passed on a commit after the target that the commit differs from the target in the work item's closing records alone, and of one given no `after` that it is a commit before the target (#768 review round 1)", () => {
     const lines = inspectionPrompt({ ...given, checks: [{ name: "lint", commit: HEAD, after: true }, { name: "types", commit: B, after: false }, { name: "fmt", commit: B }] }).shown.split("\n");
     const head = (name: string): string => `- The check \`${name}\` of the work item's inspector module, whose runs are the blocks of the gate's record with the line \`check: ${name}\``;
@@ -709,6 +783,8 @@ describe("the inspection's prompt", () => {
     expect(after.diff).toBe("Their diff:\n\ndiff --git a/later.txt b/later.txt\n");
     expect(inspectionPrompt({ ...given, earlier: { run: 1, commit: B }, paths: [], diff: "" }).shown).toContain("\nThe branch changed no path since the commit run 1 cleared.\n");
     expect(inspectionPrompt(given).shown).not.toContain("The inspection this run follows");
+    // A session that goes on from an inspection that did not clear is told since which commit the paths stand, and no lapsed inspection is named.
+    expect(inspectionPrompt({ ...given, read: { run: 1, commit: B } }).shown).toBe(inspectionPrompt(given).shown.replace("since it left its base", `since \`${B}\`, the commit run 1 read`));
   });
 
   it("names the gate's newest run where it passed on a commit before the target, under the gate's record, and says that no path of the gate's input differs between the two, and names no run where the gate passed on the target (S8)", () => {

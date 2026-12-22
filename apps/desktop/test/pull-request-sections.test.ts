@@ -5,10 +5,21 @@
 // replaced in a body a person may have edited. The body composed from the
 // records a head commit holds stands in `pull-request.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, SECTION_CLOSE, SECTION_OPEN, backSection, withBackSection, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, SECTION_CLOSE, SECTION_OPEN, backSection, inspectionSection, withBackSection, withInspectionSection } from "../src/daemon/github";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
+import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { composeBack } from "../src/shared/inspection-sheet";
-import { BACK, BACK_PART, DIRECTORY, ENTRIES, entry, FIXED, OLDER, RECORDS, SECTION } from "./pull-request-cases";
+import { BACK, BACK_PART, BLOCK, DIRECTORY, ENTRIES, entry, FIXED, OLDER, RECORDS, SECTION } from "./pull-request-cases";
+
+describe("the check the base names, in a pull request's body", () => {
+  it("stands on a line of its own after the verdict block, inside the inspection section, whatever its name holds, and gives way with the section where the base names none (acceptance row 20 of #1795)", () => {
+    const at = (testRunner: string | null): string => inspectionSection({ directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], testRunner });
+    expect(at(null)).toBe(SECTION);
+    expect(testRunnerBodySays("the `suite`")).toBe("The check `` the `suite` `` runs the suite on this pull request's head commit, in the place of a run by Owlery before the inspection, as the repository's key `Test runner` names it.");
+    expect(at("suite")).toBe(SECTION.replace(`\n${SECTION_CLOSE}`, `\n\n${testRunnerBodySays("suite")}\n${SECTION_CLOSE}`));
+    expect(withInspectionSection(`${at("suite")}\n\nA person's line.\n`, at(null))).toBe(`${SECTION}\n\nA person's line.\n`);
+  });
+});
 
 describe("the inspection sheet in a pull request's body", () => {
   it("writes the head's sentences, each round's findings with their places and closes, a round's lines not read, one table of the stages with each stage's limit used after its cost, the sums with the sentence on the limit used, the sessions outside the chain, the refused calls and the lines not read, between its two markers (#1101, H2)", () => {

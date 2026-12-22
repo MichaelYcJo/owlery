@@ -7,8 +7,10 @@
 // command in a shell, stands in `role-bundle.test.ts`, what the bundle tells
 // the frame stage in `role-bundle-frame.test.ts`, what it tells the parties
 // that review the work and answer a review, the fix pass among them, in
-// `role-bundle-review.test.ts`, and the bundle the built
-// app ships, with the built app's notices, in `role-bundle-app.test.ts`.
+// `role-bundle-review.test.ts`, what it has a role read and how in
+// `role-bundle-opens.test.ts`, the wait on a long run it states, which that
+// case runs, in `role-bundle-wait.test.ts`, and the bundle the built app
+// ships, with the built app's notices, in `role-bundle-app.test.ts`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,6 +19,7 @@ import { leftStepsOf } from "../src/daemon/chain/answers";
 import { routeJudgmentOf, rulingsOf } from "../src/daemon/chain/judgments";
 import { TAKES_NO_UNMERGED_WORK } from "../src/daemon/chain/prompts";
 import { settlementOf } from "../src/daemon/chain/settlement";
+import { WEIGHS, weighingOf } from "../src/daemon/chain/should-weighing";
 import { SUBCOMMANDS } from "../src/daemon/chain-command";
 import { NO_DEFAULT } from "../src/daemon/chain-command-own-ends";
 import { FOLD_BLOCK, PROPOSED_NUMBER_BLOCK, PROPOSED_TRACK_BLOCK, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK } from "../src/daemon/record-blocks";
@@ -120,7 +123,7 @@ describe("the role bundle", () => {
       // C1: the tests of the slice, while the party works.
       "Run the tests for the slice you touched while you work.",
       // C3, C5: the full suite and the repository-wide lint are the broad gate's, and no agent runs either.
-      "The broad gate, the full suite and the repository-wide lint, is one act, taken once after the review rounds settle, and no agent runs either.",
+      "The broad gate, the full suite and the repository-wide lint, is one act, taken once after the review rounds settle, and no agent runs either, apart from what the command of `Fast checks` runs, which a crafter runs as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states.",
       "Hand over with the suite labelled `unverified` and the broad gate named as its answerer: a suite that is not mentioned reads as a suite that passed.",
       // C6: a checker that takes files runs over a commit's files, before that commit.
       "A typecheck is run by the party that commits code, over what its checker reads. Where the checker takes files, run it over the files a commit changes, before that commit.",
@@ -135,19 +138,44 @@ describe("the role bundle", () => {
       // C14: the run over every project at once is the broad gate's.
       "The run over every project of the repository at once is the broad gate's, where the gate's command makes it.",
       // C9: a typecheck the session cannot run is a row, not a workaround.
-      "A typecheck your session cannot run, because the sandbox refuses it or its tool is not installed, is not worked around: it is one row of `gaps.md` *Not verified*, which quotes the line that refused it and names the broad gate.",
+      "A typecheck your session cannot run, because the sandbox refuses it or its tool is not installed, is not worked around: it is one row of `gaps.md` *Not verified*, whose `item:` quotes the line that refused it and whose `answerer:` opens with `the broad gate`.",
       // C8: a typecheck named under Heavy commands waits its turn; the whole sentence is pinned in the case on both launches.
       "under `Heavy commands` through it, a typecheck named there among them, as",
     ])
       expect(contract, said).toContain(said);
     // C4: lint and format before each commit, and the typecheck sent to rule 2.
-    expect(flat("skills/implement/SKILL.md")).toContain("**Before each commit, lint and format the files it changes**, with the tools the repository configures; the repository-wide run of each is the broad gate's. The typecheck is contract rule 2's: before each commit where the checker takes files, and once before the hand-back of a phase or a fix pass where it reads a project. Nothing runs them when a file is saved, so the party that commits runs them.");
+    expect(flat("skills/implement/SKILL.md")).toContain("**Before each commit, lint and format the files it changes**, with the tools the repository configures; the repository-wide run of each is the broad gate's, apart from the run contract rule 2 excepts. The typecheck is contract rule 2's: before each commit where the checker takes files, and once before the hand-back of a phase or a fix pass where it reads a project. Nothing runs them when a file is saved, so the party that commits runs them.");
     // C6, C7: the scope table names the typecheck before a phase or a fix pass hands back, in rule 2's two kinds of checker, and leaves it out after the rounds.
     expect(flat("skills/verify/SKILL.md")).toContain("| **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits | | **After the rounds settle** | full suite, lint, **once** |");
     // C7, C12: no text of the bundle keeps the typecheck in the broad gate's list, or calls it a heavy command; the framer's case pins its Never item in the new words.
     for (const file of filesOf(BUNDLE).filter((path) => path.endsWith(".md"))) {
       for (const gone of ["the full suite, the repository-wide lint, the typecheck", "full suite, lint, typecheck", "lint, format and typecheck", "Run a heavy command: the repository's whole suite, its typecheck"]) expect(flat(file), `${file}: ${gone}`).not.toContain(gone);
     }
+  });
+
+  it("states once, in the verify skill, that a crafter runs the command of `Fast checks` after its other runs and before it hands back, what a failure asks, on the branch's path, on another path and where it cannot run, and has the crafter's definition, the fix pass and contract rule 2 point there (S4 to S6 of #1796)", () => {
+    const flat = (path: string): string => read(path).replace(/\s+/gu, " ");
+    const verify = flat("skills/verify/SKILL.md");
+    for (const said of [
+      "**The command of `Fast checks` is the crafter's to run, before it hands back.**",
+      "In every phase and every fix pass, run it once over the tree, after your other runs and before you hand back, and name the run in the hand-back with its command and exit code.",
+      "Where it fails on a path the branch changed outside the work item's directory, repair that path, commit the repair, and run the command again until it names no such path.",
+      "In the work item's directory, correct only a record your definition's *Job* lets you write, and leave it uncommitted, since Owlery commits it.",
+      "Name a failure on any other record there as a failure on another path, and repair nothing in it.",
+      "Where it fails on another path, as one a merge of the base brought, repair nothing there, and name the path and the check in the hand-back and, in a build, in the phase's record.",
+      "A value that chains its checks with `&&` runs none after the first failure, so run each check after that one on its own.",
+      "A command you cannot run, because the sandbox refuses it or its tool is missing, is one row of `gaps.md` *Not verified*, whose `item:` quotes the line that refused it and whose `answerer:` opens with `the broad gate`.",
+      "The run is no broad gate, and the suite stays `unverified`.",
+      "| Handoff to review | nothing broad but the command of `Fast checks`, where the prompt names one,",
+    ])
+      expect(verify, said).toContain(said);
+    for (const [file, said] of [
+      ["agents/crafter.md", "After these runs, run the command of `Fast checks` where the prompt names one, and act on its result, as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
+      ["agents/crafter.md", "so does step 7's run of the command of `Fast checks`."],
+      ["skills/implement/fix-pass.md", "it also runs the command of `Fast checks`, where the prompt names one, as that section states."],
+      ["skills/agent-contract/SKILL.md", "apart from what the command of `Fast checks` runs, which a crafter runs as `skills/verify/SKILL.md` *Scope: cheap and often, broad and once* states."],
+    ] as const)
+      expect(flat(file), file).toContain(said);
   });
 
   it("states what a person is asked before the first edit once, in core, in the words of the route's section: Owlery's batch for every work item a request hands over, a pane's session the route and the stages' models alone, a later question first decided from the code and the policy; the implement skill cites core, `frame/questions.md` starts from no batch, and no text sends the batch to the route's section (Scope item 11 of #489)", () => {
@@ -179,7 +207,7 @@ describe("the role bundle", () => {
       "Where the prompt names paths that no commit holds, an earlier stage of this phase left them: they are a draft no party has read, so read each one and keep it or undo it before you build on it.",
       "Commit the phase's code and tests yourself in that worktree with `git -C` and the worktree's path, and commit no file of the work item's directory: Owlery commits those after your session, with the phase's Status cell.",
       "A build runs in a role session of the daemon alone: a pane's session hands no build stage.",
-      "6. Commit, then break each unit that adds behaviour by hand, as `skills/verify/SKILL.md` *A unit: a break by hand* states: run the cases that cover it, break it with one `Edit`, run the cases and see one fail, undo the break with one `Edit`, and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file is the committed one again.",
+      "6. Commit, then break each unit that adds behaviour by hand, as `skills/verify/SKILL.md` *A unit: a break by hand* states: run the cases that cover it, break it with one `Edit`, run the cases and see one fail, undo the break with one `Edit`, and run `git -C \"<worktree>\" diff --quiet -- \"<file>\"`, which exits 0 once the file is the committed one again.",
       "Where a file of the set belongs to a suite the phase's *Verified by* cell does not name, run the file under that suite and name the missing command in `trail/phases/phase-N.md`.",
       "In a build and in a fix pass, a question that the code, the policy, the work item's frame and `decisions.md` do not answer goes into your answer as one `aicd` block:",
       "A build that meets such a question and has no default to build on writes no phase record",
@@ -197,15 +225,23 @@ describe("the role bundle", () => {
     for (const gone of ["docs/running/the-run.md", "`frame/plan.md`'s Status cell for the phase", "stop and hand back that `routing.md` and the directory disagree"]) expect(flat, gone).not.toContain(gone);
     expect(existsSync(join(BUNDLE, "templates/records/sdd-phase.md"))).toBe(true);
     expect(read("templates/records/sdd-phase.md")).toContain("\n## What this phase found\n");
-    // The verify skill the build's launch carries states the break by hand, and the suites a phase's set runs under.
+    // The verify skill states the break by hand, and the suites a phase's set runs under.
     const verify = read("skills/verify/SKILL.md").replace(/\s+/gu, " ");
-    for (const said of ["#### A unit: a break by hand", "since the bundle ships no command that breaks one", "and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file is the committed one again.", "It owes no case written new and no break of a unit, because it adds no behaviour.", "with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names", "**A suite is a command the repository runs test files with**"]) expect(verify, said).toContain(said);
+    for (const said of ["#### A unit: a break by hand", "since the bundle ships no command that breaks one", 'and run `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the file is the committed one again.', "It owes no case written new and no break of a unit, because it adds no behaviour.", "with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names", "**A suite is a command the repository runs test files with**"]) expect(verify, said).toContain(said);
     expect(verify).not.toMatch(/seal\s+mutate/u);
-    // S6 of #1179: a suite's command runs to its exit code in one call, and no call polls a run.
-    expect(verify).toContain("**A suite's command runs to its exit code in one call.** The party running a set types each suite's command in one call that ends when the command does, with its output in a file under its scratch directory (contract rule 17), reads the exit code as contract rule 1 states, and opens the file for its failing lines where the code is not 0. A suite that runs longer than one call may run starts in the background, and the party waits on it with one command that ends when the run ends. No call polls a run or reads its output before it ends,");
+    // S6 of #1179: a suite's command runs to its exit code in one call, and no call polls a run. A run longer than one call is waited on with a bound inside the wait's command (#1791), which `role-bundle-wait.test.ts` runs.
+    for (const said of [
+      "**A suite's command runs to its exit code in one call.** The party running a set types each suite's command in one call that ends when the command does, with its output in a file under its scratch directory (contract rule 17), reads the exit code as contract rule 1 states, and opens the file for its failing lines where the code is not 0.",
+      "**A run that lasts longer than one call may run starts in the background, and the party waits on it with a bound inside its command.** Any other run the party starts to work beside, such as a timing script or a probe, starts the same way.",
+      "The party waits with a foreground call, whose timeout is 600,000 ms, the most one call may run. Its command ends at the first of three: the exit-code file stands, the run's PID is gone, or the bound of 540 seconds has passed:",
+      "A command that holds a single quote stands in a script under the scratch directory, which `<command>` then names, and a double quote in `<command>` stands as it is. Each path in these commands stands in double quotes, a path that `<command>` names among them,",
+      "No call waits on a run while another call waits on it, and no wait waits for a line of the run's output, which a run that dies first never prints.",
+      "No call polls a run or reads its output before it ends,",
+    ])
+      expect(verify, said).toContain(said);
     // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).
     for (const said of [
-      "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",
+      "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate, which Owlery runs after the rounds, or which the check on GitHub that the work item's base names runs on the pull request's head. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",
       "A merge is the moment the tree stops being the one that was tested, at the paths its diff changed and nowhere else. A heavy command whose runs make files a work item commits in its directory, such as the screenshot run, runs again at a merge only in a work item that commits such a file and where the merge changed a path of its input, and opens and compares those files alone. A work item that commits none runs it at no merge.",
       "the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes |",
       "| Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed |",
@@ -219,7 +255,7 @@ describe("the role bundle", () => {
     expect(read("templates/records/sdd-gaps.md")).toContain("<only where the work item has no `plan.md`: the one line that replaces it; delete otherwise>");
     // S3 of #541: one owner of the broad gate, Owlery, in the contract's rule 2, the verify skill and the proofer's rule, and no text of the bundle names the orchestrator as that owner.
     expect(read("skills/agent-contract/SKILL.md")).toContain("## 2 Narrow and often; the broad gate is Owlery's\n");
-    for (const said of ["The broad gate is Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states.", "The last row is Owlery's: it runs the broad gate, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states."]) expect(verify, said).toContain(said);
+    for (const said of ["The broad gate is Owlery's to run, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states, or the check's on GitHub that the work item's base names, as the rule after it there states.", "The last row is Owlery's: it runs the broad gate, as `agents/inspector.md` *Owlery holds that the gate passed on the audited commit's input* states."]) expect(verify, said).toContain(said);
     expect(read("agents/proofer.md").replace(/\s+/gu, " ")).toContain("what comes due is Owlery's run of the broad gate, and the inspector's stage after it.");
     for (const file of filesOf(BUNDLE).filter((name) => name.endsWith(".md"))) {
       const text = read(file).replace(/\s+/gu, " ");
@@ -244,7 +280,7 @@ describe("the role bundle", () => {
       "**A search that is to print lines the design keeps compares them with a keep file.**",
       "That search has the keep file `frame/keep-<N>.txt`.",
       "Where the old spelling stands in a path, `frame/keep-<N>-paths.txt` holds, the same way, each path the path search is to print.",
-      "git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>.txt",
+      "git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - \"<dir>/frame/keep-<N>.txt\"",
       "Each command prints nothing and exits 0 when the phase is done, and its exit code is `diff`'s.",
       "**The framer writes each keep file before the build, and the builder keeps it in step with the kinds the design keeps.**",
       "The phase record names each line the phase added, changed or removed in a keep file, with its kind, and the round reads each against the reasons `frame/design.md` gives.",
@@ -277,10 +313,10 @@ describe("the role bundle", () => {
       "3. Say whether the frame holds before you build to it, as the rule *The frame is judged before it is built to* below states.",
       // S6: each run on the real path the cell gives the build, and the run the cell gives the person.
       "Take each run on the real path that the *Verified by* cell gives the build for a promise the phase delivers, and label the promise `executed` only from that run; a run with a stand-in is `executed` for what its case holds and no more.",
-      "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` names the person, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
+      "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` opens with `the person`, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
       // S3 of #863: the run the cell gives to a later act is taken by no one and left in no block.
-      "Nor do you take a run the cell gives to a later act, an act that runs only after the pull request merges, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: give it no `leaves:` block, since the act is no step the person takes for this work item, and write the promise `unverified` in a row of the same section whose `item:` says that the act first applies the promise and whose `answerer:` names the act and its party, as the cell does.",
-      "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section, which says why the run was not taken and names who takes it.",
+      "Nor do you take a run the cell gives to a later act, an act that runs only after the pull request merges, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: give it no `leaves:` block, since the act is no step the person takes for this work item, and write the promise `unverified` in a row of the same section whose `item:` says that the act first applies the promise and whose `answerer:` opens with `a later act, phase <N>`, `<N>` being the number of the phase whose cell gives the run to that act, and after a colon names the act and its party, as the cell does.",
+      "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section whose `item:` says why the run was not taken and whose `answerer:` opens with `before the inspection` and after a colon names who takes it.",
       // A departure goes where the round reads it, since no party reads a build's hand-back.
       "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it: at a build in the phase record's `## What this phase found`, since no party reads a build's hand-back, and in a fix pass in a close block, as the end of this rule states.",
       // S7: a name is not rewritten into the frame.
@@ -392,18 +428,18 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     // The pass hands its close blocks back in its answer, and the command places them, from the answer's file (#869 H3, S14).
-    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass <file>` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
-    expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass <file> --by <id>`. |");
+    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass \"<file>\"` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
+    expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass \"<file>\" --by <id>`. |");
     expect(flat("skills/inspection/SKILL.md")).not.toMatch(/`(?:fix-pass|comments) --by/u);
     // No place that once had a pass append its close blocks to the record has it append one now (#869 Scope item 9, S14).
     for (const file of ["skills/implement/fix-pass.md", "docs/forms/the-round-record.md", "skills/inspection/SKILL.md", "agents/crafter.md", "agents/proofer.md", "skills/code-review/SKILL.md", "skills/implement/SKILL.md", "templates/records/sdd-gaps.md", "README.md"]) expect(flat(file), file).not.toMatch(/\bappend(?:s|ed|ing)?\b(?:(?!\. ).)*close block|close blocks? (?:it|you) appends?\b/u);
     // A finding no fix pass answers is still closed by the settlement, whose close block Owlery writes (round 1's finding 5).
-    expect(flat("docs/forms/the-round-record.md")).toContain("A finding stays open until a fix pass's answer closes it, or the orchestrator's settlement rejects or defers it, whose close block Owlery writes for the settlement at the end of the finding's section too.");
+    expect(flat("docs/forms/the-round-record.md")).toContain("A finding stays open until a fix pass's answer closes it, or the orchestrator's settlement rejects or defers it, or a settlement or a weighing sends it to a follow-up issue, whose close block Owlery writes at the end of the finding's section too.");
     expect(flat("docs/forms/the-round-record.md")).not.toContain("Owlery writes no close");
-    // The closing memo is refused where a fix pass's record commit reads it (#1626 Scope item 3).
-    expect(flat("skills/inspection/SKILL.md")).toContain("It refuses, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks close one finding, where a block closes a finding the record does not hold open, and where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed; its refusal says which, and you mend the answer, undo the record's edit or mend the memo, and run it again.");
-    expect(flat("skills/implement/fix-pass.md")).toContain("where a block closes a finding the record does not hold open, and where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and its sentence names the finding, the first line that differs, or the memo's line and why.");
-    expect(flat("docs/forms/the-round-record.md")).toContain("It refuses the pass, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks of the answer close one finding, where a block closes a finding the record does not hold open, and where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed. A finding stays open");
+    // The closing memo is refused where a fix pass's record commit reads it (#1626 Scope item 3), and so is a row of it that is out of its form (S2 to S5 of #1792).
+    expect(flat("skills/inspection/SKILL.md")).toContain("It refuses, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks close one finding, where a block closes a finding the record does not hold open, where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and where an open row of the memo, or a row closed since the round's record was last committed, does not open as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it, or names a phase, a commit or a path that is not there; its refusal says which, and you mend the answer, undo the record's edit or mend the memo, and run it again.");
+    expect(flat("skills/implement/fix-pass.md")).toContain("where a block closes a finding the record does not hold open, where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and where an open row of the memo, or a row the pass closed, does not open as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it, or names a phase, a commit or a path that is not there. A row closed before the pass is not read for its opening. The refusal's sentence names the finding, the first line that differs, or the memo's line and why.");
+    expect(flat("docs/forms/the-round-record.md")).toContain("It refuses the pass, and commits nothing of the record, where the record in the worktree differs from the committed one, where two blocks of the answer close one finding, where a block closes a finding the record does not hold open, where the work item's `gaps.md` does not read in the closing memo's form or the memo the branch held was removed, and where an open row of the memo, or a row the pass closed, does not open as `skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show* gives it, or names a phase, a commit or a path that is not there. A finding stays open");
     // The rule the daemon's prompts hold (`chain/prompts.ts#TAKES_NO_UNMERGED_WORK`), after the paragraph on the base, with the refusal `owed` makes, and the rebuild it asks for left to the person's word (S4 of #863).
     expect(flat("skills/inspection/SKILL.md")).toContain(`follows the base that record names, whatever is passed. **Another work item's work is taken through the base, once it has squash-merged.** ${TAKES_NO_UNMERGED_WORK} Where the branch already took such a commit, \`owed\` refuses with a sentence that names the commit that took it, the commit it took and that commit's work item, and says to rebuild the branch without the commit that took it. That rebuild rewrites the branch, which is the person's to decide, as \`skills/implement/SKILL.md\` *A work item's branch is never rewritten, and a correction is a new commit* states: tell the person what \`owed\` said, rewrite nothing on your own, and rebuild the branch only on the person's word.`);
     // What a real pane's session showed of a subagent (the probe of 2026-11-24, Claude Code 2.1.331): it may run in the background, its answer comes back in a frame that indents each line, and the tool's result names its id as `agentId`.
@@ -477,6 +513,19 @@ describe("the role bundle", () => {
       "**The step `ceiling` is no question, and takes no default.** Under `Automation` `yes` the run stops there as well, and waits for the person's word.",
     ])
       expect(flat, said).toContain(said);
+  });
+
+  it("tells a pane's session what the step `memo` means: which row it names, what mends one, and that the memo is committed alone before `owed` runs again, since the command reads the head's memo (S6 and S12 of #1792)", () => {
+    const row = read("skills/inspection/SKILL.md").split("\n").find((line) => line.startsWith("| `memo` |"));
+    for (const said of [
+      "The work item's `gaps.md`, as the head holds it, has an open row the inspection cannot clear.",
+      "`says` names each such row and why, and `before` the step the stop stands before, `gate` or `inspection`, which has not started.",
+      "Close the row where a run or a record answered its item.",
+      "or spell the kind the row is where it stands open at the inspection.",
+      "Commit the memo alone and run `owed`.",
+      "The command reads the memo the head holds, so `owed` prints `memo` again until the mend is committed.",
+    ])
+      expect(row, said).toContain(said);
   });
 
   it("tells a pane's session, in *The loop*, to run `drops` once every conflict of a merge is staged and before it commits the merge, to restore each run it did not mean to drop and run it again, and to write in the merge commit's message where each run left went or that it was dropped on purpose and why (A12 of #825)", () => {
@@ -585,16 +634,16 @@ describe("the role bundle", () => {
     }
   });
 
-  it("holds the orchestrator's definition for its six judgments: what decides the route of a work item left to it, the two signals that say the rounds are not converging, a chain's third finding and a round that leaves no less to do, neither held by a finding located in the work item's records alone, that Owlery counts the chains where the daemon runs the Owl Chain and `owed` names them in a pane, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
+  it("holds the orchestrator's definition for its seven judgments: what decides the route of a work item left to it, the two signals that say the rounds are not converging, a chain's third finding and a round that leaves no less to do, neither held by a finding located in the work item's records alone, that Owlery counts the chains where the daemon runs the Owl Chain and `owed` names them in a pane, that a no ends the rounds in the settlement and stops nothing, how a question is decided from the code and the policy, that no question stops the work past the batch, and the blocks of its answer by the keys the daemon reads", () => {
     const definition = read("agents/orchestrator.md");
     const asks = definition.replace(/\s+/gu, " ");
-    for (const named of ["You write no file and run no command", "Your prompt asks one of six judgments", "which route a work item the person left to you takes, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, a ruling on each question a stage asked, or a release's proposal"]) expect(asks, named).toContain(named);
+    for (const named of ["You write no file and run no command", "Your prompt asks one of seven judgments", "which route a work item the person left to you takes, which open `should` findings of a round the fix pass fixes and which go to a follow-up issue, whether the review rounds are converging, the settlement of a round's open findings once the rounds end, whether a round's open findings change the design, a ruling on each question a stage asked, or a release's proposal"]) expect(asks, named).toContain(named);
     // The route's rule on the issue's three grounds, for every repository, and its answer's block with `look:` under `direct` (issue #453), and that a pane's session starts the orchestrator's subagent for it (issue #51).
     for (const said of [
       "which route a work item the person left to it takes",
       "The route it judges is one its prompt offers, among the whole Owl Chain, the inspection alone, the review alone and direct.",
       "The route you judge is one your prompt offers, among the whole Owl Chain, the inspection alone, the review alone and direct.",
-      "**The six forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
+      "**The seven forms of an answer.** The judgment of a route is one block, whose first line reads `route: whole`, `route: inspection`, `route: review` or `route: direct`. A block of `direct` holds a `look:` line after its `grounds:` line, and a block of any other route holds none:",
       "**The route is judged by who decides that the work is done, what a wrong result costs, and how large and how well specified the work is.**",
       "The person left you the routes your prompt offers, among four, and your prompt says what runs in each: `whole`, the whole Owl Chain; `inspection`, the inspection alone; `review`, the review alone; and `direct`.",
       "A work item whose workflow runs no review round is offered the inspection alone and `direct`, and an answer that names a route your prompt does not offer stops the chain: where a ground below points to a route you are not offered, choose the offered route that runs the most.",
@@ -695,8 +744,8 @@ describe("the role bundle", () => {
     for (const gone of ["- `park`: ", "rules: 2 park", "parks a work item"]) expect(definition, gone).not.toContain(gone);
     // The README no longer says that the bundle holds no definition of the orchestrator.
     const readme = read("README.md").replace(/\s+/gu, " ");
-    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the six judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
-    expect(readme).toContain("the settlement of a round's open findings once the rounds end, and whether a round's open findings change the design of a work item a framer framed, which the daemon alone asks, in the chain it runs;");
+    expect(readme).toContain("The bundle holds the orchestrator's definition, `agents/orchestrator.md`, for the seven judgments the daemon asks of its orchestrator agent: the route of a work item the person left to it, with a model for a stage after the batch where the work item was handed over from an issue, which a pane's session asks of the orchestrator's subagent");
+    expect(readme).toContain("which open `should` findings of a round the fix pass fixes and which go to a follow-up issue, the settlement of a round's open findings once the rounds end, and whether a round's open findings change the design of a work item a framer framed, which the daemon alone asks, in the chain it runs;");
     expect(readme).toContain("The session judges the convergence of the rounds and a stage's questions itself, and the route never");
     expect(readme).not.toMatch(/\btwo judg/u);
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
@@ -704,12 +753,12 @@ describe("the role bundle", () => {
     // A judgment of direct on a built branch also leaves the person's look as a step, in the same commit (scenario 12 of #453).
     expect(pane).toContain("The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit.");
     // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
-    expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
-    expect(pane).toContain("run `route <file>`");
+    expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1, the broad gate or the inspection on the records alone.");
+    expect(pane).toContain("run `route \"<file>\"`");
     expect(pane).toContain("For `route`, `round`, `fix-pass`, `comments` and `inspection`, `owed` prints these values beside the step:");
     // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
-    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments <file> --by <id>`. |");
-    expect(pane).toContain("`comments <file> --by <id>` places them and commits the record once every comment holds one.");
+    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. |");
+    expect(pane).toContain("`comments \"<file>\" --by <id>` places them and commits the record once every comment holds one.");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
   });
@@ -759,7 +808,7 @@ describe("the role bundle", () => {
       "and one asked at a release's close keeps the release's planned number with one sentence of why.",
       "At a release's close it names the number the release was planned to take in place of the costs, and gives as the changes the pull requests that merged into the release's branch.",
       "Where your prompt says the release closes, the number you propose is the release's own: weigh it by the same measure from the changes that merged, and propose the planned number your prompt names where that measure gives it.",
-      "Your prompt asks one of six judgments",
+      "Your prompt asks one of seven judgments",
     ])
       expect(flat, said).toContain(said);
     const atClose = [...definition.matchAll(/```aicd\nnumber:[\s\S]*?\n```/gu)].map(([found]) => found).filter((found) => !found.includes("\nmoves: "));
@@ -773,7 +822,7 @@ describe("the role bundle", () => {
     for (const said of [
       "how a round's open findings are settled once the rounds end",
       "The settlement is one block for each open finding your prompt names, in any order, whose first line holds the finding's number and one of the values your prompt offers, `fix`, `reject` or `defer`:",
-      "Owlery refuses a finding your prompt does not name as open, a finding named twice, an open finding no block names, another value, and a value your prompt does not offer. Among them is `follow-up`, which Owlery alone writes, and a `should` your prompt names as settled `follow-up`.",
+      "Owlery refuses a finding your prompt does not name as open, a finding named twice, an open finding no block names, another value, and a value your prompt does not offer. Among them is `follow-up`, which in a settlement Owlery alone writes, and a `should` your prompt names as settled `follow-up`.",
       "**A round's open findings are settled from the code and the policy, by what each one more fix costs.**",
       // Every settlement splits each open `should` from the rest (#801 H3, H4).
       "From that round on the rounds stop fixing every finding, and each open finding whose `severity:` reads `should` goes to a follow-up issue: Owlery settles it `follow-up` itself, closes it `deferred decision <id>` to the settlement's decision, and leaves the person one step that files the issue.",
@@ -788,12 +837,12 @@ describe("the role bundle", () => {
       "No pane asks the settlement: there a `no` and the ceiling of rounds stop the chain for the person's word.",
     ]) expect(flat, said).toContain(said);
     expect([...SETTLEMENT_BLOCK.keys.keys()]).toEqual(["settles:", "grounds:"]);
-    const blocks = [...definition.matchAll(/```aicd\n(settles:[\s\S]*?)\n```/gu)].map(([block]) => block);
+    const blocks = [...definition.matchAll(/```aicd\n(settles: \d+ defer\n[\s\S]*?)\n```/gu)].map(([block]) => block);
     expect(settlementOf(blocks.join("\n"), [2], ["fix", "reject", "defer"]).map(({ finding, settles }) => [finding, settles])).toEqual([[2, "defer"]]);
     const inspector = read("agents/inspector.md").replace(/\s+/gu, " ");
     expect(inspector).toContain("**A finding the orchestrator carried to the person is no ground for `undecided`.** A finding closed `deferred decision <id>`, where `<id>` is a decision of `decisions.md` that holds a `heavy:` line, is already the person's to read before the merge");
     expect(inspector).toContain("Whether such a finding leaves a promise of the issue unkept, and so is a `withheld` reason, stays your judgment.");
-    expect(inspector).toContain("So is a finding closed `deferred decision <id>` whose decision settles it `follow-up`: a `should` that went to a follow-up issue once the rounds stopped fixing every finding, which the person files by the step that decision's commit left, and a merge the person delegated waits until they mark that step taken.");
+    expect(inspector).toContain("So is a finding closed `deferred decision <id>` whose decision weighs or settles it `follow-up`: a `should` that went to a follow-up issue after any round, which the person files by the step that decision's commit left. That step holds no merge the person delegated, since the issue it files changes nothing of the pull request: the pull request's body lists the step, and the work item's line in Owlery shows it after the merge until the person marks it taken.");
     // A pane's session reads `owed`'s `chains` and judges `no` on any it names (#801 Scope item 11, H7).
     const pane = read("skills/inspection/SKILL.md").replace(/\s+/gu, " ");
     expect(pane).toContain("| `fix-pass` | The round left open the findings `open` lists. `chains` lists each open finding that stands at a chain's third finding, as the chain's findings oldest first, the open finding last, and is empty where none does.");
@@ -833,7 +882,7 @@ describe("the role bundle", () => {
       "A socket refused to a run made without that form is no reason to leave its test: run the file again in that form.",
       "A test whose run in that form still meets one of those refusals is not worked around: no code or test is bent to pass it, and no other command is changed to reach past the sandbox.",
       "Of the files you run, only a file the sandbox refuses in that form goes to the broad gate.",
-      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` names the broad gate, which the daemon runs outside any role session.",
+      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` opens with `the broad gate`, which runs outside any role session: the daemon runs it before the inspection, or the check on GitHub that the work item's base names in `Test runner` runs it on the pull request's head.",
       "Where the repository's testing document names the tests a role session leaves, leave those without running them, and the `item:` of each quotes that document's sentence in place of a line of a run.",
       "In a pane's session your commands run under the person's own settings, and this paragraph does not apply.",
     ]) expect(crafter, named).toContain(named);
@@ -854,5 +903,40 @@ describe("the role bundle", () => {
     expect(taken.filter((file) => !file.endsWith(".md"))).toEqual([]);
     expect(filesOf(BUNDLE).filter((file) => !taken.includes(file))).toEqual([".claude-plugin/plugin.json", "LICENSE", "README.md", "hooks/hooks.json", "inspectors/owl-chain.json", "stages/settle.json", "taken.json", "workflows/owl-chain.json"]);
     expect(filesOf(BUNDLE).filter((file) => /^(lib|bin|scripts)\//.test(file))).toEqual([]);
+  });
+});
+
+describe("the orchestrator's definition on the weighing of `should` findings (#1790)", () => {
+  const definition = readFileSync(join(BUNDLE, "agents", "orchestrator.md"), "utf8");
+  const flat = definition.replace(/\s+/gu, " ");
+
+  it("holds the form, whose examples read as the daemon's reader takes them, and what Owlery refuses", () => {
+    expect(flat).toContain("The weighing of a round's open `should` findings is one block for each finding your prompt asks you to weigh, in any order, whose first line holds the finding's number and `fix` or `follow-up`:");
+    expect(flat).toContain("Owlery refuses another value, a finding your prompt does not ask you to weigh, a finding named twice, and an asked finding no block names.");
+    const examples = [...definition.matchAll(/```aicd\n(settles: \d+ (?:fix|follow-up)\n[\s\S]*?)\n```/gu)].map(([found]) => found);
+    expect(weighingOf(examples.join("\n"), [1, 3]).map(({ settles }) => settles)).toEqual(WEIGHS);
+  });
+
+  it("holds the rule: a small fix by three clauses, the count over the whole pass, a round that is owed anyway, a doubt that goes to an issue, and a finding sent on that counts in neither round of the second signal", () => {
+    for (const said of [
+      "**An open `should` is fixed where its fix is small, and goes to a follow-up issue otherwise.**",
+      "The count reads the whole pass, so add up what the fixes you answer `fix` change with what the fixes of the round's other open findings change, and not each fix alone.",
+      "a round is owed for them anyway: the fix of a `should` then meets the count where it would by itself.",
+      "Where no other finding is open, or each other one is a `should` your prompt says Owlery gives the fix pass itself, a fix your prompt says owes a round is not small.",
+      // What Owlery decides alone, and the judgment it does not ask (S5).
+      "Where the route takes an inspection, a `should` whose every `location:` path stands in the work item's directory goes to the fix pass, since its fix owes no round. Where the route takes none and the round leaves `should` findings alone open, each goes to a follow-up issue, since every fix there owes one.",
+      "Where each finding then left open is a `should`, your prompt asks no judgment of convergence, since no fix left to make buys a round of its own.",
+      "gives the fix pass each finding you answered `fix` with your grounds.",
+      "- A case fails with the fix taken out, or the fix changes the work item's records alone.",
+      "- The fix alters no format another program reads, such as a message between processes, a stored file or a field a check reads.",
+      "Answer `follow-up` where one of them does not hold, or where you cannot tell that it does:",
+      "A finding with a `regression:` or a `reopens:` line is weighed as any other is.",
+      "**A finding a weighing sent to a follow-up issue counts among neither round's findings in the second signal.**",
+      "Nor does one ask the weighing of the `should` findings: there the fix pass takes each open finding.",
+    ]) expect(flat, said).toContain(said);
+  });
+
+  it("keeps the openings of the two rules the repository's CLAUDE.md, *Review*, cites by their words", () => {
+    for (const opening of ["The rounds are converging where each round leaves less to do than the round before it", "A finding located in the work item's records alone counts toward neither signal"]) expect(flat, opening).toContain(` **${opening}.** `);
   });
 });

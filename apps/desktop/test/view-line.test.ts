@@ -4,6 +4,7 @@ import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { lineSession, tookUnmerged } from "../src/shared/line-state";
+import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { stageAhead } from "../src/renderer/view/machine";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
 import { untakenSays } from "../src/renderer/view/inspection";
@@ -14,7 +15,7 @@ import type { Look } from "../src/shared/protocol";
 import type { AskedQuestion, SessionInfo } from "../src/shared/protocol-sessions";
 import type { Chain, ChainStage, Inspection, TakenWork } from "../src/shared/protocol-chain";
 import type { CommitInfo, WorkItem } from "../src/shared/protocol-work-item";
-import type { Decision, Question } from "../src/shared/protocol-decisions";
+import type { Decision, LeftStep, Question } from "../src/shared/protocol-decisions";
 import type { Machine } from "../src/shared/protocol-machine";
 import type { FailedCheck, PullRequest } from "../src/shared/protocol-github";
 import { commit, headless, HOUR, KINDS, LOGIN, MACHINE, MINUTE, NOW, RUNNING_SETUP, SEARCH, session, lineAge, secondRow } from "./view-fixtures";
@@ -804,6 +805,15 @@ describe("a work item's pull request", () => {
     expect(pullRequestFacts(earlier as WorkItem)).toBeNull();
   });
 
+  it("leaves out why Owlery held the merge where the refused \"Merge\" beneath says the same sentence, as at a named check that did not pass, and keeps it where the button says another (#1795)", () => {
+    const held = testRunnerHeldSays("suite", "absent");
+    const at = OPEN.pullRequest!.head;
+    const cleared = (more: Partial<PullRequest>): WorkItem => ({ ...with_({ pushed: at, held, ...more }), inspection: { state: "cleared", commit: at, why: null } });
+    expect(pullRequestFacts(cleared({ testRunner: { name: "suite", state: "absent" } }))?.held).toBe("");
+    expect(pullRequestFacts(cleared({ testRunner: { name: "suite", state: "passed" } }))?.held).toBe(held);
+    expect(pullRequestFacts(cleared({ draft: true, testRunner: { name: "suite", state: "absent" } }))?.held).toBe(held);
+  });
+
   it("says under an open pull request, after the failed read's sentence, why Owlery did not rewrite its body for its head on GitHub, as the daemon said it, and nothing under a merged or closed one (S6, S8)", () => {
     const says = "Owlery did not rewrite the pull request's body for its head on GitHub, `3f2a9c1`: gh pr edit exited with code 1: HTTP 403.";
     expect(pullRequestFacts(with_({ failure: "gh pr view exited with code 1: HTTP 502", rewriteFailure: says }))).toMatchObject({ failure: "The last read failed, so the facts above are from the read before it: gh pr view exited with code 1: HTTP 502.", rewriteFailure: says });
@@ -910,5 +920,17 @@ describe("a work item's pull request", () => {
     expect(decisionLines(merged, 4000).map((line) => line.id)).toEqual([2, 1]);
     // A closed pull request takes nothing off.
     expect(decisionMark({ ...CLOSED, decisions }, null)).toEqual({ text: "1 decided, 1 reversed", title: "1 decision without asking, 1 reversed" });
+  });
+
+  it("counts on a merged work item's line each step left that files follow-up issues, beside no decision and no other step, until the person marks it taken (#1790 S10, S11)", () => {
+    const step = (id: number, fields: Partial<LeftStep> = {}): LeftStep => ({ id, does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#1.", how: "File an issue.", grounds: "Filing an issue leaves the machine.", by: "owlery", state: "left", ...fields });
+    const other = step(3, { does: "Publish the page.", by: "crafter" });
+    const heavy: Decision = { id: 1, kind: "chosen", says: "Keep the key optional.", grounds: "The choice easiest to undo.", heavy: "A record format.", by: "orchestrator", state: "decided", reversal: null, landed: null, since: 2000 };
+    const merged = { ...MERGED, decisions: [heavy] };
+    expect(decisionMark({ ...merged, steps: [step(2), other] }, null)).toEqual({ text: "1 step for you", title: "1 step for you" });
+    // The step of an earlier build words what follows its opening otherwise.
+    const earlier = step(4, { does: "File one follow-up issue for each open `should` the settlement of round 2 sent to one: round-2#1." });
+    expect(decisionMark({ ...merged, steps: [step(2), earlier], wordOwed: { waits: "retry", why: "the hook says no" } }, null)).toEqual({ text: "2 steps for you, word not committed", title: "2 steps for you, word not committed" });
+    expect(decisionMark({ ...merged, steps: [step(2, { state: "taken" }), other] }, null)).toEqual({ text: "", title: "" });
   });
 });

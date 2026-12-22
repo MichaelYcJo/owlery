@@ -11,8 +11,9 @@ description: |
 # implement, spec-driven implementation
 
 Methodology for implementing against a written design, leaving a case behind
-each rule, and closing the loop with review. Opened by the `crafter` agent at
-its first step; usable directly.
+each rule, and closing the loop with review. The crafter opens the parts of
+this file that `agents/crafter.md` *Order of work* names, each at the step
+that names it. The file is also usable directly.
 
 **`skills/agent-contract/SKILL.md` binds a session that drives the work
 directly too, and reaches it only where that session loads it.** Such a
@@ -243,7 +244,7 @@ person and rewrites nothing without the person's word.
 
 **Before each commit, lint and format the files it changes**, with the
 tools the repository configures; the repository-wide run of each is the
-broad gate's. The typecheck is contract rule 2's: before each commit where
+broad gate's, apart from the run contract rule 2 excepts. The typecheck is contract rule 2's: before each commit where
 the checker takes files, and once before the hand-back of a phase or a fix
 pass where it reads a project. Nothing runs them when a file is saved, so
 the party that commits runs them. The project's own package
@@ -268,6 +269,25 @@ This is `verify`'s second condition — *a check that cannot fail is a
 counterfeit pass* — applied one step earlier. An edit that cannot fail is an
 unverified edit, and reporting it as made is the same claim as reporting a
 `read` as passing.
+
+**Break each seam the change touches, and keep a case that fails on the
+break.** After its commit the party that builds lists the seams its diff
+touches, by the row of the table of `skills/verify/SKILL.md` *The narrow
+command still has to be able to fail* that opens "A seam the change touches".
+It breaks each one by hand, as `skills/verify/SKILL.md` *A unit: a break by
+hand* states, and runs the narrow tests of the modules on both sides of the
+seam against the break. Where no case fails on a break, it keeps the case or
+the assertion that held the seam, or writes a case that fails on the break.
+Where a row of `frame/design.md` `## Removes`, or a sort the frame gave, had
+it remove that case, keeping the case is a departure from the frame, which
+goes where the rule of `agents/crafter.md` *The frame is judged before it is
+built to* sends one. Each break is a break's claim in the phase record, in the
+form *3. The SDD file set* below gives. The sentence that introduces its
+fenced block names each seam the run broke: a case by its test file and the
+opening words of its title, a call by its `path#unit`. Where a break survived,
+that sentence also names the case the party kept or wrote, and the line of the
+run that shows it red. A fix pass writes no phase record, so it writes the
+seam, the command and the last line it printed in its close block's `answer:`.
 
 **Three failed fixes stop the work.** The same bug through three failed
 fixes is the architecture talking: stop, and the next step is the
@@ -416,15 +436,45 @@ one each, in this order:
 ```aicd
 unverified: 1
 item: The run of `test/settle-dialog.test.ts` on GitHub's runner.
-answerer: the orchestrator, at the pull request's checks
+answerer: the pull request checks, `.github/workflows/test.yml`: the job `macos`
 state: open
 ```
 
 `unverified:` is the row's id, a whole number from 1 with no leading zero,
 and no two blocks of a memo hold one id. `item:` says what was not
 verified, `answerer:` names who or what can answer it, and `state:` is
-`open` or `closed`. A memo with nothing unverified holds, in place of rows,
-one block that says why:
+`open` or `closed`.
+
+**The `answerer:` of an open row opens with the kind of row it is.** It
+opens with exactly one of the five spellings below, in lower case and with
+single spaces, and either ends there or goes on with a colon and the
+writer's own words, which no code reads:
+
+- `the broad gate`: the run of the broad gate answers the item. Owlery takes
+  that run before the inspection. Where the work item's base names in
+  `Test runner` of `agentory/config.json` the check on GitHub that runs the
+  broad gate, Owlery takes none, and that check on the pull request's head
+  answers the item after the inspection. The row opens the same way in both.
+- `a later act, phase <N>`: an act that runs only after the pull request
+  merges first applies the promise, and `<N>`, a whole number from 1 with no
+  leading zero, is the number of the phase of `frame/plan.md` *Phases* whose
+  *Verified by* cell gives the run to that act.
+- `` the pull request checks, `<path>` ``: the checks of the work item's own
+  pull request run what the item names, and `<path>` is the path, from the
+  repository's top and joined with `/`, of the workflow file that runs them.
+  It stands between single backticks and holds none.
+- `the person`: a run that a *Verified by* cell gives to the person, because
+  it starts an agent or needs a platform the build's machine lacks, which
+  the person takes after the inspection.
+- `before the inspection`: a row of none of the four kinds above, which a
+  later stage of the chain closes before the inspection.
+
+A row of the first four kinds stands open at the inspection, and a row of
+the fifth does not. The spelling is what tells a reader the kind, so
+`The person`, `the person,` and `person` say none.
+
+A memo with nothing unverified holds, in place of rows, one block that says
+why:
 
 ```aicd
 unverified: none
@@ -458,10 +508,10 @@ its `closure:` line after it, never by deleting the block:
 
 ```aicd
 unverified: 2
-item: How the gates render in a TUI.
-answerer: the person
+item: The run of the built command where no records root stands.
+answerer: before the inspection: the build of phase 2
 state: closed
-closure: seen on screen, session of 2026-08-25
+closure: ran `node dist/cli.js list` at `0123abc`: it printed "no records root" and exited 1
 ```
 
 A row whose `state:` reads `open` counts open whatever its `item:` says, so
@@ -469,8 +519,9 @@ the silent direction is "still open". A closed row without its `closure:`,
 and an open row with one, are refused. No check at the pull request refuses
 a deleted block, or a deleted file: the proofer reads the closing memo's
 diff, where a row that left without being closed shows, and so does a memo
-that left whole. That reading is what keeps "I verified it" and "I tidied
-it away" from being the same edit.
+that left whole. After the last round's target the inspector reads such a
+row, which its prompt names. Those readings are what keep "I verified it"
+and "I tidied it away" from being the same edit.
 
 **The `closure:` of a closed row names exactly what closed the item.** For
 a run, it names the command as it ran, the commit it ran at, read as
@@ -479,9 +530,26 @@ it, and a pull request or a workflow's run only as the prompt gives it*
 states, and what the run showed of the item, in the terms its output gave.
 It claims no part of the item that the run did not show: each such part, a
 scenario, a case or a platform the run did not reach, stays open in a row of
-its own. No check judges the `closure:`. A `closure:` that says more than
-its run showed, or that names who was to answer in place of what answered,
-is how a closing goes out unproven, and only a reader catches it.
+its own. It opens with exactly one of two spellings, in lower case and with
+single spaces, and goes on with a colon and what the run or the record
+showed of the item, in the writer's words:
+
+- `` ran `<command>` at `<commit>` ``: a run closed the item. `<command>` is
+  the command as it ran, and `<commit>` is 7 to 40 hexadecimal digits in
+  lower case, naming a commit the branch holds. Each stands between single
+  backticks and holds none.
+- `` recorded in `<path>` ``: a record of the work item holds what closed the
+  item, such as a round record or a phase record. `<path>` is the record's
+  path from the work item's directory, joined with `/`, stands between
+  single backticks and holds none, and is never the memo's own.
+
+The opening names where to look, and the words after the colon say what
+stood there, so a `closure:` that ends at its opening is not in the form. A
+row the settler closes takes neither opening, since the settler closes a row on
+grounds of its own, which `agents/settler.md` gives. No code judges what a
+`closure:` says after its opening. A `closure:` that says more than its run
+showed, or that names who was to answer in place of what answered, is how a
+closing goes out unproven, and only a reader catches it.
 
 Nothing is recorded as passing that was not run. Findings from reading and
 findings from execution are labeled separately.

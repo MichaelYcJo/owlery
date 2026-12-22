@@ -7,7 +7,8 @@
 // check is about are made by the stand-in and not by a model's turn. Every
 // other streamed request to the messages endpoint, and each one after the
 // last call, is answered with one line of text, each streamed answer with
-// the headers it was given. It answers only what a run
+// the headers it was given. A check whose sessions answer in turns of their
+// own gives the answer to each request in place of these. It answers only what a run
 // showed the CLI asks, streamed messages
 // requests: any other request, a messages request that is not streamed among
 // it, is refused with 404 and its method and path, and the check prints every
@@ -40,15 +41,18 @@ export function toolResults(body: Record<string, unknown> | null): Record<string
   return messages.flatMap((message) => (Array.isArray(message.content) ? (message.content as Record<string, unknown>[]).filter((block) => block.type === "tool_result") : []));
 }
 
-/** An assistant message of the API, holding the blocks given and the reason it stopped. */
-function message(model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null): Record<string, unknown> {
-  return { id: "msg_stand_in", type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
+/** What a call used as its answer opens, where a check gives the stand-in no other. */
+const STAND_IN_USAGE: Record<string, unknown> = { input_tokens: 1, output_tokens: 1 };
+
+/** An assistant message of the API, holding the blocks given and the reason it stopped, with what the call used as it opened. */
+function message(model: unknown, content: Block[], stop: "tool_use" | "end_turn" | null, usage: Record<string, unknown>): Record<string, unknown> {
+  return { id: "msg_stand_in", type: "message", role: "assistant", model, content, stop_reason: stop, stop_sequence: null, usage };
 }
 
-/** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own. */
-function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>): void {
+/** The answer as the server-sent events of a streamed message, in the order the API sends them, with `headers` beside its own and `usage` as what the call used as it opened. */
+function streamed(response: ServerResponse, model: unknown, block: Block, stop: "tool_use" | "end_turn", headers: Record<string, string>, usage: Record<string, unknown>): void {
   const events = [
-    { type: "message_start", message: message(model, [], null) },
+    { type: "message_start", message: message(model, [], null, usage) },
     { type: "content_block_start", index: 0, content_block: block.type === "tool_use" ? { ...block, input: {} } : { type: "text", text: "" } },
     { type: "content_block_delta", index: 0, delta: block.type === "tool_use" ? { type: "input_json_delta", partial_json: JSON.stringify(block.input) } : { type: "text_delta", text: block.text } },
     { type: "content_block_stop", index: 0 },
@@ -73,9 +77,13 @@ function streamed(response: ServerResponse, model: unknown, block: Block, stop: 
  * It is called when such a request arrives, for the same reason. `headers`
  * gives the headers each streamed answer carries beside its own, such as the
  * usage limit headers a check reads through the CLI, and is called for each
- * answer.
+ * answer. `usage` gives what each streamed answer says its call used as it
+ * opened, by how many tool results the request holds and by the request's
+ * body, such as the cache counts a check reads in the ledger. `answers`
+ * gives the answer to a streamed request from its body, a line of text or a
+ * call, or null for the answer the stand-in gives without it.
  */
-export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({})): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
+export async function startModelStandIn(command: () => string, after: () => readonly StandInCall[] = () => [], headers: () => Record<string, string> = () => ({}), usage: (results: number, body: Record<string, unknown>) => Record<string, unknown> = () => STAND_IN_USAGE, answers: (body: Record<string, unknown>) => string | StandInCall | null = () => null): Promise<{ url: string; received: Received[]; close: () => Promise<void> }> {
   const received: Received[] = [];
   const server = createServer((request, response) => {
     let text = "";
@@ -98,14 +106,18 @@ export async function startModelStandIn(command: () => string, after: () => read
         const tools = Array.isArray(body.tools) ? (body.tools as { name?: unknown }[]).map((tool) => tool.name) : [];
         const results = toolResults(body).length;
         const later = tools.includes("Bash") && results > 0 ? after()[results - 1] : undefined;
-        const block: Block = !tools.includes("Bash")
-          ? { type: "text", text: STAND_IN_TEXT }
-          : results === 0
-            ? { type: "tool_use", id: "toolu_stand_in_1", name: "Bash", input: { command: command(), description: "The stand-in model's first call" } }
-            : later === undefined
-              ? { type: "text", text: STAND_IN_TEXT }
-              : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input };
-        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers());
+        const said = answers(body);
+        const given: Block | null = said === null ? null : typeof said === "string" ? { type: "text", text: said } : { type: "tool_use", id: `toolu_stand_in_said_${String(received.length)}`, name: said.name, input: said.input };
+        const block: Block =
+          given ??
+          (!tools.includes("Bash")
+            ? { type: "text", text: STAND_IN_TEXT }
+            : results === 0
+              ? { type: "tool_use", id: "toolu_stand_in_1", name: "Bash", input: { command: command(), description: "The stand-in model's first call" } }
+              : later === undefined
+                ? { type: "text", text: STAND_IN_TEXT }
+                : { type: "tool_use", id: `toolu_stand_in_${String(results + 1)}`, name: later.name, input: later.input });
+        streamed(response, body.model, block, block.type === "tool_use" ? "tool_use" : "end_turn", headers(), usage(results, body));
         return;
       }
       // No run showed the CLI ask anything else, a messages request that is not streamed among it, so it is refused by name and printed.

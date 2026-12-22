@@ -74,6 +74,16 @@ export function withGateInput(says: string, unread: string | null, check: string
   return unread === null ? says : `${says} Owlery did not read the ${check === BROAD_GATE ? "broad gate's" : `check ${check}'s`} input: ${unread.replace(/\.+$/u, "")}, so it is every path outside the work item's directory.`;
 }
 
+/** Why the broad gate runs on the machine where the base's `Test runner` did not read, as a sentence: `why` as `Standing.testRunnerUnread` gives it. */
+export function runnerUnreadSays(why: string): string {
+  return `${why}, so Owlery runs the broad gate on this machine.`;
+}
+
+/** A sentence of the gate's stage, followed by `runnerUnreadSays` where `unread` gives why the base's `Test runner` did not read, so a person who named a check there reads why the machine still runs the broad gate. */
+export function withRunnerUnread(says: string, unread: string | null): string {
+  return unread === null ? says : `${says} ${runnerUnreadSays(unread)}`;
+}
+
 /** How a broad gate's command ended, as the sentence of an earlier run names it, or null where it ended in no way that runs it again: it passed, it did not start, or it was stopped. */
 export function endedWith(end: { exitCode: number | null; signal: string | null; error: string | null }, stopped: boolean): string | null {
   if (stopped || end.error !== null) return null;
@@ -114,7 +124,7 @@ export const PULL_REQUEST_NOT_OWED_SAYS = "The records owe another step than the
 /** The sentence of a work item whose records owe the step `route`: no judgment of the orchestrator's stands, or the one that stands chose a route that skips the review rounds, the inspection alone or direct, before the branch held a build. */
 export const ROUTE_OWED_SAYS = "The route was left to the orchestrator, and its judgment is owed on the branch as it stands.";
 
-/** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, at whose input the broad gate's newest run holds, and the last round, or that no round ran where the route takes none (round 0). It says what that run ended with, and stays after a later commit lapses the inspection. */
+/** The sentence of a chain that rests at the step `cleared` with no pull request stage owed: the commit the inspector cleared, at whose input the broad gate's newest run holds where the base names no check that runs it, and the last round, or that no round ran where the route takes none (round 0). It says what that run ended with, and stays after a later commit lapses the inspection. */
 export function clearedSays(round: number, commit: string): string {
   return `The inspector cleared ${commit.slice(0, 7)}, ${round === 0 ? "with no review round" : `after round ${String(round)}`}.`;
 }
@@ -145,8 +155,8 @@ export function gateNotRunSays(why: string, check: string = BROAD_GATE): string 
   return `${gateName(check)} did not run: ${why.replace(/\.+$/u, "")}.`;
 }
 
-/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step stands left (`mergeOwed`). */
-export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps.";
+/** Why Owlery holds a merge the person delegated while a heavy decision the person's look does not hold stands decided, or a step but a filing step (`shared/filing-step.ts#isFilingStep`) stands left (`mergeOwed`): the second sentence keeps the person from marking a filing step taken for the merge's sake, whose commit would owe the inspection again. */
+export const heavyUnreadSays = "Owlery holds the merge until you have read the work item's heavy decisions and taken its steps. It does not wait for a step that files follow-up issues.";
 
 /** Why Owlery holds a merge the person delegated at a cleared head that is not the commit it last sent with the pull request's body, as one the look found open whose body Owlery has not written (`mergeOwed`, `PullRequest.pushed`). */
 export const bodyUnwrittenSays = "The pull request's body does not carry the inspection cleared at its head, so Owlery does not merge it until it has written that inspection there.";

@@ -10,10 +10,11 @@ description: |
 
 # The Inspection Test
 
-The build stage's rules file carries this file whole. Every other party
-opens the section its own text cites. The broad gate is Owlery's to run, as
+Each party opens the section its own text cites, at the step that cites it.
+The broad gate is Owlery's to run, as
 `agents/inspector.md` *Owlery holds that the gate passed on the audited
-commit's input* states. Each instruction below that names no actor binds the
+commit's input* states, or the check's on GitHub that the work item's base
+names, as the rule after it there states. Each instruction below that names no actor binds the
 party making the claim.
 
 A completion claim is a mark, and a mark must be *earned*: **a check that
@@ -95,8 +96,8 @@ frame quotes the search's pattern. `<pathspec>` states what the search is
 about, `.` for a rename.
 
 ```
-git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>.txt
-git ls-files -- '<pathspec of the old spelling>' ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>-paths.txt
+git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - "<dir>/frame/keep-<N>.txt"
+git ls-files -- '<pathspec of the old spelling>' ':!<dir>' | LC_ALL=C sort | diff - "<dir>/frame/keep-<N>-paths.txt"
 ```
 
 Each command prints nothing and exits 0 when the phase is done, and its
@@ -137,7 +138,7 @@ where they pass: a case that already fails would read as a case that
 noticed the break. Break the unit with one `Edit`, in whatever way makes it
 wrong: a constant, a flipped comparison or a sentence a case pins. Run the
 same cases and see one fail on the break. Undo the break with one `Edit`,
-and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the
+and run `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the
 file is the committed one again. A unit that stays green while broken has
 nothing behind it.
 
@@ -181,7 +182,9 @@ account of a run.
   inspector's inspection covers a tree nobody is still editing, which is why the rule
   that nothing edits between the broad run and the pull request
   (`agents/inspector.md` *Owlery holds that the gate passed on the audited
-  commit's input*) is one that inspection rests on.
+  commit's input*) is one that inspection rests on. Where the work item's base
+  names the check on GitHub that runs the broad gate, that tree is the
+  audited commit's, which only the closing records follow.
 - **Form.** The inspector's inspection is the only mark drawn, and only over a verdict
   that earned it: Owlery draws the inspection from the records, from the
   inspector's `inspection.md` reading `cleared`. The broad gate draws nothing:
@@ -204,23 +207,79 @@ them measures a tree that is going to change.
 |---|---|---|
 | Each slice | the tests for what the slice just wrote | `executed`, narrow |
 | Phase boundary | the cases the phase's plan row names, each test file the phase changed, each test file that reads a path the phase changed, and the repository's tree-wide test files, with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names; and each heavy command the prompt names as owed, whose input changed since the newest building stage ended or whose input the phase changes | `executed`, scoped |
-| Handoff to review | nothing broad | the suite is `unverified`, and says so |
+| Handoff to review | nothing broad but the command of `Fast checks`, where the prompt names one, as *The command of `Fast checks`* below states | the suite is `unverified`, and says so |
 | Review rounds 1..n | the *Phase boundary* set, drawn over the paths the fix changed, and each heavy command the prompt names as owed | `executed`, scoped |
 | **Before a phase or a fix pass hands back** | the typecheck contract rule 2 owes: where its checker takes files, over the files each commit changed, before that commit; where it reads a project, over each project a file the phase or the pass changed belongs to | `executed`, by the party that commits |
 | **After the rounds settle** | full suite, lint, **once** | `executed`, broad, once |
 
 The last row is Owlery's: it runs the broad gate, as `agents/inspector.md`
 *Owlery holds that the gate passed on the audited commit's input* states.
+Where the work item's base names in `Test runner` of the `agentory/` root's
+`config.json` the check on GitHub that runs the broad gate, Owlery takes no
+such run, and that check takes it on the pull request's head after the
+inspection.
+
+**The command of `Fast checks` is the crafter's to run, before it hands
+back.** `Fast checks` of the `agentory/` root's `config.json` names
+the checks that read the whole tree in seconds, and the crafter's prompt names
+their command. In every phase and every fix pass, run it once over the tree,
+after your other runs and before you hand back, and name the run in the
+hand-back with its command and exit code. Where it fails on a path the
+branch changed outside the work item's directory, repair that path, commit
+the repair, and run the command again until it names no such path. In the
+work item's directory, correct only a record your definition's *Job* lets
+you write, and leave it uncommitted, since Owlery commits it. Name a failure
+on any other record there as a failure on another path, and repair nothing
+in it. Where it fails on another path, as one a merge of the base brought,
+repair nothing there, and name the path and the check in the hand-back and,
+in a build, in the phase's record. A value that chains
+its checks with `&&` runs none after the first failure, so run each check
+after that one on its own. A command you cannot run, because the sandbox
+refuses it or its tool is missing, is one row of `gaps.md` *Not verified*,
+whose `item:` quotes the line that refused it and whose `answerer:` opens
+with `the broad gate`. The run is no broad gate, and the suite stays
+`unverified`.
 
 **A suite's command runs to its exit code in one call.** The party running
 a set types each suite's command in one call that ends when the command
 does, with its output in a file under its scratch directory (contract rule
 17), reads the exit code as contract rule 1 states, and opens the file for
-its failing lines where the code is not 0. A suite that runs longer than
-one call may run starts in the background, and the party waits on it with
-one command that ends when the run ends. No call polls a run or reads its
-output before it ends, since each such call pays the party's whole context
-again.
+its failing lines where the code is not 0.
+
+**A run that lasts longer than one call may run starts in the background, and
+the party waits on it with a bound inside its command.** Any other run the
+party starts to work beside, such as a timing script or a probe, starts the
+same way. The command that starts it writes the run's PID to a file under the
+scratch directory as its first act, and the run's exit code to a file there
+as its last act. Each run has two such files of its own. A command that holds a
+single quote stands in a script under the scratch directory, which `<command>`
+then names, and a double quote in `<command>` stands as it is. Each path in
+these commands stands in double quotes, a path that `<command>` names among
+them, since a scratch folder's path can hold a space:
+
+```
+sh -c 'echo $$ > "<scratch>/<run>.pid"; <command> > "<scratch>/<run>.txt" 2>&1; echo $? > "<scratch>/<run>.exit"'
+```
+
+The party waits with a foreground call, whose timeout is 600,000 ms, the most
+one call may run. Its command ends at the first of three: the exit-code file
+stands, the run's PID is gone, or the bound of 540 seconds has passed:
+
+```
+i=0; until [ -f "<scratch>/<run>.exit" ] || kill -0 "$(cat "<scratch>/<run>.pid")" 2>&1 | grep -qi 'no such process' || [ "$i" -ge 540 ]; do sleep 5; i=$((i+5)); done
+```
+
+The command reads the words `no such process` and not the exit code of
+`kill -0`: in a role session each call runs in a sandbox of its own, which
+refuses `kill -0` on a run that another call started, so its exit code says a
+running run is gone. Where the call ends with no exit-code file and the PID
+still stands, the party takes the next such call. Where it ends with no file
+and the PID gone, the run was killed before its last act. No call waits on a
+run while another call waits on it, and no wait waits for a line of the run's
+output, which a run that dies first never prints. No call polls a run or reads
+its output before it ends, since each such call pays the party's whole context
+again. The party opens the output after that, for its failing lines or for why
+the run died.
 
 **A test file reads a path when its cases open it, import it or load it,
 directly or through another test file.** A file that writes the path's name
@@ -275,8 +334,9 @@ command from:
 | Prose only: docs, comments, docstrings | Whatever actually parses those files. Often nothing does, and then there is no inspection to earn here. |
 | A comment or docstring inside source | That the module still imports. |
 | Logic | The tests covering that file. |
-| Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no break of a unit, because it adds no behaviour. A unit whose body, signature or output changes beside its name is the *Logic* row. |
-| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |
+| Names or places only: a unit, file or directory renamed or moved, with its body, signature and output unchanged | Every file that named the old name or path. The existing cases, run at the new name or path, prove it, with a census showing the old spelling is gone from the files no case imports: an entry in the census of old spellings where the repository keeps one, and otherwise the search for the old spelling and its empty result in the phase record. It owes no case written new and no break of a unit, because it adds no behaviour. A move that touches a seam of the next row owes that seam's break. A case only re-pointed to the new name or path, with its assertions unchanged, touches no seam. A unit whose body, signature or output changes beside its name is the *Logic* row. |
+| A seam the change touches: a call that wires in a unit the change moves out of a module it splits, or a behaviour a case held that the change removes, moves or narrows | A break of the seam that a case left after the change fails on: the call taken out or turned into a failed try, or the code changed so that the removed assertion would be false. A call a split wires in is held by the cases of the modules on both sides of it, and a case that holds only the extracted unit does not hold the call. Where no case fails on the break, the seam is unheld: the case or the assertion that held it stays, or a case that fails on the break is written, whether or not a case at the base failed on the same break. No party breaks a seam at the base to decide whether a case is owed. |
+| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate, which Owlery runs after the rounds, or which the check on GitHub that the work item's base names runs on the pull request's head. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |
 
 A merge is the moment the tree stops being the one that was tested, at the
 paths its diff changed and nowhere else. A heavy command whose runs make
@@ -314,7 +374,8 @@ closed row names exactly what closed the item* states; the row stays.
 
 A row or a memo deleted rather than closed is the proofer's to read, in the
 closing memo's diff (`skills/implement/SKILL.md` *4. The closing memo — only
-what the diff cannot show*).
+what the diff cannot show*), and after the last round's target the
+inspector's, whose prompt names it.
 
 ## The cost of a run that repeats
 
@@ -335,7 +396,7 @@ different way returns nothing the first run did not already have. Redirect to a 
 and read the file:
 
 ```
-out=<scratchpad>/<work-item-id>/run.txt; mkdir -p "$(dirname "$out")"
+out="<scratchpad>/<work-item-id>/run.txt"; mkdir -p "$(dirname "$out")"
 uv run pytest <scope> > "$out" 2>&1; tail -8 "$out"
 grep '^FAILED' "$out"                # same run, second question
 ```

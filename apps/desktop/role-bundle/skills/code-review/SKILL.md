@@ -28,7 +28,10 @@ A round reaches its view of the code before it reads the framer's account
 of it, as `skills/core/SKILL.md` *Each agent judges its own target,
 independently of the others* asks. So it reads the work item's records
 after the issue and the code, `routing.md` excepted. `agents/proofer.md`
-*Order of work* gives the steps.
+*Order of work* gives the steps. The order binds a round on a new session.
+A resumed round, a verifying round that goes on in the session of the round
+before it, reads the diff with the frame already in its context, and
+`agents/proofer.md` *A resumed round reads what changed* gives what it reads.
 
 1. **The change against the issue and the code.** The round reads the
    issue, from `issue.md` of the work item's directory, then the diff and
@@ -76,11 +79,13 @@ claim, and a probe settles it where reading cannot
 (`skills/verify/SKILL.md` *2. Able to fail*). Where the cell gives the run
 on the real path to the build, the round reads the build's label of it in
 the phase record. Where the cell gives the run to another party, a person
-among them, the round reads that the promise's row of `gaps.md`
-`## Not verified` names that party, and the open row is no finding, since
-that party takes the run after the rounds. A promise the code does not
-keep, that no test holds, that only a test which cannot fail holds, or
-whose run the build owed does not show is a finding.
+among them, the round reads that the `answerer:` of the promise's row of
+`gaps.md` `## Not verified` opens with the kind of that party, `the person`
+for a person and `a later act, phase <N>` for an act after the merge, `<N>`
+being the number of the phase whose cell gives it the run. The open row is
+no finding, since that party takes the run after the rounds. A promise the
+code does not keep, that no test holds, that only a test which cannot fail
+holds, or whose run the build owed does not show is a finding.
 
 **A handover and a fixed decision are compared word for word, and a
 difference is a finding where it changes behaviour.** A handover is an
@@ -144,8 +149,10 @@ left too, alone or with its whole directory. The one exception is a settle:
 a directory the settle under review removes whole, where it stood at the
 merge base, is a settle and not a deletion, and the pull request check
 reads it as one. The scripts read every whole
-removal as a settle, so outside a settle only this reading sees one. In
-local mode the records are never committed, so no diff holds them, and
+removal as a settle, so outside a settle no script refuses one. A row or a
+memo that left after the last round's target is the inspector's to read, by
+the rule of `agents/inspector.md` that opens **A row of the memo that no
+round read**. In local mode the records are never committed, so no diff holds them, and
 nothing reads a row taken out there.
 
 Review beyond the changed files: new code that calls into untouched files
@@ -204,7 +211,7 @@ judge is a row of `## Not judged`, never a silent pass.
 | | What | Handling |
 |---|---|---|
 | Probe | a temporary test that settles what reading cannot | the proofer writes it, named `test_tmp_*`, and runs it once; contract rule 7 says where it is deleted and where it stays; what it settled goes into the record's `## Probes` |
-| Regression test | a test that should exist and does not, judged by `skills/verify/SKILL.md` *The narrow command still has to be able to fail*: a rename or a move owes no case written new and no break of a unit, so neither is missing from one | the proofer does not write it: it is a `should` finding whose `location:` names the file it belongs in |
+| Regression test | a test that should exist and does not, judged by `skills/verify/SKILL.md` *The narrow command still has to be able to fail*: a rename or a move that touches no seam that section's table names owes no case written new and no break, so neither is missing from one | the proofer does not write it: it is a `should` finding whose `location:` names the file it belongs in |
 
 Contract rule 7 is about leavings, not files: outside the scratch directory,
 a worktree, a branch or a virtual environment a probe made for itself goes
@@ -226,9 +233,14 @@ stand in a scratch folder* holds no installed dependency. It reads no
 logic of a unit the diff adds, which the build's own break covers
 (`skills/implement/SKILL.md` *2. Implement test-first, and let each rule
 name its test*), and reads the build's claim of that break in stage 2 as
-a claim. A diff that splits no module and removes, moves or narrows no
-case touches no such seam, and the yes to stage 1's third question says
-so. A verifying round lists the seams from the fix diff.
+a claim. It reads there too the build's claim of a seam's break, in the
+phase record or in a close block's `answer:`: that the claim names each seam
+the round listed, that what the break replaced is the seam, and that the run
+held the tests of the modules on both sides of it. A claim that does not is
+no ground that a case holds the seam. A diff that splits no module and
+removes, moves or narrows no case touches no such seam, and the yes to stage
+1's third question says so. A verifying round lists the seams from the fix
+diff.
 
 A fixture chain is `&&`, never `|`: a pipe feeds one command's output to the
 next instead of ordering them, and the chain can sit waiting on stdin with
@@ -320,10 +332,15 @@ key is absent; the field names, headings and vocabulary words a checker
 reads stay English (`skills/implement/SKILL.md` *The language the records
 are written in*).
 
-- A finding is a defect. `must` is a policy clause or a promise the change
-  breaks, or a defect to fix before merge; `should` is a defect the release would ship, a tool doing
-  something wrong or telling a person something wrong, to fix or say why
-  not. A wrong sentence an agent reads and acts on is `should`, as is a
+- A finding is a defect. `must` is a finding that breaks a policy
+  clause, leaves a *Done when* item or a decision of the issue unmet, or is
+  otherwise a defect to fix before merge; `should` is any other defect the
+  release would ship, such as a tool doing something wrong or telling a
+  person something wrong. A finding that leaves the issue unmet is a `must`
+  whichever rule of this file calls its kind a `should`, and a round that
+  doubts whether the issue is met without the fix writes `must`, for the
+  reason `docs/forms/the-round-record.md` *The round record* gives. A wrong
+  sentence an agent reads and acts on is `should`, as is a
   sentence of a record a later step acts on whose reader, acting on it,
   would do something wrong; a sentence that only reads badly is no
   finding.

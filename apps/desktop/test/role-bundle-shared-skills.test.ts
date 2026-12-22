@@ -4,7 +4,7 @@
 // skill and the writing-style skill, the bundle's `README.md` where it holds
 // what no rules file carries, and the plan template's citation of rule 19.
 // Each case reads the files in the tree. The rest of the bundle's text stands
-// in `role-bundle-texts.test.ts`.
+// in `role-bundle-texts.test.ts` and in the files that file's header names.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -119,6 +119,12 @@ describe("the role bundle's shared texts", () => {
     }
   });
 
+  it("says in the core that a form gives more than one spelling only across a rename, in place of the rule that gave a form one spelling (S5 of #1522)", () => {
+    expect(flat("skills/core/SKILL.md")).toContain(
+      "A script holds a gate only on a fact it reads exactly: an exit code, a parser's result, or a line of the plugin's own forms in a spelling its form gives. A form gives more than one spelling only across a rename, one for each name its records were written under. A script names as not read a line or a file that looks like one of its form's and is not one, and decides nothing on it. No script reads a label in a spelling no form gives: what such a line meant is the judgment of the agent that reads the text. A reading that is noisy or guessed from words is reported, never used to block.",
+    );
+  });
+
   it("reads each heading of the four texts as words, with no dash or arrow, and the writing-style skill names the three headings it respelt as they now read", () => {
     for (const file of SHARED) {
       const headings = read(file).split("\n").filter((line) => /^#{1,6} /u.test(line));
@@ -144,9 +150,10 @@ describe("the role bundle's shared texts", () => {
     expect(flat("agents/inspector.md")).toContain("`skills/verify/SKILL.md` *The hand-back's labels carry the claims, and the one inspection is the inspector's*");
   });
 
-  it("opens the verification skill with the build stage's whole carry and the section each other party opens, and holds no sentence that the orchestrator reads it too", () => {
+  it("opens the verification skill with the section each party opens at the step that cites it, claims no whole carry, and holds no sentence that the orchestrator reads it too", () => {
     const verify = flat("skills/verify/SKILL.md");
-    expect(verify).toContain("The build stage's rules file carries this file whole. Every other party opens the section its own text cites.");
+    expect(verify).toContain("Each party opens the section its own text cites, at the step that cites it. The broad gate is Owlery's to run,");
+    expect(verify).not.toContain("carries this file whole");
     expect(verify).not.toContain("The orchestrator reads it too");
     expect(verify).toContain("Each instruction below that names no actor binds the party making the claim.");
   });
@@ -181,22 +188,22 @@ describe("the role bundle's shared texts", () => {
   it("cites no rule number the contract does not hold, in any text of the bundle or any file of the daemon's sources, and names the file and the number where one does", () => {
     const held = [...read("skills/agent-contract/SKILL.md").matchAll(/^## (\d+) /gmu)].map(([, number]) => Number(number));
     // The numbers the contract holds now, and the three it retired.
-    expect(held).toEqual([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22]);
+    expect(held).toEqual([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 22, 23, 24]);
     const bundle = Object.fromEntries(filesUnder(BUNDLE, BUNDLE, () => true).map((file) => [`apps/desktop/role-bundle/${file}`, read(file)] as const));
     const sources = Object.fromEntries(filesUnder(SOURCES, SOURCES, (path) => /\.tsx?$/u.test(path)).map((file) => [`apps/desktop/src/${file}`, readFileSync(join(SOURCES, file), "utf8")] as const));
     // The citations exist to be read: the bundle and the sources hold some.
     expect(citedRules(Object.values(bundle).join("\n"))).toEqual(expect.arrayContaining([2, 11, 15, 19]));
     expect(refusedCitations({ ...bundle, ...sources }, held)).toEqual([]);
     // The reading itself: a retired number, a number past the highest and a list of numbers where one is retired are each refused by file and number, and a held one passes.
-    expect(refusedCitations({ "a.md": "A prompt cites contract rule 8.", "b.md": "As contract rules 12 and 20 state.", "c.md": "As contract rule 19 and contract rule 23\nstate.", "d.md": "Held: contract rule 2, and contract rules 12, 15 and 19." }, held)).toEqual(["a.md: rule 8", "b.md: rule 20", "c.md: rule 23"]);
+    expect(refusedCitations({ "a.md": "A prompt cites contract rule 8.", "b.md": "As contract rules 12 and 20 state.", "c.md": "As contract rule 19 and contract rule 25\nstate.", "d.md": "Held: contract rule 2, and contract rules 12, 15 and 19." }, held)).toEqual(["a.md: rule 8", "b.md: rule 20", "c.md: rule 25"]);
   });
 
   it("states in rule 22 the three ways to older code that write nothing another worktree reads and the bar on the stash, the worktree add and a branch or tag, and sends rule 15, the verify skill and the crafter's run at the base to it without stating them again", () => {
     const rule = section("skills/agent-contract/SKILL.md", "## 22 Run older code without writing what the repository's other worktrees read");
     // The ways: an Edit that puts the old text back, in the worktree after a commit; an index file of the scratch folder; or a copy in the scratch folder.
-    for (const said of ["`Edit`", "`git show <commit>:<path>`", "`git -C <worktree> diff --quiet -- <file>`", "`git clone --no-local`", "your scratch folder"]) expect(rule, said).toContain(said);
+    for (const said of ["`Edit`", "`git show <commit>:<path>`", '`git -C "<worktree>" diff --quiet -- "<file>"`', "`git clone --no-local`", "your scratch folder"]) expect(rule, said).toContain(said);
     // The second way: an index file of the scratch folder, a restore to the commit and back, and the status clean at both ends.
-    for (const said of ["`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`", "`git -C <worktree> status --porcelain=v1 --untracked-files=all` prints nothing", "--source=<commit> --staged --worktree", "--source=HEAD", "the worktree's own index keeps the head's tree throughout", "the installed dependencies among them, stay where the run reads them", "The run follows, without the variable.", "never export it", "Write the variable before each of the `read-tree`, the restore and the way back", "an assignment that is not exported leaves the restore on the worktree's own index"]) expect(rule, said).toContain(said);
+    for (const said of ['`GIT_INDEX_FILE="<scratch>/<file>" git -C "<worktree>" read-tree HEAD`', '`git -C "<worktree>" status --porcelain=v1 --untracked-files=all` prints nothing', "--source=<commit> --staged --worktree", "--source=HEAD", "the worktree's own index keeps the head's tree throughout", "the installed dependencies among them, stay where the run reads them", "The run follows, without the variable.", "never export it", "Write the variable before each of the `read-tree`, the restore and the way back", "an assignment that is not exported leaves the restore on the worktree's own index"]) expect(rule, said).toContain(said);
     // The clone's limit, and the run across a change of what the repository installs.
     for (const said of ["A clone holds no file git ignores, so it serves a reading, or a run that needs none of those files.", "such as its lockfile", "label the run `unverified`, as rule 4 does"]) expect(rule, said).toContain(said);
     // The git a run calls answers from HEAD and the worktree's own index, so such a run takes the clone, and a run that also needs an installed dependency is `unverified`.

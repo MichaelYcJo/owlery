@@ -179,7 +179,7 @@ describe("what of the record the person has still to read or take before a merge
   });
 
   it("counts each step that stands left, and none that is taken", () => {
-    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [{ state: "left" }, { state: "taken" }, { state: "left" }] } }))).toEqual({ heavy: 0, steps: 2 });
+    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [{ ...step, state: "left" }, { ...step, state: "taken" }, { ...step, state: "left" }] } }))).toEqual({ heavy: 0, steps: 2 });
   });
 
   it("counts as left a step the worktree's record holds taken that the record at the head holds left or does not hold, and none the head holds taken too", () => {
@@ -189,7 +189,17 @@ describe("what of the record the person has still to read or take before a merge
     expect(unreadBeforeMerge(given({ committed: null, text: taken }))).toEqual({ heavy: 0, steps: 1 });
     expect(unreadBeforeMerge(given({ committed: taken, text: taken }))).toEqual({ heavy: 0, steps: 0 });
     // The step marked taken in the worktree counts once beside the steps the daemon last read left.
-    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [{ state: "taken" }, { state: "left" }] }, committed: left, text: taken }))).toEqual({ heavy: 0, steps: 2 });
+    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [{ ...step, state: "taken" }, { ...step, state: "left" }] }, committed: left, text: taken }))).toEqual({ heavy: 0, steps: 2 });
+  });
+
+  it("counts no step that files follow-up issues, left or marked taken with no commit yet, and still counts every other step and the heavy decisions beside it (#1790 S9)", () => {
+    const filing = { does: "File one follow-up issue for each open `should` of round 1 that goes to one: round-1#2.", how: "File an issue.", grounds: "Filing an issue leaves the machine.", by: "owlery" };
+    expect(unreadBeforeMerge(given({ read: { decisions: [], steps: [{ ...filing, state: "left" }] } }))).toEqual({ heavy: 0, steps: 0 });
+    expect(unreadBeforeMerge(given({ read: { decisions: [decision(1)], steps: [{ ...filing, state: "left" }, { ...step, state: "left" }] } }))).toEqual({ heavy: 1, steps: 1 });
+    // Step 1 files the issues and step 2 publishes the page: the mark of the first holds nothing, and the mark of the second holds the merge until a commit holds it.
+    const both = withStep(withStep("", filing), step);
+    expect(unreadBeforeMerge(given({ committed: both, text: withStepTaken(both, 1) }))).toEqual({ heavy: 0, steps: 0 });
+    expect(unreadBeforeMerge(given({ committed: both, text: withStepTaken(withStepTaken(both, 1), 2) }))).toEqual({ heavy: 0, steps: 1 });
   });
 
   it("counts no step as marked where the worktree holds no record, and nothing where the daemon read no record", () => {

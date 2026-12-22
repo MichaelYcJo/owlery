@@ -14,13 +14,19 @@ generates, copies or derives any part of it.
 
 **The record's fields stand in `aicd` blocks, and this section is the one statement of their grammar, which the pull request check reads.** An `aicd` block is a fenced block opened by a line of three backticks and `aicd`, with nothing before or after them, outside every other fence. The readers take a line of three backticks and `iadd` alike, the spelling a record written before the method's rename to AICD holds; a record is written with `aicd`. The first line of a block names its kind. `target:` opens the round's one block, which stands outside every finding and holds at most one `original:` line. `severity:` opens a finding's one block, which stands in the finding's `### <n>. <symptom>` section with its `location:` and `evidence:` lines, at most one `kind:` line, and at most one of a `regression:` and a `reopens:` line, and at most one `recurs:` line beside either. A `kind:` line names the read of the round that found the defect, as `skills/code-review/SKILL.md` *The record* states, and its value is one of `promise not shown`, `handover mismatch`, `decision changed`, `frame gap`, `unforeseen defect` and `acted-on record`, spelt exactly so; a block with no `kind:` line, as a record written before the line holds, reads as before. `verdict:` opens a finding's close block, at most one in its section, with its `answer:` line and a `location:` line where the fix went to a path the finding does not name. `confirms:` opens a confirmation's block outside every finding. Every line of a block is a field its kind takes, written `<key>: <value>` with the key exactly as this section spells it and the value matching the key's shape whole; a line that is not, a key over its count and a blank line are refused at their line, and the block is not read past it. Nothing outside a block is a field: a line shaped like one in prose decides nothing and is named by nothing, and where a field is owed its absence is refused. A finding with no close block is open. The record holds one `## Findings` heading, under which each `### <n>. <symptom>` heading opens a finding, and no two findings share a number. No `Record language` translates a key, a value's fixed words or the info string. A list of the ways a label is written grows by one row for every near miss a round finds and never converges, and a block leaves a reader nothing to guess: inside it every line is the form, and outside it none is (`skills/core/SKILL.md` *Judgment is spent where meaning is the question, and a script answers the rest*).
 
-**A finding's `verdict:` decides it, and severity is for people.** A finding with no close block is open; the fix pass's close block answers it with `fixed <commit>`, `rejected` (the finding does not hold, and `answer:` says why) or `deferred <home>`. `severity:` is `must` (fix before merge) or `should`
-(fix, or say why not); no script decides on the word, and the agents judge
-it. What this round confirmed holds is a `confirms:` entry of
+**A finding's `verdict:` decides it, and its `severity:` says whether the merge waits for its fix.** A finding with no close block is open; the fix pass's close block answers it with `fixed <commit>`, `rejected` (the finding does not hold, and `answer:` says why) or `deferred <home>`. `severity: must` is a
+finding that breaks a policy clause, leaves a *Done when* item or a decision
+of the issue unmet, or is otherwise a defect to fix before merge.
+`severity: should` is any other defect the release would ship. A round that
+doubts whether the issue is met without the fix writes `must`, since where
+Owlery's daemon runs the chain a `should` goes to a follow-up issue unless
+its fix is small, and in a pane the fix pass takes it. The agents judge
+which of the two a finding is, and the daemon decides on the word: it reads
+another word as it reads a `must`. What this round confirmed holds is a `confirms:` entry of
 `## Confirmations`, a difference that stands in the work item's records
 alone a row of `## Nits`, as `skills/code-review/SKILL.md` *The record*
 gives it, and what it could not judge a row of `## Not judged` with who
-answers it; none of them is a finding. A wrong sentence an agent reads and acts on is `should`. So is a wrong sentence of a work item's own record that a later step acts on, where its reader, acting on it, would do something wrong; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**, and the lines Owlery copies into the pull request's body join them: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, and a decision's words. A line that a check reads is the check's, which refuses it where it is malformed, so a round raises no finding on it. A sentence of such a record that restates another such record's fact and has drifted from it is a finding where its reader, acting on it, would do something wrong, answered by removing the copy and citing the home, never by correcting the copy, and a nit otherwise; one that has not drifted is no finding, since no template holds a place for a copy (`skills/implement/SKILL.md` *3. The SDD file set*). A sentence of a record no later step acts on is no finding where its only defect is that its wording differs from the code, and a sentence in any record that merely reads badly is not a finding.
+answers it; none of them is a finding. A wrong sentence an agent reads and acts on is `should`, unless it leaves the issue unmet. So is a wrong sentence of a work item's own record that a later step acts on, where its reader, acting on it, would do something wrong; the records a later step acts on are the list of `agents/proofer.md` *Rules*, in the rule that opens **A round reads the records a later step acts on**, and the lines Owlery copies into the pull request's body join them: the changelog, a finding's heading with its close's verdict, the newest verdict block of `inspection.md`, the newest run of `trail/gate.md`, and a decision's words. A line that a check reads is the check's, which refuses it where it is malformed, so a round raises no finding on it. A sentence of such a record that restates another such record's fact and has drifted from it is a finding where its reader, acting on it, would do something wrong, answered by removing the copy and citing the home, never by correcting the copy, and a nit otherwise; one that has not drifted is no finding, since no template holds a place for a copy (`skills/implement/SKILL.md` *3. The SDD file set*). A sentence of a record no later step acts on is no finding where its only defect is that its wording differs from the code, and a sentence in any record that merely reads badly is not a finding.
 
 **A finding's `location:` names where the defect shows, and a `fixed` commit
 touches it.** Its coordinates are each place the defect shows, and the file
@@ -108,12 +114,16 @@ commits it, once for the whole pass, before the verifying round starts,
 which can read only what a commit holds. It refuses the pass, and commits
 nothing of the record, where the record in the worktree differs from the
 committed one, where two blocks of the answer close one finding, where a
-block closes a finding the record does not hold open, and where the work
+block closes a finding the record does not hold open, where the work
 item's `gaps.md` does not read in the closing memo's form or the memo the
-branch held was removed. A finding stays
+branch held was removed, and where an open row of the memo, or a row the
+pass closed, does not open as `skills/implement/SKILL.md` *4. The closing
+memo — only what the diff cannot show* gives it, or names a phase, a
+commit or a path that is not there. A finding stays
 open until a fix pass's answer closes it, or the orchestrator's settlement
-rejects or defers it, whose close block Owlery writes for the settlement at
-the end of the finding's section too. A second
+rejects or defers it, or a settlement or a weighing sends it to a
+follow-up issue, whose close block Owlery writes at the end of the finding's
+section too. A second
 hand on a close block gives a reader nothing: made before Owlery's commit
 it leaves no trace in the history, and made after it the round pays one
 more record commit.

@@ -20,7 +20,8 @@ import type { ModelChoice } from "../shared/stage-models";
 import { composeBack } from "../shared/inspection-sheet";
 import { agentOf, rulesFileName, rulesText } from "./adapters/claude-roles";
 import { type ChainBase, standingOf } from "./chain/standing";
-import { ChainStop, gateAgainSays, gateNotRunSays, gateStoppedSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { ChainStop, chainStoppedSays, gateAgainSays, gateNotRunSays, gateStoppedSays, runnerUnreadSays, stageName, stoppedSays, twiceFailedWhy } from "./chain/says";
+import { COMMENTS_FOLDER, ROUNDS_FOLDER, batchFile, roundFile } from "./chain/record-names";
 import { ROUNDS_CEILING, type Standing, type Step, gateBefore } from "./chain/step";
 import { stepUnder } from "./chain/skeletons";
 import { type StagePrompt, promptText } from "./chain/prompts";
@@ -37,11 +38,12 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
 import { StageRangesStore } from "./stage-ranges";
 import { type OpenStage, openStagesOf, stagesOpen } from "./judged-models";
-import { type Workflow, stageFor } from "./workflow";
+import { BROAD_GATE_CHECK, type Workflow, stageFor } from "./workflow";
 import { type Ran, type StageLine, tellStage } from "./turn-socket";
 import type { Place } from "./stage-commit";
 import { modelsAsked, recordRouteJudgment, routeStage } from "./stages-before-build";
@@ -50,7 +52,8 @@ import { commentsRound, commentsStage } from "./comment-stages";
 import { gateOwed, inspectionStage, recordGate, recordVerdict } from "./stage-records";
 import { refuseUnlinked } from "./shot-links";
 import { writeWholeFile } from "./whole-file";
-import { worktreeHead } from "./commit-reads";
+import { newestCommitOf, worktreeHead } from "./commit-reads";
+import { namedCheck, testRunnerAt } from "./test-runner";
 import { repositoryOf } from "./worktree-repository";
 import { type CommandContext, type Here, Refusal, USAGE, acceptedHere, baseHere, here, inspectorHere, parsed, routedHere, runFolder, turnSocket, workflowHere } from "./chain-command-here";
 import { inTurn } from "./chain-command-own-ends";
@@ -108,9 +111,14 @@ function handed(context: CommandContext, workflow: Workflow, workItem: string, s
   return { agent: agentOf(stage), model, from, prompt: promptFile, rules: rulesFile };
 }
 
+/** The base whose `Test runner` a pane's chain reads: the one git reads the branch against, or null where the head stands in for a base nothing names (`chain-command-here.ts#baseHere`), since no reader takes the check from the branch's head. */
+function runnerBase(base: ChainBase): string | null {
+  return base.commit !== null || base.branch !== null ? base.reads : null;
+}
+
 /** The order's reading of the work item at the head, as a run of a chain reads it. */
 export async function standingHere(at: Here & { directory: string }, base: ChainBase): Promise<Standing> {
-  return standingOf(at.worktree, at.directory, at.head, base.named, "worktree");
+  return standingOf(at.worktree, at.directory, at.head, base.named, "worktree", [runnerBase(base)]);
 }
 
 /**
@@ -185,6 +193,20 @@ export function declared(at: Here): Here & { directory: string } {
 
 export const placeOf = (at: Here & { directory: string }): Place => ({ worktree: at.worktree, branch: at.branch, directory: at.directory });
 
+/**
+ * `placeOf` for a crafter's pass on a record of the work item, `record`, its
+ * path from the work item's directory, with the commit the pass started from
+ * (`stage-commit.ts#Place.started`). The command holds no head from before
+ * the pass, so it reads the branch for one: the newest commit that wrote the
+ * record the pass answers, which Owlery made before the pass, as the record
+ * of the round or the batch, or of an earlier pass on it, and which the pass
+ * writes no line of. A commit after it is read as the pass's.
+ */
+export async function passPlaceOf(at: Here & { directory: string }, record: string): Promise<Place> {
+  const started = await newestCommitOf(at.worktree, relative(at.worktree, join(at.directory, record)).split("\\").join("/"));
+  return { ...placeOf(at), ...(started === null ? {} : { started }) };
+}
+
 /** The round the person's word names in `--persons-word`, or null where the call gives none. It throws a `chain-command-here.ts#Refusal` with the usage for a value that is no round number in digits. */
 function personsWord(options: ReadonlyMap<string, string>): number | null {
   const word = options.get(PERSONS_WORD);
@@ -245,6 +267,10 @@ export function tell(context: CommandContext, line: StageLine): Promise<void> {
  * and no round record stands, it prints the step `build` with the phase and
  * the plan's phases, or `unplanned`, with a sentence (`BUILD_IN_A_PANE`),
  * and hands no stage: the crafter's build runs in the daemon's chain alone.
+ * Where the step is a check or the inspection and the memo the head holds has
+ * an open row the inspection cannot clear, it prints the step `memo` with the
+ * step it stands before (`before`), the round and the sentence the daemon's
+ * chain stops with (`memo-hold.ts#inspectionRowsStop`), and hands no stage.
  * Where the step is the inspection and the branch changed the inspector
  * module the work item's workflow names, it refuses with the paths it
  * changed and writes nothing (`chain-command-here.ts#inspectorHere`). Where
@@ -299,6 +325,10 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return none({ step: "cleared", round: step.round, commit: step.at });
   }
   if (step.is === "reviewed") return none({ step: "reviewed", round: step.round });
+  if (step.is === "gate" || step.is === "inspection") {
+    const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
+    if (stops !== null) return none({ step: "memo", before: step.is, round: step.round, says: chainStoppedSays(stops) });
+  }
   if (step.is === "gate") return none({ step: "gate", round: step.round, head: step.head, check: step.check });
   if (step.is === "fix-pass" && ceilingStops(context, step, word)) return none({ step: "ceiling", round: step.round, ceiling: ceilingOf(context), open: step.open });
   // The work item's choice of models and the base's list of accepted inspectors are read before a prompt is written, so a row or a list that refuses leaves no prompt behind.
@@ -306,7 +336,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
   const routed = (await routedHere(at)).get(ROLE_OF[step.is === "comments" ? "fix-pass" : step.is].stage) ?? null;
   // The pass of a batch of line comments is the crafter's, at the stage of the kind `fix-pass` of the newest round, or of round 0 (`comment-stages.ts#commentsRound`).
   if (step.is === "comments") {
-    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `comments-${String(step.batch)}`, (await commentsStage(await passPlaceOf(at, join(COMMENTS_FOLDER, batchFile(step.batch))), standing, step, base, listsHere(context))).prompt, routed);
     return { printed: { step: "comments", batch: step.batch, open: step.open, ...given }, stage: { kind: "fix-pass", round: commentsRound(standing), model: given.model } };
   }
   // The inspection runs under a module the branch has not changed, so a module it changed leaves no prompt behind either.
@@ -316,7 +346,7 @@ async function stepHere(context: CommandContext, found: Here, options: ReadonlyM
     return { printed: { step: "round", round: step.round, target: step.target, ...given }, stage: { kind: "round", round: step.round, model: given.model } };
   }
   if (step.is === "fix-pass") {
-    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(placeOf(at), standing, step, base, listsHere(context))).prompt, routed);
+    const given = handed(context, workflow, workItem, "fix-pass", `fix-pass-${String(step.round)}`, (await fixPassStage(await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round))), standing, step, base, listsHere(context))).prompt, routed);
     return { printed: { step: "fix-pass", round: step.round, open: step.open, reversals: step.reversals.map(({ id }) => id), chains: standing.atThird.map(({ findings }) => findings), ...given }, stage: { kind: "fix-pass", round: step.round, model: given.model } };
   }
   const { prompt, target } = await inspectionStage(placeOf(at), standing, step, base);
@@ -448,7 +478,7 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
   const step = owes((await owedHere(context, at, standing)).step, "fix-pass", "fix-pass");
   if (ceilingStops(context, step, word)) throw new Refusal(ceilingRefusesSays(step.round, ceilingOf(context)));
   try {
-    const place = placeOf(at);
+    const place = await passPlaceOf(at, join(ROUNDS_FOLDER, roundFile(step.round)));
     const committed = await fixPassCommitted(place, standing, step);
     const { open } = await recordFixPass(place, standing, step, { committed, answer, builtBy: by });
     const commit = await worktreeHead(at.worktree);
@@ -511,7 +541,9 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * (`gate-leftovers.ts#withLeftClause`), which the refusal carries. Before the
  * command starts it reads the command of every check of the module, and
  * refuses where one is missing, naming the check and the key
- * (`stage-records.ts#gateOwed`). A pass
+ * (`stage-records.ts#gateOwed`). Where it runs the broad gate because the
+ * base's `Test runner` did not read, it says why on the error output first
+ * (`chain/says.ts#runnerUnreadSays`). A pass
  * whose notes hold a line the record's reader refuses is refused with the
  * reader's sentence, followed by the clause of what it left. Every other end is refused with what the last run
  * printed after the sentence, which names both runs where there were two,
@@ -520,7 +552,8 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * the base's list of accepted inspectors leaves the module out or does not
  * read (`chain-command-here.ts#acceptedHere`), where the workflow or the
  * module does not read and where the branch changed the module
- * (`chain-command-here.ts#inspectorHere`).
+ * (`chain-command-here.ts#inspectorHere`). It refuses in the same way over an
+ * open row of the head's memo that `owed` prints the step `memo` for.
  */
 export async function gate(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -533,6 +566,9 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
   await inspectorHere(at, base, owedNow.workflow);
   const place = placeOf(at);
   const { check } = step;
+  const stops = await inspectionRowsStop({ worktree: at.worktree, directory: at.directory, head: standing.head });
+  if (stops !== null) throw new Refusal(chainStoppedSays(stops));
+  if (check === BROAD_GATE_CHECK.name && standing.testRunnerUnread !== null) context.say(runnerUnreadSays(standing.testRunnerUnread));
   const first = await gateRun(context, at.worktree, place, standing, base, check, false);
   let passed = first;
   let earlier: { says: string; left: string | null } | null = null;
@@ -661,7 +697,9 @@ export async function inspect(context: CommandContext, args: readonly string[]):
  * writes no file, where the list of accepted inspectors the base holds, read
  * at the base `owed` reads (`chain-command-here.ts#baseHere`), leaves out the
  * module the work item's workflow names, or does not read
- * (`chain-command-here.ts#acceptedHere`).
+ * (`chain-command-here.ts#acceptedHere`). The inspection section names the
+ * check that base names in `Test runner` (`test-runner.ts#testRunnerAt`), and
+ * none where the head stands in for a base nothing names (`runnerBase`).
  */
 export async function body(context: CommandContext, args: readonly string[]): Promise<object> {
   parsed(args, []);
@@ -672,7 +710,9 @@ export async function body(context: CommandContext, args: readonly string[]): Pr
   } catch (error) {
     throw new Refusal(`${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}, so the body has no inspection to carry.`);
   }
-  await acceptedHere(at, await baseHere(context, at, undefined));
+  const base = await baseHere(context, at, undefined);
+  await acceptedHere(at, base);
+  records = { ...records, testRunner: namedCheck(await testRunnerAt(at.worktree, [runnerBase(base)])) };
   const back = composeBack(await backRecords(at.worktree, at.directory, at.head, null), [], 0);
   const text = `${[inspectionSection(records), backSection(back, records.directory), ...(records.shots === null ? [] : [records.shots])].join("\n\n")}\n`;
   try {

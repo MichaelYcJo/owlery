@@ -24,6 +24,7 @@ import { judgedRoutingText, routingText } from "../src/daemon/chain/routing";
 import { takenWorkSays } from "../src/daemon/chain/standing";
 import { type HandedCheck, batchRecordText } from "../src/daemon/comment-batch";
 import { cleanups, watchedGit, daemonWithoutBranch, noBranchWorld } from "./daemon-run";
+import { baseNames } from "./test-runner-merge-cases";
 import { world } from "./worlds";
 
 /** The world of `daemonWithoutBranch`, built once for this file. */
@@ -251,13 +252,18 @@ describe("the records of the back of an inspection", () => {
   const NAME = "1795400730-cleared-work";
   const headOf = (folder: string): string => git(folder, "rev-parse", "HEAD").trim();
 
-  it("answers a `readBackRecords` with what the records of the work item's directory say at its branch's head, with the empty value for a work item with no directory, and with an error for an id it lists no work item under and for a branch whose head it cannot read", async () => {
+  it("answers a `readBackRecords` with what the records of the work item's directory say at its branch's head, with the check its base names in `Test runner` where it names one, with the empty value for a work item with no directory, and with an error for an id it lists no work item under and for a branch whose head it cannot read", async () => {
     const { made, c, workItems } = await standing(cleanups, ["Cleared work", "No directory", "Gone branch"], { world: threeWork, commitPollMs: 60_000 });
     const [a, b, gone] = workItems as [(typeof workItems)[number], (typeof workItems)[number], (typeof workItems)[number]];
     const gate = commitInspection(a.worktree, { workItem: NAME, branch: branchOf(a), base: a.baseCommit });
     const cleared = await c.asked({ type: "readBackRecords", requestId: 1, workItemId: a.id });
     expect(cleared).toMatchObject({ type: "backRecords", requestId: 1, workItemId: a.id, records: { head: headOf(a.worktree), record: { commit: gate, branch: a.branch, item: NAME, gate, rounds: 1 }, lapsedBy: null, refusals: [], unreadRefusals: 0 } });
     expect(cleared.type === "backRecords" ? cleared.records.rounds.map(({ round, findings }) => [round, findings]) : null).toEqual([[1, []]]);
+    // The base names no check, and then one, which the next read gives.
+    expect(cleared).not.toHaveProperty("records.testRunner");
+    baseNames(made.repo, "main", "suite");
+    expect(await c.asked({ type: "readBackRecords", requestId: 5, workItemId: a.id })).toMatchObject({ type: "backRecords", records: { head: headOf(a.worktree), testRunner: "suite" } });
+    baseNames(made.repo, "main", null);
     // Round 1 read the commit of the routing, the one below its own record's.
     expect(cleared.type === "backRecords" ? cleared.records.left : null).toEqual([
       { kind: "round", round: 1, paths: ["trail/rounds/round-1.md"], read: git(a.worktree, "rev-parse", `${gate}~1`).trim() },

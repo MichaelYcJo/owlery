@@ -21,8 +21,8 @@ const first: WorkItem = { ...LOGIN, inspection: null, chain: null, pullRequest: 
 describe("the control of the way back to a cleared inspection", () => {
   it("names the inspection the work item offers on its button, with a title that says what a press starts, and nothing where it offers none", () => {
     expect([NEW_INSPECTION, FIRST_INSPECTION]).toEqual(["New inspection", "First inspection"]);
-    expect(newInspectionShown(lapsed, null)).toEqual({ offered: "new", words: "New inspection", title: "Start the work item's chain for a new inspection of its branch's head: a review round over what changed where one is owed, the broad gate and the inspector", waiting: false, refusal: "" });
-    expect(newInspectionShown(first, null)).toEqual({ offered: "first", words: "First inspection", title: "Start the work item's chain for its branch's first inspection: round 1 over the branch since its base, the broad gate and the inspector", waiting: false, refusal: "" });
+    expect(newInspectionShown(lapsed, null)).toEqual({ offered: "new", words: "New inspection", title: "Start the work item's chain for a new inspection of its branch's head: a review round over what changed where one is owed, each check owed on this machine and the inspector", waiting: false, refusal: "" });
+    expect(newInspectionShown(first, null)).toEqual({ offered: "first", words: "First inspection", title: "Start the work item's chain for its branch's first inspection: round 1 over the branch since its base, each check owed on this machine and the inspector", waiting: false, refusal: "" });
     expect(newInspectionShown({ ...lapsed, inspection: { ...LAPSED, state: "cleared", why: null } }, null)).toBeNull();
     expect(newInspectionShown({ ...lapsed, chain: { state: "running", says: "", stages: [], since: 1 } }, null)).toBeNull();
   });

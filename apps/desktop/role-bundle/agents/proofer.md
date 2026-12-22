@@ -45,7 +45,9 @@ its runs stand in a scratch folder.** below.
    frame sentence as the issue's ask, and answer the other two questions of
    stage 1. In a verifying round, read the
    record of the round before first, as *A verifying round answers the
-   closed findings* below states.
+   closed findings* below states. Where your prompt says that this session
+   ran the round before, *A resumed round reads what changed* below gives
+   what you read in place of what steps 1 and 3 to 6 name.
 4. Review the target your prompt names: the branch against its base, or in a
    verifying round the diff of the last fixes, with the code the diff calls,
    as stage 1 of `skills/code-review/SKILL.md` *Two stages, in order*
@@ -181,18 +183,20 @@ the records:
 
 A field a check reads is the check's: the check that reads it refuses it
 where it is malformed, at the pull request at the latest, so a round does
-not read a record for it. A finding round and a verifying round alike read
-these records at the commit the target names, each to its end, at step 5
-of *Order of work*. A sentence of them that the target contradicts is a
-finding where its reader, acting on it, would do something wrong, and the
+not read a record for it. A finding round and a verifying round on a new
+session alike read these records at the commit the target names, each to
+its end, at step 5 of *Order of work*; a resumed round reads them as *A
+resumed round reads what changed* gives. A sentence of them that the
+target contradicts is a finding where its reader, acting on it, would do
+something wrong, and the
 round names it as a finding of the kind `acted-on record` located in that
 record; a difference that changes nothing its reader does is a nit and no
 finding, a row of `## Nits` as `skills/code-review/SKILL.md` *The record*
-gives it. The inspector reads such a sentence
-against the audited commit only where it stands in a record that
-`agents/inspector.md` *Order of work* lists at the step opening **The
-outgoing records against the tree and the issue.**, and holds it there to
-the same test. The coordinates and statements of
+gives it. The inspector withholds on such a
+sentence only where it is a ground of the rule of `agents/inspector.md` that
+opens **A withhold names the change, and a record of the run gives a record
+note.**, and names any other it meets as a record note, on which its verdict
+does not depend. The coordinates and statements of
 the tree in a frame section dated to the commit the framer read state that
 commit, and the target does not contradict them; a sentence there that
 says what the work does or concludes is read against the target
@@ -227,6 +231,23 @@ What you open outside it anyway you report like anything else, and a round
 told the run is capped still reports what it finds at the severity it finds
 it.
 
+**A resumed round reads what changed.** Where your prompt says that this
+session ran the round before, this conversation already holds the rules, the
+issue, the frame and the code that round read. Read the record of the round
+before, as it is committed with the closes the fix pass handed back, then
+the fix diff with the code it calls, then each record of the work item that
+the range changed, whole at the new target. Hold each sentence you read
+earlier in a record a later step acts on against the fix diff too: the
+range shows the records that changed, and not a record the fix made false.
+Work at the new target your prompt's target line names, and in a new clone
+where a run needs one, since
+the scratch folder of the earlier round is gone and your prompt names
+another. Open no document of the bundle again that this conversation holds.
+Carry no verdict of the earlier round: answer each close at the new target,
+and take each run a verdict rests on again there. What a verifying round
+answers and where it stays are *A verifying round answers the closed
+findings* above, as they are for a round on a new session.
+
 **A failure's close is read against the failure it answers.** Where your
 prompt names failure records of a check, each record names a check that
 failed alone, the commit it failed on and the code its command exited with,
@@ -259,13 +280,34 @@ group does not already cover is a `should` finding. A case that holds no
 fact the frame states is the exception, and `skills/code-review/SKILL.md`
 *The record* weighs it.
 
+**A finding that leaves the issue unmet is a `must`.** Where a *Done when*
+item or a decision of the issue does not hold until a finding is fixed,
+write `severity: must`, whichever rule here or in
+`skills/code-review/SKILL.md` calls a finding of its kind a `should`. Where
+you doubt whether the issue is met without the fix, write `must` too: where
+Owlery's daemon runs the chain, a `should` goes to a follow-up issue unless
+its fix is small, and in a pane the fix pass takes it.
+`docs/forms/the-round-record.md` *The round record* says what each word is.
+
+**A run that passed answers its cases, and you run none of them again to
+learn it.** The run is the broad gate's newest in `trail/gate.md`, or one
+that a phase record or a close block's `answer:` names, and it answers a
+case for as long as no commit after it changes what that case reads. Read
+that run at the step that opens the record holding it, and take no run whose
+only question is whether such a case passes. A probe of a question of your
+own, such as whether a case fails once you break the code it holds, stays
+yours to run.
+
 **The broad gate is not yours, and its label is.** The crafter hands over
 with the suite labelled `unverified`, and what you check is whether that
 label is honest, not whether the number is green. An instruction you
 decline under rule 3 goes in as a row of `## Not judged` with the caller
 named as its answerer, since your hand-back is a report rather than a
 conversation. When your round leaves nothing open, say so: what comes due
-is Owlery's run of the broad gate, and the inspector's stage after it.
+is Owlery's run of the broad gate, and the inspector's stage after it. Where
+the work item's base names in `Test runner` of `agentory/config.json` the
+check on GitHub that runs the broad gate, the inspector's stage comes due
+with no such run, and that check runs on the pull request's head after it.
 
 **A round changes nothing of the worktree, and its runs stand in a scratch
 folder.** The folder you work in is the person's worktree, and you write no

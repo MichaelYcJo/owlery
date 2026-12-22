@@ -103,7 +103,7 @@ export function gateRecord(workItem: string, runs: readonly (readonly [head: str
   return [`# Broad gate: ${workItem}\n`, ...runs.map(([at, base]) => ["```aicd", `run: ${at} against ${base}`, "```", ""].join("\n"))].join("\n");
 }
 
-/** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the two tables, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
+/** A run's section of an inspection as `role-bundle/templates/records/sdd-inspection.md` shapes it: the heading, the three tables, the last of which the line `No record note.` stands in place of, and one verdict block of the target line, a `confirms:` line for each finding given, and the verdict, `cleared` where none is given. */
 export function runSection(given: { heading: string; target: string }, verdict = "cleared", confirms: readonly string[] = []): string {
   return [
     given.heading,
@@ -114,11 +114,15 @@ export function runSection(given: { heading: string; target: string }, verdict =
     "|---|---|---|---|",
     "| The greeting ends with a full stop | `trail/rounds/round-1.md:9` | `feature.txt:1` | holds |",
     "",
-    "### The parties",
+    "### The change against the issue",
     "",
-    "| Party | Says | Agrees with | Disagrees with |",
-    "|---|---|---|---|",
-    "| the build | The branch adds a greeting | the last round | none |",
+    "| Item of the issue or decision | Read against | Result |",
+    "|---|---|---|",
+    "| The branch adds a greeting | `feature.txt:1` | holds |",
+    "",
+    "### Record notes",
+    "",
+    "No record note.",
     "",
     "```aicd",
     `target: ${given.target}`,
@@ -373,8 +377,12 @@ export function phaseRecord(phase: number): string {
 /** A work item's closing memo, from the worktree's top. */
 export const MEMO = `${DIRECTORY}/gaps.md`;
 
+/** A closing memo whose rows are those given, their ids counted from 1, each open where it is given no `closure`. The block of row 1 opens at line 5. */
+export const memoOf = (...rows: readonly { answerer: string; closure?: string }[]): string =>
+  ["# Closing memo", "", "## Not verified", "", ...rows.flatMap(({ answerer, closure }, index) => ["```aicd", `unverified: ${String(index + 1)}`, "item: The run on the real path.", `answerer: ${answerer}`, ...(closure === undefined ? ["state: open"] : ["state: closed", `closure: ${closure}`]), "```", ""])].join("\n");
+
 /** A closing memo of one open row, in the form the settle reads (`closing-memo.ts`), which a crafter stage's record commit lets through. */
-export const READING_MEMO = ["# Closing memo", "", "## Not verified", "", "```aicd", "unverified: 1", "item: The run on the real path.", "answerer: the orchestrator", "state: open", "```", ""].join("\n");
+export const READING_MEMO = memoOf({ answerer: "the person" });
 
 /** A closing memo in the form before this one, whose table's head stands at line 5, which a crafter stage's record commit refuses. */
 export const OLD_FORM_MEMO = ["# Closing memo", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| The run on the real path. | the orchestrator |", ""].join("\n");
@@ -389,7 +397,7 @@ export const OLD_FORM_SAYS = oldFormSays(MEMO);
 export const OLD_FORM_STOPS = `${OLD_FORM_SAYS}. ${MEMO_HOLDS}`;
 
 /** The line of a crafter stage's prompt that names why its memo would stop its record commit (`chain/prompts.ts#memoLine`). */
-export const memoSaid = (says: string): string => `\n- Owlery would not commit this stage's record as the worktree stands: ${says}. It commits the record only once the memo reads, so mend the memo in this stage.\n`;
+export const memoSaid = (says: string, until = "the memo reads"): string => `\n- Owlery would not commit this stage's record as the worktree stands: ${says}. It commits the record only once ${until}, so mend the memo in this stage.\n`;
 
 /** A crafter's build of the phase its prompt names: it commits one file of code and writes the phase's record in the directory the prompt names; a fix pass's prompt it answers as `fixes` does, with the answer it gives. */
 export function builds(cwd: string, prompt: string): string | undefined {
@@ -410,7 +418,7 @@ export interface Roles {
   crafter?: CrafterWork;
   /** What the crafter's answer opens with, before what its work gave, such as a question. Absent, that the pass is done. */
   crafterSays?: (prompt: string) => string;
-  /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
+  /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open `should` a weighing names is weighed `fix`, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
   orchestrator?: (prompt: string) => string;
   /** The inspector's answer to an inspection's prompt. Absent, it is its run's section with the verdict `cleared`, which confirms each finding the prompt owes a confirmation. */
   inspector?: (given: { run: number; heading: string; target: string; owed: string[] }, prompt: string) => string;
@@ -466,13 +474,23 @@ export function givenSettlement(prompt: string): { round: number; open: number[]
   return { round: Number(round), open: [...open.matchAll(/\d+/gu)].map(([digits]) => Number(digits)), offered: offered.split(/, | or /u) };
 }
 
-/** The orchestrator's settlement of one open finding, as its answer holds one. */
+/** What a weighing's prompt gave (`chain/should-weighing.ts#weighingPrompt`): the round, the open `should` findings it asks the orchestrator to weigh and the round's other open findings, or null for another prompt. */
+export function givenWeighing(prompt: string): { round: number; asked: number[]; others: number[] } | null {
+  const [, round = ""] = /^The weighing after review round (\d+) /mu.exec(prompt) ?? [];
+  if (round === "") return null;
+  const numbers = (line: RegExp): number[] => [...(line.exec(prompt)?.[1] ?? "").matchAll(/\d+/gu)].map(([digits]) => Number(digits));
+  return { round: Number(round), asked: numbers(/^- The round's record: `.*`, whose open `should` findings? you weigh (?:is|are) (.*)$/mu), others: numbers(/^- Its other open findings?, which the fix pass takes whatever you answer: (.*)$/mu) };
+}
+
+/** The orchestrator's settlement of one open finding, or its weighing of one, as its answer holds one. */
 export function settlementBlock(finding: number, settles: string, grounds = `Finding ${String(finding)}'s settlement stands on \`frame/design.md\`.`): string {
   return ["```aicd", `settles: ${String(finding)} ${settles}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
-/** The answer of the orchestrator that sees the rounds converge, settles each open finding `fix`, or `defer` where the settlement offers nothing else, finds that no open finding changes the design, and finds each question answered in the tree. */
+/** The answer of the orchestrator that sees the rounds converge, weighs each open `should` it is asked `fix`, settles each open finding `fix`, or `defer` where the settlement offers nothing else, finds that no open finding changes the design, and finds each question answered in the tree. */
 export function judges(prompt: string): string {
+  const weighing = givenWeighing(prompt);
+  if (weighing !== null) return weighing.asked.map((finding) => settlementBlock(finding, "fix", `Finding ${String(finding)}'s fix is one line, which a case holds.`)).join("\n");
   const settlement = givenSettlement(prompt);
   if (settlement !== null) return settlement.open.map((finding) => settlementBlock(finding, settlement.offered.includes("fix") ? "fix" : "defer")).join("\n");
   if (asksFold(prompt)) return `I read the round and the frame.\n\n${foldBlock("no")}`;

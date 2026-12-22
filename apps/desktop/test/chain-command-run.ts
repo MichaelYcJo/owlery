@@ -126,14 +126,15 @@ export async function commandOn(cleanups: Cleanups, options: { env?: Record<stri
 /**
  * Runs a chain to an inspection through the command, in the order `owed` names: the
  * routing, round 1 with no finding, the broad gate and the inspection, with the
- * answers a proofer and an inspector that find nothing give. Gives the cleared
- * commit.
+ * answers a proofer and an inspector that find nothing give. `gated` false
+ * runs no broad gate, where the base names the check that runs it. Gives the
+ * cleared commit.
  */
-export async function inspectThrough(on: Awaited<ReturnType<typeof commandOn>>, inspectedBy = "agent-inspector"): Promise<string> {
+export async function inspectThrough(on: Awaited<ReturnType<typeof commandOn>>, inspectedBy = "agent-inspector", gated = true): Promise<string> {
   await on.said(["start"]);
   const round = await on.said(["owed"]);
   await on.said(["round", on.answer("round-1.md", clean(givenRound(readFileSync(round.prompt ?? "", "utf8"))))]);
-  await on.said(["gate"]);
+  if (gated) await on.said(["gate"]);
   const inspection = await on.said(["owed"]);
   await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(readFileSync(inspection.prompt ?? "", "utf8")))), "--inspected-by", inspectedBy, "--model", "owl-large"]);
   return inspection.commit ?? "";

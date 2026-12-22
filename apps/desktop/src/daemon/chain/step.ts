@@ -17,20 +17,22 @@
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 //
 // Once the rounds settle the chain owes the checks of the work item's
-// inspector module, the repository's broad gate among them, which are no
-// session: `daemon-gate.ts#GateSubject.runGate` runs one check's command at
-// each step, the first of the module's list that does not hold
-// (`checkOwed`), and the chain reads whether each holds at the branch's
+// inspector module, the repository's broad gate among them unless the work
+// item's base names the check on GitHub that runs it
+// (`Standing.testRunner`), which are no session:
+// `daemon-gate.ts#GateSubject.runGate` runs one check's command at each
+// step, the first of the module's list that does not hold (`checkOwed`), and the chain reads whether each holds at the branch's
 // head, where no path of the check's input, as `Check inputs` of the records
 // root's `config.json` names it (`gate-checks.ts#checkInputOf`), differs since
 // its newest passed run, and no commit of the branch's own since that run
-// changed one. Where every check holds the chain owes the inspection, an inspector's session on
+// changed one. Where the order owes no check the chain owes the inspection, an inspector's session on
 // the newest commit that only the closing records follow
 // (`Standing.inspected`,
 // `daemon-chain-run.ts#ChainRunSubject.runInspection`), until the newest
 // verdict block of the work item's inspection clears that commit, or a
 // commit before it whose inspection holds at the head, as after a merge of
-// the base whose resolution git made. The step `cleared` then
+// the base whose resolution git made, unless that merge brought the name of
+// a check whose steps the branch changed. The step `cleared` then
 // owes the pull request stage where the work item's routing sends it to a
 // pull request and the pull request the daemon stores does not carry the
 // branch's head (`pull-request.ts#pullRequestOwed`): no step of the order,
@@ -49,11 +51,15 @@
 // orchestrator adds one step before them, the orchestrator's judgment,
 // which writes those rows.
 //
-// The order is code and five things are the orchestrator agent's: which
+// The order is code and six things are the orchestrator agent's: which
 // route a work item takes where the person left it to the orchestrator,
 // owed as the step `route` before the first stage that route changes
-// (`stepOwed`); whether the rounds are converging, asked before a fix pass
-// on the record of round 2 or a later round below the ceiling where no open
+// (`stepOwed`); which open `should` findings of a round the fix pass fixes
+// and which go to a follow-up issue, asked before a fix pass where the
+// rounds go on (`gateBefore`, `should-weighing.ts`); whether the rounds are
+// converging, asked after that and before a fix pass
+// on the record of round 2 or a later round below the ceiling that leaves a
+// finding other than a `should` open, where no open
 // finding of that round is at a chain's third finding, which the daemon
 // decides itself (`finding-chains.ts`, `gateBefore`); how a round's open
 // findings other than a `should` are settled, fixed, rejected or carried to
@@ -78,7 +84,8 @@
 // first start writes (`routing.ts`), a stage's prompt (`prompts.ts`), the
 // orchestrator's
 // judgments (`judgments.ts`), its settlement of a round's open findings
-// (`settlement.ts`), the chains of findings the round records make
+// (`settlement.ts`), its weighing of a round's open `should` findings
+// (`should-weighing.ts`), the chains of findings the round records make
 // (`finding-chains.ts`), the questions of an inspector it carries to the person
 // (`carried.ts`), what the daemon's chain does at the gate's step and after
 // a check failed alone (`failed-gate.ts`), the reading of a stage's answer
@@ -132,7 +139,7 @@ export interface Fold {
   grounds: string;
 }
 
-/** A value an open finding of a round is settled with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision, each the orchestrator's, or, for a `should`, sent to a follow-up issue the person files, which Owlery alone writes (`settlement.ts#followUpsOf`). */
+/** A value an open finding of a round is settled with: fixed by the fix pass, rejected as not holding, or deferred to the person under a heavy decision, each the orchestrator's, or, for a `should`, sent to a follow-up issue the person files, which Owlery alone writes in a settlement (`settlement.ts#followUpsOf`) and the orchestrator answers in a weighing (`should-weighing.ts`). */
 export type Settles = "fix" | "reject" | "defer" | "follow-up";
 
 /** An inspector's question the orchestrator carried to the person, as the record of decisions holds it (`carried.ts#carriedOf`): the id of its decision and the question. */
@@ -154,6 +161,9 @@ export interface Settlement {
   round: number;
   settled: Settled[];
 }
+
+/** The weighing of a round's open `should` findings before a fix pass, as the record of decisions holds it (`should-weighing.ts#weighingsOf`), in a settlement's shape: each finding it names is `fix` or `follow-up`. It is no settlement, and ends no round. */
+export type Weighing = Settlement;
 
 export interface Standing {
   /** The round records the branch's head holds, the lowest round first. */
@@ -186,7 +196,11 @@ export interface Standing {
   sinceGate: string[];
   /** The paths of the gate's input, selected as `sinceGate`'s are, at which a merge of the base after the gate's commit left the head without the base's content (`commit-reads.ts#pathsDroppedSince`, read from the gate's commit to the head against `base` by trees alone), and none where `gateCommit` is null: no inspection of the gate's commit can hold at such a head. */
   droppedSinceGate: string[];
-  /** The commit, whole, the inspection is owed on: the gate's commit where no path but a closing record differs between it and the head, and otherwise the newest commit on the head's own line after the gate's commit that changes a path that is no closing record (`commit-reads.ts#newestCommitOutside`), or the head where that line holds none. Null where `gateCommit` is null. */
+  /** The name of the check on GitHub that the work item's base names in `Test runner` as the one that runs the broad gate's command, and null where it names none, where the key's value does not read and where git cannot read the base (`standing.ts#standingOf`). Under a name the order owes no run of the broad gate (`checkOwed`). */
+  testRunner: string | null;
+  /** Why the base's `Test runner` names no check though it does not read as one that names none: the sentence of a value that does not read or of a base git cannot read (`test-runner.ts#testRunnerAt`). The broad gate then runs as where no check is named. Null otherwise. */
+  testRunnerUnread: string | null;
+  /** The commit, whole, the inspection is owed on. Where the base names no check in `Test runner`: the gate's commit where no path but a closing record differs between it and the head, or the newest merge on the head's own line after it where one stands, and otherwise the newest commit on the head's own line after the gate's commit that is a merge or changes a path that is no closing record (`commit-reads.ts#newestCommitOutside`), or the head where that line holds none, and null where `gateCommit` is null. Where it names one (`testRunner`): the newest such commit on the head's own line after the commit the head last shared with `base`, or the head where that line holds none or the two share no commit, whatever runs the gate's record holds. No merge follows that commit, so an inspection that clears it holds at the head. */
   inspected: string | null;
   /** Why the declaration of the gate's input was not read, so `sinceGate` was read with every path outside the work item's directory as the input: `records-place.ts#gateInputOf`'s sentence, read whether or not a run stands, or git's refusal of a pathspec, which git is asked of only where `gateCommit` is a commit. Null where the declaration was read and where none stands. */
   gateInputUnread: string | null;
@@ -196,7 +210,7 @@ export interface Standing {
   clearedCommit: string | null;
   /** The commit, whole, that the newest of those verdict blocks names, whatever its verdict reads. Null where no verdict stands and where the repository holds no commit of that name. */
   verdictCommit: string | null;
-  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`): its paths, the closing records among them, and each merge after it whose resolution cannot be read, so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` is null. */
+  /** Where the inspection of `clearedCommit` lapsed by the branch's head (`commit-reads.ts#pathsSinceCleared`, read against `base`): its paths, the closing records among them, each merge after it whose resolution cannot be read, and each path the branch changed that may hold the steps of a check the base came to name in `Test runner` since that commit (`standing.ts#standingOf`), so a cleared head reads the commits after the cleared commit as any other does. Null where `clearedCommit` is null, where the head does not hold it, and where `gateCommit` and `testRunner` are both null. */
   sinceCleared: LapsedPath[] | null;
   /** The route's `Review` answer, as the work item's `routing.md` at the branch's head reads through `routing-declaration.ts#routeRows`, and `through the review chain` where the head holds no routing that reads as a declaration. */
   review: RouteRows["review"];
@@ -222,6 +236,10 @@ export interface Standing {
   unconverged: number[];
   /** The settlements that stand, in the record's order: each that the record of decisions holds (`settlement.ts#settlementsOf`) whose round's record, as the branch's head holds it, closes each finding it rejects `rejected` and each it defers or sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a settlement whose commit a cut kept from the head is asked again. */
   settlements: Settlement[];
+  /** The numbers of the last round's open findings whose `severity:` reads `should`, the lowest first (`settlement.ts#followUpsOf`), and none where no round record stands. */
+  shoulds: number[];
+  /** The weighings that stand, in the record's order: each that the record of decisions holds (`should-weighing.ts#weighingsOf`) whose round's record, as the branch's head holds it, closes each finding it sends to a follow-up issue `deferred decision <id>` (`settlement.ts#settlementStands`), so a weighing whose commit a cut kept from the head is asked again. */
+  weighings: Weighing[];
   /** The chains of the last round's open findings that are at their third finding (`finding-chains.ts#chainsOf`, `#atThird`), read from `rounds`, in the order of the findings' numbers, and none where no round record stands. */
   atThird: FindingChain[];
   /** Whether the newest verdict block of the inspection reads `undecided` and no commit of the orchestrator's ruling on an inspector's question follows the commit that wrote it on the branch's own line, so that verdict's question is owed its ruling (`inspectionBefore`). False where the newest verdict reads otherwise. */
@@ -337,11 +355,14 @@ export function gateHolds(standing: Pick<Standing, "gateCommit" | "sinceGate" | 
  * gate where `gateHolds` does not hold and another check where its
  * `CheckStanding` does not. The broad gate is owed where it does not hold
  * whatever the list names, so no inspection is owed where its run does not
- * hold. A step runs one check, so a check after a failed one in the list
- * does not run.
+ * hold. Where the work item's base names the check on GitHub that runs it
+ * (`Standing.testRunner`), the broad gate is never owed: that check runs on
+ * the pull request's head, and the merge waits for it
+ * (`pull-request.ts#mergeOwed`). A step runs one check, so a check after a
+ * failed one in the list does not run.
  */
-export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCommit" | "sinceGate" | "droppedSinceGate" | "directory">): string | null {
-  const broad = gateHolds(standing);
+export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "testRunner" | "gateCommit" | "sinceGate" | "droppedSinceGate" | "directory">): string | null {
+  const broad = standing.testRunner !== null || gateHolds(standing);
   for (const { name } of standing.checks) {
     const beyond = standing.beyond.find((check) => check.name === name);
     if (beyond === undefined ? !broad : !beyond.holds) return name;
@@ -417,7 +438,9 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  *   owes none.
  * - A check of the work item's inspector module does not hold at the
  *   branch's head (`checkOwed`): the gate, on that head, of the first such
- *   check in the module's list.
+ *   check in the module's list. Where the base names the check on GitHub
+ *   that runs the broad gate (`Standing.testRunner`), the broad gate is none
+ *   of them, and the module's other checks are.
  * - The newest verdict block of the inspection does not clear the commit
  *   the inspection is owed on (`Standing.inspected`), the newest that only
  *   the closing records follow, or a commit before it whose inspection
@@ -428,14 +451,17 @@ export function checkOwed(standing: Pick<Standing, "checks" | "beyond" | "gateCo
  *   merge's resolution does where it moves a path the pull request still
  *   changes, or takes the pull request's change back at a path the base
  *   never moved, or, at a path the base moved, takes back to the base's
- *   content a change the inspected commit made. The inspection, on that
+ *   content a change the inspected commit made, or as a merge of the base
+ *   does that brings another name in `Test runner` to a branch that changes
+ *   a workflow or an action. The inspection, on that
  *   commit, naming the findings owed a confirmation.
  * - Otherwise the step is `cleared`, at the commit the verdict clears. A
  *   merge of the base whose resolution git made owes the gate again where
- *   it brought a path of the gate's input, and no inspection.
+ *   it brought a path of the gate's input and the base names no check in
+ *   `Test runner`, and no inspection but the one such a name owes.
  *
- * So no inspection is asked for a commit at which a check's newest run
- * does not hold, and none while a decision stands `reversed` or a commit is
+ * So no inspection is asked for a commit at which the newest run of a check
+ * the order owes does not hold, and none while a decision stands `reversed` or a commit is
  * unread. A commit after the gate's commit that changes the work item's
  * records alone, a decision's, an answer's or a routing's, owes the
  * inspection on it and no gate, where the gate's input holds none of them.
@@ -499,7 +525,7 @@ export function confirmationsOwed(record: RoundStanding, recordsOnly: readonly n
   return record.findings.flatMap((finding) => (finding.close?.verdict === "fixed" && !recordsOnly.includes(finding.number) ? [`round-${String(record.round)}#${String(finding.number)}`] : []));
 }
 
-/** Whether the head keeps the inspection of the newest verdict's cleared commit: no path but a closing record lapsed it, and no merge whose resolution cannot be read (`Standing.sinceCleared`), whether that commit is the one the inspection is owed on or one before it. */
+/** Whether the head keeps the inspection of the newest verdict's cleared commit: no path but a closing record lapsed it, no merge whose resolution cannot be read, and no change of the branch in what a check the base came to name may run (`Standing.sinceCleared`), whether that commit is the one the inspection is owed on or one before it. */
 function keeps(standing: Pick<Standing, "clearedCommit" | "sinceCleared" | "directory">): boolean {
   return standing.clearedCommit !== null && standing.sinceCleared !== null && standing.sinceCleared.every(({ path }) => path !== null && closingRecord(path, standing.directory));
 }
@@ -520,8 +546,8 @@ export function unconfirmedBy(standing: Pick<Standing, "verdicts" | "verdictComm
   return read ? owed.filter((name) => !newest.confirms.includes(name)) : [];
 }
 
-/** What a chain does before a fix pass: nothing, the orchestrator's judgment of whether the rounds are converging, Owlery's own decision that they are not, where an open finding of the round is at a chain's third finding (`chained`), the settlement of the round's open findings, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or, in a pane, a stop at the ceiling of its rounds. */
-export type Gate = "none" | "judgment" | "chained" | "settlement" | "fold" | "reframe" | "ceiling";
+/** What a chain does before a fix pass: nothing, the weighing of the round's open `should` findings, the orchestrator's judgment of whether the rounds are converging, Owlery's own decision that they are not, where an open finding of the round is at a chain's third finding (`chained`), the settlement of the round's open findings, the orchestrator's fold of whether the round's open findings change the design, the framer's reframe of the design for the findings a fold folded, or, in a pane, a stop at the ceiling of its rounds. */
+export type Gate = "none" | "weighing" | "judgment" | "chained" | "settlement" | "fold" | "reframe" | "ceiling";
 
 /** The stages at the end of a chain's that belong to the round's record: every stage after the round's own, where each is a fix pass, a judgment or a ruling of that round. */
 function sinceRound(stages: readonly ChainStage[], round: number): ChainStage[] {
@@ -563,6 +589,16 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  *   made: the chain stops and asks no judgment. That word is the answer to
  *   the stop: a call of the chain command whose `--persons-word` names the
  *   round (`chain-command.ts`).
+ * - Where the run settles, no settlement of that round stands, and an open
+ *   finding of the round is a `should` (`Standing.shoulds`) of which no
+ *   weighing of that round stands (`Standing.weighings`): the
+ *   weighing, the orchestrator's or Owlery's own
+ *   (`should-weighing.ts#weighingSplit`), before the judgment of convergence, the fold
+ *   and the fix pass, so each reads the findings the weighing left open. An
+ *   open finding at a chain's third finding, which owes `chained` below,
+ *   comes first, since the settlement that follows sends each open `should`
+ *   to a follow-up issue itself. A fold of that round says that a build
+ *   without the weighing went past this point, and none is owed.
  * - The round is round 2 or a later one below the ceiling, and nothing
  *   answers the judgment of convergence after it: the orchestrator's
  *   judgment. It is answered where this run asked the orchestrator after
@@ -575,7 +611,10 @@ export function failedPass(stages: readonly ChainStage[], round: number): string
  *   judgment is asked again. Where the run settles and an open finding of
  *   the round is at a chain's third finding (`Standing.atThird`), the
  *   judgment is not asked: Owlery records that the rounds are not
- *   converging itself (`chained`), and the settlement follows.
+ *   converging itself (`chained`), and the settlement follows. Where the run
+ *   settles and every open finding of the round is a `should`, the judgment
+ *   is not asked either: the weighing left open only what costs no round of
+ *   its own.
  * - The routing names a framer and the head holds the design, as `frame`
  *   gives them, and the record of decisions holds no fold of that round
  *   (`Standing.folds`): the orchestrator's fold, on the findings the
@@ -601,7 +640,7 @@ export function gateBefore(
   stages: readonly ChainStage[],
   ceiling: number,
   run: { judged: boolean; first: boolean; settles: boolean },
-  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "atThird">,
+  frame?: Pick<Standing, "planning" | "framed" | "folds" | "reframed" | "converged" | "unconverged" | "settlements" | "shoulds" | "weighings" | "atThird">,
 ): Gate {
   if (open.length === 0 || passedBefore(stages, round)) return "none";
   const settled = frame?.settlements.some((each) => each.round === round) === true;
@@ -610,7 +649,12 @@ export function gateBefore(
   } else if (!settled && (round >= ceiling || frame?.unconverged.includes(round) === true || frame?.settlements.some((each) => each.round < round) === true)) return "settlement";
   const fold = frame?.folds.find((each) => each.round === round);
   const answered = run.judged || settled || fold !== undefined || frame?.converged.includes(round) === true;
-  if (round >= 2 && round < ceiling && !answered) return run.settles && (frame?.atThird.length ?? 0) > 0 ? "chained" : "judgment";
+  const judging = round >= 2 && round < ceiling && !answered;
+  if (judging && run.settles && (frame?.atThird.length ?? 0) > 0) return "chained";
+  const weighed = settled || fold !== undefined || frame?.weighings.some((each) => each.round === round) === true;
+  if (run.settles && !weighed && frame?.shoulds.some((finding) => open.includes(finding)) === true) return "weighing";
+  const shouldsAlone = run.settles && open.every((finding) => frame?.shoulds.includes(finding) === true);
+  if (judging && !shouldsAlone) return "judgment";
   if (frame === undefined || frame.planning !== "framer" || !frame.framed) return "none";
   if (fold === undefined) return "fold";
   return fold.findings.length > 0 && !frame.reframed.includes(round) ? "reframe" : "none";

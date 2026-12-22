@@ -22,13 +22,11 @@ const PR_CHECK = ownPath("pr-check", __filename);
  */
 const PLUGIN_ROOT_MARKER = "# What AgenticSeal maintains in seal/";
 /**
- * The first line this repository's own `agentory/README.md` keeps, spelt
- * apart from `MARKER`, the line Owlery writes: the AgenticSeal plugin of
- * 0.61.1 and earlier reads this line alone, so the file moves to the AICD
- * line only once every session of this repository runs 0.63.0 or later
- * (#1480).
+ * The first line this repository's own `agentory/README.md` opens with, spelt
+ * apart from `MARKER`, the line Owlery writes: the line Owlery writes and the
+ * line this repository's root holds moved at different times (#1480, #1522).
  */
-const OWN_ROOT_MARKER = "# What IADD keeps in agentory/";
+const OWN_ROOT_MARKER = "# What AICD keeps in agentory/";
 /**
  * The version the workflow of a checkout whose records still stand in the
  * plugin's root stays pinned at, since the check of a later release reads
@@ -133,7 +131,7 @@ describe("the records place", () => {
     expect(checkTakesRoot("9.9.9", "# What AICD keeps in seal/")).toBe(false);
   });
 
-  it("holds Owlery's own workflow to the one a setup writes for the app's version, so the pull request that moves the version rewrites it, and its pin to 0.1.0 while this repository's records stand in the AgenticSeal plugin's root, and its own root to the IADD line (S8 of #1480)", () => {
+  it("holds Owlery's own workflow to the one a setup writes for the app's version, so the pull request that moves the version rewrites it, and its pin to 0.1.0 while this repository's records stand in the AgenticSeal plugin's root, and its own root to the AICD line (S8 of #1480, S1 of #1522)", () => {
     const { version } = JSON.parse(readFileSync(ownPath("apps/desktop/package.json", __filename), "utf8")) as { version: string };
     const top = join(PR_CHECK, "..");
     const pluginRoot = join(top, "seal", "README.md");
@@ -146,6 +144,13 @@ describe("the records place", () => {
       expect(readFileSync(ownFile("agentory/README.md", __filename), "utf8").split("\n")[0]).toBe(OWN_ROOT_MARKER);
       expect(readFileSync(ownPath(WORKFLOW, __filename), "utf8")).toBe(workflowText(version));
     }
+  });
+
+  it("names, in the paragraph of this repository's own `agentory/README.md` on the marker, the line the file opens with (S2 of #1522)", () => {
+    const readme = readFileSync(ownFile("agentory/README.md", __filename), "utf8");
+    const paragraph = readme.split("\n\n").find((part) => part.startsWith("**The first line of this file is the marker.**"))?.replace(/\s+/gu, " ");
+    expect(paragraph).toContain(`It reads \`${OWN_ROOT_MARKER}\`.`);
+    expect(readme.split("\n")[0]).toBe(OWN_ROOT_MARKER);
   });
 
   it("says in docs/aicd.md and its Korean edition that Owlery writes the AICD line and rewrites no root that stands, and that a setup moves a workflow pinned before the first release that takes it (S9 of #1480)", () => {

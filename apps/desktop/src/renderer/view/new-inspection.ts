@@ -18,8 +18,8 @@ export const FIRST_INSPECTION = "First inspection";
 
 /** What the button says to a pointer, for each inspection it offers. */
 const TITLES: Record<InspectionOffer, string> = {
-  new: "Start the work item's chain for a new inspection of its branch's head: a review round over what changed where one is owed, the broad gate and the inspector",
-  first: "Start the work item's chain for its branch's first inspection: round 1 over the branch since its base, the broad gate and the inspector",
+  new: "Start the work item's chain for a new inspection of its branch's head: a review round over what changed where one is owed, each check owed on this machine and the inspector",
+  first: "Start the work item's chain for its branch's first inspection: round 1 over the branch since its base, each check owed on this machine and the inspector",
 };
 
 /** The window's last press of the control: the work item pressed for, the request that waits for the daemon's answer, null once it answered, and the sentence it refused the press with, null where it did not. */

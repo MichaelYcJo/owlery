@@ -13,6 +13,8 @@ import { repositoryFileText } from "../repository-file";
 import { readRoundRecord } from "../round-record";
 import { GATE_FILE, INSPECTION_FILE, newestRunOf, readGate, readInspection } from "../inspection-records";
 import { GATE_INPUT_KEY, gateInputOf } from "../records-place";
+import { namedCheck, testRunnerAt } from "../test-runner";
+import { runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
@@ -22,7 +24,8 @@ import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
-import { settlementStands, settlementsOf } from "./settlement";
+import { followUpsOf, settlementStands, settlementsOf } from "./settlement";
+import { weighingsOf } from "./should-weighing";
 import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, MERGES_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, mergeNumber, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
 import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
@@ -187,14 +190,17 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * the checks of the work item's inspector module at that commit
  * (`gate-checks.ts#checksAt`), with the newest passed run of each but the
  * broad gate and whether it holds at the head, read with that check's own
- * input as the broad gate's is, the commit the inspection is owed on, the verdicts of the
+ * input as the broad gate's is, the check that the base names in
+ * `Test runner` as the one that runs the broad gate, or why that key did not
+ * read, the commit the inspection is owed on, the verdicts of the
  * inspection as that commit holds it with the paths and the merges at
  * which the inspection of the cleared commit lapsed by the head, whether the newest
  * verdict, where it reads `undecided`, is owed its ruling (`Standing.unruled`,
  * read from the subjects of the branch's own commits since it last shared a
  * commit with the base), the questions the record of decisions carries to the
- * person, the chains of the last round's open findings at their third
- * finding (`Standing.atThird`), and the
+ * person, the last round's open `should` findings and the weighings that
+ * stand (`Standing.shoulds`, `Standing.weighings`), the chains of the last
+ * round's open findings at their third finding (`Standing.atThird`), and the
  * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
  * commit holds it (`routing-declaration.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
@@ -222,7 +228,18 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * of decisions is read as the worktree holds it, committed or not, where
  * `decisionsAt` is `worktree`, which is how a chain's run reads it, and as
  * the commit `head` holds it where it is `head`, which is how the inspection
- * at the head is read (`inspection-state.ts`). It throws a `ChainStop` where a
+ * at the head is read (`inspection-state.ts`). `Test runner` is read at the
+ * first base git gives a commit for of the one round 1's record names and
+ * then `stored`, the bases the caller holds, in their order
+ * (`test-runner.ts#testRunnerAt`), and never at `head`. The inspection sheet
+ * reads the same bases. Where a caller gives none, it is `base`, unless
+ * `base` is the head that stands in where nothing names one (`roundBase`).
+ * Where the base names a check, the commit the head last shared with the base
+ * names one, and the commit the cleared commit last shared with it names none
+ * or another, each path of a workflow or an action the branch changed joins
+ * what lapsed the inspection (`Standing.sinceCleared`): that inspection was
+ * made on a base under which another run answered for the suite.
+ * It throws a `ChainStop` where a
  * round record the head holds does not read whole or names no target,
  * where its target names no commit, where the plan the head holds under a
  * crafter does not read before the first round record, where the reader
@@ -233,7 +250,7 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * `repository-file.ts#repositoryFileText` throws where the record of
  * decisions stands in the worktree and cannot be read.
  */
-export async function standingOf(worktree: string, directory: string, head: string, base: string, decisionsAt: "worktree" | "head"): Promise<Standing> {
+export async function standingOf(worktree: string, directory: string, head: string, base: string, decisionsAt: "worktree" | "head", stored: readonly (string | null)[] = base === head ? [] : [base]): Promise<Standing> {
   const from = (path: string): string => relative(worktree, path);
   const folder = join(from(directory), ROUNDS_FOLDER);
   const numbered = (await filesAt(worktree, head, folder)).flatMap((path) => {
@@ -252,8 +269,13 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const text = decisionsAt === "head" ? await fileAt(worktree, head, join(from(directory), RECORD_FILE)) : repositoryFileText(join(directory, RECORD_FILE));
   const decisions = text === null ? null : readDecisionRecord(text);
   // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
-  const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
+  const first = rounds.find(({ round }) => round === 1)?.target.base ?? null;
+  const against = first ?? base;
+  // The key of the base and never the branch's own, so a branch cannot take its own run away.
+  const runner = await testRunnerAt(worktree, [first, ...stored]);
+  const testRunner = namedCheck(runner);
   const last = rounds.at(-1);
+  const open = (last?.findings ?? []).filter(({ close }) => close === null).map(({ number }) => number);
   let changed: string[] = [];
   let resolved: MergeAfter[] = [];
   if (last !== undefined) {
@@ -275,7 +297,9 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const unread = firstRefusal(gate, gateFile);
   if (unread !== null) throw new ChainStop(unread);
   // A block with an `on-base:` or `on-base-by-hand:` line, which the plugin's gate writes, records a run that failed in the files it names, and no step of Owlery's takes a failed run as a check's newest pass: where a check's newest run is one, the person decides.
+  // Where the base names the check that runs the broad gate, no step reads a run of it.
   for (const check of new Set(gate.runs.map((run) => run.check))) {
+    if (check === null && testRunner !== null) continue;
     const failed = newestRunOf(gate.runs, check);
     if (failed?.failedAtBase != null) throw new ChainStop(`${check === null ? "the broad gate's newest run" : `the newest run of the check ${check}`} in ${gateFile}, at line ${String(failed.line)}, failed on ${failed.commit} in ${failed.failedAtBase}, which its block records as failing at the base too; Owlery takes no such run as a pass, so the person decides whether the check runs again`);
   }
@@ -317,12 +341,19 @@ export async function standingOf(worktree: string, directory: string, head: stri
   let sinceGate: string[] = [];
   let droppedSinceGate: string[] = [];
   let inspected: string | null = null;
+  const closing = (path: string): boolean => closingRecord(path, from(directory));
   if (gateCommit !== null) {
     // The config holds the gate's command and the declaration, so it is input whatever the declaration selects, and a declaration git refuses costs a run and never skips one.
     const read = await inputSince(worktree, { from: gateCommit, head, against, directory: from(directory), config, input, entry: GATE_INPUT_KEY });
     ({ since: sinceGate, dropped: droppedSinceGate, input } = read);
-    const closing = (path: string): boolean => closingRecord(path, from(directory));
-    inspected = read.between.every(closing) ? gateCommit : ((await newestCommitOutside(worktree, gateCommit, head, closing)) ?? head);
+    // Where the closing records alone differ, every path is left out, so the newest merge is read: an inspection of a commit before it may not hold at the head.
+    const alone = read.between.every(closing);
+    inspected = (await newestCommitOutside(worktree, gateCommit, head, alone ? () => true : closing)) ?? (alone ? gateCommit : head);
+  }
+  if (testRunner !== null) {
+    // No run marks where the closing records begin, so the commit is read from where the branch left its base.
+    const shared = await sharedCommit(worktree, head, against);
+    inspected = (shared === null ? null : await newestCommitOutside(worktree, shared, head, closing)) ?? head;
   }
   // Each check of the module but the broad gate holds by its own newest run and its own input, read as the broad gate's.
   const checks = await checksAt(worktree, directory, head);
@@ -347,7 +378,13 @@ export async function standingOf(worktree: string, directory: string, head: stri
     const recorded = shared === null ? undefined : (await lineSubjects(worktree, shared, head)).find(({ subject }) => subject === VERDICT_SUBJECT || subject === INSPECTION_RULING_SUBJECT);
     unruled = recorded?.subject === VERDICT_SUBJECT;
   }
-  const sinceCleared = clearedCommit === null || gateCommit === null ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory)) : null;
+  const sinceCleared = clearedCommit === null || (gateCommit === null && testRunner === null) ? null : (await holdsCommit(worktree, head, clearedCommit)) ? await pathsSinceCleared(worktree, clearedCommit, head, against, from(directory)) : null;
+  if (sinceCleared !== null && clearedCommit !== null && testRunner !== null) {
+    // Read at the commits the two last shared with the base, and never at the base's tip: a name the branch has not merged would lapse each new inspection of the same head again, and one the branch merged stands at both commits once the merged head is inspected.
+    const [stood, stands] = await Promise.all([clearedCommit, head].map((commit) => sharedCommit(worktree, commit, against)));
+    const check = stands === stood || stands == null ? null : namedCheck(await testRunnerAt(worktree, [stands]));
+    if (check !== null && check !== namedCheck(await testRunnerAt(worktree, [stood ?? null]))) sinceCleared.push(...(await runnerChanges(worktree, config, head, against)).workflows.map((path) => ({ path, on: "runner" as const, check })));
+  }
   return {
     rounds,
     openQuestion: decisions?.questions.some((question) => question.state.is === "open") ?? false,
@@ -364,6 +401,8 @@ export async function standingOf(worktree: string, directory: string, head: stri
     gateCommit,
     sinceGate,
     droppedSinceGate,
+    testRunner,
+    testRunnerUnread: runner.is === "unread" ? `At the work item's base, ${runner.says}` : runner.is === "unreadable" ? runner.says.replace(/\.+$/u, "") : null,
     inspected,
     gateInputUnread: input.unread,
     verdicts: inspection.verdicts,
@@ -383,7 +422,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     unconverged: convergedOf(decisions?.decisions ?? [], false),
     // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
-    atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, last.findings.filter(({ close }) => close === null).map(({ number }) => number), from(directory))),
+    shoulds: followUpsOf(last?.findings ?? [], open),
+    // A weighing whose commit a cut kept from the head is none, as a settlement's is.
+    weighings: weighingsOf(decisions?.decisions ?? []).filter((weighing) => settlementStands(weighing, rounds.find(({ round }) => round === weighing.round)?.findings ?? [])),
+    atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, open, from(directory))),
     unruled,
     carried: carriedOf(decisions?.decisions ?? []),
     built,

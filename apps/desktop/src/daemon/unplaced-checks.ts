@@ -26,7 +26,7 @@ export interface Unplaced {
 export const NONE_UNPLACED: Unplaced = { jobs: new Set(), at: 0 };
 
 /** The workflow run and the job an entry's `detailsUrl` names, where it is the address of a job of GitHub's Actions, whose id is its check run's, or null. */
-function jobOf(entry: unknown): { run: string; job: string } | null {
+export function jobOf(entry: unknown): { run: string; job: string } | null {
   const url = isRecord(entry) ? entry.detailsUrl : undefined;
   const match = typeof url === "string" ? /\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/u.exec(url) : null;
   return match === null ? null : { run: match[1] ?? "", job: match[2] ?? "" };
