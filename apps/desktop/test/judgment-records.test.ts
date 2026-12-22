@@ -13,7 +13,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Ruling } from "../src/daemon/chain/judgments";
-import { convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord } from "../src/daemon/judgment-records";
+import { convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord, weighingRecord } from "../src/daemon/judgment-records";
 
 const DIRECTORY = "/worktrees/judged/agentory/threads/1796778497-judged";
 const INSIDE = "agentory/threads/1796778497-judged";
@@ -103,15 +103,41 @@ describe("the record of a round's settlement", () => {
       {
         is: "step",
         step: {
-          does: "File one follow-up issue for each open `should` the settlement of round 3 sent to one: round-3#2.",
-          how: `For the finding, file an issue in the repository from its section of \`${INSIDE}/trail/rounds/round-3.md\` on the branch \`judged\`, which the issue names, with the finding's heading as its title: round-3#2, "### 2. The farewell misses its comma". Then mark this step taken.`,
-          grounds: 'Once the rounds stop fixing every finding, each open `should` goes to a follow-up issue, and filing an issue leaves the machine, which is the person\'s (docs/architecture.md, "Code runs the order, the orchestrator judges").',
+          does: "File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.",
+          how: `For the finding, file an issue in the repository from its section of \`${INSIDE}/trail/rounds/round-3.md\` on the branch \`judged\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: round-3#2, "### 2. The farewell misses its comma". Then mark this step taken.`,
+          grounds: 'An open `should` goes to a follow-up issue where its fix is not small, or once the rounds stop fixing every finding, and filing an issue leaves the machine, which is the person\'s (docs/architecture.md, "Code runs the order, the orchestrator judges").',
           by: "owlery",
         },
         unwritten: "the step that files the follow-up issues was not written into the work item's record of decisions",
         withdraws: true,
       },
     ]);
+  });
+});
+
+describe("the record of a weighing of a round's open `should` findings (#1790)", () => {
+  const ROUND_RECORD = join(DIRECTORY, "trail", "rounds", "round-3.md");
+  it("writes one decision with the weighing's own sentence and no heavy line, then the step of the findings sent to a follow-up issue, commits the round's record with the record of decisions, and takes both back where the commit fails; and no step where every finding is fixed (H3, H4, S7)", () => {
+    const findings = [
+      { number: 1, heading: "### 1. The greeting misses its full stop" },
+      { number: 2, heading: "### 2. The farewell misses its comma" },
+    ];
+    const settled = [
+      { finding: 1, settles: "fix" as const, grounds: "A one-line fix." },
+      { finding: 2, settles: "follow-up" as const, grounds: "Its fix changes a stored file." },
+    ];
+    const given = { directory: DIRECTORY, inside: INSIDE, round: 3, settled, by: "orchestrator", findings, branch: "judged" };
+    const record = weighingRecord(given);
+    expect(record.writes[0]).toEqual({
+      is: "decision",
+      decision: { kind: "route", says: "Round 3's open `should` findings are weighed: round-3#1 fix and round-3#2 follow-up.", grounds: "round-3#1: A one-line fix.; round-3#2: Its fix changes a stored file.", by: "orchestrator" },
+      unwritten: "its weighing was not written into the work item's record of decisions",
+      withdraws: false,
+    });
+    expect(record.writes[1]).toMatchObject({ is: "step", step: { does: "File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2.", by: "owlery" }, withdraws: true });
+    expect(record.writes).toHaveLength(2);
+    expect(record).toMatchObject({ files: [ROUND_RECORD, RECORD], subject: AFTER_ROUND_3, takesBack: true });
+    expect(weighingRecord({ ...given, settled: settled.slice(0, 1) }).writes).toHaveLength(1);
   });
 });
 

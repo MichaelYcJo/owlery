@@ -225,7 +225,7 @@ describe("what the daemon records of a settlement", () => {
 
 describe("the settlement of a round a hand resolution owes (#538 scenario 19, with #536's H3)", () => {
   const HEAD = "c".repeat(40);
-  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+  const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [{ merge: B, paths: ["src/a.ts"], why: null }], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
   /** The round the order owes after round `at`, whose findings a settlement closed, with a merge of the base after it whose resolution changed `src/a.ts`. */
   const owed = (at: number): number => {
     const step = stepOwed({ ...NOTHING, rounds: [round(at, closedRecord(at, TARGET, { 1: "deferred decision 4" }))] });
@@ -339,9 +339,9 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
     const record = `${DIRECTORY}/trail/rounds/round-3.md`;
     const step = followUpStep(3, [{ finding: 1, settles: "fix" }, ...followUpSettled([2, 3])], findings, record, "feature");
     expect(step).toEqual({
-      does: "File one follow-up issue for each open `should` the settlement of round 3 sent to one: round-3#2 and round-3#3.",
-      how: `For each finding, file an issue in the repository from its section of \`${record}\` on the branch \`feature\`, which the issue names, with the finding's heading as its title: round-3#2, "### 2. The greeting of line 2 misses its full stop"; round-3#3, "### 3. The greeting of line 3 misses its full stop". Then mark this step taken.`,
-      grounds: 'Once the rounds stop fixing every finding, each open `should` goes to a follow-up issue, and filing an issue leaves the machine, which is the person\'s (docs/architecture.md, "Code runs the order, the orchestrator judges").',
+      does: "File one follow-up issue for each open `should` of round 3 that goes to one: round-3#2 and round-3#3.",
+      how: `For each finding, file an issue in the repository from its section of \`${record}\` on the branch \`feature\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: round-3#2, "### 2. The greeting of line 2 misses its full stop"; round-3#3, "### 3. The greeting of line 3 misses its full stop". Then mark this step taken.`,
+      grounds: 'An open `should` goes to a follow-up issue where its fix is not small, or once the rounds stop fixing every finding, and filing an issue leaves the machine, which is the person\'s (docs/architecture.md, "Code runs the order, the orchestrator judges").',
     });
     expect(followUpStep(3, followUpSettled([2]), findings, record, "feature")?.how).toMatch(/^For the finding, /u);
     expect(followUpStep(3, [{ finding: 1, settles: "defer" }], findings, record, "feature")).toBeNull();

@@ -10,7 +10,9 @@
 // decision, read back by `settlementsOf`, and the close blocks of the
 // findings it rejects, defers or sends to a follow-up issue
 // (`withSettlementCloses`), which `settlementStands` reads at the branch's
-// head. The run of the stage and its commit stand in
+// head. The weighing of a round's open `should` findings, before the rounds
+// stop, takes the grounds, the closes, the step and that reading from here
+// (`should-weighing.ts`). The run of the stage and its commit stand in
 // `daemon-chain-run.ts#ChainRunSubject.runSettlement`. It starts no process
 // and reads no file.
 import type { LedgerEntry } from "../../shared/protocol-ledger";
@@ -203,7 +205,12 @@ function named(round: number, finding: number): string {
 
 /** What the daemon records of a settlement, as a decision's `decided:` line, which `settlementsOf` reads back: the round and each finding it settled with its value. */
 export function settlementDecided(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string {
-  return `Round ${String(round)}'s open findings are settled: ${listedWords(settled.map(({ finding, settles }) => `${named(round, finding)} ${settles}`))}.`;
+  return `Round ${String(round)}'s open findings are settled: ${settledItems(round, settled)}.`;
+}
+
+/** Each finding with its value, as a `decided:` line lists them, which `settlementsBy` reads back. */
+export function settledItems(round: number, settled: readonly Pick<Settled, "finding" | "settles">[]): string {
+  return listedWords(settled.map(({ finding, settles }) => `${named(round, finding)} ${settles}`));
 }
 
 /**
@@ -228,7 +235,7 @@ export function settlementHeavy(round: number, settled: readonly Pick<Settled, "
   return `${one ? "Finding" : "Findings"} ${listedWords(deferred)} ${one ? "stands" : "stand"} open in the merged code unless the person acts on ${one ? "it" : "them"}: neither the code nor a policy settles ${one ? "it" : "them"}.`;
 }
 
-/** The findings and values a `decided:` line names, as `settlementDecided` writes it for the round, or null where the line is no such list. */
+/** The findings and values a `decided:` line names, as `settledItems` writes them for the round, or null where the line is no such list. */
 function decidedItems(round: number, list: string): Pick<Settled, "finding" | "settles">[] | null {
   const and = list.lastIndexOf(" and ");
   const items = and === -1 ? [list] : [...list.slice(0, and).split(", "), list.slice(and + " and ".length)];
@@ -265,8 +272,13 @@ function groundsOf(round: number, findings: readonly number[], grounds: string):
  * another sentence is none.
  */
 export function settlementsOf(decisions: readonly Pick<DecisionBlock, "id" | "kind" | "decided" | "grounds">[]): Settlement[] {
+  return settlementsBy(/^Round ([1-9][0-9]*)'s open findings are settled: (.+)\.$/u, decisions);
+}
+
+/** The decisions of the kind `route` whose `decided:` line `sentence` matches whole, its first group the round and its second the list `settledItems` writes, each read as a settlement is, in the record's order. */
+export function settlementsBy(sentence: RegExp, decisions: readonly Pick<DecisionBlock, "id" | "kind" | "decided" | "grounds">[]): Settlement[] {
   return decisions.flatMap(({ id, kind, decided, grounds }): Settlement[] => {
-    const said = /^Round ([1-9][0-9]*)'s open findings are settled: (.+)\.$/u.exec(decided);
+    const said = sentence.exec(decided);
     if (kind !== "route" || said === null) return [];
     const round = Number(said[1]);
     const items = decidedItems(round, said[2] ?? "");
@@ -300,7 +312,8 @@ export function settlementStands(settlement: Settlement, findings: readonly Pick
 /**
  * The writer of a round record's text with a close block under each finding
  * the settlement `settled` rejects, defers or sends to a follow-up issue,
- * given the id of the settlement's decision, through the one writer of close
+ * or each a weighing sends to one, whose close blocks a refusal names as
+ * `whose`, given the id of the settlement's decision, through the one writer of close
  * blocks (`record-closes.ts#withCloses`): at the end of the finding's
  * section after its last line that is not blank, `verdict: rejected` or
  * `verdict: deferred decision <id>`, with `answer:` the finding's grounds.
@@ -312,14 +325,14 @@ export function settlementStands(settlement: Settlement, findings: readonly Pick
  * with a decision's id that no record names, `1`. The writer reads the text
  * it writes the same way, so an id other than `1` changes no reading.
  */
-export function withSettlementCloses(text: string, settled: readonly Settled[]): (id: number) => string {
+export function withSettlementCloses(text: string, settled: readonly Settled[], whose = "the settlement's"): (id: number) => string {
   const closing = settled.filter(({ settles }) => settles !== "fix");
   const closedAt = (id: number): string =>
     withCloses(
       text,
       closing.map(({ finding, settles, grounds }) => ({ finding, verdict: verdictOf({ settles }, id) ?? "", answer: grounds, location: null })),
       SETTLED_RECORD,
-      "the settlement's",
+      whose,
     );
   closedAt(1);
   return closedAt;
@@ -329,12 +342,15 @@ export function withSettlementCloses(text: string, settled: readonly Settled[]):
 const SETTLED_RECORD: FindingsRecord = { read: readRoundRecord, record: "the round's record", item: "finding" };
 
 /**
- * The step a settlement that names a `follow-up` finding leaves the person,
- * since an action that leaves the machine is the person's and no code of
+ * The step a settlement or a weighing that names a `follow-up` finding
+ * leaves the person, since an action that leaves the machine is the person's and no code of
  * Owlery writes an issue: what it does, naming each such finding of round
  * `round` as `round-<N>#<n>`, how the person takes it, with each finding's
  * heading, the path of the round's record from the worktree's top
- * (`record`) and the branch, and why. Null where `settled` names no
+ * (`record`), the branch, and that the record stands on the base once the
+ * pull request merged, and why. A step by `owlery` whose `does:` opens
+ * ``File one follow-up issue for each open `should` `` is such a step, in
+ * the wording of any build. Null where `settled` names no
  * `follow-up` finding. A delegated merge waits until the person marks it
  * taken, as for every step.
  */
@@ -345,8 +361,8 @@ export function followUpStep(round: number, settled: readonly Pick<Settled, "fin
   const names = followed.map((finding) => named(round, finding));
   const headings = followed.map((finding) => `${named(round, finding)}, ${JSON.stringify(findings.find(({ number }) => number === finding)?.heading ?? "")}`);
   return {
-    does: `File one follow-up issue for each open \`should\` the settlement of round ${String(round)} sent to one: ${listedWords(names)}.`,
-    how: `For ${one ? "the finding" : "each finding"}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, with the finding's heading as its title: ${headings.join("; ")}. Then mark this step taken.`,
-    grounds: `Once the rounds stop fixing every finding, each open \`should\` goes to a follow-up issue, and filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges").`,
+    does: `File one follow-up issue for each open \`should\` of round ${String(round)} that goes to one: ${listedWords(names)}.`,
+    how: `For ${one ? "the finding" : "each finding"}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings.join("; ")}. Then mark this step taken.`,
+    grounds: `An open \`should\` goes to a follow-up issue where its fix is not small, or once the rounds stop fixing every finding, and filing an issue leaves the machine, which is the person's (docs/architecture.md, "Code runs the order, the orchestrator judges").`,
   };
 }

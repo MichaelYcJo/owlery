@@ -515,9 +515,9 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, with its grounds. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`) names a value it refuses and one the prompt did not offer. */
+/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, or its weighing of one open `should`, `fix` or `follow-up`, with its grounds. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`, `chain/should-weighing.ts#weighingOf`) names a value it refuses and one the prompt did not offer. */
 export const SETTLEMENT_BLOCK = kind("settlement", [
-  ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <fix, reject or defer>\`: the finding's number, ${ID_SAYS}, and the value`)],
+  ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <value>\`: the finding's number, ${ID_SAYS}, and one of the values the prompt offers`)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 

@@ -34,7 +34,7 @@ import { A, B, DIRECTORY, HEADING, NAME, TODAY } from "./chain-work-item";
 
 const HEAD = "c".repeat(40);
 
-const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
+const NOTHING: Standing = { rounds: [], openQuestion: false, reversals: [], head: HEAD, base: "main", changed: [], resolved: [], recordsOnly: [], count: null, directory: DIRECTORY, checks: [{ name: "broad gate", command: { config: "Broad gate" } }], beyond: [], gateCommit: null, sinceGate: [], droppedSinceGate: [], inspected: null, gateInputUnread: null, verdicts: [], clearedCommit: null, verdictCommit: null, sinceCleared: null, review: "through the review chain", inspection: "the inspector", left: null, planning: null, implementation: null, phases: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [], unruled: false, carried: [], built: false, comments: null, batchesAfter: [], failures: [], failuresAfter: [] };
 /** A count of the commits after the last record's target that is small, and one over the bound by its paths. */
 const SMALL: SmallChange = { paths: ["feature.txt"], lines: 2, small: true, notices: [], why: null, bound: 50 };
 const OVER: SmallChange = { ...SMALL, paths: ["feature.txt", "src/a.ts"], lines: 4, small: false };
@@ -446,7 +446,7 @@ describe("what a chain does before a fix pass", () => {
   const RUN = { judged: false, first: false, settles: true };
   const PANE = { judged: true, first: false, settles: false };
   /** The records of a work item the routing names no framer of, with no judgment, settlement or fold. */
-  const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], atThird: [] };
+  const RECORDS: NonNullable<Parameters<typeof gateBefore>[4]> = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [], shoulds: [], weighings: [], atThird: [] };
   const settlement = (round: number): Settlement => ({ id: 4, round, settled: [{ finding: 1, settles: "fix", grounds: "The code says so." }] });
 
   it("asks no judgment before the fix pass of round 1, and the orchestrator's before the fix pass of round 2 and of each later round below the ceiling", () => {
@@ -474,6 +474,43 @@ describe("what a chain does before a fix pass", () => {
     expect(gateBefore({ round: 3, open: [1] }, stages, 6, PANE, chained)).toBe("none");
     // A run that settles nothing records no decision of Owlery's: it is asked the judgment, whatever the chains.
     expect(gateBefore({ round: 3, open: [1] }, stages, 6, { ...PANE, judged: false }, chained)).toBe("judgment");
+  });
+
+  it("weighs a round's open `should` findings before the judgment of convergence and the fold, once for each round, in the daemon's chain alone, and none where a settlement or its reasons end the rounds (#1790 S1, S4, S6)", () => {
+    const graded = { ...RECORDS, shoulds: [2] };
+    const weighed = (round: number) => ({ id: 5, round, settled: [{ finding: 2, settles: "fix" as const, grounds: "One line." }] });
+    const FRAMED = { ...graded, planning: "framer" as const, framed: true };
+    for (const round of [1, 2, 5]) {
+      expect(gateBefore({ round, open: [1, 2] }, [stage("round", round)], 6, RUN, graded), String(round)).toBe("weighing");
+      expect(gateBefore({ round, open: [2] }, [stage("round", round)], 6, RUN, FRAMED), String(round)).toBe("weighing");
+    }
+    // Once it stands, what follows is owed as it was: the judgment, the fold and the pass, on what it left open.
+    expect(gateBefore({ round: 1, open: [1, 2] }, [stage("round", 1)], 6, RUN, { ...graded, weighings: [weighed(1)] })).toBe("none");
+    expect(gateBefore({ round: 1, open: [1, 2] }, [stage("round", 1)], 6, RUN, { ...FRAMED, weighings: [weighed(1)] })).toBe("fold");
+    expect(gateBefore({ round: 2, open: [1, 2] }, [stage("round", 2)], 6, RUN, { ...graded, weighings: [weighed(2)] })).toBe("judgment");
+    // A weighing after an earlier round is no settlement and answers nothing of this one.
+    expect(gateBefore({ round: 2, open: [2] }, [stage("round", 2)], 6, RUN, { ...graded, weighings: [weighed(1)] })).toBe("weighing");
+    // A round with no open `should`, a second pass on the record, a pane and a fold an earlier build made with no weighing owe none.
+    expect(gateBefore({ round: 1, open: [1] }, [stage("round", 1)], 6, RUN, RECORDS)).toBe("none");
+    expect(gateBefore({ round: 1, open: [2] }, [stage("round", 1), stage("fix-pass", 1)], 6, RUN, graded)).toBe("none");
+    expect(gateBefore({ round: 1, open: [2] }, [stage("round", 1)], 6, PANE, graded)).toBe("none");
+    expect(gateBefore({ round: 1, open: [2] }, [stage("round", 1)], 6, RUN, { ...FRAMED, folds: [{ round: 1, findings: [], grounds: "None." }] })).toBe("none");
+    // The third finding of a chain, a `no`, an earlier settlement and the ceiling settle the round.
+    const third = { ...graded, atThird: [{ finding: 2, findings: ["round-1#1", "round-2#1", "round-3#2"], counts: 3 }] };
+    expect(gateBefore({ round: 3, open: [1, 2] }, [stage("round", 3)], 6, RUN, third)).toBe("chained");
+    const ending: [number, Partial<typeof graded> & Partial<Pick<Standing, "unconverged" | "settlements">>][] = [[3, { unconverged: [3] }], [3, { settlements: [settlement(2)] }], [6, {}], [7, {}]];
+    for (const [round, more] of ending) expect(gateBefore({ round, open: [1, 2] }, [stage("round", round)], 6, RUN, { ...graded, ...more }), JSON.stringify([round, more])).toBe("settlement");
+    expect(gateBefore({ round: 6, open: [1, 2] }, [stage("round", 6)], 6, RUN, { ...graded, settlements: [settlement(6)] })).toBe("none");
+  });
+
+  it("carries the person's reversal of a weighing to the fix pass, with no finding open and nothing more to weigh (#1790 S12)", () => {
+    const rounds = [round(1, closedRecord(1, `${A} against main`, { 1: "deferred decision 3" }))];
+    const step = stepOwed({ ...NOTHING, rounds, reversals: [REVERSAL] });
+    expect(step).toEqual({ is: "fix-pass", round: 1, open: [], reversals: [REVERSAL] });
+    const weighings = [{ id: 3, round: 1, settled: [{ finding: 1, settles: "follow-up" as const, grounds: "Two files." }] }];
+    expect(gateBefore({ round: 1, open: [] }, [stage("round", 1)], 6, RUN, { ...RECORDS, weighings })).toBe("none");
+    // Unreversed, the round it sent on owes no fix pass and no further round.
+    expect(stepOwed({ ...NOTHING, rounds })).toEqual({ is: "gate", round: 1, head: HEAD, check: "broad gate" });
   });
 
   it("asks nothing more once this run's judgment after that round was answered yes, and asks again where the judgment that was answered followed another round", () => {
@@ -739,7 +776,7 @@ describe("a hand resolution after a settlement (#538 scenario 19, with #536's H3
     for (const at of [ROUNDS_CEILING, ROUNDS_CEILING + 1]) {
       const owed = stepOwed({ ...NOTHING, rounds: settledAt(at - 1), resolved: [EDITED] });
       expect(owed, String(at)).toMatchObject({ is: "round", round: at });
-      const records = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [settlement(at - 1)], atThird: [] };
+      const records = { planning: null, framed: false, folds: [], reframed: [], converged: [], unconverged: [], settlements: [settlement(at - 1)], shoulds: [], weighings: [], atThird: [] };
       // The round the resolution owed leaves a finding open, and no settlement of its own round stands.
       expect(gateBefore({ round: at, open: [1] }, stages(at), ROUNDS_CEILING, RUN, records), String(at)).toBe("settlement");
       // Once that settlement stands, the pass and the judgment are not owed.
