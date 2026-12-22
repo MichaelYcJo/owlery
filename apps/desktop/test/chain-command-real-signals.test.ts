@@ -1,14 +1,16 @@
 // layer: app
 // The built chain command, `chain.js` of the run's own build, ended by a real
 // interrupt, `SIGTERM` or `SIGHUP`: the entry (`src/daemon/chain-main.ts`)
-// hands the process's signals to `gate` and to `run`, and each of the two
-// then removes its run's folder and ends by the same signal. What each does
-// at a signal stands in `chain-command-gate-folders.test.ts` and
+// hands the process's signals to `gate` and to `run`, so `gate` while its
+// check's command runs, and `run` while it waits for its turn on the
+// machine, remove the run's folder and end by the same signal. What each
+// does at a signal is held in `chain-command-gate-folders.test.ts` and
 // `heavy-run-command.test.ts`, over a target that stands in for the process,
-// so the cases here hold the hand alone and pin none of the words the
-// command says. A case sends a signal through the handle of the program it
-// started and to no other process, and only once it has read the state the
-// signal is to meet. No case starts the app, a daemon or an agent.
+// so the cases here show that the entry makes that hand, and pin none of the
+// words the command says. Each signal a case sends goes through the handle of
+// the program the case started, and each of the three goes out only once the
+// case has read the state the signal is to meet. No case starts the app, a
+// daemon or an agent.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
