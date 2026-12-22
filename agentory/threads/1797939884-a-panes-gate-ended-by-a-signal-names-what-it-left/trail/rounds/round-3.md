@@ -1,10 +1,12 @@
 # Review round 3: 1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left
 
 ```aicd
-target: 0867e6a4a, fixes 32f1b789d..0867e6a4a
+target: 9103d526d, fixes 32f1b789d..9103d526d
 ```
 
-The round found no new defect. Findings 3 and 4 of round 2 stay open and are not raised again: the change of `frame/design.md` they ask for waits for the owner's decision, as the orchestrator says. *Not judged* lists the further places of the frame that the fixes leave false.
+The round read 0867e6a4a first, with the fixes of findings 1 and 2 of round 2, and was taken up again on 2026-12-23 over the later commits up to 9103d526d. Those rewrite the frame, which answers findings 3 and 4 of round 2 and the places of the frame that this record listed under *Not judged* at its first reading. They change no source, test or document beside what the merge of the base 34d497926 brought, which conflicted nowhere and leaves this work's files and its paragraph as they were. So the probes, the breaks and the two scripts stand as they ran at 0867e6a4a, and none ran again.
+
+The round found no new defect.
 
 Each probe and break below ran in a clone outside the repository, which is gone.
 
@@ -32,6 +34,18 @@ What holds: `chain-main.ts` opens the standard output before any handler stands.
 
 The claim on the error output holds too. A script under the same Electron listed its open terminal descriptors. Where the error output is a terminal, a second descriptor of it stands before the script's first line, and the first use of `process.stderr` opens none, whether or not the standard output is a terminal. Where only the standard output is one, nothing stands early, the first use of `process.stdout` opens it, and the error output has no terminal to open. So the one line covers both ways round. The case with a terminal of its own is red without that line.
 
+```aicd
+confirms: round-2#3
+```
+What holds: H2, S7, S7b and S7c of `frame/design.md` state what the build does, and the row of `frame/plan.md` that corrected them is gone. The pane says up to three lines: `gate-leftovers.ts#sendingSays` before `SIGTERM` or at the signal, then `#leftParagraph`, then `#earlierLeftWords` where an ending of earlier runs' leftovers had begun and one of them got a signal or was refused one. `chain-command-run-end.ts#atSignal` says them in that order. One that has not begun does not begin, since the signal counts as a stop in `chain-command-stages.ts#gateRun`, and the path waits for no commit.
+
+The places this record had listed for the hang-up are right too: *Scope* items 3 and 4, the last bullet of *Out of scope*, S9, S10, the user flow, and in `frame/plan.md` the second to fourth rows of *Alternatives considered*, *Operational impact* and the row on S7c. *Operational impact*, which `agentic pr-body` copies, now says that a `SIGHUP` that follows cuts nothing. The reworded rows of `frame/grounding.md` and the row numbers in `frame/questions.md` are right. Read whole, the frame holds no other statement that a second signal of any kind ends the command, except the measured run of a sketch in `frame/grounding.md`, which sent an interrupt and stays true.
+
+```aicd
+confirms: round-2#4
+```
+What holds: each `from:` of `## Rule changes` stands once in its document at the base a2338b02c, and the eight changes applied to the base's two editions give the two files at 9103d526d byte for byte, so no changed sentence is left out. `## Removes` names both cases. Both titles stand in `apps/desktop/test/chain-command-gate-leftovers.test.ts` at the base and neither at the target, and the row on the second one says that its promise is reversed. *Scope* item 2 names `chain-command-run-end.ts` and its test file, and the row of `frame/plan.md` is gone.
+
 What matched: the paragraph of the broad gate, `docs/architecture.md:469` and `docs/architecture.ko.md:469`, as the merge 9bfc66772 joined it. Both editions say the same. The base's sentences on a folder whose maker ended hold in `gate-folders-left.ts#removeLeftFolders`: it reads the owner, a link, the whole name and the maker, and the daemon's start and each making of a run's folder call it. This work's sentences on the signal, the second hang-up, the naming before `SIGTERM` and the closed error output hold in `chain-command-signals.ts`, `chain-command-run-end.ts` and `chain-main.ts`. No sentence of either side was lost or stands twice. The merge's one change of code text, the docstring in `chain-command-here.ts`, is right as well.
 
 What matched: `user-flow.md` and `changelog.md` say what the target does, the hang-up among it.
@@ -48,13 +62,13 @@ What matched: each new case holds a fact that its group did not. Of the eight br
 
 | What differs | Location |
 |---|---|
+| *Scope* item 2 says that a reading runs `/bin/ps` again "up to three times in all", which can be read as three runs. The code runs it again up to three times, so four runs in all. Dropping "in all" is enough. | `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:12` |
+| The row on the title's prefix is judged against *Releases and the tracker* of `docs/roadmap.md`, which states no rule on a prefix. `fix:` itself is right, and the prefix vocabulary stands in AgenticSeal's `skills/commit-pr-convention/SKILL.md`. | `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md:57` |
 
 ## Not judged
 
 | What | Location | Who answers |
 |---|---|---|
-| The fixes leave more of the frame false: a second signal no longer ends the command at once where it is a `SIGHUP`. These are *Scope* item 4, the bullet on a second signal under *Out of scope*, S7c, S10, *User flow*, and the `to:` text of both editions in `## Rule changes`. They belong to the same rewrite as findings 3 and 4 of round 2, so they are listed here and not raised. | `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:14`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:22`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:35`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:39`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:43`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:63`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/design.md:68` | the orchestrator, with the owner's decision on findings 3 and 4 |
-| The same fact in the plan: the second row of *Alternatives considered*, *Operational impact*, and the row of *Judgments of the run* on S7c. `agentic pr-body` copies *Operational impact* into the pull request, so "A second one ends the command at once" has to change before that body is composed. The two rows that findings 3 and 4 name do not hold the new sentence on the hang-up either. | `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md:8`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md:44`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md:53`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md:55`, `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/frame/plan.md:56` | the orchestrator, with the owner's decision on findings 3 and 4 |
 | The whole suite and the repository-wide lint. | `agentory/threads/1797939884-a-panes-gate-ended-by-a-signal-names-what-it-left/gaps.md` | the broad run |
 
 ## Probes
