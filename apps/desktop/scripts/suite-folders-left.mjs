@@ -76,7 +76,8 @@ function why(/** @type {unknown} */ error) {
  * last began to remove it, which stands for the maker. A folder named as
  * `suiteFolder` named it goes only where its file `command` says its vitest
  * does not run. One a removal took goes without the file, since a removal
- * begins only where vitest was not started or has ended. It says nothing of an entry it leaves so.
+ * begins only where vitest was not started or has ended. It says nothing of
+ * an entry it leaves so.
  *
  * It first renames the folder to a name that holds this process's own id, so
  * of two removals at once one takes each folder and the other passes it by as
