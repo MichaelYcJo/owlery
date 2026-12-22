@@ -80,7 +80,7 @@ describe("the settlement's prompt", () => {
 
   it("offers `defer` alone after the ceiling, says that no cost is held where the ledger holds none, names one open finding as one, and leaves out a record of decisions that does not stand", () => {
     const past = settlementPrompt({ ...given, round: 7, rounds: [6, 7], open: [2], why: "past", cost: null, decisions: false }).shown;
-    expect(past).toContain("\nRound 7 comes after the ceiling of rounds, 6, and no round after it would read a fix or a rejection, so each open finding is deferred to the person, and the chain then goes on to the broad gate.\n");
+    expect(past).toContain("\nRound 7 comes after the ceiling of rounds, 6, and no round after it would read a fix or a rejection, so each open finding is deferred to the person, and the chain then goes on to each check owed on this machine and the inspection.\n");
     expect(past).toContain("\nsettles: <the finding's number> <defer>\n");
     expect(past).toContain("by the rule of your definition, as `defer`. Your answer");
     expect(past).toContain("\nOwlery's ledger holds no cost of this work item's stages.\n");
