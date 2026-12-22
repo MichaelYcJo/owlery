@@ -166,14 +166,17 @@ export function standingExpression(selector: string, keyboard: boolean, button: 
  * it or holding it, the note keeps that press from the page: its listeners,
  * in the window's capture phase, stop that event and each event of a press,
  * a release, a click and a context menu after it before the document or any
- * element hears it, until `KEPT` reads the note. One press is noted at a
+ * element hears it, until `KEPT` reads the note. It notes too the last `blur`
+ * the window heard between the press and its release, and how long before the
+ * release that was, since a hold on the draws ends a time after a `blur`
+ * (`src/renderer/press.ts#BLUR_HOLD_MS`, #1816). One press is noted at a
  * time, the last one's.
  */
 function notePress(button: "left" | "right"): string {
   const raised = button === "left" ? "click" : "contextmenu";
   return `window.__builtAppPress?.stop();
     const types = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "auxclick", "contextmenu"];
-    const press = { selector, raised: ${JSON.stringify(button === "left" ? "click" : "context menu")}, arrived: false, missed: null, released: false, releaseMissed: null, reached: false, kept: false, stop: () => { for (const type of types) window.removeEventListener(type, heard, true); } };
+    const press = { selector, raised: ${JSON.stringify(button === "left" ? "click" : "context menu")}, arrived: false, missed: null, released: false, releaseMissed: null, blurredAt: null, blurBefore: null, reached: false, kept: false, stop: () => { for (const type of types) window.removeEventListener(type, heard, true); window.removeEventListener("blur", blurred); } };
     // The element the selector finds when an event arrives is the one aimed at too, where the page drew it anew in between.
     const aimed = (on) => element.contains(on) || document.querySelector(selector)?.contains(on);
     // The press stands on its element where it lands on the element, inside it, or on an element that holds it, as the check read the point.
@@ -193,6 +196,7 @@ function notePress(button: "left" | "right"): string {
       if (event.type === "pointerup") {
         if (!press.arrived || press.released) return;
         press.released = true;
+        if (press.blurredAt !== null) press.blurBefore = Math.round(performance.now() - press.blurredAt);
         if (!aimed(event.target)) press.releaseMissed = named(event.target);
         return;
       }
@@ -203,7 +207,12 @@ function notePress(button: "left" | "right"): string {
       press.stop();
       press.reached = aimed(event.target);
     }
+    // An element's own blur does not bubble, so outside the capture phase the window hears its own alone.
+    function blurred() {
+      if (press.arrived && !press.released) press.blurredAt = performance.now();
+    }
     for (const type of types) window.addEventListener(type, heard, true);
+    window.addEventListener("blur", blurred);
     window.__builtAppPress = press;`;
 }
 
@@ -301,13 +310,14 @@ export async function typeText(call: Call, evaluate: Evaluate, holder: string, t
  * failed wait adds to say so: its press raised no pointerdown in the page, or
  * landed on something else, or it arrived on the element and no click, or
  * for the right button no context menu, reached the element after it, with
- * where its release landed. Nothing where the press reached the element, and
+ * where its release landed and whether the window heard a `blur` while the
+ * button was down, and how long before the release. Nothing where the press reached the element, and
  * nothing where the page cannot be read.
  */
 export async function missedPress(evaluate: Evaluate): Promise<string> {
   try {
-    const press = await evaluate<{ selector: string; raised: string; arrived: boolean; missed: string | null; released: boolean; releaseMissed: string | null; reached: boolean } | null>(
-      `window.__builtAppPress ? (({ selector, raised, arrived, missed, released, releaseMissed, reached }) => ({ selector, raised, arrived, missed, released, releaseMissed, reached }))(window.__builtAppPress) : null`,
+    const press = await evaluate<{ selector: string; raised: string; arrived: boolean; missed: string | null; released: boolean; releaseMissed: string | null; blurredAt: number | null; blurBefore: number | null; reached: boolean } | null>(
+      `window.__builtAppPress ? (({ selector, raised, arrived, missed, released, releaseMissed, blurredAt, blurBefore, reached }) => ({ selector, raised, arrived, missed, released, releaseMissed, blurredAt, blurBefore, reached }))(window.__builtAppPress) : null`,
     );
     if (!press || press.reached) return "";
     const aimed = `; the last click aimed at ${press.selector}`;
@@ -315,7 +325,8 @@ export async function missedPress(evaluate: Evaluate): Promise<string> {
     if (!press.arrived) return `${aimed} and no pointerdown of its press reached the page`;
     if (press.missed !== null) return `${aimed} and its press landed on ${press.missed}`;
     const release = !press.released ? "no pointerup of its release reached the page" : press.releaseMissed === null ? "its release arrived on it too" : `its release landed on ${press.releaseMissed}`;
-    return `${aimed} and its press arrived on it, ${release}, and no ${press.raised} reached it`;
+    const blur = press.blurredAt === null ? "the window heard no blur while the button was down" : `the window heard a blur while the button was down${press.blurBefore === null ? "" : `, ${String(press.blurBefore)} ms before the release`}`;
+    return `${aimed} and its press arrived on it, ${release}, ${blur}, and no ${press.raised} reached it`;
   } catch {
     return "";
   }

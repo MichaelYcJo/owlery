@@ -4,7 +4,8 @@
 // case reads the window while the button is down. It waits for its element
 // as `BuiltApp#click` waits, with `built-app-presses.ts#standingExpression`,
 // and the page notes what the press and the release arrive on, so a failed
-// `BuiltApp#until` after it names where a press or a release missed
+// `BuiltApp#until` after it names where a press or a release missed, and
+// whether the window heard a `blur` between them
 // (`built-app-presses.ts#missedPress`). A press whose `pointerdown` lands on
 // another element is kept from the page, released there, and sent again once
 // its element stands. Until issue #1450 the cases that held a press across a

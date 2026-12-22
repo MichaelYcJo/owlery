@@ -287,7 +287,7 @@ describe("the presses of the built app's harness", () => {
     );
     await started.click("#away");
     // A bound short on purpose: the case's fact is the failed wait's message.
-    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow('the window never showed nothing; the last click aimed at #away and its press arrived on it, its release landed on div#behind, and no click reached it');
+    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow('the window never showed nothing; the last click aimed at #away and its press arrived on it, its release landed on div#behind, the window heard no blur while the button was down, and no click reached it');
     await started.click("#right", { button: "right" });
     await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow(/^the window never showed nothing$/u);
   });
@@ -372,18 +372,25 @@ describe("the presses of the built app's harness", () => {
     }
   });
 
-  it("names in a failed wait where a held press's release landed, where its element moved away at the press, and names no click where the held press clicked its element (H2, S2)", async () => {
+  it("names in a failed wait where a held press's release landed, where its element moved away at the press, and whether the window heard a blur of its own between them and how long before the release, and names no click where the held press clicked its element (H2, S2)", async () => {
     const started = await stage(
       `<button id="away" style="${AT(40, 40)}">Away</button><div id="behind" style="${AT(0, 0)} width: 400px; height: 200px; z-index: -1;"></div><button id="still" style="${AT(40, 300)}">Still</button>`,
       `const away = document.getElementById("away"); away.addEventListener("pointerdown", () => { away.style.left = "260px"; });`,
     );
+    // The press takes the keyboard from the other button, whose own blur is not the window's.
+    await started.evaluate(`document.getElementById("still").focus()`);
     await (await started.press("#away")).release();
     // A bound short on purpose: the case's fact is the failed wait's message.
-    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow("the window never showed nothing; the last click aimed at #away and its press arrived on it, its release landed on div#behind, and no click reached it");
+    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow("the window never showed nothing; the last click aimed at #away and its press arrived on it, its release landed on div#behind, the window heard no blur while the button was down, and no click reached it");
+    await started.evaluate(`void (document.getElementById("away").style.left = "40px")`);
+    const blurred = await started.press("#away");
+    await started.evaluate(`void window.dispatchEvent(new Event("blur"))`);
+    await blurred.release();
+    await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow(/its press arrived on it, its release landed on div#behind, the window heard a blur while the button was down, \d+ ms before the release, and no click reached it$/u);
     await (await started.press("#still")).release();
     await expect(started.until("false", "nothing", FAILS_MS)).rejects.toThrow(/^the window never showed nothing$/u);
     // The page raises the click of a release away from its press on the element that holds both, the stage, and not on #away.
-    expect(await reached(started)).toEqual({ "presses-stage click": 1, "still click": 1 });
+    expect(await reached(started)).toEqual({ "presses-stage click": 2, "still click": 1 });
   });
 
   /**
