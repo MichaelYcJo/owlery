@@ -59,3 +59,5 @@ The work adds no migration, no environment variable, no configuration key and no
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
 | 2026-12-22 | H1's sentence on where a `should` goes names the daemon's chain, and says that in a pane the fix pass takes it. | A pane's proofer reads the same definition and form, and *Scope* leaves a pane's chain as it is. | `frame/design.md` H1 and *Scope*; `trail/phases/phase-1.md` |
+| 2026-12-22 | Which prefix the pull request's title takes: `perf:` | The work takes a round and a fix pass out of the chain where only a `should` whose fix is not small would have asked for them, and the issue's title is one | `docs/roadmap.md` *Releases and the tracker* |
+| 2026-12-22 | A filing step a person marks taken and whose commit does not stand yet holds no delegated merge either. | A mark whose commit fails would else hold a merge the unmarked step does not | `frame/design.md` S9; `trail/phases/phase-4.md` |
