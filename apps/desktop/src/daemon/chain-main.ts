@@ -7,9 +7,10 @@
 // subcommand waits on a terminal, and `run` hands it whole to the command it
 // runs. A line the command says while it runs, as a wait for the machine,
 // reaches the error output at once. The process's handlers of an interrupt,
-// `SIGTERM` and `SIGHUP` stand while a run of `gate` holds a folder
+// `SIGTERM` and `SIGHUP` stand while a run of `gate` stands
 // (`chain-command-signals.ts#signalEnds`), and the command ends by the signal
-// once what the run holds has ended. They stand too while `run` holds its
+// once what the run holds has ended and what it left is said, whether or not
+// anyone still reads the error output. They stand too while `run` holds its
 // heavy command's folder, which keeps them as its own rule states
 // (`chain-command-own-ends.ts#run`). While neither does, a signal ends the
 // command by the system's default action.
@@ -31,6 +32,15 @@ const signalTarget: SignalTarget = {
   raise: (signal) => process.stderr.write("", () => process.kill(process.pid, signal)),
 };
 
+/** Writes the line of the first signal that ends a run of `gate`. From then on a failed write of an output ends nothing, since the reader can be gone, as a closed pane's is, and what the signal ends is still to end. */
+const sayAtSignal = (line: string): void => {
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => undefined);
+  say(line);
+};
+
+// Node opens the standard output at its first use, and the open of a terminal that has closed can wait for ever, with no timer or signal handler of this process running meanwhile. So it is opened here, before a handler of `SIGHUP` stands: until then the hang-up ends the command by the system's default action. The error output needs no such line, since Electron's Node has it open before this script runs.
+void process.stdout;
+
 chainCommand(process.argv.slice(2), {
   cwd: process.cwd(),
   env: process.env,
@@ -38,7 +48,7 @@ chainCommand(process.argv.slice(2), {
   version: OWLERY_VERSION,
   now: Date.now,
   say,
-  signals: signalEnds(signalTarget, say),
+  signals: signalEnds(signalTarget, sayAtSignal),
   signalTarget,
   input: async () => {
     const chunks: Buffer[] = [];

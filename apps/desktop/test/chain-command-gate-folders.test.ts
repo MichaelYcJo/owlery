@@ -86,8 +86,8 @@ describe("the run folders of the chain command's gate", () => {
       expect(await ran).toEqual({ code: 1, out: "", err: `${gateStoppedSays(BROAD_GATE, `the chain command got ${signal}, which ended the command`)}\n` });
       await until(() => (raised.length > 0 ? true : undefined), "the signal raised again", { read: () => raised });
       expect([raised, said]).toEqual([[[signal, []]], [signalEndSays(signal)]]);
-      // Owlery signalled no process the run left, so nothing is said of any.
-      expect(on.told.filter((line) => line.includes("was recorded"))).toEqual([]);
+      // The run left no process, so nothing is said of any (S5 of #1773).
+      expect(on.told.filter((line) => line.includes("left"))).toEqual([]);
       expect(alive(pid)).toBe(false);
       expect(existsSync(dirname(read(join(on.folder, "tmp")).trim()))).toBe(false);
       expect(readdirSync(parent)).toEqual([]);

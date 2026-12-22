@@ -7,7 +7,7 @@
 // (`gate-leftovers.ts#leftItems`) and the sentences of the run again
 // (`gate-leftovers.ts#earlierLeftWords`) then name. The daemon's chain
 // (`daemon-gate.ts#GateSubject.runGate`) and the chain command's `gate` in a
-// pane (`chain-command-stages.ts#gate`) call it at a run's end. In any doubt
+// pane (`chain-command-run-end.ts#paneRunEnd`) call it at a run's end. In any doubt
 // a process keeps running. A signal goes to one id, never to a group, and
 // follows a reading made for it that shows the process (docs/architecture.md,
 // "Code runs the order, the orchestrator judges").
@@ -57,8 +57,10 @@ export interface Ending {
   makers?: (parent: string) => Promise<ReadonlySet<number> | null>;
   /** Sends one process, by its id, a signal, or 0, which asks whether a process holds the id. It throws as `process.kill` does. */
   signal?: (pid: number, signal: NodeJS.Signals | 0) => void;
-  /** Whether what runs the check is ending itself, as a daemon that closes and a chain command a signal ends: no signal goes out from then on, and one that got a signal and still holds its id is given as not ended. Where a signal went out, the caller says what is given then, since it commits nothing: the daemon in its log, and the chain command on its error output. */
+  /** Whether what runs the check is ending itself, as a daemon that closes: no signal goes out from then on, and one that got a signal and still holds its id is given as not ended. Where a signal went out, the daemon says what is given then in its log, since it commits nothing. A pane's chain command gives none, since a signal that ends it lets the ending go on to its end (`chain-command-run-end.ts`). */
   stopped?: () => boolean;
+  /** Hears of the processes `SIGTERM` goes to, directly before it goes out, and not at all where it goes to none. */
+  sending?: (processes: readonly MachineProcess[]) => void;
   /** How long each of the two waits lasts at most, `GATE_KILL_AFTER_MS` where none is given. */
   waitMs?: number;
 }
@@ -192,7 +194,7 @@ export function earlierJudgedOf(machine: Machine, run: { group: number; folder: 
  * does later.
  */
 async function endShown(parent: string, judge: (machine: Machine) => Judged, ending: Ending): Promise<(Item & { end: LeftoverEnd })[] | null> {
-  const { read = readProcesses, makers = runningMakers, signal = (pid, name) => void process.kill(pid, name), stopped = () => false, waitMs = GATE_KILL_AFTER_MS } = ending;
+  const { read = readProcesses, makers = runningMakers, signal = (pid, name) => void process.kill(pid, name), stopped = () => false, sending = () => undefined, waitMs = GATE_KILL_AFTER_MS } = ending;
   /** Sends one process a signal: whether it went out, no process holds the id, or the system refused it. An id below 2 names no process a run left, and 0 names a group. */
   const send = (pid: number, name: NodeJS.Signals | 0): "sent" | "gone" | "refused" => {
     if (pid < 2) return "refused";
@@ -231,8 +233,9 @@ async function endShown(parent: string, judge: (machine: Machine) => Judged, end
   if (again === null || stopped()) return null;
   const items: Item[] = judge(again).left.map(({ process, not }) => ({ process, end: not === null ? null : { not }, signalled: false }));
   const given = (): (Item & { end: LeftoverEnd })[] => items.flatMap((item) => (item.end === null ? [] : [{ ...item, end: item.end }]));
-  const asked = items.filter((item) => {
-    if (item.end !== null) return false;
+  const ends = items.filter(({ end }) => end === null);
+  if (ends.length > 0) sending(ends.map(({ process }) => process));
+  const asked = ends.filter((item) => {
     const sent = send(item.process.pid, "SIGTERM");
     item.signalled = sent !== "gone";
     if (sent === "sent") item.end = { ended: "SIGTERM" };
