@@ -227,10 +227,10 @@ describe("the processes a run of the broad gate left", () => {
     expect(record).toContain(`\n\n${earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: words })}\n\n\`\`\`aicd\nrun: `);
   });
 
-  it("are named in the chain's stop where both runs fail, inside the sentence that names both runs, and nothing is committed (A3)", async () => {
+  it("are named in the chain's stop where both runs fail, inside the sentence that names both runs, once and with which Owlery ended, and nothing is committed (A3, S9 of #1761)", async () => {
     const out = outside();
     const parent = runsIn(out);
-    const spun = await spinsLeft(cleanups, out, parent);
+    const spun = await spinsEnded(cleanups, out, parent);
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env({ OUT: out }), gateFolderParent: parent, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
     const a = workItems[0]!;
     // A route with no review round hands no failure to a pass, so the chain stops on it.
@@ -243,7 +243,7 @@ describe("the processes a run of the broad gate left", () => {
       ["gate", "failed"],
       ["gate", "failed"],
     ]);
-    expect(stopped.says).toMatch(new RegExp(`^The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load and ${spunNamed(spun)}, and the command exited with code 3 on its second, which ran alone\\.$`, "u"));
+    expect(stopped.says).toMatch(new RegExp(`^The broad gate failed: the command exited with code 3 on its first run, while the machine was over its load and ${spunNamed(spun)}, which Owlery ended, and the command exited with code 3 on its second, which ran alone\\.$`, "u"));
     expect(git(a.worktree, "rev-parse", "HEAD").trim()).toBe(at);
   });
 

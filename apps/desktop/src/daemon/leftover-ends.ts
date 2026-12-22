@@ -152,10 +152,10 @@ export function judgedOf(machine: Machine, run: { group: number; folder: string 
  * What one reading shows of the leftovers of earlier runs
  * (`gate-leftovers.ts#earlierLeftoversOf`) at the end of the run `run`. One
  * may be ended where its environment shows a run (`environmentShows`) and
- * every run's folder it names is of a run that has ended, or where it
- * descends from such a process, and no live run needs it (`sparedOf`). So one
- * that names the folder of a run that cannot be told is not ended on its own
- * environment.
+ * every run's folder it names (`foldersOf`) is of a run that has ended, or
+ * where it descends from such a process, and no live run needs it
+ * (`sparedOf`). So one that names the folder of a run that cannot be told is
+ * not ended on its own environment.
  */
 export function earlierJudgedOf(machine: Machine, run: { group: number; folder: string }, stateOf: (folder: string) => RunState = runState): Judged {
   const { processes } = machine;
@@ -274,8 +274,8 @@ async function endShown(parent: string, judge: (machine: Machine) => Judged, end
  * ended where the caller asks for it, before a second run: those of its
  * leftovers that may be ended (`earlierJudgedOf`), with the process that
  * reads taken for the maker of a live run, since a check's command of an
- * earlier run can have started it, as it can start a daemon. One that no
- * earlier run left in that reading costs nothing more. Neither rejects, so no
+ * earlier run can have started it, as it can start a daemon. A first reading
+ * that holds none of them costs nothing more. Neither rejects, so no
  * failure of the ending changes whether the run passed.
  */
 export async function endRunLeftovers(run: { group: number | undefined; folder: string }, ending: Ending = {}): Promise<EndedReading> {
