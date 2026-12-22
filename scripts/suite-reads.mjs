@@ -64,6 +64,8 @@ export const PATH_READERS = {
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
+  // A case bundles the runner of its own process, whose imports are followed too.
+  "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/installed-electron.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   // A case copies the launcher with the modules it imports, and another writes the reporter's path into the configuration of a run it starts.

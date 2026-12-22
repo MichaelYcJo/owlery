@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Daemon } from "../src/daemon/daemon";
+import { HEAVY_FOLDER_PREFIX } from "../src/daemon/gate-folder";
 import { leftRemovedSays } from "../src/daemon/gate-folders-left";
 import { makerGone } from "../src/daemon/run-makers";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
@@ -115,7 +116,7 @@ describe("the broad gate as the daemon runs it", () => {
     expect(existsSync(join(archiving, "ran"))).toBe(false);
   });
 
-  it("removes at its start a run's folder an earlier run left whose maker no longer runs, and logs it with the maker's id; it leaves one whose maker runs, and once that maker has ended, the making of the next run's folder removes it and the run's own folder stands there for its command (S1, S2, S4, S11)", async () => {
+  it("removes at its start a run's folder an earlier run left whose maker no longer runs, and logs it with the maker's id; it removes a heavy command's run's folder whose command does not run so too, leaves one whose maker runs, and once that maker has ended, the making of the next run's folder removes it and the run's own folder stands there for its command (S1, S2, S4, S11, S2 of #1759)", async () => {
     const parent = folder();
     const out = folder();
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -130,8 +131,12 @@ describe("the broad gate as the daemon runs it", () => {
       writeFileSync(join(parent, name, "tmp", "file"), "left\n");
       return join(parent, name);
     });
+    const heavy = join(parent, `owlery-heavy-${String(ended)}-aB3dE6`);
+    mkdirSync(join(heavy, "tmp"), { recursive: true });
+    writeFileSync(join(heavy, "command"), "none\n");
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { gate: `echo "$TMPDIR" > '${out}/tmp'`, gateFolderParent: parent, roleAdapter: roles({ proofer: clean }) });
-    // The start checks the maker of every entry before it removes the first, so once the first is removed the second's maker was read as running.
+    await until(() => (lines().includes(leftRemovedSays(heavy, ended ?? 0, HEAVY_FOLDER_PREFIX)) ? true : undefined), "the start's line of the heavy command's run's folder", { read: lines });
+    // The start checks the maker of every entry before it removes the first, so once one is removed the live maker was read as running.
     await until(() => (lines().includes(leftRemovedSays(dead ?? "", ended ?? 0)) ? true : undefined), "the start's line of the removed folder", { read: lines });
     expect(readdirSync(parent)).toEqual([basename(live ?? "")]);
     maker.kill();
