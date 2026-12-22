@@ -174,13 +174,6 @@ export function codeParts(text: string): { text: string; code: boolean }[] {
   return parts;
 }
 
-/** A text that is not empty as one code span, in the form `codeParts` reads back to the text: fenced by one more backtick than the longest run it holds, with a space inside each fence where it begins or ends with a backtick, or begins and ends with a space and is not all spaces, which the reader takes off (issue #1699's R1). */
-export function asCode(text: string): string {
-  const fence = "`".repeat(Math.max(0, ...[...text.matchAll(/`+/gu)].map(([run]) => run.length)) + 1);
-  const pad = text.startsWith("`") || text.endsWith("`") || (text.startsWith(" ") && text.endsWith(" ") && text.trim() !== "") ? " " : "";
-  return `${fence}${pad}${text}${pad}${fence}`;
-}
-
 /**
  * What the back's place shows: the back composed from the records and the
  * ledger once both have answered (../../shared/inspection-sheet, `composeBack`), the

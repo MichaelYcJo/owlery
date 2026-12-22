@@ -58,6 +58,7 @@ import { repositoryOf, statusesOf } from "./check-output";
 import { commentEventOf, isCommentEvent } from "./comment-events";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
+import { testRunnerBodySays } from "../shared/test-runner-says";
 import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
 import { readUnplaced } from "./unplaced-checks";
 
@@ -539,6 +540,8 @@ export interface BodyRecords {
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
   shots: string | null;
+  /** The check the work item's base names in `Test runner`, or null where it names none. The base says it and no record at the head does, so the composer sets it over what `bodyRecords` reads. */
+  testRunner: string | null;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -572,6 +575,7 @@ export async function bodyRecords(worktree: string, head: string, directory: str
     heavy: (record?.decisions ?? []).flatMap(({ decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ decided, heavy, grounds }] : [])),
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, state }) => (state === "left" ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
+    testRunner: null,
   };
 }
 
@@ -581,10 +585,12 @@ export async function bodyRecords(worktree: string, head: string, directory: str
  * commit it names, and the newest verdict block as the record holds it. The
  * sentence stays true after a later push lapses the inspection, since the
  * check `inspection` says whether it holds at the head, and no stage
- * rewrites the body until a new inspection is given.
+ * rewrites the body until a new inspection is given. Where the base names the
+ * check that runs the suite, one line after the block names it
+ * (`test-runner-says.ts#testRunnerBodySays`).
  */
-export function inspectionSection(records: Pick<BodyRecords, "directory" | "block">): string {
-  return [SECTION_OPEN, "## Inspection", "", `The newest verdict of \`${under(records.directory, "inspection.md")}\`. An inspection binds the commit it names, and the check \`inspection\` says whether it holds at this pull request's head commit:`, "", ...records.block, SECTION_CLOSE].join("\n");
+export function inspectionSection(records: Pick<BodyRecords, "directory" | "block" | "testRunner">): string {
+  return [SECTION_OPEN, "## Inspection", "", `The newest verdict of \`${under(records.directory, "inspection.md")}\`. An inspection binds the commit it names, and the check \`inspection\` says whether it holds at this pull request's head commit:`, "", ...records.block, ...(records.testRunner === null ? [] : ["", testRunnerBodySays(records.testRunner)]), SECTION_CLOSE].join("\n");
 }
 
 /** One finding's line of a round's list: its number, its symptom as a sentence, each place in code, its severity, its close, and the earlier finding or round it names. */

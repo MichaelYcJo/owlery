@@ -25,7 +25,7 @@ import { refuseUnlinked } from "./shot-links";
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, the check the work item's base names in `Test runner`, whose state the last read gives (`github.ts#viewPullRequest`), or null where it names none (`testRunner`), the file the body is written to, and what composes the body, asked once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, the check the work item's base names in `Test runner`, whose state the last read gives (`github.ts#viewPullRequest`), or null where it names none (`testRunner`), the file the body is written to, and what composes the body, asked with that check once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
@@ -38,7 +38,7 @@ export interface Sending {
   title: string;
   testRunner: string | null;
   bodyFile: string;
-  body: () => Promise<SendBody>;
+  body: (testRunner: string | null) => Promise<SendBody>;
 }
 
 /**
@@ -68,10 +68,12 @@ export interface Sent {
  * they stand then, as `readBackRecords` and `readLedger` give them to the
  * window (`../shared/inspection-sheet`). The head holds a cleared
  * inspection, so no commit lapsed it, and the reader is handed no
- * inspection: the body names no commit that lapsed one.
+ * inspection: the body names no commit that lapsed one. `testRunner` is the
+ * check the work item's base names in `Test runner`, which the body's
+ * inspection section names, or null where it names none.
  */
-export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }): Promise<Extract<SendBody, { under: "cleared" }>> {
-  const records = await bodyRecords(worktree, head, relative(worktree, directory));
+export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null): Promise<Extract<SendBody, { under: "cleared" }>> {
+  const records = { ...(await bodyRecords(worktree, head, relative(worktree, directory))), testRunner };
   return { under: "cleared", records, back: composeBack(await backRecords(worktree, directory, head, null), ledger.entries, ledger.unread) };
 }
 
@@ -126,7 +128,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const refused = [...(unsent.ignored.length > 0 ? [ignoredSentSays(unsent.ignored.join(", "))] : []), ...(unsent.env.length > 0 ? [envSentSays(unsent.env, unsent.unread)] : [])];
   if (refused.length > 0) throw new Error(refused.join(" ").replace(/^The/u, "the"));
   const target = await pushTarget(worktree, sending.baseBranch);
-  const body = await sending.body();
+  const body = await sending.body(sending.testRunner);
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
   const { name: sentTo, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, cli: () => cli });
   await pushBranch(cli, target.remote, branch, head, sentTo);

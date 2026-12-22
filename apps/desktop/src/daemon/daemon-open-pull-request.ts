@@ -163,7 +163,7 @@ export class OpenPullRequestSubject {
     });
     if ("refused" in sends) throw new Error(sends.refused);
     const { head, from, under } = sends;
-    const body = (): Promise<SendBody> => (sends.under === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: sends.prefix }) : clearedBody(item.worktree, sends.directory, head, this.ledger.read(item.id, item.createdAt)));
+    const body = (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? Promise.resolve({ under: "hotfix", prefix: sends.prefix }) : clearedBody(item.worktree, sends.directory, head, this.ledger.read(item.id, item.createdAt), runner));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
     let sent: Awaited<ReturnType<typeof sendHead>>;
     try {

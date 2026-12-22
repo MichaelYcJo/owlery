@@ -32,6 +32,7 @@ import { routeAt, workItemInspection } from "./inspection-state";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import { basePrefix } from "./hotfix-prefix";
+import { baseTestRunner, namedCheck } from "./test-runner";
 import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
@@ -465,7 +466,9 @@ export class ReadsSubject {
         const directory = workItemDirectory(item.worktree, item.branch);
         // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
         const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head, this.workflowOf));
-        this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsSent(records) });
+        // The base says which check runs the suite, and no record at the head does.
+        const runner = namedCheck(await baseTestRunner(item));
+        this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsSent({ ...records, ...(runner === null ? {} : { testRunner: runner }) }) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
       }

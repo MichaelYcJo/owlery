@@ -301,7 +301,7 @@ export class PullRequestSubject {
       const head = await worktreeHead(worktree);
       if (head !== standing.head) throw new Error(`the worktree's head moved from ${standing.head.slice(0, 7)} to ${head.slice(0, 7)} while Owlery read the records`);
       body = this.pullRequestBodyFile(item.id);
-      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, baseBranch: base.branch, baseCommit: base.commit, title, testRunner: namedCheck(await baseTestRunner(item)), bodyFile: body.file, body: () => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt)) });
+      const { viewed, opened } = await sendHead({ cli, worktree, branch, head, from: base.reads, follows: item.pullRequest?.url ?? null, baseBranch: base.branch, baseCommit: base.commit, title, testRunner: namedCheck(await baseTestRunner(item)), bodyFile: body.file, body: (runner) => clearedBody(worktree, directory, head, this.ledger.read(item.id, item.createdAt), runner) });
       if (this.closed) throw new ChainStop("the daemon closed");
       // The events of the pull request stand where the stage carried the head to the same pull request, so the person's set aside and hand stand (`storeRead`).
       this.storeRead(item.id, { ...viewed, pushed: head, readAt: now(), failure: null });
@@ -479,7 +479,7 @@ export class PullRequestSubject {
       const { held: _, changesHold: ____, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
-      read = await this.followHead(held, read, cli);
+      read = await this.followHead(held, read, cli, namedCheck(runner));
       if (owesMerge(item, this.watchReads)) read = await this.mergeRead(held, read, viewed, runner, cli, turn);
       ({ read, owed } = this.judgeFailures(item.id, before.failedChecks, read));
       wait = read.checks === "pending" || read.head !== read.pushed ? (this.options.prPollMs ?? PR_POLL_MS) : (this.options.prRestPollMs ?? PR_REST_POLL_MS);
@@ -535,8 +535,10 @@ export class PullRequestSubject {
    * the sentence that says why in `rewriteFailure`
    * (`pull-request-watch.ts#rewriteFailureSays`); where none was owed, as at
    * a head the branch no longer stands at, or the body went, it holds none.
+   * `runner` is the check the base names in `Test runner` at this read, which
+   * the inspection section names, or null where it names none.
    */
-  private async followHead({ repository, item }: Held, read: PullRequest, cli: GitHubCli): Promise<PullRequest> {
+  private async followHead({ repository, item }: Held, read: PullRequest, cli: GitHubCli, runner: string | null): Promise<PullRequest> {
     // The daemon reads the branch only while a client is connected (`daemon-reads.ts#ReadsSubject.scheduleCommitRead`) and keeps its last reading after the last client leaves, so where it holds none, or holds one at another head than GitHub's, as one a pane's session moved past with no window connected, and the head is one the body may be rewritten for, git is asked for the branch's head now, as the merge asks it (`mergeRead`), and the inspection is read only where the branch stands at GitHub's head, the one head `rewriteOf` rewrites at.
     let reading: RewriteReads["reading"] = this.branches.get(item.id);
     let head: string | null | undefined;
@@ -558,7 +560,7 @@ export class PullRequestSubject {
     try {
       // GitHub names the pull request's branch as the remote holds it, which may differ from the local name, as where the person pushed the branch under another name and the look found its pull request by that name (`pull-request-find.ts#pushedAs`). Where git holds no name of it on a remote, the local name is the one left to ask by.
       const remote = pushedAs(branch, await branchRefs(repository.folder, [{ ...item, branch }]), item.baseBranch) ?? branch;
-      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt)) });
+      const listed = await followCleared({ cli, worktree: item.worktree, branch: remote, url: read.url, head: read.head, bodyFile: body.file, body: () => clearedBody(item.worktree, directory, read.head, this.ledger.read(item.id, item.createdAt), runner) });
       return listed === 1 ? { ...read, pushed: read.head } : { ...read, rewriteFailure: rewriteFailureSays(read.head, { listed, branch: remote }) };
     } catch (error) {
       const says = rewriteFailureSays(read.head, { failed: error });
@@ -750,7 +752,7 @@ export class PullRequestSubject {
       updatedAt = updated;
       const { inspected: _, ...shown } = viewed;
       found = { ...shown, pushed: "", readAt: now(), failure: null };
-      found = await this.followHead(held, found, cli);
+      found = await this.followHead(held, found, cli, namedCheck(runner));
       if (owesMerge(item, this.watchReads)) found = await this.mergeRead(held, found, viewed, runner, cli, undefined);
     } catch (error) {
       console.error(`the pull request of work item ${String(item.id)} was not read: ${error instanceof Error ? error.message : String(error)}`);

@@ -83,6 +83,8 @@ export interface BackRecords {
   head: string;
   /** The inspection's record, or null where the newest verdict block clears nothing. */
   record: InspectionRecord | null;
+  /** The name of the check the work item's base names in `Test runner` (`daemon/test-runner.ts#baseTestRunner`), read when the records were, or absent where it names none and where git could not read the base. A daemon of an earlier build sends none, and a client reads its absence as none. */
+  testRunner?: string;
   /** The commit that lapsed the inspection, or null where the inspection did not lapse or no commit is named. */
   lapsedBy: { commit: string; subject: string } | null;
   /** The earlier inspections, the oldest first. A daemon of an earlier build sends none, and a client reads its absence as none. */

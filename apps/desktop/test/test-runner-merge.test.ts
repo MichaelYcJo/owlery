@@ -9,16 +9,14 @@
 // Which state the check's entries make is `test-runner-check.test.ts`'s, the
 // sentence and the arm of a hold `pull-request-owed.test.ts`'s, and what the
 // base says `test-runner.test.ts`'s.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
-import { testRunnerHeldSays } from "../src/shared/test-runner-says";
+import { testRunnerBodySays, testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { delegated, repoView, viewAt } from "./chain-delegated";
 import { clean, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
-import { type Cleanups, commitAll, head, write } from "./chain-work-item";
+import { type Cleanups, head } from "./chain-work-item";
 import { branchOf, git } from "./repositories";
+import { baseNames, suite } from "./test-runner-merge-cases";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -29,21 +27,12 @@ afterEach(async () => {
 const mergedWork = world(() => stageWorld("built", ["Merged work"]));
 const clearedWork = world(() => stageWorld("cleared"));
 
-/** Commits on the branch `base` of the repository, whose main checkout stands on `main`, a `config.json` that names the check given, or none for null, the other keys as they stand. */
-function baseNames(repo: string, base: string, check: string | null): void {
-  git(repo, "checkout", "--quiet", base);
-  const { [TEST_RUNNER_KEY]: _, ...config } = JSON.parse(readFileSync(join(repo, "agentory", "config.json"), "utf8")) as Record<string, unknown>;
-  write(repo, "agentory/config.json", `${JSON.stringify({ ...config, ...(check === null ? {} : { [TEST_RUNNER_KEY]: check }) }, null, 2)}\n`);
-  commitAll(repo, "chore: change the check that runs the suite");
-  git(repo, "checkout", "--quiet", "main");
-}
-
-/** The check run `suite` at the head, as `gh pr view` lists it beside `inspection`. */
-const suite = (conclusion: string) => ({ __typename: "CheckRun", name: "suite", status: "COMPLETED", conclusion, detailsUrl: null });
 const inspection = { ...suite("SUCCESS"), name: "inspection" };
+/** The body the stand-in's call of `gh pr create` was given. */
+const createdBody = (gh: Awaited<ReturnType<typeof standing>>["gh"]): string => gh.bodies()[gh.calls().findIndex((call) => call[1] === "create")] ?? "";
 
 describe("a merge where the base names the check that runs the suite", () => {
-  it("stores the check's state at the stage and at each read of the watch, holds the merge with a sentence that names the check and its state while every other condition holds, and merges once the check passed (acceptance rows 6, 8, 12 and 17 of #1795)", async () => {
+  it("names the check in the body the stage opens the pull request with, stores the check's state at the stage and at each read of the watch, holds the merge with a sentence that names the check and its state while every other condition holds, and merges once the check passed (acceptance rows 6, 8, 12 and 17 of #1795)", async () => {
     const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: roles({ proofer: clean }) });
     const a = stood.workItems[0]!;
     baseNames(stood.made.repo, "release/x", "suite");
@@ -57,6 +46,7 @@ describe("a merge where the base names the check that runs the suite", () => {
     const first = c.until(() => stored() ?? undefined);
     expect(await c.startChain(a.id)).toBe("done");
     expect((await first).testRunner).toEqual({ name: "suite", state: "absent" });
+    expect(createdBody(stood.gh)).toContain(testRunnerBodySays("suite"));
     await c.chain(a.id, "rested");
     const at = head(a.worktree);
     // `viewAt` lists `inspection` passed alone, so every condition of the merge but the named check holds.
@@ -114,20 +104,21 @@ describe("a merge where the base names the check that runs the suite", () => {
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toHaveLength(1);
   });
 
-  it("stores the check's state with the pull request a person's press opens, and a press of Merge that reads another head keeps no state of the head before it (#1795, H3)", async () => {
+  it("names the check in the body a person's press opens the pull request with and stores its state, and a press of Merge that reads another head stores the state it read there (#1795, H3)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork, roleAdapter: roles({ proofer: clean }), prPollMs: 60_000, prRestPollMs: 60_000 });
     const { c, gh } = stood;
     const a = stood.workItems[0]!;
     baseNames(stood.made.repo, "main", "suite");
     const at = head(a.worktree);
-    const viewed = (oid: string) => viewAt(oid, { baseRefName: "main", statusCheckRollup: [inspection, suite("SUCCESS")] });
-    gh.answer("view", viewed(at));
+    const viewed = (oid: string, conclusion: string) => viewAt(oid, { baseRefName: "main", statusCheckRollup: [inspection, suite(conclusion)] });
+    gh.answer("view", viewed(at, "SUCCESS"));
     expect(await c.asked({ type: "openPullRequest", requestId: 90, workItemId: a.id })).toMatchObject({ type: "pullRequestOpened" });
+    expect(createdBody(gh)).toContain(testRunnerBodySays("suite"));
     expect((await c.until(() => c.workItem(a.id)?.pullRequest ?? undefined)).testRunner).toEqual({ name: "suite", state: "passed" });
     const other = "d".repeat(40);
-    gh.answer("view", viewed(other));
+    gh.answer("view", viewed(other, "FAILURE"));
     expect(await c.asked({ type: "mergePullRequest", requestId: 91, workItemId: a.id })).toMatchObject({ type: "error", message: expect.stringContaining("on GitHub is ddddddd") as string });
     const read = await c.until(() => (c.workItem(a.id)?.pullRequest?.head === other ? (c.workItem(a.id)?.pullRequest ?? undefined) : undefined));
-    expect(read).not.toHaveProperty("testRunner");
+    expect(read.testRunner).toEqual({ name: "suite", state: "failed" });
   });
 });

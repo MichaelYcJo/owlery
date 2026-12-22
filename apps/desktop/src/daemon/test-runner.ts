@@ -96,7 +96,16 @@ export function namedCheck(answer: BaseTestRunner): string | null {
 export async function baseTestRunner(item: Pick<StoredWorkItem, "worktree" | "baseBranch" | "baseCommit">): Promise<BaseTestRunner> {
   const { worktree, baseBranch, baseCommit } = item;
   const bases = [baseBranch, baseCommit].filter((base) => base !== null);
-  if (bases.length === 0) return { is: "local" };
+  return bases.length === 0 ? { is: "local" } : testRunnerAt(worktree, bases);
+}
+
+/**
+ * The key as the first of `bases` git gives a commit for in the worktree
+ * holds it, each a branch's name or a commit: the base a chain's step reads,
+ * for the chain command's body (`chain-command-stages.ts#body`). None that
+ * gives a commit, and a read git fails, read `unreadable`. It throws nothing.
+ */
+export async function testRunnerAt(worktree: string, bases: readonly string[]): Promise<BaseTestRunner> {
   let why = `git gives no commit for ${bases.join(" or ")}`;
   try {
     for (const base of bases) {

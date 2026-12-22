@@ -14,15 +14,18 @@
 // while GitHub's head is not the pull request's stored `pushed`: the commit
 // Owlery last sent with its body, which a pull request found open stores as
 // `""` until Owlery has written the inspection cleared at its head into the
-// body (#1463).
+// body (#1463). There it waits too while the check the work item's base names
+// in `Test runner` did not pass at the pull request's head, as the daemon last
+// read it (`PullRequest.testRunner`).
 import type { MergeState } from "./protocol-github";
 import { pullRequestRetry } from "./pull-request-retry";
+import { testRunnerHeldSays } from "./test-runner-says";
 import type { WorkItem } from "./protocol-work-item";
 
 /** What GitHub said of the merge at the last read, as the button's sentence says it: a conflict with the base, a merge the base's rules block, a head out of date with the base, or nothing. It disables nothing, since GitHub is the one that refuses. */
 export type GitHubSays = "conflict" | "blocked" | "behind" | null;
 
-/** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head whose pull request's head is its stored `pushed` and the branch's head, or on a hotfix branch with its prefix where the pull request's head is the branch's head, with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */
+/** What the merge offers: "Archive" once the pull request merged, "Merge" at a cleared head whose pull request's head is its stored `pushed` and the branch's head and whose named check, where the base names one, passed there, or on a hotfix branch with its prefix where the pull request's head is the branch's head, with what GitHub says of the merge, and "Merge" disabled with why where it does not merge. */
 export type MergeOffer = { is: "archive" } | { is: "cleared"; github: GitHubSays } | { is: "hotfix"; prefix: string; github: GitHubSays } | { is: "refused"; why: string };
 
 /** The sentence of a pull request that GitHub holds as a draft. */
@@ -77,8 +80,10 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * `STAGE_STOPPED_SAYS` where `pullRequestRetry` offers the stage again,
  * otherwise `refused` with `branchNotPushedSays` where `branchHead` is sent
  * and is not the pull request's `head`, otherwise `refused` with
- * `bodyStaleSays` where the pull request's `head` is not its `pushed`, and
- * otherwise `cleared`. Otherwise, `refused` with `branchNotPushedSays` on a
+ * `bodyStaleSays` where the pull request's `head` is not its `pushed`,
+ * otherwise `refused` with `testRunnerHeldSays` where the pull request holds
+ * a `testRunner` whose state is any but `passed`, and otherwise `cleared`.
+ * Otherwise, `refused` with `branchNotPushedSays` on a
  * hotfix branch where `branchHead` is sent and is not the pull request's
  * `head`, `hotfix` with its prefix where the branch is a hotfix branch, and
  * `refused` otherwise, with the sentence of the lapse, which names the
@@ -88,7 +93,9 @@ export function githubSays(state: MergeState | undefined): GitHubSays {
  * item such a daemon sends with no `pullRequest` as one that stores none, and
  * one it sends with no `hotfix` as one on no hotfix branch, and with no
  * `branchHead` as one whose branch's head the offer does not know, which
- * refuses nothing for it. The daemon's press passes no `branchHead`, and
+ * refuses nothing for it. A pull request with no `testRunner`, as one an
+ * earlier build stored or one whose base names no check, is refused nothing
+ * for it, and the press reads the base again. The daemon's press passes no `branchHead`, and
  * refuses the unpushed branch itself.
  */
 export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullRequest" | "inspection" | "branchHead" | "reviewed" | "commitMarks" | "hotfix" | "chain">): MergeOffer | null {
@@ -102,6 +109,8 @@ export function mergeOffer(item: Pick<WorkItem, "archivedAt" | "branch" | "pullR
     if ("commit" in pullRequestRetry({ ...item, pullRequest, inspection })) return { is: "refused", why: STAGE_STOPPED_SAYS };
     if (item.branchHead !== undefined && item.branchHead !== pullRequest.head) return { is: "refused", why: branchNotPushedSays(item.branchHead, pullRequest.head) };
     if (pullRequest.head !== pullRequest.pushed) return { is: "refused", why: bodyStaleSays(pullRequest.head) };
+    const { testRunner } = pullRequest;
+    if (testRunner !== undefined && testRunner.state !== "passed") return { is: "refused", why: testRunnerHeldSays(testRunner.name, testRunner.state) };
     return { is: "cleared", github: githubSays(pullRequest.mergeState) };
   }
   if (item.hotfix != null && item.branchHead !== undefined && item.branchHead !== pullRequest.head) return { is: "refused", why: branchNotPushedSays(item.branchHead, pullRequest.head) };
