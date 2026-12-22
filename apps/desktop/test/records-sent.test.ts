@@ -122,10 +122,11 @@ describe("backRecordsSent", () => {
   /** The records of a sheet with nothing in them, at the head `A`. */
   const EMPTY: BackRecords = { head: A, record: null, lapsedBy: null, rounds: [], refusals: [], unreadRefusals: 0, left: [] };
 
-  it("cuts each text of the inspection's record, of the commit that lapsed it, of each finding and of each stage left at 2000 characters, and sends every other field as read", () => {
+  it("cuts each text of the inspection's record, of the check the base names, of the commit that lapsed it, of each finding and of each stage left at 2000 characters, and sends every other field as read", () => {
     const records: BackRecords = {
       head: A,
       record: { commit: LONG, branch: LONG, base: LONG, item: LONG, gate: LONG, rounds: 3, builtBy: [LONG, "crafter"], inspectedBy: LONG, model: LONG, rules: LONG },
+      testRunner: LONG,
       lapsedBy: { commit: A, subject: LONG },
       rounds: [{ round: 1, target: A, findings: [{ number: 1, says: LONG, severity: LONG, places: [{ path: LONG, lines: LONG }], close: { verdict: "fixed", commit: A, home: LONG, answer: LONG }, reopens: { round: 1, finding: 2 }, regression: null }], confirms: [{ round: 1, finding: 3 }], unread: 2 }],
       refusals: [{ kind: "round", round: 1, rule: "ruling 2" }],
@@ -135,6 +136,7 @@ describe("backRecordsSent", () => {
     expect(backRecordsSent(records)).toEqual({
       head: A,
       record: { commit: CUT, branch: CUT, base: CUT, item: CUT, gate: CUT, rounds: 3, builtBy: [CUT, "crafter"], inspectedBy: CUT, model: CUT, rules: CUT },
+      testRunner: CUT,
       lapsedBy: { commit: A, subject: CUT },
       rounds: [{ round: 1, target: A, findings: [{ number: 1, says: CUT, severity: CUT, places: [{ path: CUT, lines: CUT }], close: { verdict: "fixed", commit: A, home: CUT, answer: CUT }, reopens: { round: 1, finding: 2 }, regression: null }], confirms: [{ round: 1, finding: 3 }], unread: 2 }],
       refusals: [{ kind: "round", round: 1, rule: "ruling 2" }],

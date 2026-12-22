@@ -7,8 +7,10 @@
 // command in a shell, stands in `role-bundle.test.ts`, what the bundle tells
 // the frame stage in `role-bundle-frame.test.ts`, what it tells the parties
 // that review the work and answer a review, the fix pass among them, in
-// `role-bundle-review.test.ts`, and the bundle the built
-// app ships, with the built app's notices, in `role-bundle-app.test.ts`.
+// `role-bundle-review.test.ts`, what it has a role read and how in
+// `role-bundle-opens.test.ts`, the wait on a long run it states, which that
+// case runs, in `role-bundle-wait.test.ts`, and the bundle the built app
+// ships, with the built app's notices, in `role-bundle-app.test.ts`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -180,7 +182,7 @@ describe("the role bundle", () => {
       "Where the prompt names paths that no commit holds, an earlier stage of this phase left them: they are a draft no party has read, so read each one and keep it or undo it before you build on it.",
       "Commit the phase's code and tests yourself in that worktree with `git -C` and the worktree's path, and commit no file of the work item's directory: Owlery commits those after your session, with the phase's Status cell.",
       "A build runs in a role session of the daemon alone: a pane's session hands no build stage.",
-      "6. Commit, then break each unit that adds behaviour by hand, as `skills/verify/SKILL.md` *A unit: a break by hand* states: run the cases that cover it, break it with one `Edit`, run the cases and see one fail, undo the break with one `Edit`, and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file is the committed one again.",
+      "6. Commit, then break each unit that adds behaviour by hand, as `skills/verify/SKILL.md` *A unit: a break by hand* states: run the cases that cover it, break it with one `Edit`, run the cases and see one fail, undo the break with one `Edit`, and run `git -C \"<worktree>\" diff --quiet -- \"<file>\"`, which exits 0 once the file is the committed one again.",
       "Where a file of the set belongs to a suite the phase's *Verified by* cell does not name, run the file under that suite and name the missing command in `trail/phases/phase-N.md`.",
       "In a build and in a fix pass, a question that the code, the policy, the work item's frame and `decisions.md` do not answer goes into your answer as one `aicd` block:",
       "A build that meets such a question and has no default to build on writes no phase record",
@@ -198,12 +200,20 @@ describe("the role bundle", () => {
     for (const gone of ["docs/running/the-run.md", "`frame/plan.md`'s Status cell for the phase", "stop and hand back that `routing.md` and the directory disagree"]) expect(flat, gone).not.toContain(gone);
     expect(existsSync(join(BUNDLE, "templates/records/sdd-phase.md"))).toBe(true);
     expect(read("templates/records/sdd-phase.md")).toContain("\n## What this phase found\n");
-    // The verify skill the build's launch carries states the break by hand, and the suites a phase's set runs under.
+    // The verify skill states the break by hand, and the suites a phase's set runs under.
     const verify = read("skills/verify/SKILL.md").replace(/\s+/gu, " ");
-    for (const said of ["#### A unit: a break by hand", "since the bundle ships no command that breaks one", "and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file is the committed one again.", "It owes no case written new and no break of a unit, because it adds no behaviour.", "with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names", "**A suite is a command the repository runs test files with**"]) expect(verify, said).toContain(said);
+    for (const said of ["#### A unit: a break by hand", "since the bundle ships no command that breaks one", 'and run `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the file is the committed one again.', "It owes no case written new and no break of a unit, because it adds no behaviour.", "with one command for each suite that owns a file of the set: the commands the phase's *Verified by* cell names", "**A suite is a command the repository runs test files with**"]) expect(verify, said).toContain(said);
     expect(verify).not.toMatch(/seal\s+mutate/u);
-    // S6 of #1179: a suite's command runs to its exit code in one call, and no call polls a run.
-    expect(verify).toContain("**A suite's command runs to its exit code in one call.** The party running a set types each suite's command in one call that ends when the command does, with its output in a file under its scratch directory (contract rule 17), reads the exit code as contract rule 1 states, and opens the file for its failing lines where the code is not 0. A suite that runs longer than one call may run starts in the background, and the party waits on it with one command that ends when the run ends. No call polls a run or reads its output before it ends,");
+    // S6 of #1179: a suite's command runs to its exit code in one call, and no call polls a run. A run longer than one call is waited on with a bound inside the wait's command (#1791), which `role-bundle-wait.test.ts` runs.
+    for (const said of [
+      "**A suite's command runs to its exit code in one call.** The party running a set types each suite's command in one call that ends when the command does, with its output in a file under its scratch directory (contract rule 17), reads the exit code as contract rule 1 states, and opens the file for its failing lines where the code is not 0.",
+      "**A run that lasts longer than one call may run starts in the background, and the party waits on it with a bound inside its command.** Any other run the party starts to work beside, such as a timing script or a probe, starts the same way.",
+      "The party waits with a foreground call, whose timeout is 600,000 ms, the most one call may run. Its command ends at the first of three: the exit-code file stands, the run's PID is gone, or the bound of 540 seconds has passed:",
+      "A command that holds a single quote stands in a script under the scratch directory, which `<command>` then names, and a double quote in `<command>` stands as it is. Each path in these commands stands in double quotes, a path that `<command>` names among them,",
+      "No call waits on a run while another call waits on it, and no wait waits for a line of the run's output, which a run that dies first never prints.",
+      "No call polls a run or reads its output before it ends,",
+    ])
+      expect(verify, said).toContain(said);
     // A merge owes what reads a path its diff changed, and each row of a build's runs names the heavy commands the prompt names as owed (S8 of #472).
     for (const said of [
       "| A merge, or a dependency bump | What reads a path the merge changed: each test file that reads one, each heavy command whose input, as `Check inputs` of the `agentory/` root's `config.json` names it, holds one, and the broad gate after the rounds. A run whose input the merge did not touch still holds, and a crafter's prompt names those it touched since the newest building stage ended. |",
@@ -245,7 +255,7 @@ describe("the role bundle", () => {
       "**A search that is to print lines the design keeps compares them with a keep file.**",
       "That search has the keep file `frame/keep-<N>.txt`.",
       "Where the old spelling stands in a path, `frame/keep-<N>-paths.txt` holds, the same way, each path the path search is to print.",
-      "git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>.txt",
+      "git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - \"<dir>/frame/keep-<N>.txt\"",
       "Each command prints nothing and exits 0 when the phase is done, and its exit code is `diff`'s.",
       "**The framer writes each keep file before the build, and the builder keeps it in step with the kinds the design keeps.**",
       "The phase record names each line the phase added, changed or removed in a keep file, with its kind, and the round reads each against the reasons `frame/design.md` gives.",
@@ -393,8 +403,8 @@ describe("the role bundle", () => {
     expect(flat("skills/inspection/SKILL.md")).toContain("Start a subagent of the type `agent` names, on the model `model` names where it names one, and with no model where it is null, so that it runs on the model your subagent tool gives it by default.");
     expect(flat("skills/inspection/SKILL.md")).toContain("the id your subagent tool gave for the inspector, and the model it ran on, which `owed` printed as `model`.");
     // The pass hands its close blocks back in its answer, and the command places them, from the answer's file (#869 H3, S14).
-    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass <file>` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
-    expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass <file> --by <id>`. |");
+    expect(flat("skills/inspection/SKILL.md")).toContain("**Whoever makes a fix pass commits its fixes, hands back one close block for each finding it answers in its answer, and edits no line of the round record.** Each block is an `aicd` block whose first line is `closes: <n>`, as `skills/implement/fix-pass.md` *The close blocks, last* shows it. `fix-pass \"<file>\"` reads the blocks from the answer in the file, places each at the end of its finding's section of the record as it was committed before the pass, and commits the record, with the pass's session in the commit's trailer.");
+    expect(flat("skills/inspection/SKILL.md")).toContain("run `fix-pass \"<file>\" --by <id>`. |");
     expect(flat("skills/inspection/SKILL.md")).not.toMatch(/`(?:fix-pass|comments) --by/u);
     // No place that once had a pass append its close blocks to the record has it append one now (#869 Scope item 9, S14).
     for (const file of ["skills/implement/fix-pass.md", "docs/forms/the-round-record.md", "skills/inspection/SKILL.md", "agents/crafter.md", "agents/proofer.md", "skills/code-review/SKILL.md", "skills/implement/SKILL.md", "templates/records/sdd-gaps.md", "README.md"]) expect(flat(file), file).not.toMatch(/\bappend(?:s|ed|ing)?\b(?:(?!\. ).)*close block|close blocks? (?:it|you) appends?\b/u);
@@ -719,11 +729,11 @@ describe("the role bundle", () => {
     expect(pane).toContain("The command writes the route judged into `routing.md` and commits it. Where the route judged is `direct` and the branch holds a build, the command also writes the step left for the person's look into the work item's `decisions.md`, in the same commit.");
     // The command does not wait for the build after a judgment made with nothing built, so the session builds first (round 1, finding 2).
     expect(pane).toContain("Where it is false, build the work and commit it before you run `owed` again: the command does not wait for the build, and would hand round 1 or the broad gate on the records alone.");
-    expect(pane).toContain("run `route <file>`");
+    expect(pane).toContain("run `route \"<file>\"`");
     expect(pane).toContain("For `route`, `round`, `fix-pass`, `comments` and `inspection`, `owed` prints these values beside the step:");
     // The pass of a batch of the person's line comments is a row of the loop, handed as the crafter's fix pass (#65, design H5).
-    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments <file> --by <id>`. |");
-    expect(pane).toContain("`comments <file> --by <id>` places them and commits the record once every comment holds one.");
+    expect(pane).toContain("| `comments` | The person sent a batch of line comments, and batch `batch` holds the comments `open` lists with no close block. Start the role, or make the pass yourself, as *The fix pass* says, write its answer, unchanged, to a file outside the worktree, and run `comments \"<file>\" --by <id>`. |");
+    expect(pane).toContain("`comments \"<file>\" --by <id>` places them and commits the record once every comment holds one.");
     expect(pane).toContain("The route of a work item the person left to the orchestrator is the orchestrator's subagent's to judge, at the step `route`, and never yours");
     expect(pane).not.toMatch(/\btwo judg/u);
   });

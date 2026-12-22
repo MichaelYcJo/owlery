@@ -28,10 +28,10 @@ describe("a role's rules file", () => {
     expect(ROLE_STAGES.map((pair) => [pair.role, roleDocuments(stageOf(pair))])).toEqual([
       // The framer follows a first frame's method, which cites the implement skill's sections, and writes the design's rule changes, so the method and then their form follow the implement skill.
       ["framer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/implement/framing.md", "docs/forms/the-rule-changes.md"]],
-      // The crafter's build cites the verify skill's sections in every phase, so it follows the implement skill; its fix pass keeps its own pair (scenario 1 of #54).
-      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/verify/SKILL.md"]],
+      // A session pays on every turn for what its launch carries, so the crafter opens a part of the implement and verify skills at the step that names it: its build carries nothing after the two, and its fix pass the fix pass's document alone (S1 and S2 of #1791).
+      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md"]],
       ["proofer", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/code-review/SKILL.md"]],
-      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/SKILL.md", "skills/implement/fix-pass.md"]],
+      ["crafter", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "skills/implement/fix-pass.md"]],
       ["inspector", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md"]],
       // The orchestrator reads every round record for its judgment, so the record's form follows the two.
       ["orchestrator", ["skills/core/SKILL.md", "skills/agent-contract/SKILL.md", "docs/forms/the-round-record.md"]],
@@ -64,8 +64,8 @@ describe("a role's rules file", () => {
     const head = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "fix-pass" }));
     for (const named of ["# Owlery role session: crafter, fix-pass\n", "the crafter of the Owlery role bundle, at the stage `fix-pass`", "`agents/crafter.md`", "`/elsewhere`", "- `skills/implement/fix-pass.md`\n"]) expect(head, named).toContain(named);
     const build = rulesHead("/elsewhere", stageOf({ role: "crafter", stage: "build" }));
-    for (const named of ["# Owlery role session: crafter, build\n", "the crafter of the Owlery role bundle, at the stage `build`", "`agents/crafter.md`", "- `skills/verify/SKILL.md`\n"]) expect(build, named).toContain(named);
-    expect(build).not.toContain("fix-pass.md");
+    for (const named of ["# Owlery role session: crafter, build\n", "the crafter of the Owlery role bundle, at the stage `build`", "`agents/crafter.md`", "- `skills/agent-contract/SKILL.md`\n"]) expect(build, named).toContain(named);
+    for (const gone of ["fix-pass.md", "- `skills/implement/SKILL.md`", "- `skills/verify/SKILL.md`"]) expect(build, gone).not.toContain(gone);
     // Each pair's head names the tools of its own launch, in the launch's order, where its grant lets its file tools write where that is one folder, and where it lets its commands write.
     const files: Record<RoleStage["role"], string> = {
       framer: " Your file tools write only in the `frame/` folder of the work item's directory that your prompt names: the daemon refuses their writes anywhere else, a source file of the worktree among them.",

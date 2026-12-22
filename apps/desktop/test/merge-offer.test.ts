@@ -5,8 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { DRAFT_SAYS, NO_INSPECTION_SAYS, REVIEWED_SAYS, STAGE_STOPPED_SAYS, bodyStaleSays, branchNotPushedSays, githubSays, lapsedSays, mergeOffer } from "../src/shared/merge-offer";
 import type { Chain, ChainStage, Inspection } from "../src/shared/protocol-chain";
-import type { MergeState, PullRequest } from "../src/shared/protocol-github";
+import type { MergeState, PullRequest, TestRunnerCheck } from "../src/shared/protocol-github";
 import type { WorkItem } from "../src/shared/protocol-work-item";
+import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { LOGIN } from "./view-fixtures";
 
 const CLEARED: Inspection = { state: "cleared", commit: "c".repeat(40), why: null };
@@ -114,6 +115,18 @@ describe("mergeOffer", () => {
     expect(mergeOffer(item({ hotfix, inspection: null, branchHead: branch, pullRequest: { ...OPEN, state: "merged" } }))).toEqual({ is: "archive" });
     expect(mergeOffer(item({ inspection: LAPSED, branchHead: branch }))).toEqual({ is: "refused", why: lapsedSays(LAPSED.why, null) });
     expect(mergeOffer(item({ inspection: null, branchHead: branch }))).toEqual({ is: "refused", why: NO_INSPECTION_SAYS });
+  });
+
+  it("refuses a cleared head whose named check is in any state but passed, with the sentence that names the check and the state, after the body's sentence, on a hotfix branch too; offers the merge where it passed; and reads no check on a hotfix branch with no cleared head (acceptance rows 18 and 19 of #1795)", () => {
+    const named = (state: TestRunnerCheck["state"], more: Partial<PullRequest> = {}): PullRequest => ({ ...OPEN, ...more, testRunner: { name: "suite", state } });
+    for (const state of ["absent", "failed", "pending", "neutral", "skipped"] as const) {
+      expect(mergeOffer(item({ pullRequest: named(state) })), state).toEqual({ is: "refused", why: testRunnerHeldSays("suite", state) });
+    }
+    expect(mergeOffer(item({ pullRequest: named("passed") }))).toEqual({ is: "cleared", github: null });
+    expect(mergeOffer(item({ hotfix: { prefix: "hotfix/" }, pullRequest: named("failed") }))).toEqual({ is: "refused", why: testRunnerHeldSays("suite", "failed") });
+    expect(mergeOffer(item({ inspection: null, hotfix: { prefix: "hotfix/" }, pullRequest: named("failed") }))).toEqual({ is: "hotfix", prefix: "hotfix/", github: null });
+    const later = "d".repeat(40);
+    expect(mergeOffer(item({ pullRequest: named("failed", { head: later }) }))).toEqual({ is: "refused", why: bodyStaleSays(later) });
   });
 
   it("offers nothing where the work item is archived, has no branch, stores no pull request or a closed one, or the daemon holds no reading of its branch", () => {

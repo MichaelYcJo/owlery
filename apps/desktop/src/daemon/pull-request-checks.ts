@@ -15,7 +15,7 @@ import { NONE_UNPLACED, type Unplaced, waitingForRerun } from "./unplaced-checks
 export const CHECKS_KEPT = 50;
 
 /** The states of a status context that is still pending. */
-const PENDING_CONTEXTS: ReadonlySet<unknown> = new Set(["PENDING", "EXPECTED"]);
+export const PENDING_CONTEXTS: ReadonlySet<unknown> = new Set(["PENDING", "EXPECTED"]);
 
 /** A text value, or null where the value is none. */
 const textOr = (value: unknown): string | null => (typeof value === "string" ? value : null);
@@ -76,7 +76,7 @@ function checkOf(entry: unknown, place: number): PullRequestCheck {
  * a runner, until the run starts, and such a run is newer than every run
  * that began.
  */
-function startedAt(entry: Record<string, unknown>): number {
+export function startedAt(entry: Record<string, unknown>): number {
   const at = typeof entry.startedAt === "string" ? Date.parse(entry.startedAt) : Number.NaN;
   return Number.isNaN(at) || at < Date.parse("2000-01-01T00:00:00Z") ? Number.POSITIVE_INFINITY : at;
 }
@@ -213,30 +213,42 @@ export function isInspectionCheck(value: unknown): value is InspectionCheck {
  * The event of the workflow run of each check run of a pull request's head,
  * keyed by the check run's id, read where two check runs of the
  * `statusCheckRollup` share a name, the one place an event decides which run
- * counts (`newestRuns`), through one `gh api graphql` of the head's check
- * suites, which `graphql` runs with the arguments given (`github.ts#ghCall`),
- * in the pull request's repository. A call that fails, or an answer
+ * counts (`newestRuns`), through one read of the head's check suites
+ * (`readHeadSuites`). A call that fails, or an answer
  * that does not read, gives no event, and no run of such a check is dropped.
  */
 export async function readCheckEvents(graphql: (args: readonly string[]) => Promise<string>, url: string, head: string, rollup: readonly unknown[]): Promise<ReadonlyMap<string, string>> {
   const events = new Map<string, string>();
   const names = rollup.flatMap((entry) => (isRecord(entry) && entry.__typename === "CheckRun" && typeof entry.name === "string" ? [entry.name] : []));
   if (new Set(names).size < names.length) {
-    /** The value at the path of keys, or undefined where a step of it is no record. */
-    const at = (from: unknown, ...path: string[]): unknown => path.reduce<unknown>((step, key) => (isRecord(step) ? step[key] : undefined), from);
-    try {
-      const { host, owner, name } = repositoryOf(url);
-      const query = "query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){...on Commit{checkSuites(first:100){nodes{workflowRun{event} checkRuns(first:100){nodes{databaseId}}}}}}}}";
-      const suites = at(json(await graphql(["--hostname", host, "-f", `owner=${owner}`, "-f", `name=${name}`, "-f", `oid=${head}`, "-f", `query=${query}`])), "data", "repository", "object", "checkSuites", "nodes");
-      for (const suite of Array.isArray(suites) ? suites : []) {
-        const event = at(suite, "workflowRun", "event");
-        const runs = at(suite, "checkRuns", "nodes");
-        if (typeof event !== "string" || !Array.isArray(runs)) continue;
-        for (const id of runs.map((run) => at(run, "databaseId"))) if (typeof id === "number") events.set(String(id), event);
-      }
-    } catch {
-      // No event is read, and `newestRuns` drops no run of a check whose event it lacks.
-    }
+    // Where no event is read, `newestRuns` drops no run of a check whose event it lacks.
+    for (const { run, ids } of await readHeadSuites(graphql, url, head, "event")) if (typeof run.event === "string") for (const id of ids) events.set(id, run.event);
   }
   return events;
+}
+
+/**
+ * The check suites of a pull request's head that a workflow run made, each
+ * with the fields of that run that `fields` names, as GraphQL names them,
+ * and the ids of its check runs, read through one `gh api graphql`, which
+ * `graphql` runs with the arguments given (`github.ts#ghCall`), in the pull
+ * request's repository. A call that fails, or an answer that does not read,
+ * gives none.
+ */
+export async function readHeadSuites(graphql: (args: readonly string[]) => Promise<string>, url: string, head: string, fields: string): Promise<{ run: Record<string, unknown>; ids: string[] }[]> {
+  /** The value at the path of keys, or undefined where a step of it is no record. */
+  const at = (from: unknown, ...path: string[]): unknown => path.reduce<unknown>((step, key) => (isRecord(step) ? step[key] : undefined), from);
+  try {
+    const { host, owner, name } = repositoryOf(url);
+    const query = `query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){...on Commit{checkSuites(first:100){nodes{workflowRun{${fields}} checkRuns(first:100){nodes{databaseId}}}}}}}}`;
+    const suites = at(json(await graphql(["--hostname", host, "-f", `owner=${owner}`, "-f", `name=${name}`, "-f", `oid=${head}`, "-f", `query=${query}`])), "data", "repository", "object", "checkSuites", "nodes");
+    return (Array.isArray(suites) ? suites : []).flatMap((suite) => {
+      const run = at(suite, "workflowRun");
+      const checkRuns = at(suite, "checkRuns", "nodes");
+      if (!isRecord(run) || !Array.isArray(checkRuns)) return [];
+      return [{ run, ids: checkRuns.map((each) => at(each, "databaseId")).flatMap((id) => (typeof id === "number" ? [String(id)] : [])) }];
+    });
+  } catch {
+    return [];
+  }
 }
