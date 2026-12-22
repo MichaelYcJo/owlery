@@ -189,10 +189,10 @@ function mergeGh(base: string) {
  * on them with the stand-in `mergeGh` after `before` wrote its files, whose
  * watch reads every pull request at its start and again only after a minute,
  * or at a `readLists`; and a client of that daemon. Where the case gives a
- * `release`, `releases.json` holds it and the daemon reads its close at its
- * start.
+ * `release`, `releases.json` holds it, and the daemon runs the close of
+ * releases, whose first read comes at its start, unless `closes` is false.
  */
-async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}, release: Release | null = null) {
+async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}, release: Release | null = null, closes = true) {
   const stood = await standing(cleanups, TITLES, { world: delegatedWork });
   await stood.d.close();
   const gh = mergeGh(stood.made.base);
@@ -205,7 +205,7 @@ async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () =>
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
   if (release !== null) writeRelease(stood.runDir, release);
   before(gh);
-  const started = await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...(release === null ? {} : { releaseClose: true }) });
+  const started = await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...(release === null || !closes ? {} : { releaseClose: true }) });
   const c = await client(started, cleanups);
   await c.message("ready");
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
@@ -514,7 +514,13 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
     expect(latestRelease(w.c.messages)).toMatchObject({ branch: "release/old", state: "open", close: { holdsSince: NOW } });
   });
 
-  it("asks no merge where the hold is stored while GitHub answers the read of the base again, the last read before the merge (A10)", async () => {
+  it("holds no merge where the daemon's options do not turn the close of releases on, since no close would end the hold (A12)", async () => {
+    const w = await watching((gh) => gh.set("behind", "0"), {}, holding, false);
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(latestRelease(w.c.messages)?.close?.holdsSince).toBe(NOW);
+  });
+
+  it("asks no merge where the hold is stored while GitHub answers the read of the base again, the last read before the merge, and gives the next work item of that turn the release's hold and not the base's tip its head lacks (A10)", async () => {
     // The hold of this release was lifted at its closed pull request #80, which reads open again once the case lets that view go, so the hold begins there.
     const w = await watching(
       (gh) => {
@@ -529,9 +535,12 @@ describe("the hold of a release that closes, on the merges a person gave Owlery 
     expect(latestRelease(w.c.messages)?.close?.holdsSince).toBeNull();
     w.gh.set("view-released-80");
     await w.c.until(() => (typeof latestRelease(w.c.messages)?.close?.holdsSince === "number" ? true : undefined));
+    // The second work item's turn of the base comes after the first's, so its reads of GitHub find a head that lacks commits, after the hold was stored.
+    w.gh.set("behind", "2");
     w.gh.set("base-again-released");
     for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === HELD ? true : undefined));
-    expect(w.c.workItem(w.first.id)?.pullRequest?.releaseHold).toBe("0.8.0");
+    expect([w.first, w.second].map(({ id }) => w.c.workItem(id)?.pullRequest?.releaseHold)).toEqual(["0.8.0", "0.8.0"]);
+    expect(w.callsIn(w.second)).toContain(comparePath(head(w.second.worktree)));
     expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
 });

@@ -206,7 +206,7 @@ describe("the settle the daemon starts in a release's close", () => {
 
   it("starts the settle of a closing release's tip while the release's pull request waits for the person's merge, and says that pull request waits once the settle's merged (A13)", async () => {
     // The release's pull request #92 into `main` opened before the tip that holds `1-a` reached the release's branch, as where a work item made later for the release merged after it.
-    const w = await settling({ release: CLOSING });
+    const w = await settling({ release: { ...CLOSING, close: { ...CLOSING.close!, holdsSince: NOW - 1 } } });
     w.set("branch-92", BRANCH);
     const run = await w.start();
     const waits = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/next`.";
@@ -226,6 +226,27 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.release((release) => release.close?.says === "The release's pull request #92 waits for your merge into `main`, then for the tag `v0.8.0` on its merge commit.");
     expect(w.opened(w.settle)).toHaveLength(1);
     expect(w.opened(BRANCH)).toEqual([]);
+    // The hold on the merges into the release's branch keeps the clock at which it began through each read (#1739's H1).
+    expect([...new Set(run.holds())]).toEqual([NOW - 1]);
+  });
+
+  it("writes no hold while the settle's pull request for the tip reads closed without a merge, though the close waits for no directory of that settle and goes on to the release's pull request (#1739's H1)", async () => {
+    const w = await settling();
+    // At this tip the settle would have a settler rewrite the memo of `2-b`, and the close waits for nothing.
+    git(w.repo, "switch", "--quiet", BRANCH);
+    write(w.repo, `${T}/2-b/gaps.md`, "# Closing memo\n");
+    git(w.repo, "rm", "--quiet", "-r", `${T}/1-a`);
+    git(w.repo, "add", "--all");
+    git(w.repo, "commit", "--quiet", "-m", "docs: a memo with no block");
+    git(w.repo, "push", "--quiet", "origin", BRANCH);
+    git(w.repo, "switch", "--quiet", "main");
+    const settle = settleBranch("0.8.0", w.remoteAt(BRANCH));
+    w.set(`listed-${named(settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+    const run = await w.start();
+    await run.release((release) => release.state === "closing" && release.close?.says?.startsWith("The release's pull request #91 waits") === true);
+    expect(w.calls().filter((call) => call.startsWith(`pr list --head ${settle} `)).length).toBeGreaterThan(0);
+    expect(run.holds().filter((since) => typeof since === "number")).toEqual([]);
+    expect(run.latest()?.close?.holdsSince).toBeNull();
   });
 
   it("says that a closing release's pull request waits for the person's merge where its settle does nothing, and reads no settle with the setting off (A2, A5)", async () => {
