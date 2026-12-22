@@ -4,7 +4,7 @@
 
 | Approach | Failure scenario | Verdict |
 |---|---|---|
-| The merge waits for each of its reads to settle before it throws | A read that hangs holds the turn until its call's limit of 30 s. | chosen: the daemon then holds its turn while its own `gh` processes run, which is what a turn says. A failed merge is read again at the next look, so the wait costs nothing a person sees. |
+| The merge waits for each of its reads to settle before it throws | A read that hangs holds the turn until its call's limit, which the daemon sets to 60 s. | chosen: the daemon then holds its turn while its own `gh` processes run, which is what a turn says. A failed merge is read again at the next look, so the wait costs a person nothing but a longer wait of a press of "Merge" into the same base, which stands behind the turn. |
 | The case waits for its stand-in before its cleanup, and the merge stays | The daemon goes on ending a turn while its processes run. | rejected: it answers the symptom. #1755 asks for the wait in the merge where the reads still run. |
 | The merge aborts the other reads at the first failure | An aborted process still takes time to exit, so the folder's race stays without a wait. | rejected: it needs the wait too, and gains little. |
 | A limit at the hook that builds a world | Another hook of the suite meets the 10 s. | chosen: the hooks that were cut are these, and each other long hook of the suite states its own limit. |

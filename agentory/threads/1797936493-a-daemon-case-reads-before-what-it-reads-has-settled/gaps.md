@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite of the desktop app, the repository-wide lint and the typecheck in one run. The phase ran 11 test files; `node scripts/tests-reading.mjs apps/desktop/src/daemon/release-merge.ts` names 221 test files, those that run the built app among them, and each file whose world `apps/desktop/test/worlds.ts` builds takes the new limit. | the broad run: each test file of the suite, at the first run of the gate |
+| The whole suite of the desktop app, the repository-wide lint and the typecheck in one run. The phase ran 11 test files; `node scripts/tests-reading.mjs apps/desktop/src/daemon/release-merge.ts` names 221 test files, those that run the built app among them, and each file whose world `apps/desktop/test/worlds.ts` builds takes the new limit, but `apps/desktop/test/daemon-merge-leaves.test.ts`, which names its own. | the broad run: each test file of the suite, at the first run of the gate |
 | The cases of `apps/desktop/test/release-merge.test.ts` and the hooks that build a world on GitHub's runner, where #1755 was seen. | the pull request checks, `.github/workflows/check.yml`: the jobs named `unit` |
 
 ## Not done
