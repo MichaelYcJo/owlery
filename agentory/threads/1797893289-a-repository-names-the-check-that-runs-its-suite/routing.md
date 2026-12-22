@@ -3,7 +3,9 @@
 | Axis | Answer |
 |---|---|
 | Review | through the review chain |
-| Destination | stop before the pull request |
+| Destination | open the pull request |
+| Automation | yes |
+| Merge | the orchestrator |
 | Planning | framer |
 | Implementation | crafter |
 | Branch | feat/1795-a-repository-cannot-name-the-ci-check-that-runs-its-suite |
@@ -12,7 +14,9 @@ Answered 2026-12-22 by the person for how far this run goes and for the framer's
 
 ## Why this way
 
-The owner's words that hand this work over, verbatim, both of 2026-12-22: "#1793, #1795, #1792 framer까지만 진행하자 fable이지?", and, once this frame stood, "다음 step 하나씩만 더 진행하자". The first stopped the run at the frame. The orchestrator reads the second as one step more for each of the three issues, which for this work item is phase 1 of `frame/plan.md`, and no later phase starts on it. Phase 1 ended, and the owner then wrote on 2026-12-22 "ㅇㅇ 다시 한 step씩 더하자", which the orchestrator reads as phase 2 and no later phase. While phase 2 was built the owner wrote, both on 2026-12-22, "ㅇㅇ 다 step씩 더 진행해", which the orchestrator reads as phase 3, and "2step씩 더 진행해봐 각각", which it told the owner it reads as the first review round over phases 1 to 3 and the fix pass over that round, and nothing after them. `Destination` therefore still reads `stop before the pull request`, and the branch is not pushed. The question on the mode and the one on the merge were not put, because no answer to either changes phase 1. They are put before the rest of the build, and this file is rewritten then. Until then no `Automation` row and no `Merge` row stands here.
+The owner's words that hand this work over, verbatim, both of 2026-12-22: "#1793, #1795, #1792 framer까지만 진행하자 fable이지?", and, once this frame stood, "다음 step 하나씩만 더 진행하자". The first stopped the run at the frame. The orchestrator reads the second as one step more for each of the three issues, which for this work item is phase 1 of `frame/plan.md`, and no later phase starts on it. Phase 1 ended, and the owner then wrote on 2026-12-22 "ㅇㅇ 다시 한 step씩 더하자", which the orchestrator reads as phase 2 and no later phase. While phase 2 was built the owner wrote, both on 2026-12-22, "ㅇㅇ 다 step씩 더 진행해", which the orchestrator reads as phase 3, and "2step씩 더 진행해봐 각각", which it told the owner it reads as the first review round over phases 1 to 3 and the fix pass over that round, and nothing after them.
+
+The orchestrator then asked whether it should merge the release's first pull request, #1799, and the owner wrote on 2026-12-22 "ㅇㅇ 너가하고 계속 쭉쭉 진행해봐" (yes, you do it, and keep going straight on). The orchestrator reads it as the mode `agentic` for the issues of release 0.17.0, without a stop between steps, and as the merge of each cleared pull request into `release/next` by the orchestrator. It says nothing of the release's merge into `main` or its tag.
 
 The framer runs on Fable: the owner's message names it, and the issue's comment of 2026-12-21T22:46Z records it with its reason. A wrong reading of which check result counts as a pass merges code whose suite did not run.
 
