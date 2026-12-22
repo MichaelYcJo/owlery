@@ -171,7 +171,7 @@ describe("the check a repository names in `Test runner`", () => {
     expect(await baseTestRunner({ worktree: repo, baseBranch: null, baseCommit: null })).toEqual({ is: "local" });
   });
 
-  it("reads the base a pull request merges into on GitHub beside the stored one: the stored one alone under its own name there, and otherwise that branch as the remote's holds it, a base that names a check giving the answer whatever the other says (#1795, H1)", async () => {
+  it("reads the base a pull request merges into on GitHub beside the stored one: the stored one alone under its own name there, and otherwise that branch as its remote-tracking branch holds it, a base that names a check giving the answer whatever the other says (#1795, H1)", async () => {
     const { repo } = await runnerWorld.copy(cleanups);
     const at = (name: string): string => git(repo, "rev-parse", name).trim();
     // `main~1` names no check, and `main` names `suite`.
