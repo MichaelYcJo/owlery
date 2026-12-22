@@ -44,6 +44,12 @@ Either of the first two needs a case in `apps/desktop/test/chain-test-runner.tes
 that takes the four steps above.
 ```
 
+```aicd
+verdict: fixed 31d901d92
+answer: Row 27a as the frame now holds it. The daemon reads `Test runner` at the commit the cleared commit last shared with the base and at the one the head last shares with it. Where the second names a check and the first names none or another, each path `runnerChanges` lists lapses the inspection, and the sheet names the merge, the check and the path. After the second inspection both reads give one commit, so nothing more is owed, and a name only the base's tip holds owes nothing. The Korean twins of the documents changed too. The cases came in `31d901d92`, `e4ae7bd65`, `746a2c733` and `285b524e7`, the last for a mutant that read the tip and survived. The pull request check does not read this case, as the documents now say: its status stays cleared, so a merge on GitHub's own page is not held. An inspection made under a name the branch had not merged yet is owed once more when the branch merges it.
+location: `apps/desktop/src/daemon/chain/standing.ts`, `apps/desktop/src/daemon/commit-reads.ts`, `apps/desktop/src/daemon/inspection-state.ts`, `apps/desktop/role-bundle/agents/inspector.md`, `apps/desktop/role-bundle/docs/forms/the-inspection.md`, `docs/aicd.md`, `docs/architecture.md`, `docs/product.md`, `README.md`
+```
+
 ### 2. An inspection after a `withheld` verdict is told to read only the repair, so it can clear a work item without reading the workflow change its own prompt names
 
 ```aicd
@@ -78,6 +84,12 @@ In `apps/desktop/test/role-bundle-test-runner.test.ts`, in the case that opens "
 ```ts
     expect(named).toContain("A run after an earlier verdict, on a new session or a resumed one, reads those paths too, whatever it stands on the earlier section for,");
     expect(inspector).toContain("the changed paths that the rule that opens **A check on GitHub that your prompt names** has you read,");
+```
+
+```aicd
+verdict: fixed b5f322dd0
+answer: The round's paragraph stands at the end of the rule on the named check, and the list of what a run after `withheld` reads names those paths. The rule on a run after a lapsed inspection names them too, which the round's text left out. A resumed inspection reads by those same rules, so its own rule did not change. The two lists cite the rule by its whole lead in italics, because a case counts the bold leads between two rules.
+location: `apps/desktop/role-bundle/agents/inspector.md`, `apps/desktop/test/role-bundle-test-runner.test.ts`, `apps/desktop/test/role-bundle-review.test.ts`
 ```
 
 ### 3. No case fails where a resumed inspection's prompt drops the named check, nor where two readers of the branch's head drop the stored bases
@@ -175,6 +187,11 @@ index 094f65ca..cd0c66bf 100644
      expect((await gated()).mayResume).toBeNull();
      // A verdict on a commit of another line, which the repository holds and the branch does not.
      const apart = await gated(undefined, undefined, (repo, main) => {
+```
+
+```aicd
+verdict: fixed 7e2dfde70
+answer: The round's two cases, with one assertion made narrower: the changed workflow must stand under the sentence that names the check, because its path also stands in the prompt's list of changed paths. The prompt without the check, the prompt without the changed workflow, `routeAt` without the stored bases and `refusedAt` without them each fail a case. The sentence of `trail/phases/phase-4.md` that no case holds the stored bases these two readers pass on was true at that phase and is no longer true.
 ```
 
 ## Confirmations
