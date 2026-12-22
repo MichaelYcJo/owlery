@@ -205,7 +205,7 @@ Everything below is a hypothesis. Only the second has a number measured in the a
 |---|---|
 | The memory the Owl Chain uses scales with the number of stages working right now, not with the number of open work items | There is no reason to keep a finished stage's Claude process alive. One Claude process uses 345–679 MB (measured 2026-11-17) |
 | The app itself with four terminals visible uses less memory than comparable products in the same scene | When it draws only the terminals visible in one window, four WebGL terminals in Electron used 460–492 MB (measured 2026-11-17), and the app itself read about 500 MB in that scene (491.1–503.4 MB, measured 2026-11-19). That number is a measurement of one scene, not a limit on a feature ([Memory design](architecture.md#memory-design)). There is no built-in browser |
-| Each agent's context stays constant | Each stage starts by reading only the previous stage's files. A verifying round may go on from the session of the round before it, and only under a bound on its context, so context does not pile up as a conversation grows |
+| Each agent's context stays constant | Each stage starts by reading only the previous stage's files. A verifying round may go on from the session of the round before it, and a later inspection from the session of the newest one, and only under a bound on its context, so context does not pile up as a conversation grows |
 | Resuming a stopped work item is nearly free | The state is in files, so launching the next stage fresh is enough |
 | Work items in the same release have fewer merge conflicts with each other | The framer judges where a work item overlaps other work items in the same release, and writes in the design which one merges first |
 

@@ -47,7 +47,8 @@ is the one your prompt's target line names: the newest commit that only
 the closing records follow, at whose input the broad gate's newest run
 holds. Your prompt gives you the run's number, the heading and the target line your section carries, the paths of
 the records to read, the paths the branch changed, and their diff. Where
-your prompt names the inspection this run follows, they are what changed since
+your prompt names the inspection this run follows, or says that this session
+ran the newest one, they are what changed since
 that inspection's commit, and otherwise what changed since the branch left its
 base. Where your prompt names `issue.md`, the issue the work item was
 picked from, as `gh` gave it when the work item was made, it says what was
@@ -523,3 +524,19 @@ that inspection and the part that changed. Then name in a row of your section's
 first table the run you stand on for the rest. Your verdict is still a
 verdict on the whole branch against its base, and its target line is your
 prompt's.
+
+**A resumed inspection reads what changed.** Where your prompt says that this
+session ran the newest inspection, this conversation already holds the rules,
+the issue and what that run read. Read what the two rules above and *Order of
+work* give the run after that verdict on a new session, neither more nor less.
+What you read at the earlier commit is no result at the audited one: take each
+read and each command that they give again there, and carry no verdict, no
+confirmation and no row of your earlier section over from this conversation.
+For the rest, where they have you stand on an earlier run's section, stand on
+it as `inspection.md` holds it, and name that run as they say. Where they have
+you audit as a first run does, as after an `undecided` verdict, your prompt
+still carries what changed since that commit alone: the rest of the branch's
+diff stands in this conversation where that run was handed it, and git gives
+what does not. Write in the scratch folder this prompt names, since the
+earlier run's is gone, and open no document of the bundle again that this
+conversation holds.

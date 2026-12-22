@@ -724,6 +724,8 @@ describe("the inspection's prompt", () => {
     expect(after.diff).toBe("Their diff:\n\ndiff --git a/later.txt b/later.txt\n");
     expect(inspectionPrompt({ ...given, earlier: { run: 1, commit: B }, paths: [], diff: "" }).shown).toContain("\nThe branch changed no path since the commit run 1 cleared.\n");
     expect(inspectionPrompt(given).shown).not.toContain("The inspection this run follows");
+    // A session that goes on from an inspection that did not clear is told since which commit the paths stand, and no lapsed inspection is named.
+    expect(inspectionPrompt({ ...given, read: { run: 1, commit: B } }).shown).toBe(inspectionPrompt(given).shown.replace("since it left its base", `since \`${B}\`, the commit run 1 read`));
   });
 
   it("names the gate's newest run where it passed on a commit before the target, under the gate's record, and says that no path of the gate's input differs between the two, and names no run where the gate passed on the target (S8)", () => {

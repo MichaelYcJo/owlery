@@ -866,8 +866,10 @@ export class ChainRunSubject {
   }
 
   /**
-   * Runs the inspection: a fresh inspector session that resumes no
-   * conversation, in
+   * Runs the inspection: an inspector session, a new one for a first
+   * inspection, and for a later one the session of the newest where going on
+   * with it costs less and no round read the branch since
+   * (`session-resume.ts`), in
    * the work item's worktree, launched from the inspector module the work
    * item's workflow names, and started by no step where that module does
    * not read or the branch changed it (`daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`),
@@ -881,6 +883,8 @@ export class ChainRunSubject {
    * with their diff (`chain/prompts.ts#inspectionPrompt`): since the commit the newest verdict
    * block clears, where it clears and is an ancestor of the inspected commit,
    * which a later commit lapsed, and otherwise since the branch left its base.
+   * A session that goes on from the newest inspection is handed what changed
+   * since the commit that one read, whatever its verdict.
    * Its answer is its run's section of the inspection. The daemon takes the
    * section from the answer (`inspection-records.ts#sectionOf`), puts its own
    * lines into the section's verdict block, appends the section to
@@ -936,12 +940,12 @@ export class ChainRunSubject {
       return null;
     }
     await this.inspectorUnchanged(item.worktree, directory, standing.head, base);
-    const { prompt, target } = await inspectionStage(place, standing, step, base, at.carried);
+    const { prompt, target, mayResume } = await inspectionStage(place, standing, step, base, at.carried);
     const verdict = await this.runStage(item.id, "inspection", step.round, INSPECTOR, item.worktree, prompt, async (answer, refused, named, left) => {
       const version = this.options.version;
       if (version === undefined) throw new ChainStop("this daemon was given no version of Owlery, and a verdict names the version of the rules it was inspected under");
       return recordVerdict({ ...place, left }, standing, step, base, { answer, target, inspectedBy: named?.id ?? null, model: named?.model ?? null, version, refused, offersUndecided: at.carried === null }, this.turnOf(item));
-    });
+    }, undefined, mayResume);
     return verdict.is === "withheld" ? withheldSays(verdict.says ?? "") : null;
   }
 }

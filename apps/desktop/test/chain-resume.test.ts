@@ -1,6 +1,6 @@
 // layer: daemon
 // A verifying round of a work item's chain that goes on from the session of
-// the round before it, end to end through a daemon on the fake adapter: the
+// the round before it, and an inspection that goes on from the newest one, end to end through a daemon on the fake adapter: the
 // conversation and the prompt a round's session is started with, what its
 // entry of the ledger names, the refusal of a conversation the agent lost, a
 // folder that keeps none, a conversation somebody else took up, the clock,
@@ -17,11 +17,11 @@ import { FAKE_RULES, type FakeAdapter, type FakeAdapterOptions } from "../src/da
 import type { Daemon } from "../src/daemon/daemon";
 import type { RoleSessionsSubject } from "../src/daemon/daemon-role-sessions";
 import type { MachineReader } from "../src/daemon/machine";
-import { LAST_WRITE_MS, resumedRoundLine } from "../src/daemon/session-resume";
+import { LAST_WRITE_MS, RESUMED_INSPECTION_LINE, resumedRoundLine } from "../src/daemon/session-resume";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
-import { fixes, givenRound, type Roles, roles, roundRecord } from "./chain-roles";
+import { clean, fixes, givenInspection, givenRound, type Roles, roles, roundRecord, runSection } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
-import { type Cleanups, commitAll, NOW, write } from "./chain-work-item";
+import { type Cleanups, commitAll, DIRECTORY, NOW, write } from "./chain-work-item";
 import { temporaryFolder } from "./claude-adapter-cases";
 import { BUNDLE } from "./daemon-role-sessions-cases";
 import { until } from "./waits";
@@ -39,7 +39,7 @@ const HOUR = 3_600_000;
 /** What one turn of a proofer used, and the one model call it made. */
 const USED: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 2, cacheReadTokens: 1000, cacheWriteTokens: 40, costUsd: 0.25 }] };
 
-describe("a verifying round that goes on from the round before it", () => {
+describe("a verifying round and an inspection that go on from the stage before them", () => {
   /** The work item `Cleared work`, built once for the file. */
   const builtWork = world(() => stageWorld("built"));
 
@@ -242,6 +242,47 @@ describe("a verifying round that goes on from the round before it", () => {
     expect(await c.startChain(id)).toBe("done");
     await c.chain(id, "rested");
     expect(rounds(adapter).map(({ stage, resume, prompt }) => [stage?.definition, resume, prompt.includes(resumedRoundLine(1))])).toEqual([["The reviewer.\n", undefined, false], ["The reviewer.\n", undefined, false]]);
+  });
+
+  it("starts the inspection after a withheld verdict on the first inspection's conversation, with what changed since the commit that one read and the line that says so, names one session in both verdicts and the conversation in its entry, and starts the next on a new one, with the prompt that names no earlier session, where somebody wrote to it since (S7, S9, S16)", async () => {
+    const login = loginKeeping("inspection-1");
+    const adapter = reviewed(
+      login,
+      { proofer: clean, inspector: (given) => runSection(given, given.run === 1 ? "withheld reason: the changelog is missing" : "cleared") },
+      {
+        session: (prompt, role) => ({ id: role?.role === "inspector" ? `inspection-${String(givenInspection(prompt).run)}` : `other-${String(role?.stage)}`, model: "fake" }),
+        calls: (_prompt, role) => (role?.role === "inspector" ? [{ usage: USED, cacheMs: HOUR, costUsd: 0.25 }] : []),
+        usage: (_prompt, role) => (role?.role === "inspector" ? USED : null),
+      },
+    );
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { id, worktree } = workItems[0]!;
+    const inspections = () => adapter.starts.filter(({ role }) => role?.role === "inspector");
+    /** Commits a changelog, which lapses an inspection and owes no round and no gate, and starts the chain again. */
+    const repair = async (says: string): Promise<void> => {
+      write(worktree, `${DIRECTORY}/changelog.md`, `${says}\n`);
+      commitAll(worktree, "docs: write the changelog");
+      expect(await c.startChain(id)).toBe("done");
+    };
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "stopped");
+    await repair("# Changelog");
+    await c.chain(id, "rested");
+    expect(inspections().map(({ resume }) => resume)).toEqual([undefined, { conversation: "inspection-1", used: USED }]);
+    const [first, second] = inspections().map(({ prompt }) => prompt) as [string, string];
+    expect([first, second].map((prompt) => prompt.split("\n")[2] === RESUMED_INSPECTION_LINE)).toEqual([false, true]);
+    expect([first, second].map((prompt) => prompt.includes("diff --git a/feature.txt"))).toEqual([true, false]);
+    expect(second).toContain("diff --git a/agentory/threads/");
+
+    written(login, "inspection-1", NOW + LAST_WRITE_MS + 1);
+    await repair("# Changelog, again");
+    await c.until(() => (inspections().length === 3 && c.workItem(id)?.chain?.state === "rested" ? true : undefined));
+    expect(inspections()[2]!.resume).toBeUndefined();
+    expect(inspections()[2]!.prompt).not.toContain(RESUMED_INSPECTION_LINE);
+    const answer = await c.asked({ type: "readLedger", requestId: 900, workItemId: id });
+    const entries = answer.type === "ledger" ? answer.entries.filter(({ chain }) => chain?.kind === "inspection") : [];
+    expect(entries.map(({ session, resumed, usage }) => [session, resumed, usage])).toEqual([["inspection-1", null, USED], ["inspection-1", "inspection-1", USED], ["inspection-3", null, USED]]);
+    expect(readFileSync(join(worktree, DIRECTORY, "inspection.md"), "utf8").match(/^inspected-by: .*$/gmu)).toEqual(["inspected-by: inspection-1", "inspected-by: inspection-1", "inspected-by: inspection-3"]);
   });
 
   it("goes on with round 1's conversation in a daemon that started after round 1 ran, from the ledger and the records, and waits first for the adapter's look for its agent, which names the default login's folder (S15)", async () => {
