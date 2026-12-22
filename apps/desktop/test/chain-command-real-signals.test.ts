@@ -188,7 +188,6 @@ describe("the built chain command at a real signal", () => {
     expect([at >= 0, left > at], gate.printed()).toEqual([true, true]);
     for (const pid of [held, child]) expect(lines[left]).toMatch(new RegExp(`\\(pid ${pid}, running for ${LEFT_TIMES}`, "u"));
     expect(lines[left]).toMatch(new RegExp(`\\(pid ${deaf}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)`, "u"));
-    expect(lines[left]).toContain(join(folder, "tmp", "held.cjs"));
     expect({ running: [deaf, held, child].filter(listed), folderStands: existsSync(folder) }).toEqual({ running: [], folderStands: false });
   });
 

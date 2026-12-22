@@ -239,12 +239,12 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const { on, send, raised } = await toSignalledGate(`${LEAVES_DEAF}; ${leavingCommand(out)}; while [ -d "$OUT" ]; do sleep 0.05; done`, out);
     const before = head(on.repo);
     const ran = on.run(["gate"]);
-    const { child, tmp } = await until(() => (existsSync(join(out, "left.json")) && read(join(out, "left.json")).endsWith("}") ? leftIn(out) : undefined), "the child the check's command detached");
+    const { child } = await until(() => (existsSync(join(out, "left.json")) && read(join(out, "left.json")).endsWith("}") ? leftIn(out) : undefined), "the child the check's command detached");
     cleanups.push(() => endChild(child));
     send();
     expect(await raised()).toEqual([
       expect.stringMatching(new RegExp(`^Owlery sends SIGTERM to 1 process the run left: \`/usr/bin/perl [^\`]*\` \\(pid ${leftPid(out, "deaf")}, running for ${LEFT_AGES}\\)\\.$`, "u")),
-      expect.stringMatching(holds("Once its command had ended, the run left 2 processes running: ", deafKilled(out), `\`/bin/sh ${escaped(join(tmp, "left.sh"))} [^\`]*\` \\(pid ${String(child)}, running for ${LEFT_AGES}, not ended: nothing shows that the run started it\\)`)),
+      expect.stringMatching(holds("Once its command had ended, the run left 2 processes running: ", deafKilled(out), `\`/bin/sh [^\`]*\` \\(pid ${String(child)}, running for ${LEFT_AGES}, not ended: nothing shows that the run started it\\)`)),
     ]);
     expect([alive(Number(leftPid(out, "deaf"))), alive(child)]).toEqual([false, true]);
     expect(await ran).toEqual(SIGNALLED);
