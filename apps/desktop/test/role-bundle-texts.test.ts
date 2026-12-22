@@ -7,8 +7,10 @@
 // command in a shell, stands in `role-bundle.test.ts`, what the bundle tells
 // the frame stage in `role-bundle-frame.test.ts`, what it tells the parties
 // that review the work and answer a review, the fix pass among them, in
-// `role-bundle-review.test.ts`, and the bundle the built
-// app ships, with the built app's notices, in `role-bundle-app.test.ts`.
+// `role-bundle-review.test.ts`, what it has a role read and how in
+// `role-bundle-opens.test.ts`, the wait on a long run it states, which that
+// case runs, in `role-bundle-wait.test.ts`, and the bundle the built app
+// ships, with the built app's notices, in `role-bundle-app.test.ts`.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
