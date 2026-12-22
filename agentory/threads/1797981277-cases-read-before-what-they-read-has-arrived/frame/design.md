@@ -4,7 +4,7 @@ The tree as read at `e838d36e1`.
 
 ## Scope
 
-The product keeps a pane's last output at an archive and at an exit, and #1155 is its case reading too early. The runs that show it are in `frame/grounding.md` *Facts*. So the work changes test files alone, and no file under `apps/desktop/src`.
+The product keeps a pane's last output at an archive and at an exit, and #1155 is its case reading too early. The runs that show it are in `frame/grounding.md` *Facts*. So the work changes test files and one rule of `docs/testing.md` *Waits* in both editions, and no file under `apps/desktop/src`.
 
 In:
 
@@ -44,11 +44,20 @@ The work changes no flow a user follows.
 
 ## Data & interfaces
 
-The work has no handover: it changes three test files, and no other program, person or phase reads a format it writes.
+The work has no handover: it changes three test files and two documents, and no other program, person or phase reads a format it writes.
 
 ## Rule changes
 
-The work changes no rule. `docs/testing.md` *Waits* already has a case wait on a state it can read, and the two cases of *Scope* items 1 and 2 broke that rule.
+- change
+  file: docs/testing.md
+  section: Waits
+  from: A wait that a signal's handler runs, such as the harness's stop of the built app before its process exits, blocks in a loop of its own, since the handler gets no turn of the event loop, which the module's waits take between their reads.
+  to: A wait that a signal's handler runs, such as the harness's stop of the built app before its process exits, blocks in a loop of its own, since the handler gets no turn of the event loop, which the module's waits take between their reads. A case whose fact needs its own thread to give the event loop no turn, such as output nobody has read at a kill, holds the thread in a wait of its own, bounded by `STATE_MS`, under a comment that says why the wait cannot go through `waits.ts`.
+- change
+  file: docs/testing.ko.md
+  section: 기다림
+  from: 프로세스가 끝나기 전에 하네스가 빌드한 앱을 멈추는 것처럼 시그널 핸들러가 하는 기다림은, 모듈의 기다림이 읽는 사이마다 받는 이벤트 루프의 차례를 핸들러가 받지 못하므로, 제 루프 안에서 스레드를 막고 기다립니다.
+  to: 프로세스가 끝나기 전에 하네스가 빌드한 앱을 멈추는 것처럼 시그널 핸들러가 하는 기다림은, 모듈의 기다림이 읽는 사이마다 받는 이벤트 루프의 차례를 핸들러가 받지 못하므로, 제 루프 안에서 스레드를 막고 기다립니다. 죽이는 순간까지 아무도 읽지 않은 출력처럼, 테스트의 스레드가 이벤트 루프에 차례를 주지 않아야 사실이 서는 테스트는 `STATE_MS`를 한도로 하는 제 기다림으로 스레드를 붙잡고, 그 기다림이 `waits.ts`를 거칠 수 없는 까닭을 주석에 적습니다.
 
 ## Removes
 

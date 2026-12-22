@@ -5,6 +5,7 @@ Issue #1155: a case of the archive asked for the archive before the pane had pri
 - **The archive case waits for the pane's line.** It asks for the first archive once the daemon has sent a client the line.
 - **The case of a client that left waits for the print.** It waited a fixed 500 ms for the pane to print its second line. The case now lets the pane print once the first client has left, and connects the second client once the line is printed.
 - **A new case holds that a kill loses no output.** A process prints, nothing reads it, and the process is killed. The output arrives before the exit is reported.
+- **The testing rule names that kind of case.** `docs/testing.md` *Waits* and its Korean edition say that a case which has to keep its own thread busy waits outside the suite's wait module, with the same bound and a comment that says why.
 
 Two issues of the same kind need no change here:
 

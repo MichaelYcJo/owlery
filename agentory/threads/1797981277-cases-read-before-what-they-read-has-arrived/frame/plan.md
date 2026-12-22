@@ -19,11 +19,11 @@
 
 ## Overlap with the release
 
-None of the open work items the spawn names meets this work, as read on 2026-12-23. #1773's branch changes the chain command's files and their tests, and none of the three files here. The frame of #581 with #561 changes the test launcher, the listing of the files that read a path, the broad gate and `docs/testing.md`, and this work changes none of them. #139's branch held no frame and no change of code when it was read, and its issue names a repository's records. The case of #1757 stands in a file #1773 does not change, and this work does not change it either.
+None of the open work items the spawn names meets this work, as read on 2026-12-23. #1773's branch changes the chain command's files and their tests, and none of the three files here. The frame of #581 with #561 changes the test launcher, the listing of the files that read a path, the broad gate and `docs/testing.md`. Of those, this work changes `docs/testing.md` and its Korean edition, in *Waits*, and the one of the two that merges later keeps what each adds. #139's branch held no frame and no change of code when it was read, and its issue names a repository's records. The case of #1757 stands in a file #1773 does not change, and this work does not change it either.
 
 ## Operational impact
 
-None: the work changes test files, and nothing of the app that ships.
+None: the work changes test files and `docs/testing.md` with its Korean edition, and nothing of the app that ships.
 
 ## Judgments of the run
 

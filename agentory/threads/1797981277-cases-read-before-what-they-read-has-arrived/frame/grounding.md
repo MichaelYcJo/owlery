@@ -6,7 +6,7 @@ In the commands below, `<frame>` is the framer's scratch directory, which holds 
 
 | Policy clause | What it fixes for this work |
 |---|---|
-| `docs/testing.md` *Waits* | A case waits on a state it can read, and a fixed wait is wrong for such a state: *Scope* items 1 and 2, and no rule change |
+| `docs/testing.md` *Waits* | A case waits on a state it can read, and a fixed wait is wrong for such a state: *Scope* items 1 and 2. A case that holds its own thread is the rule's gap, filled by *Rule changes* of `frame/design.md` |
 | `docs/testing.md` *The layers* | A case that starts a pty stands in the layer `pty`, and a behaviour is tested once at the lightest layer that shows it. *Scope* item 3 needs a pty and no daemon, so it stands beside the terminal's other cases |
 | `docs/testing.md` *The layers*, the rule on a class of the suite's cases | The class is listed by a search at the commit read: the rows on the replays and on `existsSync` below |
 | `docs/roadmap.md` *Releases and the tracker*, the rule on a case that fails under load | The load is not the cause until a run shows it, so the rows below name what is late and not the load |
