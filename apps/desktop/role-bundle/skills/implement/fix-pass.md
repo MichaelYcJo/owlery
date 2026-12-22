@@ -148,9 +148,13 @@ fix pass takes the run too: a run on the real path starts the product, so
 it covers paths that a phase other than the one delivering the promise
 changed. Where the cell gives the run to another party, or the fix pass
 cannot take the run the cell gives it, the promise goes back `unverified`,
-with a row of `gaps.md` `## Not verified` whose `answerer:` names the
-party that takes the run: the person a row of
-`frame/questions.md` names for it, and otherwise the party the cell names.
+with a row of `gaps.md` `## Not verified` whose `answerer:` opens with the
+kind of the party that takes the run, as `skills/implement/SKILL.md` *4. The
+closing memo — only what the diff cannot show* gives it: `the person` where
+a row of `frame/questions.md` or the cell names a person for it,
+`a later act, phase <N>` where the cell of phase `<N>` gives it to an act
+after the merge, and `before the inspection` where the cell gives it to the
+build and the pass cannot take it.
 The fix pass writes that row where no open row of the promise stands: an
 open row already stands for the run, and a row closed before the fix does
 not, since it records a run over the path as it stood before. A frame whose

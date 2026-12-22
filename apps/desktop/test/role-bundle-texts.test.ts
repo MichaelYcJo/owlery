@@ -135,7 +135,7 @@ describe("the role bundle", () => {
       // C14: the run over every project at once is the broad gate's.
       "The run over every project of the repository at once is the broad gate's, where the gate's command makes it.",
       // C9: a typecheck the session cannot run is a row, not a workaround.
-      "A typecheck your session cannot run, because the sandbox refuses it or its tool is not installed, is not worked around: it is one row of `gaps.md` *Not verified*, which quotes the line that refused it and names the broad gate.",
+      "A typecheck your session cannot run, because the sandbox refuses it or its tool is not installed, is not worked around: it is one row of `gaps.md` *Not verified*, whose `item:` quotes the line that refused it and whose `answerer:` opens with `the broad gate`.",
       // C8: a typecheck named under Heavy commands waits its turn; the whole sentence is pinned in the case on both launches.
       "under `Heavy commands` through it, a typecheck named there among them, as",
     ])
@@ -277,10 +277,10 @@ describe("the role bundle", () => {
       "3. Say whether the frame holds before you build to it, as the rule *The frame is judged before it is built to* below states.",
       // S6: each run on the real path the cell gives the build, and the run the cell gives the person.
       "Take each run on the real path that the *Verified by* cell gives the build for a promise the phase delivers, and label the promise `executed` only from that run; a run with a stand-in is `executed` for what its case holds and no more.",
-      "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` names the person, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
+      "Where the cell gives a run to the person, because the run starts an agent or needs a platform the build's machine lacks, do not take it: write the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` opens with `the person`, and give the run as one `leaves:` block of step 10, which Owlery leaves to the person as a step.",
       // S3 of #863: the run the cell gives to a later act is taken by no one and left in no block.
-      "Nor do you take a run the cell gives to a later act, an act that runs only after the pull request merges, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: give it no `leaves:` block, since the act is no step the person takes for this work item, and write the promise `unverified` in a row of the same section whose `item:` says that the act first applies the promise and whose `answerer:` names the act and its party, as the cell does.",
-      "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section, which says why the run was not taken and names who takes it.",
+      "Nor do you take a run the cell gives to a later act, an act that runs only after the pull request merges, as `skills/implement/framing.md` *A phase is verified by its suites, and each promise by a run on the real path* states: give it no `leaves:` block, since the act is no step the person takes for this work item, and write the promise `unverified` in a row of the same section whose `item:` says that the act first applies the promise and whose `answerer:` opens with `a later act, phase <N>`, `<N>` being the number of the phase whose cell gives the run to that act, and after a colon names the act and its party, as the cell does.",
+      "A run the cell gives you that you cannot take is no run you excuse: its promise goes `unverified` in a row of the same section whose `item:` says why the run was not taken and whose `answerer:` opens with `before the inspection` and after a colon names who takes it.",
       // A departure goes where the round reads it, since no party reads a build's hand-back.
       "Write each one that stands in a file you do not write, `routing.md` or a line of the frame your *Job* does not give you, as a departure with its coordinate and the fact HEAD gives, where the round reads it: at a build in the phase record's `## What this phase found`, since no party reads a build's hand-back, and in a fix pass in a close block, as the end of this rule states.",
       // S7: a name is not rewritten into the frame.
@@ -833,7 +833,7 @@ describe("the role bundle", () => {
       "A socket refused to a run made without that form is no reason to leave its test: run the file again in that form.",
       "A test whose run in that form still meets one of those refusals is not worked around: no code or test is bent to pass it, and no other command is changed to reach past the sandbox.",
       "Of the files you run, only a file the sandbox refuses in that form goes to the broad gate.",
-      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` names the broad gate, which the daemon runs outside any role session.",
+      "Run the rest of your narrow set, and write each file you leave as one row of `gaps.md` *Not verified*: its `item:` names the file and quotes the line of its run in that form that shows the refusal, and its `answerer:` opens with `the broad gate`, which the daemon runs outside any role session.",
       "Where the repository's testing document names the tests a role session leaves, leave those without running them, and the `item:` of each quotes that document's sentence in place of a line of a run.",
       "In a pane's session your commands run under the person's own settings, and this paragraph does not apply.",
     ]) expect(crafter, named).toContain(named);
