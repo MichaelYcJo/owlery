@@ -18,7 +18,7 @@ import { branchReadChange } from "./branch-read-change";
 import { cameBackAt } from "./came-back";
 import { type BranchAsk, type BranchRead, baseDistance, branchChanges, branchCommits, branchHead, buildCommits, changesFrom, headCounts, readBranches } from "./branch-since-base";
 import { ROUTING_TRAILERS_READ } from "./chain/record-names";
-import { takenWorkSays } from "./chain/standing";
+import { recordedBase, takenWorkSays } from "./chain/standing";
 import { blobAt, takenWork, worktreeHead } from "./commit-reads";
 import type { RecordSubject } from "./daemon-record";
 import type { RepositoriesSubject } from "./daemon-repositories";
@@ -32,7 +32,7 @@ import { routeAt, workItemInspection } from "./inspection-state";
 import type { Ledger } from "./ledger";
 import type { ModelOutcomes } from "./model-outcomes";
 import { basePrefix } from "./hotfix-prefix";
-import { baseTestRunner, namedCheck } from "./test-runner";
+import { namedCheck, testRunnerAt } from "./test-runner";
 import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
@@ -466,8 +466,8 @@ export class ReadsSubject {
         const directory = workItemDirectory(item.worktree, item.branch);
         // The inspection the records are read with is the one the head holds, read again, so the commit that lapsed it is named for that head.
         const records = directory === null ? noBackRecords(head) : await backRecords(item.worktree, directory, head, await workItemInspection(item, head, this.workflowOf));
-        // The base says which check runs the suite, and no record at the head does.
-        const runner = namedCheck(await baseTestRunner(item));
+        // The base the chain reads the branch against says which check runs the suite, as in the pull request's body, and no record at the head does.
+        const runner = namedCheck(await testRunnerAt(item.worktree, [directory === null ? null : await recordedBase(item.worktree, directory, head), item.baseBranch, item.baseCommit]));
         this.send(socket, { type: "backRecords", requestId: message.requestId, workItemId: item.id, records: backRecordsSent({ ...records, ...(runner === null ? {} : { testRunner: runner }) }) });
       } catch (error) {
         this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });

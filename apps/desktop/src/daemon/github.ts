@@ -59,6 +59,7 @@ import { commentEventOf, isCommentEvent } from "./comment-events";
 import { isRecord, json } from "./json-values";
 import { checksOf, inspectedIn, inspectionCheckIn, isInspectionCheck, newestRuns, readCheckEvents } from "./pull-request-checks";
 import { testRunnerBodySays } from "../shared/test-runner-says";
+import type { BaseTestRunner } from "./test-runner";
 import { isTestRunnerCheck, readRunnerRuns, testRunnerCheckOf } from "./test-runner-check";
 import { readUnplaced } from "./unplaced-checks";
 
@@ -448,8 +449,8 @@ export function mergeStateOf(value: { mergeable?: unknown; mergeStateStatus?: un
 const isMergeState = (value: unknown): value is MergeState => isRecord(value) && MERGEABLE.includes(value.mergeable as MergeState["mergeable"]) && MERGE_STATUSES.includes(value.status as MergeState["status"]);
 
 /** Reads a pull request by its address, through `gh pr view` (`viewPullRequestUpdated`). It throws where the call fails or its answer does not read. */
-export async function viewPullRequest(cli: GitHubCli, url: string, runner: string | null = null): Promise<Viewed> {
-  return (await viewPullRequestUpdated(cli, url, runner)).viewed;
+export async function viewPullRequest(cli: GitHubCli, url: string, runnerAt?: (base: string) => Promise<BaseTestRunner>): Promise<Viewed> {
+  return (await viewPullRequestUpdated(cli, url, runnerAt)).viewed;
 }
 
 /**
@@ -467,11 +468,15 @@ export async function viewPullRequest(cli: GitHubCli, url: string, runner: strin
  * its description, which `gh` does not print, is read from the head's
  * combined statuses (`check-output.ts#statusesOf`) and set on that entry, and
  * where that read fails or lists no such status, the head is not inspected.
- * `runner` is the check the work item's base names in `Test runner`
- * (`test-runner.ts#namedCheck`), whose state at the head this read gives it
- * then holds, or null where it names none or the caller stores no state of it.
+ * `runnerAt` says which check runs the repository's suite, asked with the base
+ * the pull request merges into as this one answer gives it
+ * (`test-runner.ts#baseTestRunner`), so the check's state is read from the
+ * answer that gave both the base and the head. What it says is given as
+ * `runner`, and where it names a check, the pull request holds the state of
+ * that check at the head. A caller that stores no state of it leaves it out,
+ * and `runner` is then `local`.
  */
-export async function viewPullRequestUpdated(cli: GitHubCli, url: string, runner: string | null = null): Promise<{ viewed: Viewed; updatedAt: string | null }> {
+export async function viewPullRequestUpdated(cli: GitHubCli, url: string, runnerAt?: (base: string) => Promise<BaseTestRunner>): Promise<{ viewed: Viewed; updatedAt: string | null; runner: BaseTestRunner }> {
   const value = json(await pr(cli, "view", [url, "--json", VIEW_FIELDS]));
   const state = isRecord(value) && typeof value.state === "string" ? STATES[value.state] : undefined;
   if (!isRecord(value) || typeof value.number !== "number" || typeof value.url !== "string" || typeof value.headRefOid !== "string" || typeof value.baseRefName !== "string" || typeof value.isDraft !== "boolean" || state === undefined || !Array.isArray(value.statusCheckRollup)) throw new Error("gh pr view printed no pull request Owlery reads");
@@ -493,11 +498,12 @@ export async function viewPullRequestUpdated(cli: GitHubCli, url: string, runner
   // A description Owlery could not read leaves the head not inspected, since the status may hold a result that judged nothing.
   const inspected = described && inspectedIn(rollup);
   const inspectionCheck = inspectionCheckIn(rollup);
-  const testRunner = runner === null ? undefined : testRunnerCheckOf(rollup, runner, await readRunnerRuns((args) => ghCall(cli, "api", "graphql", args), url, value.headRefOid, rollup, runner), unplaced);
+  const runner: BaseTestRunner = (await runnerAt?.(value.baseRefName)) ?? { is: "local" };
+  const testRunner = runner.is === "named" ? testRunnerCheckOf(rollup, runner.name, await readRunnerRuns((args) => ghCall(cli, "api", "graphql", args), url, value.headRefOid, rollup, runner.name), unplaced) : undefined;
   const mergeState = mergeStateOf(value);
   const mergeCommit = state === "merged" && isRecord(value.mergeCommit) && typeof value.mergeCommit.oid === "string" ? value.mergeCommit.oid : undefined;
   const viewed: Viewed = { number: value.number, url: value.url, state, head: value.headRefOid, base: value.baseRefName, draft: value.isDraft, ...checksOf(rollup, events, unplaced), ...(mergeState === undefined ? {} : { mergeState }), ...(inspectionCheck === undefined ? {} : { inspectionCheck }), ...(testRunner === undefined ? {} : { testRunner }), ...(mergeCommit === undefined ? {} : { mergeCommit }), inspected };
-  return { viewed, updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null };
+  return { viewed, updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : null, runner };
 }
 
 /** Reads the repository's default branch on GitHub, the merge methods it allows and the person's default method, through one `gh repo view` in the worktree (`merge-method.ts#repositoryMethods`). It throws where the call fails or its answer does not read. */
@@ -540,7 +546,7 @@ export interface BodyRecords {
   steps: { does: string; how: string; grounds: string }[];
   /** The section of the screenshots' links, each file under the work item's `screenshots/` linked at the head commit (`shot-links.ts#shotsSection`), or null where the work item committed none. */
   shots: string | null;
-  /** The check the work item's base names in `Test runner`, or null where it names none. The base says it and no record at the head does, so the composer sets it over what `bodyRecords` reads. */
+  /** The check that the base the chain reads the branch against names in `Test runner`, or null where it names none. The base says it and no record at the head does, so the composer sets it over what `bodyRecords` reads. */
   testRunner: string | null;
 }
 

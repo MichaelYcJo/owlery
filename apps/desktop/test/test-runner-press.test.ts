@@ -1,6 +1,7 @@
 // layer: daemon
-// The press of "Merge" where the work item's base names a check in
-// `Test runner` (#1795): the press reads the base and that check's state at
+// The press of "Merge" where the work item's stored base, or the base the
+// pull request merges into on GitHub, names a check in `Test runner`
+// (#1795): the press reads both bases and that check's state at
 // its own read of the pull request, and merges at a cleared head only where
 // the check passed there (`src/daemon/daemon-merge-pull-request.ts`). Every
 // daemon runs on the fake adapter, with a stand-in for `gh`, and no case
@@ -18,7 +19,6 @@ type Pressing = Awaited<ReturnType<typeof pressing>>;
 const merges = (p: Pressing): string[][] => p.gh.calls().filter(([group, call]) => group === "pr" && call === "merge");
 /** What `gh pr view` answers at the head, with the check `suite` in the state given and the fields given. */
 const viewed = (at: string, conclusion: string, more: Record<string, unknown> = {}) => viewAt(at, { baseRefName: "main", statusCheckRollup: [suite(conclusion)], ...more });
-
 describe("a press of Merge where the base names the check that runs the suite", () => {
   it("refuses with the check and its state, and stores that state, where the check failed at the head it reads, though the stored state passed; then merges once the check passed there, though the stored state failed (acceptance rows 18 and 19 of #1795)", async () => {
     const p = await pressing(() => ({ testRunner: { name: "suite", state: "passed" } }));
@@ -46,6 +46,28 @@ describe("a press of Merge where the base names the check that runs the suite", 
     const from = p.gh.calls().length;
     expect(await p.press(1)).toMatchObject({ type: "error", message: expect.stringMatching(/^Owlery could not read `Test runner` .* does not merge the pull request: git gives no commit for gone or 1{40}\.$/u) as string });
     expect(p.gh.calls().slice(from)).toEqual([]);
+  });
+
+  it("holds the merge on the check the base the pull request merges into names, by the one answer of gh that gave that base, where the work item stores another base that names none, and merges once that check passed (#1795, H1 and H2)", async () => {
+    const p = await pressing(() => ({}), {}, { baseBranch: "other" }, (worktree) => git(worktree, "branch", "other", "main"));
+    baseNames(p.made.repo, "main", "suite");
+    git(p.made.repo, "push", "--quiet", "origin", "main");
+    p.gh.answer("view", viewed(p.at, "FAILURE"));
+    p.gh.answer("repo", repoView("SQUASH"));
+    const from = p.gh.calls().length;
+    expect(await p.press(1)).toMatchObject({ type: "error", message: testRunnerHeldSays("suite", "failed") });
+    expect(p.gh.calls().slice(from).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view"]);
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.testRunner?.state === "failed" ? true : undefined));
+    p.gh.answer("view", viewed(p.at, "SUCCESS"));
+    expect(await p.press(2)).toMatchObject({ type: "pullRequestMerged", under: "cleared" });
+  });
+
+  it("refuses, and says which branch to fetch, where this clone holds no copy of the base the pull request merges into (#1795, H1)", async () => {
+    const p = await pressing();
+    p.gh.answer("view", viewed(p.at, "SUCCESS", { baseRefName: "elsewhere" }));
+    p.gh.answer("repo", repoView("SQUASH"));
+    expect(await p.press(1)).toMatchObject({ type: "error", message: expect.stringMatching(/ at elsewhere, the branch the pull request merges into on GitHub, .* Fetch elsewhere from origin, and Owlery reads it there\.$/u) as string });
+    expect(merges(p)).toEqual([]);
   });
 
   it("merges on a hotfix branch whose head holds no cleared inspection while the named check failed there, and reads no such check (acceptance row 19 of #1795)", async () => {

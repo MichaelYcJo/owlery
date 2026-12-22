@@ -169,6 +169,37 @@ describe("the check a repository names in `Test runner`", () => {
     expect(await baseTestRunner({ worktree: repo, baseBranch: null, baseCommit: null })).toEqual({ is: "local" });
   });
 
+  it("reads the base a pull request merges into on GitHub beside the stored one: the stored one alone under its own name there, and otherwise that branch as the remote's holds it, a base that names a check giving the answer whatever the other says (#1795, H1)", async () => {
+    const { repo } = await runnerWorld.copy(cleanups);
+    const at = (name: string): string => git(repo, "rev-parse", name).trim();
+    // `main~1` names no check, and `main` names `suite`.
+    const remote = (branch: string, commit: string): string => git(repo, "update-ref", `refs/remotes/origin/${branch}`, commit);
+    const stored = (baseBranch: string | null, merges: string) => baseTestRunner({ worktree: repo, baseBranch, baseCommit: null }, merges);
+    git(repo, "branch", "plain", "main~1");
+    // With no remote, the stored base's own name is the one it has on GitHub, and no other base can be read.
+    expect(await stored("plain", "plain")).toEqual({ is: "local" });
+    expect(await stored("plain", "main")).toEqual({ is: "unreadable", says: "Owlery could not read `Test runner` of `agentory/config.json` at main, the branch the pull request merges into on GitHub, so it cannot tell which check runs the repository's suite and does not merge the pull request: the clone has no remote to push the branch to." });
+    git(repo, "remote", "add", "origin", repo);
+    remote("plain", at("main"));
+    remote("main", at("main"));
+    remote("older", at("main~1"));
+    // The stored base under its name on GitHub is read where it is stored, and nowhere else.
+    expect(await stored("plain", "plain")).toEqual({ is: "local" });
+    expect(await stored("origin/older", "older")).toEqual({ is: "local" });
+    expect(await stored("plain", "main")).toEqual({ is: "named", name: "suite" });
+    expect(await stored("main", "older")).toEqual({ is: "named", name: "suite" });
+    expect(await stored("plain", "older")).toEqual({ is: "local" });
+    expect(await stored(null, "main")).toEqual({ is: "named", name: "suite" });
+    // Two bases that name one check agree, and two that name different ones hold.
+    remote("same", at("main"));
+    expect(await stored("main", "same")).toEqual({ is: "named", name: "suite" });
+    remote("mine", at("HEAD"));
+    expect(await stored("main", "mine")).toEqual({ is: "unreadable", says: "The work item's base names the check suite in `Test runner`, and mine, the branch the pull request merges into on GitHub, names mine, so Owlery cannot tell which check runs the repository's suite and does not merge the pull request." });
+    // A base this clone holds no copy of holds, and a stored base git cannot read holds whatever the other names.
+    expect(await stored("main", "gone")).toEqual({ is: "unreadable", says: "Owlery could not read `Test runner` of `agentory/config.json` at gone, the branch the pull request merges into on GitHub, so it cannot tell which check runs the repository's suite and does not merge the pull request: git gives no commit for refs/remotes/origin/gone. Fetch gone from origin, and Owlery reads it there." });
+    expect(await stored("lost", "main")).toMatchObject({ is: "unreadable", says: expect.stringContaining("git gives no commit for lost") as string });
+  });
+
   it("says the base cannot be read, and not that it names no check, where git gives no commit for the stored base or fails (#1795, H1)", async () => {
     const { repo, base } = await runnerWorld.copy(cleanups);
     const opens = "Owlery could not read `Test runner` of `agentory/config.json` at the work item's base, so it cannot tell which check runs the repository's suite and does not merge the pull request: ";

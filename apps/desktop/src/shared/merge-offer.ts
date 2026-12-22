@@ -14,8 +14,8 @@
 // while GitHub's head is not the pull request's stored `pushed`: the commit
 // Owlery last sent with its body, which a pull request found open stores as
 // `""` until Owlery has written the inspection cleared at its head into the
-// body (#1463). There it waits too while the check the work item's base names
-// in `Test runner` did not pass at the pull request's head, as the daemon last
+// body (#1463). There it waits too while the check a base names in
+// `Test runner` did not pass at the pull request's head, as the daemon last
 // read it (`PullRequest.testRunner`).
 import type { MergeState } from "./protocol-github";
 import { pullRequestRetry } from "./pull-request-retry";

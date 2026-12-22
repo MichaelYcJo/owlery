@@ -13,6 +13,7 @@
 import { INSPECTION_CHECK } from "../shared/protocol-github";
 import { ROOT } from "../shared/protocol-repository";
 import { jsonType, topKeyCount } from "./accepted-inspectors";
+import { pushTarget } from "./github";
 import { fileAtName } from "./hotfix-prefix";
 import type { StoredWorkItem } from "./repositories";
 
@@ -31,7 +32,7 @@ export type RunnerUnread = "parse" | "object" | "twice" | "value" | "empty" | "l
 /** What a `config.json` says under the key: the local run, by `local` or by no key; the name of a check; or why the value does not read, as a sentence that names the file and the key, which means the local run too. */
 export type TestRunner = { is: "local" } | { is: "named"; name: string } | { is: "unread"; unread: RunnerUnread; says: string };
 
-/** The base's answer: what the key reads as there, or that git could not read the base, with a sentence that says so. A reader that holds a merge holds it on the second, since the base may name a check. */
+/** The base's answer: what the key reads as there, or that Owlery cannot tell which check the base names, since git could not read a base or two bases name different checks, with a sentence that says so. A reader that holds a merge holds it on the second. */
 export type BaseTestRunner = TestRunner | { is: "unreadable"; says: string };
 
 /** What the value of the key is, as a sentence of a value that does not read says it. */
@@ -83,37 +84,64 @@ export function namedCheck(answer: BaseTestRunner): string | null {
 }
 
 /**
- * The base's answer for a work item's pull request, outside a chain's step:
- * the key as the base the work item stores holds it, which is the base the
- * person chose the merge into, whatever base a record of the branch names.
- * It is read at the base branch as git resolves that name in the worktree
- * (`WorkItem.baseBranch`), and at the commit the work starts from
- * (`baseCommit`) where the name gives no commit, and never at the branch's
- * head. A work item that stores neither has no base that names a check, so
- * it reads `local`; one whose stored base git gives no commit for, and a read
- * git fails, read `unreadable`. It throws nothing.
+ * The answer a merge of a work item's pull request is held on, for the press
+ * of "Merge", the watch and the daemon's merge: the key as the base the work
+ * item stores holds it, and as the branch `merges` holds it, the one the
+ * pull request merges into as GitHub names it, where that is another base.
+ * The stored base is read at the base branch as git resolves that name in the
+ * worktree (`WorkItem.baseBranch`), and at the commit the work starts from
+ * (`baseCommit`) where the name gives no commit. `merges` is that base where
+ * it is the stored base's name on GitHub (`github.ts#pushTarget`), and is
+ * otherwise read at the remote-tracking branch of its name, on the remote
+ * the daemon pushes to. The branch's head is never read. A base that names a
+ * check gives the answer, whatever the other says. Where the two name
+ * different checks, the answer is `unreadable`, as it is where git gives no
+ * commit for one of them or fails, and its sentence says which branch to
+ * fetch. A work item that stores no base has none that names a check, so the
+ * stored base then reads `local`. `merges` is left out by a caller that has
+ * read no pull request. It throws nothing.
  */
-export async function baseTestRunner(item: Pick<StoredWorkItem, "worktree" | "baseBranch" | "baseCommit">): Promise<BaseTestRunner> {
+export async function baseTestRunner(item: Pick<StoredWorkItem, "worktree" | "baseBranch" | "baseCommit">, merges?: string): Promise<BaseTestRunner> {
   const { worktree, baseBranch, baseCommit } = item;
-  const bases = [baseBranch, baseCommit].filter((base) => base !== null);
-  return bases.length === 0 ? { is: "local" } : testRunnerAt(worktree, bases);
+  const stored = await testRunnerAt(worktree, [baseBranch, baseCommit]);
+  if (merges === undefined || stored.is === "unreadable") return stored;
+  const into = `${merges}, the branch the pull request merges into on GitHub`;
+  let target: Awaited<ReturnType<typeof pushTarget>>;
+  try {
+    target = await pushTarget(worktree, baseBranch);
+  } catch (error) {
+    // No remote can be told only where the stored base names no remote's branch, so its own name is the one GitHub holds it under.
+    if (merges === baseBranch) return stored;
+    return { is: "unreadable", says: `Owlery could not read \`${TEST_RUNNER_KEY}\` of \`${CONFIG_FILE}\` at ${into}, so it cannot tell which check runs the repository's suite and does not merge the pull request: ${error instanceof Error ? error.message : String(error)}.` };
+  }
+  if (merges === target.base) return stored;
+  const other = await testRunnerAt(worktree, [`refs/remotes/${target.remote}/${merges}`], into);
+  if (other.is === "unreadable") return { ...other, says: `${other.says} Fetch ${merges} from ${target.remote}, and Owlery reads it there.` };
+  if (stored.is === "named" && other.is === "named" && stored.name !== other.name) return { is: "unreadable", says: `The work item's base names the check ${stored.name} in \`${TEST_RUNNER_KEY}\`, and ${into}, names ${other.name}, so Owlery cannot tell which check runs the repository's suite and does not merge the pull request.` };
+  return stored.is === "named" ? stored : other;
 }
 
 /**
  * The key as the first of `bases` git gives a commit for in the worktree
- * holds it, each a branch's name or a commit: the base a chain's step reads,
- * for the chain command's body (`chain-command-stages.ts#body`). None that
- * gives a commit, and a read git fails, read `unreadable`. It throws nothing.
+ * holds it, each a branch's name or a commit, or null for one that is not
+ * stored. A caller that writes the check into the pull request's body or the
+ * inspection sheet gives the bases the chain reads the branch against, in
+ * their order (`daemon-chain-run.ts#ChainRunSubject.chainBase`): the one
+ * round 1's record names, then the stored ones. No base at all names no
+ * check and reads `local`. None that gives a commit, and a read git fails,
+ * read `unreadable`, `at` naming the base in the sentence. It throws nothing.
  */
-export async function testRunnerAt(worktree: string, bases: readonly string[]): Promise<BaseTestRunner> {
-  let why = `git gives no commit for ${bases.join(" or ")}`;
+export async function testRunnerAt(worktree: string, bases: readonly (string | null)[], at = "the work item's base"): Promise<BaseTestRunner> {
+  const named = bases.filter((base) => base !== null);
+  if (named.length === 0) return { is: "local" };
+  let why = `git gives no commit for ${named.join(" or ")}`;
   try {
-    for (const base of bases) {
+    for (const base of named) {
       const read = await fileAtName(worktree, base, CONFIG_FILE);
       if (read !== null) return testRunner(read.text);
     }
   } catch (error) {
     why = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
   }
-  return { is: "unreadable", says: `Owlery could not read \`${TEST_RUNNER_KEY}\` of \`${CONFIG_FILE}\` at the work item's base, so it cannot tell which check runs the repository's suite and does not merge the pull request: ${why}.` };
+  return { is: "unreadable", says: `Owlery could not read \`${TEST_RUNNER_KEY}\` of \`${CONFIG_FILE}\` at ${at}, so it cannot tell which check runs the repository's suite and does not merge the pull request: ${why}.` };
 }

@@ -9,12 +9,14 @@
 // Which state the check's entries make is `test-runner-check.test.ts`'s, the
 // sentence and the arm of a hold `pull-request-owed.test.ts`'s, and what the
 // base says `test-runner.test.ts`'s.
+import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { testRunnerBodySays, testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { delegated, repoView, viewAt } from "./chain-delegated";
 import { clean, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
+import { pressing } from "./merge-pull-request-cases";
 import { branchOf, git } from "./repositories";
 import { baseNames, suite } from "./test-runner-merge-cases";
 import { world } from "./worlds";
@@ -103,6 +105,48 @@ describe("a merge where the base names the check that runs the suite", () => {
     expect((await c.until(() => c.workItem(a.id)?.pullRequest ?? undefined)).testRunner).toEqual({ name: "suite", state: "passed" });
     expect(writtenBody(stood.gh, "edit")).toContain(testRunnerBodySays("suite"));
     expect(stood.gh.calls().filter(([group, call]) => group === "pr" && call === "merge")).toHaveLength(1);
+  });
+
+  it("stores the state of the check that the base the pull request merges into names, at the read of a pull request the look finds and at a read of the watch, where the work item stores another base that names none (#1795, H1)", async () => {
+    const item = { baseBranch: "other" };
+    const found = await pressing(() => ({}), {}, { ...item, pullRequest: null }, (worktree) => git(worktree, "branch", "other", "main"));
+    baseNames(found.made.repo, "main", "suite");
+    git(found.made.repo, "push", "--quiet", "origin", "main");
+    git(found.a.worktree, "push", "--quiet", "-u", "origin", "HEAD");
+    found.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(found.a), isCrossRepository: false, body: "" }]) });
+    found.gh.answer("view", viewAt(found.at, { baseRefName: "main", statusCheckRollup: [inspection, suite("FAILURE")] }));
+    await found.d.close();
+    // The daemon looks at its start, and the watch reads again only after a minute, so what is stored is the look's own read.
+    const c = await client(await found.start({ prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
+    expect((await c.until(() => c.workItem(found.a.id)?.pullRequest ?? undefined)).testRunner).toEqual({ name: "suite", state: "failed" });
+    const p = await pressing(() => ({}), { prPollMs: 100, prRestPollMs: 100 }, item, (worktree) => git(worktree, "branch", "other", "main"));
+    const stored = () => p.c.workItem(p.a.id)?.pullRequest;
+    p.gh.answer("view", viewAt(p.at, { baseRefName: "main", statusCheckRollup: [inspection, suite("FAILURE")] }));
+    baseNames(p.made.repo, "main", "suite");
+    git(p.made.repo, "push", "--quiet", "origin", "main");
+    await p.c.until(() => (stored()?.testRunner?.state === "failed" ? true : undefined));
+    expect(stored()?.testRunner).toEqual({ name: "suite", state: "failed" });
+  });
+
+  it("names, in the inspection sheet and in the body the stage, a person's press and the watch each write, the check of the base round 1's record names, where the work item stores another base that names none (#1795, H1)", async () => {
+    const elsewhere = (worktree: string): void => {
+      git(worktree, "branch", "other", "main");
+      baseNames(dirname(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()), "main", "suite");
+    };
+    const item = { baseBranch: "other" };
+    const stage = await pressing(() => ({}), {}, { ...item, pullRequest: null }, elsewhere);
+    expect(await stage.c.asked({ type: "readBackRecords", requestId: 80, workItemId: stage.a.id })).toMatchObject({ type: "backRecords", records: { testRunner: "suite" } });
+    expect(await stage.c.startChain(stage.a.id)).toBe("done");
+    await stage.c.chain(stage.a.id, "rested");
+    expect(writtenBody(stage.gh, "create")).toContain(testRunnerBodySays("suite"));
+    const press = await pressing(() => ({}), {}, { ...item, pullRequest: null }, elsewhere);
+    expect(await press.c.asked({ type: "openPullRequest", requestId: 81, workItemId: press.a.id })).toMatchObject({ type: "pullRequestOpened" });
+    expect(writtenBody(press.gh, "create")).toContain(testRunnerBodySays("suite"));
+    const watch = await pressing(() => ({ pushed: "" }), { prPollMs: 100, prRestPollMs: 100 }, item, elsewhere);
+    watch.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefName: branchOf(watch.a), isCrossRepository: false, body: "" }]) });
+    watch.gh.answer("view", viewAt(watch.at, { baseRefName: "main" }));
+    await watch.c.until(() => (watch.c.workItem(watch.a.id)?.pullRequest?.pushed === watch.at ? true : undefined));
+    expect(writtenBody(watch.gh, "edit")).toContain(testRunnerBodySays("suite"));
   });
 
   it("names the check in the body a person's press opens the pull request with and stores its state, and a press of Merge that reads another head stores the state it read there (#1795, H3)", async () => {

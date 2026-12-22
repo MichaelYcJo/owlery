@@ -21,11 +21,12 @@ import { type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords
 import { backRecords } from "./inspection-sheet-records";
 import { pushName } from "./push-name";
 import { refuseUnlinked } from "./shot-links";
+import { type BaseTestRunner, namedCheck } from "./test-runner";
 
 /** What a pull request's body is composed from: a cleared head's records and its inspection sheet, or the prefix of a hotfix branch, whose body holds no inspection section. */
 export type SendBody = { under: "cleared"; records: BodyRecords; back: Back } | { under: "hotfix"; prefix: string };
 
-/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, the check the work item's base names in `Test runner`, whose state the last read gives (`github.ts#viewPullRequest`), or null where it names none (`testRunner`), the file the body is written to, and what composes the body, asked with that check once the remote is told. */
+/** What a sending is given: the person's `gh`, the worktree, the branch and the head commit by its id, what git reads the branch's commits from (`from`), the address of the pull request the daemon stores with the work item, whatever its state, or null where it stores none (`follows`), the work item's base branch and base commit, its title, what the base the chain reads the branch against says under `Test runner`, whose check's state the last read gives (`github.ts#viewPullRequest`) (`testRunner`), the file the body is written to, and what composes the body, asked with that check, or null where the base names none, once the remote is told. */
 export interface Sending {
   cli: GitHubCli;
   worktree: string;
@@ -36,7 +37,7 @@ export interface Sending {
   baseBranch: string | null;
   baseCommit: string | null;
   title: string;
-  testRunner: string | null;
+  testRunner: BaseTestRunner;
   bodyFile: string;
   body: (testRunner: string | null) => Promise<SendBody>;
 }
@@ -69,7 +70,8 @@ export interface Sent {
  * window (`../shared/inspection-sheet`). The head holds a cleared
  * inspection, so no commit lapsed it, and the reader is handed no
  * inspection: the body names no commit that lapsed one. `testRunner` is the
- * check the work item's base names in `Test runner`, which the body's
+ * check that the base the chain reads the branch against names in
+ * `Test runner`, which the body's
  * inspection section names, or null where it names none.
  */
 export async function clearedBody(worktree: string, directory: string, head: string, ledger: { entries: LedgerEntry[]; unread: number }, testRunner: string | null): Promise<Extract<SendBody, { under: "cleared" }>> {
@@ -128,7 +130,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
   const refused = [...(unsent.ignored.length > 0 ? [ignoredSentSays(unsent.ignored.join(", "))] : []), ...(unsent.env.length > 0 ? [envSentSays(unsent.env, unsent.unread)] : [])];
   if (refused.length > 0) throw new Error(refused.join(" ").replace(/^The/u, "the"));
   const target = await pushTarget(worktree, sending.baseBranch);
-  const body = await sending.body(sending.testRunner);
+  const body = await sending.body(namedCheck(sending.testRunner));
   const named = await pullRequestTitle(worktree, sending.title, sending.baseCommit, head);
   const { name: sentTo, listed: there } = await pushName({ worktree, branch, baseBranch: sending.baseBranch, cli: () => cli });
   await pushBranch(cli, target.remote, branch, head, sentTo);
@@ -151,7 +153,7 @@ export async function sendHead(sending: Sending): Promise<Sent> {
     if (body.under === "cleared") await replaceSections(cli, worktree, head, open, body, sending.bodyFile);
     url = open.url;
   }
-  const { inspected: _, ...viewed } = await viewPullRequest(cli, url, sending.testRunner);
+  const { inspected: _, ...viewed } = await viewPullRequest(cli, url, () => Promise.resolve(sending.testRunner));
   return { viewed, opened: open === undefined };
 }
 

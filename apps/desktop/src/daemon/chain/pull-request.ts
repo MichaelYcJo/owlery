@@ -86,11 +86,11 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * branch's head the daemon read; the inspection is cleared there; the head is
  * `pushed`, the commit Owlery last sent with the pull request's body, so
  * the body carries that inspection (`bodyUnwrittenSays`, judged before the
- * checks); the check the work item's base names in `Test runner`, where it
- * names one (`testRunner`), passed at that head, the pull request's state of
- * another check, or none, reading as that check absent, and a base git could
- * not read holding the merge, since it may name one
- * (`test-runner.ts#baseTestRunner`), both judged before the other checks so
+ * checks); the check the work item's stored base or the pull request's base
+ * names in `Test runner`, where one does (`testRunner`), passed at that head,
+ * the pull request's state of another check, or none, reading as that check
+ * absent, and two bases that name different checks, or one git could not
+ * read, holding the merge (`test-runner.ts#baseTestRunner`), both judged before the other checks so
  * the sentence names that check; and every
  * newest run of every check GitHub lists passed, concluded neutral or was skipped, with
  * `INSPECTION_CHECK` concluded `SUCCESS` among them, since a `NEUTRAL` or a
@@ -135,7 +135,7 @@ export function mergeOwed(given: {
   /** The stored pull request's `pushed`, after the read's rewrite of the body. */
   pushed: string;
   inspection: Inspection | null;
-  /** What the work item's base says under `Test runner`, at the read that gave the pull request. */
+  /** What the work item's stored base and the pull request's base say under `Test runner`, at the read that gave the pull request. */
   testRunner: BaseTestRunner;
   personMerges: readonly string[];
   facts: RepositoryFacts | null;

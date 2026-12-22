@@ -17,6 +17,7 @@ import { GATE_KILL_AFTER_MS } from "../src/daemon/gate";
 import { SHOTS_CLOSE, SHOTS_OPEN } from "../src/daemon/shot-links";
 import { bareRemote } from "./chain-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
+import type { BaseTestRunner } from "../src/daemon/test-runner";
 import type { BackFinding } from "../src/shared/protocol-back-records";
 import { composeBack } from "../src/shared/inspection-sheet";
 import { withDecision, withReversal, withStep, withStepTaken } from "../src/daemon/decision-record-text";
@@ -228,22 +229,26 @@ describe("the calls of gh the merge makes (scenario 9)", () => {
   it("gives the state of the check it is asked for as the one that runs the suite, with the workflow and the event of its runs read through one gh api graphql more and the jobs no runner took, and gives none and makes no such call where it is asked for none (#1795, H2 and H3)", async () => {
     const made = repository();
     const url = "https://github.com/owner/project/pull/3";
+    const asked: string[] = [];
+    // It is asked with the base the same answer gives.
+    const runs = (base: string): Promise<BaseTestRunner> => (asked.push(base), Promise.resolve({ is: "named", name: "suite" }));
     const inRun = (run: number, job: number, conclusion: string, more: Record<string, unknown> = {}) => ({ ...ran("suite", "CI", "COMPLETED", conclusion, `2026-12-16T10:00:0${String(job)}Z`, job), detailsUrl: `https://github.com/owner/project/actions/runs/${String(run)}/job/${String(job)}`, ...more });
     const rerun = [inRun(8, 1, "FAILURE"), inRun(9, 2, "SUCCESS")];
     const answer = JSON.stringify({ data: { repository: { object: { checkSuites: { nodes: [{ workflowRun: { event: "pull_request", workflow: { databaseId: 7 } }, checkRuns: { nodes: [{ databaseId: 1 }, { databaseId: 2 }] } }] } } } } });
     const named = viewing(made, rerun, answer);
-    expect((await viewPullRequest(named.cli, url, "suite")).testRunner).toEqual({ name: "suite", state: "passed" });
+    expect((await viewPullRequest(named.cli, url, runs)).testRunner).toEqual({ name: "suite", state: "passed" });
     expect(named.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "api graphql", "api graphql"]);
+    expect(asked).toEqual(["release/x"]);
     const unnamed = viewing(made, rerun, answer);
     expect(await viewPullRequest(unnamed.cli, url)).not.toHaveProperty("testRunner");
     expect(unnamed.calls().map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "api graphql"]);
     // Two jobs of one run, of which `newestRuns` keeps the later alone, are both read.
-    const jobs = await viewPullRequest(viewing(made, [inRun(8, 1, "FAILURE"), inRun(8, 2, "SUCCESS")], answer).cli, url, "suite");
+    const jobs = await viewPullRequest(viewing(made, [inRun(8, 1, "FAILURE"), inRun(8, 2, "SUCCESS")], answer).cli, url, runs);
     expect([jobs.checks, jobs.testRunner?.state]).toEqual(["passed", "failed"]);
     // The stand-in prints this annotation for the read of the cancelled job's.
     const notAcquired = JSON.stringify([{ message: "The job was not acquired by Runner of type hosted even after multiple attempts" }]);
     const cancelled = viewing(made, [inRun(8, 1, "CANCELLED", { completedAt: new Date().toISOString() })], notAcquired);
-    expect((await viewPullRequest(cancelled.cli, url, "suite")).testRunner?.state).toBe("pending");
+    expect((await viewPullRequest(cancelled.cli, url, runs)).testRunner?.state).toBe("pending");
   });
 
   it("reads a job GitHub cancelled for want of a runner, and the failed checks of its run, as running, through one gh api of the cancelled job's annotations, reads them failed where that call fails, and makes no such call where no check run was cancelled (#1079, S5)", async () => {

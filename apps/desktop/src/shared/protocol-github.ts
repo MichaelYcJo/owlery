@@ -37,8 +37,8 @@ export interface InspectionCheck {
 
 /**
  * The check a repository names in the key `Test runner` of the records
- * root's `config.json`, the one that runs its suite, as the work item's base
- * holds the key, and what the last read of a pull request found of it at the
+ * root's `config.json`, the one that runs its suite, as a base of
+ * the work item holds the key (`PullRequest.testRunner`), and what the last read of a pull request found of it at the
  * head that read gave (`daemon/test-runner-check.ts#testRunnerCheckOf`):
  * `absent` where GitHub lists no check of that name, `failed` where one
  * failed, was cancelled or timed out, `pending` where one has not ended,
@@ -135,7 +135,7 @@ export interface PullRequest {
   failedChecks?: FailedCheck[];
   /** What the last read that succeeded found of the newest run of the check `INSPECTION_CHECK` at the head (`InspectionCheck`), which each store of a successful read writes with the read's other facts, and a read that failed keeps. It is absent where that read listed no check run and no status context of that name, and a daemon of an earlier build and a store it wrote hold none, which a client reads as no reading of the check. */
   inspectionCheck?: InspectionCheck;
-  /** The check the work item's base names as the one that runs the repository's suite, and its state at `head` (`TestRunnerCheck`), as the last read that succeeded found both; a read that failed keeps it. It is absent where the base names no check, where git could not read the base, and after the reads of a press of "Merge" that merges a hotfix branch without a cleared inspection, until the watch reads the pull request again; a daemon of an earlier build and a store it wrote hold none. A client reads its absence as no hold of its own. */
+  /** The check that the work item's stored base, or the base the pull request merges into on GitHub, names as the one that runs the repository's suite, and its state at `head` (`TestRunnerCheck`), as the last read that succeeded found both; a read that failed keeps it. It is absent where neither names a check, where the two name different ones, where git could not read one of them, and after the reads of a press of "Merge" that merges a hotfix branch without a cleared inspection, until the watch reads the pull request again; a daemon of an earlier build and a store it wrote hold none. A client reads its absence as no hold of its own. */
   testRunner?: TestRunnerCheck;
   /** The whole id of the commit GitHub gives as the merge commit of a pull request that reads `merged`, set by a read that found it merged, which the hold of a work item built after this one reads (`daemon/prerequisite-hold.ts`). Absent on any other, and on one a daemon of an earlier build stored. */
   mergeCommit?: string;
