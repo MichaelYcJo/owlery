@@ -32,6 +32,12 @@ The first line of the snippet under finding 2 is the whole fix: `if (branch === 
 if (branch === null) return true;
 ```
 
+```aicd
+verdict: fixed 921c1d18f
+answer: `readsAsOwlerys` answers that work with no branch yet may be left out, before it asks git, as proposed. A branch the store names and git does not have still keeps the work in. The case "ships beside the delegated work that has no branch yet" of `daemon-release-settle.test.ts` is red without the fix. The two comments, `changelog.md` and the row of `frame/plan.md` say so too.
+location: `apps/desktop/src/daemon/daemon-release-close.ts`, `apps/desktop/src/daemon/release-hold.ts`
+```
+
 ### 2. After a rename in the window whose commit was held or refused, the close leaves out work whose committed routing keeps its merge with the person
 
 ```aicd
