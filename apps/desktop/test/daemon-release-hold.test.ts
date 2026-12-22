@@ -1,8 +1,8 @@
 // layer: daemon
 // The hold a closing release puts on the merges a person gave Owlery into its
 // branch, end to end in one daemon (`src/daemon/daemon-release-close.ts` and
-// `src/daemon/daemon-pull-request.ts`, #1739's `frame/design.md` A2, A7, A8,
-// A9 and A11): two work items whose chains cleared and whose merge into
+// `src/daemon/daemon-pull-request.ts`, #1739's `frame/design.md` A1, A2,
+// A6, A7, A8, A9 and A11): two work items whose chains cleared and whose merge into
 // `release/x` a person gave Owlery, on a repository with a bare remote and
 // real git, a release of that branch whose close waits, and a stand-in for
 // `gh` that answers for their pull requests (`bring-up-world.ts#turnGh`) and
@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { holdSays } from "../src/daemon/release-hold";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { Release } from "../src/shared/protocol-release";
-import { BASE, broughtCleared, turnGh, urlOf } from "./bring-up-world";
+import { BASE, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { HELD, RELEASE_PULL_REQUEST, closeOf, heldRelease, latestRelease, writeRelease } from "./held-release";
@@ -123,19 +123,25 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     expect([w.first, w.second].map(({ id }) => c.workItem(id)?.pullRequest).map((pull) => [pull?.held, pull?.releaseHold])).toEqual([[undefined, undefined], [undefined, undefined]]);
   });
 
-  it("holds after a restart what the daemon before it held, and merges at once when the person closes the release's pull request without a merge, which stops the close (A3, A9)", async () => {
+  it("holds after a restart what the daemon before it held, brings no held branch up to a base that moved, and at once goes on with the first work item when the person closes the release's pull request without a merge, which stops the close (A1, A6, A9)", async () => {
     const w = await waiting(heldRelease());
     const before = await w.start();
     await before.held(HELD);
     await before.d.close();
+    const at = [head(w.first.worktree), head(w.second.worktree)];
+    const moved = baseMoved(w.made, w.remote, { "other.txt": "Other work\n" });
     const { c, held } = await w.start();
     c.send({ type: "readLists", requestId: 7 });
     await c.message("done", (m) => m.requestId === 7);
     await held(HELD);
-    expect(w.merged()).toEqual([]);
+    expect([[head(w.first.worktree), head(w.second.worktree)], [w.first, w.second].map(({ id }) => c.workItem(id)?.chain ?? null), w.merged()]).toEqual([at, [null, null], []]);
     w.set("closed-80");
-    await c.until(() => (c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    // No list is asked for before the first is brought up.
+    await c.chain(w.first.id, "rested");
+    expect(git(w.first.worktree, "log", "-1", "--format=%P", "HEAD").trim().split(" ")).toEqual([at[0], moved]);
     expect(latestRelease(c.messages)).toMatchObject({ state: "closing", close: { holdsSince: null } });
+    c.send({ type: "readLists", requestId: 8 });
+    await c.until(() => (c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect(w.merged()).toEqual(["merged 1"]);
   });
 });
