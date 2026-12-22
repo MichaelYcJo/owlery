@@ -16,8 +16,9 @@ import { type GitHubCli, VIEW_FIELDS } from "../src/daemon/github";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { MergeTurns } from "../src/daemon/merge-turns";
 import { type MergeJudged, delegatedMerge } from "../src/daemon/release-merge";
+import { runs } from "./repositories";
 import { standIn } from "./stand-ins";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -56,7 +57,10 @@ const owedOnReads = (reads: MergeReads): MergeJudged => {
  * the name `base` holds, `main` where it is absent, or a failure with the
  * words `base-fails` holds; the merge, refused with the words `refuse` holds,
  * or noted as made in `merged`; and the pull request, at `HEAD` into `main`,
- * merged where `merged` stands. Any other call exits 97.
+ * merged where `merged` stands. Where `runs-held` stands, the read of the
+ * runs at the head answers once `runs-go` stands. The failed read of the
+ * methods and the held read of the runs each note their process id, in
+ * `pid-repo` and `pid-runs`. Any other call exits 97.
  */
 function mergeGh() {
   const base = mkdtempSync(join(tmpdir(), "release-merge-"));
@@ -71,7 +75,7 @@ function mergeGh() {
       `d='${folder}'`,
       'printf \'%s\\n\' "$*" >> "$d/calls"',
       'case "$1 $2" in',
-      '  "repo view") if [ -e "$d/repo-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi',
+      '  "repo view") if [ -e "$d/repo-fails" ]; then echo $$ > "$d/pid.new-repo"; mv "$d/pid.new-repo" "$d/pid-repo"; echo "HTTP 502: Bad Gateway" >&2; exit 1; fi',
       '    echo \'{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}\' ;;',
       `  "api graphql") echo '${reviews}' ;;`,
       '  "pr view") if [ "$5" = baseRefName ]; then',
@@ -81,7 +85,8 @@ function mergeGh() {
       '  "pr merge") if [ -e "$d/refuse" ]; then cat "$d/refuse" >&2; exit 1; fi; touch "$d/merged" ;;',
       '  "api "*) case "$2" in',
       '    */rules/branches/*) echo \'[{"type":"pull_request","parameters":{"allowed_merge_methods":["merge"]}}]\' ;;',
-      '    */actions/runs\\?*) echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
+      '    */actions/runs\\?*) if [ -e "$d/runs-held" ]; then echo $$ > "$d/pid.new-runs"; mv "$d/pid.new-runs" "$d/pid-runs"; while [ ! -e "$d/runs-go" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
+      '      echo \'{"total_count":0,"workflow_runs":[]}\' ;;',
       '    */compare/*) echo \'{"behind_by":0}\' ;;',
       "    *) exit 97 ;;",
       "  esac ;;",
@@ -99,6 +104,8 @@ function mergeGh() {
     ended,
     turns: new MergeTurns(),
     set: (name: string, text = "") => writeFileSync(at(name), text),
+    /** The process id the failed read of the methods or the held read of the runs noted, or undefined while it has not. */
+    pidOf: (read: "repo" | "runs"): number | undefined => (existsSync(at(`pid-${read}`)) ? Number(readFileSync(at(`pid-${read}`), "utf8")) : undefined),
     calls: (): string[] => (existsSync(at("calls")) ? readFileSync(at("calls"), "utf8").split("\n").filter((line) => line !== "") : []),
   };
 }
@@ -176,6 +183,37 @@ describe("a delegated merge of a pull request that declares no work item", () =>
     await expect(delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads })).rejects.toThrow("gh repo view exited with code 1: HTTP 502: Bad Gateway");
     expect(w.calls().filter((call) => call.startsWith("pr "))).toEqual([]);
     expect(await turnEnded(w.turns, w.folder)).toBe(true);
+  });
+
+  it("throws the failure of gh repo view, and ends its turn, only once another read of the turn still under way has settled, whether GitHub answers it or the daemon's close ends it, and leaves no process of it running (#1755)", async () => {
+    for (const settles of ["GitHub's answer", "the daemon's close"]) {
+      const w = mergeGh();
+      w.set("repo-fails");
+      w.set("runs-held");
+      const seen: string[] = [];
+      const ended = delegatedMerge({ folder: w.folder, cli: w.cli, turns: w.turns, pullRequest, judge: owedOnReads }).then(
+        () => undefined,
+        (error: unknown) => {
+          seen.push("threw");
+          return error;
+        },
+      );
+      const next = w.turns.take(w.folder, "main");
+      const nextReady = next.ready.then(() => seen.push("the turn ended"));
+      const pid = await until(() => w.pidOf("runs"), "the process id of the held read");
+      const failed = await until(() => w.pidOf("repo"), "the process id of gh repo view");
+      await until(() => (runs(failed) ? undefined : true), "the end of gh repo view");
+      // A wait that measures time on purpose: a merge that threw at the failure alone would throw within it.
+      await pause(300, "no throw while the held read runs");
+      expect([settles, seen, runs(pid)]).toEqual([settles, [], true]);
+      if (settles === "GitHub's answer") w.set("runs-go");
+      else w.ended.abort();
+      expect(await ended).toEqual(new Error("gh repo view exited with code 1: HTTP 502: Bad Gateway"));
+      expect(runs(pid), settles).toBe(false);
+      await nextReady;
+      next.end();
+      expect(w.calls().filter((call) => call.startsWith("pr ")), settles).toEqual([]);
+    }
   });
 
   it("asks GitHub nothing where the daemon's close fired while it waited for its turn, and gives no sentence", async () => {
