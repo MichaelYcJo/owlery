@@ -45,6 +45,11 @@ The build follows its frame here: S9 of `frame/design.md` states the same test, 
 
 The two bullets replace those at lines 317 and 325. An open row that holds the part is read at step 3, and a new closed row is named by the prompt's first line, so each part keeps a reader. S9, the two editions' sentence on "a row whose item names less than it did", and the pinned strings and title of the case take the same condition.
 
+```aicd
+verdict: fixed 277b0f0c4
+answer: The bullets on a closed row and on a row whose item changed take the condition that no other row of the memo at the audited commit names the part, as S9 states it, and so do the pinned case with its title and the sentence of both editions of `docs/aicd.md`, which read as the `to` of `## Rule changes`. The bullet on a row that stands no more keeps no such condition. Three breaks of `apps/desktop/role-bundle/agents/inspector.md`, each of the two conditions and the clause on another row taken out, turn the pinned case red. The command of `evidence:`, run again at `185cca205`, prints `frame/grounding.md`, which names the dropped approach, this record, and `trail/phases/phase-1.md`, whose quoted mutation command names the sentence as it stood at that phase's commit; each stands.
+```
+
 ### 2. The inspector has no rule for a closed row whose closure names neither a record nor a command
 
 ```aicd
@@ -66,6 +71,12 @@ nothing in the tree or the records shows the item, or it is read by its own word
 against the row's item. Where it is a reason, the example in
 `skills/implement/SKILL.md` of a row the person closed shows a form that is withheld
 after the last round, and changes with it.
+```
+
+```aicd
+verdict: fixed 277b0f0c4
+answer: The bullet on a closed row says what S9 now decides: where the `closure:` names no command and no record, the inspector reads the closure's own words against the item, words that say who answered or that the item is done show no part of it, and that a closure names neither is no reason. The example of `apps/desktop/role-bundle/skills/implement/SKILL.md` stands as it was. Three breaks of the definition, one for each of those sentences, turn the pinned case red. The second open row of `gaps.md` names what the first work item of S20 holds, a split row and such a closure among it.
+location: `apps/desktop/role-bundle/agents/inspector.md:317`, `apps/desktop/test/role-bundle-review.test.ts:184`, `docs/aicd.md:183`, `docs/aicd.ko.md:183`, `agentory/threads/1797894933-the-inspector-withholds-on-the-change-alone/gaps.md:8`
 ```
 
 ### 3. No case fails when the prompt compares the memo with the first round's target in place of the last one's
@@ -105,6 +116,11 @@ The case below ran in this round's clone. It passes at the target and fails unde
     const lines = read((await on.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"));
     expect(lines).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. Read each by the paragraph of your definition that opens ${MEMO_RULE_LEAD}`]);
   });
+```
+
+```aicd
+verdict: fixed 185cca205
+answer: The round's case stands in `apps/desktop/test/chain-command-inspection-reads.test.ts`, and it goes red under the break the round names, on a line that names `unverified: 1` beside `unverified: 2`. `apps/desktop/src/daemon/stage-records.ts` takes the last round in two more places, `roundsUnread` and the findings an inspection may confirm. The same break of `roundsUnread` survived this file, and that of the findings survived `stage-records.test.ts`, `chain-command.test.ts`, `chain-command-stages.test.ts`, `chain-inspection.test.ts`, `chain-workflow.test.ts` and `chain.test.ts`, so the case also holds that the prompt names no commit round 2 read and that `inspect` refuses `confirms: round-1#1`. With these, each of the three breaks turns the case red at its own assertion.
 ```
 
 ## Confirmations
