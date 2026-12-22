@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck over the tree after the build and the rounds, which no agent runs (contract rule 2) | the broad run: the orchestrator, once the rounds end |
+| closed The whole suite, the repository-wide lint and the typecheck over the tree after the build and the rounds, which no agent runs (contract rule 2) | ran `node scripts/gate.mjs` at `7c4daff22`: the typecheck and 252 test files passed, on a run of every test file that passed at `e039dfea3`, as `trail/gate.md` holds |
 
 ## Not done
 

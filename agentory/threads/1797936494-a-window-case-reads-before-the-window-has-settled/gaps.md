@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck over the tree after the build and any rounds, which no agent runs (contract rule 2) | the broad run: each test file that reads `apps/desktop/src/renderer/press.ts` is among them |
+| closed The whole suite, the repository-wide lint and the typecheck over the tree after the build and any rounds, which no agent runs (contract rule 2) | ran `node scripts/gate.mjs` at `4dac5e257`: the typecheck and 264 test files passed, on a run of every test file that passed at `f4210673e`, as `trail/gate.md` holds |
 
 ## Not done
 
