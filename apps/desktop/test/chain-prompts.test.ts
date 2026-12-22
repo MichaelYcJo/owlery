@@ -397,6 +397,8 @@ describe("a stage's prompt", () => {
       "Edit no line of the batch's record and commit none of it: Owlery places the lines of each block below its `closes:` line as one close block at the end of its comment's section, and commits the record after the pass, with each other record of the work item's directory you corrected and each shot of its `screenshots/` folder you took again, left uncommitted, only once every comment holds a close block. It refuses the pass where the record in the worktree differs from the committed one, where two blocks close one comment, and where a block closes a comment the record does not hold open.",
       "",
     ]);
+    // The prompt ends with the heavy runs, the line on the fast checks last (S1 of #1796).
+    expect(lines.slice(-NO_RUNS_LINES.length)).toEqual(NO_RUNS_LINES);
     expect(commentsPrompt(given).shown).not.toMatch(/append/u);
     expect(commentsPrompt({ ...given, stopped: "the pass of the person's line comments, batch 1, handed back no `closes:` block for comment 1" }).shown).toContain(
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\`\n- The chain's last pass stopped: the pass of the person's line comments, batch 1, handed back no \`closes:\` block for comment 1. Read why before you hand back your answer.\n`,
