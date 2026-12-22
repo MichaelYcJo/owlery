@@ -279,6 +279,22 @@ export function stateOf(pid: number): string | null {
   }
 }
 
+/**
+ * What the stand-in model says each call of the refusal case used as it
+ * opened, by how many tool results its request holds: the first writes to
+ * the cache, the second reads that and writes more, and each later one is
+ * given less, so the largest context, `CACHE_CONTEXT`, is neither the first
+ * call's nor the last's. Each write names the cache of one hour, in the shape
+ * the API gives it in the recorded role stream (`fixtures/claude-role-stream.jsonl`).
+ */
+export function cacheUsage(results: number): Record<string, unknown> {
+  const of = (read: number, write: number): Record<string, unknown> => ({ input_tokens: 2, output_tokens: 1, cache_read_input_tokens: read, cache_creation_input_tokens: write, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: write } });
+  return results === 0 ? of(0, 30_000) : results === 1 ? of(30_000, 500) : of(100, 0);
+}
+
+/** The largest context `cacheUsage` gives a call: the second's input, its cache reads and its cache writes. */
+export const CACHE_CONTEXT = 30_502;
+
 /** The entries of the ledger in `run`, in the order they were written. */
 export const ledgerIn = (run: string): LedgerEntry[] => (existsSync(join(run, "ledger.jsonl")) ? readFileSync(join(run, "ledger.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as LedgerEntry) : []);
 

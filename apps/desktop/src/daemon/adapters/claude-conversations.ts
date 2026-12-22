@@ -2,14 +2,15 @@
 // conversations it brings in: which conversations run now under a config
 // folder, as the CLI's own live listing `claude agents --json` names them,
 // run only under a folder that holds the CLI's state file; whether a config
-// folder keeps a conversation, read from whether its transcript stands in
-// the folder's `projects`; and the conversations a config folder keeps, each
-// read from a bounded part of its transcript. The daemon reaches them through
+// folder keeps a conversation, and with nothing written to it after a time,
+// read from its transcript's name and time in the folder's `projects`; and
+// the conversations a config folder keeps, each read from a bounded part of
+// its transcript. The daemon reaches them through
 // `RoleAdapter.runningConversations`, `RoleAdapter.keepsConversation` and
 // `RoleAdapter.listConversations`, which name no vendor (docs/architecture.md,
 // "What a session survives"). It opens every file of the CLI for reading
 // alone and writes none.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { KeptConversation, RunningConversation } from "./adapter";
@@ -84,12 +85,14 @@ export function claudeRunning(options: { locate: () => Promise<{ cli: string; pa
 /**
  * Whether the config folder `folder` keeps the conversation `conversation`:
  * whether its transcript, `<id>.jsonl`, stands in a project folder of the
- * folder's `projects`, which a folder Owlery made links into the person's.
- * It reads names alone, and nothing of a transcript. An id that is no
+ * folder's `projects`, which a folder Owlery made links into the person's,
+ * and with `writtenBy` whether no transcript of that name there was written
+ * after that time. It reads names and times, and nothing of a transcript.
+ * A file beside the project folders keeps none. An id that is no
  * conversation's is kept nowhere, and so is any where `projects` cannot be
  * read.
  */
-export function keepsIn(folder: string, conversation: string): boolean {
+export function keepsIn(folder: string, conversation: string, writtenBy = Infinity): boolean {
   if (!CONVERSATION_ID.test(conversation)) return false;
   const projects = join(folder, "projects");
   let names: string[];
@@ -98,7 +101,14 @@ export function keepsIn(folder: string, conversation: string): boolean {
   } catch {
     return false;
   }
-  return names.some((name) => existsSync(join(projects, name, `${conversation}.jsonl`)));
+  const written = names.flatMap((name) => {
+    try {
+      return [statSync(join(projects, name, `${conversation}.jsonl`)).mtimeMs];
+    } catch {
+      return [];
+    }
+  });
+  return written.length > 0 && written.every((at) => at <= writtenBy);
 }
 
 /** The bytes read at a transcript's start and at its end, where it holds more than both (`keptIn`). A person's transcripts held 611 MB, the largest 57 MB (2026-12-05), and a line of a request's text that Claude Code 2.1.335 writes held up to 39 KB, so the end's bound holds several of them and a folder line among them. */

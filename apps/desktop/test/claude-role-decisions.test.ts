@@ -10,7 +10,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudeAdapter, roleCheck } from "../src/daemon/adapters/claude";
-import { sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
+import { rulesDigest, sessionRulesFileName } from "../src/daemon/adapters/claude-roles";
 import type { RoleStage } from "../src/shared/protocol-roles";
 import { cleanups, scratchBundle, script, temporaryFolder } from "./claude-adapter-cases";
 
@@ -68,8 +68,25 @@ describe("the first line of a role launch", () => {
     expect(roleCheck('{"type":"result","is_error":false,"result":"owl"}', "owlery:proofer")).toEqual({ seen: true, failure: "the session did not say which agents it holds" });
   });
 
+  it("fails with the errors a result names where no init line came first, as a session that finds no conversation to go on with ends, and with its own sentence where they name none (S5)", () => {
+    const ended = (more: object): string => JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, ...more });
+    const none = "the session did not say which agents it holds";
+    expect(roleCheck(ended({ errors: ["No conversation found with session ID: s-1"] }), "owlery:proofer")).toEqual({ seen: true, failure: "No conversation found with session ID: s-1" });
+    expect(roleCheck(ended({ errors: ["one", "", 7, "two"] }), "owlery:proofer").failure).toBe("one; two");
+    for (const more of [{ errors: [] }, { errors: "one" }, { errors: ["one"], is_error: false }]) expect(roleCheck(ended(more), "owlery:proofer").failure, JSON.stringify(more)).toBe(none);
+  });
+
   it("waits for another line where the line is neither: another system line, a message, or no JSON", () => {
     for (const line of ['{"type":"system","subtype":"hook_started"}', '{"type":"assistant","message":{"content":[]}}', "not json", "null", ""]) expect(roleCheck(line, "owlery:proofer"), line).toEqual({ seen: false, failure: null });
+  });
+});
+
+describe("rulesDigest", () => {
+  it("gives one digest for the same rules, and another where the rules text, the agent's definition or Owlery's version differs, or where text moves from one of them to the next (S1)", () => {
+    const digest = rulesDigest("rules", "definition", "0.17.0");
+    expect(rulesDigest("rules", "definition", "0.17.0")).toBe(digest);
+    const others = [rulesDigest("rules.", "definition", "0.17.0"), rulesDigest("rules", "definition.", "0.17.0"), rulesDigest("rules", "definition", "0.17.1"), rulesDigest("rulesd", "efinition", "0.17.0")];
+    expect(new Set([digest, ...others]).size).toBe(5);
   });
 });
 

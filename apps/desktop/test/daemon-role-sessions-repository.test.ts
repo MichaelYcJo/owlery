@@ -170,6 +170,8 @@ describe("a headless session of a repository and no work item", () => {
         session: "fake-1",
         given: { agent: stage.agent, documents: [...stage.documents, ...(stage.template === undefined ? [] : [stage.template])] },
         windows: null,
+        kept: null,
+        resumed: null,
       },
     ]);
   });

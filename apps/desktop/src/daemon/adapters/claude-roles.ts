@@ -83,6 +83,17 @@ export function sessionRulesFileName(role: RoleStage, text: string): string {
   return `${role.role}-${role.stage}-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.md`;
 }
 
+/**
+ * A digest of the rules a role session is launched under: the text of its
+ * rules file, its agent's definition and Owlery's version, each apart from
+ * the others, so a change of any one gives another digest. A document of the
+ * bundle that a step of the session opens later is in none of the three, and
+ * the version stands for it.
+ */
+export function rulesDigest(text: string, definition: string, version: string): string {
+  return createHash("sha256").update(JSON.stringify([text, definition, version])).digest("hex").slice(0, 16);
+}
+
 /** How a role is launched: as a role session of the daemon, or as a subagent of a pane's session, which the chain command hands its rules. */
 export type Launch = "session" | "pane";
 
