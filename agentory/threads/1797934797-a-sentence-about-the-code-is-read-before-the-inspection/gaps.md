@@ -5,7 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The whole suite of the desktop app, the layers `pty` and `app` among it: phase 1 ran the test files its record names. | the broad run |
-| S1 on the real path: a crafter session on the branch's bundle reads the sentences its commits add after its last commit and before its hand-back. The run starts an agent. | before the preflight: the orchestrator takes the run `trail/phases/phase-1.md` gives, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* |
+| closed S1 on the real path: a crafter session on the branch's bundle reads the sentences its commits add after its last commit and before its hand-back. | ran `pnpm --filter @owlery/desktop run role:run:crafter` at `06032e3a1`: with the fixture's patch of `trail/phases/phase-1.md`, both prompts held the paragraph above the heavy runs. After its last commit, the session of phase 2 printed the diff of its source and its test, and its report says that the docstring, the error's message and the changelog agree with the code. It had written `changelog.md` just before, and did not print it again. Read against the code, each of those sentences held. |
 
 ## Not done
 
