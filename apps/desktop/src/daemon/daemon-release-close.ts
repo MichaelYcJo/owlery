@@ -34,6 +34,20 @@
 // (`releases.ts#ReleaseStore.setClose`), and every client is sent the lists
 // where that changed.
 //
+// While a release closes, no merge a person gave Owlery goes into its branch
+// (issue #1739, `release-hold.ts`): the reads here begin the release's hold on
+// those merges before its settle starts or merges, and at the latest before
+// its pull request is opened or taken, lift it where the release's own pull
+// request was closed without a merge, where the settle's for the tip was and
+// the close does not go on past it, or where no work item of the release is
+// left to close with, and have the pull requests that waited read at
+// once when it ends (`keep`). Which of the two pull requests lifted it is kept
+// with the release, so a daemon that starts again lets the hold stay lifted as
+// the one before it did. While the hold stands, each reading of whether
+// the close is owed leaves out the work items it keeps back and their pull
+// requests (`release-hold.ts#heldBack`), since each of the two would
+// otherwise wait for the other.
+//
 // It reads each release that reads `open` or `closing` at the daemon's start
 // (`start`), after the store records a merge of one of a release's work items
 // (`storeChanged`, which the lists' send calls), and every
@@ -44,15 +58,20 @@
 // it, and waits for the read under way (`close`).
 import { join } from "node:path";
 import { type Release, releaseMergeOf, waitsForWord } from "../shared/protocol-release";
-import { workItemDirectory } from "./decision-record";
+import { ROOT } from "../shared/protocol-repository";
+import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { type GitHubCli, type Viewed, viewPullRequest } from "./github";
 import { ISSUE_FILE, readIssueRecord } from "./issue-record";
 import type { MergeTurns } from "./merge-turns";
 import { startSettle } from "./daemon-release-settle";
+import { settleBranch, versionSettles } from "./release-settle";
+import { findSettlePullRequest } from "./release-settle-github";
 import { SettleJudgments } from "./daemon-release-settle-judgment";
 import type { ReleaseNumberSubject } from "./daemon-release-number";
 import type { RoleSessionsSubject } from "./daemon-role-sessions";
 import { type CloseWorkItem, closeMergeOwed, closeOwed, closeSays, pullRequestBody, pullRequestTitle, releaseTagOf } from "./release-close";
+import { type HoldMove, heldBack, holds, liftsHold } from "./release-hold";
+import { routeRows } from "./routing-declaration";
 import { NUMBER_SAYS, numberParagraph } from "./release-number";
 import { type ReleaseGit, fetchTip, findReleasePullRequest, openReleasePullRequest, readPullRequestsInto, releaseGit, remoteTagCommit, tagRelease, unreleasedOf } from "./release-close-github";
 import { membersOf } from "../shared/release-members";
@@ -61,6 +80,7 @@ import type { ReleaseStore } from "./releases";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { readSettledAt } from "./settle";
+import { declaredAt } from "./settle-removal";
 import { versionAt } from "./version-files-git";
 import { worktreesRoot } from "./worktrees";
 
@@ -91,6 +111,10 @@ export interface ReleaseCloseUses {
   githubCli: (env: Record<string, string>, folder: string, does: "close the release") => GitHubCli;
   /** The turns of the merges into each base, which the watch's merges and a person's press of "Merge" take too (`daemon-pull-request.ts#PullRequestSubject.mergeTurns`). */
   mergeTurns: Pick<MergeTurns, "take">;
+  /** The patterns of the branches the person merges in the repository of a folder (`daemon-repositories.ts#RepositoriesSubject.personMergesOf`), which `release-hold.ts#heldBack` reads. */
+  personMergesOf: (folder: string | null) => string[];
+  /** Reads at once the pull requests whose merge into `branch` a person gave Owlery, in the repository of that id, once a release holds those merges no more (`daemon-pull-request.ts#PullRequestSubject.readBase`, #1739). */
+  holdEnded: (repositoryId: number, branch: string) => void;
   /** Sends every client the lists, which carry the releases. */
   broadcastInbox: () => void;
   /** The role sessions' begin of a session of no work item, which a settler's judgment of a release's settle begins (`daemon-release-settle-judgment.ts`). */
@@ -105,6 +129,29 @@ interface Reach {
   cli: GitHubCli;
   git: ReleaseGit;
   settles: boolean;
+}
+
+/**
+ * Whether a release's hold may leave out the work item of `branch` (#1739's
+ * H2): only where it has no branch yet, and so commits no routing, or where
+ * git read the branch's head and each routing that head commits for the
+ * branch's name (`settle-removal.ts#declaredAt`) gives Owlery the merge, or
+ * that head commits none that reads. Otherwise, a branch the store names that
+ * is gone and a call of git that failed among it, the close waits for the
+ * work item and names it. It reads no worktree, which may be gone or stand on
+ * another commit.
+ */
+async function readsAsOwlerys(folder: string, git: ReleaseGit, branch: string | null): Promise<boolean> {
+  if (branch === null) return true;
+  try {
+    const head = (await git(["rev-parse", "--verify", `refs/heads/${branch}^{commit}`])).trim();
+    for (const [directory, named] of await declaredAt(folder, head, `${ROOT}/threads`)) {
+      if (named === branch && routeRows(await git(["cat-file", "blob", `${head}:${directory}/${ROUTING_FILE}`]))?.merge !== "Owlery") return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export class ReleaseCloseSubject {
@@ -251,8 +298,11 @@ export class ReleaseCloseSubject {
   /**
    * Reads whether a release owes its close (`release-close.ts#closeOwed`)
    * from its work items as the store holds them, the pull requests into its
-   * branch on GitHub and its branch's tip as a fetch of its remote reads it,
-   * read settled or not at that commit (`settle.ts#readSettledAt`), with what
+   * branch on GitHub, both without what the release's hold keeps back
+   * (`release-hold.ts#heldBack`, #1739's H2), which are left out here once
+   * for the number, the settle and the close, and which leaves out a work
+   * item only where `readsAsOwlerys` answers for it, and its branch's tip as a fetch
+   * of its remote reads it, read settled or not at that commit (`settle.ts#readSettledAt`), with what
    * the version files owe there against the release's version, the number it
    * took or the number the person's word gave, read only once no wait for
    * that word holds (`version-files-git.ts#versionAt`, #1698's
@@ -283,29 +333,54 @@ export class ReleaseCloseSubject {
    * branch's tip does not (`release-close-github.ts#unreleasedOf`), and moves
    * the release to `closing` with it. It reads the pull requests into the
    * branch before it fetches the branch's tip, so that tip holds the merge of
-   * each the list names merged. A release that reads `closing` is read again
+   * each the list names merged. Where the close is owed, it begins the
+   * release's hold on the merges into its branch before it finds or opens the
+   * release's pull request, also where the settle's pull request for the tip
+   * reads closed without a merge and the close needs nothing of it (#1739's
+   * H1, A6b), and does so too for a `closing` release whose hold was lifted.
+   * Where that settle's pull request reads closed and the close waits, it
+   * lifts the hold as `release-hold.ts#liftsHold` states, and keeps that this
+   * pull request lifted it. Where no work item of the release that the hold
+   * does not keep back is left that is not archived, no later read owes the
+   * close, so it lifts the hold too (#1739's A6d), and the work the hold kept
+   * back counts again, but not with `personMerges`, since the person's merge
+   * of the release's pull request still ends that hold. A release that reads `closing` is read again
    * before its merge (`merge`), since work may have come to its branch after
    * its pull request opened. With `personMerges`, the sentence that the
    * release's pull request waits for the person's merge, as `followClose`
    * reads a `closing` release whose merge the person kept, it reads the
-   * release's settle alone, hands the settle that sentence, and never reads
-   * whether the close is owed, and gives the release where the settle keeps
-   * no sentence. It gives the release as it then stands, or null where its
+   * release's settle alone, hands the settle that sentence, and gives the
+   * release where the settle keeps no sentence, whether or not the close is
+   * owed. It gives the release as it then stands, or null where its
    * close waits.
    */
   private async openClose(asRead: Release, { folder, cli, git, settles }: Reach, personMerges: string | null = null): Promise<Release | null> {
-    // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close.
+    // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close, unless the release's hold leaves it out, as one the person merged just then.
     const pulls = await readPullRequestsInto(cli, asRead.branch);
     const tip = await fetchTip(git, asRead.remote, asRead.branch);
-    const workItems: CloseWorkItem[] = this.workItemsOf(asRead).map(({ item }) => {
+    // What the release's hold keeps back is left out once, of the work items and the pull requests alike, so the number, the settle and the close read the same (#1739's H2).
+    const holding = this.uses.releases.release(asRead.id) ?? asRead;
+    const patterns = this.uses.personMergesOf(folder);
+    // Of the work items their stored route would leave out, the ones `readsAsOwlerys` answers for. The close waits for every other one, since the watch may never merge it and the release would ship without it.
+    const owlerys = new Set<number>();
+    const delegated = heldBack(holding, this.uses.store.workItems(), patterns).workItems;
+    for (const { item } of this.uses.store.workItems()) {
+      if (delegated.has(item.id) && (await readsAsOwlerys(folder, git, item.branch))) owlerys.add(item.id);
+    }
+    const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: !owlerys.has(item.id) } })), patterns);
+    const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
+    const members = this.workItemsOf(asRead).filter(({ item }) => !held.workItems.has(item.id));
+    const workItems: CloseWorkItem[] = members.map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
-      const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: item.pullRequest.state };
+      // The watch reads no pull request of a work item whose worktree is gone, so GitHub's list also ends the wait for one the hold would else have left out.
+      const merged = delegated.has(item.id) && pulls.merged.some(({ number }) => number === item.pullRequest?.number);
+      const pullRequest = item.pullRequest === null ? null : { number: item.pullRequest.number, state: merged ? "merged" : item.pullRequest.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
     // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
     const numbers = personMerges === null && asRead.state === "open" ? this.uses.numbers : null;
-    const judging = numbers === null ? null : await numbers.step(asRead.id, { folder, cli, git }, { workItems, openPullRequests: pulls.open, merged: pulls.merged, tip });
+    const judging = numbers === null ? null : await numbers.step(asRead.id, { folder, cli, git }, { workItems, openPullRequests, merged: pulls.merged, tip });
     if (judging !== null) {
       this.keep(asRead.id, { says: judging });
       return null;
@@ -319,15 +394,24 @@ export class ReleaseCloseSubject {
     }
     // The version files are read against the number the release holds after the step and after the person's word, which the settle moves them to and the close waits for (#1698's C4).
     const [{ unsettled }, version] = await Promise.all([readSettledAt(folder, tip), versionAt(folder, tip, release.version)]);
-    if (settles) {
-      const says = await startSettle(release, { folder, cli, turns: this.uses.mergeTurns }, { workItems, openPullRequests: pulls.open, unsettled, tip, version, personMerges }, this.judgments);
-      if (says !== null) {
-        this.keep(release.id, { says });
-        return null;
-      }
+    let settleClosed = false;
+    const hold = (move: HoldMove): void => {
+      if (move === "begins") this.hold(release.id);
+      else settleClosed = true;
+    };
+    const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, hold }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
+    const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests, unsettled, version });
+    // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, or in `followClose` where the person kept the release's merge and Owlery settles no release of the repository.
+    if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
+    // A settle's closed pull request lifts the hold only once the read knows that the close does not go on past it, so a hold that stands is not lifted and begun again in one read.
+    if (settleClosed && liftsHold({ state: release.state, owed: settle === null && owed.owed, settled: unsettled.length === 0 && !versionSettles(version) })) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });
+    if (settle !== null) {
+      this.keep(release.id, { says: settle });
+      return null;
     }
+    // The close goes on to the release's pull request, so no merge a person gave Owlery changes the tree it takes from here on.
+    if (owed.owed) this.hold(release.id);
     if (personMerges !== null) return release;
-    const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests: pulls.open, unsettled, version });
     if (!owed.owed) {
       this.keep(release.id, { says: owed.says });
       return null;
@@ -347,7 +431,11 @@ export class ReleaseCloseSubject {
   /**
    * Follows a `closing` release's pull request, read again through the
    * person's `gh` (`github.ts#viewPullRequest`). One closed without a merge
-   * stops the close until it is open again (A9). An open one waits for the
+   * stops the close until it is open again (A9), and lifts the release's hold
+   * on the merges into its branch, which begins again at the read that finds
+   * it open again (`reopened`, #1739's H1). A hold that something else
+   * lifted begins again there only where the person kept the release's
+   * merge and the repository's setting has the daemon settle no release. An open one waits for the
    * person's merge where the person kept it (A8), where the repository's
    * setting has the daemon start the settle of its releases after the
    * release's settle is read again (`openClose` with the sentence of that
@@ -366,8 +454,10 @@ export class ReleaseCloseSubject {
     // An answer that gave Owlery the merge under words that do not grant it, as an earlier build's did, leaves the merge and the tag to the person until the person answers again (`protocol-release.ts#releaseMergeOf`).
     const owlery = releaseMergeOf(release) === "owlery";
     let viewed = await viewPullRequest(cli, stored.url);
-    if (viewed.state === "closed") return this.keep(release.id, { says: closeSays.closed(stored.number) });
+    if (viewed.state === "closed") return this.keep(release.id, { says: closeSays.closed(stored.number), holdsSince: null, liftedBy: "release" });
     if (viewed.state === "open") {
+      // A hold that something else than the release's own closed pull request lifted stays lifted here, but where the person kept the release's merge and Owlery settles no release of the repository: no later read then asks whether the close is owed, and the release's pull request stands open.
+      if (release.close?.holdsSince === null && (release.close.liftedBy === "release" || (!owlery && !reach.settles))) await this.reopened(release, reach);
       if (!owlery) {
         // A work item made later for the release may have merged into its branch after the release's pull request opened, so where the repository's setting asks for it the settle is read again before the person's merge, as `merge` reads it before Owlery's (#239, A13); where it keeps a sentence, the release keeps that one, which goes on to this sentence where it names the directories the settle keeps.
         const personMerges = closeSays.personMerges(stored.number, release.defaultBranch, name);
@@ -441,7 +531,31 @@ export class ReleaseCloseSubject {
     return end.after;
   }
 
-  /** Keeps what a read found over the release's close as the store holds it, with the read's time and the state given, and sends every client the lists where that changed more than the time. A read the daemon's close ended keeps nothing. */
+  /**
+   * Begins the hold of a `closing` release again whose own pull request
+   * reads open after it was closed, or whose merge the person kept while
+   * Owlery settles no release of the repository (`followClose`), but where the repository's setting has
+   * the daemon settle its releases and the settle's pull request for the
+   * branch's tip reads closed without a merge: that one then keeps the hold
+   * lifted, and the read of whether the close
+   * is owed begins the hold where the close goes on past that settle
+   * (`openClose`, #1739's H1).
+   */
+  private async reopened(release: Release, { cli, git, settles }: Reach): Promise<void> {
+    if (settles) {
+      const tip = await fetchTip(git, release.remote, release.branch);
+      const settle = await findSettlePullRequest(cli, settleBranch(release.version, tip), release.branch);
+      if (settle?.state === "closed") return this.keep(release.id, { liftedBy: "settle" });
+    }
+    this.hold(release.id);
+  }
+
+  /** Begins the release's hold on the merges into its branch at the daemon's clock, where no number of an earlier read stands, forgets which pull request lifted it before, and stores both before it returns (`ReleaseClose.holdsSince` and `liftedBy`, #1739's H1). */
+  private hold(id: number): void {
+    if (typeof this.uses.releases.release(id)?.close?.holdsSince !== "number") this.keep(id, { holdsSince: (this.options.now ?? Date.now)(), liftedBy: undefined });
+  }
+
+  /** Keeps what a read found over the release's close as the store holds it, with the read's time and the state given, and sends every client the lists where that changed more than the time. Where the release held the merges into its branch before and does not after, as one that now reads `closed`, it has the pull requests that waited read at once (`ReleaseCloseUses.holdEnded`). A read the daemon's close ended keeps nothing. */
   private keep(id: number, found: Partial<NonNullable<Release["close"]>>, state?: "closing" | "closed"): void {
     if (this.closing.signal.aborted) return;
     const before = this.uses.releases.release(id);
@@ -449,6 +563,7 @@ export class ReleaseCloseSubject {
     const held = before.close ?? { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 0 };
     const close = { ...held, ...found, readAt: (this.options.now ?? Date.now)() };
     if (!this.uses.releases.setClose(id, close, state)) return;
+    if (holds(before) && !holds({ state: state ?? before.state, close })) this.uses.holdEnded(before.repositoryId, before.branch);
     if (JSON.stringify({ ...held, readAt: 0 }) !== JSON.stringify({ ...close, readAt: 0 }) || (state !== undefined && state !== before.state)) this.uses.broadcastInbox();
   }
 }

@@ -364,6 +364,18 @@ describe("RepositoryStore", () => {
     }
   });
 
+  it("keeps the release that holds a pull request's merge, and drops a value of another kind while it reads the rest (#1739, H3)", () => {
+    const dir = runDir();
+    const store = new RepositoryStore(dir, () => 1);
+    const { item } = store.addWorkItem(PLACE);
+    const pullRequest: PullRequest = { number: 12, url: "https://github.com/owner/project/pull/12", state: "open", head: "c".repeat(40), pushed: "c".repeat(40), checks: "none", list: [], listCount: 0, readAt: 5, failure: null, held: "Release 0.8.0 is closing." };
+    expect(store.setWorkItem(item.id, { pullRequest: { ...pullRequest, releaseHold: "0.8.0" } })).toBe(true);
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual({ ...pullRequest, releaseHold: "0.8.0" });
+    const path = join(dir, "repositories.json");
+    writeFileSync(path, readFileSync(path, "utf8").replace('"releaseHold":"0.8.0"', '"releaseHold":8'));
+    expect(new RepositoryStore(dir).workItem(item.id)?.item.pullRequest).toEqual(pullRequest);
+  });
+
   it("keeps why Owlery did not rewrite a pull request's body, reads a store of an earlier build or a null as holding no sentence, and refuses a file where it is of another kind (#1435 S8)", () => {
     const dir = runDir();
     const store = new RepositoryStore(dir, () => 1);

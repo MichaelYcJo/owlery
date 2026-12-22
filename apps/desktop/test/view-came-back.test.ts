@@ -53,6 +53,9 @@ describe("a way back that ended between two lists", () => {
     const runs = { inspection: cleared, cameBack: back([CHECK], AT) };
     expect(wayBackEnds(runs, "checks", ends, "cleared")).toBe(true);
     expect(wayBackEnds(runs, "stage", ends, "pull-request")).toBe(true);
+    // A cleared line whose merge waits for a release ends it too, and the line that leaves the release's row for the inspection's own at the same commit does not end it again.
+    expect(wayBackEnds(runs, "checks", ends, "release")).toBe(true);
+    expect([wayBackEnds(runs, "release", ends, "cleared"), wayBackEnds(runs, "cleared", ends, "release")]).toEqual([false, false]);
     expect(wayBackEnds({ inspection: lapsed, cameBack: back([CHECK]) }, "lapsed", ends, "cleared")).toBe(true);
     expect(wayBackEnds({ inspection: cleared, cameBack: back([CHECK], OTHER) }, "cleared", ends, "cleared")).toBe(true);
     // Ended already at the same commit, not ended now, and not ended by what came back.

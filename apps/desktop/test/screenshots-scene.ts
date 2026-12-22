@@ -62,6 +62,16 @@ export const UNREWRITTEN_RECORDS = "1795396367-send-the-exports-changelog";
 /** The pull request that work item stores, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh). */
 export const UNREWRITTEN_PULL_REQUEST_NUMBER = 15;
 export const UNREWRITTEN_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/15";
+/** The work item the run stores with a cleared inspection at its head, an open pull request that carries that head as its `pushed`, and its merge given to Owlery, into the branch of the scene's closing release (`SCENE_RELEASES`), so that release holds the merge (#1739): the run commits one file and the records of a cleared inspection in its worktree, in the folder of the records this name gives, and stores the pull request without the hold, which the daemon's own read of it adds. Its line in the view "inbox" stands among the cleared ones and names the release (`BEHIND_SAYS`). */
+export const BEHIND = "Sum the export's rows";
+export const BEHIND_RECORDS = "1795396368-sum-the-exports-rows";
+/** The pull request that work item stores, as the stand-in for `gh` answers a read of it, into `CLOSING_RELEASE.branch` (fixtures/sample-gh/gh). */
+export const BEHIND_PULL_REQUEST_NUMBER = 16;
+export const BEHIND_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/16";
+/** The scene's closing release, which holds that merge: its version and its branch, which the run makes in the scene repository at `main`'s commit, so the work item starts from it. */
+export const CLOSING_RELEASE = { version: "0.2.0", branch: "release/v0.2.0" } as const;
+/** What that work item's line says in its second row. */
+export const BEHIND_SAYS = `Cleared, the merge waits for release ${CLOSING_RELEASE.version}`;
 /**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,
@@ -94,6 +104,8 @@ export const UNREWRITTEN_PULL_REQUEST_ADDRESS = "https://github.com/owner/projec
  * failed after its pull request opened (`STOPPED`).
  * The sixteenth is the one whose pull request's body the watch did not rewrite
  * for its head on GitHub (`UNREWRITTEN`).
+ * The seventeenth is the one whose merge the person gave Owlery and which waits
+ * for the release that closes on its base (`BEHIND`).
  * The last one made names a setup, so the form the run opens afterwards
  * names the setup's command.
  */
@@ -140,6 +152,7 @@ export const WORK_ITEMS: { title: string; kind: "shell" | "claude"; events: Reco
   { title: RETRYABLE, kind: "shell", events: [], setup: null },
   { title: STOPPED, kind: "shell", events: [], setup: null },
   { title: UNREWRITTEN, kind: "shell", events: [], setup: null },
+  { title: BEHIND, kind: "shell", events: [], setup: null },
   { title: "Sort the history by date", kind: "shell", events: [], setup: null },
   { title: "Cache the user avatars", kind: "shell", events: [], setup: null },
   { title: "Trim the log's timestamps", kind: "shell", events: [], setup: null, route: "review" },
@@ -347,7 +360,7 @@ export const HOTFIX_MERGE = { branch: "hotfix/login-redirect", number: 9, url: "
 /** The case the broad gates of the finished work item's and the shown work item's branches failed, which the run keeps in the scene's shared git folder before the app starts, as the suite's launcher keeps a failed run (`scripts/kept-failures.mjs#keep`): its file, its name, and the first line of what it threw, which names no folder. The finished one's run started `FAILING_HOURS[0]` hours before the store and the shown one's `FAILING_HOURS[1]`, so the shown one's branch stands first. */
 export const FAILING = { file: "apps/web/test/uploads.test.ts", name: "the uploads > retries a failed upload once", message: "AssertionError: expected 'failed' to be 'retried'", hours: [5, 2] } as const;
 /** The work items the run stores in the daemon's run folder before the app starts, which stand first in `WORK_ITEMS` in this order, so their ids count from 1 in this order. */
-export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN];
+export const STORED = [PARKED, FINISHED, QUEUED, SHOWN, UPLOADS, FRAMING, BUILDING, TOOK, ...HANDED_OVER.map(({ issue }) => issue.title), ALONE, MERGED, HELD, RETRYABLE, STOPPED, UNREWRITTEN, BEHIND];
 /** The stored pull request: its number, its address and its checks, as the stand-in for `gh` answers a read of it (fixtures/sample-gh/gh), and its number as the window says it. */
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/12";
@@ -390,7 +403,7 @@ export const SCENE_RELEASES = (() => {
   const close = { pullRequest: null, mergeCommit: null, tagged: false, says: null, readAt: 0 };
   return [
     release(1, "0.1.0", { state: "closed", close: { ...close, pullRequest: { number: 7, url: "https://github.com/owner/project/pull/7" }, mergeCommit: "4b825dc642cb6eb9a060e54bf8d69288fbee4904", tagged: true } }),
-    release(2, "0.2.0", { state: "closing", answers: answers({ by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" }), close: { ...close, pullRequest: { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS } } }),
+    release(2, CLOSING_RELEASE.version, { branch: CLOSING_RELEASE.branch, state: "closing", answers: answers({ by: "owlery", words: "Owlery merges it into main and tags it: Owlery records this answer, and closes no release yet" }), close: { ...close, pullRequest: { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_ADDRESS } } }),
     release(3, WAITING_RELEASE.version, { remote: "upstream", branch: `release/v${WAITING_RELEASE.planned}`, numberTaken: { planned: WAITING_RELEASE.planned, proposed: WAITING_RELEASE.version, grounds: WAITING_RELEASE.grounds, says: null, word: null, milestoneSays: null, at: 0 } }),
     release(4, KEPT_RELEASE.version, { remote: "upstream", answers: answers({ by: "owlery", words: releaseMergeWords("owlery", "main") }), numberTaken: { planned: KEPT_RELEASE.version, proposed: null, grounds: null, says: NUMBER_SAYS.unread(KEPT_RELEASE.version, KEPT_RELEASE.why), word: null, milestoneSays: null, at: 0 } }),
     release(5, "0.2.1", { remote: "upstream", milestone: { number: 9, title: "release: 0.2.1", url: "https://github.com/owner/project/milestone/9", made: true } }),

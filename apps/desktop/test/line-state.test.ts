@@ -68,6 +68,7 @@ const ORDER: Row[] = [
   { says: "a check of its open pull request failed, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open", "failed") }, gives: state("waiting", "check") },
   { says: "its pull request merged, over a lapsed inspection", workItem: { ...LOGIN, inspection: LAPSED, pullRequest: pullRequest("merged") }, gives: state("finished", "merged") },
   { says: "its pull request closed, over a cleared inspection", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("closed") }, gives: state("finished", "closed") },
+  { says: "the merge the person delegated waits for a release that closes (`releaseHold`) on its open pull request, over a cleared inspection, with no time", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: { ...pullRequest("open"), releaseHold: "0.8.0" } }, gives: state("cleared", "release") },
   { says: "the inspection its head holds is cleared, over an open pull request whose checks passed", workItem: { ...LOGIN, inspection: CLEARED, pullRequest: pullRequest("open") }, gives: state("cleared", "cleared") },
   { says: "its pull request is open and its checks passed, over a head that owes `reviewed`", workItem: { ...LOGIN, reviewed: "1a2b3c4", pullRequest: pullRequest("open") }, gives: state("finished", "pull-request") },
   { says: "its route takes no inspection and its head owes `reviewed`, over a pane that finished, since the pane's state", workItem: { ...LOGIN, reviewed: "1a2b3c4" }, sessions: [finished], gives: state("finished", "reviewed", NOW - 50 * MINUTE) },
@@ -101,6 +102,15 @@ describe("lineState", () => {
     expect(rows(holding({ changesHold: ["dana"], state: "merged" }), holding({ changesHold: [] }), holding({}))).toEqual([state("finished", "merged"), state("cleared", "cleared"), state("cleared", "cleared")]);
     const written = holding({ changesHold: ["dana"], comments: [wrote(1, NOW - 9 * MINUTE)] });
     expect(lineState(written, [written], [], KINDS)).toEqual(state("waiting", "wrote", NOW - 9 * MINUTE));
+  });
+
+  it("gives the row of a merge that waits for a release only to a cleared inspection with an open pull request, under every row before it", () => {
+    const holding = (fields: Partial<PullRequest>, more: Partial<WorkItem> = {}): WorkItem => ({ ...LOGIN, inspection: CLEARED, pullRequest: { ...pullRequest("open"), releaseHold: "0.8.0", ...fields }, ...more });
+    const rows = (...items: WorkItem[]) => items.map((item) => lineState(item, [item], [], KINDS));
+    expect(rows(holding({}), holding({ checks: "none" }))).toEqual([state("cleared", "release"), state("cleared", "release")]);
+    expect(rows(holding({ comments: [wrote(1, NOW - 9 * MINUTE)] }), holding({ changesHold: ["dana"] }), holding({ checks: "pending" }), holding({ checks: "failed" }), holding({ state: "merged" }), holding({ state: "closed" }))).toEqual([state("waiting", "wrote", NOW - 9 * MINUTE), state("waiting", "changes"), state("working", "checks"), state("waiting", "check"), state("finished", "merged"), state("finished", "closed")]);
+    // Without a cleared inspection the hold gives no row of its own.
+    expect(rows(holding({}, { inspection: LAPSED }), holding({}, { inspection: null }))).toEqual([state("lapsed", "lapsed"), state("finished", "pull-request")]);
   });
 
   it("gives the row of the usage limit to a chain that rests on that hold alone: a chain resting on its request's hold, on its prerequisites or on none falls to a later row", () => {
@@ -164,7 +174,7 @@ describe("lineState", () => {
 
 describe("LineState", () => {
   /** A reader's table of this build's rows, each to the words it says, as a window keeps one. */
-  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", changes: "changes", checks: "checks", check: "check", merged: "merged", closed: "closed", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
+  const WORDS: Record<LineWhy, string> = { question: "question", batch: "batch", request: "request", stopped: "stopped", took: "took", pane: "pane", stage: "stage", between: "between", usage: "usage", "pane-stage": "pane-stage", framing: "framing", lapsed: "lapsed", wrote: "wrote", changes: "changes", checks: "checks", check: "check", merged: "merged", closed: "closed", release: "release", cleared: "cleared", "pull-request": "pull-request", reviewed: "reviewed" };
 
   it("hands `why` over as any name, so a window that reads a later daemon's row it has no words for names what it does with it, and no lookup gives it undefined in silence", () => {
     // A daemon of a later build may send a row this build's rule does not hold (H1 hands `why` over as a string).

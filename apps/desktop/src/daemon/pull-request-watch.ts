@@ -206,21 +206,22 @@ export interface MergeAsk {
   held: string | null;
 }
 
-/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
-export type MergeTurn = { holds: string | null } | { reads: string };
+/** What a read of the watch does with `mergeOwed`'s answer: gives the pull request with the hold it names, or with none where that is null, and with the version of the release that holds the merge, `release`, only where one does; or takes the base's turn and reads what the merge takes of GitHub (`chain/pull-request.ts#MergeReads`), for a merge at the head and the checks `reads` names. */
+export type MergeTurn = { holds: string | null; release?: string } | { reads: string };
 
 /**
  * What a read of the watch does with `chain/pull-request.ts#mergeOwed`'s
  * answer (`owed`), at the branch's head it read (`head`) and the checks GitHub
- * listed (`viewed`): where the merge is not owed, the hold `mergeOwed` gives,
- * which is none where nothing was asked of Owlery; where it is owed, or owed
+ * listed (`viewed`): where the merge is not owed, the hold `mergeOwed` gives, with
+ * the release whose close it names, which is none where nothing was asked of
+ * Owlery; where it is owed, or owed
  * on every condition but those `MergeReads` gives, and a merge was asked
  * before at the same head and checks (`earlier`), the hold that merge left,
  * whether it went through or not, so a merge is asked again only once the
  * head or the checks change; and otherwise it reads for the merge.
  */
 export function mergeTurn(owed: MergeOwed, head: string, viewed: Pick<PullRequest, "list" | "listCount">, earlier: MergeAsk | undefined): MergeTurn {
-  if (owed.owed === false) return { holds: owed.why };
+  if (owed.owed === false) return { holds: owed.why, ...(owed.tip === true || owed.release === undefined ? {} : { release: owed.release }) };
   const asks = JSON.stringify([head, viewed.list, viewed.listCount]);
   if (earlier?.asked === asks) return { holds: earlier.held };
   return { reads: asks };
