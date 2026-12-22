@@ -89,6 +89,11 @@ export function readClosingMemo(text: string): MemoReading {
   return none === null ? { is: "rows", rows } : { is: "none", grounds: none };
 }
 
+/** Why a memo of that reading does not read in the form, with each reason `memoKeeps` gives, or null where it reads as rows or as none. */
+export function memoUnreadWhy(reading: MemoReading): string | null {
+  return reading.is === "rows" || reading.is === "none" ? null : memoKeeps(reading).join("; ");
+}
+
 /**
  * Why a memo of that reading keeps its work item's directory, one sentence
  * for each reason, each naming the memo's file and the line it stands on

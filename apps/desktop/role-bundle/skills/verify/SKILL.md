@@ -367,7 +367,8 @@ closed row names exactly what closed the item* states; the row stays.
 
 A row or a memo deleted rather than closed is the proofer's to read, in the
 closing memo's diff (`skills/implement/SKILL.md` *4. The closing memo — only
-what the diff cannot show*).
+what the diff cannot show*), and after the last round's target the
+inspector's, whose prompt names it.
 
 ## The cost of a run that repeats
 

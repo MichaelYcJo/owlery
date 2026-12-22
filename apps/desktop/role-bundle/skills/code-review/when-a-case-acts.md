@@ -4,7 +4,8 @@ The proofer opens this file where the diff a round reviews adds or changes
 a case that drives a window or a process it does not own. The inspector
 opens it where a fix whose close it confirms, or a commit no round read,
 adds or changes such a case, at the step of `agents/inspector.md` *Order of
-work* that opens **The outgoing records against the tree and the issue.**
+work* that opens **The change against the issue, and the records a verdict
+stands on.**
 Neither opens it otherwise. A case drives a window or a process when it
 sends the program an act, such as a press, a keystroke, a command or a
 signal, and then reads what the program did. The case does not own the

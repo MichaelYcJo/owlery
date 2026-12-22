@@ -515,8 +515,9 @@ the silent direction is "still open". A closed row without its `closure:`,
 and an open row with one, are refused. No check at the pull request refuses
 a deleted block, or a deleted file: the proofer reads the closing memo's
 diff, where a row that left without being closed shows, and so does a memo
-that left whole. That reading is what keeps "I verified it" and "I tidied
-it away" from being the same edit.
+that left whole. After the last round's target the inspector reads such a
+row, which its prompt names. Those readings are what keep "I verified it"
+and "I tidied it away" from being the same edit.
 
 **The `closure:` of a closed row names exactly what closed the item.** For
 a run, it names the command as it ran, the commit it ran at, read as
