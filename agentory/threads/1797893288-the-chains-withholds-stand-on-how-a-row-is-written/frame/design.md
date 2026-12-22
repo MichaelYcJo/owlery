@@ -70,13 +70,101 @@ The saving the issue cites was counted on runs of the AgenticSeal plugin. The re
 
 ## Rule changes
 
-Each row names both editions, since each policy document of this repository has a `.ko.md` edition beside it.
-
-| Rule | Document |
-|---|---|
-| A closing memo's open row says its kind in the opening of its `answerer:` line and a closed row says the run or the record that closed it in the opening of its `closure:` line, as H1 and H2 give them, and the block grammar reads both lines as text. | `docs/aicd.md`, the heading *The record blocks*, and `docs/aicd.ko.md`, the heading *기록의 블록* |
-| Owlery commits the record of a stage a crafter ran only where each open row of the memo and each row the stage closed holds its opening with a coordinate that resolves, and a row closed before the stage is not held. | `docs/architecture.md`, the heading *Records are committed to the repository*, and `docs/architecture.ko.md`, the heading *기록은 저장소에 커밋합니다* |
-| Before the broad gate and the inspection, the daemon and the chain command name each open row that holds no opening, whose coordinate does not resolve or that was due before the inspection, and start neither. | `docs/architecture.md`, the heading *Code runs the order, the orchestrator judges*, and `docs/architecture.ko.md`, the heading *순서는 코드가, 판단은 orchestrator가* |
+- add
+  file: docs/aicd.ko.md
+  section: 기록의 블록
+  to: - **닫는 메모의 행**은 `gaps.md`에서 `unverified: <id>`로 여는 블록 하나이고, `item:`, `answerer:`, `state:`(`open`이나 `closed`)와, 닫은 행이면 `closure:`를 담습니다. 검증하지 못한 것이 없는 메모는 `unverified: none` 블록 하나와 그 `grounds:`를 담습니다. 열린 행은 `answerer:`의 여는 말로 자신의 종류를 밝힙니다. 여는 말은 `the broad gate`, `a later act, phase <N>`, `` the pull request checks, `<path>` ``, `the person`, `before the inspection` 가운데 하나이고, 줄은 거기서 끝나거나 콜론과 아무 글로 이어집니다. 닫은 행은 자신을 닫은 실행이나 기록을 `closure:`의 여는 말로 밝힙니다. 여는 말은 `` ran `<command>` at `<commit>` ``이나 `` recorded in `<path>` ``이고, 콜론과 함께 그 실행이나 기록이 항목에 대해 보여 준 것이 이어집니다. 릴리스의 settler가 닫은 행은 두 여는 말을 쓰지 않습니다. 종류마다 무엇을 뜻하고 `<N>`, `<path>`, `<command>`, `<commit>`이 무엇을 가리키는지는 역할 번들의 메모 양식인 `apps/desktop/role-bundle/skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show*가 정하고, 코드가 쓰는 철자는 `apps/desktop/src/daemon/memo-openings.ts`에 있습니다. 블록의 문법은 두 줄을 글로 읽고 여는 말을 이유로 행을 거부하지 않으므로, 이 양식보다 먼저 쓴 메모도 전과 같이 읽힙니다.
+    check: apps/desktop/test/memo-openings.test.ts apps/desktop/test/role-bundle-frame.test.ts apps/desktop/test/closing-memo.test.ts
+- add
+  file: docs/aicd.md
+  section: The record blocks
+  to: - **A row of the closing memo**, `gaps.md`, is one block opened by `unverified: <id>`, with `item:`, `answerer:`, `state:` (`open` or `closed`) and, where it is closed, `closure:`, and a memo with nothing unverified holds one block `unverified: none` with its `grounds:`. An open row says its kind in the opening of its `answerer:`, which is one of `the broad gate`, `a later act, phase <N>`, `` the pull request checks, `<path>` ``, `the person` and `before the inspection`, and which ends the line or goes on with a colon and any text. A closed row says the run or the record that closed it in the opening of its `closure:`, which is `` ran `<command>` at `<commit>` `` or `` recorded in `<path>` `` and goes on with a colon and what the run or the record showed of the item. A row that a release's settler closes takes neither opening. The role bundle's form of the memo, `apps/desktop/role-bundle/skills/implement/SKILL.md` *4. The closing memo — only what the diff cannot show*, says what each kind means and what each coordinate names, and `apps/desktop/src/daemon/memo-openings.ts` holds the spellings for the code. The block grammar reads both lines as text and refuses no row for its opening, so a memo written before this form reads as it did.
+    check: apps/desktop/test/memo-openings.test.ts apps/desktop/test/role-bundle-frame.test.ts apps/desktop/test/closing-memo.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: **Owlery는 crafter가 돌린 단계의 기록을, 그 작업의 closing memo가 읽힐 때에만 커밋합니다.** crafter는 `gaps.md`를 손으로 쓰고, settle은 읽지 못하는 memo의 작업 폴더를 남깁니다.
+  to: **Owlery는 crafter가 돌린 단계의 기록을, 그 작업의 closing memo가 읽히고, 열린 행과 그 단계가 닫은 행이 모두 정해진 여는 말을 가지며 그 말이 가리키는 곳이 실제로 있을 때에만 커밋합니다.** crafter는 `gaps.md`를 손으로 쓰고, settle은 읽지 못하는 memo의 작업 폴더를 남깁니다.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 그래서 읽히지 않는 memo는 작업이 머지된 뒤 settle에서 발견되지 않고, 쓰인 자리에서 거부됩니다.
+  to: 그래서 읽히지 않는 memo는 작업이 머지된 뒤 settle에서 발견되지 않고, 쓰인 자리에서 거부됩니다. 어떤 종류인지, 무엇이 닫았는지를 말하지 않는 행도 그 자리에서 거부되고, 그 행 때문에 판정을 보류하는 inspector에게 가서야 발견되지 않습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: memo가 열렸든 닫혔든 줄을 블록으로 가지거나 `unverified: none` 블록을 가지면 기록을 커밋합니다.
+  to: memo가 행을 블록으로 가지고 붙잡히는 행이 없거나, `unverified: none` 블록을 가지면 기록을 커밋합니다. 행은 [docs/aicd.ko.md *기록의 블록*](aicd.ko.md#기록의-블록)이 정한 여는 말에 맞춰 봅니다. 열린 행은 `answerer:` 줄이 열린 행의 어떤 종류로도 열리지 않거나, head의 `frame/plan.md`에 없는 단계를 가리키거나, head에 없는 워크플로 파일을 가리키면 붙잡힙니다. 그 단계가 닫은 행은 `closure:` 줄이 두 여는 말 가운데 어느 것으로도 열리지 않거나, head가 담지 않은 커밋을 가리키거나, 작업 폴더의 파일이 아닌 경로나 memo 자신을 가리키면 붙잡힙니다. 단계가 시작할 때 브랜치의 head였던 커밋의 memo에서 이미 같은 `closure:`로 닫혀 있던 행은 `closure:`가 무엇을 말하든 붙잡히지 않으므로, 이전 빌드 때 닫힌 행은 어떤 단계도 멈추지 않습니다. 체인 명령은 pass가 끝난 뒤에 순서를 읽고 pass 이전의 head를 가지고 있지 않으므로, 라운드나 묶음의 기록을 쓴 가장 새 커밋을 그 커밋으로 봅니다. 붙잡힌 행이 있으면 체인은 memo의 경로, 행의 번호와 줄, 붙잡힌 이유와 여는 말들을 밝히며, git이 답하지 못했으면 git이 한 말을 밝히며 멈추고 아무것도 커밋하지 않습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 이 단계들의 프롬프트는 단계를 멈추게 할 memo를 밝히므로, crafter는 그 단계 안에서 memo를 고칩니다.
+  to: 이 단계들의 프롬프트는 단계를 멈추게 할 memo나 행을 밝히므로, crafter는 그 단계 안에서 memo를 고칩니다.
+- change
+  file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: check: apps/desktop/test/closing-memo.test.ts apps/desktop/test/build-stages.test.ts apps/desktop/test/chain-prompts.test.ts
+  to: check: apps/desktop/test/closing-memo.test.ts apps/desktop/test/memo-hold.test.ts apps/desktop/test/build-stages.test.ts apps/desktop/test/chain-command-memo.test.ts apps/desktop/test/chain-prompts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 사람이 계속하라고 말한 뒤에 세션이 `--persons-word <round>`로 그 한 회차의 멈춤을 넘기고, 이 멈춤은 `Automation`이 `yes`여도 그대로입니다.
+  to: 사람이 계속하라고 말한 뒤에 세션이 `--persons-word <round>`로 그 한 회차의 멈춤을 넘기고, 이 멈춤은 `Automation`이 `yes`여도 그대로입니다. 전체 검사나 검수가 다음 단계인데 head의 closing memo에 검수가 통과시킬 수 없는 열린 행이 있으면, `owed`는 그 행을 밝히는 문장과 함께 `memo` 단계를 출력하고 건넬 단계가 없습니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: **리뷰 회차가 끝나면 데몬은 브랜치의 head 커밋에서 전체 검사의 실행이 성립하지 않을 때만 저장소의 전체 검사를 돌리고, 마감 기록만 뒤따르는 가장 새 커밋, 곧 전체 검사의 가장 새 실행이 성립하는 커밋에 대한 판정을 검수자에게 묻습니다.** 전체 검사는 기록 뿌리의 `config.json`에 있는 `Broad gate` 명령이고, 그 커밋에 담긴 값을 씁니다.
+  to: **리뷰 회차가 끝나면 데몬은 브랜치의 head 커밋에서 전체 검사의 실행이 성립하지 않을 때만 저장소의 전체 검사를 돌리고, 마감 기록만 뒤따르는 가장 새 커밋, 곧 전체 검사의 가장 새 실행이 성립하는 커밋에 대한 판정을 검수자에게 묻습니다.** closing memo에 검수가 통과시킬 수 없는 열린 행이 있으면 다음 규칙이 말하는 대로 둘 다 시작하지 않습니다. 전체 검사는 기록 뿌리의 `config.json`에 있는 `Broad gate` 명령이고, 그 커밋에 담긴 값을 씁니다.
+- add
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  to: **전체 검사와 검수 앞에서 데몬과 체인 명령은 closing memo의 열린 행 가운데 여는 말이 없는 행, 가리키는 곳이 실제로 없는 행, 검수 전에 닫혔어야 하는 행을 하나하나 밝히고, 둘 다 시작하지 않습니다.** 검수자는 그런 행이 있으면 판정을 보류하는데, 그 행은 전체 검사와 검수자의 세션을 쓰기 전에 밝힐 수 있었습니다. 이 단계는 작업의 검수자 모듈이 밝힌 검사 하나하나와 검수이고, 그때마다 Owlery는 워크트리의 것이 아니라 head가 담은 `gaps.md`를 읽습니다. 검수자가 읽는 것이 그 커밋이기 때문입니다. 열린 행은 [기록은 저장소에 커밋합니다](#기록은-저장소에-커밋합니다)가 말하는 대로 여는 말에 맞춰 보고, `before the inspection`으로 여는 행도 단계를 멈춥니다. 그때까지 어느 단계가 닫았어야 하는 행이기 때문입니다. 데몬의 체인은 그런 행마다 번호와 줄과 이유를 밝히고, 무엇이 그 행을 닫는지와, 고친 memo를 커밋한 뒤에 체인을 다시 시작해야 한다는 것을 말하는 문장과 함께 멈춥니다. 칸에서는 `owed`가 전체 검사나 검수 대신 `memo` 단계를 그 문장과 함께 출력하고, `gate`는 그 문장과 함께 거절합니다. 고치는 일은 memo만 바꾼 커밋 하나입니다. 그 커밋은 회차를 빚지지 않고, 전체 검사의 입력이 작업 디렉터리의 경로를 담지 않으면 전체 검사도 다시 빚지지 않으므로, 다음에 할 단계는 멈춤이 막고 있던 그 단계입니다. 데몬의 체인에서는 사람이 그 커밋을 만듭니다. 이 단계에서는 어느 역할에게도 거기에 쓸 허락이 없기 때문입니다. 칸에서는 세션이 만듭니다. 실패한 검사가 실행 대신 crafter의 패스를 빚지고 있으면 패스가 먼저 돌고, 그 crafter가 memo를 고칩니다. 다른 종류의 열린 행은 아무것도 멈추지 않고, `closure:`가 무엇을 말하든 닫힌 행도, 읽히지 않는 memo도, 지워진 memo도, memo가 없는 것도 멈추지 않습니다.
+    check: apps/desktop/test/memo-hold.test.ts apps/desktop/test/chain-memo.test.ts apps/desktop/test/chain-command-memo.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 다만 그 페이즈에 crafter의 커밋이 하나 이상 있고, 세션이 디렉터리 밖에 변경을 남기지 않고 페이즈 기록을 썼으며, 작업의 closing memo가 [기록은 저장소에 커밋합니다](#기록은-저장소에-커밋합니다)에서 말하는 대로 읽히며, 앞 페이즈의 기록 커밋이나, 설계 폴더 밖은 바꾸지 않고 계획을 쓴 커밋부터 읽은 그 페이즈의 커밋 가운데, 사람이 바꾼 경로의 커밋처럼 Owlery가 기록을 커밋한 것을 뺀 어느 커밋도 다른 단계가 쓰는 기록을 바꾸지 않았을 때만 그렇게 하며, 그렇지 않으면 아무것도 커밋하지 않고 그 단계는 실패합니다.
+  to: 다만 그 페이즈에 crafter의 커밋이 하나 이상 있고, 세션이 디렉터리 밖에 변경을 남기지 않고 페이즈 기록을 썼으며, 작업의 closing memo가 [기록은 저장소에 커밋합니다](#기록은-저장소에-커밋합니다)에서 말하는 대로 읽히고 행도 거기서 말하는 여는 말을 가지며, 앞 페이즈의 기록 커밋이나, 설계 폴더 밖은 바꾸지 않고 계획을 쓴 커밋부터 읽은 그 페이즈의 커밋 가운데, 사람이 바꾼 경로의 커밋처럼 Owlery가 기록을 커밋한 것을 뺀 어느 커밋도 다른 단계가 쓰는 기록을 바꾸지 않았을 때만 그렇게 하며, 그렇지 않으면 아무것도 커밋하지 않고 그 단계는 실패합니다.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: **Owlery commits the record of a stage a crafter ran only where the work item's closing memo reads.** A crafter writes `gaps.md` by hand, and the settle keeps a directory whose memo it cannot read, so a memo that does not read is refused where it is written, and not found at the settle after the work has merged.
+  to: **Owlery commits the record of a stage a crafter ran only where the work item's closing memo reads, and where each open row of it and each row the stage closed holds its opening with a coordinate that resolves.** A crafter writes `gaps.md` by hand, and the settle keeps a directory whose memo it cannot read, so a memo that does not read is refused where it is written, and not found at the settle after the work has merged. A row whose text says neither its kind nor what closed it is refused there too, and not found by an inspector whose verdict it withholds.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: Where the memo holds its rows as blocks, open or closed, or the block `unverified: none`, the record is committed.
+  to: Where the memo holds its rows as blocks and no row is held, or holds the block `unverified: none`, the record is committed. A row is held to the openings that [docs/aicd.md *The record blocks*](aicd.md#the-record-blocks) gives. An open row is held where its `answerer:` line opens with no kind of open row, names a phase that `frame/plan.md` at the head does not hold, or names a workflow file the head does not hold. A row the stage closed is held where its `closure:` line opens with neither opening, names a commit the head does not hold, or names a path that is no file of the work item's directory or is the memo. A row that read closed with the same `closure:` in the memo at the commit the branch's head stood at when the stage started is not held, whatever its `closure:` says, so a row closed under an earlier build stops no stage. The chain command reads the order after a pass and holds no head from before it, so it takes as that commit the newest one that wrote the round's or the batch's record. For a held row the chain stops with the memo's path, the row's id and line, why it is held and the openings, or with what git said where git could not answer, and commits nothing.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: The prompt of each of those stages names a memo that would stop it, so the crafter mends the memo in that stage.
+  to: The prompt of each of those stages names a memo or a row that would stop it, so the crafter mends the memo in that stage.
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: check: apps/desktop/test/closing-memo.test.ts apps/desktop/test/build-stages.test.ts apps/desktop/test/chain-prompts.test.ts
+  to: check: apps/desktop/test/closing-memo.test.ts apps/desktop/test/memo-hold.test.ts apps/desktop/test/build-stages.test.ts apps/desktop/test/chain-command-memo.test.ts apps/desktop/test/chain-prompts.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The session passes that one round's stop with `--persons-word <round>` once the person has said to go on, and the stop holds under `Automation` `yes` as well.
+  to: The session passes that one round's stop with `--persons-word <round>` once the person has said to go on, and the stop holds under `Automation` `yes` as well. Where the gate or the inspection is owed over an open row of the head's closing memo that the inspection cannot clear, `owed` prints the step `memo` with a sentence that names the row, and hands no stage.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: **After the rounds settle, the daemon runs the repository's broad gate on the branch's head commit where no run of it holds there, and asks an inspector for a verdict on the newest commit that only the closing records follow, at which the gate's newest run holds.** The gate is the `Broad gate` command of the records root's `config.json` as that commit holds it.
+  to: **After the rounds settle, the daemon runs the repository's broad gate on the branch's head commit where no run of it holds there, and asks an inspector for a verdict on the newest commit that only the closing records follow, at which the gate's newest run holds.** Neither starts over an open row of the closing memo that the inspection cannot clear, as the next rule states. The gate is the `Broad gate` command of the records root's `config.json` as that commit holds it.
+- add
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  to: **Before the broad gate and the inspection, the daemon and the chain command name each open row of the closing memo that holds no opening, whose coordinate does not resolve or that was due before the inspection, and start neither.** An inspector withholds its verdict over such a row, and the row could have been named before the gate and the inspector's session were spent. The step is each check of the work item's inspector module and the inspection, and at each of them Owlery reads the `gaps.md` that the head holds, not the worktree's, since the inspector reads that commit. An open row is held to its opening as [Records are committed to the repository](#records-are-committed-to-the-repository) states, and one that opens with `before the inspection` stops the step too, since a stage was to close it by then. The daemon's chain stops with a sentence that names each such row with its id, its line and why, says what closes it, and says that the mended memo is committed before the chain is started again. In a pane `owed` prints the step `memo` with that sentence in place of the gate or the inspection, and `gate` refuses with it. A mend is one commit of the memo. It owes no round, and no second gate where the gate's input names no path of the work item's directory, so the step owed next is the one the stop stood before. In the daemon's chain a person makes that commit, since no role holds a grant to write there at this step, and in a pane the session makes it. Where a failed check owes a crafter's pass in place of a run, the pass runs first, and its crafter mends the memo. Open rows of the other kinds stop nothing, and neither does a closed row, whatever its `closure:` says, a memo that does not read, a removed memo or no memo.
+    check: apps/desktop/test/memo-hold.test.ts apps/desktop/test/chain-memo.test.ts apps/desktop/test/chain-command-memo.test.ts apps/desktop/test/role-bundle-texts.test.ts
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: Owlery then fills the phase's Status cell with the commit the head stands at, the session's last commit or a commit of Owlery's own after it, and commits the records, with the session's id in the `AICD-Built-By` trailer, where the phase holds a commit of the crafter's, the session left no change outside the directory and wrote its phase record, the work item's closing memo reads as [Records are committed to the repository](#records-are-committed-to-the-repository) states, and no commit of the phase other than Owlery's own commits of the records, the person's change of the route among them, read from the record commit of the phase before or from the commit that wrote the plan and nothing outside the frame's folder, changed one of the records other stages write.
+  to: Owlery then fills the phase's Status cell with the commit the head stands at, the session's last commit or a commit of Owlery's own after it, and commits the records, with the session's id in the `AICD-Built-By` trailer, where the phase holds a commit of the crafter's, the session left no change outside the directory and wrote its phase record, the work item's closing memo reads and holds its rows as [Records are committed to the repository](#records-are-committed-to-the-repository) states, and no commit of the phase other than Owlery's own commits of the records, the person's change of the route among them, read from the record commit of the phase before or from the commit that wrote the plan and nothing outside the frame's folder, changed one of the records other stages write.
 
 ## Removes
 
