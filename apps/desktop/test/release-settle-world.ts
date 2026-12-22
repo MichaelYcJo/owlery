@@ -271,6 +271,8 @@ export async function settling({ settles = true, open = false, release = RELEASE
       release: (where: (release: ListedRelease) => boolean): Promise<ListedRelease> => c.until(() => listed().find(where)),
       /** The release as the newest lists carry it. */
       latest: (): ListedRelease | undefined => listed().at(-1),
+      /** Since when the release holds the merges into its branch, as each of the lists carried it, in the order they came. */
+      holds: (): (number | null | undefined)[] => listed().map((release) => release.close?.holdsSince),
       /** Each sentence the lists have carried for the release's close, once each, in the order they came. */
       said: (): string[] => [...new Set(listed().flatMap((release) => release.close?.says ?? []))],
     };

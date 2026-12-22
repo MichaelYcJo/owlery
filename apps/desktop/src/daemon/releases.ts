@@ -107,13 +107,13 @@ function numberTakenOf(value: unknown, version: string): TakenNumber | null {
   };
 }
 
-/** The close an entry of the file holds, or null where it holds none or one that does not read as H1's form: a close is read again by the daemon, so a field of it that does not read costs one read and not the file. */
+/** The close an entry of the file holds, or null where it holds none or one that does not read as H1's form: a close is read again by the daemon, so a field of it that does not read costs one read and not the file. Its `holdsSince` reads as absent where it is neither a number nor null (issue #1739, `frame/design.md` H1). */
 function closeOf(value: unknown): ReleaseClose | null {
   if (!isRecord(value)) return null;
-  const { pullRequest, mergeCommit, tagged, says, readAt } = value;
+  const { pullRequest, mergeCommit, tagged, says, readAt, holdsSince } = value;
   const pulled = pullRequest === null ? null : isRecord(pullRequest) && isWhole(pullRequest.number) && typeof pullRequest.url === "string" ? { number: pullRequest.number, url: pullRequest.url } : undefined;
   if (pulled === undefined || !isTextOrNull(mergeCommit) || typeof tagged !== "boolean" || !isTextOrNull(says) || typeof readAt !== "number") return null;
-  return { pullRequest: pulled, mergeCommit, tagged, says, readAt };
+  return { pullRequest: pulled, mergeCommit, tagged, says, readAt, ...(holdsSince === null || typeof holdsSince === "number" ? { holdsSince } : {}) };
 }
 
 /** A deep copy of a release, so that no caller changes what the store holds. The mark of a number release 0.15.0 took (`TakenNumber.earlier`) stands apart from the entry's keys, which the copy reads again as a release's fields and which then all hold, so the copy carries the mark over (issue #1777's H1). */

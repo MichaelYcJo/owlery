@@ -15,7 +15,8 @@
 // GitHub again, last, and merges nothing where that base is not the one it
 // read at the press or the read fails (`base-again.ts`). The routing's `Merge` row, the base the person
 // chose and the branches the person merges do not hold it, nor does a review's
-// request for changes, which it does not read. Of the checks GitHub lists it
+// request for changes, which it does not read, nor the hold of a release that
+// closes (`release-hold.ts`). Of the checks GitHub lists it
 // reads one, the check that the work item's stored base, or the base the pull
 // request merges into on GitHub, names in `Test runner`
 // (`test-runner.ts#baseTestRunner`), and at a cleared head it merges only
@@ -293,12 +294,12 @@ export class MergePullRequestSubject {
   }
 }
 
-/** The pull request without `held` and `changesHold`, which a read of GitHub sets again or leaves out. */
-function withoutHeld({ held: _, changesHold: _changes, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold` and `releaseHold`, which a read of GitHub sets again or leaves out. */
+function withoutHeld({ held: _, changesHold: _changes, releaseHold: _release, ...rest }: PullRequest): PullRequest {
   return rest;
 }
 
-/** The pull request without `held`, `changesHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again. */
-function afterRead({ held: _, changesHold: _changes, mergeState: __, inspectionCheck: ___, testRunner: ____, ...rest }: PullRequest): PullRequest {
+/** The pull request without `held`, `changesHold`, `releaseHold`, `mergeState`, `inspectionCheck` and `testRunner`: why the watch held the merge, whose request for changes held it, which release held it, what GitHub says of the merge, the newest run of the check `inspection` and the state of the check that runs the suite stand only where the read after gives them again. */
+function afterRead({ held: _, changesHold: _changes, releaseHold: _release, mergeState: __, inspectionCheck: ___, testRunner: ____, ...rest }: PullRequest): PullRequest {
   return rest;
 }

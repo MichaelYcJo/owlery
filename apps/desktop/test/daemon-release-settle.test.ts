@@ -16,13 +16,17 @@
 // stand-in for the person's `gh` of `release-settle-world.ts`, so no case
 // reaches GitHub. What the settle decides stands in `release-settle.test.ts`,
 // and its reach to git and `gh` in `release-settle-github.test.ts`.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MergeTurns } from "../src/daemon/merge-turns";
 import { settleBranch, settleSays } from "../src/daemon/release-settle";
+import { RELEASES_FILE } from "../src/daemon/releases";
 import { stopsSays } from "../src/daemon/version-files";
 import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { BRANCH, NOW, RELEASE, SETTLE_TITLE, T, WORK, named, pullLine, reviewsOf, routing, settling, urlOf, versionTip, write } from "./release-settle-world";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { pause } from "./waits";
 
 /** The close's sentence of a release that waits for the settle of `1-a`. */
@@ -49,12 +53,18 @@ const CLOSING: Release = { ...RELEASE, state: "closing", close: { pullRequest: {
 describe("the settle the daemon starts in a release's close", () => {
   it("pushes the settle's branch and opens its pull request once the release's work merged, opens no second one at later reads, after a restart or with its releases lost, and the close opens the release's pull request once the person merged the settle's (A4, A8, A9, A12)", async () => {
     const w = await settling();
+    // The remote keeps the run folder's releases as they stood when a branch came to it, so the case reads what was stored before the push.
+    const atPush = join(w.base, "at-push");
+    standIn(join(w.remote, "hooks", "pre-receive"), `cat > /dev/null\ncp '${join(w.base, "run", RELEASES_FILE)}' '${atPush}'`);
     const clone = () => [git(w.repo, "rev-parse", "HEAD"), git(w.repo, "for-each-ref", "refs/heads"), git(w.repo, "--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all")];
     const before = clone();
     const first = await w.start();
     const waits = "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/next`.";
     const opened = await first.release((release) => release.close?.says === waits);
     expect(opened.state).toBe("open");
+    // The hold on the merges into the release's branch stood before the settle's branch was pushed (#1739's H1).
+    expect(opened.close?.holdsSince).toBe(NOW);
+    expect(JSON.parse(readFileSync(atPush, "utf8"))).toMatchObject({ releases: [{ state: "open", close: { holdsSince: NOW } }] });
     // The settle's commit is one on the tip that removes `1-a` alone, on its own branch, and the clone's checkout, index and branches stand as they were.
     const commit = w.remoteAt(w.settle);
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", commit).trim()).toBe(`${commit} ${w.tip}`);
@@ -139,6 +149,7 @@ describe("the settle the daemon starts in a release's close", () => {
     const run = await w.start();
     const kept = await run.release((release) => release.close?.says !== null && release.close?.says !== undefined);
     expect(kept.close?.says).toBe(KEEPS_OWN);
+    expect(kept.close && "holdsSince" in kept.close).toBe(false);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
     expect(run.said()).toEqual([KEEPS_OWN]);
@@ -171,6 +182,26 @@ describe("the settle the daemon starts in a release's close", () => {
     await held.c.until(() => (owlery.reads() >= before + 2 ? true : undefined));
     expect(held.said()).toEqual([KEEPS_OWN]);
     expect(owlery.calls().filter((call) => call.startsWith("pr merge") || call.startsWith("pr create"))).toEqual([]);
+  });
+
+  it("lifts the hold on the merges into the release's branch while the settle's pull request of a closing release's tip reads closed without a merge, at each read though the release's own pull request is open, after a restart too, and begins it again once the settle's is open again (#1739's A6, A9)", async () => {
+    const w = await settling({ release: { ...CLOSING, close: { ...CLOSING.close!, holdsSince: NOW - 1 } } });
+    w.set("branch-92", BRANCH);
+    const listed = (state: string) => w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state }]));
+    listed("CLOSED");
+    for (const start of ["the first daemon", "the one after it"]) {
+      const run = await w.start();
+      await run.release((release) => release.close?.holdsSince === null && release.close.says?.startsWith("The settle's pull request #88 was closed") === true);
+      const reads = w.reads();
+      await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
+      // Of every list a daemon sent, none carries a hold that began after the first that carries it lifted.
+      expect([...new Set(run.holds())], start).toEqual(start === "the first daemon" ? [NOW - 1, null] : [null]);
+      if (start === "the first daemon") await run.d.close();
+      else {
+        listed("OPEN");
+        expect((await run.release((release) => typeof release.close?.holdsSince === "number")).state).toBe("closing");
+      }
+    }
   });
 
   it("starts the settle of a closing release's tip while the release's pull request waits for the person's merge, and says that pull request waits once the settle's merged (A13)", async () => {
@@ -232,6 +263,8 @@ describe("the settle the daemon starts in a release's close", () => {
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     expect(w.remoteAt(w.settle)).toBe("");
+    // Neither the work nor the open pull request the close waited for began a hold on the merges into the branch (#1739's A6).
+    expect(run.latest()?.close && "holdsSince" in run.latest()!.close!).toBe(false);
     w.closePull(85, false);
     await run.release((release) => release.close?.says === "Owlery opened the pull request #91 to settle the release, and it waits for your merge into `release/next`.");
     expect(git(w.remote, "rev-list", "--parents", "-n", "1", w.remoteAt(w.settle)).trim()).toBe(`${w.remoteAt(w.settle)} ${w.tip}`);
@@ -277,6 +310,7 @@ describe("the settle that moves the version (#1698's `frame/design.md` H4)", () 
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
     expect(run.said()).toEqual([says]);
+    expect(run.latest()?.close && "holdsSince" in run.latest()!.close!).toBe(false);
     expect(git(w.remote, "for-each-ref", "refs/heads/settle")).toBe("");
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     expect(w.remoteAt(settleBranch("0.8.0", stopped))).toBe("");

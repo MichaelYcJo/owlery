@@ -58,8 +58,13 @@ export interface OpeningStop {
  * opened or took it, or null; its merge commit's full id, once the close read
  * the pull request merged, or null; whether the remote holds the release's tag
  * on that commit; the one sentence of what the close waits for or why it
- * stopped, or null where nothing holds it; and the daemon's clock at the last
- * read, in milliseconds.
+ * stopped, or null where nothing holds it; the daemon's clock at the last
+ * read, in milliseconds; and `holdsSince`, since when the release holds the
+ * merges a person gave Owlery into its branch (issue #1739, `frame/design.md`
+ * H1): the daemon's clock in milliseconds when the hold began, null where a
+ * person stopped the close by closing the settle's or the release's pull
+ * request, or absent where the close wrote neither, as in a close an earlier
+ * build kept. Whether the release holds is `daemon/release-hold.ts#holds`'s.
  */
 export interface ReleaseClose {
   pullRequest: { number: number; url: string } | null;
@@ -67,6 +72,7 @@ export interface ReleaseClose {
   tagged: boolean;
   says: string | null;
   readAt: number;
+  holdsSince?: number | null;
 }
 
 /**

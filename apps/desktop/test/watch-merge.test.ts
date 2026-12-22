@@ -10,7 +10,9 @@
 // after it (`src/daemon/base-again.ts`), and one merge into a base at a time,
 // the watch's and a person's press of "Merge"
 // (`src/daemon/daemon-merge-pull-request.ts`) alike, the work item made first
-// going first. Every daemon runs on the fake adapter, on a world of two work
+// going first; and the hold of a release that closes on that base, which
+// stands before each of those reads and is read again right before the merge
+// (#1739's `frame/design.md` H1 and H3). Every daemon runs on the fake adapter, on a world of two work
 // items of one repository whose chains cleared with the merge delegated into
 // `release/x`, with a stand-in for `gh` of this file that answers each pull
 // request by its number and each read by the worktree it runs in, so no case
@@ -28,10 +30,12 @@ import { VIEW_FIELDS } from "../src/daemon/github";
 import { changesHeldSays, reviewsArgs } from "../src/daemon/merge-reviews";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
+import type { Release } from "../src/shared/protocol-release";
 import { clean, roles } from "./chain-roles";
 import { NO_REVIEWS, NO_WRITING, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
+import { HELD, closeOf, heldRelease, latestRelease, writeRelease } from "./held-release";
 import { git, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -184,9 +188,11 @@ function mergeGh(base: string) {
  * id, numbered by its id, and a daemon started
  * on them with the stand-in `mergeGh` after `before` wrote its files, whose
  * watch reads every pull request at its start and again only after a minute,
- * or at a `readLists`; and a client of that daemon.
+ * or at a `readLists`; and a client of that daemon. Where the case gives a
+ * `release`, `releases.json` holds it and the daemon reads its close at its
+ * start.
  */
-async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}) {
+async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}, release: Release | null = null) {
   const stood = await standing(cleanups, TITLES, { world: delegatedWork });
   await stood.d.close();
   const gh = mergeGh(stood.made.base);
@@ -197,8 +203,9 @@ async function watching(before: (gh: ReturnType<typeof mergeGh>) => void = () =>
     item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: stored[item.id] ?? BASE, draft: false };
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  if (release !== null) writeRelease(stood.runDir, release);
   before(gh);
-  const started = await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
+  const started = await stood.start({ gh: gh.gh, prPollMs: 60_000, prRestPollMs: 60_000, ...(release === null ? {} : { releaseClose: true }) });
   const c = await client(started, cleanups);
   await c.message("ready");
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
@@ -476,5 +483,55 @@ describe("the watch's merge of a delegated pull request", () => {
     const calls = w.gh.calls();
     expect(calls.lastIndexOf(`${basename(w.second.worktree)} ${comparePath(head(w.second.worktree))}`)).toBeGreaterThan(calls.indexOf("merged 1"));
     expect(calls.filter((call) => call.includes(" pr merge "))).toEqual([`${basename(w.first.worktree)} pr merge ${urlOf(1)} --squash --match-head-commit ${head(w.first.worktree)}`]);
+  });
+});
+
+describe("the hold of a release that closes, on the merges a person gave Owlery into its branch (#1739)", () => {
+  /** An open release on `release/x` that holds the merges into it, as the read that began its settle left it. */
+  const holding = heldRelease({ state: "open", close: closeOf({ pullRequest: null, holdsSince: NOW }) });
+
+  it("holds each merge with the release's sentence and version, asks GitHub for no review, rule, run or comparison of it, and keeps the hold though the read of the close fails; a press of Merge goes through, and a merge on GitHub is recorded, each with no hold left (A1, A3, A7)", async () => {
+    const w = await watching(undefined, {}, holding);
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === HELD && w.c.workItem(id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
+    const failed = await w.c.until(() => (latestRelease(w.c.messages)?.close?.says?.includes("exited with code 97") === true ? latestRelease(w.c.messages) : undefined));
+    expect(failed).toMatchObject({ state: "open", close: { holdsSince: NOW } });
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.message("done", (m) => m.requestId === 7);
+    expect(w.c.workItem(w.first.id)?.pullRequest).toMatchObject({ state: "open", held: HELD, releaseHold: "0.8.0" });
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge ") || call.includes("/compare/") || call.includes("/rules/") || call.includes("/actions/runs") || call.includes("query MergeReviews("))).toEqual([]);
+    expect(await w.c.asked({ type: "mergePullRequest", requestId: 1, workItemId: w.first.id })).toMatchObject({ type: "pullRequestMerged", requestId: 1, workItemId: w.first.id });
+    await w.c.until(() => (w.c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
+    w.gh.set("merged-2");
+    w.c.send({ type: "readLists", requestId: 8 });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect([w.first, w.second].map(({ id }) => w.c.workItem(id)?.pullRequest).map((pull) => [pull?.held, pull?.releaseHold])).toEqual([[undefined, undefined], [undefined, undefined]]);
+    expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 1"]);
+  });
+
+  it("holds no merge into another branch of the repository than the release's (A15)", async () => {
+    const w = await watching((gh) => gh.set("behind", "0"), {}, { ...holding, branch: "release/old" });
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(latestRelease(w.c.messages)).toMatchObject({ branch: "release/old", state: "open", close: { holdsSince: NOW } });
+  });
+
+  it("asks no merge where the hold is stored while GitHub answers the read of the base again, the last read before the merge (A10)", async () => {
+    // The hold of this release was lifted at its closed pull request #80, which reads open again once the case lets that view go, so the hold begins there.
+    const w = await watching(
+      (gh) => {
+        gh.set("behind", "0");
+        gh.set("base-again-held");
+        gh.set("view-held-80");
+      },
+      {},
+      heldRelease({ close: closeOf({ holdsSince: null }) }),
+    );
+    await w.c.until(() => (w.callsIn(w.first).includes(baseAgain(1)) ? true : undefined));
+    expect(latestRelease(w.c.messages)?.close?.holdsSince).toBeNull();
+    w.gh.set("view-released-80");
+    await w.c.until(() => (typeof latestRelease(w.c.messages)?.close?.holdsSince === "number" ? true : undefined));
+    w.gh.set("base-again-released");
+    for (const { id } of [w.first, w.second]) await w.c.until(() => (w.c.workItem(id)?.pullRequest?.held === HELD ? true : undefined));
+    expect(w.c.workItem(w.first.id)?.pullRequest?.releaseHold).toBe("0.8.0");
+    expect(w.gh.calls().filter((call) => call.includes(" pr merge "))).toEqual([]);
   });
 });

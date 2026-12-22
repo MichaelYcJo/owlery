@@ -1,0 +1,83 @@
+// The hold a release's close puts on the merges a person gave Owlery into the
+// release's branch (issue #1739, `frame/design.md` H1 and H3), from values
+// alone: whether a release holds, which release holds the merges into a
+// branch, what a read of the release's settle moves the hold to, and what the
+// held work item is told. It reads no git, no `gh`, no store and no clock.
+// The close writes the hold's start and its lift into the release's `close`
+// (`daemon-release-close.ts`), which the store keeps (`releases.ts`), and the
+// watch asks for the hold before a merge it makes
+// (`daemon-pull-request.ts#PullRequestSubject.mergeRead`).
+import { type Release, releaseTag } from "../shared/protocol-release";
+import type { SettleStep } from "./release-settle";
+import type { VersionOwed } from "./version-files";
+
+/** The hold a merge waits for: the version of the release that holds it, and the sentence the work item's view shows (`holdSays`). */
+export interface MergeHold {
+  release: string;
+  says: string;
+}
+
+/** What a read of the close moves a release's hold to: begun, where it does not stand already, or lifted. */
+export type HoldMove = "begins" | "lifts";
+
+/**
+ * Whether a release holds the merges into its branch (H1): one that reads
+ * `closing` holds unless its close's `holdsSince` is null, so one an earlier
+ * build moved there, which holds no such field, does; one that reads
+ * `opening` or `open` holds only where that field is a number; and one that
+ * reads `closed`, or a state this build does not know, does not.
+ */
+export function holds({ state, close }: Pick<Release, "state" | "close">): boolean {
+  if (state === "closing") return close?.holdsSince !== null;
+  return (state === "opening" || state === "open") && typeof close?.holdsSince === "number";
+}
+
+/**
+ * The hold on a merge into `base`, as GitHub names it, in the repository
+ * `repositoryId`, or null where no release holds it: the release of that
+ * repository on that branch that holds (`holds`), the one opened first where
+ * several do, the lower id first where two opened at one clock reading (A13).
+ * `closes` is whether the daemon's options turn the close of releases on
+ * (`daemon-release-close.ts#ReleaseCloseOptions.releaseClose`): a daemon that
+ * runs no close would end no hold, so there no release holds (A12).
+ */
+export function mergeHold(releases: readonly Release[], { repositoryId, base, closes }: { repositoryId: number; base: string; closes: boolean }): MergeHold | null {
+  if (!closes) return null;
+  const [first] = releases.filter((release) => release.repositoryId === repositoryId && release.branch === base && holds(release)).sort((one, other) => one.openedAt - other.openedAt || one.id - other.id);
+  return first === undefined ? null : { release: first.version, says: holdSays(first) };
+}
+
+/**
+ * The sentence of a held work item (H3): the release that closes, the tag the
+ * merge waits for, where the window says what the close waits for, and the
+ * ways past the hold. Those are the person's own merge and, until the close
+ * read the release's pull request merged (`ReleaseClose.mergeCommit`), the
+ * close of the settle's or the release's pull request without a merge. From
+ * then on the sentence says that the tag is missing, and does not offer to
+ * close a pull request that has merged (A8). It repeats nothing of what the
+ * close waits for, which a later read of the close changes.
+ */
+export function holdSays({ version, close }: Pick<Release, "version" | "close">): string {
+  const tag = releaseTag(version);
+  const waits = `the row of release ${version} in the dialog "Open a release" says what its close waits for`;
+  const merge = `merge this pull request yourself, by "Merge" or on GitHub`;
+  if ((close?.mergeCommit ?? null) !== null) return `Release ${version} is closing: its pull request has merged, and its tag ${tag} is still missing, so Owlery holds this merge until the tag stands; ${waits}. To go ahead sooner, ${merge}.`;
+  return `Release ${version} is closing, so Owlery holds this merge until the release's tag ${tag} stands; ${waits}. To go ahead sooner, ${merge}, or, while the pull request of the release's settle or of the release itself is open, close that one without a merge, which stops the close.`;
+}
+
+/**
+ * What a read of the release's settle moves the hold to, or null where it
+ * changes nothing (H1), from the settle's pull request of the branch's tip as
+ * the read found it, or null where none is listed, what the version files
+ * owe at the tip, and what the settle does (`release-settle.ts#settleStep`):
+ * that pull request closed without a merge lifts the hold; otherwise a settle
+ * the read owes, one that starts, has a settler judge the tip, or whose open
+ * pull request waits for Owlery's or the person's merge, begins it. A settle
+ * that waits for another pull request into the branch, for a version that
+ * does not read, or for a directory a person mends, begins none.
+ */
+export function settleHold(found: { state: string } | null, version: VersionOwed, step: SettleStep): HoldMove | null {
+  if (found?.state === "closed") return "lifts";
+  if (step.does === "judge" || step.does === "start" || step.does === "merge") return "begins";
+  return step.does === "say" && found?.state === "open" && version.is !== "refused" ? "begins" : null;
+}

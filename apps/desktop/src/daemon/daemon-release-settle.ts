@@ -29,6 +29,7 @@ import { type SettleJudgment, type SettleJudgments, madeOf } from "./daemon-rele
 import { viewPullRequest } from "./github";
 import type { MergeTurns } from "./merge-turns";
 import type { CloseWorkItem, OpenPullRequest } from "./release-close";
+import { type HoldMove, settleHold } from "./release-hold";
 import { delegatedMerge } from "./release-merge";
 import { movesOf, settleBody, settleBranch, settleMergeOwed, settleSays, settleStep, settleSubject, settleTitle, workMerged } from "./release-settle";
 import { type JudgmentShape, type SettleBranchEnd, type SettlePullRequest, type SettleReach, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleBranch, readSettleHead } from "./release-settle-github";
@@ -49,9 +50,10 @@ export interface SettleFacts {
   personMerges: string | null;
 }
 
-/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9). */
+/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), and `hold`, which has the close begin or lift the release's hold on the merges into its branch and store it before it returns (`release-hold.ts`, #1739's H1). */
 export interface SettleMergeReach extends SettleReach {
   turns: Pick<MergeTurns, "take">;
+  hold: (move: HoldMove) => void;
 }
 
 /** The release as the settle reads it: its id and its repository's, which a settler's judgment is begun with, its version, its branch and its remote, and the answer on its merge with the default branch it names (`protocol-release.ts#releaseMergeOf`). */
@@ -82,7 +84,10 @@ export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "
  * settle's branch on the remote holds a judgment's commit
  * (`release-settle-github.ts#readSettleBranch`), which Owlery does not merge
  * (#1633's A10), and what the version files owe at the tip, which stops the
- * settle with its sentence where it is a refusal. Where the step judges, the settle goes on
+ * settle with its sentence where it is a refusal. Before it does what the
+ * step says, it moves the release's hold on the merges into its branch where
+ * the read owes a settle or found the settle's pull request closed
+ * (`release-hold.ts#settleHold`, #1739's H1). Where the step judges, the settle goes on
  * as `judgeSettle` states. Where it starts the settle, it pushes the settle's
  * branch, its commit moving each version file owed at the tip with the
  * subject `release-settle.ts#settleSubject` gives, or takes one that already
@@ -123,6 +128,9 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
   const made = madeOf(judged.judgment);
   const judge = judgmentOwed(atTip) && !(judged.judgment?.tip === facts.tip && made !== null && made.commit === null);
   const step = settleStep({ branch: release.branch, openPullRequests: facts.openPullRequests, found, removes: removal.removes, kept, personMerges: facts.personMerges, owlery, judge, judged: holdsJudgment, version });
+  // Stored before a settler's session starts, a branch is pushed or the settle's pull request is merged, so a daemon that starts after this one ended holds too (#1739's A9).
+  const move = settleHold(found, version, step);
+  if (move !== null) reach.hold(move);
   if (step.does === "nothing") return null;
   if (step.does === "say") return step.says;
   const moves = movesOf(version);
@@ -256,15 +264,17 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * pull request's base read again as the last read of GitHub. A view that
  * reads the pull request merged or closed, as where another daemon merged it
  * since the list read it open (A10), fetches nothing, since GitHub may have
- * deleted the merged branch, and asks no merge. It gives the sentence of what
+ * deleted the merged branch, and asks no merge, and one that reads it closed
+ * lifts the release's hold on the merges into its branch (#1739's H1). It gives the sentence of what
  * holds the merge, GitHub's words where GitHub refused it, as it refuses a
  * pull request merged or closed after the view (A8), the sentence that
  * Owlery merged it (A9), or null where the daemon's close ended the wait for
  * the turn. A call that throws, the view, the fetch or a read of the turn
  * among them, throws out of it.
  */
-async function mergeSettle(release: SettledRelease, { folder, cli, turns }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<string | null> {
+async function mergeSettle(release: SettledRelease, { folder, cli, turns, hold }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<string | null> {
   const viewed = await viewPullRequest(cli, given.found.url);
+  if (viewed.state === "closed") hold("lifts");
   const settle = viewed.state === "open" && (await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, moves: given.moves, head: viewed.head }));
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });

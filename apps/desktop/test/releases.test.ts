@@ -440,6 +440,20 @@ describe("the releases the daemon keeps", () => {
       expect(releaseOf({ ...ADDED, close: { ...CLOSE, pullRequest: null, says: null } })?.close).toEqual({ ...CLOSE, pullRequest: null, says: null });
     });
 
+    it("reads since when a release holds the merges into its branch as a number or as null, and as absent where the file holds none, as an earlier build's does, or another kind, and keeps it through a write of the close that does not name it (#1739, H1, A11)", () => {
+      const sinceOf = (close: object): object => releaseOf({ ...ADDED, close })?.close ?? {};
+      expect([sinceOf({ ...CLOSE, holdsSince: READ }), sinceOf({ ...CLOSE, holdsSince: null })]).toEqual([{ ...CLOSE, holdsSince: READ }, { ...CLOSE, holdsSince: null }]);
+      for (const close of [CLOSE, { ...CLOSE, holdsSince: "now" }, { ...CLOSE, holdsSince: true }]) expect("holdsSince" in sinceOf(close), JSON.stringify(close)).toBe(false);
+      const { runDir, store } = opened();
+      expect(store.setClose(1, { ...CLOSE, holdsSince: READ })).toBe(true);
+      expect(new ReleaseStore(runDir).release(1)?.close?.holdsSince).toBe(READ);
+      // An earlier build writes the close it knows over the fields of the file, which keep the hold.
+      expect(store.setClose(1, { ...CLOSE, says: null })).toBe(true);
+      expect(new ReleaseStore(runDir).release(1)?.close).toEqual({ ...CLOSE, says: null, holdsSince: READ });
+      expect(store.setClose(1, { ...CLOSE, holdsSince: null })).toBe(true);
+      expect(new ReleaseStore(runDir).release(1)?.close?.holdsSince).toBeNull();
+    });
+
     it("moves a release from open to closing and from closing to closed, writes its close whole, and a store started on the run folder reads both back", () => {
       const { runDir, store } = opened();
       expect(store.setClose(1, { ...CLOSE, pullRequest: null, says: "waits for 1 work item" })).toBe(true);

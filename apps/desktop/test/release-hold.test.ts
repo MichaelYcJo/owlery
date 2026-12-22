@@ -1,0 +1,87 @@
+// layer: logic
+// The hold a release's close puts on the merges a person gave Owlery into the
+// release's branch (`src/daemon/release-hold.ts`, #1739's `frame/design.md`
+// H1 and H3, A7, A8, A11, A12, A13 and A15), each decided from releases given
+// as values: whether a release holds, which release holds the merges into a
+// branch, what the held work item is told, and what a read of the settle
+// moves the hold to. What the store keeps of it stands in
+// `releases.test.ts`, the reads that begin and lift it in
+// `daemon-release-close.test.ts` and `daemon-release-settle.test.ts`, and the
+// merges it keeps back in `watch-merge.test.ts` and
+// `daemon-release-hold.test.ts`.
+import { describe, expect, it } from "vitest";
+import { holdSays, holds, mergeHold, settleHold } from "../src/daemon/release-hold";
+import type { SettleStep } from "../src/daemon/release-settle";
+import type { VersionOwed } from "../src/daemon/version-files";
+import type { Release, ReleaseClose } from "../src/shared/protocol-release";
+
+const AT = 1_797_000_000_000;
+/** A close that waits and holds since `AT`, changed as the case says. */
+const closeOf = (more: Partial<ReleaseClose> = {}): ReleaseClose => ({ pullRequest: null, mergeCommit: null, tagged: false, says: "waits", readAt: AT, holdsSince: AT, ...more });
+/** That close as an earlier build wrote it, with no `holdsSince`. */
+const { holdsSince: _since, ...EARLIER } = closeOf();
+/** An `open` release of repository 1 on `release/next` that holds, changed as the case says. */
+const releaseOf = (more: Partial<Release> = {}): Release => ({ id: 1, repositoryId: 1, version: "0.8.0", branch: "release/next", state: "open", openedAt: AT, close: closeOf(), ...more }) as Release;
+
+describe("whether a release holds the merges into its branch (H1, A11, A12)", () => {
+  it("holds an opening or an open release only since a number, a closing one unless its hold was lifted, one an earlier build moved to closing among them, and neither a closed release nor one of a later build's state", () => {
+    const closes = { number: closeOf(), lifted: closeOf({ holdsSince: null }), earlier: EARLIER, none: null };
+    const held = (state: string): string[] => Object.entries(closes).flatMap(([name, close]) => (holds({ state, close }) ? [name] : []));
+    expect({ opening: held("opening"), open: held("open"), closing: held("closing"), closed: held("closed"), paused: held("paused") }).toEqual({ opening: ["number"], open: ["number"], closing: ["number", "earlier", "none"], closed: [], paused: [] });
+  });
+});
+
+describe("which release holds the merges into a branch (A12, A13, A15)", () => {
+  const into = { repositoryId: 1, base: "release/next", closes: true };
+
+  it("gives the version and the sentence of the repository's release on that branch that holds, and none for another repository, another branch, a release that does not hold, or a daemon whose options do not turn the close on", () => {
+    const release = releaseOf();
+    expect(mergeHold([release], into)).toEqual({ release: "0.8.0", says: holdSays(release) });
+    expect(mergeHold([releaseOf({ repositoryId: 2 }), releaseOf({ branch: "release/v0.8.0" }), releaseOf({ state: "closed" }), releaseOf({ close: null })], into)).toBeNull();
+    expect(mergeHold([release], { ...into, closes: false })).toBeNull();
+    expect(mergeHold([], into)).toBeNull();
+  });
+
+  it("names the release that opened first of two that hold the branch, whatever order the store lists them in, the lower id first where two opened at once, and the other where the first holds no more", () => {
+    const first = releaseOf({ id: 4, version: "0.8.0", openedAt: AT - 1 });
+    const second = releaseOf({ id: 2, version: "0.9.0" });
+    const third = releaseOf({ id: 3, version: "0.10.0" });
+    expect(mergeHold([third, second, first], into)?.release).toBe("0.8.0");
+    expect(mergeHold([third, second], into)?.release).toBe("0.9.0");
+    expect(mergeHold([{ ...first, close: closeOf({ holdsSince: null }) }, third, second], into)?.release).toBe("0.9.0");
+  });
+});
+
+describe("what a held work item is told (H3, A7, A8)", () => {
+  it("names the release, the tag it waits for, where the window says what the close waits for, and both ways past the hold, and repeats nothing of the close's own sentence", () => {
+    const says = 'Release 0.8.0 is closing, so Owlery holds this merge until the release\'s tag v0.8.0 stands; the row of release 0.8.0 in the dialog "Open a release" says what its close waits for. To go ahead sooner, merge this pull request yourself, by "Merge" or on GitHub, or, while the pull request of the release\'s settle or of the release itself is open, close that one without a merge, which stops the close.';
+    expect(holdSays(releaseOf())).toBe(says);
+    // A close that failed, waits for a person or was opened by an earlier build says the same.
+    for (const close of [closeOf({ says: "Owlery could not read the close of release 0.8.0" }), closeOf({ pullRequest: { number: 80, url: "u" } }), null]) expect(holdSays(releaseOf({ state: "closing", close }))).toBe(says);
+  });
+
+  it("names the missing tag and the person's own merge once the release's pull request has merged, and does not offer to close a pull request that has merged", () => {
+    const says = holdSays(releaseOf({ state: "closing", close: closeOf({ pullRequest: { number: 80, url: "u" }, mergeCommit: "a".repeat(40) }) }));
+    expect(says).toBe('Release 0.8.0 is closing: its pull request has merged, and its tag v0.8.0 is still missing, so Owlery holds this merge until the tag stands; the row of release 0.8.0 in the dialog "Open a release" says what its close waits for. To go ahead sooner, merge this pull request yourself, by "Merge" or on GitHub.');
+  });
+});
+
+describe("what a read of the release's settle moves the hold to (H1, A6)", () => {
+  const NONE: VersionOwed = { is: "held" } as unknown as VersionOwed;
+  const REFUSED: VersionOwed = { is: "refused", says: "VERSION does not read" };
+  const say: SettleStep = { does: "say", says: "waits" };
+  const open = { number: 91, url: "u", state: "open" as const };
+
+  it("begins it where the read owes the tip a settle: one that starts, has a settler judge the tip, merges its pull request, or waits for the person's merge of it", () => {
+    expect([settleHold(null, NONE, { does: "start" }), settleHold(null, NONE, { does: "judge" }), settleHold(open, NONE, { does: "merge", found: open }), settleHold(open, NONE, say)]).toEqual(["begins", "begins", "begins", "begins"]);
+  });
+
+  it("lifts it where the settle's pull request for the tip was closed without a merge, whatever the settle then does", () => {
+    for (const step of [say, { does: "nothing" }, { does: "start" }] as SettleStep[]) expect(settleHold({ state: "closed" }, NONE, step), step.does).toBe("lifts");
+    expect(settleHold({ state: "closed" }, REFUSED, say)).toBe("lifts");
+  });
+
+  it("changes nothing where the settle waits for another pull request, for a directory or a version a person mends, or has merged", () => {
+    expect([settleHold(null, NONE, { does: "nothing" }), settleHold(open, NONE, { does: "nothing" }), settleHold(null, NONE, say), settleHold(open, REFUSED, say), settleHold({ state: "merged" }, NONE, { does: "nothing" })]).toEqual([null, null, null, null, null]);
+  });
+});
