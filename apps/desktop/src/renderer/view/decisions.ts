@@ -2,6 +2,7 @@
 // person, and a word or a route of the person's that no commit holds yet, as
 // a line, the preview and a view say them. Like every module of this
 // folder, it draws nothing.
+import { isFilingStep } from "../../shared/filing-step";
 import type { Look } from "../../shared/protocol";
 import type { Decision, DecisionKind, LeftStep, Unread } from "../../shared/protocol-decisions";
 import type { WorkItem } from "../../shared/protocol-work-item";
@@ -30,15 +31,20 @@ export function decisionsOf(workItem: WorkItem): readonly Decision[] {
  * seen none. A heavy decision is one whose record holds a `heavy:` line, and
  * a decision a daemon of an earlier build sent holds none. A reversal waits while its decision's state is `reversed`,
  * whatever the look holds. A decision that is `applied` or `carried` is in
- * neither count. No count where all are zero, and none for a work item
- * whose pull request merged, whose view still lists every decision; `text`
+ * neither count. No count where all are zero. A work item whose pull request
+ * merged counts its filing steps left alone (`shared/filing-step.ts`), since a
+ * merge the person delegated does not wait for one, and no decision and no
+ * other step, which its view still lists; `text`
  * and `title` are empty where there is no count and no such words. No
  * step and no decision changes the line's state or its group.
  */
 export function decisionMark(workItem: WorkItem, look: Look | null): { text: string; title: string } {
   const owed = wordOwedMark(workItem);
   const joined = (...words: string[]): string => [...words, owed].filter((word) => word !== "").join(", ");
-  if (mergedWorkItem(workItem)) return { text: owed, title: owed };
+  if (mergedWorkItem(workItem)) {
+    const file = joined(stepsForYou(stepsOf(workItem).filter(isFilingStep)));
+    return { text: file, title: file };
+  }
   const before = lookedAt(workItem, look);
   const seen = new Set(before ? decisionsOf(before).map((decision) => decision.id) : []);
   const unread = decisionsOf(workItem).filter((decision) => decision.state === "decided" && !seen.has(decision.id));
@@ -46,12 +52,17 @@ export function decisionMark(workItem: WorkItem, look: Look | null): { text: str
   const unseen = unread.length - weighed;
   const reversed = decisionsOf(workItem).filter((decision) => decision.state === "reversed").length;
   const waits = reversed === 0 ? "" : `${reversed} reversed`;
-  const left = stepsOf(workItem).filter((step) => step.state === "left").length;
-  const steps = left === 0 ? "" : `${left} ${left === 1 ? "step" : "steps"} for you`;
+  const steps = stepsForYou(stepsOf(workItem));
   return {
     text: joined(weighed === 0 ? "" : `${weighed} heavy`, steps, unseen === 0 ? "" : `${unseen} decided`, waits),
     title: joined(weighed === 0 ? "" : `${weighed} heavy ${weighed === 1 ? "decision" : "decisions"}`, steps, unseen === 0 ? "" : `${unseen} ${unseen === 1 ? "decision" : "decisions"} without asking`, waits),
   };
+}
+
+/** How many of the steps stand left, in the words of a line's mark, "1 step for you", or nothing where none does. */
+function stepsForYou(steps: readonly LeftStep[]): string {
+  const left = steps.filter((step) => step.state === "left").length;
+  return left === 0 ? "" : `${left} ${left === 1 ? "step" : "steps"} for you`;
 }
 
 /** The steps left for the person on a work item, as the daemon read them in its record, and none where a daemon of an earlier build sent no such field. */

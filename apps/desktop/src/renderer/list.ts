@@ -160,7 +160,7 @@ export function listScreen(name: "inbox" | "history" | "archived", actions: List
     // The second row's text is the branch while a search is typed, with the letters that match marked, and otherwise the words of the row of the rule that gave the line its state, where a session of it waits for the machine that wait after the rows that wait for the person.
     const said = lineText(workItem, line, session, held.query !== "", machineAhead(workItem, held.headless, held.machine));
     const second = part("second", "");
-    // After the text, how many decisions made without asking the person has not seen, the look not holding them, how many reversals wait for a stage, and where the commit of a word of the person's failed, that it is not committed, in short, with its whole words to a pointer; then the setup's words while it runs and where it failed; then, where the daemon expects the work item to spend past a budget, "Likely over budget", with its whole words to a pointer and a screen reader.
+    // After the text, how many heavy decisions the person has not seen, how many steps are left for them, how many other decisions made without asking they have not seen, the look not holding them, how many reversals wait for a stage, and where the commit of a word of the person's failed, that it is not committed, in short, with its whole words to a pointer; then the setup's words while it runs and where it failed; then, where the daemon expects the work item to spend past a budget, "Likely over budget", with its whole words to a pointer and a screen reader.
     const mark = decisionMark(workItem, held.lastLook);
     const decided = part("decided", mark.text);
     if (mark.title !== "") decided.title = mark.title;

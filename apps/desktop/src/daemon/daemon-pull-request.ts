@@ -582,8 +582,9 @@ export class PullRequestSubject {
    * the merge methods it allows and the person's default (`github.ts#repositoryFacts`), only where that routing
    * delegates the merge, and gives `mergeOwed` the person's own answer in the
    * form, the stored route, beside it (`pull-request-watch.ts#mergeChosen`),
-   * the heavy decisions the person has not read and the steps left or marked
-   * taken that the record at that head does not hold taken
+   * the heavy decisions the person has not read and the steps but filing
+   * steps left, or marked taken where the record at that head does not hold
+   * them taken
    * (`pull-request-watch.ts#unreadBeforeMerge`), what the work
    * item's stored base and the pull request's base said of the check that
    * runs the suite at this read (`testRunner`),

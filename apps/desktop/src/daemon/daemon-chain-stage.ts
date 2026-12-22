@@ -52,7 +52,7 @@ import type { AccountStore } from "./accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { type Hold, type HeldAccount, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
 
-/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and the decision that the rounds are not converging and the `follow-up` of a settlement, from its count of the round records (`daemon-chain-run.ts`). */
+/** Who a decision or a step Owlery writes on its own reading names as having made it, and no role: a decision of the kind `local`, from Owlery's read of the worktree, and, from the round records, the decision that the rounds are not converging, the `follow-up` of a settlement and the weighing of a round whose `should` findings leave nothing to judge (`daemon-chain-run.ts`). */
 export const OWLERY_DECIDES = "owlery";
 
 /** The options of the daemon the chain's stage reads, each as `daemon.ts#DaemonOptions` states it. */

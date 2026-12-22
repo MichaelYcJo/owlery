@@ -10,12 +10,13 @@
 // passed as a function it calls after that check, so a read the subject
 // skipped stays skipped. None of them calls git or `gh`, stores, logs or
 // sends a message: the subject keeps each of those acts, and their order.
+import { isFilingStep } from "../shared/filing-step";
 import type { Decision, LeftStep } from "../shared/protocol-decisions";
 import type { PullRequest } from "../shared/protocol-github";
 import type { RouteChoice } from "../shared/protocol-route";
 import type { MergeOwed } from "./chain/pull-request";
 import type { BranchReading } from "./daemon-work-items";
-import { owedWords } from "./decision-record-text";
+import { owedWords, readDecisionRecord } from "./decision-record-text";
 
 /** A work item as the watch reads it, each member as `repositories.ts#StoredWorkItem` holds it. */
 export interface WatchedItem {
@@ -160,7 +161,7 @@ export function unrewrittenSays(read: Pick<PullRequest, "state" | "head" | "push
 export interface UnreadReads {
   workItemId: number;
   /** The record of the work item as the daemon last read it in the worktree, or undefined where it holds none (`daemon-record.ts#RecordRead`). */
-  read: { decisions: readonly Pick<Decision, "id" | "state" | "heavy">[]; steps: readonly Pick<LeftStep, "state">[] } | undefined;
+  read: { decisions: readonly Pick<Decision, "id" | "state" | "heavy">[]; steps: readonly Pick<LeftStep, "does" | "by" | "state">[] } | undefined;
   /** The person's last look (`last-look.ts`), or null where none is recorded. */
   look: { workItems: readonly { id: number; decisions: readonly Pick<Decision, "id">[] }[] } | null;
   /** The record's text at the branch's head, or null where the head holds none. */
@@ -174,22 +175,28 @@ export interface UnreadReads {
  * merge Owlery makes, which `chain/pull-request.ts#mergeOwed` takes as
  * `unread`: how many heavy decisions stand `decided` in the record the daemon
  * last read that the person's last look does not hold for the work item, told
- * by their ids, and how many steps stand `left`, counting as left too each
- * step the worktree's record holds taken and the record at the head does not,
+ * by their ids, and how many steps but filing steps
+ * (`shared/filing-step.ts#isFilingStep`) stand `left`, counting as left too each
+ * such step the worktree's record holds taken and the record at the head does not,
  * as while the commit of a "Mark taken" is still being made
  * (`decision-record-text.ts#owedWords`). Such a step still holds the merge:
  * its commit is still owed, and owes the inspection again
  * (`chain/step.ts#stepOwed`), so no merge goes out at the head before it.
+ * A filing step is counted neither left nor marked: the issues it files
+ * change nothing of the pull request, and a mark that held the merge would
+ * have the person wait for what the step left alone does not hold.
  * Where no look is recorded the person has read none, and where the worktree
  * holds no record no step is counted as marked.
  */
 export function unreadBeforeMerge(given: UnreadReads): { heavy: number; steps: number } {
   const looked = given.look?.workItems.find((each) => each.id === given.workItemId);
   const seen = new Set((looked?.decisions ?? []).map((decision) => decision.id));
-  const marked = given.text === null ? 0 : owedWords(given.committed, given.text).taken.length;
+  const holding = (given.read?.steps ?? []).filter((step) => step.state === "left" && !isFilingStep(step)).length;
+  const filing = new Set(given.text === null ? [] : readDecisionRecord(given.text).steps.filter(isFilingStep).map((step) => step.id));
+  const marked = given.text === null ? 0 : owedWords(given.committed, given.text).taken.filter((id) => !filing.has(id)).length;
   return {
     heavy: (given.read?.decisions ?? []).filter((decision) => decision.state === "decided" && (decision.heavy ?? null) !== null && !seen.has(decision.id)).length,
-    steps: (given.read?.steps ?? []).filter((step) => step.state === "left").length + marked,
+    steps: holding + marked,
   };
 }
 

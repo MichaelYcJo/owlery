@@ -418,7 +418,7 @@ export interface Roles {
   crafter?: CrafterWork;
   /** What the crafter's answer opens with, before what its work gave, such as a question. Absent, that the pass is done. */
   crafterSays?: (prompt: string) => string;
-  /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
+  /** The orchestrator's answer to a judgment's prompt. Absent, the rounds are converging, each open `should` a weighing names is weighed `fix`, each open finding a settlement names is left to fix, or deferred where nothing else is offered, and each question is answered from the tree (`judges`). */
   orchestrator?: (prompt: string) => string;
   /** The inspector's answer to an inspection's prompt. Absent, it is its run's section with the verdict `cleared`, which confirms each finding the prompt owes a confirmation. */
   inspector?: (given: { run: number; heading: string; target: string; owed: string[] }, prompt: string) => string;
@@ -474,13 +474,23 @@ export function givenSettlement(prompt: string): { round: number; open: number[]
   return { round: Number(round), open: [...open.matchAll(/\d+/gu)].map(([digits]) => Number(digits)), offered: offered.split(/, | or /u) };
 }
 
-/** The orchestrator's settlement of one open finding, as its answer holds one. */
+/** What a weighing's prompt gave (`chain/should-weighing.ts#weighingPrompt`): the round, the open `should` findings it asks the orchestrator to weigh and the round's other open findings, or null for another prompt. */
+export function givenWeighing(prompt: string): { round: number; asked: number[]; others: number[] } | null {
+  const [, round = ""] = /^The weighing after review round (\d+) /mu.exec(prompt) ?? [];
+  if (round === "") return null;
+  const numbers = (line: RegExp): number[] => [...(line.exec(prompt)?.[1] ?? "").matchAll(/\d+/gu)].map(([digits]) => Number(digits));
+  return { round: Number(round), asked: numbers(/^- The round's record: `.*`, whose open `should` findings? you weigh (?:is|are) (.*)$/mu), others: numbers(/^- Its other open findings?, which the fix pass takes whatever you answer: (.*)$/mu) };
+}
+
+/** The orchestrator's settlement of one open finding, or its weighing of one, as its answer holds one. */
 export function settlementBlock(finding: number, settles: string, grounds = `Finding ${String(finding)}'s settlement stands on \`frame/design.md\`.`): string {
   return ["```aicd", `settles: ${String(finding)} ${settles}`, `grounds: ${grounds}`, "```", ""].join("\n");
 }
 
-/** The answer of the orchestrator that sees the rounds converge, settles each open finding `fix`, or `defer` where the settlement offers nothing else, finds that no open finding changes the design, and finds each question answered in the tree. */
+/** The answer of the orchestrator that sees the rounds converge, weighs each open `should` it is asked `fix`, settles each open finding `fix`, or `defer` where the settlement offers nothing else, finds that no open finding changes the design, and finds each question answered in the tree. */
 export function judges(prompt: string): string {
+  const weighing = givenWeighing(prompt);
+  if (weighing !== null) return weighing.asked.map((finding) => settlementBlock(finding, "fix", `Finding ${String(finding)}'s fix is one line, which a case holds.`)).join("\n");
   const settlement = givenSettlement(prompt);
   if (settlement !== null) return settlement.open.map((finding) => settlementBlock(finding, settlement.offered.includes("fix") ? "fix" : "defer")).join("\n");
   if (asksFold(prompt)) return `I read the round and the frame.\n\n${foldBlock("no")}`;

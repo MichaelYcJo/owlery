@@ -22,7 +22,8 @@ import { smallChangeAt } from "../small-change";
 import { carriedOf } from "./carried";
 import { atThird, chainsOf } from "./finding-chains";
 import { convergedOf, foldsOf } from "./judgments";
-import { settlementStands, settlementsOf } from "./settlement";
+import { followUpsOf, settlementStands, settlementsOf } from "./settlement";
+import { weighingsOf } from "./should-weighing";
 import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, MERGES_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, mergeNumber, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
 import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
@@ -193,8 +194,9 @@ export async function recordsOnlyFixes(worktree: string, record: RoundStanding, 
  * verdict, where it reads `undecided`, is owed its ruling (`Standing.unruled`,
  * read from the subjects of the branch's own commits since it last shared a
  * commit with the base), the questions the record of decisions carries to the
- * person, the chains of the last round's open findings at their third
- * finding (`Standing.atThird`), and the
+ * person, the last round's open `should` findings and the weighings that
+ * stand (`Standing.shoulds`, `Standing.weighings`), the chains of the last
+ * round's open findings at their third finding (`Standing.atThird`), and the
  * route's `Review`, `Inspection`, `Planning`, `Implementation` and `route` block from the routing as that
  * commit holds it (`routing-declaration.ts#routeRows`), so a route edited and
  * not committed changes no step. Where `Planning` names a framer, whether
@@ -254,6 +256,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   // The base follows the records: once round 1's record stands, the base it names is the chain's, whatever the caller holds.
   const against = rounds.find(({ round }) => round === 1)?.target.base ?? base;
   const last = rounds.at(-1);
+  const open = (last?.findings ?? []).filter(({ close }) => close === null).map(({ number }) => number);
   let changed: string[] = [];
   let resolved: MergeAfter[] = [];
   if (last !== undefined) {
@@ -383,7 +386,10 @@ export async function standingOf(worktree: string, directory: string, head: stri
     unconverged: convergedOf(decisions?.decisions ?? [], false),
     // A settlement whose commit a cut kept from the head is no settlement: the head's record of its round does not close what it rejects or defers.
     settlements: settlementsOf(decisions?.decisions ?? []).filter((settlement) => settlementStands(settlement, rounds.find(({ round }) => round === settlement.round)?.findings ?? [])),
-    atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, last.findings.filter(({ close }) => close === null).map(({ number }) => number), from(directory))),
+    shoulds: followUpsOf(last?.findings ?? [], open),
+    // A weighing whose commit a cut kept from the head is none, as a settlement's is.
+    weighings: weighingsOf(decisions?.decisions ?? []).filter((weighing) => settlementStands(weighing, rounds.find(({ round }) => round === weighing.round)?.findings ?? [])),
+    atThird: last === undefined ? [] : atThird(chainsOf(rounds, last.round, open, from(directory))),
     unruled,
     carried: carriedOf(decisions?.decisions ?? []),
     built,

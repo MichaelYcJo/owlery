@@ -1,12 +1,12 @@
 // What each judgment of a work item's chain writes into the work item's
 // record of decisions, the commit that carries it, and what a failed commit
 // takes back: the orchestrator's judgment of convergence, Owlery's decision
-// that the rounds are not converging, a round's settlement, the
-// orchestrator's fold, and its ruling on a stage's questions, with the role
-// a ruling's prompt names and the round its stage is listed at. Each
-// function takes the values the chain's run holds once the session's answer
-// is read (`daemon-chain-run.ts#ChainRunSubject`), and gives the writes in
-// their order, each with the sentence the stage stops with where it is not
+// that the rounds are not converging, the weighing of a round's open
+// `should` findings, a round's settlement, the orchestrator's fold, and its
+// ruling on a stage's questions, with the role a ruling's prompt names and
+// the round its stage is listed at. Each function takes the values the
+// chain's run holds once the session's answer is read
+// (`daemon-chain-run.ts#ChainRunSubject`), and gives the writes in their order, each with the sentence the stage stops with where it is not
 // written and whether the writes before it are then taken back, the files
 // and the subject of the commit, and whether a commit that fails takes back
 // every write. None of them writes the record, commits, starts a session or
@@ -20,6 +20,7 @@ import { type FindingChain, unconvergedGrounds } from "./chain/finding-chains";
 import { ORCHESTRATOR, type Ruling, convergenceDecided, foldDecided } from "./chain/judgments";
 import { INSPECTION_RULING_SUBJECT, ROUNDS_FOLDER, roundFile } from "./chain/record-names";
 import { followUpStep, settlementDecided, settlementGrounds, settlementHeavy } from "./chain/settlement";
+import { weighingDecided } from "./chain/should-weighing";
 import type { Settled } from "./chain/step";
 import { OWLERY_DECIDES } from "./daemon-chain-stage";
 import type { RecordSubject } from "./daemon-record";
@@ -81,7 +82,7 @@ export function unconvergedRecord(directory: string, round: number, chains: read
   };
 }
 
-/** What a round's settlement is made of: the round, the findings settled and who settled them, the round's findings as its record holds them, the work item's directory and its folder from the worktree's top, and the work item's branch. */
+/** What a round's settlement or weighing is made of: the round, the findings settled and who settled them, the round's findings as its record holds them, the work item's directory and its folder from the worktree's top, and the work item's branch. */
 export interface SettlementGiven {
   directory: string;
   inside: string;
@@ -103,11 +104,21 @@ export interface SettlementGiven {
  * step.
  */
 export function settlementRecord(given: SettlementGiven): JudgmentRecord {
+  return closingRecord(given, { says: settlementDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled), heavy: settlementHeavy(given.round, given.settled) }, "its settlement was not written into the work item's record of decisions");
+}
+
+/** The weighing of a round's open `should` findings: as `settlementRecord` gives a settlement, with the sentence of a weighing (`chain/should-weighing.ts#weighingDecided`) and no `heavy:` line, since it defers no finding to the person. */
+export function weighingRecord(given: SettlementGiven): JudgmentRecord {
+  return closingRecord(given, { says: weighingDecided(given.round, given.settled), grounds: settlementGrounds(given.round, given.settled) }, "its weighing was not written into the work item's record of decisions");
+}
+
+/** The record of a judgment that closes findings of the round's record: its decision, then the step that files the follow-up issues where a finding goes to one, and the commit of the round's record and the record of decisions. */
+function closingRecord(given: SettlementGiven, decision: Pick<DecisionWrite, "says" | "grounds" | "heavy">, unwritten: string): JudgmentRecord {
   const { directory, inside, round, settled, by, findings, branch } = given;
   const followUp = followUpStep(round, settled, findings, join(inside, ROUNDS_FOLDER, roundFile(round)), branch);
   const step: JudgmentWrite[] = followUp === null ? [] : [{ is: "step", step: { ...followUp, by: OWLERY_DECIDES }, unwritten: "the step that files the follow-up issues was not written into the work item's record of decisions", withdraws: true }];
   return {
-    writes: [{ is: "decision", decision: { kind: "route", says: settlementDecided(round, settled), grounds: settlementGrounds(round, settled), heavy: settlementHeavy(round, settled), by }, unwritten: "its settlement was not written into the work item's record of decisions", withdraws: false }, ...step],
+    writes: [{ is: "decision", decision: { kind: "route", ...decision, by }, unwritten, withdraws: false }, ...step],
     files: [join(directory, ROUNDS_FOLDER, roundFile(round)), join(directory, RECORD_FILE)],
     subject: afterRoundSubject(round),
     takesBack: true,

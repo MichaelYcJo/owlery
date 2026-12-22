@@ -6,9 +6,10 @@
  * The kinds of stage a work item's chain runs. Each of these is one role
  * session: the orchestrator's judgment of a route the person left to it, the
  * framer's frame of the work, the crafter's build of one phase of the
- * frame's plan, a review round, a fix pass, the orchestrator's judgment of whether the
- * rounds are converging, its settlement of a round's open findings and its
- * fold, each stored as a `judgment` of the round, its ruling on the
+ * frame's plan, a review round, a fix pass, the orchestrator's weighing of a
+ * round's open `should` findings, its judgment of whether the rounds are
+ * converging, its settlement of a round's open findings and its fold, each of
+ * these judgments stored as a `judgment` of the round, its ruling on the
  * questions a stage asked, and the
  * inspection, an inspector's session that gives its verdict on the
  * newest commit that only the closing records follow, at whose input the
@@ -70,7 +71,7 @@ export interface ChainStage {
  * press of the way back to a cleared inspection, or a client's
  * `startPullRequestStage`, the press of "Retry pull request", which runs the
  * pull request stage alone): its review
- * rounds, its fix passes, the orchestrator's judgments, settlements and rulings, and,
+ * rounds, its fix passes, the orchestrator's judgments, weighings, settlements and rulings, and,
  * once the rounds settle, the gate of each check of the work item's
  * inspector module and the inspection,
  * and after an inspection the pull request stage, one stage at a time. Which stage is next is read

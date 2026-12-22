@@ -114,7 +114,11 @@ stands, say what was asked.
    whether the diff brought it or the tree held it before. An item it does not
    do, a decision of the issue the diff departs from, and a decision of
    `decisions.md` the tree does not do are each a `withheld` reason of ground
-   (a), naming the item and the coordinate you read it at. An item that the
+   (a), naming the item and the coordinate you read it at. A decision that
+   weighs or settles the findings of a round is read by the close of each
+   finding it names: one that gives a finding `fix` is no reason for that
+   finding where a later decision settles it, or where its close reads
+   `rejected`. An item that the
    person's answer took out of the work is none, and its row names the answer:
    one of `decisions.md`, or a row of `frame/questions.md` whose `Who can
    answer` reads `a person` and whose `Status` reads `answered`. A sentence of
@@ -286,10 +290,12 @@ decision of `decisions.md` that holds a `heavy:` line, is already the
 person's to read before the merge: Owlery shows that decision at the top of
 the pull request, and holds a merge the person delegated until they have
 read it. So is a finding closed `deferred decision <id>` whose decision
-settles it `follow-up`: a `should` that went to a follow-up issue once the
-rounds stopped fixing every finding, which the person files by the step
-that decision's commit left, and a merge the person delegated waits until
-they mark that step taken. Whether such a finding leaves a promise of the
+weighs or settles it `follow-up`: a `should` that went to a follow-up issue
+after any round, which the person files by the step
+that decision's commit left. That step holds no merge the person delegated,
+since the issue it files changes nothing of the pull request: the pull
+request's body lists the step, and the work item's line in Owlery shows it
+after the merge until the person marks it taken. Whether such a finding leaves a promise of the
 issue unkept, and so is a `withheld` reason, stays your judgment.
 
 **A question the orchestrator carried to the person ends your questions.**
@@ -308,7 +314,12 @@ or every path outside the work item's directory where it names none. That
 commit is the audited one, or an earlier one your prompt names, and Owlery
 writes no verdict where the head moved while you read. You check nothing
 of the gate by a command, give no reason on a run that is missing or older,
-and run nothing broad in the gate's place (rule 2).
+and run nothing broad in the gate's place (rule 2). Nor do you run a case
+again to learn whether it passes, where that run passed it, or where a run
+that a phase record or a close block's `answer:` names passed it and no
+commit since changes what the case reads: read that run. A probe of a
+question of your own, such as whether a case fails once you break the code
+it holds, stays yours to run.
 
 **A note above a run block of `trail/gate.md` is read against the diff.**
 Text stands above a passing run's block in four cases: the note Owlery
