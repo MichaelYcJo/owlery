@@ -10,9 +10,11 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { suiteFolder } from "../scripts/suite-folder.mjs";
 import { removeLeftSuiteFolders } from "../scripts/suite-folders-left.mjs";
+import { ownPath } from "./own-repository";
 import { removeFolder } from "./remove-folder";
 import { until } from "./waits";
 
@@ -69,9 +71,9 @@ async function removal(parent: string, more: { user?: number } = {}): Promise<st
   return lines;
 }
 
-/** The line of a folder that was removed. */
-function removedLine(folder: string, maker: number): string {
-  return `The folder of an earlier run of the launcher, ${folder}, was removed: the process ${String(maker)} that made it no longer runs`;
+/** The line of a folder that was removed under the name its launcher gave it, or, where `did` says so, under one a removal gave it. */
+function removedLine(folder: string, id: number, did: "made" | "was removing" = "made"): string {
+  return `The folder of an earlier run of the launcher, ${folder}, was removed: the process ${String(id)} that ${did} it no longer runs`;
 }
 
 /** The names in `parent`, sorted, each a folder that still holds what `runFolder` put in it. */
@@ -209,7 +211,7 @@ describe("the removal of the folders earlier runs of the launcher left", () => {
     const user = process.getuid?.() ?? 0;
     expect(await removal(parent, { user: user + 1 })).toEqual([]);
     expect(whole(parent)).toEqual([...names].sort());
-    expect((await removal(parent, { user })).sort()).toEqual(names.map((name) => removedLine(join(parent, name), id)).sort());
+    expect((await removal(parent, { user })).sort()).toEqual(names.map((name) => removedLine(join(parent, name), id, name.includes("-removing-") ? "was removing" : "made")).sort());
   });
 
   it("takes each folder once where two removals run over one place at once: one line for each folder between them, and none for a failure (S9)", async () => {
@@ -220,13 +222,51 @@ describe("the removal of the folders earlier runs of the launcher left", () => {
     expect(readdirSync(parent)).toEqual([]);
   });
 
-  it("takes what a removal that was cut left, whose name holds that removal's id before the maker's, once or more, with no file `command` (S9)", async () => {
+  it("takes what a removal that was cut left, whose name holds that removal's id before the maker's, once or more, with no file `command`, and names that id as the removal's (S9)", async () => {
     const parent = folder();
     const cut = endedId();
     const maker = String(endedId());
     const once = runFolder(parent, `owlery-suite-${String(cut)}-removing-${maker}-aB3dE6`, null);
     const twice = runFolder(parent, `owlery-suite-${String(cut)}-removing-${String(endedId())}-removing-${maker}-aB3dE6`, null);
-    expect((await removal(parent)).sort()).toEqual([removedLine(once, cut), removedLine(twice, cut)].sort());
+    expect((await removal(parent)).sort()).toEqual([removedLine(once, cut, "was removing"), removedLine(twice, cut, "was removing")].sort());
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it("takes the folder of a launcher killed inside its own removal, after the file `command` went and before the rest (S9)", async () => {
+    const parent = folder();
+    const out = folder();
+    // A process makes a run's folder and removes it as the launcher does. Its removal of the folder stops where the system's would be once it has deleted the file `command`, and the process waits there for its kill.
+    const maker = join(out, "maker.mjs");
+    writeFileSync(
+      maker,
+      [
+        'import fs from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        "const remove = fs.rmSync;",
+        "fs.rmSync = (path) => {",
+        '  remove(join(path, "command"));',
+        `  fs.writeFileSync(${JSON.stringify(join(out, "inside"))}, "");`,
+        `  while (fs.existsSync(${JSON.stringify(out)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);`,
+        "};",
+        "syncBuiltinESMExports();",
+        `const { suiteFolder } = await import(${JSON.stringify(pathToFileURL(ownPath("apps/desktop/scripts/suite-folder.mjs", __filename)).href)});`,
+        `const run = suiteFolder({ handed: undefined, shared: true, parent: ${JSON.stringify(parent)} });`,
+        "run.starting();",
+        "run.remove();",
+        "",
+      ].join("\n"),
+    );
+    const child = spawn(process.execPath, [maker], { stdio: "ignore" });
+    cleanups.push(() => child.kill("SIGKILL"));
+    const ended = new Promise<NodeJS.Signals | null>((resolve) => child.on("exit", (_code, signal) => resolve(signal)));
+    await until(() => (existsSync(join(out, "inside")) ? true : undefined), "the process inside its own removal");
+    const [name = ""] = readdirSync(parent);
+    // While that process runs, the folder is its own to remove.
+    expect([await removal(parent), readdirSync(join(parent, name))]).toEqual([[], ["tmp"]]);
+    child.kill("SIGKILL");
+    expect(await ended).toBe("SIGKILL");
+    expect(await removal(parent)).toEqual([removedLine(join(parent, name), child.pid ?? 0, "was removing")]);
     expect(readdirSync(parent)).toEqual([]);
   });
 

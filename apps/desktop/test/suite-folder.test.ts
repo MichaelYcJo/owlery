@@ -7,7 +7,7 @@
 // removal of the folders earlier runs left in `suite-folders-left.test.ts`.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COMMAND_FILE, darwinUserTemp, SHARED_PARENT, SUITE_FOLDER_PREFIX, sharedTemporary, suiteFolder } from "../scripts/suite-folder.mjs";
 import { removeFolder } from "./remove-folder";
@@ -137,7 +137,20 @@ describe("the folder of a launcher's run", () => {
     expect([run.starting(), run.started(4321), readdirSync(run.folder)]).toEqual([undefined, undefined, ["command"]]);
   });
 
-  it("writes one line naming the folder to the error output where its removal fails, says `none` in its file `command` again, and throws nothing (S3, S10 of #1759)", () => {
+  it("is removed under its own name where it cannot be renamed, and what a link in it leads to stays (S3, S7 of #1759)", () => {
+    const parent = folder();
+    const elsewhere = folder();
+    writeFileSync(join(elsewhere, "file"), "elsewhere\n");
+    const run = suiteFolder({ handed: undefined, shared: true, parent });
+    symlinkSync(elsewhere, join(run.folder, "a-link"));
+    // A file of the name the removal would give keeps the folder from taking it.
+    const taken = `owlery-suite-${String(process.pid)}-removing-${basename(run.folder).slice("owlery-suite-".length)}`;
+    writeFileSync(join(parent, taken), "");
+    run.remove();
+    expect([readdirSync(parent), readFileSync(join(elsewhere, "file"), "utf8")]).toEqual([[taken], "elsewhere\n"]);
+  });
+
+  it("writes one line naming the folder to the error output where its removal fails, says `none` in its file `command` again, keeps its name, throws nothing, and goes at a later removal that can (S3, S10 of #1759)", () => {
     const run = suiteFolder({ handed: folder(), shared: false });
     run.starting();
     run.started(4321);
@@ -146,7 +159,7 @@ describe("the folder of a launcher's run", () => {
     writeFileSync(join(locked, "file"), "");
     // A folder the person may not write holds a file the removal cannot take away.
     chmodSync(locked, 0o500);
-    cleanups.push(() => chmodSync(locked, 0o700));
+    cleanups.push(() => existsSync(locked) && chmodSync(locked, 0o700));
     const written = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     cleanups.push(() => written.mockRestore());
     expect(run.remove()).toBeUndefined();
@@ -154,6 +167,9 @@ describe("the folder of a launcher's run", () => {
     expect(String(written.mock.calls[0]?.[0])).toMatch(new RegExp(`^The launcher's folder of its run, ${run.folder}, was not removed: EACCES[^\\n]*\\n$`, "u"));
     expect(existsSync(join(locked, "file"))).toBe(true);
     expect(readFileSync(join(run.folder, "command"), "utf8")).toBe("none\n");
+    chmodSync(locked, 0o700);
+    run.remove();
+    expect([existsSync(run.folder), written.mock.calls.length]).toEqual([false, 1]);
   });
 
   it("is not made where the folder it would stand in is a file, with the second half of a sentence that says the run's folder was not made, where and why (S5)", () => {

@@ -181,9 +181,11 @@ describe("the folder of a launcher's run", () => {
  * `command` of its run's folder holds as it starts vitest. It holds each
  * removal off the event loop until `<out>/ended` stands, so a launcher that
  * waited for one before it starts vitest starts none and is ended at the time
- * limit.
+ * limit. Where `lists` is false it lists none of those folders and answers
+ * that each is empty, so a launcher that should begin no removal and does
+ * takes nothing. `more` adds to the environment.
  */
-async function launchHeld(out: string, tmp: string): Promise<{ code: number | undefined; pid: number | undefined }> {
+async function launchHeld(out: string, tmp: string, { lists, more = {} }: { lists: boolean; more?: NodeJS.ProcessEnv }): Promise<{ code: number | undefined; pid: number | undefined }> {
   const at = (name: string): string => JSON.stringify(join(out, name));
   const hold = join(out, "hold.cjs");
   writeFileSync(
@@ -197,7 +199,7 @@ async function launchHeld(out: string, tmp: string): Promise<{ code: number | un
       "const { spawn } = children;",
       "promises.readdir = (folder, ...rest) => {",
       `  fs.appendFileSync(${at("read")}, folder + "\\n");`,
-      "  return readdir(folder, ...rest);",
+      lists ? "  return readdir(folder, ...rest);" : "  return Promise.resolve([]);",
       "};",
       "promises.rm = async (...given) => {",
       `  while (fs.existsSync(${JSON.stringify(out)}) && !fs.existsSync(${at("ended")})) await new Promise((resolve) => setTimeout(resolve, 20));`,
@@ -212,7 +214,7 @@ async function launchHeld(out: string, tmp: string): Promise<{ code: number | un
     ].join("\n"),
   );
   const dist = electronAt(folder(), ': > "$OUT/ended"\nexit 3');
-  const launched = promisify(execFile)(process.execPath, ["--require", hold, LAUNCHER, "none"], { env: { ...handing(tmp), ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OUT: out }, encoding: "utf8", timeout: 60_000 });
+  const launched = promisify(execFile)(process.execPath, ["--require", hold, LAUNCHER, "none"], { env: { ...handing(tmp), ...more, ELECTRON_RUN_AS_NODE: "1", ELECTRON_OVERRIDE_DIST_PATH: dist, OUT: out }, encoding: "utf8", timeout: 60_000 });
   const code = await launched.then(
     () => 0,
     (error: { code?: number }) => error.code,
@@ -273,15 +275,25 @@ describe("the folder a killed launcher left under `/tmp`", () => {
     cleanups.push(() => {
       for (const name of standing()) rmSync(join("/tmp", name), { recursive: true, force: true });
     });
-    const { code, pid } = await launchHeld(out, SHARED);
+    const { code, pid } = await launchHeld(out, SHARED, { lists: true });
     expect([code, existsSync(join(out, "ended")), readFileSync(join(out, "said"), "utf8"), readFileSync(join(out, "read"), "utf8")]).toEqual([3, true, "", "/tmp\n"]);
     expect([existsSync(made), standing().filter((name) => name.startsWith(`owlery-suite-${String(pid)}-`))]).toEqual([false, []]);
   }, 120_000);
 
   it("is not looked for by a launcher handed another folder, which reads neither `/tmp` nor that folder for one (Scope item 3 of #1759)", async () => {
     const out = folder();
-    const { code } = await launchHeld(out, folder());
+    const { code } = await launchHeld(out, folder(), { lists: false });
     expect([code, existsSync(join(out, "ended")), existsSync(join(out, "read"))]).toEqual([3, true, false]);
+  }, 120_000);
+
+  it("is not looked for by a launcher handed the shared folder whose run measures, `OWLERY_TEST_ALONE=1`, and is by one whose run does not", async () => {
+    const read = async (more: NodeJS.ProcessEnv): Promise<unknown[]> => {
+      const out = folder();
+      const { code } = await launchHeld(out, SHARED, { lists: false, more });
+      return [code, existsSync(join(out, "ended")), existsSync(join(out, "read"))];
+    };
+    expect(await read({ OWLERY_TEST_ALONE: "1" })).toEqual([3, true, false]);
+    expect(await read({})).toEqual([3, true, true]);
   }, 120_000);
 });
 

@@ -7,17 +7,17 @@
 // stand in the run's folder, and the temporary folder vitest is handed is that
 // folder's `tmp` where this process was handed the person's shared one
 // (`suite-folder.mjs`); a run whose folder cannot be made ends with 1 before
-// it takes a slot. Where it made its folder under `/tmp`, it also removes the
-// folders that ended launchers left there, beside the run, and waits for that
-// removal once vitest has ended (`suite-folders-left.mjs`). A run takes the
-// machine's slots for the files of the layers `process`, `daemon`, `pty` and
-// `app` it runs at once after that and before vitest starts
-// (`suite-turn.mjs`), and gives vitest the time it waited for them, which the
-// reporter records (`test-times.mjs`). It names the run to the reporter
-// `test-failures.mjs`, which keeps a run's failures in the clone's shared git
-// folder (`kept-failures.mjs`), and a launcher that holds the mark of a held
-// turn names none. A run whose `OWLERY_TEST_AT_ONCE` names no counts ends with
-// 1 before it takes a slot (`layers.mjs#atOnceProblem`).
+// it takes a slot. Where it made its folder under `/tmp` and its run does not
+// measure, it also removes the folders that ended launchers left there, beside
+// the run, and waits for that removal once vitest has ended
+// (`suite-folders-left.mjs`). A run takes the machine's slots for the files of
+// the layers `process`, `daemon`, `pty` and `app` it runs at once after that
+// and before vitest starts (`suite-turn.mjs`), and gives vitest the time it
+// waited for them, which the reporter records (`test-times.mjs`). It names the
+// run to the reporter `test-failures.mjs`, which keeps a run's failures in the
+// clone's shared git folder (`kept-failures.mjs`), and a launcher that holds
+// the mark of a held turn names none. A run whose `OWLERY_TEST_AT_ONCE` names
+// no counts ends with 1 before it takes a slot (`layers.mjs#atOnceProblem`).
 // Before anything else it checks the installed Electron
 // (`installed-electron.mjs`) and, where the binary is missing, names it and
 // ends with 1; the install downloads the binary, and this script downloads
@@ -39,7 +39,7 @@ import { KEPT_RUN, keptRun } from "./kept-failures.mjs";
 import { atOnceProblem } from "./layers.mjs";
 import { darwinUserTemp, sharedTemporary, suiteFolder } from "./suite-folder.mjs";
 import { removeLeftSuiteFolders } from "./suite-folders-left.mjs";
-import { SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
+import { measuresAlone, SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
 const GIT_CONFIG = "[user]\n\tname = Owlery Test\n\temail = test@owlery.invalid\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n";
@@ -239,8 +239,8 @@ async function main() {
     process.on(signal, leave);
     return () => process.off(signal, leave);
   });
-  // The folders earlier launchers left under `/tmp` go beside the run: nothing waits for them before vitest has ended. A launcher handed another folder removes none, since what stands in that folder goes with it.
-  const left = shared ? removeLeftSuiteFolders() : undefined;
+  // The folders earlier launchers left under `/tmp` go beside the run: nothing waits for them before vitest has ended. A launcher handed another folder removes none, since what stands in that folder goes with it, and neither does one whose run measures, since a removal would run beside what is measured.
+  const left = shared && !measuresAlone(process.env) ? removeLeftSuiteFolders() : undefined;
   let status = 1;
   let release = () => {};
   try {

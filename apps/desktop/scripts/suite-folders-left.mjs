@@ -3,8 +3,8 @@
 // launcher ended before its own removal did, as a `SIGKILL` leaves one, or
 // whose own removal failed. The launcher begins this removal once it has made
 // its own folder under `/tmp`, asks for the machine and starts vitest without
-// waiting for it, and waits for it before it exits at vitest's end
-// (docs/testing.md, "The runs of a work item").
+// waiting for it, and waits for it before it exits at vitest's end. A launcher
+// whose run measures begins none (docs/testing.md, "The runs of a work item").
 // A folder goes only where nothing is left to doubt, since a running vitest
 // loses its files with it: it is a folder of the person's own and no link,
 // its whole name is one that `suiteFolder` or a removal gives, no process
@@ -30,7 +30,7 @@ const MADE = `${ID}-[A-Za-z0-9]{6}`;
 /** The whole name of a run's folder as `suiteFolder` made it, with its maker's id. */
 const MADE_NAME = new RegExp(`^${SUITE_FOLDER_PREFIX}(${ID})-[A-Za-z0-9]{6}$`, "u");
 
-/** The whole name of a run's folder a removal took: the id of the process that took it, `-removing-` and what followed the prefix before, which may be such a name's rest again. */
+/** The whole name of a run's folder a removal took, the launcher's own at its run's end among them: the id of the process that took it, `-removing-` and what followed the prefix before, which may be such a name's rest again. */
 const TAKEN_NAME = new RegExp(`^${SUITE_FOLDER_PREFIX}(${ID})-removing-(?:${ID}-removing-)*${MADE}$`, "u");
 
 /** The file `command` of a folder whose vitest was started: that process's id and a newline. */
@@ -71,18 +71,20 @@ function why(/** @type {unknown} */ error) {
  * earlier run of the launcher left, with all it holds: an entry read directly
  * in `parent`, with no link followed, that is a folder `user` owns, the user
  * of this process where none is named, whose whole name is a run's folder's
- * and whose maker's id no process holds. The maker's is the first id of the
- * name. A folder named as `suiteFolder` named it goes only where its file
- * `command` says its vitest does not run. One a removal took was judged by
- * that removal, so it goes without the file. It says nothing of an entry it
- * leaves so.
+ * and whose maker no longer runs, as no process holds the first id of the
+ * name: the id of the launcher that made the folder, or of the process that
+ * last began to remove it, which stands for the maker. A folder named as
+ * `suiteFolder` named it goes only where its file `command` says its vitest
+ * does not run. One a removal took was judged by that removal, so it goes
+ * without the file. It says nothing of an entry it leaves so.
  *
  * It first renames the folder to a name that holds this process's own id, so
  * of two removals at once one takes each folder and the other passes it by as
  * gone, and a removal ended meanwhile leaves the folder named for a process
  * that no longer runs. It says one line for each folder it removed, with the
- * folder's path and its maker's id, and one for each failure, with the path
- * and why. Where a removal failed, it gives the folder its name back and, where
+ * folder's path and that id, named as the maker's or as that of the process
+ * that was removing the folder, and one for each failure, with the path and
+ * why. Where a removal failed, it gives the folder its name back and, where
  * the file `command` went before the failure, writes it again as `none`, so a
  * later removal takes the folder. It runs off the event loop, and never
  * rejects.
@@ -127,7 +129,7 @@ export async function removeLeftSuiteFolders({ parent = SHARED_PARENT, user = pr
         await rename(taken, folder).catch(() => undefined);
         return;
       }
-      say(`The folder of an earlier run of the launcher, ${folder}, was removed: the process ${maker} that made it no longer runs`);
+      say(`The folder of an earlier run of the launcher, ${folder}, was removed: the process ${maker} that ${made === null ? "was removing" : "made"} it no longer runs`);
     }),
   );
 }
