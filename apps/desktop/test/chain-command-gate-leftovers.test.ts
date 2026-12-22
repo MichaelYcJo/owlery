@@ -8,7 +8,9 @@
 // runs left, which the line the command says before its second run asks
 // for its turn, the sentence above a run again's block and the refusal
 // where both runs failed name (#603), and which leave out what a run that
-// still runs detached (#1760). Each command leaves a real process,
+// still runs detached (#1760). Owlery ends each that is shown to come from
+// its run, at the end of a run its time limit stopped too, and ends no more
+// once a signal ends the command (#1761). Each command leaves a real process,
 // and a case starts a real spinning process with parent 1
 // (`left-processes.ts`), which the command reads with the machine's `ps`.
 // Each case calls the subcommands in a temporary repository, in the case's
@@ -18,10 +20,13 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { signalEnds } from "../src/daemon/chain-command-signals";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
 import { earlierRunSays, gateAgainSays, twiceFailedWhy } from "../src/daemon/chain/says";
 import { BROAD_GATE } from "../src/shared/protocol-chain";
+import { alive } from "./built-app";
 import { earlierLeftWords } from "../src/daemon/gate-leftovers";
+import { GATE_LIMIT_SAYS } from "../src/daemon/gate-outcome";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import { TURN_SOCKET, TurnServer, turnGiver } from "../src/daemon/turn-socket";
 import { clean, givenRound } from "./chain-roles";
@@ -29,7 +34,7 @@ import { head } from "./chain-work-item";
 import { commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { commandLine, endChild, leavingCommand, leftIn } from "./left-child";
-import { escaped, leaves, leftNamed, parentOf, spinsLeft, spunNamed } from "./left-processes";
+import { LEFT_AGES, LEFT_PROGRAM, escaped, leaves, leftNamed, leftPid, parentOf, spinsLeft, spunNamed } from "./left-processes";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -49,10 +54,10 @@ function outside(): string {
 /** The folder of `out` each run's folder is made in, so only the processes a case leaves count among the leftovers of earlier runs. */
 const runsOf = (out: string): string => join(out, "runs");
 
-/** Runs the chain through the command to its gate, the routing and a round 1 with no finding, in a repository whose broad gate is `gate`, given `OUT` the folder `out`, whose folder `runs` holds each run's folder where `parent` names no other. */
-async function toGate(gate: string, out: string, parent = runsOf(out)): Promise<Awaited<ReturnType<typeof commandOn>>> {
+/** Runs the chain through the command to its gate, the routing and a round 1 with no finding, in a repository whose broad gate is `gate`, given `OUT` the folder `out`, whose folder `runs` holds each run's folder where `parent` names no other, with the time limit and the signals of `more`. */
+async function toGate(gate: string, out: string, parent = runsOf(out), more: Pick<NonNullable<Parameters<typeof commandOn>[1]>, "gateLimitMs" | "signals"> = {}): Promise<Awaited<ReturnType<typeof commandOn>>> {
   mkdirSync(runsOf(out), { recursive: true });
-  const on = await commandOn(cleanups, { gate, env: { OUT: out }, gateFolderParent: parent });
+  const on = await commandOn(cleanups, { gate, env: { OUT: out }, gateFolderParent: parent, ...more });
   await on.said(["start"]);
   const round = await on.said(["owed"]);
   await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
@@ -75,7 +80,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const on = await toGate(leaves("passed"), out);
     const before = head(on.repo);
     expect(await on.said(["gate"])).toEqual({ recorded: "gate", round: 1, check: "broad gate", commit: before });
-    expect(git(on.repo, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(cleanups, out, "passed")}\\.\\n\\n\`\`\`aicd\\nrun: ${before} against `, "u"));
+    expect(git(on.repo, "show", `HEAD:${GATE_PATH}`)).toMatch(new RegExp(`\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(out, "passed")}\\.\\n\\n\`\`\`aicd\\nrun: ${before} against `, "u"));
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection" });
     expect(read(inspection.prompt).split("\n")).toContain(`- ${NOTES_ABOVE_LINE} ${NOTE_RULE_LEAD}`);
@@ -87,7 +92,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const before = head(on.repo);
     const end = await on.run(["gate"]);
     expect([end.code, end.out]).toEqual([1, ""]);
-    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${exited3(leftNamed(cleanups, out, "failed"))}\\.\\nthe suite is red\\n$`, "u"));
+    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${exited3(leftNamed(out, "failed"))}\\.\\nthe suite is red\\n$`, "u"));
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, GATE_PATH))).toBe(false);
   });
@@ -99,7 +104,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const end = await on.run(["gate"]);
     expect([end.code, end.out]).toEqual([1, ""]);
     const reader = "the notes the broad gate's command left hold a line Owlery cannot read, line 1: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
-    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${escaped(`${reader}, and once its command had ended it left 1 process running: `)}${leftNamed(cleanups, out, "refused")}\\.\\n$`, "u"));
+    expect(end.err).toMatch(new RegExp(`^The broad gate failed: ${escaped(`${reader}, and once its command had ended it left 1 process running: `)}${leftNamed(out, "refused")}\\.\\n$`, "u"));
     expect(head(on.repo)).toBe(before);
   });
 
@@ -114,7 +119,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const commit = /run: ([0-9a-f]+) against/u.exec(record)?.[1] ?? "";
     const none = earlierLeftWords({ left: [] });
     const earlier = escaped(earlierRunSays({ commit, ended: "exit code 3", load: 9, cores: 4, beside: 0, left: none }));
-    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\nOnce its command had ended, the earlier run left 1 process running: ${leftNamed(cleanups, outPassed, "first")}\\.\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(cleanups, outPassed, "second")}\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
+    expect(record).toMatch(new RegExp(`\\n\\n${earlier}\\n\\nOnce its command had ended, the earlier run left 1 process running: ${leftNamed(outPassed, "first")}\\.\\n\\nOnce its command had ended, the run below left 1 process running: ${leftNamed(outPassed, "second")}\\.\\n\\n\`\`\`aicd\\nrun: `, "u"));
 
     const outFailed = outside();
     const twice = await toGate(`if [ -e "$OUT/first.pid" ]; then ${leaves("second")}; exit 3; fi; ${leaves("first")}; exit 3`, outFailed);
@@ -122,7 +127,7 @@ describe("the processes a run of the chain command's `gate` left", () => {
     const before = head(twice.repo);
     const refused = await twice.run(["gate"]);
     expect(refused.code).toBe(1);
-    const why = escaped(twiceFailedWhy("FIRST", "SECOND", none)).replace("FIRST", () => exited3(leftNamed(cleanups, outFailed, "first"))).replace("SECOND", () => exited3(leftNamed(cleanups, outFailed, "second")));
+    const why = escaped(twiceFailedWhy("FIRST", "SECOND", none)).replace("FIRST", () => exited3(leftNamed(outFailed, "first"))).replace("SECOND", () => exited3(leftNamed(outFailed, "second")));
     expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\n`, "u"));
     expect(head(twice.repo)).toBe(before);
   });
@@ -153,6 +158,35 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(refused.err).toMatch(new RegExp(`^The broad gate failed: ${why}\\.\\nthe suite is red\\n$`, "u"));
     expect(failing.told.filter((line) => againSaid(left).test(line))).toHaveLength(1);
     expect(head(failing.repo)).toBe(before);
+  });
+
+  /** A command that leaves a Perl process named `deaf` in the group of its shell, which writes `deaf.told` into `$OUT` at a `SIGTERM` and goes on, and that waits until the process runs. */
+  const LEAVES_DEAF = `/usr/bin/perl -e '$SIG{TERM} = sub { open T, ">$ARGV[0]/deaf.told"; close T }; ${LEFT_PROGRAM}' "$OUT" deaf >/dev/null 2>&1 & echo $! > "$OUT/deaf.pid"; while [ ! -e "$OUT/deaf.on" ] && [ -d "$OUT" ]; do sleep 0.01; done`;
+
+  it("are ended with `SIGKILL` where they take `SIGTERM` and go on, at the end of a run its time limit stopped, and the refusal says so (S4, S6 of #1761)", async () => {
+    const out = outside();
+    const on = await toGate(`${LEAVES_DEAF}; while [ -d "$OUT" ]; do sleep 0.05; done`, out, runsOf(out), { gateLimitMs: 3_000 });
+    const end = await on.run(["gate"]);
+    expect(end.code).toBe(1);
+    const pid = leftPid(out, "deaf");
+    expect(end.err).toMatch(new RegExp(`^${escaped(`The broad gate failed: ${GATE_LIMIT_SAYS}, and once its command had ended it left 1 process running: `)}\`/usr/bin/perl [^\`]*\` \\(pid ${pid}, running for ${LEFT_AGES}, ended by Owlery with SIGKILL\\)\\.\\n`, "u"));
+    await until(() => (alive(Number(pid)) ? undefined : true), "the end of the process that goes on at `SIGTERM`");
+  });
+
+  it("get no further signal once a signal ends the command while it ends them, which commits nothing and refuses with the signal (S10 of #1761)", async () => {
+    const out = outside();
+    const listeners = new Map<string, () => void>();
+    const signals = signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: () => undefined }, () => undefined);
+    const on = await toGate(LEAVES_DEAF, out, runsOf(out), { signals });
+    const before = head(on.repo);
+    const ran = on.run(["gate"]);
+    // The process tells that `SIGTERM` reached it, so the command waits for its end, and `SIGKILL` is still to come.
+    await until(() => (existsSync(join(out, "deaf.told")) ? true : undefined), "the `SIGTERM` of the process the run left");
+    listeners.get("SIGTERM")?.();
+    const end = await ran;
+    expect([end.code, end.err]).toEqual([1, "The broad gate failed: the chain command got SIGTERM, which ended the command.\n"]);
+    expect(alive(Number(leftPid(out, "deaf")))).toBe(true);
+    expect(head(on.repo)).toBe(before);
   });
 
   it("leave out a process that a `gate` which still runs detached, whose parent is process 1 and whose arguments name a path in that run's folder, and name it once that run has ended (S1, S2 of #1760)", async () => {

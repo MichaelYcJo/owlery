@@ -1,12 +1,14 @@
 // The commands that leave a process once a run of a check's command has
 // ended, and the patterns the paragraph and the clause of what a run left
-// name it by (#602); and a process an earlier run left, whose parent is
+// name it by (#602), one that Owlery ends since it stands in the group of the
+// command's shell and one that stands in a group of its own with a child
+// (#1761); and a process an earlier run left, whose parent is
 // process 1 and which spins, with the pattern of the words that name it in a
 // run again (#603). The cases of the daemon's chain and of the chain
 // command's `gate` run them, and the machine's `ps` reads what they left.
 // The child a program leaves in a group of its own is `left-child.ts`'s.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GATE_FOLDER_PREFIX } from "../src/daemon/gate-folder";
 import { endChild } from "./left-child";
@@ -22,18 +24,45 @@ export const leaves = (name: string, more = ""): string => `/usr/bin/perl -e '${
 /** A text with each character a pattern reads as more escaped. */
 export const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
-/** The id `leaves` wrote into `out` for the process `name`, which the case's cleanup ends. */
-export function leftPid(cleanups: Cleanups, out: string, name: string): string {
-  const pid = readFileSync(join(out, `${name}.pid`), "utf8").trim();
-  cleanups.push(() => endChild(Number(pid)));
-  return pid;
+/** The program of a detached Node process: it holds one child, a Perl process of `LEFT_PROGRAM` named `child`, writes that child's id and its own into the folder it is given once the child runs, and ends once that folder is gone. */
+const HELD_PROGRAM = [
+  'const { spawn } = require("node:child_process");',
+  'const { existsSync, writeFileSync } = require("node:fs");',
+  'const { join } = require("node:path");',
+  "const out = process.argv[2];",
+  `const child = spawn("/usr/bin/perl", ["-e", ${JSON.stringify(LEFT_PROGRAM)}, out, "child"], { stdio: "ignore" });`,
+  "let told = false;",
+  "setInterval(() => {",
+  "  if (!existsSync(out)) process.exit();",
+  '  if (told || !existsSync(join(out, "child.on"))) return;',
+  "  told = true;",
+  '  writeFileSync(join(out, "child.pid"), `${child.pid}\\n`);',
+  '  writeFileSync(join(out, "held.pid"), `${process.pid}\\n`);',
+  '  writeFileSync(join(out, "held.on"), "");',
+  "}, 20);",
+  "",
+].join("\n");
+
+/** A command that leaves a Node process in a group of its own, with a child, whose arguments name the script it runs in the run's temporary folder, so the run's folder; its environment is the run's. It ends once the process and its child run, or once `out` is gone. The ids stand in `held.pid` and `child.pid` of `out`. */
+export function leavesHeld(out: string): string {
+  writeFileSync(join(out, "held.cjs"), HELD_PROGRAM);
+  writeFileSync(join(out, "detach.cjs"), 'require("node:child_process").spawn(process.execPath, [`${process.env.TMPDIR}/held.cjs`, process.argv[2]], { detached: true, stdio: "ignore" }).unref();\n');
+  return `cp "${out}/held.cjs" "$TMPDIR/held.cjs"; ELECTRON_RUN_AS_NODE=1 "${process.execPath}" "${out}/detach.cjs" "${out}"; while [ ! -e "${out}/held.on" ] && [ -d "${out}" ]; do sleep 0.01; done`;
 }
 
-/** The age and the CPU time `ps` prints, and the end of the item. */
-export const LEFT_TIMES = "[0-9:-]+, [0-9:.]+ of CPU\\)";
+/** The id the process `name` stands with in `out`, as a command wrote it. No case signals it: Owlery ended the process, or it ends once `out` is gone. */
+export function leftPid(out: string, name: string): string {
+  return readFileSync(join(out, `${name}.pid`), "utf8").trim();
+}
 
-/** The pattern of the process a command `leaves` left in `out`, as a paragraph and a clause name it. */
-export const leftNamed = (cleanups: Cleanups, out: string, name: string): string => `${escaped(`\`/usr/bin/perl -e ${LEFT_PROGRAM} ${out} ${name}\` (pid ${leftPid(cleanups, out, name)}, running for `)}${LEFT_TIMES}`;
+/** The age and the CPU time `ps` prints. */
+export const LEFT_AGES = "[0-9:-]+, [0-9:.]+ of CPU";
+
+/** The age and the CPU time `ps` prints, and the end of the item of a process Owlery ended. */
+export const LEFT_TIMES = `${LEFT_AGES}, ended by Owlery\\)`;
+
+/** The pattern of the process a command `leaves` left in `out`, which Owlery ended, as a paragraph and a clause name it. */
+export const leftNamed = (out: string, name: string): string => `${escaped(`\`/usr/bin/perl -e ${LEFT_PROGRAM} ${out} ${name}\` (pid ${leftPid(out, name)}, running for `)}${LEFT_TIMES}`;
 
 /** The id of a process's parent as the machine's `ps` prints it, or null where no process holds the id. */
 export function parentOf(pid: number): number | null {

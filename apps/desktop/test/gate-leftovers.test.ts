@@ -1,7 +1,8 @@
 // layer: logic
 // What runs of a check's command left on the machine
 // (`src/daemon/gate-leftovers.ts`): which processes of a reading are the
-// run's, and the paragraph and the clause that name them; and which are
+// run's, and the paragraph and the clause that name them with what became of
+// each; and which are
 // earlier runs', with the words that name them inside a sentence of a run
 // again (#603), and the sentence of the architecture document that says which
 // they are. Each other case gives the module a listing of processes, or a
@@ -12,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX } from "../src/daemon/gate-folder";
-import { type Leftover, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, runLeftovers, withLeftClause } from "../src/daemon/gate-leftovers";
+import { type EndedLeftover, type Leftover, type LeftoverEnd, type MachineProcess, PROCESSES_ARGS, type ProcessesRead, earlierLeftWords, earlierLeftoversOf, leftItems, leftParagraph, leftoversOf, processesOf, processesRead, readerEnvironment, runLeftovers, withEnvironments, withLeftClause } from "../src/daemon/gate-leftovers";
 import { gateText, readGate } from "../src/daemon/inspection-records";
 import type { RunState } from "../src/daemon/run-makers";
 import { ownPath } from "./own-repository";
@@ -22,20 +23,24 @@ const RUN = { group: 500, folder: FOLDER };
 const HEAD = "0123abc0123abc0123abc0123abc0123abc01234";
 const BASE = "89abcde89abcde89abcde89abcde89abcde89abc";
 
+/** When the processes of a reading started, as `/bin/ps` prints it in the locale `C`. */
+const START = "Tue Dec  2 09:05:01 2026";
 /** A process of a reading, with the values a case names. */
-const listed = (pid: number, more: Partial<MachineProcess> = {}): MachineProcess => ({ pid, parent: 300, group: pid, state: "S", age: "00:05", cpu: "0:00.01", percent: 0, command: `/bin/sleep ${String(pid)}`, ...more });
-/** A process as a paragraph names it. */
+const listed = (pid: number, more: Partial<MachineProcess> = {}): MachineProcess => ({ pid, parent: 300, group: pid, state: "S", age: "00:05", cpu: "0:00.01", percent: 0, start: START, environment: "", command: `/bin/sleep ${String(pid)}`, ...more });
+/** A leftover as a reading gives it. */
 const left = (pid: number, command = `/bin/sleep ${String(pid)}`): Leftover => ({ pid, command, age: "00:05", cpu: "0:00.01" });
+/** A leftover as a paragraph names it, one Owlery ended where the case names no other end. */
+const ended = (pid: number, command?: string, end: LeftoverEnd = { ended: "SIGTERM" }): EndedLeftover => ({ ...left(pid, command), end });
 
 describe("the processes of a reading", () => {
   it("reads each line `/bin/ps` prints with the arguments the module gives it, and leaves out a line that does not read as a process", () => {
-    expect(PROCESSES_ARGS).toEqual(["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,command="]);
+    expect(PROCESSES_ARGS).toEqual(["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,lstart=,command="]);
     // A command line's spaces at its ends are no part of it, and a share of a core written with a comma, as a locale writes it, reads as the share with a point.
-    const text = ["  501     1   500 S        01:02   0:00.03  99.5 /bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x", "  77    76    77 Ss   1-02:03:04  12:00.00 127,6  /usr/sbin/a daemon  ", "no process here", "  12    1    12 S  00:01 0:00.00 high /bin/a", "", "  9   1   9 Z  00:01 0:00.00 0.0"].join("\n");
+    const text = ["  501     1   500 S        01:02   0:00.03  99.5 Tue Dec  2 09:05:01 2026     /bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x", "  77    76    77 Ss   1-02:03:04  12:00.00 127,6 Mon Dec 21 23:59:59 2026  /usr/sbin/a daemon  ", "no process here", "  12    1    12 S  00:01 0:00.00 high Tue Dec  2 09:05:01 2026 /bin/a", "  13    1    13 S  00:01 0:00.00 0.0 /bin/a", "", "  9   1   9 Z  00:01 0:00.00 0.0 Tue Dec  2 09:05:01 2026"].join("\n");
     expect(processesOf(text)).toEqual([
-      { pid: 501, parent: 1, group: 500, state: "S", age: "01:02", cpu: "0:00.03", percent: 99.5, command: "/bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x" },
-      { pid: 77, parent: 76, group: 77, state: "Ss", age: "1-02:03:04", cpu: "12:00.00", percent: 127.6, command: "/usr/sbin/a daemon" },
-      { pid: 9, parent: 1, group: 9, state: "Z", age: "00:01", cpu: "0:00.00", percent: 0, command: "" },
+      { pid: 501, parent: 1, group: 500, state: "S", age: "01:02", cpu: "0:00.03", percent: 99.5, start: START, environment: "", command: "/bin/sh /private/tmp/owlery-gate-AbC123/tmp/left.sh /x" },
+      { pid: 77, parent: 76, group: 77, state: "Ss", age: "1-02:03:04", cpu: "12:00.00", percent: 127.6, start: "Mon Dec 21 23:59:59 2026", environment: "", command: "/usr/sbin/a daemon" },
+      { pid: 9, parent: 1, group: 9, state: "Z", age: "00:01", cpu: "0:00.00", percent: 0, start: START, environment: "", command: "" },
     ]);
   });
 
@@ -43,12 +48,26 @@ describe("the processes of a reading", () => {
     const failed = (more: Record<string, unknown>, message = "Command failed"): Error & { code?: unknown; signal?: unknown } => Object.assign(new Error(message), more);
     expect(processesRead(failed({ code: "ENOENT" }, "spawn /bin/ps ENOENT."), "")).toEqual({ unread: "`/bin/ps` did not start: spawn /bin/ps ENOENT" });
     expect(processesRead(failed({ code: "EACCES" }, "a `quoted`\nword"), "")).toEqual({ unread: "`/bin/ps` did not start: a 'quoted' word" });
-    expect(processesRead(failed({ code: 1 }), "  1 0 1 S 00:01 0:00.00 0.3 /sbin/launchd")).toEqual({ unread: "`/bin/ps` exited with code 1" });
+    expect(processesRead(failed({ code: 1 }), "  1 0 1 S 00:01 0:00.00 0.3 Tue Dec  2 09:05:01 2026 /sbin/launchd")).toEqual({ unread: "`/bin/ps` exited with code 1" });
     expect(processesRead(failed({ code: null, signal: "SIGTERM" }), "")).toEqual({ unread: "the signal SIGTERM ended `/bin/ps`" });
     expect(processesRead(failed({ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }), "")).toEqual({ unread: "`/bin/ps` printed more than Owlery reads" });
     expect(processesRead(null, "")).toEqual({ unread: "`/bin/ps` printed no line that reads as a process" });
     expect(processesRead(null, "nothing\n")).toEqual({ unread: "`/bin/ps` printed no line that reads as a process" });
-    expect(processesRead(null, "  1 0 1 S 00:01 0:00.00 0.3 /sbin/launchd\n")).toEqual({ processes: [{ pid: 1, parent: 0, group: 1, state: "S", age: "00:01", cpu: "0:00.00", percent: 0.3, command: "/sbin/launchd" }] });
+    expect(processesRead(null, "  1 0 1 S 00:01 0:00.00 0.3 Tue Dec  2 09:05:01 2026 /sbin/launchd\n")).toEqual({ processes: [{ pid: 1, parent: 0, group: 1, state: "S", age: "00:01", cpu: "0:00.00", percent: 0.3, start: START, environment: "", command: "/sbin/launchd" }] });
+  });
+});
+
+describe("the environments of a reading", () => {
+  it("are what follows a process's command line on the line of its id and its start, so words of its own arguments are no environment, and none is read for one that has another start or another command line by then, or that the system shows none of (H2 of #1761)", () => {
+    const text = [`  501 ${START}     node a.js TMPDIR=/arg HOME=/h TMPDIR=/env `, `  502 ${START} node b.js A=1`, `  503 ${START} node c.js x A=1`, `  504 Tue Dec  2 09:05:02 2026 node d.js A=1`, `  505 ${START} /bin/sh e.sh`, "no process here"].join("\n");
+    const processes = [listed(501, { command: "node a.js TMPDIR=/arg" }), listed(502, { command: "node b" }), listed(503, { command: "node c.js y" }), listed(504, { command: "node d.js" }), listed(505, { command: "/bin/sh e.sh" }), listed(506), listed(507, { command: "" })];
+    expect(withEnvironments(processes, text).map(({ environment }) => environment)).toEqual([" HOME=/h TMPDIR=/env", "", "", "", "", "", ""]);
+  });
+
+  it("are read under the locale of times `C`, with the locale of characters the person's own (H2 of #1761)", () => {
+    expect(readerEnvironment({ A: "1", LANG: "ko_KR.UTF-8" })).toEqual({ A: "1", LANG: "ko_KR.UTF-8", LC_ALL: "", LC_CTYPE: "ko_KR.UTF-8", LC_TIME: "C" });
+    expect(readerEnvironment({ LANG: "C", LC_ALL: "fr_FR.UTF-8", LC_CTYPE: "de_DE.UTF-8" })).toMatchObject({ LC_ALL: "", LC_CTYPE: "fr_FR.UTF-8", LC_TIME: "C" });
+    expect(readerEnvironment({ LC_CTYPE: "de_DE.UTF-8", LANG: "C" }).LC_CTYPE).toBe("de_DE.UTF-8");
   });
 });
 
@@ -105,14 +124,20 @@ describe("the leftovers of a run", () => {
 
 describe("the words that name the leftovers", () => {
   it("are a paragraph of one line for the run below and for the earlier run, with `process` for one and `processes` for more, and none where the run left nothing (H2)", () => {
-    expect(leftParagraph({ left: [left(501)] }, "below")).toBe("Once its command had ended, the run below left 1 process running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU).");
-    expect(leftParagraph({ left: [left(501), left(502)] }, "earlier")).toBe("Once its command had ended, the earlier run left 2 processes running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU); `/bin/sleep 502` (pid 502, running for 00:05, 0:00.01 of CPU).");
+    expect(leftParagraph({ left: [ended(501)] }, "below")).toBe("Once its command had ended, the run below left 1 process running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU, ended by Owlery).");
+    expect(leftParagraph({ left: [ended(501), ended(502)] }, "earlier")).toBe("Once its command had ended, the earlier run left 2 processes running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU, ended by Owlery); `/bin/sleep 502` (pid 502, running for 00:05, 0:00.01 of CPU, ended by Owlery).");
     expect([leftParagraph({ left: [] }, "below"), leftParagraph({ left: [] }, "earlier")]).toEqual([null, null]);
   });
 
+  it("say of each leftover what became of it: ended by Owlery, ended with SIGKILL, or not ended and why (H3 of #1761)", () => {
+    const why = ["nothing shows that the run started it", "it belongs to a run that still runs", "the processes were not read again", "the system refused the signal", "it still ran after SIGKILL"] as const;
+    const said = leftItems([ended(1), ended(2, undefined, { ended: "SIGKILL" }), ...why.map((not, index) => ended(index + 3, undefined, { not }))]);
+    expect(said.split("; ").map((item) => /0:00\.01 of CPU, (.*)\)$/u.exec(item)?.[1])).toEqual(["ended by Owlery", "ended by Owlery with SIGKILL", ...why.map((not) => `not ended: ${not}`)]);
+  });
+
   it("are a clause after the failure of a run that left a process, and the failure alone where it left none (H3)", () => {
-    expect(withLeftClause("the command exited with code 3", { left: [left(501)] })).toBe("the command exited with code 3, and once its command had ended it left 1 process running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU)");
-    expect(withLeftClause("the command exited with code 3", { left: [left(501), left(502)] })).toMatch(/^the command exited with code 3, and once its command had ended it left 2 processes running: `\/bin\/sleep 501` .*; `\/bin\/sleep 502` /u);
+    expect(withLeftClause("the command exited with code 3", { left: [ended(501)] })).toBe("the command exited with code 3, and once its command had ended it left 1 process running: `/bin/sleep 501` (pid 501, running for 00:05, 0:00.01 of CPU, ended by Owlery)");
+    expect(withLeftClause("the command exited with code 3", { left: [ended(501), ended(502)] })).toMatch(/^the command exited with code 3, and once its command had ended it left 2 processes running: `\/bin\/sleep 501` .*; `\/bin\/sleep 502` /u);
     expect(withLeftClause("the command exited with code 3", { left: [] })).toBe("the command exited with code 3");
   });
 
@@ -124,24 +149,28 @@ describe("the words that name the leftovers", () => {
   });
 
   it("name the first ten leftovers and the count of the rest (S6)", () => {
-    const many = Array.from({ length: 12 }, (_, index) => left(index + 1));
+    const many = Array.from({ length: 12 }, (_, index) => ended(index + 1));
     const items = leftItems(many);
     expect(items.split("; ")).toHaveLength(11);
     expect(items).toContain("`/bin/sleep 10` (pid 10, ");
     expect(items).not.toContain("`/bin/sleep 11`");
-    expect(items.endsWith("0:00.01 of CPU); and 2 more")).toBe(true);
-    expect(leftItems(many.slice(0, 10)).endsWith("0:00.01 of CPU)")).toBe(true);
-    expect(leftParagraph({ left: many }, "below")).toMatch(/^Once its command had ended, the run below left 12 processes running: .*; and 2 more\.$/u);
+    // The rest are counted, with the id of each Owlery ended among them.
+    expect(items.endsWith("0:00.01 of CPU, ended by Owlery); and 2 more (Owlery ended pids 11 and 12)")).toBe(true);
+    const mixed = many.map((each) => (each.pid === 3 || each.pid === 11 ? ended(each.pid, undefined, { not: "the system refused the signal" }) : each));
+    expect(leftItems(mixed).endsWith("; and 2 more (Owlery ended pid 12)")).toBe(true);
+    expect(leftItems(many.map(({ pid }) => ended(pid, undefined, { not: "the system refused the signal" }))).endsWith("; and 2 more")).toBe(true);
+    expect(leftItems(many.slice(0, 10)).endsWith("0:00.01 of CPU, ended by Owlery)")).toBe(true);
+    expect(leftParagraph({ left: many }, "below")).toMatch(/^Once its command had ended, the run below left 12 processes running: .*; and 2 more \(Owlery ended pids 11 and 12\)\.$/u);
   });
 
   it("name a command whose arguments hold a backtick, a fence of three, a line break, a tab or a comment's opener by a text that holds none of the first four, cut to its first 200 characters, and the record's reader reads the paragraph as prose (S5)", () => {
     const command = "/bin/sh -c loop x `a` ``` l1\nl2\tt <!-- y";
-    const paragraph = leftParagraph({ left: [left(501, command)] }, "below") ?? "";
-    expect(paragraph).toBe("Once its command had ended, the run below left 1 process running: `/bin/sh -c loop x 'a' ''' l1 l2 t <!-- y` (pid 501, running for 00:05, 0:00.01 of CPU).");
+    const paragraph = leftParagraph({ left: [ended(501, command)] }, "below") ?? "";
+    expect(paragraph).toBe("Once its command had ended, the run below left 1 process running: `/bin/sh -c loop x 'a' ''' l1 l2 t <!-- y` (pid 501, running for 00:05, 0:00.01 of CPU, ended by Owlery).");
     expect(paragraph.split("`")).toHaveLength(3);
     const long = `/bin/${"a".repeat(300)}`;
-    expect(leftItems([left(1, long)])).toBe(`\`${long.slice(0, 200)}…\` (pid 1, running for 00:05, 0:00.01 of CPU)`);
-    expect(leftItems([left(1, long.slice(0, 200))])).toBe(`\`${long.slice(0, 200)}\` (pid 1, running for 00:05, 0:00.01 of CPU)`);
+    expect(leftItems([ended(1, long)])).toBe(`\`${long.slice(0, 200)}…\` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)`);
+    expect(leftItems([ended(1, long.slice(0, 200))])).toBe(`\`${long.slice(0, 200)}\` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)`);
     // The record holds the paragraph as prose: the reader refuses no line, and reads one run.
     const text = gateText(null, "1-x", { head: HEAD, base: BASE }, null, null, paragraph);
     expect(readGate(text).refusals).toEqual([]);
@@ -150,19 +179,19 @@ describe("the words that name the leftovers", () => {
   });
 
   it("name a command line with the home folder, with any `/` at its end taken off, written `~` wherever no letter, digit, `.`, `_` or `-` follows it, before the cut, and leave a folder whose name begins with the home folder's name as it stands; the paragraph and the clause write the home folder of the process that writes them so (round-1#1, round-2#1)", () => {
-    expect(leftItems([left(1, "/Users/x/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x.bak /Users/x-old /Users/x")], "/Users/x")).toBe("`~/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x.bak /Users/x-old ~` (pid 1, running for 00:05, 0:00.01 of CPU)");
-    expect(leftItems([left(1, "/usr/bin/find /Users/x -name a --path=/Users/x:/bin '/Users/x'")], "/Users/x/")).toBe("`/usr/bin/find ~ -name a --path=~:/bin '~'` (pid 1, running for 00:05, 0:00.01 of CPU)");
+    expect(leftItems([ended(1, "/Users/x/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x.bak /Users/x-old /Users/x")], "/Users/x")).toBe("`~/.owlery/worktrees/r/b/node_modules/.bin/esbuild --service /Users/xy/a /Users/x.bak /Users/x-old ~` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)");
+    expect(leftItems([ended(1, "/usr/bin/find /Users/x -name a --path=/Users/x:/bin '/Users/x'")], "/Users/x/")).toBe("`/usr/bin/find ~ -name a --path=~:/bin '~'` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)");
     // A home folder whose name holds characters a pattern reads as more is matched as the characters it holds.
-    expect(leftItems([left(1, "/Users/a.b+c/x /Users/aXbbc/y")], "/Users/a.b+c")).toBe("`~/x /Users/aXbbc/y` (pid 1, running for 00:05, 0:00.01 of CPU)");
-    expect(leftItems([left(1, "/Users/a(b/x")], "/Users/a(b")).toBe("`~/x` (pid 1, running for 00:05, 0:00.01 of CPU)");
+    expect(leftItems([ended(1, "/Users/a.b+c/x /Users/aXbbc/y")], "/Users/a.b+c")).toBe("`~/x /Users/aXbbc/y` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)");
+    expect(leftItems([ended(1, "/Users/a(b/x")], "/Users/a(b")).toBe("`~/x` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)");
     // The home folder is written `~` before the cut, so the cut counts the characters the record holds.
     const long = `/Users/x/${"a".repeat(300)}`;
-    expect(leftItems([left(1, long)], "/Users/x")).toBe(`\`~/${"a".repeat(198)}…\` (pid 1, running for 00:05, 0:00.01 of CPU)`);
-    for (const none of ["", "/"]) expect(leftItems([left(1, "/Users/x/a")], none)).toBe("`/Users/x/a` (pid 1, running for 00:05, 0:00.01 of CPU)");
-    const mine = left(1, `${homedir()}/.owlery/worktrees/r/b/run.sh`);
+    expect(leftItems([ended(1, long)], "/Users/x")).toBe(`\`~/${"a".repeat(198)}…\` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)`);
+    for (const none of ["", "/"]) expect(leftItems([ended(1, "/Users/x/a")], none)).toBe("`/Users/x/a` (pid 1, running for 00:05, 0:00.01 of CPU, ended by Owlery)");
+    const mine = ended(1, `${homedir()}/.owlery/worktrees/r/b/run.sh`);
     expect(leftParagraph({ left: [mine] }, "below")).toContain("`~/.owlery/worktrees/r/b/run.sh` (pid 1, ");
     expect(withLeftClause("the command exited with code 3", { left: [mine] })).toContain("`~/.owlery/worktrees/r/b/run.sh` (pid 1, ");
-    expect(leftParagraph({ left: [left(1, `/usr/bin/find ${homedir()} -name a`)] }, "below")).not.toContain(homedir());
+    expect(leftParagraph({ left: [ended(1, `/usr/bin/find ${homedir()} -name a`)] }, "below")).not.toContain(homedir());
   });
 });
 

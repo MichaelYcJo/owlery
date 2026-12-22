@@ -28,11 +28,12 @@ import { GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, typ
 import { type FailedRunText, type KeptFailure, keptRunOf } from "./gate-failure-stages";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
-import { type Leftovers, type ProcessesRead, earlierLeftWords, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
+import { type Leftovers, type ReadProcesses, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
+import { endRunLeftovers } from "./leftover-ends";
 import { inspectionRowsStop } from "./memo-hold";
 import type { Held, RepositoryStore } from "./repositories";
 import { gateOwed, recordFailed, recordGate } from "./stage-records";
@@ -76,7 +77,7 @@ export interface GateOptions {
   gateLimitMs?: number;
   gateOutputChars?: number;
   gateFolderParent?: string;
-  readProcesses?: () => Promise<ProcessesRead>;
+  readProcesses?: ReadProcesses;
 }
 
 /** The state of the daemon the gate reads and writes that other subjects share, and the acts of other subjects it calls, each by name. */
@@ -228,17 +229,19 @@ export class GateSubject {
    * stage with the reader's sentence. A folder that cannot be made fails the
    * stage before the run asks for its turn. Once the command has ended, and
    * before the folder is removed, the daemon reads the machine's processes
-   * once and lists each the run left, one still in the group the command's
-   * shell led or one whose arguments name the run's folder
-   * (`gate-leftovers.ts#runLeftovers`): a passing run's record names them in
-   * a paragraph directly above its run block, below its notes, and a failed
-   * run's failure names them in a clause (`gate-leftovers.ts#leftParagraph`,
-   * `gate-leftovers.ts#withLeftClause`). It ends none of them, and a run the
-   * daemon's close ended lists nothing. The run is held as running while the
-   * processes are read, so a stop or the daemon's close that comes then
-   * commits nothing and runs nothing once more: a stop fails the stage
-   * (`gate-stage.ts#stopRead`), and a close ends the chain as a close does
-   * below, the stage stored as working. The folder is removed
+   * and lists each the run left, one still in the group the command's shell
+   * led or one whose arguments name the run's folder, ends each that is shown
+   * to come from the run, and leaves every other running
+   * (`leftover-ends.ts#endRunLeftovers`): a passing run's record names them,
+   * with what became of each, in a paragraph directly above its run block,
+   * below its notes, and a failed run's failure names them so in a clause
+   * (`gate-leftovers.ts#leftParagraph`, `gate-leftovers.ts#withLeftClause`).
+   * A run the daemon's close ended lists nothing. The run is held as running
+   * while the processes are read and ended, so a stop or the daemon's close
+   * that comes then commits nothing and runs nothing once more: a stop lets
+   * the ending finish and fails the stage (`gate-stage.ts#stopRead`), and a
+   * close sends no further signal and ends the chain as a close does below,
+   * the stage stored as working. The folder is removed
    * with all it holds once the run ends, whatever ended it, before the stage
    * gives its result; a run the daemon's close ended removes it after its
    * command has ended, and the close does not wait for that removal, so a
@@ -433,8 +436,8 @@ export class GateSubject {
         throw new ChainStop("the daemon closed");
       }
       const stoppedAtEnd = gate.stopped;
-      // What the command left still running is read once, before the run's folder is removed, and a command that did not start left nothing. The gate is held while the reading runs, so a stop or the daemon's close then finds it.
-      const reading = await runLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, this.options.readProcesses);
+      // What the command left still running is read, and ended where it is shown to come from the run, before the run's folder is removed; a command that did not start left nothing. The gate is held meanwhile, so a stop or the daemon's close then finds it, and a daemon that closed sends no further signal.
+      const reading = await endRunLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, { read: this.options.readProcesses, stopped: () => this.closed });
       this.gates.delete(item.id);
       if (this.closed) {
         enter("failed", "daemon");

@@ -29,7 +29,7 @@ import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
-import { type Leftovers, type RunReading, earlierLeftWords, leftParagraph, runLeftovers, withLeftClause } from "./gate-leftovers";
+import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
 import type { SignalHold } from "./chain-command-signals";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { backSection, bodyRecords, inspectionSection } from "./github";
@@ -38,6 +38,7 @@ import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
+import { type EndedReading, endRunLeftovers } from "./leftover-ends";
 import { inspectionRowsStop } from "./memo-hold";
 import { ModelOutcomes } from "./model-outcomes";
 import { type RouteModels, type Rung, StageModelsStore, modelFor, modelRecord, stagesInForce } from "./stage-models";
@@ -522,10 +523,11 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * refusal, so that refusal's sentence reaches the error output only where
  * it comes first. The daemon is told nothing of the folder. Once each run's
  * command has ended, and before its folder is removed, it reads the
- * machine's processes once and lists each the run left, one still in the
- * group the command's shell led or one whose arguments name the run's
- * folder (`gate-leftovers.ts#runLeftovers`), and ends none of them. Where
- * the run runs once more, it says on the error output, before the second
+ * machine's processes and lists each the run left, one still in the group
+ * the command's shell led or one whose arguments name the run's folder, ends
+ * each that is shown to come from the run, and leaves every other running
+ * (`leftover-ends.ts#endRunLeftovers`). A signal that comes while it ends
+ * them lets no further one go to a leftover. Where the run runs once more, it says on the error output, before the second
  * run asks for its turn, that the check runs once more, alone
  * (`chain/says.ts#gateAgainSays`), as the daemon's chain says it while its
  * second run waits and runs; that line, the sentence of the earlier run and
@@ -595,8 +597,8 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
  * One run of the check named `check` in its turn on the machine, alone where it is
  * the second: why it failed, with the clause of what it left, or null where
  * it passed, with what it printed, the text it left in its notes file and
- * the processes it left once its command had ended, read before its folder
- * is removed, and, where a first run's command
+ * the processes it left once its command had ended, read, and ended where they
+ * are shown to come from the run, before its folder is removed, and, where a first run's command
  * ended with a code or a signal while the daemon read the machine as over
  * its load, what it hands the second run: the sentence of that earlier run
  * and the words of what earlier runs left in the same reading, so it runs
@@ -614,7 +616,7 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   let folder: GateFolder | undefined;
   let held: SignalHold | undefined;
   let noted: string | null;
-  let reading: RunReading;
+  let reading: EndedReading;
   try {
     try {
       run = await gateOwed(place, standing, base, check);
@@ -639,8 +641,8 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     noted = folder.notes();
     told = true;
     ran = await turn.end({ exitCode: end.exitCode, peakMemory: memory.stop() });
-    // What the command left still running is read once, before the run's folder is removed, and a command that did not start left nothing.
-    reading = await runLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder });
+    // What the command left still running is read, and ended where it is shown to come from the run, before the run's folder is removed; a command that did not start left nothing. Once a signal ends this command, no further one goes to a leftover.
+    reading = await endRunLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, { stopped: () => (held?.signal() ?? null) !== null });
   } finally {
     held?.release();
     await folder?.remove();
