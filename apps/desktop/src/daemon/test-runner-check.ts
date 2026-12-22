@@ -19,10 +19,12 @@ const nameOf = (entry: unknown): unknown => (isRecord(entry) ? (entry.__typename
 
 /**
  * The entries of the check `name` that are read: each whose name equals it
- * byte for byte, less each one a rerun replaced. An entry is replaced only
- * where another entry of the name, of the same workflow and the same event,
- * began later in another workflow run, the run being the one its
- * `detailsUrl` names. So two jobs of one run are both read, as is an entry
+ * byte for byte, less each one a rerun replaced. Every entry of a workflow
+ * run is replaced where another run of the same workflow and the same event
+ * holds an entry of the name and began later, the run being the one an
+ * entry's `detailsUrl` names. A run began when the first of its entries of
+ * the name began, so a job of an earlier run that started late replaces
+ * nothing of a later run. Two jobs of one run are both read, as is an entry
  * whose address names no run, a commit status among them. Where `runs` does
  * not give the workflow and the event of one run of the check, none is
  * replaced, so an earlier failure holds.
@@ -33,8 +35,10 @@ function entriesRead(rollup: readonly unknown[], name: string, runs: RunnerRuns)
     return { entry, run: at?.run, of: at === null ? undefined : runs.get(at.job), began: startedAt(entry as Record<string, unknown>) };
   });
   if (named.some(({ run, of }) => run !== undefined && of === undefined)) return named.map(({ entry }) => entry);
+  /** When a workflow run began, by the first of the check's jobs in it to begin. */
+  const runBegan = (run: string | undefined): number => Math.min(...named.filter((each) => each.run === run).map(({ began }) => began));
   // An entry that names no run has no workflow and event either, so it is equal to none that names one.
-  return named.filter((one) => !named.some((other) => other.run !== one.run && other.of === one.of && other.began > one.began)).map(({ entry }) => entry);
+  return named.filter((one) => !named.some((other) => other.of === one.of && runBegan(other.run) > runBegan(one.run))).map(({ entry }) => entry);
 }
 
 /** The state one entry of the check gives: a check run's by its `status` and `conclusion`, a cancelled job that no runner took and whose rerun the watch still waits for (`waits`) being `pending`; a commit status's by its `state`; and `failed` for every value not named here, and for an entry that is neither. */

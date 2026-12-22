@@ -104,6 +104,9 @@ describe("the state of the check that runs a repository's suite", () => {
     expect(stateOf([job(1, 1, "SUCCESS", 1), job(1, 2, "FAILURE", 2)], same)).toBe("failed");
     // A later run replaces both jobs of the earlier one.
     expect(stateOf([job(1, 1, "FAILURE", 1), job(1, 2, "SUCCESS", 2), job(2, 3, "SUCCESS", 3)], same)).toBe("passed");
+    // A job of the older run that began after the newer run did replaces nothing of the newer one.
+    const overlap = runsOf({ 1: [7, "pull_request"], 2: [7, "pull_request"], 3: [7, "pull_request"], 4: [7, "pull_request"] });
+    expect(stateOf([job(1, 1, "SUCCESS", 1), job(1, 2, "SUCCESS", 9), job(2, 3, "FAILURE", 3), job(2, 4, "SUCCESS", 6)], overlap)).toBe("failed");
   });
 
   it("reads the workflow's id and the event of each check run through one call where the check's entries name two workflow runs, makes none otherwise, and gives none where the call fails or a run gives no workflow or no event (acceptance row 10 of #1795)", async () => {
