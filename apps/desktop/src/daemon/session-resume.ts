@@ -115,7 +115,8 @@ export interface VerdictReads {
  * starts from nobody's reading, where the verdict names no session or a
  * commit the repository does not hold (`reads` null), where the branch no
  * longer holds the commit it read, and where a review round read the branch
- * after it: the inspector then audits as a first run does.
+ * after it. What the new session is handed is
+ * `stage-records.ts#inspectionStage`'s.
  */
 export function earlierInspection(standing: Pick<Standing, "verdicts">, reads: VerdictReads | null): EarlierInspection | null {
   const session = standing.verdicts.at(-1)?.inspectedBy ?? null;
