@@ -322,7 +322,7 @@ describe("the settle the daemon starts in a release's close", () => {
     expect([held.state, held.close?.liftedBy]).toEqual(["closing", undefined]);
   });
 
-  it("keeps the hold lifted where the release's pull request opens again while the settle's of the tip reads closed, and begins it again where it opens again at a tip whose settle has none (#1739's A6)", async () => {
+  it("keeps the hold lifted where the release's pull request opens again while the settle's of the tip reads closed, also once the branch moved past that tip, and begins it again where it opens again at a tip whose settle has none (#1739's A6)", async () => {
     const w = await settling({ release: CLOSING });
     w.set("branch-92", BRANCH);
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
@@ -336,14 +336,14 @@ describe("the settle the daemon starts in a release's close", () => {
     await newest(releaseClosed);
     w.drop("closed-92");
     await newest(settleClosed);
+    // The settle's closed pull request keeps the hold lifted from here on, also once the branch moved past its tip. Pull request #85 holds the settle of the new tip, so no settle begins the hold.
+    openInto(w, 85);
+    tipMoved(w.repo);
     const reads = w.reads();
     await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
     expect(run.holds().filter((since) => typeof since === "number")).toEqual([]);
     w.set("closed-92", "");
     await newest(releaseClosed);
-    // Pull request #85 holds the settle of the new tip, so the release's own pull request is what begins the hold.
-    openInto(w, 85);
-    tipMoved(w.repo);
     w.drop("closed-92");
     await newest((release) => typeof release.close?.holdsSince === "number");
   });
