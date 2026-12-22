@@ -22,6 +22,15 @@ import { usageSum } from "./usage-sums";
  */
 export const RESUME_CONTEXT = 200_000;
 
+/**
+ * How long after a session's entry ended its agent's own last write to the
+ * conversation may stand, so that a later one is somebody else's. Claude Code
+ * 2.1.354 wrote its last line 2 to 19 ms after the result a session's entry
+ * ends at, over starts alone and twelve at once (measured 2026-12-22). A
+ * write that comes later than this makes one round start on a new session.
+ */
+export const LAST_WRITE_MS = 1000;
+
 /** The stage of the chain a later one may go on from: its kind and round, and the commit its committed record says it read. */
 export interface EarlierStage {
   kind: ChainStageKind;
@@ -35,19 +44,19 @@ export interface MayResume {
   prompt: StagePrompt;
 }
 
-/** The conversation a start goes on with, by its id, and what its earlier starts used together, which the adapter takes away from what the agent reports. */
+/** The conversation a start goes on with, by its id, what its earlier starts used together, which the adapter takes away from what the agent reports, and the daemon's clock when its newest entry ended. */
 export interface ResumedConversation {
   conversation: string;
   used: Usage | null;
+  endedAt: number;
 }
 
-/** What the stage would be started under: the daemon's clock, the account's id or null for none, the model or null for the agent's own default, the digest of the rules (`adapters/adapter.ts#RoleAdapter.rulesOf`) or null where the adapter goes on with no conversation, and whether the account's folder keeps a conversation. */
+/** What the stage would be started under: the daemon's clock, the account's id or null for none, the model or null for the agent's own default, and the digest of the rules (`adapters/adapter.ts#RoleAdapter.rulesOf`) or null where the adapter goes on with no conversation or can name none. */
 export interface StartGiven {
   now: number;
   accountId: number | null;
   model: string | null;
   rules: string | null;
-  keeps: (conversation: string) => boolean;
 }
 
 /**
@@ -75,8 +84,8 @@ export function roundMayResume(step: Pick<Extract<Step, { is: "round" }>, "round
 }
 
 /**
- * The conversation a stage goes on with, or null where it starts on a new
- * one. `entries` is the work item's entries of the ledger, in the order they
+ * The conversation a stage goes on with, as far as the ledger and the start
+ * say, or null where it starts on a new one. `entries` is the work item's entries of the ledger, in the order they
  * were added. The conversation is the session of the newest entry of the
  * earlier stage, and the stage goes on with it only where each of these
  * holds: that entry's run started on the commit the stage's record names; no
@@ -85,12 +94,15 @@ export function roundMayResume(step: Pick<Extract<Step, { is: "round" }>, "round
  * from; no later entry of the stage's kind is one the daemon's end cut before
  * its session was named, which may have gone on with the conversation and
  * could not say so (`chain-restart.ts#cutEntry`); its context stands within
- * `RESUME_CONTEXT`, and the provider keeps it past now; its account, its
- * model and its rules are the ones this start would be given; and the
- * account's folder keeps the conversation. The time the provider keeps the
- * context is compared as the entry holds it, with no margin: past it the
- * context is written to the cache once more, which costs money once and
- * changes nothing the stage reads.
+ * `RESUME_CONTEXT`, and the provider keeps it past now; and its account, its
+ * model and its rules are the ones this start would be given. The time the
+ * provider keeps the context is compared as the entry holds it, with no
+ * margin: past it the context is written to the cache once more, which costs
+ * money once and changes nothing the stage reads. An account is compared by
+ * its id, so a person's sign-in to another login under the same account is
+ * not seen here. What the ledger cannot say, whether the conversation still
+ * stands as the entry left it, is read as the session starts
+ * (`daemon-role-sessions.ts#RoleSessionsSubject.startAnewWhereTaken`).
  */
 export function resumeOf(earlier: EarlierStage, entries: readonly LedgerEntry[], start: StartGiven): ResumedConversation | null {
   const ran = entries.findLast(({ chain }) => chain?.kind === earlier.kind && chain.round === earlier.round);
@@ -102,6 +114,5 @@ export function resumeOf(earlier: EarlierStage, entries: readonly LedgerEntry[],
   const kept = ran.kept ?? null;
   if (kept === null || kept.context > RESUME_CONTEXT || kept.until <= start.now) return null;
   if ((ran.account?.id ?? null) !== start.accountId || (ran.model ?? null) !== start.model || kept.rules !== start.rules) return null;
-  if (!start.keeps(conversation)) return null;
-  return { conversation, used: usageSum(entries.flatMap(({ session, usage }) => (session === conversation && usage !== null ? [usage] : []))) };
+  return { conversation, endedAt: ran.endedAt, used: usageSum(entries.flatMap(({ session, usage }) => (session === conversation && usage !== null ? [usage] : []))) };
 }

@@ -99,6 +99,7 @@ export function wireSessions(root: Wiring): void {
     idleWaits: root.idleWaits,
     accountsSubject: parts.accountsSubject,
     machine: parts.machine,
+    resume: parts.resume,
     isClosed: root.isClosed,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     broadcast: (message) => parts.clientsSubject.broadcast(message),

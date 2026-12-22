@@ -76,7 +76,7 @@ export interface ChainStageUses {
   /** Reads a work item's workflow at a commit (`workflow-choice.ts#workflowReader`). */
   workflowOf: WorkflowReader;
   /** The acts of other subjects the chain's stage calls, by the name the root holds each subject under. */
-  roleSessions: Pick<RoleSessionsSubject, "writableOf" | "beginHeadless" | "agentLooked">;
+  roleSessions: Pick<RoleSessionsSubject, "writableOf" | "beginHeadless">;
   word: Pick<WordSubject, "inWorktree">;
   pullRequest: Pick<PullRequestSubject, "commandEnvironment">;
   chainStart: Pick<ChainStartSubject, "chainSet">;
@@ -220,12 +220,11 @@ export class ChainStageSubject {
    * whatever the account's values say, so the chain stops and no reset
    * starts again what the stop ended. `mayResume` is what a stage that may go
    * on from an earlier session is started with, and null for each other
-   * stage: whether it does is decided as its session begins
+   * stage: whether it does is decided as its session begins and as it starts
    * (`daemon-role-sessions.ts#RoleSessionsSubject.beginHeadless`), and a
    * session that goes on and fails fails the stage as any other does.
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null): Promise<T> {
-    if (mayResume !== null) await this.roleSessions.agentLooked();
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
     const read = await this.launchReads(worktree, directory, role.stage);
     const held = this.store.workItem(workItemId);

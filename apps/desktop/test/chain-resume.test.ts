@@ -3,22 +3,32 @@
 // the round before it, end to end through a daemon on the fake adapter: the
 // conversation and the prompt a round's session is started with, what its
 // entry of the ledger names, the refusal of a conversation the agent lost, a
-// folder that keeps none, and a daemon that has just started. Under which
-// conditions a round goes on is decided in `src/daemon/session-resume.ts`,
-// whose cases are calls in `session-resume.test.ts`. Every session runs on
+// folder that keeps none, a conversation somebody else took up, the clock,
+// the model and the account the daemon hands the decision, a definition of
+// the repository's own, and a daemon that has just started. What the ledger
+// decides is decided in `src/daemon/session-resume.ts`, whose cases are calls
+// in `session-resume.test.ts`. Every session runs on
 // the fake adapter, on a temporary repository, and no case starts an agent.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { FAKE_RULES, type FakeAdapter, type FakeAdapterOptions } from "../src/daemon/adapters/fake";
-import { resumedRoundLine } from "../src/daemon/session-resume";
+import type { Daemon } from "../src/daemon/daemon";
+import type { RoleSessionsSubject } from "../src/daemon/daemon-role-sessions";
+import type { MachineReader } from "../src/daemon/machine";
+import { LAST_WRITE_MS, resumedRoundLine } from "../src/daemon/session-resume";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import { fixes, givenRound, type Roles, roles, roundRecord } from "./chain-roles";
 import { client, stageWorld, standing } from "./chain-run";
-import { type Cleanups, NOW } from "./chain-work-item";
+import { type Cleanups, commitAll, NOW, write } from "./chain-work-item";
 import { temporaryFolder } from "./claude-adapter-cases";
+import { BUNDLE } from "./daemon-role-sessions-cases";
+import { until } from "./waits";
 import { world } from "./worlds";
+
+/** The daemon's role sessions, for an agent that holds a place on the machine and belongs to no work item. */
+const roleSessionsOf = (d: Daemon): RoleSessionsSubject => (d as unknown as { parts: { roleSessions: RoleSessionsSubject } }).parts.roleSessions;
 
 const cleanups: Cleanups = [];
 afterEach(async () => {
@@ -33,11 +43,18 @@ describe("a verifying round that goes on from the round before it", () => {
   /** The work item `Cleared work`, built once for the file. */
   const builtWork = world(() => stageWorld("built"));
 
-  /** A default login's folder that keeps the conversations given. */
+  /** Writes the conversation's transcript in a login's folder, last written at the time given. */
+  function written(login: string, conversation: string, at: number): void {
+    const file = join(login, "projects", "work", `${conversation}.jsonl`);
+    writeFileSync(file, "");
+    utimesSync(file, at / 1000, at / 1000);
+  }
+
+  /** A login's folder that keeps the conversations given, each last written as late as its own session may have. */
   function loginKeeping(...conversations: string[]): string {
     const folder = temporaryFolder();
     mkdirSync(join(folder, "projects", "work"), { recursive: true });
-    for (const conversation of conversations) writeFileSync(join(folder, "projects", "work", `${conversation}.jsonl`), "");
+    for (const conversation of conversations) written(folder, conversation, NOW + LAST_WRITE_MS);
     return folder;
   }
 
@@ -94,7 +111,125 @@ describe("a verifying round that goes on from the round before it", () => {
       expect(await c.startChain(id)).toBe("done");
       await c.chain(id, "rested");
       expect(rounds(adapter).map(({ resume }) => resume)).toEqual([undefined, undefined]);
+      expect(rounds(adapter)[1]!.prompt).not.toContain(resumedRoundLine(1));
     }
+  });
+
+  /** A proofer with one finding in each round before `last`, each fixed after it, so the chain runs rounds 1 to `last`. */
+  const upTo = (last: number): Roles["proofer"] => ({ round, heading, target }) => roundRecord(heading, target, round < last ? [round] : [], round === 1 ? [] : [`round-${String(round - 1)}#${String(round - 1)}`]);
+
+  it("starts each round on a new conversation, with a prompt that names no earlier session, where a process runs the round before's now, the live listing cannot be read, somebody wrote to it after its entry ended, and a process wrote to it and ended while the listing ran, and goes on with one nobody took up (S16)", async () => {
+    const login = loginKeeping("round-1", "round-2", "round-3", "round-4", "round-5");
+    let round = 1;
+    const adapter: FakeAdapter = reviewed(
+      login,
+      {
+        proofer: upTo(6),
+        crafter: (cwd, prompt) => {
+          round += 1;
+          if (round === 4) written(login, "round-3", NOW + LAST_WRITE_MS + 1);
+          return fixes(cwd, prompt);
+        },
+      },
+      {
+        running: () => {
+          if (round === 2) return [{ conversation: "round-1", pid: 4242 }];
+          if (round === 3) throw new Error("the listing did not finish");
+          if (round === 5) written(login, "round-4", NOW + LAST_WRITE_MS + 1);
+          return [{ conversation: "another", pid: 4243 }];
+        },
+      },
+    );
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter });
+    const { id } = workItems[0]!;
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect(rounds(adapter).map(({ resume }) => resume?.conversation)).toEqual([undefined, undefined, undefined, undefined, undefined, "round-5"]);
+    expect(rounds(adapter).map(({ prompt }) => prompt.includes("- This session ran round"))).toEqual([false, false, false, false, false, true]);
+    expect((await entriesOf(c, id)).map(({ session, resumed }) => [session, resumed])).toEqual([["round-1", null], ["round-2", null], ["round-3", null], ["round-4", null], ["round-5", null], ["round-5", "round-5"]]);
+    // The list of sessions shows each round the prompt it was given.
+    const listed = new Map(c.messages.flatMap((message) => (message.type === "headless" && message.headless.role?.role === "proofer" ? [[message.headless.id, message.headless.prompt] as const] : [])));
+    expect([...listed.values()].map((prompt) => prompt.includes("- This session ran round"))).toEqual([false, false, false, false, false, true]);
+  });
+
+  it("starts a round that waited for the machine on a new conversation where somebody took the round before's up during the wait (S16)", async () => {
+    const login = loginKeeping("round-1");
+    let release = (): void => {};
+    const holding = new Promise<void>((resolve) => (release = resolve));
+    let take: () => Promise<void> = () => Promise.resolve();
+    const adapter = reviewed(login, {
+      crafter: async (cwd, prompt) => {
+        if (prompt.startsWith("Hold")) return void (await holding);
+        await take();
+        return fixes(cwd, prompt);
+      },
+    });
+    const machine: MachineReader = { read: () => ({ memoryBytes: 36 * 1024 ** 3, cores: 12, performanceCores: 6, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
+    const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, machine });
+    const { id, worktree } = workItems[0]!;
+    // An agent of no work item holds the one place from the fix pass on, so round 2 waits for the machine.
+    take = async () => {
+      roleSessionsOf(d).beginForRepository(c.workItem(id)!.repoId, "Hold the place", { role: { role: "crafter", stage: "build" }, folder: worktree });
+      await until(() => adapter.starts.find(({ prompt }) => prompt.startsWith("Hold")), "the start of the agent that holds the place");
+      expect(await c.asked({ type: "setCaps", requestId: 1, agents: 1 })).toMatchObject({ type: "done" });
+    };
+    expect(await c.startChain(id)).toBe("done");
+    await c.message("headless", ({ headless }) => headless.state === "queued" && headless.prompt.includes(resumedRoundLine(1)));
+    written(login, "round-1", NOW + LAST_WRITE_MS + 1);
+    release();
+    await c.chain(id, "rested");
+    expect(rounds(adapter).map(({ resume }) => resume)).toEqual([undefined, undefined]);
+  });
+
+  it("hands the decision the model and the account the round is launched under and the daemon's clock: a round under a chosen model and an account of the person's goes on, and one after the model, the account or the cache's time changed starts a new conversation (S11, S12)", async () => {
+    const [work, home] = [1, 2].map(() => loginKeeping("round-1", "round-2", "round-3", "round-4")) as [string, string];
+    let now = NOW;
+    let change: ((round: number) => Promise<void>) | undefined;
+    let round = 1;
+    const adapter = reviewed(loginKeeping(), {
+      proofer: upTo(5),
+      crafter: async (cwd, prompt) => {
+        round += 1;
+        await change?.(round);
+        return fixes(cwd, prompt);
+      },
+    });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, now: () => now });
+    const { id } = workItems[0]!;
+    let requestId = 1;
+    const set = async (message: object): Promise<void> => expect(await c.asked({ ...message, requestId: requestId++ } as Parameters<typeof c.asked>[0])).toMatchObject({ type: "done" });
+    await set({ type: "addAccount", folder: work });
+    await set({ type: "addAccount", folder: home });
+    await set({ type: "setWorkItem", id, accountId: 1 });
+    await set({ type: "setStageModel", stage: "round", model: "sonnet" });
+    change = async (next) => {
+      if (next === 3) await set({ type: "setStageModel", stage: "round", model: "opus" });
+      if (next === 4) await set({ type: "setWorkItem", id, accountId: 2 });
+      if (next === 5) now += HOUR;
+    };
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect(rounds(adapter).map(({ model, accountDir, resume }) => [model, accountDir, resume?.conversation])).toEqual([
+      ["sonnet", work, undefined],
+      ["sonnet", work, "round-1"],
+      ["opus", work, undefined],
+      ["opus", home, undefined],
+      ["opus", home, undefined],
+    ]);
+  });
+
+  it("starts a round whose stage runs a definition of the repository's own on a new conversation, since the rule the line cites stands in the bundle's (S17)", async () => {
+    const adapter = reviewed(loginKeeping("round-1"));
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: builtWork, roleAdapter: adapter, bundleDir: BUNDLE });
+    const { id, worktree } = workItems[0]!;
+    const owlChain = JSON.parse(readFileSync(join(BUNDLE, "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+    write(worktree, "agentory/workflows/mine.json", JSON.stringify({ ...owlChain, workflow: "mine", stages: { ...owlChain.stages, round: { ...owlChain.stages.round, agent: "./agents/reviewer.md" } } }));
+    write(worktree, "agentory/workflows/mine/agents/reviewer.md", "---\nname: proofer\ndescription: The reviewer of mine\n---\nThe reviewer.\n");
+    write(worktree, "agentory/config.json", JSON.stringify({ ...(JSON.parse(readFileSync(join(worktree, "agentory/config.json"), "utf8")) as object), Workflow: "mine" }));
+    commitAll(worktree, "chore: run the work item under the workflow mine, whose round runs a definition of its own");
+    expect(await c.startChain(id)).toBe("done");
+    await c.chain(id, "rested");
+    expect(rounds(adapter).map(({ stage, resume, prompt }) => [stage?.definition, resume, prompt.includes(resumedRoundLine(1))])).toEqual([["The reviewer.\n", undefined, false], ["The reviewer.\n", undefined, false]]);
   });
 
   it("goes on with round 1's conversation in a daemon that started after round 1 ran, from the ledger and the records, and waits first for the adapter's look for its agent, which names the default login's folder (S15)", async () => {

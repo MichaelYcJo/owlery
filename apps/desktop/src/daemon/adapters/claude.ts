@@ -558,7 +558,7 @@ export function roleCheck(line: string, agent: string): { seen: boolean; failure
  * folder the adapter writes each role's rules file into; an adapter given
  * neither launches no role, and so only the refresh of an account's usage.
  * `version` is Owlery's, which the digest of a launch's rules covers
- * (`claude-roles.ts#rulesDigest`), as an empty text where none is given.
+ * (`claude-roles.ts#rulesDigest`); an adapter given none names no digest.
  */
 export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs?: number; bundleDir?: string; rulesDir?: string; version?: string } = {}): RoleAdapter {
   type Lookup = NonNullable<ReturnType<typeof parseLookup>>;
@@ -589,10 +589,10 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       throw error;
     }));
 
-  /** The rules a role's launch from a stage reads: the text of its rules file, and the digest that covers that text, the definition the stage runs, the repository's own or the bundle's file, and Owlery's version (`RoleRun.rules`). It throws where the bundle lacks a file. */
-  const rulesAt = (bundleDir: string, stage: Stage): { text: string; rules: string } => {
+  /** The rules a role's launch from a stage reads: the text of its rules file, and the digest that covers that text, the definition the stage runs, the repository's own or the bundle's file, and Owlery's version (`RoleRun.rules`), or null with no version, which stands for the documents a session opens later. It throws where the bundle lacks a file. */
+  const rulesAt = (bundleDir: string, stage: Stage): { text: string; rules: string | null } => {
     const text = rulesText(bundleDir, stage);
-    return { text, rules: rulesDigest(text, stage.definition ?? readFileSync(join(bundleDir, stage.agent), "utf8"), options.version ?? "") };
+    return { text, rules: options.version === undefined ? null : rulesDigest(text, stage.definition ?? readFileSync(join(bundleDir, stage.agent), "utf8"), options.version) };
   };
 
   /**
@@ -614,7 +614,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
    * folder of shell snapshots that `start` adds once it knows the session's
    * config folder.
    */
-  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"], resume: string | undefined): RoleLaunch & { rules: string } => {
+  const launchOf = (role: RoleStage, commands: RoleStart["commands"], scratch: string | undefined, model: RoleStart["model"], given: RoleStart["stage"], budgetUsd: RoleStart["budgetUsd"], resume: string | undefined): RoleLaunch & { rules: string | null } => {
     if (!commands) throw new Error("the Claude adapter launches a role only with the places its commands may write, and was given none");
     const { bundleDir, rulesDir } = options;
     if (!bundleDir) throw new Error("this adapter was given no role bundle, so it launches no role");
@@ -772,7 +772,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
         }
       });
       // The CLI's own process, whose resident memory the daemon reads as the agent's.
-      return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }), ...(launch === "refresh" ? {} : { rules: launch.rules }) };
+      return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }), ...(launch === "refresh" || launch.rules === null ? {} : { rules: launch.rules }) };
     },
     rulesOf(role, stage) {
       try {

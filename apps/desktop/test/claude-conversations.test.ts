@@ -164,6 +164,19 @@ describe("whether a config folder keeps a conversation", () => {
     expect(keepsIn(bare, CONVERSATION)).toBe(false);
     expect(claudeAdapter({}).keepsConversation?.(own, CONVERSATION)).toBe(true);
   });
+
+  it("keeps one with nothing written to it after a time where each transcript of its name was last written at that time or before it, and never one that stands nowhere (S16 of #1794)", () => {
+    const own = temporaryFolder();
+    const at = 1_797_900_000_000;
+    for (const [project, time] of [["first", at - 5000], ["second", at]] as const) {
+      mkdirSync(join(own, "projects", project), { recursive: true });
+      writeFileSync(join(own, "projects", project, `${CONVERSATION}.jsonl`), "");
+      utimesSync(join(own, "projects", project, `${CONVERSATION}.jsonl`), time / 1000, time / 1000);
+    }
+    const { keepsConversation } = claudeAdapter({});
+    expect([at - 1, at].map((by) => keepsConversation?.(own, CONVERSATION, by))).toEqual([false, true]);
+    expect(keepsConversation?.(own, OTHER, at)).toBe(false);
+  });
 });
 
 /** A transcript's line as Claude Code 2.1.335 writes one of a turn: its type, the conversation's id, and the fields given. */

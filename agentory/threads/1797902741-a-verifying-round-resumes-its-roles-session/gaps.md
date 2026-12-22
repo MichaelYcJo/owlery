@@ -10,4 +10,4 @@
 
 ## Not done
 
-`apps/desktop/src/daemon/main.ts` gives the adapter Owlery's version, and no case fails where that one argument is left out: the digest would then cover an empty version. A case would have to start the built daemon and derive the digest from the built bundle, and what it would catch is a session of another version read as one of the same rules, whose rules text and definition are the same bytes.
+nothing

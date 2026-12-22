@@ -87,9 +87,10 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
     },
     ...(options.logins ? { logins: options.logins } : {}),
     // A conversation is kept as Claude Code keeps one, as a stand-in transcript `<id>.jsonl` in a project folder of the folder's `projects`, so a case writes one there.
-    keepsConversation: (folder, conversation) => {
+    keepsConversation: (folder, conversation, writtenBy = Infinity) => {
       try {
-        return readdirSync(join(folder, "projects")).some((name) => existsSync(join(folder, "projects", name, `${conversation}.jsonl`)));
+        const written = readdirSync(join(folder, "projects")).flatMap((name) => statSync(join(folder, "projects", name, `${conversation}.jsonl`), { throwIfNoEntry: false })?.mtimeMs ?? []);
+        return written.length > 0 && written.every((at) => at <= writtenBy);
       } catch {
         return false;
       }

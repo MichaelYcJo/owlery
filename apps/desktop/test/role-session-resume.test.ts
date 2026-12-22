@@ -10,12 +10,12 @@
 // under the conversation's own id, and that what it reports of the whole
 // conversation becomes the second round's part alone. `OWLERY_ROLE_CLI`
 // names another binary, as in `role-session.test.ts`.
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
-import { resumedRoundLine } from "../src/daemon/session-resume";
+import { LAST_WRITE_MS, resumedRoundLine } from "../src/daemon/session-resume";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { closesBlock, givenFix, givenInspection, givenRound, judges, proofs, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
@@ -73,7 +73,7 @@ describe.skipIf(!RESUME)("a verifying round on the person's own claude, against 
     cleanups.push(() => model.close());
     const pointed = `export ANTHROPIC_BASE_URL='${model.url}'\nexport ANTHROPIC_API_KEY='stand-in-key-not-a-secret'\nexport HOME='${join(kept, "home")}'\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n`;
     const { shell } = copyingShell(kept, await foundCli(), pointed, config);
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { now: Date.now, bundleDir, roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(kept, "roles") }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { now: Date.now, bundleDir, roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(kept, "roles"), version: "0.17.0" }) });
     const { id } = workItems[0]!;
     worktree = workItems[0]!.worktree;
     expect(await c.startChain(id)).toBe("done");
@@ -96,6 +96,13 @@ describe.skipIf(!RESUME)("a verifying round on the person's own claude, against 
     expect(second?.usage?.costUsd).toBeGreaterThan(0);
     expect(second?.usage?.costUsd).toBeLessThan(first?.usage?.costUsd ?? 0);
     expect(second?.kept?.rules).toBe(first?.kept?.rules);
+    // The CLI's own last write to the conversation stands within the time the daemon allows it, so what comes later is somebody else's (H4 f).
+    const projects = join(config, "projects");
+    const transcript = readdirSync(projects).flatMap((name) => readdirSync(join(projects, name)).filter((file) => file === `${first?.session ?? ""}.jsonl`).map((file) => join(projects, name, file)));
+    const wrote = transcript.map((file) => statSync(file).mtimeMs - (second?.endedAt ?? 0));
+    console.log("the CLI's last write after the entry of round 2 ended, in ms:", wrote);
+    expect(wrote).toHaveLength(1);
+    expect(wrote[0]).toBeLessThanOrEqual(LAST_WRITE_MS);
     // Round 2's request held round 1's prompt and answer, and its own prompt with the line that says so.
     const asked = model.received.find(({ body }) => givenRound(turnOf(body).prompt).round === 2);
     expect(messagesOf(asked?.body ?? null).some((message) => givenRound(textOf(message)).round === 1)).toBe(true);

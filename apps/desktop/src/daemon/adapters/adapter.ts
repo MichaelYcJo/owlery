@@ -110,7 +110,8 @@ export interface RoleAdapter {
    * under now, as `RoleRun.rules` names it once one has started, so the
    * daemon knows before a start whether an earlier session ran under the same
    * ones. `stage` is as `RoleStart.stage` gives it. Null where the adapter
-   * could not read the rules, whose start then says why. It starts nothing
+   * could not read the rules, whose start then says why, and where it was
+   * given no version of Owlery's for the digest to cover. It starts nothing
    * and writes no file. An adapter without it goes on with no conversation of
    * a role's session, and the daemon starts each stage through it on a new
    * one.
@@ -162,11 +163,14 @@ export interface RoleAdapter {
   /**
    * Whether the config folder `folder` keeps the conversation `conversation`,
    * named by its id, so a session started under the folder on that id finds
-   * it. It reads whether the conversation stands and nothing of what it
-   * holds, answers at once and does not throw. An adapter without it is read
-   * as keeping every conversation it is asked of.
+   * it, and with `writtenBy`, a time on the daemon's clock, whether it keeps
+   * the conversation with nothing written to it after that time. It reads
+   * whether the conversation stands and when it was last written, and nothing
+   * of what it holds, answers at once and does not throw. An adapter without
+   * it is read as keeping every conversation it is asked of, and as one that
+   * cannot tell when any was written, so no role's session goes on with one.
    */
-  keepsConversation?(folder: string, conversation: string): boolean;
+  keepsConversation?(folder: string, conversation: string, writtenBy?: number): boolean;
   /**
    * The conversations the config folder `folder` keeps, as the agent keeps
    * them there: each by its id, with the time its file was last written, and,

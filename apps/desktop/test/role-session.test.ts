@@ -274,7 +274,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       token: TOKEN,
       runDir: run,
       paneKinds: PANE_KINDS,
-      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles") }),
+      roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(run, "roles"), version: "0.17.0" }),
       commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }),
       worktreesRoot: repository.root,
       // The bundle the adapter launches from, which the daemon reads each stage's model from, as the app's daemon does (`daemon/main.ts`).

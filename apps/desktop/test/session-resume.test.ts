@@ -64,15 +64,15 @@ describe("the stage a round may go on from", () => {
 
 describe("the conversation a stage goes on with", () => {
   const EARLIER: EarlierStage = { kind: "round", round: 1, commit: ONE };
-  const START: StartGiven = { now: NOW, accountId: 1, model: "opus", rules: RULES, keeps: (conversation) => conversation === "s-1" };
+  const START: StartGiven = { now: NOW, accountId: 1, model: "opus", rules: RULES };
   const FIX = entry({ stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 }, session: "s-2", head: TWO });
   /** The conversation the decision gives, or null. */
   const of = (entries: readonly LedgerEntry[], start: Partial<StartGiven> = {}, earlier = EARLIER): string | null => resumeOf(earlier, entries, { ...START, ...start })?.conversation ?? null;
 
-  it("is the session of the round before's newest entry, whatever other stages ran since, with what every start of that conversation used, a start that reported nothing among them (S3, S6)", () => {
-    expect(resumeOf(EARLIER, [entry(), FIX], START)).toEqual({ conversation: "s-1", used: used(1) });
-    expect(resumeOf({ kind: "round", round: 2, commit: TWO }, [entry(), FIX, entry({ chain: { kind: "round", round: 2 }, head: TWO, resumed: "s-1", usage: used(2) })], START)).toEqual({ conversation: "s-1", used: used(3) });
-    expect(resumeOf(EARLIER, [entry({ usage: null })], START)).toEqual({ conversation: "s-1", used: null });
+  it("is the session of the round before's newest entry, whatever other stages ran since, with what every start of that conversation used, a start that reported nothing among them, and when the entry ended (S3, S6)", () => {
+    expect(resumeOf(EARLIER, [entry(), FIX], START)).toEqual({ conversation: "s-1", endedAt: NOW - 500, used: used(1) });
+    expect(resumeOf({ kind: "round", round: 2, commit: TWO }, [entry(), FIX, entry({ chain: { kind: "round", round: 2 }, head: TWO, resumed: "s-1", usage: used(2), endedAt: NOW - 200 })], START)).toEqual({ conversation: "s-1", endedAt: NOW - 200, used: used(3) });
+    expect(resumeOf(EARLIER, [entry({ usage: null })], START)).toEqual({ conversation: "s-1", endedAt: NOW - 500, used: null });
     // The newest entry of the round is the one that counts: a first run of it that failed is not.
     expect(of([entry({ session: "s-0", state: "failed" }), entry()])).toBe("s-1");
     expect(of([entry(), entry({ session: "s-3", state: "failed" })])).toBeNull();
@@ -86,8 +86,8 @@ describe("the conversation a stage goes on with", () => {
     expect(of(kept(1000, NOW))).toBeNull();
   });
 
-  it("is none under another account, model or rules than the start's, where no rules are known, and where the account's folder does not keep it, and is one where both run on the agent's own default model and with no account (S12)", () => {
-    for (const start of [{ accountId: 2 }, { accountId: null }, { model: "sonnet" }, { model: null }, { rules: "other" }, { rules: null }, { keeps: () => false }]) expect(of([entry()], start), JSON.stringify(start)).toBeNull();
+  it("is none under another account, model or rules than the start's, and where no rules are known, and is one where both run on the agent's own default model and with no account (S12)", () => {
+    for (const start of [{ accountId: 2 }, { accountId: null }, { model: "sonnet" }, { model: null }, { rules: "other" }, { rules: null }]) expect(of([entry()], start), JSON.stringify(start)).toBeNull();
     expect(of([entry({ account: null, model: null })], { accountId: null, model: null })).toBe("s-1");
     expect(of([entry({ kept: null })])).toBeNull();
   });

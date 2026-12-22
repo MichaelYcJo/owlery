@@ -27,6 +27,7 @@ import type { RefusedCall } from "./chain/answers";
 import { ORCHESTRATOR } from "./chain/judgments";
 import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
+import type { ResumeSubject } from "./daemon-resume";
 import { workItemDirectory } from "./decision-record";
 import { shellQuote } from "./hooks";
 import type { Ledger } from "./ledger";
@@ -35,7 +36,7 @@ import { checkRoleStart, commandPlaces, grantOf, noGitFolderSays, verdictOn, wri
 import { type Rung, type StageModelsStore, modelFor, routedModels } from "./stage-models";
 import type { StageRangesStore } from "./stage-ranges";
 import { type SessionCache, keptOf, withCache } from "./stage-kept";
-import { type MayResume, type ResumedConversation, resumeOf } from "./session-resume";
+import { LAST_WRITE_MS, type MayResume, type ResumedConversation, resumeOf } from "./session-resume";
 import { promptText } from "./chain/prompts";
 import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
@@ -106,6 +107,8 @@ export interface RoleSessionsUses {
   accountsSubject: Pick<AccountsSubject, "accountSetting" | "furnish" | "foldersOf" | "broadcastAccounts">;
   /** The acts of the machine the role sessions call. */
   machine: Pick<MachineSubject, "agentsCap" | "agentsRunning" | "settleHold" | "agentsCounted">;
+  /** The check that no process runs a conversation. */
+  resume: Pick<ResumeSubject, "checkNoneRuns">;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Sends one client a message. */
@@ -173,8 +176,10 @@ export interface HeadlessSession {
   calls: Usage | null;
   /** What the session's model calls said of its context and of its cache, kept as each call ended (`stage-kept.ts#withCache`), or null until one ended, from which its entry of the ledger takes `kept`. */
   cache: SessionCache | null;
-  /** The conversation the session goes on with, which the adapter is given and its entry of the ledger names in `resumed`, or null for a session on a new conversation (`session-resume.ts#resumeOf`). */
+  /** The conversation the session goes on with, which the adapter is given and its entry of the ledger names in `resumed`, or null for a session on a new conversation (`session-resume.ts#resumeOf`, and `startAnewWhereTaken` as the session starts). */
   resumed: ResumedConversation | null;
+  /** The prompt the session has where it starts on a new conversation, as `info.prompt` and as `prompt`. */
+  anew: { shown: string; given: string };
   /** Whether the session's turn reached its `result`, whose usage then stands in its entry of the ledger in place of `calls`. */
   resulted: boolean;
   /** The limit values the session handed over, in the order they arrived, from which its entry of the ledger takes its windows (`stage-windows.ts#stageWindows`). */
@@ -209,6 +214,7 @@ export class RoleSessionsSubject {
   private readonly idleWaits: ReadonlySet<() => void>;
   private readonly accountsSubject: RoleSessionsUses["accountsSubject"];
   private readonly machine: RoleSessionsUses["machine"];
+  private readonly resume: RoleSessionsUses["resume"];
   private readonly isClosed: () => boolean;
   private readonly send: (socket: WebSocket, message: ServerMessage) => void;
   private readonly broadcast: (message: ServerMessage) => void;
@@ -227,6 +233,7 @@ export class RoleSessionsSubject {
     this.idleWaits = uses.idleWaits;
     this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
+    this.resume = uses.resume;
     this.isClosed = uses.isClosed;
     this.send = uses.send;
     this.broadcast = uses.broadcast;
@@ -516,10 +523,11 @@ export class RoleSessionsSubject {
     const given = this.commandsOf(session, cwd).then(async ({ commands, scratch }) => {
       // A daemon that closed while git named the session's folders starts nothing more: no git reads the head and the adapter starts no run.
       if (this.closed) throw new Error("the daemon closed");
+      await this.startAnewWhereTaken(session);
       // The head the run starts on, read once the session's wait for the machine is over, which its entry of the ledger names.
       session.head = await worktreeHead(cwd).catch(() => null);
       if (this.closed) throw new Error("the daemon closed");
-      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }), ...(session.stage === null ? {} : { stage: session.stage }), ...(session.hold?.unit === "usd" ? { budgetUsd: session.hold.amount } : {}), ...(session.resumed === null ? {} : { resume: session.resumed }) }, onEvent);
+      return this.options.roleAdapter.start({ prompt: scratch === null ? session.prompt : withScratch(session.prompt, scratch, grantOf(session.role).commands === "worktree" ? "worktree" : "scratch"), cwd, role: session.role, commands, ...(scratch === null ? {} : { scratch }), ...(accountDir === undefined ? {} : { accountDir }), ...(session.launchedOn.from === "cli" ? {} : { model: session.launchedOn.model }), ...(session.stage === null ? {} : { stage: session.stage }), ...(session.hold?.unit === "usd" ? { budgetUsd: session.hold.amount } : {}), ...(session.resumed === null ? {} : { resume: { conversation: session.resumed.conversation, used: session.resumed.used } }) }, onEvent);
     });
     session.started = given.then(
       (adapted) => {
@@ -593,8 +601,11 @@ export class RoleSessionsSubject {
    * goes on with that stage's conversation where `session-resume.ts#resumeOf`
    * finds that it may, from the work item's entries and from the account, the
    * model and the rules this start is given: it is then given the prompt
-   * `mayResume` holds in place of `prompt`. The decision is made once, here,
-   * and a session that waits for the machine after it goes on as decided.
+   * `mayResume` holds in place of `prompt`. A stage that runs a definition of
+   * the repository's own goes on with none, since the rule that prompt cites
+   * stands in the bundle's definition. The decision is made here, and a
+   * session that waits for the machine after it goes on as decided, but where
+   * somebody took the conversation up meanwhile (`startAnewWhereTaken`).
    */
   beginHeadless({ item, repository }: { repository: StoredRepository; item: StoredWorkItem | null }, prompt: { shown: string; given: string }, role: RoleStage, chain: LedgerEntry["chain"], worktree: string, writable: string, own: number | null, rank: QueueRank, read: LaunchReads, started?: (info: HeadlessInfo) => void, mayResume: MayResume | null = null): HeadlessSession {
     let end = (): void => {};
@@ -613,7 +624,7 @@ export class RoleSessionsSubject {
     // The stage's model in the work item's workflow, under the person's default of the stage and the work item's choice, inside the person's range.
     const stage = read.workflow === null ? null : stageFor(read.workflow, role);
     const launchedOn = modelFor(stage ?? { model: null }, read.routed, this.stageModels.get(role.stage), this.stageRanges.get(role.stage));
-    const resumed = mayResume === null || item === null ? null : resumeOf(mayResume.earlier, this.ledger.read(item.id, item.createdAt).entries, { now: (this.options.now ?? Date.now)(), accountId, model: launchedOn.model, rules: this.options.roleAdapter.rulesOf?.(role, stage ?? undefined) ?? null, keeps: (conversation) => this.keeps(accountId, conversation) });
+    const resumed = mayResume === null || item === null || stage?.definition !== undefined ? null : resumeOf(mayResume.earlier, this.ledger.read(item.id, item.createdAt).entries, { now: (this.options.now ?? Date.now)(), accountId, model: launchedOn.model, rules: this.options.roleAdapter.rulesOf?.(role, stage ?? undefined) ?? null });
     const text = mayResume === null || resumed === null ? prompt : { shown: mayResume.prompt.shown, given: promptText(mayResume.prompt) };
     const session: HeadlessSession = {
       info: { id: this.nextHeadlessId++, workItemId: item?.id ?? NO_WORK_ITEM, prompt: text.shown, state: "working", answer: "", error: null, usage: null, startedAt: (this.options.now ?? Date.now)(), errorOutput: "", stopped: null, role, accountId },
@@ -641,6 +652,7 @@ export class RoleSessionsSubject {
       calls: null,
       cache: null,
       resumed,
+      anew: prompt,
       resulted: false,
       limits: [],
     };
@@ -730,15 +742,37 @@ export class RoleSessionsSubject {
     this.ledger.add({ workItemId: info.workItemId, repo: session.repo, branch: session.branch, stage: info.role, chain: session.chain, startedAt: info.startedAt, endedAt: (this.options.now ?? Date.now)(), state, stopped, usage: session.resulted ? info.usage : session.calls, account: session.account, model: session.launchedOn.model, head: session.head, session: session.named?.id ?? null, given: session.given, windows: stageWindows(session.limits), kept: keptOf(session.cache, session.run?.rules), resumed: session.resumed?.conversation ?? null });
   }
 
-  /** Whether the config folder a session of the account runs under keeps the conversation, as the adapter reads it (`RoleAdapter.keepsConversation`), and false where that folder is not known. */
-  private keeps(accountId: number | null, conversation: string): boolean {
-    const { configDir } = this.accountsSubject.foldersOf(accountId);
-    return configDir !== null && (this.options.roleAdapter.keepsConversation?.(configDir, conversation) ?? true);
-  }
-
-  /** Settles once the adapter has looked for its agent, so the default login's folder is known where it can be: a daemon that has just started goes on with a cut chain before the look its own start asked for has ended, and a stage would then find no folder that keeps its conversation. */
-  async agentLooked(): Promise<void> {
-    if ((this.options.roleAdapter.defaultLoginFolder?.() ?? null) === null) await this.options.roleAdapter.notice();
+  /**
+   * Turns a session that would go on with a conversation to a new one, with
+   * the prompt it has for that, where the conversation no longer stands as
+   * its entry left it: a process runs it now, somebody wrote to it after the
+   * entry ended, or the account's folder keeps it no more. What a person said
+   * in it would reach the session's judgment with no record saying so, and
+   * its size and its cost would be other than the ledger's. What cannot be
+   * told counts as taken: a listing that cannot be read, a folder that is not
+   * known, an adapter that has either read not. It is asked as the session
+   * starts, past its wait for the machine, and reads the writes after the
+   * listing, so a process that ended between the two is seen by what it
+   * wrote. The adapter's look for its agent is waited for first, so the
+   * default login's folder is known in a daemon that has just started.
+   */
+  private async startAnewWhereTaken(session: HeadlessSession): Promise<void> {
+    const { resumed, info } = session;
+    if (resumed === null) return;
+    const { roleAdapter } = this.options;
+    try {
+      if ((roleAdapter.defaultLoginFolder?.() ?? null) === null) await roleAdapter.notice();
+      await this.resume.checkNoneRuns("resume", info.accountId ?? null, resumed.conversation);
+      const { configDir } = this.accountsSubject.foldersOf(info.accountId ?? null);
+      if (configDir !== null && roleAdapter.keepsConversation?.(configDir, resumed.conversation, resumed.endedAt + LAST_WRITE_MS) === true) return;
+    } catch {
+      // It cannot be told whether a process runs the conversation, so it counts as one that does.
+    }
+    session.resumed = null;
+    session.prompt = session.anew.given;
+    info.prompt = session.anew.shown;
+    // A session that ended meanwhile was told to every client as it ended.
+    if (info.state === "working") this.headlessChanged(session);
   }
 
   /** The ids of the sessions that wait for the machine, in the order they start (`agent-queue.ts#queueOrder`). */

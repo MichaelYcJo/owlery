@@ -87,9 +87,9 @@ describe("the Claude adapter's role launch", () => {
   it("names on a role's run the digest of the rules file it launched with, the definition its stage runs, the bundle's file or the repository's own, and the version it was given, and none on a refresh (S1)", async () => {
     const { folder, env, bundleDir, rulesDir } = launch([INIT, RESULT]);
     const adapter = claudeAdapter(env, { bundleDir, rulesDir, version: "0.17.0" });
-    const rulesOf = async (start: Parameters<typeof adapter.start>[0]): Promise<string | undefined> => {
+    const rulesOf = async (start: Parameters<typeof adapter.start>[0], given = adapter): Promise<string | undefined> => {
       const events: RoleEvent[] = [];
-      const started = await adapter.start(start, (event) => events.push(event));
+      const started = await given.start(start, (event) => events.push(event));
       await until(() => (events.some((event) => event.type === "exit") ? true : undefined), "the run's exit", { read: () => events });
       return started.rules;
     };
@@ -101,6 +101,10 @@ describe("the Claude adapter's role launch", () => {
     expect(await rulesOf({ prompt: "Q", cwd: folder, refresh: true })).toBeUndefined();
     // The adapter names the same digest before a start, and none where it cannot read the rules (H4 of #1794).
     expect([adapter.rulesOf!(PROOFER, bundled), adapter.rulesOf!(PROOFER, own), adapter.rulesOf!(PROOFER)]).toEqual([await rulesOf({ ...role, stage: bundled }), await rulesOf({ ...role, stage: own }), await rulesOf(role)]);
+    // With no version, which stands for the documents of the bundle a step opens later, it names none before a start or on its run.
+    const unversioned = claudeAdapter(env, { bundleDir, rulesDir });
+    expect(unversioned.rulesOf!(PROOFER, bundled)).toBeNull();
+    expect(await rulesOf({ ...role, stage: bundled }, unversioned)).toBeUndefined();
     expect([claudeAdapter(env, {}).rulesOf!(PROOFER), claudeAdapter(env, { bundleDir: join(folder, "gone"), rulesDir }).rulesOf!(PROOFER)]).toEqual([null, null]);
   });
 
