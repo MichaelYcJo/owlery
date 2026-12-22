@@ -58,6 +58,11 @@ const written = workItemDirectory(worktree, branch);
 return written === null || routeRows(repositoryFileText(join(written, ROUTING_FILE)) ?? "")?.merge === "Owlery";
 ```
 
+```aicd
+verdict: deferred #1837
+answer: This is the third finding of its chain, so this pass takes the open `must` alone, and #1837 holds this one with its case.
+```
+
 ### 3. The test file of the settle now holds a second subject, the work a closing release leaves out
 
 ```aicd
@@ -73,6 +78,11 @@ Why it matters: the file grew from 455 to 806 lines, past the guide of 800, and 
 Move lines 428 to 545 into a new file `apps/desktop/test/daemon-release-left-out.test.ts`, with
 its own header and `// layer: daemon`, and with `besideWork` and `WAITS_2`. Move `addWork`, `addRouting`
 and `openInto`, which both files then use, into `release-settle-world.ts`.
+```
+
+```aicd
+verdict: deferred #1838
+answer: The pass takes the open `must` alone, and #1838 holds the split of the test file.
 ```
 
 ## Confirmations
