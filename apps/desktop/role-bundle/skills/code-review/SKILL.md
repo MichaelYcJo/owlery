@@ -322,10 +322,15 @@ key is absent; the field names, headings and vocabulary words a checker
 reads stay English (`skills/implement/SKILL.md` *The language the records
 are written in*).
 
-- A finding is a defect. `must` is a policy clause or a promise the change
-  breaks, or a defect to fix before merge; `should` is a defect the release would ship, a tool doing
-  something wrong or telling a person something wrong, to fix or say why
-  not. A wrong sentence an agent reads and acts on is `should`, as is a
+- A finding is a defect. `must` is a finding that breaks a policy
+  clause, leaves a *Done when* item or a decision of the issue unmet, or is
+  otherwise a defect to fix before merge; `should` is any other defect the
+  release would ship, such as a tool doing something wrong or telling a
+  person something wrong. A finding that leaves the issue unmet is a `must`
+  whichever rule of this file calls its kind a `should`, and a round that
+  doubts whether the issue is met without the fix writes `must`, for the
+  reason `docs/forms/the-round-record.md` *The round record* gives. A wrong
+  sentence an agent reads and acts on is `should`, as is a
   sentence of a record a later step acts on whose reader, acting on it,
   would do something wrong; a sentence that only reads badly is no
   finding.

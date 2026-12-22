@@ -547,6 +547,23 @@ describe("a stage's prompt", () => {
   });
 });
 
+describe("the prompts of the two parties that judge the build", () => {
+  /** An order to run something: `run` as the verb that opens a clause or follows who is told, or a tool that runs the suite. A prompt also names runs, such as one a check passed or a run of lines, which orders nothing. */
+  const RUN_ORDER = /(?:^|[.:;,`] |\b(?:and|or|then|to|you|must|may|not|never) )run (?!\d)|\bre-?run\b|\b(?:pnpm|npm|npx|vitest)\b|test-in-electron|Tests reading paths/iu;
+
+  it("order no run in a round's prompt and in the inspection's, with every line either can hold, so neither party is sent to the cases a passed run answers; the block of a crafter's prompt that orders runs is found by the same reading (S8 of #1790)", () => {
+    const where = { worktree: WORKTREE, directory: DIRECTORY, decisions: true, paths: ["src/a.ts"], diff: "" };
+    const changed = { workflow: "mine", paths: ["agentory/workflows/mine.json"] };
+    const batches = [`${DIRECTORY}/trail/comments/batch-1.md`];
+    const drops = { why: null, merged: B, runs: [{ path: "src/a.ts", first: 3, last: 3, lines: ["const kept = 1;"], commits: [B] }], notRead: [{ path: "src/b.png", why: "no lines" as const }] };
+    const round = roundPrompt({ ...where, round: 2, target: `${HEAD}, fixes ${A}..${HEAD}`, earlier: [1], merges: [{ merge: B, paths: ["src/a.ts"], why: null }, { merge: A, paths: [], why: "it has 3 parents" }], dropped: [{ merge: B, message: "Merge main", drops }], changed, lapsed: { run: 1, commit: A, commits: [{ commit: B, subject: "feat: say more" }] }, batches, failures: [`${DIRECTORY}/trail/gate-failures/failure-1.md`], merged: [`${DIRECTORY}/trail/merges/merge-1.md`] });
+    const inspection = inspectionPrompt({ ...where, run: 2, target: `${A} against main`, gate: B, rounds: [1], frame: true, phases: true, changelog: true, issue: true, earlier: { run: 1, commit: B }, carried: [{ id: 4, question: "Which base?" }], owed: ["round-1#1"], changed, checks: [{ name: "lint", commit: B }, { name: "types", commit: HEAD, after: true }], checkChanges: [{ check: "lint", key: "`Broad gate`", before: "lint .", after: null }], notes: true, lastRound: { target: B, recordsOnly: ["round-1#2"], unread: [HEAD] }, batches });
+    for (const { shown } of [round, inspection]) expect(shown.split("\n").filter((line) => RUN_ORDER.test(line))).toEqual([]);
+    const ordered = heavyRunsLines({ ...NO_RUNS, runs: [{ name: "screenshots", command: "pnpm run screenshots", input: ["src/renderer/"], changed: ["src/renderer/view.ts"], refused: null, files: [] }], tests: { command: "node list.mjs", asked: 1, files: ["test/view.test.ts"], failed: null } });
+    expect(ordered.filter((line) => RUN_ORDER.test(line)).some((line) => line.startsWith("Run each command whose input changed"))).toBe(true);
+  });
+});
+
 describe("the inspection's prompt", () => {
   const given = { run: 2, worktree: WORKTREE, directory: DIRECTORY, target: `${A} against main`, gate: null, rounds: [1, 2], decisions: true, frame: true, phases: true, changelog: true, issue: false, earlier: null, paths: ["feature.txt", `${DIRECTORY}/routing.md`], diff: "diff --git a/feature.txt b/feature.txt\n" };
 

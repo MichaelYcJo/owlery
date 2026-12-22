@@ -195,8 +195,8 @@ the end of its finding's section, after the paste-ready fix that
 `templates/records/sdd-round.md` places there. Two
 paragraphs of the form state what the block holds, and the fix pass reads
 both before it writes the first block: `docs/forms/the-round-record.md` *A
-finding's `verdict:` decides it, and severity is for people* gives the
-values its `verdict:` takes, and `docs/forms/the-round-record.md` *The fix
+finding's `verdict:` decides it, and its `severity:` says whether the merge
+waits for its fix* gives the values its `verdict:` takes, and `docs/forms/the-round-record.md` *The fix
 pass hands back one close block per finding it answers and edits no line
 of the record* gives when the block carries a `location:` line of its own. Its
 `answer:` says what was done, and holds each list *A fix covers the class,
