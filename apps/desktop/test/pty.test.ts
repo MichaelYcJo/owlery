@@ -84,7 +84,11 @@ describe("TerminalSession", () => {
     const atExit = new Promise<string>((resolve) => session.onExit(() => resolve(out)));
     try {
       // The process has printed once its file stands. This wait holds the thread, which a wait of `waits.ts` would give up, so nothing is read before the kill.
-      execFileSync("/bin/sh", ["-c", 'while [ ! -e "$0" ]; do sleep 0.01; done', printed], { timeout: STATE_MS });
+      try {
+        execFileSync("/bin/sh", ["-c", 'while [ ! -e "$0" ]; do sleep 0.01; done', printed], { timeout: STATE_MS });
+      } catch (cause) {
+        throw new Error(`the process wrote no file within the timeout of ${String(STATE_MS)} ms`, { cause });
+      }
       expect([existsSync(printed), out]).toEqual([true, ""]);
     } finally {
       session.kill();
