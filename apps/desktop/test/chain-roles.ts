@@ -373,8 +373,12 @@ export function phaseRecord(phase: number): string {
 /** A work item's closing memo, from the worktree's top. */
 export const MEMO = `${DIRECTORY}/gaps.md`;
 
+/** A closing memo whose rows are those given, their ids counted from 1, each open where it is given no `closure`. The block of row 1 opens at line 5. */
+export const memoOf = (...rows: readonly { answerer: string; closure?: string }[]): string =>
+  ["# Closing memo", "", "## Not verified", "", ...rows.flatMap(({ answerer, closure }, index) => ["```aicd", `unverified: ${String(index + 1)}`, "item: The run on the real path.", `answerer: ${answerer}`, ...(closure === undefined ? ["state: open"] : ["state: closed", `closure: ${closure}`]), "```", ""])].join("\n");
+
 /** A closing memo of one open row, in the form the settle reads (`closing-memo.ts`), which a crafter stage's record commit lets through. */
-export const READING_MEMO = ["# Closing memo", "", "## Not verified", "", "```aicd", "unverified: 1", "item: The run on the real path.", "answerer: the orchestrator", "state: open", "```", ""].join("\n");
+export const READING_MEMO = memoOf({ answerer: "the person" });
 
 /** A closing memo in the form before this one, whose table's head stands at line 5, which a crafter stage's record commit refuses. */
 export const OLD_FORM_MEMO = ["# Closing memo", "", "## Not verified", "", "| Item | Who must answer |", "|---|---|", "| The run on the real path. | the orchestrator |", ""].join("\n");
@@ -389,7 +393,7 @@ export const OLD_FORM_SAYS = oldFormSays(MEMO);
 export const OLD_FORM_STOPS = `${OLD_FORM_SAYS}. ${MEMO_HOLDS}`;
 
 /** The line of a crafter stage's prompt that names why its memo would stop its record commit (`chain/prompts.ts#memoLine`). */
-export const memoSaid = (says: string): string => `\n- Owlery would not commit this stage's record as the worktree stands: ${says}. It commits the record only once the memo reads, so mend the memo in this stage.\n`;
+export const memoSaid = (says: string, until = "the memo reads"): string => `\n- Owlery would not commit this stage's record as the worktree stands: ${says}. It commits the record only once ${until}, so mend the memo in this stage.\n`;
 
 /** A crafter's build of the phase its prompt names: it commits one file of code and writes the phase's record in the directory the prompt names; a fix pass's prompt it answers as `fixes` does, with the answer it gives. */
 export function builds(cwd: string, prompt: string): string | undefined {

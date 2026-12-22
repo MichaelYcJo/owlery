@@ -152,6 +152,7 @@ import WebSocket from "ws";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { toolsOf } from "../src/daemon/adapters/claude-roles";
+import { BUILT_BY_TRAILER, ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { routingText } from "../src/daemon/chain/routing";
 import { framedSays, reviewedSays } from "../src/daemon/chain/says";
 import { Daemon } from "../src/daemon/daemon";
@@ -372,7 +373,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       console.log(JSON.stringify(said, null, 2));
 
       expect([chain?.state, chain?.says]).toEqual(["rested", framedSays()]);
-      expect(git(workItem.worktree, "log", "-1", "--format=%s%n%b").trim()).toBe(`chore: record the frame of the work item\nIADD-Routing: ${name}`);
+      expect(git(workItem.worktree, "log", "-1", "--format=%s%n%b").trim()).toBe(`chore: record the frame of the work item\n${ROUTING_TRAILER}: ${name}`);
       for (const file of ["design.md", "plan.md", "questions.md"]) expect(files, file).toContain(file);
       const foot = readFileSync(join(frame, "design.md"), "utf8").trimEnd().split("\n").at(-1) ?? "";
       expect(foot).toMatch(/^Framed \d{4}-\d{2}-\d{2} by framer, before the build\.$/u);
@@ -452,7 +453,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       expect(first, "the crafter of phase 1 committed").toBeGreaterThan(1);
       expect(second, "the crafter of phase 2 committed").toBeGreaterThan(first + 1);
       expect(second).toBe(log.length - 1);
-      const builders = records.map((index) => git(worktree, "log", "-1", "--format=%(trailers:key=IADD-Built-By,valueonly)", log[index]?.[0] ?? "").trim());
+      const builders = records.map((index) => git(worktree, "log", "-1", `--format=%(trailers:key=${BUILT_BY_TRAILER},valueonly)`, log[index]?.[0] ?? "").trim());
       expect(builders.every((builder) => builder !== ""), builders.join(", ")).toBe(true);
       expect(new Set(builders).size).toBe(2);
       const phases = readPhases(readFileSync(join(worktree, directory, "frame", "plan.md"), "utf8"));

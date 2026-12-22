@@ -96,7 +96,7 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
   // The batch's `head:`, as `recordComments` reads the memo at it; a name the repository does not hold holds no memo.
   const sent = batch?.head ?? null;
   const before = sent === null ? null : await commitNamed(place.worktree, sent);
-  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, before === null ? [standing.head] : [standing.head, before]), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
+  return { prompt: commentsPrompt({ batch: step.batch, worktree: place.worktree, directory: standing.directory, comments, drafts, stopped, rewritten, memo: await memoStops(place.worktree, place.directory, { held: before === null ? [standing.head] : [standing.head, before], started: place.started ?? standing.head }), runs: await heavyRunsOf(place.worktree, standing, base, lists), ...(failureOf === undefined ? {} : { failureOf }) }), committed };
 }
 
 /**
@@ -118,7 +118,7 @@ export async function commentsStage(place: Place, standing: Standing, step: Extr
  * names a commit the worktree's head holds and the batch's `head:` does not;
  * and the work item's closing memo reads, or no memo stands in the worktree,
  * at the head the order was read at, at the batch's `head:` or at a commit
- * since (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which,
+ * since, and no row of it stops the commit (`stage-commit.ts#memoStops`). Where one does not hold it throws a `ChainStop` whose sentence says which,
  * and nothing is written or committed. Where the record's commit does not
  * land after Owlery wrote its text, it writes `committed` back and throws
  * the sentence `build-stages.ts#recordFixPass` throws then, of the batch's
@@ -145,7 +145,7 @@ export async function recordComments(place: Place, standing: Standing, step: Ext
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: [standing.head, before] });
+      await commitRecords(place, [file], commentsPassSubject(step.batch), { write: () => writeRecordFile(worktree, file, text), refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, before], started: place.started ?? standing.head } });
     } catch (error) {
       if (!(error instanceof ChainStop)) throw error;
       // The worktree's batch's record is Owlery's alone to write, so its text the commit did not land is taken back.

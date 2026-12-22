@@ -15,6 +15,7 @@ import { type MemoUnread, memoUnreadLines } from "../memo-unread";
 import { CHECK_INPUTS_KEY, TESTS_READING_KEY } from "../records-place";
 import { DESIGN_FILE, FRAME_FILES, FRAME_FOLDER, PHASE_FOUND, PLAN_FILE, phaseFile, roundFile } from "./record-names";
 import { listed, listedWords } from "./says";
+import type { MemoStop } from "../memo-hold";
 import type { MergeAfter } from "../round-commits";
 import { type MergeDropped, droppedLines } from "./merge-drops-lines";
 import type { WorkflowChanged } from "../workflow-choice";
@@ -267,7 +268,7 @@ function recurrenceLine({ finding, earlier, unread }: Recurrence): string {
  * (`memo`, `stage-commit.ts#memoStops`), the list's last line says why
  * (`memoLine`), whether or not the last pass stopped over it.
  */
-export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: string | null; runs: HeavyRuns }): StagePrompt {
+export function fixPassPrompt(given: { round: number; worktree: string; directory: string; open: readonly number[]; recurring?: readonly Recurrence[]; returning?: readonly FindingChain[]; settled?: Settlement | null; reversals: readonly Reversal[]; drafts: readonly string[]; stopped?: string | null; rewritten?: boolean; memo?: MemoStop | null; runs: HeavyRuns }): StagePrompt {
   const recurring = given.recurring ?? [];
   const returning = given.returning ?? [];
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
@@ -322,9 +323,9 @@ export function stoppedLine(stopped: string | null): string[] {
   return stopped === null ? [] : [`- The chain's last pass stopped: ${stopped}. Read why before you hand back your answer.`];
 }
 
-/** The line of a crafter stage's list that names why the work item's closing memo would stop the stage's record commit as the worktree holds it (`stage-commit.ts#memoStops`), and none where the caller gives no sentence. */
-export function memoLine(memo: string | null): string[] {
-  return memo === null ? [] : [`- Owlery would not commit this stage's record as the worktree stands: ${memo}. It commits the record only once the memo reads, so mend the memo in this stage.`];
+/** The line of a crafter stage's list that names why the work item's closing memo would stop the stage's record commit as the worktree holds it, with what ends the stop (`stage-commit.ts#memoStops`), and none where the caller gives no stop. */
+export function memoLine(memo: MemoStop | null): string[] {
+  return memo === null ? [] : [`- Owlery would not commit this stage's record as the worktree stands: ${memo.why}. It commits the record only once ${memo.until}, so mend the memo in this stage.`];
 }
 
 /** The role and the stage the inspector is launched as. */
@@ -735,7 +736,7 @@ export function heavyRunsLines(given: HeavyRuns): string[] {
  * starts (`daemon-role-sessions.ts#withScratch`), after the heavy runs the prompt ends
  * with (`heavyRunsLines`).
  */
-export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: string | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
+export function buildPrompt(given: { worktree: string; directory: string; phase: number; of: number; last: boolean; head: string; base: string; from: string; issue: boolean; decisions: boolean; gaps: boolean; memo?: MemoStop | null; earlier: readonly number[]; commits: readonly { commit: string; subject: string }[]; drafts: readonly string[]; runs: HeavyRuns }): StagePrompt {
   const workItem = given.directory.slice(given.directory.lastIndexOf("/") + 1);
   const frame = `${given.directory}/${FRAME_FOLDER}`;
   const phases = `${given.directory}/trail/phases`;

@@ -22,7 +22,11 @@ import { git } from "./repositories";
 const NOTE = "The gate passed over test/a.test.ts after it failed once and passed alone.";
 /** A closing memo of those rows, each its id, its item and what closed it, or null for an open row. */
 const memo = (...rows: [number, string, string | null][]): string =>
-  `# Closing memo: greet\n\n## Not verified\n${rows.map(([id, item, closure]) => `\n\`\`\`aicd\nunverified: ${String(id)}\nitem: ${item}\nanswerer: the orchestrator\nstate: ${closure === null ? "open" : `closed\nclosure: ${closure}`}\n\`\`\`\n`).join("")}`;
+  `# Closing memo: greet\n\n## Not verified\n${rows.map(([id, item, closure]) => `\n\`\`\`aicd\nunverified: ${String(id)}\nitem: ${item}\nanswerer: the person\nstate: ${closure === null ? "open" : `closed\nclosure: ${closure}`}\n\`\`\`\n`).join("")}`;
+
+/** The closures of the rows below, in an opening of a closed row whose coordinate resolves: a stage that closes a row in neither is refused (`memo-hold.ts`). */
+const ROW_CLOSED = "recorded in `trail/rounds/round-1.md`: the run passed";
+const SHOTS_CLOSED = "recorded in `trail/rounds/round-1.md`: the shots show the menu";
 /** The repository on `BRANCH` whose broad gate leaves a note above its run block and whose records root sets no `Small change`, so a one-line fix pass is small by the key's defaults. */
 const noting = world(() => commandWorld(`echo "${NOTE}" > "$OWLERY_GATE_NOTES"`, null));
 /** The repository on `BRANCH` whose broad gate fails where `broken.txt` stands, with no `Small change` set either, so a commit of that one line owes no round. */
@@ -119,12 +123,12 @@ describe("the inspection's prompt, from the chain command's records", () => {
   it("names each row of the closing memo closed, gone and changed in its item since the last round's target, each kind on its line, as the audited commit and that target hold the memo, and no row the round read as it stands; and names the closed rows alone where the target holds no memo (S15 of #1793)", async () => {
     const on = await commandOn(cleanups, {});
     await on.said(["start"]);
-    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null], [2, "The screenshots.", "seen at 0123abc"], [3, "The phone.", null], [4, "The menu and the dialog.", null]));
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null], [2, "The screenshots.", SHOTS_CLOSED], [3, "The phone.", null], [4, "The menu and the dialog.", null]));
     commitAll(on.repo, "docs: open the closing memo");
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     // A commit after the round closes row 1, takes row 3 out and has row 4 name less.
-    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", "ran `true`"], [2, "The screenshots.", "seen at 0123abc"], [4, "The menu.", null]));
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", ROW_CLOSED], [2, "The screenshots.", SHOTS_CLOSED], [4, "The menu.", null]));
     commitAll(on.repo, "docs: close a row of the memo");
     await on.said(["gate"]);
     const inspection = await on.said(["owed"]);
@@ -140,7 +144,7 @@ describe("the inspection's prompt, from the chain command's records", () => {
     await late.said(["start"]);
     const first = await late.said(["owed"]);
     await late.said(["round", late.answer("round-1.md", clean(givenRound(read(first.prompt))))]);
-    write(late.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null], [2, "The screenshots.", "seen at 0123abc"]));
+    write(late.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null], [2, "The screenshots.", SHOTS_CLOSED]));
     commitAll(late.repo, "docs: write the closing memo");
     await late.said(["gate"]);
     expect(read((await late.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"))).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. ${reads}`]);
@@ -156,14 +160,14 @@ describe("the inspection's prompt, from the chain command's records", () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass" });
     // The pass closes row 1, and round 2 reads that close.
     const fix = commitFix(on.repo);
-    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", "ran `true`"], [2, "The screenshots.", null]));
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", ROW_CLOSED], [2, "The screenshots.", null]));
     commitAll(on.repo, "docs: close row 1 of the memo");
     await on.said(["fix-pass", on.answer("fix-pass-1.md", closesBlock(1, `fixed ${fix}`)), "--by", "agent-crafter"]);
     const second = await on.said(["owed"]);
     expect(second).toMatchObject({ step: "round", round: 2 });
     const given = givenRound(read(second.prompt));
     await on.said(["round", on.answer("round-2.md", roundRecord(given.heading, given.target, [], ["round-1#1"]))]);
-    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", "ran `true`"], [2, "The screenshots.", "seen at 0123abc"]));
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", ROW_CLOSED], [2, "The screenshots.", SHOTS_CLOSED]));
     commitAll(on.repo, "docs: close row 2 of the memo");
     await on.said(["gate"]);
     const prompt = read((await on.said(["owed"])).prompt);

@@ -22,7 +22,8 @@ import { repositoryFileText } from "./repository-file";
 import { SHOTS_FOLDER } from "./shot-links";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-memo";
-import { fileAt, lineSubjects, uncommittedPaths } from "./commit-reads";
+import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
+import { type MemoStop, stageRowsStop } from "./memo-hold";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 
 /** Where a work item's records are written: its worktree, the branch the worktree is on, and the work item's directory, a folder of the worktree; and the bounds of each commit made there (`worktree-stands.ts#commitPaths`), the default limit and no signal where none are given. */
@@ -33,6 +34,18 @@ export interface Place {
   bounds?: CommitBounds;
   /** A change of the work item's record of decisions that the stage's commit carries: the steps its answer left for the person and the mark of its edit of a `.env` file (`daemon-chain-stage.ts#ChainStageSubject.runStage`). */
   left?: RecordChange | null;
+  /**
+   * The commit a crafter's stage started from, where the head its order was
+   * read at is not that commit: the chain command reads the order after the
+   * pass, at the head the pass left (`chain-command-stages.ts#passPlaceOf`).
+   */
+  started?: string;
+}
+
+/** The commits a crafter stage's record commit reads the closing memo at: those the branch held it at where the worktree holds none (`held`), and the one the stage started from, whose closed rows are not held (`started`). */
+export interface MemoReads {
+  held: readonly string[];
+  started: string;
 }
 
 /** A change of the text of a work item's record of decisions. */
@@ -64,24 +77,21 @@ export const AT_ONCE: InTurn = (act) => act();
  * stage gives. Where the record it carries owes the row of an answer of the
  * person's to a framer's question of the batch, the commit first writes the
  * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Where the stage gives
- * `memo`, the commit the head last shared with the chain's base, for a
- * build, or the round's target, the batch's
- * head or the failure's head for a pass, and the head the stage started
- * from, it first reads the
- * work item's closing memo (`memoStops`), and where the memo stops the
+ * `memo`, the commits `memoStops` reads the memo at, it first reads the
+ * work item's closing memo, and where the memo or a row of it stops the
  * commit it throws a `ChainStop` with that sentence and writes nothing. It
  * throws a `ChainStop` with what a write refused, or with
  * git's first words where the commit failed, a hook's refusal among them:
  * the files then stand written and not committed.
  */
-export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[]; corrected?: true; memo?: readonly string[] } = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
+export function commitRecords(place: Place, files: readonly [string, ...string[]], subject: string, stage: { write?: () => void; refused?: StageRefusals; trailers?: readonly string[]; corrected?: true; memo?: MemoReads } = {}, inTurn: InTurn = AT_ONCE): Promise<void> {
   const { worktree, branch, directory, bounds } = place;
   return inTurn(async () => {
     const record = join(directory, RECORD_FILE);
     const refusals = join(directory, REFUSALS_FILE);
     if (stage.memo !== undefined) {
       const stops = await memoStops(worktree, directory, stage.memo);
-      if (stops !== null) throw new ChainStop(`${stops}. ${MEMO_HOLDS}`);
+      if (stops !== null) throw new ChainStop(`${stops.why}. ${holdsUntil(stops.until)}`);
     }
     try {
       stage.write?.();
@@ -109,13 +119,19 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
   });
 }
 
-/** What a stop over the closing memo says after the memo's sentence (`commitRecords`). */
-export const MEMO_HOLDS = "Owlery commits the stage's record only once the memo reads";
+/** What ends the stop over a memo that does not read or was removed (`memo-hold.ts#MemoStop`). */
+const READS = "the memo reads";
+
+/** What a stop over the closing memo says after the memo's sentence (`commitRecords`), from what ends the stop. */
+export const holdsUntil = (until: string): string => `Owlery commits the stage's record only once ${until}`;
+
+/** `holdsUntil` of a memo that does not read or was removed. */
+export const MEMO_HOLDS = holdsUntil(READS);
 
 /**
  * Why the work item's closing memo stops the record commit of a stage a
  * crafter ran, as a sentence that names the memo's path from the worktree's
- * top, or null where it does not (docs/architecture.md, "Records are
+ * top and what ends the stop, or null where it does not (docs/architecture.md, "Records are
  * committed to the repository"). The memo is `gaps.md` of the directory as
  * the worktree holds it, read once (`repository-file.ts#repositoryFileText`)
  * with the settle's reader (`closing-memo.ts#readClosingMemo`). It stops the
@@ -130,18 +146,22 @@ export const MEMO_HOLDS = "Owlery commits the stage's record only once the memo 
  * commit of an earlier stage of the same phase or pass removed is read as
  * removed, whatever head the next stage starts from. Each commit of `held`
  * is read before its line, the line newest first, and a commit the
- * repository does not hold holds no memo and no line. A memo of rows, open
- * or closed, or of `unverified: none`, and no memo where none of those
+ * repository does not hold holds no memo and no line. A memo of rows stops
+ * the commit where one of them is held at the worktree's head
+ * (`memo-hold.ts#stageRowsStop`): an open row that says no kind, a row
+ * closed since the commit `started` that does not say what closed it, and
+ * either with a coordinate that does not resolve. A memo whose rows are
+ * none of these, one of `unverified: none`, and no memo where none of those
  * commits holds one, stop nothing. It writes nothing.
  */
-export async function memoStops(worktree: string, directory: string, held: readonly string[]): Promise<string | null> {
+export async function memoStops(worktree: string, directory: string, { held, started }: MemoReads): Promise<MemoStop | null> {
   const file = join(directory, CLOSING_MEMO_FILE);
   const path = relative(worktree, file).split("\\").join("/");
   let text: string | null;
   try {
     text = repositoryFileText(file);
   } catch (error) {
-    return `the closing memo ${path} cannot be read: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`;
+    return { why: `the closing memo ${path} cannot be read: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}`, until: READS };
   }
   if (text === null) {
     const read = new Set<string>();
@@ -150,13 +170,15 @@ export async function memoStops(worktree: string, directory: string, held: reado
       for (const commit of [from, ...line.map(({ commit }) => commit)]) {
         if (read.has(commit)) continue;
         read.add(commit);
-        if ((await fileAt(worktree, commit, path)) !== null) return `the closing memo ${path} was removed: the branch held it at ${commit.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`;
+        if ((await fileAt(worktree, commit, path)) !== null) return { why: `the closing memo ${path} was removed: the branch held it at ${commit.slice(0, 7)}, and the worktree holds none; a row of the memo is closed by its \`state:\` line, never by removing the memo`, until: READS };
       }
     }
     return null;
   }
-  const why = memoUnreadWhy(readClosingMemo(text));
-  return why === null ? null : `the closing memo ${path} does not read: ${why}`;
+  const reading = readClosingMemo(text);
+  if (reading.is === "rows") return stageRowsStop({ worktree, directory, head: await worktreeHead(worktree) }, reading.rows, started);
+  const why = memoUnreadWhy(reading);
+  return why === null ? null : { why: `the closing memo ${path} does not read: ${why}`, until: READS };
 }
 
 /** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */

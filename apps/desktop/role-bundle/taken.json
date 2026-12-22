@@ -17,7 +17,7 @@
     "skills/verify/SKILL.md": { "from": ["skills/verify/SKILL.md"], "release": "0.58.2" },
     "skills/writing-style/SKILL.md": { "from": ["skills/writing-style/SKILL.md"], "release": "0.58.2" },
     "templates/records/sdd-design.md": { "from": ["templates/records/sdd-design.md"], "release": "0.58.2" },
-    "templates/records/sdd-gaps.md": { "from": ["templates/records/sdd-gaps.md"], "release": "0.58.2" },
+    "templates/records/sdd-gaps.md": { "from": ["templates/records/sdd-gaps.md"], "release": "0.67.0" },
     "templates/records/sdd-inspection.md": { "from": ["templates/records/sdd-inspection.md"], "release": "0.58.2" },
     "templates/records/sdd-phase.md": { "from": ["templates/records/sdd-phase.md"], "release": "0.58.2" },
     "templates/records/sdd-plan.md": { "from": ["templates/records/sdd-plan.md"], "release": "0.58.2" },

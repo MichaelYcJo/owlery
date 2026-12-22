@@ -33,6 +33,7 @@ import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { type GateFailed, type GateStop, gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept, stopRead } from "./gate-stage";
 import { watchMemory } from "./heavy-runs";
 import type { Ledger } from "./ledger";
+import { inspectionRowsStop } from "./memo-hold";
 import type { Held, RepositoryStore } from "./repositories";
 import { gateOwed, recordFailed, recordGate } from "./stage-records";
 import type { GivenTurn } from "./turn-socket";
@@ -273,7 +274,10 @@ export class GateSubject {
    * passed run, and the daemon keeps what its run left
    * (`chain/failed-gate.ts#gateAt`), no command runs and the stage gives that
    * record with that text, the pass the chain's run then runs in place of the
-   * check (`daemon-chain-run.ts#ChainRunSubject.runFailurePass`). What a
+   * check (`daemon-chain-run.ts#ChainRunSubject.runFailurePass`). Where a run
+   * is owed and the memo the head holds has an open row the inspection cannot
+   * clear, no command runs, no stage is listed, and the chain stops with the
+   * sentence that names the row (`memo-hold.ts#inspectionRowsStop`). What a
    * failed run left is kept until the next run of a check of the work item
    * starts, with what the newest run printed, in a file of the run folder,
    * so a daemon started again owes the same pass. Where that file was not
@@ -290,6 +294,9 @@ export class GateSubject {
     const kept = newest === undefined ? null : this.keptFailure(item.id, newest);
     const at = gateAt(check, standing, { settles: true, skeleton: chain.skeleton, kept: kept !== null });
     if (at.is === "pass" && kept !== null) return { failure: at.failure, ran: kept };
+    // The pass above comes first: its crafter mends the memo at no cost to the person.
+    const stops = await inspectionRowsStop({ worktree: item.worktree, directory, head: standing.head });
+    if (stops !== null) throw new ChainStop(stops);
     const rejected = rejectedAt(check, standing);
     const note = rejected === undefined ? null : rejectedNoteSays(rejected);
     const first = await this.gateRun(held, directory, standing, round, base, check, null, note);
