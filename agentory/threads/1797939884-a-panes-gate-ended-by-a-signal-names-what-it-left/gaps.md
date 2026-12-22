@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite of the desktop app and the repository-wide lint: phase 1 ran the test files its record names. | the broad run |
+| The whole suite of the desktop app and the repository-wide lint: phases 1 and 2 ran the test files their records name. | the broad run |
 
 ## Not done
 
