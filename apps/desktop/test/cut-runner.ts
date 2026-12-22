@@ -7,7 +7,10 @@
 // run's folder is made in, so no case reads the machine's `/tmp`. Where
 // `OWLERY_CUT_INSIDE` names a file, the runner's removal of a run's folder
 // stops where the system's would be once it has deleted the folder's file
-// `command`: it writes that file, and never goes on.
+// `command`: it writes that file, and never goes on. Where
+// `OWLERY_CUT_STARTED` is set, the process ends itself with `SIGKILL` once it
+// has started the command's shell and before it does anything more.
+import childProcess from "node:child_process";
 import { existsSync, promises, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chainCommand } from "../src/daemon/chain-command";
@@ -29,6 +32,15 @@ if (inside !== undefined) {
       }, 50);
     });
   };
+}
+if (process.env.OWLERY_CUT_STARTED !== undefined) {
+  const { spawn } = childProcess;
+  // The runner starts the command's shell with this call and reads the memory of what it started with others.
+  childProcess.spawn = ((command: string, ...rest: [string[], childProcess.SpawnOptions]) => {
+    const child = spawn(command, ...rest);
+    if (command === "/bin/sh") process.kill(process.pid, "SIGKILL");
+    return child;
+  }) as typeof spawn;
 }
 
 void chainCommand(["run", ...process.argv.slice(2)], {

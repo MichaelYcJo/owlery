@@ -102,6 +102,21 @@ describe("the folder of a heavy command's run whose runner was killed", () => {
     expect([await next.ended, next.said().sort(), readdirSync(parent)]).toEqual([0, [noDaemonSays("pass"), leftRemovedSays(left, killed.pid, HEAVY_FOLDER_PREFIX)].sort(), []]);
   });
 
+  it("stands through a later run where the runner was killed between the start of its command and the write of that command's id, and the command goes on with its files (S6, H2 of #1759)", async () => {
+    const parent = place();
+    const { on, runner } = await repositoryOf(parent);
+    const killed = runner("hold", { OWLERY_CUT_STARTED: "1" });
+    const file = join(on.folder, "shell");
+    const shell = Number(await until(() => (existsSync(file) && readFileSync(file, "utf8").endsWith("\n") ? readFileSync(file, "utf8") : undefined), "the id the command writes", { read: killed.said }));
+    await until(() => (makerGone(killed.pid) ? true : undefined), "the end of the killed runner");
+    const left = basename(dirname(readFileSync(join(on.folder, "tmp"), "utf8")));
+    const beside = runner("pass");
+    expect([await beside.ended, beside.said(), readdirSync(parent), makerGone(shell)]).toEqual([0, [noDaemonSays("pass")], [left], false]);
+    writeFileSync(join(on.folder, "go"), "");
+    await until(() => (makerGone(shell) ? true : undefined), "the end of the killed runner's command");
+    expect(readFileSync(join(on.folder, "said"), "utf8")).toBe("held\n");
+  });
+
   it("goes at the next run where the runner was killed while its command waited for its turn (S5 of #1759)", async () => {
     const parent = place();
     const { on, runner } = await repositoryOf(parent);

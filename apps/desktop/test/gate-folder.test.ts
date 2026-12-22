@@ -54,7 +54,7 @@ describe("the folder of a check's run", () => {
     await expect(run.remove()).resolves.toBeUndefined();
   });
 
-  it("logs a removal that failed, naming the folder, and gives nothing: the run's result stands as it was (H2)", async () => {
+  it("logs a removal that failed, naming the folder, and gives nothing: the run's result stands as it was, and the folder holds no file `command` (H2, H2 of #1759)", async () => {
     const run = gateFolder(folder());
     const locked = join(run.variables.TMPDIR ?? "", "locked");
     mkdirSync(locked);
@@ -67,7 +67,6 @@ describe("the folder of a check's run", () => {
     await expect(run.remove()).resolves.toBeUndefined();
     expect(logged).toHaveBeenCalledTimes(1);
     expect(String(logged.mock.calls[0]?.[0])).toMatch(new RegExp(`^the folder of a check's run, ${run.folder}, was not removed: `, "u"));
-    // A check's run's folder keeps its name, and holds no file `command` (H2 of #1759).
     expect([existsSync(join(locked, "file")), readdirSync(run.folder)]).toEqual([true, ["tmp"]]);
   });
 
