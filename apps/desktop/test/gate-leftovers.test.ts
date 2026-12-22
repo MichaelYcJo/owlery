@@ -227,8 +227,9 @@ describe("the leftovers of earlier runs", () => {
       orphan(1001, "/bin/sh /tmp/owlery-gate-1-live/tmp/a"),
       listed(1002, { parent: 1001 }),
       orphan(1003, "/bin/sh /private/tmp/owlery-heavy-2-live/tmp/a"),
-      // One that names an ended run's folder and a live run's is the live run's.
+      // One that names an ended run's folder and a live run's, in either order, is the live run's.
       orphan(1004, "/bin/sh /tmp/owlery-gate-3-over/tmp/a /tmp/owlery-gate-1-live/tmp/b"),
+      orphan(1010, "/bin/sh /tmp/owlery-gate-1-live/tmp/b /tmp/owlery-gate-3-over/tmp/a"),
       orphan(1005, "/bin/sh /tmp/owlery-gate-3-over/tmp/a"),
       listed(1006, { parent: 1005 }),
       // A process of a live run that an ended run's leftover started, and what descends from it.
