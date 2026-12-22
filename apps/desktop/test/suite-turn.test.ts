@@ -13,13 +13,13 @@
 // case.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { appFilesAtOnce, atOnceProblem, filesAtOnce, filesByLayer } from "../scripts/layers.mjs";
 import { takeSlots } from "../scripts/suite-turn.mjs";
+import { electronAt } from "./electron-stand-in";
 import { copyLauncher } from "./launcher-tree";
 import { ownPath } from "./own-repository";
 import { standIn } from "./stand-ins";
@@ -132,8 +132,7 @@ function lineOn(port: number): Promise<unknown> {
 
 /**
  * A folder in which a stand-in for Electron stands where `require("electron")`
- * looks under ELECTRON_OVERRIDE_DIST_PATH: the package's path.txt where that
- * stands, and `electron` where it does not. The stand-in is one run of
+ * looks under ELECTRON_OVERRIDE_DIST_PATH. The stand-in is one run of
  * vitest named by `$MARK`. It writes in `$OUT` its process id, the mark of
  * a held turn it was given, the slot wait it was given in `<mark>.wait`, a
  * file `<mark>.after` where `$AFTER` names a file that stands at its start,
@@ -143,12 +142,8 @@ function lineOn(port: number): Promise<unknown> {
  * for `<mark>.letgo` in the same way, writes `<mark>.ended` and exits with 7.
  */
 function electronStandIn(): string {
-  const dist = folder();
-  const pathFile = join(dirname(createRequire(import.meta.url).resolve("electron")), "path.txt");
-  const electron = join(dist, existsSync(pathFile) ? readFileSync(pathFile, "utf8") : "electron");
-  mkdirSync(dirname(electron), { recursive: true });
-  standIn(
-    electron,
+  return electronAt(
+    folder(),
     [
       'mark="$OUT/$MARK"',
       'echo $$ > "$mark.pid"',
@@ -162,7 +157,6 @@ function electronStandIn(): string {
       'exit "${STATUS:-0}"',
     ].join("\n"),
   );
-  return dist;
 }
 
 /** This process's environment without a variable of Owlery's, as a plain shell's holds none. */

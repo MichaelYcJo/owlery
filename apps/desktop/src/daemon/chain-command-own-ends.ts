@@ -21,6 +21,7 @@ import { type CommandContext, type CommandEnd, USAGE, gitSays, parsed, turnSocke
 import { routeStanding } from "./chain-command-setup";
 import { END_SIGNALS, type EndSignal, type SignalTarget } from "./chain-command-signals";
 import { type HeavyFolder, heavyFolder } from "./gate-folder";
+import { removeLeftFolders } from "./gate-folders-left";
 
 /** The words a question opens with to pass `ask` under `Automation` `yes`, with the reason after them. It is the one form `ask` reads. */
 export const NO_DEFAULT = "No default can be taken: ";
@@ -204,8 +205,16 @@ function keptSignals(target: SignalTarget | undefined, folder: HeavyFolder): Kep
  * give (`turnPlace`), and runs the command line at the worktree's top, with
  * each word after `--` added as one word, with the session's own input and
  * output, and with the session's environment, in which `TMPDIR` names the
- * folder `tmp` of the run's folder. From the folder's making to its removal
- * it keeps the signals `keptSignals` names. Once the command's process has
+ * folder `tmp` of the run's folder. The folder's making begins the removal of
+ * the folders earlier runs left in the same place, which neither the ask for
+ * the turn nor the command waits for and which says each folder it removed,
+ * and each it could not remove, on the error output
+ * (`gate-folders-left.ts#removeLeftFolders`); the runner's process ends once
+ * that removal has. The folder's file `command` says from the making on
+ * whether the command was started and under which id
+ * (`gate-folder.ts#COMMAND_FILE`), so a later removal keeps the folder of a
+ * killed runner while its command goes on. From the folder's making to its
+ * removal it keeps the signals `keptSignals` names. Once the command's process has
  * ended, whatever ended it, it ends the turn, then removes the folder with
  * all it holds, and exits with the command's exit code. It exits with
  * `RUN_REFUSED` and a sentence, making no folder and running nothing, for a
@@ -230,6 +239,7 @@ export async function run(context: CommandContext, args: readonly string[]): Pro
     return { code: 1, out: "", err: `${heavyFolderNotMadeSays(name, error instanceof Error ? error.message : String(error))}\n` };
   }
   const kept = keptSignals(context.signalTarget, folder);
+  void removeLeftFolders(context.gateFolderParent, context.say);
   try {
     const turn = await inTurn(context, { folder: worktree, name, place: await turnPlace(worktree), alone: false });
     // The launcher sets ELECTRON_RUN_AS_NODE for the Node it runs this script with (`pane-chain.ts`). The command runs in the session's environment, which a pane gives without it (`pty.ts#terminalEnv`), so an Electron program it starts runs as Electron, and with the run's folder's `TMPDIR` in place of the session's.
@@ -240,7 +250,11 @@ export async function run(context: CommandContext, args: readonly string[]): Pro
       // A signal that came while the command waited has removed the folder and ends the runner, which runs nothing then.
       const left = kept.left();
       if (left !== null) return { code: 128 + constants.signals[left], out: "", err: "" };
-      ran = await runLine([line, ...words.map(shellQuote)].join(" "), worktree, env, context.memoryRead, kept.started);
+      folder.starting();
+      ran = await runLine([line, ...words.map(shellQuote)].join(" "), worktree, env, context.memoryRead, (child) => {
+        if (child.pid !== undefined) folder.started(child.pid);
+        kept.started(child);
+      });
       return { code: ran.code, out: "", err: "" };
     } finally {
       await turn.end(ran === undefined ? undefined : { exitCode: ran.code, peakMemory: ran.peakMemory });

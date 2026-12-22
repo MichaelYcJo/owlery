@@ -7,7 +7,8 @@
 // own. No case starts an agent. The runner where no daemon answers it, and
 // the socket's lines that tell the daemon the stage a pane's session runs,
 // stand in `heavy-run-command.test.ts`.
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
@@ -20,6 +21,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { TURN_SOCKET, TurnServer, takeTurn, turnGiver } from "../src/daemon/turn-socket";
 import { stageWorld, standing } from "./chain-run";
 import { type Cleanups, NOW, VERSION, commitAll, write } from "./chain-work-item";
+import { removeFolder } from "./remove-folder";
 import { pause, until } from "./waits";
 import { BUNDLE } from "./chain-command-run";
 import { branchOf, temporaryRepository } from "./repositories";
@@ -40,10 +42,12 @@ function naming(folder: string, heavy: unknown): void {
   commitAll(folder, "chore: name the heavy commands");
 }
 
-/** Runs the runner in a folder, with the run folder, `$OUT` and the variables given in its environment, hands each reading of its command's memory to `memoryRead`, and keeps each line it says on its error output while it runs. */
+/** Runs the runner in a folder, with the run folder, `$OUT` and the variables given in its environment and a place of its own for its run's folder, since the run also removes what earlier runs left in that place, hands each reading of its command's memory to `memoryRead`, and keeps each line it says on its error output while it runs. */
 function runner(folder: string, runDir: string, out: string, args: string[], env: Record<string, string> = {}, memoryRead?: (bytes: number) => void): { end: Promise<CommandEnd>; said: string[] } {
   const said: string[] = [];
-  const end = chainCommand(["run", ...args], { cwd: folder, env: { PATH: process.env.PATH, OWLERY_RUN_DIR: runDir, OUT: out, ...env }, bundleDir: BUNDLE, version: VERSION, now: () => NOW, say: (line) => said.push(line), memoryRead });
+  const gateFolderParent = realpathSync(mkdtempSync(join(tmpdir(), "owlery-heavy-case-")));
+  cleanups.push(() => removeFolder(gateFolderParent));
+  const end = chainCommand(["run", ...args], { cwd: folder, env: { PATH: process.env.PATH, OWLERY_RUN_DIR: runDir, OUT: out, ...env }, bundleDir: BUNDLE, version: VERSION, now: () => NOW, say: (line) => said.push(line), memoryRead, gateFolderParent });
   return { end, said };
 }
 
