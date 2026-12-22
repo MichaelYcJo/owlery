@@ -15,7 +15,7 @@
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | A merge that throws leaves no read of its own running, and each of the four cases or hooks stands on a state it can read. *Scope* items 1 to 4; S1 to S6. | In `apps/desktop`: `pnpm --filter @owlery/desktop run typecheck`, and `node scripts/test-in-electron.mjs` with `test/release-merge.test.ts`, `test/worlds.test.ts` where it stands, `test/daemon-release-settle-judgment.test.ts`, `test/daemon-pull-request.test.ts` and each file `node scripts/tests-reading.mjs <the changed paths>` prints for the changed source. `node scripts/documents-check.mjs` at the top. Each case named by an issue is run at least ten times with a delay put into its stand-in or adapter, in a scratch copy. | |
+| 1 | nothing | A merge that throws leaves no read of its own running, and each of the four cases or hooks stands on a state it can read. *Scope* items 1 to 4; S1 to S6. | In `apps/desktop`: `pnpm --filter @owlery/desktop run typecheck`, and `node scripts/test-in-electron.mjs` with `test/release-merge.test.ts`, `test/worlds.test.ts` where it stands, `test/daemon-release-settle-judgment.test.ts`, `test/daemon-pull-request.test.ts` and each file `node scripts/tests-reading.mjs <the changed paths>` prints for the changed source. `node scripts/documents-check.mjs` at the top. Each case named by an issue is run at least ten times with a delay put into its stand-in or adapter, in a scratch copy. | 6c72bd229 |
 
 ## Overlap with the release
 
