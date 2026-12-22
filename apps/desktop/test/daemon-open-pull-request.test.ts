@@ -64,6 +64,12 @@ const hotfixCount = (stood: Stood): number | undefined => {
   return lists?.repositories[0]?.hotfixPullRequests;
 };
 
+/** The work item's hotfix reading as the newest lists carry it, a null one among them, or undefined where they carry none, as before the daemon's first read of its branch. */
+const hotfixRead = (c: Stood["c"], workItemId: number): { hotfix: unknown } | undefined => {
+  const hotfix = c.workItem(workItemId)?.hotfix;
+  return hotfix === undefined ? undefined : { hotfix };
+};
+
 describe("a person's press that opens a work item's pull request", () => {
   it("pushes a cleared head by its id and opens a ready pull request through gh with the work item's title, its base and the body of the chain's stage, stores it, answers `cleared`, and calls gh to list, create and view alone (acceptance rows 1 and 14)", async () => {
     const stood = await standing(cleanups, ["Cleared work"], { world: clearedWork });
@@ -89,18 +95,19 @@ describe("a person's press that opens a work item's pull request", () => {
 
   it("opens a ready pull request on a hotfix branch whose head holds no inspection, with the hotfix body and no inspection section, keeps it with the repository and counts it, and the lists carry the branch's hotfix reading from the base (acceptance rows 4 and 5, H3, H6)", async () => {
     // The daemon reads the branches 50 ms apart, so the base's move is read at once and not up to 3 s after it: the case asserts no interval of that read.
-    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50 });
+    const stood = await standing(cleanups, ["Cleared work"], { world: builtWork, commitPollMs: 50, readyWaitMs: 0 });
     const a = stood.workItems[0]!;
-    expect(stood.c.workItem(a.id)?.hotfix).toBeNull();
+    // The daemon's `ready` waits for its first read of the branches `readyWaitMs` at most, and lists a work item it has not read yet with no `hotfix`; the lists that carry the read come after it. It is 0 here, so a read of the lists with no wait meets that `ready` at full speed too, and not under load alone.
+    expect(await stood.c.until(() => hotfixRead(stood.c, a.id))).toEqual({ hotfix: null });
     prefixOnMain(stood, PREFIX);
     // The base moved while the branch's head stood, and the daemon reads the prefix again at that move.
     expect(await stood.c.until(() => stood.c.workItem(a.id)?.hotfix ?? undefined)).toEqual({ prefix: PREFIX });
     // A daemon started on the base that names the prefix reads the branch as a hotfix branch.
     await stood.d.close();
-    const again = await stood.start();
+    const again = await stood.start({ readyWaitMs: 0 });
     const c = await client(again, cleanups);
     await c.message("ready");
-    expect(c.workItem(a.id)?.hotfix).toEqual({ prefix: PREFIX });
+    expect(await c.until(() => hotfixRead(c, a.id))).toEqual({ hotfix: { prefix: PREFIX } });
     const at = head(a.worktree);
     const answer = await c.asked({ type: "openPullRequest", requestId: 5, workItemId: a.id });
     expect(answer).toEqual({ type: "pullRequestOpened", requestId: 5, workItemId: a.id, number: 1, url: PULL_REQUEST_URL, opened: true, under: "hotfix" });
