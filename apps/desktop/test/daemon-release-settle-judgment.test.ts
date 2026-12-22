@@ -31,6 +31,7 @@ import { SETTLE_WORKTREE_PREFIX } from "../src/daemon/release-settle-worktree";
 import { SETTLE_SUBJECT } from "../src/daemon/settle-removal";
 import { stopsSays } from "../src/daemon/version-files";
 import { releaseMergeWords } from "../src/shared/protocol-release";
+import { settled } from "./daemon-run";
 import { BRANCH, F, NOW, RELEASE, T, settling, write } from "./release-settle-world";
 import { git } from "./repositories";
 
@@ -89,6 +90,34 @@ const worktreesOf = (repo: string): string[] =>
 async function readsMore(w: { reads: () => number }, run: { c: { until: <T>(read: () => T | undefined) => Promise<T> } }, more = 2): Promise<void> {
   const reads = w.reads();
   await run.c.until(() => (w.reads() >= reads + more ? true : undefined));
+}
+
+/** A daemon started on the world, with the client whose lists the case reads. */
+type Run = Awaited<ReturnType<Awaited<ReturnType<typeof settling>>["start"]>>;
+
+/** The sentences the lists have carried for the release's close, null where it kept none, in the order they came, one that came again after another among them. */
+const sentences = ({ c }: Run): (string | null)[] =>
+  c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? (m.releases ?? []).map(({ close }) => close?.says ?? null) : [])).filter((says, at, all) => at === 0 || says !== all[at - 1]);
+
+/**
+ * Holds, after `more` later reads of the close, that the daemon has begun
+ * `begun` judgments, each with its settler's session, where each of them
+ * ended before the next could begin. A session reaches the adapter only once
+ * its worktree is made, outside the close's read, so on a slow machine the
+ * adapter's starts can lack one whose judgment has begun. The read that
+ * begins a judgment keeps the sentence that a session works
+ * (`src/daemon/daemon-release-settle.ts#judgeSettle`) and sends it in the
+ * lists before the next read starts, so the case counts how often that
+ * sentence came after another, and then the starts (#1753). A judgment begun
+ * beside one that runs changes no sentence, and this does not see it.
+ */
+async function begunSessions(w: { reads: () => number }, run: Run, adapter: FakeAdapter, begun: number, more = 2): Promise<void> {
+  await readsMore(w, run, more);
+  // What the reads sent has reached the client once a refusal asked for after them has.
+  await settled(run.c);
+  const works = judgmentSays.working("0.8.0", "").split(" at the tip ")[0] ?? "";
+  expect(sentences(run).filter((says) => says?.startsWith(works) === true)).toHaveLength(begun);
+  expect(adapter.starts).toHaveLength(begun);
 }
 
 /**
@@ -167,9 +196,7 @@ describe("the settler's judgment of a release's settle", () => {
       ].join("\n"),
     );
     // Later reads find the pull request open, and start no second session.
-    const reads = w.reads();
-    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
-    expect(adapter.starts).toHaveLength(1);
+    await begunSessions(w, run, adapter, 1);
     expect(w.opened(branch)).toHaveLength(1);
   });
 
@@ -205,9 +232,7 @@ describe("the settler's judgment of a release's settle", () => {
     expect(body).toContain("Its one commit removes the work records Owlery's settle reader does not keep.");
     expect(body).not.toContain("settler");
     expect(body).not.toContain("notes.txt");
-    const reads = w.reads();
-    await run.c.until(() => (w.reads() >= reads + 2 ? true : undefined));
-    expect(adapter.starts).toHaveLength(1);
+    await begunSessions(w, run, adapter, 1);
   });
 
   it("moves the version files in the settle's commit on the judgment's commit, read at that commit, and on the tip where the session changed no path the commit takes, and names each in the body (#1698's `frame/design.md` H4, S3)", async () => {
@@ -293,20 +318,18 @@ describe("the settler's judgment of a release's settle", () => {
     expect(existsSync(cwd)).toBe(false);
     expect(worktreesOf(w.repo)).not.toContain(cwd);
     // Later reads keep the sentence and start no second session.
-    await readsMore(w, run);
-    expect(adapter.starts).toHaveLength(1);
+    await begunSessions(w, run, adapter, 1);
     expect(run.latest()?.close?.says).toBe(stopped);
     expect(w.remoteAt(settleBranch("0.8.0", tip))).toBe("");
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
     // The setting turned off and on again judges the tip again.
     run.c.send({ type: "setRepository", requestId: 1, id: 1, settlesReleases: false });
     await run.c.message("done", (m) => m.requestId === 1);
-    await readsMore(w, run);
-    expect(adapter.starts).toHaveLength(1);
+    await begunSessions(w, run, adapter, 1);
     run.c.send({ type: "setRepository", requestId: 2, id: 1, settlesReleases: true });
-    await run.c.until(() => (adapter.starts.length === 2 ? true : undefined));
-    await readsMore(w, run);
-    expect(adapter.starts).toHaveLength(2);
+    // The second session has ended, so the reads after it find a judgment that stopped.
+    await run.c.until(() => (sentences(run).filter((says) => says === stopped).length === 2 ? true : undefined));
+    await begunSessions(w, run, adapter, 2);
     // A move of the tip judges the new tip.
     const moved = tipWith(w, { "docs/rules.md": "# Rules\n\nMoved.\n" });
     await run.release((release) => release.close?.says === judgmentSays.unfinished("0.8.0", moved, "the fake adapter was told to fail"));
@@ -353,8 +376,7 @@ describe("the settler's judgment of a release's settle", () => {
     const run = await w.start({ roleAdapter: adapter });
     const unread = judgmentSays.unread([`${T}/1-a/gaps.md`], tip);
     await run.release((release) => release.close?.says === unread);
-    await readsMore(w, run);
-    expect(adapter.starts).toHaveLength(1);
+    await begunSessions(w, run, adapter, 1);
     expect(run.latest()?.close?.says).toBe(unread);
     expect(w.remoteAt(settleBranch("0.8.0", tip))).toBe("");
     expect(w.calls().filter((call) => call.startsWith("pr create"))).toEqual([]);
