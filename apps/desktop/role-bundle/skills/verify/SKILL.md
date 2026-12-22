@@ -218,10 +218,14 @@ the checks that read the whole tree in seconds, and the crafter's prompt names
 their command. In every phase and every fix pass, run it once over the tree,
 after your other runs and before you hand back, and name the run in the
 hand-back with its command and exit code. Where it fails on a path the
-branch changed, repair that path, commit the repair, and run the command
-again until it exits 0. Where it fails on another path, as one a merge of
-the base brought, repair nothing there, and name the path and the check in
-the hand-back and, in a build, in the phase's record. A value that chains
+branch changed outside the work item's directory, repair that path, commit
+the repair, and run the command again until it names no such path. In the
+work item's directory, correct only a record your definition's *Job* lets
+you write, and leave it uncommitted, since Owlery commits it. Name a failure
+on any other record there as a failure on another path, and repair nothing
+in it. Where it fails on another path, as one a merge of the base brought,
+repair nothing there, and name the path and the check in the hand-back and,
+in a build, in the phase's record. A value that chains
 its checks with `&&` runs none after the first failure, so run each check
 after that one on its own. A command you cannot run, because the sandbox
 refuses it or its tool is missing, is one row of `gaps.md` *Not verified*,
