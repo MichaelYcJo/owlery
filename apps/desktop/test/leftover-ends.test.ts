@@ -330,7 +330,7 @@ describe("the ending of earlier runs' leftovers before a second run", () => {
     expect(on.log).toEqual(["read", "read", [601, "SIGTERM"], [602, "SIGTERM"], [603, "SIGTERM"], [604, "SIGTERM"], "read", [602, "SIGKILL"], [604, "SIGKILL"], "read"]);
   });
 
-  it("reads nothing more and signals nothing where earlier runs left nothing, where the first reading failed and where the command did not start, and signals nothing where the second reading failed or what runs the check is ending (S8, S10, S11)", async () => {
+  it("reads nothing more and signals nothing where earlier runs left nothing, where the first reading failed and where the command did not start, and signals nothing where the second reading failed, where the runs' folders were not read or where what runs the check is ending (S8, S10, S11, S14)", async () => {
     const none = machine([reading(reader())], []);
     expect(await endEarlier(none)).toEqual({ left: [] });
     expect(none.log).toEqual(["read"]);
@@ -343,8 +343,11 @@ describe("the ending of earlier runs' leftovers before a second run", () => {
     const all = reading(reader(), old(601));
     const failed = machine([all, { unread: "no" }], [601]);
     const ending = { ...machine([all], [601]), stopped: () => true };
-    for (const on of [failed, ending]) expect(await endEarlier(on)).toEqual({ left: [{ pid: 601, percent: 0 }] });
-    expect([failed.log, ending.log]).toEqual([["read", "read"], ["read", "read"]]);
+    const unlisted = Object.assign(machine([all], [601]), { makers: () => Promise.resolve(null) });
+    for (const on of [failed, ending, unlisted]) {
+      expect(await endEarlier(on)).toEqual({ left: [{ pid: 601, percent: 0 }] });
+      expect(on.log).toEqual(["read", "read"]);
+    }
   });
 
   it("never signals the process that reads, a process it descends from or one that descends from it, where each is shown to come from an ended run, nor any where the reading does not hold the process that reads (S15)", async () => {
