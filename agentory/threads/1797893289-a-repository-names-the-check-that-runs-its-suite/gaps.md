@@ -14,6 +14,7 @@
 | closed The two committed shots of the view merge-check, which draw the sheet's row whose words phase 4 changed, taken again and looked at | ran `pnpm --filter @owlery/desktop run screenshots` at `858184e20`: exit 0. The orchestrator opened both shots of the view beside the ones committed before: the row says that the check runs the suite in the place of a run on this machine, whole on one line in both themes, and nothing else differs but the scene's commits and times |
 | The desktop app's whole suite with phase 5's change, the test files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
 | The desktop app's whole suite with the fix pass over round 5, the test files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
+| The desktop app's whole suite with the fix pass over round 6, the test files of the layer app among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
 
 ## Not done
 
