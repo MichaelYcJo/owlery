@@ -18,6 +18,7 @@ const UNREADABLE: [string, string, string][] = [
   ["old form", `# Gaps\n\n${OLD_FORM_HEAD}\n|---|---|\n| closed the run | seen |\n`, "gaps.md is in the closing memo's form before this one, whose table's head `| Item | Who must answer |` stands at line 3: each row is rewritten as an `aicd` block of the closing memo's form"],
   ["no block", "# Closing memo: x\n\nNothing.\n", "gaps.md holds no row block and no `unverified: none` block of the closing memo's form"],
   ["unread", memo(row(1, "The run.", "seen"), row(1, "The run, twice.", "seen")), "gaps.md cannot be read at line 11: a block above holds the id 1: an id is given once over the memo, so this block is not read"],
+  ["unread for two reasons", memo(row(1, "The run.", "seen"), row(1, "The run, twice.", "seen"), row(1, "The run, again.", "seen")), "gaps.md cannot be read at line 11: a block above holds the id 1: an id is given once over the memo, so this block is not read; gaps.md cannot be read at line 19: a block above holds the id 1: an id is given once over the memo, so this block is not read"],
 ];
 const rows = (closed: number[], gone: number[] = [], changed: number[] = [], round = true): MemoUnread => ({ round, closed, gone, changed, unread: null });
 
