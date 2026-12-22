@@ -658,7 +658,7 @@ describe("the chain command", () => {
     expect(await signalled.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the signal SIGKILL ended the command")}\n` });
     expect(head(signalled.repo)).toBe(before);
 
-    const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while :; do sleep 0.05; done`, gateLimitMs: 300 });
+    const limited = await commandOn(cleanups, { gate: `echo "$TMPDIR" > "$HOME/tmp"; mkdir "$TMPDIR/left" 2>/dev/null; trap 'exit 0' TERM; while [ -d "$HOME" ]; do sleep 0.05; done`, gateLimitMs: 300 });
     await limited.said(["start"]);
     const second = await limited.said(["owed"]);
     await limited.said(["round", limited.answer("round-1.md", clean(givenRound(read(second.prompt))))]);
