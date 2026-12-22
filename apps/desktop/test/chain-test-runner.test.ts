@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
+import { NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
 import { type RunnerChanges, runnerChanges } from "../src/daemon/test-runner-changes";
 import { workItemInspection } from "../src/daemon/inspection-state";
 import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
@@ -99,6 +100,9 @@ describe("the order where the base names the check that runs the suite (#1795)",
     const unread = await read(repo);
     expect(unread).toMatchObject({ testRunner: null, testRunnerUnread: "At the work item's base, `Test runner` of `agentory/config.json` holds \" suite\", which has a blank at an end, and its value is `local` or the name of one check, as GitHub lists it on a pull request" });
     expect(stepOwed(unread)).toEqual({ is: "gate", round: 1, head: round, check: "broad gate" });
+    // The base round 1 records is read before the stored ones, of which the commit before the key names no check.
+    const recorded = await settled("suite");
+    expect(await standingOf(recorded.repo, join(recorded.repo, DIRECTORY), recorded.round, "main", "worktree", [recorded.main])).toMatchObject({ testRunner: "suite" });
     // Round 1 names `main`, which is gone, and the work item stores no other base.
     const gone = await settled("suite");
     git(gone.repo, "branch", "-m", "main", "trunk");
@@ -201,6 +205,15 @@ describe("the chain command where the base names the check that runs the suite (
     await on.said(["round", on.answer("round-1.md", clean(givenRound(textOf(round.prompt))))]);
   }
 
+  it("reads the key at the pane's base where the route takes no review round, so no round record names one: it owes the inspection under a name and the broad gate under none (acceptance row 29)", async () => {
+    for (const value of ["suite", undefined]) {
+      const on = await commandOn(cleanups, { world: builtWork, env: { OWLERY_ROUTE: '{"route":"inspection","destination":"stop","answered":"2026-11-29"}' } });
+      if (value !== undefined) onMain(on.repo, () => setRunner(on.repo, value));
+      await on.said(["start"]);
+      expect(await on.said(["owed"]), String(value)).toMatchObject(value === undefined ? { step: "gate", round: 0 } : { step: "inspection", round: 0, commit: head(on.repo) });
+    }
+  });
+
   it("prints the inspection as the step owed once the rounds settle, refuses `gate`, hands a prompt that names the check and the branch's changes of it, and records the verdict, with no gate record written; a base that names no check owes the gate at that point (acceptance row 29, and rows 31, 32 and 36)", async () => {
     const on = await commandOn(cleanups, { world: builtWork });
     onMain(on.repo, () => setRunner(on.repo, "suite"));
@@ -227,24 +240,28 @@ describe("the chain command where the base names the check that runs the suite (
     expect(await none.said(["owed"])).toEqual({ step: "gate", round: 1, head: head(none.repo), check: "broad gate" });
   });
 
-  it("runs the module's other check and no broad gate, and the inspection waits for it (acceptance row 25)", async () => {
+  it("runs the module's other check and no broad gate, the inspection waits for it, and a note an earlier run of the broad gate left in the record is named to no inspector (acceptance row 25)", async () => {
     const on = await commandOn(cleanups, { world: builtWork });
     moduleOnMain(on, { "Heavy commands": { lint: "true" }, [TEST_RUNNER_KEY]: "suite" }, { ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] });
     await toSettled(on);
     const settledAt = head(on.repo);
-    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: settledAt, check: "lint" });
+    write(on.repo, `${COMMAND_DIRECTORY}/trail/gate.md`, gateRecord("1795388700-greet", [[settledAt, on.main]]).replace("\n```aicd\n", "\nOne file failed once and passed alone.\n\n```aicd\n"));
+    const noted = commitAll(on.repo, "chore: record a run of the broad gate with a note");
+    expect(await on.said(["owed"])).toEqual({ step: "gate", round: 1, head: noted, check: "lint" });
     expect(await on.said(["gate"])).toMatchObject({ check: "lint" });
     const owed = await on.said(["owed"]);
     expect(owed).toMatchObject({ step: "inspection", commit: settledAt });
-    expect(textOf(join(on.repo, COMMAND_DIRECTORY, "trail/gate.md")).match(/^check: .*$/gmu)).toEqual(["check: lint"]);
+    expect(textOf(join(on.repo, COMMAND_DIRECTORY, "trail/gate.md")).match(/^(?:run|check): .*$/gmu)).toEqual([`run: ${settledAt} against ${on.main}`, expect.stringMatching(/^run: /u), "check: lint"]);
+    expect(textOf(owed.prompt)).not.toContain(NOTE_RULE_LEAD);
   });
 
-  it("runs the broad gate where the base's value does not read, and says on the error output which value it did not read, before the command starts; a base that names none says nothing of it (acceptance row 3)", async () => {
+  it("runs the broad gate where the base's value does not read, and says on the error output which value it did not read, before the command starts; the module's other check, and a base that names none, say nothing of it (acceptance row 3)", async () => {
     const said = "so Owlery runs the broad gate on this machine.";
     const on = await commandOn(cleanups, { world: builtWork });
-    onMain(on.repo, () => setRunner(on.repo, "inspection"));
+    moduleOnMain(on, { "Heavy commands": { lint: "true" }, [TEST_RUNNER_KEY]: "inspection" }, { ...MODULE_M, checks: [...MODULE_M.checks, { name: "lint", command: { config: "lint" } }] });
     await toSettled(on);
     expect(await on.said(["gate"])).toMatchObject({ check: "broad gate" });
+    expect(await on.said(["gate"])).toMatchObject({ check: "lint" });
     expect(on.told.filter((line) => line.includes(TEST_RUNNER_KEY))).toEqual([`At the work item's base, \`Test runner\` of \`agentory/config.json\` holds \`inspection\`, Owlery's own check, which runs no suite, and its value is \`local\` or the name of one check, as GitHub lists it on a pull request, ${said}`]);
     const none = await commandOn(cleanups, { world: builtWork });
     await toSettled(none);

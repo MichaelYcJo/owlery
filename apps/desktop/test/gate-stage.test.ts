@@ -11,7 +11,7 @@
 // and runs the command, the turn, the ledger and the record in their order
 // stands in `chain-gate.test.ts` and `daemon-gate.test.ts`.
 import { describe, expect, it } from "vitest";
-import { gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, stopKept, stopRead } from "../src/daemon/gate-stage";
+import { gateEnded, gateFailedSays, gateInputUnread, gateRereadOwed, gateRereadRefused, gateRunsSays, gateUnstarted, gateUnstartedStage, gateWaiting, lastFailedWhy, rejectedNoteSays, runnerUnread, stopKept, stopRead } from "../src/daemon/gate-stage";
 import { BROAD_GATE, type ChainStage } from "../src/shared/protocol-chain";
 
 const UNREAD = "`agentory/config.json` holds no `Check inputs`";
@@ -23,6 +23,11 @@ describe("what the gate's stage decides", () => {
     const standing = { gateInputUnread: UNREAD, beyond: [{ name: "lint", inputUnread: "its key names no path" }, { name: "types", inputUnread: null }] };
     expect([gateInputUnread(standing, BROAD_GATE), gateInputUnread(standing, "lint"), gateInputUnread(standing, "types"), gateInputUnread(standing, "e2e")]).toEqual([UNREAD, "its key names no path", null, null]);
     expect(gateInputUnread({ ...standing, gateInputUnread: null }, BROAD_GATE)).toBeNull();
+  });
+
+  it("names why the base's `Test runner` did not read for a run of the broad gate alone, and none where it read (acceptance row 3 of #1795)", () => {
+    const standing = { testRunnerUnread: "At the work item's base, the key holds a number" };
+    expect([runnerUnread(standing, BROAD_GATE), runnerUnread(standing, "lint"), runnerUnread({ testRunnerUnread: null }, BROAD_GATE)]).toEqual([standing.testRunnerUnread, null, null]);
   });
 
   it("lists a gate whose turn did not come at once as a stage that waits with no command started, says that a first run waits for the machine and a second runs once more, alone, with what earlier runs left inside that sentence, each with its input's sentence, and lists none where the turn came at once (A2)", () => {

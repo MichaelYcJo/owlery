@@ -191,7 +191,7 @@ describe("the verdict Owlery writes (#54, #55)", () => {
   it("writes no verdict where the tree moved under the inspector: a commit that landed on the branch during the inspection, and a file left outside the work item's directory, each with a sentence that names the two commits or the path", async () => {
     const landed = await gated();
     const after = commitFix(landed.repo);
-    await expect(landed.verdict()).rejects.toThrow(new ChainStop(`the worktree's head moved during the inspection, from ${landed.standing.head.slice(0, 7)} to ${after.slice(0, 7)}, so the broad gate no longer holds at the head the inspector read`));
+    await expect(landed.verdict()).rejects.toThrow(new ChainStop(`the worktree's head moved during the inspection, from ${landed.standing.head.slice(0, 7)} to ${after.slice(0, 7)}, so the head the inspector read is no longer the branch's`));
     expect([inspectionAt(landed.repo), existsSync(join(landed.repo, INSPECTION))]).toEqual([null, false]);
 
     const left = await gated();

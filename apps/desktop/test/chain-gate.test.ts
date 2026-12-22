@@ -452,14 +452,28 @@ describe("the broad gate of a work item's chain", () => {
     expect(await c.until(() => (c.workItem(a.id)?.inspection?.state === "cleared" ? c.workItem(a.id)?.inspection?.commit : undefined))).toBe(read);
   });
 
-  it("runs the broad gate where the base's `Test runner` does not read, and the chain's sentence while the command runs says which value it did not read (acceptance row 3 of #1795)", async () => {
+  it("runs no broad gate under a named check where the route takes no review round and ends at the branch, so no round record names the base: the daemon reads the key at the bases the work item stores (acceptance rows 24 and 28 of #1795)", async () => {
+    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { gate: "exit 1", roleAdapter: roles({}) });
+    const a = workItems[0]!;
+    write(a.worktree, `${DIRECTORY}/routing.md`, routingText(NAME, a.branch ?? "", TODAY, null, { route: "inspection", destination: "stop", answered: TODAY }));
+    commitAll(a.worktree, "chore: declare the work item's routing");
+    runnerOnMain(made.repo, "suite");
+    expect(await c.startChain(a.id)).toBe("done");
+    expect(kinds(await c.chain(a.id, "rested"))).toEqual([["inspection", "finished"]]);
+    expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
+  });
+
+  it("runs the broad gate where the base's `Test runner` does not read, and the chain's sentence while the gate waits for its turn and while the command runs says which value it did not read (acceptance row 3 of #1795)", async () => {
     const out = outside();
-    const { c, made, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: SLEEPS, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     runnerOnMain(made.repo, "");
+    const other = await d.turnGiver().ask({ folder: out, name: "test", place: "build", alone: false }).turn;
     expect(await c.startChain(a.id)).toBe("done");
+    expect(await c.until(() => (c.workItem(a.id)?.chain?.stages.at(-1)?.gate?.waits === true ? c.workItem(a.id)?.chain?.says : undefined))).toMatch(/^The broad gate waits for the machine\. At the work item's base, .* holds an empty string, .*, so Owlery runs the broad gate on this machine\.$/u);
+    other?.end();
     await gateRuns(c, a.id);
-    expect(c.workItem(a.id)?.chain?.says).toBe("The broad gate is running. At the work item's base, `Test runner` of `agentory/config.json` holds an empty string, and its value is `local` or the name of one check, as GitHub lists it on a pull request, so Owlery runs the broad gate on this machine.");
+    expect(await c.until(() => (c.workItem(a.id)?.chain?.stages.at(-1)?.gate?.waits === true ? undefined : c.workItem(a.id)?.chain?.says))).toBe("The broad gate is running. At the work item's base, `Test runner` of `agentory/config.json` holds an empty string, and its value is `local` or the name of one check, as GitHub lists it on a pull request, so Owlery runs the broad gate on this machine.");
     const pids = await pidsIn(out);
     expect((await c.asked({ type: "stopGate", requestId: 2, workItemId: a.id })).type).toBe("done");
     await c.chain(a.id, "stopped");

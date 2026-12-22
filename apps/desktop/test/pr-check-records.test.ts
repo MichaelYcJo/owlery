@@ -557,12 +557,13 @@ describe("the pull request check", () => {
     expect(check(made, "ready", false, false).exit).toBe(0);
   });
 
-  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command, with the body the command composes, which names the check the base names in `Test runner`, and with none", async () => {
+  it("passes, as a ready pull request, a branch a pane's session cleared through the chain command, with the body the command composes, which names the check the base names in `Test runner`, and with none, and no record of the broad gate, which no step ran", async () => {
     const on = await commandOn(cleanups);
     baseNames(on.repo, "main", "suite");
     git(on.repo, "checkout", "--quiet", BRANCH);
     git(on.repo, "merge", "--quiet", "--no-edit", "main");
-    await inspectThrough(on);
+    await inspectThrough(on, "agent-inspector", false);
+    expect(git(on.repo, "ls-files", "*/trail/gate.md")).toBe("");
     const made = { base: on.folder, repo: on.repo };
     const { body } = await on.said<{ body: string }>(["body"]);
     expect(readFileSync(body, "utf8")).toContain(testRunnerBodySays("suite"));
