@@ -20,7 +20,7 @@ import { startGate } from "../src/daemon/gate";
 import { gateFolder } from "../src/daemon/gate-folder";
 import { type MachineProcess, type ProcessesRead, readProcesses } from "../src/daemon/gate-leftovers";
 import { type Ending, earlierJudgedOf, endRunLeftovers, environmentShows, judgedOf } from "../src/daemon/leftover-ends";
-import type { RunState } from "../src/daemon/run-makers";
+import { type RunState, runningMakers } from "../src/daemon/run-makers";
 import { alive } from "./built-app";
 import { LEFT_PROGRAM, endedId, leaves, leavesHeld, leftPid } from "./left-processes";
 import { removeFolder } from "./remove-folder";
@@ -380,6 +380,26 @@ describe("the ending of earlier runs' leftovers before a second run", () => {
     const on = Object.assign(machine([reading(reader(), old(601), old(602, 0, { parent: 601 }), listed(603, { parent: 602 }), old(604))], [601, 602, 603, 604]), { makers: () => Promise.resolve(new Set([602])) });
     await endEarlier(on);
     expect(on.log).toEqual(["read", "read", [604, "SIGTERM"]]);
+  });
+});
+
+describe("the count of earlier runs' leftovers and their ending", () => {
+  it("name the same processes where one of them is the maker of a run that still runs: the maker, which is not signalled, and neither that run's shell nor what stands below it (S1 of #1760, S14)", async () => {
+    const parent = caseFolder();
+    // The maker is a real process of the case's, since the folder's name is read as the machine's own.
+    const maker = spawn("/bin/sh", ["-c", 'while [ -d "$0" ]; do sleep 0.05; done', parent], { stdio: "ignore" });
+    cleanups.push(() => maker.kill());
+    const pid = maker.pid ?? 0;
+    const live = join(parent, `owlery-gate-${String(pid)}-live`);
+    mkdirSync(live);
+    const over = join(parent, `owlery-gate-${String(endedId())}-over`);
+    const shown = { command: `node ${over}/tmp/a`, environment: ` TMPDIR=${over}/tmp` };
+    const processes = [listed(process.pid, { parent: 90 }), listed(pid, shown), listed(602, { parent: pid, command: "/bin/sh -c pnpm test" }), listed(603, { parent: 602, environment: ` TMPDIR=${live}/tmp` }), listed(604, { parent: 603, command: `/bin/sh ${live}/tmp/a` }), listed(605, shown)];
+    const on = Object.assign(machine([reading(...processes)], [pid, 602, 603, 604, 605]), { makers: runningMakers });
+    const earlier = await (await endRunLeftovers({ group: 500, folder: join(parent, "owlery-gate-AbC123") }, on)).endEarlier();
+    if ("unread" in earlier) throw new Error(earlier.unread);
+    expect(new Map(earlier.left.map(({ pid: each, became }) => [each, became]))).toEqual(new Map([[605, "ended"], [pid, undefined]]));
+    expect(on.log).toEqual(["read", "read", [605, "SIGTERM"]]);
   });
 });
 

@@ -269,6 +269,23 @@ describe("the leftovers of earlier runs", () => {
     expect(earlierLeftoversOf(processes, RUN, stateOf).map(({ pid }) => pid)).toEqual([1005, 1006, 1009]);
   });
 
+  it("leave out what the maker of a run that still runs started, that run's shell and what stands below it, though they name no folder, and count the maker, where an ended run's command left it (S1 of #1760)", () => {
+    const stateOf = (folder: string): RunState => (folder === "/tmp/owlery-gate-601-live" ? "runs" : "ended");
+    const processes = [orphan(601, "node /tmp/owlery-gate-3-over/tmp/daemon.js"), listed(602, { parent: 601, command: "/bin/sh -c pnpm test" }), listed(603, { parent: 602, command: "node runner.js", environment: " TMPDIR=/tmp/owlery-gate-601-live/tmp" }), listed(604, { parent: 603, command: "/bin/sh /tmp/owlery-gate-601-live/tmp/a" }), orphan(605, "/bin/sh /tmp/owlery-gate-3-over/tmp/b"), listed(606, { parent: 605 })];
+    expect(earlierLeftoversOf(processes, RUN, stateOf, new Set([601])).map(({ pid }) => pid)).toEqual([601, 605, 606]);
+  });
+
+  it("are read with the makers of the runs that still run, asked for by the folder that holds the run's, and count as not read where that folder was not read, while the run's own are still named (S1 of #1760)", async () => {
+    const asked: string[] = [];
+    const processes = [orphan(601, "node /tmp/owlery-gate-q/a"), listed(602, { parent: 601 }), listed(501, { group: 500 })];
+    const read = (makers: ReadonlySet<number> | null): ReturnType<typeof runLeftovers> => runLeftovers(RUN, () => Promise.resolve({ processes }), (parent) => Promise.resolve(asked.push(parent) > 0 ? makers : null));
+    expect((await read(new Set([601]))).earlier()).toEqual({ left: [{ pid: 601, percent: 0 }] });
+    const unread = await read(null);
+    expect(unread.earlier()).toEqual({ unread: "the folder that holds the runs' folders was not read" });
+    expect(unread.left).toEqual({ left: [left(501)] });
+    expect(asked).toEqual(["/private/tmp", "/private/tmp"]);
+  });
+
   it("are taken from the one reading at the run's end, and only where they are asked for, so a run that does not run once more reads nothing more; a reading that failed gives why, and a command that did not start reads nothing (A13, A6)", async () => {
     let reads = 0;
     const reading =
@@ -277,7 +294,7 @@ describe("the leftovers of earlier runs", () => {
         reads += 1;
         return Promise.resolve(got);
       };
-    const read = await runLeftovers(RUN, reading({ processes: [orphan(10, "/bin/sh /tmp/owlery-gate-q/a", { percent: 12.5 }), listed(501, { group: 500 })] }));
+    const read = await runLeftovers(RUN, reading({ processes: [orphan(10, "/bin/sh /tmp/owlery-gate-q/a", { percent: 12.5 }), listed(501, { group: 500 })] }), () => Promise.resolve(new Set()));
     expect(reads).toBe(1);
     expect(read.earlier()).toEqual({ left: [{ pid: 10, percent: 12.5 }] });
     expect(reads).toBe(1);

@@ -4,7 +4,8 @@
 // what became of each, in the record of a run that passed and in the failure
 // of a run that failed; and, where that run runs once more for the machine's load, the
 // processes earlier runs of a check or of a heavy command left, less those of
-// a run that still runs (`run-makers.ts#runState`), with the CPU they use and
+// a run that still runs (`run-makers.ts#runState`) and whatever else such a
+// run's maker started (`#runningMakers`), with the CPU they use and
 // which of them Owlery ended, which the sentences of the run again name
 // (`chain/says.ts#gateAgainSays`, `#earlierRunSays`, `#twiceFailedWhy`). This
 // module reads and names, and sends no signal: `leftover-ends.ts` calls it at
@@ -17,7 +18,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { listed } from "./chain/says";
 import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX, runEnded } from "./gate-folder";
-import { type RunState, runState } from "./run-makers";
+import { type RunState, runState, runningMakers } from "./run-makers";
 
 /** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the parent's id, the group, the state, the age, the CPU time, the share of a core used and the start, and the whole command line last. */
 export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,%cpu=,lstart=,command="];
@@ -253,22 +254,25 @@ export function withDescendants(processes: readonly MachineProcess[], from: Iter
  * and each process that has not exited and descends from such a process,
  * whatever its command line; less the leftovers of this run
  * (`leftoversOf`), which its own words name, and less each process whose
- * command line names a path inside the folder of a run that still runs, with
- * what descends from either. Whether a run still runs is `stateOf`'s answer
+ * command line names a path inside the folder of a run that still runs and
+ * each that one of `makers` started, the makers of the runs that still run,
+ * with what descends from any of them. A run's shell names no folder, so its
+ * maker alone tells it. A maker is itself counted where it is a leftover, as
+ * a daemon that an ended run's command started. Whether a run still runs is `stateOf`'s answer
  * for its folder, `run-makers.ts#runState` where none is given, and the
  * parent says nothing of it, since a process a live run detached has process
  * 1 for its parent too. A run that cannot be told counts as an earlier one.
  * The leftovers are ordered by the share of a core each used, the most
  * first, and by the lower id between two equal.
  */
-export function earlierLeftoversOf(processes: readonly MachineProcess[], run: { group: number; folder: string }, stateOf: (folder: string) => RunState = runState): EarlierLeftover[] {
+export function earlierLeftoversOf(processes: readonly MachineProcess[], run: { group: number; folder: string }, stateOf: (folder: string) => RunState = runState, makers: ReadonlySet<number> = new Set()): EarlierLeftover[] {
   const foldersNamed = (command: string): string[] => runFoldersNamed(command, run.folder);
   const own = new Set(leftoversOf(processes, run).map(({ pid }) => pid));
   const children = new Map<number, MachineProcess[]>();
   for (const each of processes) children.set(each.parent, [...(children.get(each.parent) ?? []), each]);
   const found = new Map<number, MachineProcess>();
   const reach = (from: MachineProcess): void => {
-    if (found.has(from.pid) || from.state.startsWith("Z") || own.has(from.pid)) return;
+    if (found.has(from.pid) || from.state.startsWith("Z") || own.has(from.pid) || makers.has(from.parent)) return;
     if (foldersNamed(from.command).some((folder) => stateOf(folder) === "runs")) return;
     found.set(from.pid, from);
     for (const child of children.get(from.pid) ?? []) reach(child);
@@ -285,18 +289,23 @@ export function earlierLeftoversOf(processes: readonly MachineProcess[], run: { 
  * they were not read. A run whose command did not start, so whose shell led
  * no group (`group` undefined), left none, and nothing is read for it. `read`
  * reads the processes, `readProcesses` where none is given, and is called
- * once. Its caller calls it once the command has ended, so it first notes
+ * once. `makers` then gives the makers of the runs that still run,
+ * `run-makers.ts#runningMakers` where none is given, from the names in the
+ * folder that holds the run's; where it was not read, the leftovers of
+ * earlier runs count as not read. Its caller calls it once the command has ended, so it first notes
  * that the run has (`gate-folder.ts#runEnded`): another run of this process
  * whose reading comes while this one's folder still stands then counts what
  * this one left.
  */
-export async function runLeftovers(run: { group: number | undefined; folder: string }, read: ReadProcesses = readProcesses): Promise<RunReading> {
+export async function runLeftovers(run: { group: number | undefined; folder: string }, read: ReadProcesses = readProcesses, makers: (parent: string) => Promise<ReadonlySet<number> | null> = runningMakers): Promise<RunReading> {
   const { group, folder } = run;
   runEnded(folder);
   if (group === undefined) return { left: { left: [] }, earlier: () => ({ unread: "its command did not start, so nothing was read" }) };
   const got = await read();
   if ("unread" in got) return { left: got, earlier: () => got };
-  return { left: { left: leftoversOf(got.processes, { group, folder }) }, earlier: () => ({ left: earlierLeftoversOf(got.processes, { group, folder }) }) };
+  const running = await makers(dirname(folder));
+  const earlier = (): EarlierLeftovers => (running === null ? { unread: "the folder that holds the runs' folders was not read" } : { left: earlierLeftoversOf(got.processes, { group, folder }, runState, running) });
+  return { left: { left: leftoversOf(got.processes, { group, folder }) }, earlier };
 }
 
 /** Whether Owlery ended a leftover. */
