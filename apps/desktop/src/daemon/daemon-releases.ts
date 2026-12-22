@@ -94,6 +94,8 @@ export function releaseRemoteOf(names: readonly string[]): string {
 export interface ReleasesOptions {
   runDir?: string;
   now?: () => number;
+  /** Whether the daemon runs the close of its releases, as `daemon-release-close.ts#ReleaseCloseOptions.releaseClose` states it. */
+  releaseClose?: boolean;
 }
 
 /** The state of the daemon the releases read, and the acts of other subjects they call, each by name. */
@@ -341,7 +343,7 @@ export class ReleasesSubject {
         const release = typeof id === "number" ? this.releases.release(id) : undefined;
         try {
           const repository = release === undefined ? undefined : this.uses.store.repositories().find((kept) => kept.id === release.repositoryId);
-          const refused = takeOnRefusal({ release: id, issues }, { release, repositoryKept: repository !== undefined, made: new Set(release === undefined ? [] : this.workItemsOf(release).keys()) });
+          const refused = takeOnRefusal({ release: id, issues }, { release, repositoryKept: repository !== undefined, made: new Set(release === undefined ? [] : this.workItemsOf(release).keys()), closes: this.options.releaseClose === true });
           if (refused !== null) throw new Error(refused);
           // The refusal holds each of these: the release, its repository and a list of whole numbers.
           const [taking, folder, numbers] = [release as Release, (repository as StoredRepository).folder, issues as number[]];

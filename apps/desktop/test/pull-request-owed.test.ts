@@ -56,6 +56,7 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     personMerges: ["~DEFAULT_BRANCH"],
     facts: FACTS,
     unread: { heavy: 0, steps: 0 },
+    releaseHold: null,
     reads: READS,
     ...more,
   });
@@ -201,6 +202,17 @@ describe("whether a pull request owes Owlery's merge (scenario 9)", () => {
     const failed = given({ testRunner }, { testRunner: { name: "suite", state: "passed" }, checks: "failed", list: [{ name: "lint", state: "failed", link: null }] });
     expect(mergeOwed(failed)).toEqual({ owed: false, why: "The check lint failed on the pull request's head, so Owlery does not merge it." });
     expect(mergeOwed(given({ testRunner, merge: "the person" }))).toEqual({ owed: false, why: null });
+  });
+
+  it("holds the merge while a release's close holds the merges into the base, with the hold's sentence and the release's version, after each condition of the work item itself and before what GitHub is read for, and holds nothing where nothing was asked of Owlery (#1739, Scope item 4)", () => {
+    const releaseHold = { release: "0.8.0", says: "Release 0.8.0 is closing." };
+    const held = { owed: false, why: releaseHold.says, release: "0.8.0" };
+    expect(mergeOwed(given({ releaseHold, reads: null }))).toEqual(held);
+    // Asked again in the merge's turn, it goes before the tip, so a held work item is not brought up to its base.
+    expect(mergeOwed(given({ releaseHold, reads: { ...READS, tip: { holds: false, behind: 2, why: "The head lacks 2 commits." } } }))).toEqual(held);
+    expect(mergeOwed(given({ releaseHold, unread: { heavy: 1, steps: 0 } }))).toEqual({ owed: false, why: heavyUnreadSays });
+    expect(mergeOwed(given({ releaseHold }, { checks: "failed", list: [{ name: "lint", state: "failed", link: null }] }))).toEqual({ owed: false, why: "The check lint failed on the pull request's head, so Owlery does not merge it." });
+    expect(mergeOwed(given({ releaseHold, merge: "the person" }))).toEqual({ owed: false, why: null });
   });
 
   it("holds the merge where git could not read the base's config.json, and holds nothing on a value there that does not read, which means the local run (#1795, H1)", () => {

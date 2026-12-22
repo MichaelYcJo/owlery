@@ -31,7 +31,7 @@ export interface OpenPullRequest {
   title: string;
 }
 
-/** What a close is owed from: the release's branch, the release's number, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, the directories its tip holds that its settle removes (`settle.ts#readSettledAt`), and what the version files owe at that tip against the number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5). */
+/** What a close is owed from: the release's branch, the release's number, the work items of the release (`../shared/release-members.ts#membersOf`), the pull requests open into that branch, both without what the release's hold keeps back (`release-hold.ts#heldBack`, #1739's H2), the directories its tip holds that its settle removes (`settle.ts#readSettledAt`), and what the version files owe at that tip against the number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H5). */
 export interface CloseFacts {
   branch: string;
   number: string;

@@ -9,6 +9,7 @@ import type { BaseTip } from "../base-tip";
 import type { HeadRuns } from "../head-runs";
 import type { MergeMethodRead } from "../merge-method";
 import type { MergeReviews } from "../merge-reviews";
+import type { MergeHold } from "../release-hold";
 import type { RouteRows } from "../routing-declaration";
 import type { BaseTestRunner } from "../test-runner";
 import { bodyUnwrittenSays, heavyUnreadSays } from "./says";
@@ -54,8 +55,8 @@ export interface MergeReads {
   tip: BaseTip;
 }
 
-/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, and `tip`, only where the head lacks commits of the base's tip and nothing else holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge is owed on every other condition and waits on `MergeReads`. */
-export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
+/** What `mergeOwed` answers: the merge owed with its method; none, with the sentence of the hold or null where nothing was asked of Owlery, `changes`, the authors whose request for changes holds the merge oldest first, only where they hold it, `release`, the version of the release whose close holds the merge, only where it does (`release-hold.ts`), and `tip`, only where the head lacks commits of the base's tip and nothing else holds the merge, so the watch asks the bring-up of the branch to its base (`daemon-bring-up.ts`, #683 *Scope* item 4) without reading the sentence; or, where `reads` was not given, that the merge is owed on every other condition and waits on `MergeReads`. */
+export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why: string | null; changes?: (string | null)[]; release?: string; tip?: undefined } | { owed: false; why: string; tip: true } | { owed: "read" };
 
 /**
  * Whether the watch owes a pull request Owlery's merge (`docs/aicd.md` *What
@@ -105,7 +106,10 @@ export type MergeOwed = { owed: true; method: MergeMethod } | { owed: false; why
  * person's look does not hold, and no step that stands left but a filing
  * step (`pull-request-watch.ts#unreadBeforeMerge`), so a decision
  * costly to undo, or an action that leaves the machine, is read by the
- * person before the merge (`heavyUnreadSays`). Where all of those hold and
+ * person before the merge (`heavyUnreadSays`); and no release's close holds
+ * the merges into the base (`releaseHold`, `release-hold.ts#mergeHold`,
+ * #1739), so a work item that waits for something of its own says that first,
+ * and the answer names in `release` which release holds it. Where all of those hold and
  * `reads` is null, it answers `read`, so the reads of GitHub a merge takes are
  * made only for a merge owed on every other condition. Given `reads`, it owes
  * the merge, with the method the repository and the base's rules on GitHub
@@ -141,6 +145,8 @@ export function mergeOwed(given: {
   personMerges: readonly string[];
   facts: RepositoryFacts | null;
   unread: { heavy: number; steps: number };
+  /** The hold of a release's close on the merges into the pull request's base, as the store holds it when this is asked, or null where none holds them. */
+  releaseHold: MergeHold | null;
   reads: MergeReads | null;
 }): MergeOwed {
   const { pullRequest, facts } = given;
@@ -174,6 +180,7 @@ export function mergeOwed(given: {
     return held(`GitHub lists no check ${INSPECTION_CHECK} that concluded SUCCESS on the pull request's head, so Owlery does not merge it.`);
   }
   if (given.unread.heavy > 0 || given.unread.steps > 0) return held(heavyUnreadSays);
+  if (given.releaseHold !== null) return { owed: false, why: given.releaseHold.says, release: given.releaseHold.release };
   const { reads } = given;
   if (reads === null) return { owed: "read" };
   if (reads.reviews.holds) return reads.reviews.changes.length > 0 ? { owed: false, why: reads.reviews.why, changes: reads.reviews.changes } : held(reads.reviews.why);

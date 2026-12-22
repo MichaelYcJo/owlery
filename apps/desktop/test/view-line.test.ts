@@ -345,7 +345,7 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
   const cleared: Inspection = { state: "cleared", commit: AT, why: null };
   const on = (fields: Partial<WorkItem>): WorkItem => ({ ...LOGIN, pullRequest: pullRequest("failed"), ...fields });
 
-  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again", () => {
+  it("keeps the state and the row the rule gives, and names what came back before the words of the stage that runs, of the chain between two stages, of a stopped chain, of a chain that rests on the usage limit, of the lapse while the batch waits, of the checks on the new head and of the inspection cleared again, with the release the merge waits for where it waits for one", () => {
     const rows: [WorkItem, string, string, string][] = [
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [STAGE]) }), "working", "stage", "Check records came back (and 1 more) · Proofer, round 2"],
       [on({ inspection: lapsed, cameBack: back(null), chain: chain("running", [{ ...STAGE, state: "finished", endedAt: NOW }]) }), "working", "stage", "Check records came back (and 1 more) · Between stages"],
@@ -354,6 +354,7 @@ describe("a work item on its way back (#72, W6 and W11)", () => {
       [on({ inspection: lapsed, cameBack: back(null, false) }), "lapsed", "inspection", "Check records came back · Inspection lapsed, the batch waits for its pass"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("pending") }), "working", "pull-request", "Check records came back (and 1 more) · Checks running on the new head"],
       [on({ inspection: cleared, cameBack: back(AT), pullRequest: pullRequest("passed") }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again"],
+      [on({ inspection: cleared, cameBack: back(AT), pullRequest: { ...pullRequest("passed"), releaseHold: "0.8.0" } }), "cleared", "inspection", "Check records came back (and 1 more) · Cleared again, the merge waits for release 0.8.0"],
     ];
     for (const [workItem, state, says, text] of rows) {
       expect(inboxLine(workItem, [], KINDS).state, text).toBe(state);

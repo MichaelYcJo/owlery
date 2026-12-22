@@ -219,6 +219,10 @@ describe("what a read of the watch does with the merge's answer", () => {
     expect(mergeTurn({ owed: false, why: "The pull request is a draft, and Owlery merges none." }, HEAD, viewed, { asked, held: null })).toEqual({ holds: "The pull request is a draft, and Owlery merges none." });
   });
 
+  it("gives the release whose close holds the merge beside its sentence, over a merge asked before at the same head and checks (#1739, H3)", () => {
+    expect(mergeTurn({ owed: false, why: "Release 0.8.0 is closing.", release: "0.8.0" }, HEAD, viewed, { asked, held: "Owlery's merge did not go through: no." })).toEqual({ holds: "Release 0.8.0 is closing.", release: "0.8.0" });
+  });
+
   it("reads for a merge owed on every condition but the reads of GitHub, at the head and the checks it read", () => {
     expect(mergeTurn({ owed: "read" }, HEAD, viewed, undefined)).toEqual({ reads: asked });
   });

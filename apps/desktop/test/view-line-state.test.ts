@@ -53,6 +53,10 @@ describe("the state the window reads", () => {
     expect(waits("dana", "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes dana requested (and 1 more person)" });
     expect(waits(null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
     expect(waits(null, null, "lee")).toEqual({ says: "pull-request", text: "The merge waits for the changes a deleted account requested (and 1 more person)" });
+    // A cleared work item whose merge waits for a release that closes says so after "Cleared", under the heading "Cleared"; the row with no version in the lists' pull request, and the row `cleared` over one that names a version, say "Cleared" alone.
+    const waitsFor = (why: string, fields: Partial<PullRequest>) => row(is("cleared", why), { pullRequest: { ...pullRequest("passed"), ...fields } });
+    expect(waitsFor("release", { releaseHold: "0.8.0" })).toEqual({ says: "inspection", text: "Cleared, the merge waits for release 0.8.0" });
+    expect([waitsFor("release", {}), waitsFor("cleared", { releaseHold: "0.8.0" })]).toEqual([{ says: "inspection", text: "Cleared" }, { says: "inspection", text: "Cleared" }]);
     // Another row's words stay its own where the pull request still holds the hold.
     expect(row(is("working", "checks"), { pullRequest: { ...pullRequest("pending"), changesHold: ["dana"] } })).toEqual({ says: "pull-request", text: "Checks running" });
     // The row a daemon sent that the pull request in the lists no longer holds says what its pane says, and so does another row the daemon sent over a pull request that holds writing.
@@ -111,6 +115,8 @@ describe("the pull request's notification", () => {
     const before = sent(1, is("working", "checks"), { pullRequest: pullRequest("pending") });
     const notified = (state: LineState) => pullRequestNotifications([before], [sent(1, state, { pullRequest: pullRequest("passed") })], [], KINDS, undefined);
     expect(notified(is("cleared", "cleared"))).toEqual([{ workItemId: 1, title: "Work item 1", body: "Finished" }]);
+    // A pull request that finished while a release holds its merge is told as one that did beside no release.
+    expect(notified(is("cleared", "release"))).toEqual([{ workItemId: 1, title: "Work item 1", body: "Finished" }]);
     expect(notified(is("finished", "pull-request"))).toEqual([{ workItemId: 1, title: "Work item 1", body: "Finished" }]);
     for (const state of [is("waiting", "pane", NOW), is("working", "stage", NOW), is("lapsed", "lapsed"), is("waiting", "question", NOW), is("waiting", "wrote", NOW), is("waiting", "changes")]) expect(notified(state), state.why ?? "").toEqual([]);
   });

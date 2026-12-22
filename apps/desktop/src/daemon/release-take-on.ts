@@ -7,21 +7,26 @@
 // facts these take, and does what they decide.
 import { type Release, releaseMilestoneTitle } from "../shared/protocol-release";
 import { dayOf } from "./chain/routing";
+import { holds } from "./release-hold";
 
 const isIssueNumber = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 
-/** What the daemon holds at a take-on's press, before it reads GitHub: the release of the id the press names, or undefined where it keeps none, whether it keeps the release's repository, and the issues that have a work item of the release. */
+/** What the daemon holds at a take-on's press, before it reads GitHub: the release of the id the press names, or undefined where it keeps none, whether it keeps the release's repository, the issues that have a work item of the release, and whether the daemon's options turn the close of releases on, without which no release holds (`release-hold.ts`, #1739's A12). */
 export interface TakeOnFacts {
   release: Release | undefined;
   repositoryKept: boolean;
   made: ReadonlySet<number>;
+  closes: boolean;
 }
 
 /**
  * The sentence a take-on's press is refused with before anything is read
  * from GitHub or written, or null where nothing the daemon holds refuses it
  * (`frame/design.md` T2): no release of the id the press names; a release
- * that does not read `open`; a release whose repository the daemon no longer
+ * that does not read `open`; an open release whose close holds the merges
+ * into its branch (`release-hold.ts#holds`, #1739's A14), since an issue's
+ * work made now would wait for the tag, or would hold the close where the
+ * person kept its merge; a release whose repository the daemon no longer
  * keeps; no list of issues, an empty one, an entry that is no whole number
  * from 1, and an issue named twice; and an issue that has a work item of the
  * release. The first of these in that order is said. The input comes from a
@@ -31,6 +36,7 @@ export function takeOnRefusal(input: { release?: unknown; issues?: unknown }, fa
   const { release } = facts;
   if (release === undefined) return `Owlery keeps no release ${JSON.stringify(input.release) ?? "of no id"}`;
   if (release.state !== "open") return `Release ${release.version} reads ${release.state}, and only an open release takes an issue on`;
+  if (facts.closes && holds(release)) return `Release ${release.version} is closing and holds the merges into ${release.branch} until its tag stands, so it takes no issue on: move the issue to the milestone of a later release`;
   if (!facts.repositoryKept) return `Owlery keeps no repository of release ${release.version} any more, so it hands none of its issues over`;
   const { issues } = input;
   if (!Array.isArray(issues) || issues.length === 0) return "Name one issue at least to hand over";

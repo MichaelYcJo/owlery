@@ -96,7 +96,7 @@ export interface NumberReach {
   git: ReleaseGit;
 }
 
-/** What the close's read of a release found, which the number reads: the release's work items and the pull requests open into its branch, which say whether the number is owed, the pull requests merged into its branch in the order they merged, and its branch's tip as the close's fetch read it. */
+/** What the close's read of a release found, which the number reads: the release's work items and the pull requests open into its branch, both without what the release's hold keeps back (`release-hold.ts#heldBack`, #1739's H2), which say whether the number is owed, the pull requests merged into its branch in the order they merged, and its branch's tip as the close's fetch read it. */
 export type NumberFacts = Pick<CloseFacts, "workItems" | "openPullRequests"> & { merged: readonly MergedPullRequest[]; tip: string };
 
 /** The release as the number reads it. */

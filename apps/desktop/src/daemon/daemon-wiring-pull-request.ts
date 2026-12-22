@@ -13,6 +13,7 @@ import { handsMergeAt } from "./daemon-merge-pass";
 import { PullRequestSubject } from "./daemon-pull-request";
 import { ReleaseCloseSubject } from "./daemon-release-close";
 import { ReleaseNumberSubject } from "./daemon-release-number";
+import { mergeHold } from "./release-hold";
 import { MergePullRequestSubject } from "./daemon-merge-pull-request";
 import { OpenPullRequestSubject } from "./daemon-open-pull-request";
 
@@ -45,6 +46,7 @@ export function wirePullRequest(root: Wiring): void {
     workItems: parts.workItems,
     word: parts.word,
     repositories: parts.repositories,
+    releaseHold: (repositoryId, base) => mergeHold(parts.releases.releases.releases(), { repositoryId, base, closes: options.releaseClose === true }),
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(), broadcast: (message) => parts.clientsSubject.broadcast(message),
     chainSet: (workItemId, chain) => parts.chainStart.chainSet(workItemId, chain),
     inspectionOf: (item, head) => parts.reads.inspectionOf(item, head),
@@ -54,7 +56,7 @@ export function wirePullRequest(root: Wiring): void {
     options.releaseNumber === true
       ? new ReleaseNumberSubject(options, { store: parts.store, releases: parts.releases.releases, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), roleSessions: parts.roleSessions, broadcastInbox: () => parts.clientsSubject.broadcastInbox(), send: (socket, message) => parts.clientsSubject.send(socket, message), reread: (releaseId) => parts.releaseClose.reread(releaseId) })
       : null;
-  parts.releaseClose = new ReleaseCloseSubject(options, { store: parts.store, releases: parts.releases.releases, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), mergeTurns: parts.pullRequest.mergeTurns, broadcastInbox: () => parts.clientsSubject.broadcastInbox(), roleSessions: parts.roleSessions, numbers: parts.releaseNumber });
+  parts.releaseClose = new ReleaseCloseSubject(options, { store: parts.store, releases: parts.releases.releases, commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, folder, does) => parts.pullRequest.githubCli(env, folder, does), mergeTurns: parts.pullRequest.mergeTurns, personMergesOf: (folder) => parts.repositories.personMergesOf(folder), holdEnded: (repositoryId, branch) => parts.pullRequest.readBase(repositoryId, branch), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), roleSessions: parts.roleSessions, numbers: parts.releaseNumber });
   parts.mergePullRequest = new MergePullRequestSubject(options, { store: parts.store, chains: root.chains, branches: root.branches, workItems: parts.workItems, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), commandEnvironment: () => parts.pullRequest.commandEnvironment(), githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox(), mergeTurns: parts.pullRequest.mergeTurns });
   parts.openPullRequest = new OpenPullRequestSubject(options, { store: parts.store, ledger: parts.ledger, chains: root.chains, branches: root.branches, pullRequestDue: root.pullRequestDue, ending: root.ending, isClosed: root.isClosed, workItems: parts.workItems, pullRequest: parts.pullRequest, inspectionOf: (item, head) => parts.reads.inspectionOf(item, head), send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
 }

@@ -86,8 +86,8 @@ export function lapseNotifications(before: readonly WorkItem[], workItems: reado
     .map((workItem) => ({ workItemId: workItem.id, title: workItem.title, body: INSPECTION_LAPSED }));
 }
 
-/** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's (`line-state.ts#lineState`, rows 16 to 21). */
-const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "cleared", "pull-request"];
+/** The rows of the rule of a line's state that a work item's branch gives, after its inspection lapsed: its pull request's and a cleared inspection's, whose merge may wait for a release (`line-state.ts#lineState`, rows 16 to 22). */
+const BRANCH_ROWS: readonly string[] = ["checks", "check", "merged", "closed", "release", "cleared", "pull-request"];
 
 /** The failed-check events of `pullRequest` that `was`, the work item's pull request as the window held it before, did not hold: an event is the same while its check's name, its head and its `since` are (`protocol-github.ts#FailedCheck`), so a later run of the check at the same head is told. */
 function newFailures(pullRequest: PullRequest, was: PullRequest | null): FailedCheck[] {
