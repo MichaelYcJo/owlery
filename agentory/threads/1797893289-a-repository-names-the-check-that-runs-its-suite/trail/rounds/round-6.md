@@ -77,6 +77,12 @@ index c11fef2e..33a56ebc 100644
      onMain(other.repo, () => {
 ```
 
+```aicd
+verdict: fixed f4ea4ecfe
+answer: Fixed where the commit is chosen, and not by the round's change, which moved it only while the newest verdict reads `cleared`: after a `withheld` one it would have named the commit before the merge again. The commit the inspection is owed on is now never before a merge on the branch's own line, whatever that merge brought (`newestCommitOutside`). Only commits of closing records follow it, so an inspection that clears it holds at the head. The same loop stood, with no change of a name, at a merge whose resolution cannot be read and at one that left the base's file out, on a route with no review round; the first of them under no name too, where `03b1a01cb` changes the case of `pr-check-gate.test.ts` that expected the gate's commit. One case states the property over nine kinds of merge, each with a `withheld` run between, and one hands the prompt of a new and of a resumed session the merge as its target. The nit in `changelog.md` is corrected in both of its sentences.
+location: `apps/desktop/src/daemon/commit-reads.ts`, `apps/desktop/src/daemon/chain/standing.ts`, `apps/desktop/src/daemon/chain/step.ts`, `apps/desktop/test/chain-test-runner.test.ts`, `apps/desktop/test/pr-check-gate.test.ts`, `agentory/threads/1797893289-a-repository-names-the-check-that-runs-its-suite/changelog.md`
+```
+
 ## Confirmations
 
 ```aicd
