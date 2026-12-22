@@ -80,8 +80,8 @@ The orchestrator of the release that carries the work takes it once five resumed
 - change
   file: docs/architecture.md
   section: State lives in three places
-  from: and how far each usage window of its account rose while the stage ran ([Reading usage limits](#reading-usage-limits)).
-  to: how far each usage window of its account rose while the stage ran ([Reading usage limits](#reading-usage-limits)), how large the session's context came to stand, until when the provider keeps it in its cache and a digest of the rules text it ran under, and the conversation the stage was started on, where it went on with an earlier one. The usage of a stage that went on with an earlier conversation is that stage's alone.
+  from: until when the provider keeps it in its cache and a digest of the rules text it ran under.
+  to: until when the provider keeps it in its cache, a digest of the rules text it ran under, and the conversation the stage was started on, where it went on with an earlier one. The usage of a stage that went on with an earlier conversation is that stage's alone.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -110,8 +110,8 @@ The orchestrator of the release that carries the work takes it once five resumed
 - change
   file: docs/architecture.ko.md
   section: 상태는 세 곳에 둡니다
-  from: 그리고 단계가 도는 동안 계정의 사용 창마다 오른 만큼([사용량 읽기](#사용량-읽기))이 담깁니다.
-  to: 단계가 도는 동안 계정의 사용 창마다 오른 만큼([사용량 읽기](#사용량-읽기)), 세션의 컨텍스트가 가장 컸을 때의 크기, 제공자가 그 컨텍스트를 캐시에 두는 때까지의 시각, 세션이 받은 규칙 글의 다이제스트, 그리고 앞선 대화를 이어 시작했으면 그 대화가 담깁니다. 앞선 대화를 이어 시작한 단계의 사용량은 그 단계가 쓴 것만입니다.
+  from: 제공자가 그 컨텍스트를 캐시에 두는 때까지의 시각, 그리고 세션이 받은 규칙 글의 다이제스트가 담깁니다.
+  to: 제공자가 그 컨텍스트를 캐시에 두는 때까지의 시각, 세션이 받은 규칙 글의 다이제스트, 그리고 앞선 대화를 이어 시작했으면 그 대화가 담깁니다. 앞선 대화를 이어 시작한 단계의 사용량은 그 단계가 쓴 것만입니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가

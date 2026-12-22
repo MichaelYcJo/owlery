@@ -4,7 +4,6 @@
 
 | Item | Who must answer |
 |---|---|
-| The stream of a real session on a login names the lifetime of its cache writes in each call's message_start, as the counts of the recorded role stream's assistant lines do: the real-path run read it from the stand-in model, whose counts the case writes | before the preflight: the orchestrator, from the output stream of the sessions its measurement for Q1 runs on a login, or by a role run on a login, under skills/implement/before-the-preflight.md *Orchestrator: the runs on the real path* |
 | The whole suite of the desktop app, its built-app files among them, the repository-wide lint and the typecheck of the merged tree | the broad run: node scripts/gate.mjs |
 
 ## Not done

@@ -47,3 +47,5 @@ The work adds no migration, no environment variable and no dependency. A line of
 
 | Date | Judgment | Grounds | Judged against |
 |---|---|---|---|
+| 2026-12-22 | Phases 2 and 3 are built, and the bound of H4 (d) stays at 200,000 tokens. | Each resumed run of the verifying round cost less than each fresh one, 0.85 and 0.86 against 1.45 and 1.41 US dollars, and the formula with the measured sizes gives the same bound for a round of the estimated length. | `frame/questions.md` Q1; `frame/grounding.md` *What the measurement of Q1 showed* |
+| 2026-12-22 | The adapter gives the digest of the rules a start would run under before the start, by the function phase 1 wrote. | H4 compares the digest before the daemon starts the stage, and phase 1's `RoleRun.rules` exists only once a run has started. | `trail/phases/phase-1.md`; `apps/desktop/src/daemon/adapters/claude-roles.ts#rulesDigest` |

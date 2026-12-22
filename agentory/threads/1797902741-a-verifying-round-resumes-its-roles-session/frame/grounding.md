@@ -47,7 +47,18 @@
 - a warm resumed round of m calls costs about 8D + 0.2 x m x (C + D/2);
 - a resumed round whose cache has passed adds 8C.
 
-With F 150,000, n 50, D 60,000 and m 30, the warm resume is cheaper up to a C of about 215,000 tokens, and the cold one up to about 92,000. The bound is 200,000, below the first. F lies within what AgenticSeal measured, largest contexts of proofers and inspectors from 89,277 to 283,694 tokens (read in the change `edbd5818`). D, n and m are estimates, and no daemon session was measured: `unverified`, answered by the measurement of Q1.
+With F 150,000, n 50, D 60,000 and m 30, the warm resume is cheaper up to a C of about 215,000 tokens, and the cold one up to about 92,000. The bound is 200,000, below the first. F lies within what AgenticSeal measured, largest contexts of proofers and inspectors from 89,277 to 283,694 tokens (read in the change `edbd5818`). D, n and m were estimates, and the next paragraph gives what the measurement of Q1 put in their place.
+
+**What the measurement of Q1 showed** (executed 2026-12-22, on a login and on the role launch's options, over one merged work item of this repository; the prices are those above). Round 1 took 7 calls and its context ended at 166,482 tokens.
+
+| Run of the verifying round | Cost in US dollars | Calls | First context | Largest context | Written to the cache |
+|---|---|---|---|---|---|
+| resumed, first | 0.85 | 3 | 216,034 | 232,244 | 65,762 |
+| resumed, second | 0.86 | 3 | 216,030 | 236,615 | 66,044 |
+| fresh, first | 1.45 | 5 | 75,272 | 168,774 | 139,633 |
+| fresh, second | 1.41 | 5 | 75,273 | 161,442 | 132,301 |
+
+Each write was kept one hour, and each call's `message_start` named it. All four runs found the work item's main defect. One of the two fresh runs reopened a second finding that both resumed runs and the other fresh one confirmed, so a resumed round may read a close less strictly, and two runs an arm do not settle it. The runs took far fewer calls than the estimate, and at 3 calls the resume pays up to a C of about 1,000,000 tokens. With the measured F and D and the estimated n and m, 50 and 30 calls, it pays up to about 200,000. The bound stays at 200,000, the figure a long round still pays under.
 
 A merged work item of this repository shows the size of the sessions involved (executed: `agentic cost --work-item` on the item of issue #1751). Its eight agent transcripts reached contexts of 62,557 to 336,289 tokens. The reading does not name each agent's role, so it is no measure of a round.
 
