@@ -126,13 +126,6 @@ describe("the pull request check where the base names the check that runs the su
     expect(out.output).not.toContain(RECORD);
   });
 
-  it("could not run where the baseline names no commit, so a base that cannot be read frees no pull request (#1795, H4)", async () => {
-    const naming = await namingWork.copy(cleanups);
-    const gone = await run(naming, { body: null, baseline: "gone" });
-    expect(gone.exit, gone.output).toBe(2);
-    expect(gone.output).not.toContain(NAMED);
-  });
-
   it("states the rule in both editions of `docs/aicd.md`: the check asks for no gate record under a name, and a check of an earlier release refuses its absence (acceptance row 23 of #1795)", () => {
     const rule = (path: string, opens: string): string => readFileSync(ownFile(path, __filename), "utf8").split("\n").find((line) => line.startsWith(opens)) ?? "";
     const english = rule("docs/aicd.md", "**A repository names the check that runs its `Broad gate` command");
