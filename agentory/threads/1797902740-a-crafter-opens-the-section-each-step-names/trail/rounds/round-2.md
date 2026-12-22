@@ -27,6 +27,11 @@ The search on the word `poll` over the work item's directory printed no other st
 | 2026-12-22 | Which prefix the pull request's title takes: `perf:`, since a crafter's launch carried two skills whole on every turn, and each step of its definition now opens the parts it needs. No saving is claimed: the measurement showed none beyond the spread of its runs. | The issue's title; `frame/questions.md` Q1 | the titles merged into the release branch |
 ```
 
+```aicd
+verdict: fixed 6ecc1afd0
+answer: the row holds the text the record gives. The nit on the memo is fixed in the same commit: the row is closed, and `frame/questions.md` Q2 holds the question for a person
+```
+
 ## Confirmations
 
 ```aicd
