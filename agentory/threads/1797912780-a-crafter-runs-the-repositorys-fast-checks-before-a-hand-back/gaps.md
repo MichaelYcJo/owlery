@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| S8: a crafter the built app's daemon starts runs the command of `Fast checks`, repairs a failure on its own path and hands back with the command's last exit 0. `trail/phases/phase-1.md` says how to take the run | before the preflight: the orchestrator, `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* |
+| closed S8: a crafter the built app's daemon starts runs the command of `Fast checks`, repairs a failure on its own path and hands back with the command's last exit 0. `trail/phases/phase-1.md` says how to take the run | ran `pnpm --filter @owlery/desktop run role:run:crafter` at `7826a9b5b`, over the fixture with the fast check `trail/phases/phase-1.md` names, on a login, 2026-12-22. The daemon started two real crafters from the built bundle, and each prompt ended with the line that names `node check-fast.mjs`. Each session's phase added a function the check refuses unlisted, each committed the name to `exports.txt` with its phase, and each hand-back names the command as its last run, with exit code 0 |
 | The desktop app's whole suite with this phase's change, the files the listing names that `trail/phases/phase-1.md` does not name among them, and the repository's other checks | the broad run: the whole suite, the repository-wide lint and the typecheck |
 
 ## Not done
