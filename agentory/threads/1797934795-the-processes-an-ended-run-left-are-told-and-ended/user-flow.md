@@ -27,4 +27,7 @@ flowchart TD
     q7 -- "no" --> counted["It keeps running, and is counted"]
     endsearlier --> again2["The person reads in the sentence of the run again how many ran, the ids of the five that used the most, and the id of each one Owlery ended or that did not end"]
     counted --> again2
+    ends -- "the daemon closes or a signal ends a pane's gate meanwhile" --> cut["Owlery sends no further signal"]
+    endsearlier -- "the daemon closes or a signal ends a pane's gate meanwhile" --> cut
+    cut --> says["The person reads in the daemon's log, or on the error output of the pane's gate, what became of each"]
 ```
