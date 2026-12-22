@@ -41,15 +41,15 @@
 - `scripts/file-sizes.mjs` holds a file to 1,000 lines with a guide of 800. `apps/desktop/src/daemon/chain-command-stages.ts` holds 727.
 - `apps/desktop/src/daemon/chain/says.ts` does not change, so no screenshot run is owed.
 
-**Limits outside the repository.** The work sets no new number. The two waits are the one a stop has. A program that sends the signal may send `SIGKILL` after a time of its own, as an agent's CLI or the system at a logout may. How long each waits was not read, `unverified`, and no phase stands on it: such a `SIGKILL` leaves what a second signal leaves.
+**Limits outside the repository.** The work sets no new number. The two waits are the one a stop has. A program that sends the signal may send `SIGKILL` after a time of its own, as an agent's CLI or the system at a logout may. How long each waits was not read, `unverified`, and no phase stands on it: such a `SIGKILL` leaves what a second interrupt leaves.
 
 ## Alternatives dropped
 
 | Approach | Failure scenario | Why dropped |
 |---|---|---|
-| At a signal, name the leftovers and end none | The person who interrupts reads a list of ids and ends each by hand, while the same process after a passed gate is ended for them. | The owner's answer covers a run that has ended, and this one has. It saves at most four seconds, which a second signal saves too. |
-| Name them first, and end them after | The line says that a process runs which is gone a moment later, or two lines name each process. | One line says what became of each. |
-| End them with `SIGKILL` at once, since the person waits | A leftover that holds a lock or a file of the repository leaves it half written. | The wait ends as soon as the process has gone, and a second signal cuts it. |
+| At a signal, name the leftovers and end none | The person who interrupts reads a list of ids and ends each by hand, while the same process after a passed gate is ended for them. | The owner's answer covers a run that has ended, and this one has. It saves at most four seconds, which a second interrupt saves too. |
+| Name them first, and end them after | The line says that a process runs which is gone a moment later, or two lines name each process. | Naming them alone first tells nothing of what became of each. The build does both: a line before each `SIGTERM`, so a wait cut short leaves none unnamed, and a line with what became of each. |
+| End them with `SIGKILL` at once, since the person waits | A leftover that holds a lock or a file of the repository leaves it half written. | The wait ends as soon as the process has gone, and a second interrupt cuts it. |
 | Send `SIGKILL` to the group after the shell has ended | The group's id can name another's processes by then. | A signal to one id, after a reading, reaches what was read and nothing else. |
 | Remove the folder first, so a `SIGKILL` that follows finds it gone | A leftover still writes into the folder, and the removal fails or the folder comes back. | Every other end of a run ends the processes first, and a folder that stays goes at a later run. |
 | Carry the clause in the refusal of the gate | The program ends by the signal before the refusal is printed, as today. | H2 is said before the signal is raised. |
