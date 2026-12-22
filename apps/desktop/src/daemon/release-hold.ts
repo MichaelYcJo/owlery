@@ -51,7 +51,7 @@ export function mergeHold(releases: readonly Release[], { repositoryId, base, cl
   return first === undefined ? null : { release: first.version, says: holdSays(first) };
 }
 
-/** A work item as `heldBack` reads it, each member but `keepsMerge` as `repositories.ts#StoredWorkItem` holds it. `keepsMerge` says whether the routing committed at the head of its branch reads and gives the merge to another party than Owlery (`routing-declaration.ts#routeRows`), and is absent where the caller read none. */
+/** A work item as `heldBack` reads it, each member but `keepsMerge` as `repositories.ts#StoredWorkItem` holds it. `keepsMerge` says that the caller did not read, at the head of its branch, that Owlery has the merge (`routing-declaration.ts#routeRows`) or that no routing for its name reads there, and is absent where the caller asked nothing. */
 export type HeldItem = Pick<WatchedItem, "id" | "archivedAt" | "route"> & { baseBranch: string | null; pullRequest: { number: number; state: string } | null; keepsMerge?: boolean };
 
 /** What a holding release leaves out of the reads of its close: the ids of the work items whose merge its hold keeps back, and the numbers of the pull requests they store. */
@@ -70,11 +70,10 @@ export interface HeldBack {
  * (`protocol-route.ts#mergesInto`, with `personMerges`, the patterns of the
  * branches the person merges in the repository), with the number of the pull
  * request it stores. The close waits for the work to merge and that merge
- * waits for the close, so neither would end without this. One whose committed
- * routing gives the merge to another party than Owlery (`HeldItem.keepsMerge`)
- * is not left out, whatever the store says: the watch never merges it, so the
- * hold keeps nothing of it back, and the close waits for it and names it. One
- * whose branch commits no routing that reads yet is left out.
+ * waits for the close, so neither would end without this. One the caller
+ * marks so (`HeldItem.keepsMerge`) is not left out, whatever the store says:
+ * the watch may never merge it, so the close waits for it and names it. One
+ * whose branch was read and commits no routing that reads yet is left out.
  */
 export function heldBack(release: Release, workItems: readonly { repository: { id: number }; item: HeldItem }[], personMerges: readonly string[]): HeldBack {
   const held =
