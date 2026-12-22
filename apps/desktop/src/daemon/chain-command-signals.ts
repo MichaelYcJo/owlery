@@ -30,7 +30,7 @@ export interface SignalTarget {
 export interface SignalHold {
   /** The signal that ended what the run holds, or null while none came. */
   signal(): EndSignal | null;
-  /** Ends the hold. The last hold released takes the handlers off. */
+  /** Ends the hold. The last hold released takes the handlers off, where no signal came. */
   release(): void;
 }
 
@@ -40,18 +40,23 @@ export interface SignalEnds {
   hold(end: () => Promise<void>): SignalHold;
 }
 
-/** The line the chain command says at once where a signal comes while a run holds what it ends: what the command does first, which can take some seconds where a process the run left goes on at `SIGTERM`, and that a second signal cuts it. */
+/** The line the chain command says at once where a signal comes while a run holds what it ends: what the command does first, which can take some seconds where a process the run left goes on at `SIGTERM`, and that an interrupt or `SIGTERM` that follows cuts it. */
 export function signalEndSays(signal: EndSignal): string {
-  return `The chain command got ${signal}: it ends the check's command where that still runs, ends the processes the run left and removes the run's folder, and then ends by ${signal}. A second signal ends it at once and leaves what still stands.`;
+  return `The chain command got ${signal}: it ends the check's command where that still runs, ends the processes the run left and removes the run's folder, and then ends by ${signal}. An interrupt or SIGTERM from now on ends it at once and leaves what still stands.`;
 }
 
 /**
  * The signal ends of the chain command over `target`. The handlers stand
  * from the first hold to the release of the last one. At the first signal
- * they come off, so a second signal while the first one's ends run ends the
- * command at once by the system's default action. The folder that leaves
- * goes at a later removal (`gate-folders-left.ts#removeLeftFolders`), and a
- * later run meets the processes it leaves. The first
+ * those of an interrupt and `SIGTERM` come off, so either of them while the
+ * first one's ends run ends the command at once by the system's default
+ * action. The folder that leaves goes at a later removal
+ * (`gate-folders-left.ts#removeLeftFolders`), and a later run meets the
+ * processes it leaves. A `SIGHUP` that follows, whichever signal came first,
+ * cuts nothing, since no person chose it to stop the wait: a terminal that
+ * closes can send its hang-up twice, by its shell and by the system, and a
+ * person can close it over an interrupt they typed. So the handler of
+ * `SIGHUP` stands until every end has settled. The first
  * signal marks each hold with it, says `signalEndSays` through `say`, runs
  * every held end, and once they have settled raises the signal.
  */
@@ -59,17 +64,24 @@ export function signalEnds(target: SignalTarget, say: (line: string) => void): S
   const holds = new Set<{ end: () => Promise<void>; signal: EndSignal | null }>();
   const listeners = new Map<EndSignal, () => void>();
   let caught: EndSignal | null = null;
-  const off = (): void => {
-    for (const [signal, listener] of listeners) target.off(signal, listener);
-    listeners.clear();
+  const off = (signals: readonly EndSignal[] = END_SIGNALS): void => {
+    for (const signal of signals) {
+      const listener = listeners.get(signal);
+      if (listener !== undefined) target.off(signal, listener);
+      listeners.delete(signal);
+    }
   };
   const ending = (signal: EndSignal): void => {
+    if (caught !== null) return;
     caught = signal;
-    off();
+    off(["SIGINT", "SIGTERM"]);
     const held = [...holds];
     for (const hold of held) hold.signal = signal;
     say(signalEndSays(signal));
-    void Promise.allSettled(held.map((hold) => hold.end())).then(() => target.raise(signal));
+    void Promise.allSettled(held.map((hold) => hold.end())).then(() => {
+      off();
+      target.raise(signal);
+    });
   };
   return {
     hold(end) {
@@ -86,7 +98,7 @@ export function signalEnds(target: SignalTarget, say: (line: string) => void): S
         signal: () => hold.signal,
         release: () => {
           holds.delete(hold);
-          if (holds.size === 0) off();
+          if (holds.size === 0 && caught === null) off();
         },
       };
     },

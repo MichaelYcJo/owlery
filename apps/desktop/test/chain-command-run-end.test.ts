@@ -66,7 +66,7 @@ describe("a signal that ends a pane's run of a check", () => {
     expect(unread.log).toEqual(["stop", "read", "Once its command had ended, the processes the run left were not read: `/bin/ps` exited with code 1.", "removed"]);
   });
 
-  it("names each process Owlery sends `SIGTERM` before it goes out, so a second signal at any point leaves none that was ended unnamed, and then says what became of each before it removes the folder (S4, S7c)", async () => {
+  it("names each process Owlery sends `SIGTERM` before it goes out, so an interrupt or `SIGTERM` that follows at any point leaves none that was ended unnamed, and then says what became of each before it removes the folder (S4, S7c)", async () => {
     const on = runOver({ processes: [grouped(501), grouped(502)] }, (pid, signal) => pid === 501 || signal === "SIGKILL");
     await on.run.atSignal();
     expect(on.log).toEqual([

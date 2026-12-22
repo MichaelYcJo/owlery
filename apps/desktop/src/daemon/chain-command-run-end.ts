@@ -31,8 +31,8 @@ export interface PaneRunEnd {
  * goes on to its end, and none begins twice. The processes that got a
  * `SIGTERM` in it by then are said at once
  * (`gate-leftovers.ts#sendingSays`), and those that get one after are said
- * directly before it goes out, so a second signal, which ends the chain
- * command at once, leaves none that Owlery ended unsaid. Once the ending is
+ * directly before it goes out, so a later interrupt or `SIGTERM`, which ends
+ * the chain command at once, leaves none that Owlery ended unsaid. Once the ending is
  * over, the paragraph of what the run left is said
  * (`gate-leftovers.ts#leftParagraph`), nothing where it left nothing, and
  * then the words of what earlier runs left

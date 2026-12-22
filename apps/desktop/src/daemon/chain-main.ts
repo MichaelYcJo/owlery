@@ -32,11 +32,15 @@ const signalTarget: SignalTarget = {
   raise: (signal) => process.stderr.write("", () => process.kill(process.pid, signal)),
 };
 
-/** Writes the line of the first signal that ends a run of `gate`. From then on a failed write of the error output ends nothing, since the reader can be gone, as a closed pane's is, and what the signal ends is still to end. */
+/** Writes the line of the first signal that ends a run of `gate`. From then on a failed write of an output ends nothing, since the reader can be gone, as a closed pane's is, and what the signal ends is still to end. */
 const sayAtSignal = (line: string): void => {
-  process.stderr.on("error", () => undefined);
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => undefined);
   say(line);
 };
+
+// Node opens an output at its first use, and the open of a terminal that has closed can wait for ever, with no timer or signal handler of this process running meanwhile. So both are opened here, before a handler of `SIGHUP` stands: until then the hang-up ends the command by the system's default action.
+void process.stdout;
+void process.stderr;
 
 chainCommand(process.argv.slice(2), {
   cwd: process.cwd(),

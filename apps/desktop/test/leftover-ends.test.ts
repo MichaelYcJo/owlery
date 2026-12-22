@@ -70,20 +70,21 @@ describe("the reading of the machine's processes", () => {
   }
   const INTERRUPTED = "kill -INT $$";
 
-  it("is made once more where a signal that is not its own limit ended `/bin/ps`, for the environments and for the processes alike, and gives what that run read (S7 of #1773)", async () => {
-    for (const ended of [1, 2]) {
-      const started = readings((nth) => (nth === ended ? INTERRUPTED : null));
+  it("is made again where a signal that is not its own limit ended `/bin/ps`, for the environments and for the processes alike, and gives what that run read (S7 of #1773)", async () => {
+    // The second row is an interrupt and the two hang-ups of a terminal that closes, each at a run of its own.
+    for (const ended of [[1], [2, 3, 4]]) {
+      const started = readings((nth) => (ended.includes(nth) ? INTERRUPTED : null));
       const got = await readProcesses(true);
       if ("unread" in got) throw new Error(got.unread);
       expect(got.processes.some(({ pid }) => pid === process.pid)).toBe(true);
-      expect(started()).toBe(3);
+      expect(started()).toBe(2 + ended.length);
       cleanups.pop()?.();
     }
   });
 
-  it("is not read where a signal ended the second run too, and is made once where its own limit ended `/bin/ps` or it exited with another code (S6 of #1773)", async () => {
-    const twice = readings(() => INTERRUPTED);
-    expect([await readProcesses(true), twice()]).toEqual([{ unread: "the signal SIGINT ended `/bin/ps`" }, 2]);
+  it("is not read where a signal ended a fourth run too, and is made once where its own limit ended `/bin/ps` or it exited with another code (S6 of #1773)", async () => {
+    const each = readings(() => INTERRUPTED);
+    expect([await readProcesses(true), each()]).toEqual([{ unread: "the signal SIGINT ended `/bin/ps`" }, 4]);
     cleanups.pop()?.();
     // The limit ends `/bin/ps` through its handle, as this does.
     const limited = readings(() => "exec sleep 30", (child) => void child.kill());

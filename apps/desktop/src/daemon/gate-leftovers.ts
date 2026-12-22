@@ -29,6 +29,9 @@ export const ENVIRONMENTS_ARGS: readonly string[] = ["-axwwE", "-o", "pid=,lstar
 /** How long the reading may run before it is ended. */
 const READ_LIMIT_MS = 10_000;
 
+/** How often one reading runs `/bin/ps` again where a signal ended it: once for each signal a chain command can meet and go on, which are the first one that ends it and the two hang-ups of a terminal that closes (`chain-command-signals.ts#signalEnds`). */
+const RUNS_AGAIN = 3;
+
 /** How many bytes of the reading are read: far more than the processes of a machine print, so the bound ends no reading but a broken one. */
 const READ_BYTES = 64 * 1024 * 1024;
 
@@ -166,19 +169,17 @@ export function readerEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 /**
  * Runs `/bin/ps` and gives what it printed, with the processes that text
  * holds or why it was not read (`processesRead`). Where a signal ended it
- * that this reading's own limit did not send, it runs once more, and what
- * that run gives stands (`again`). An interrupt typed at a terminal and the
+ * that this reading's own limit did not send, it runs again, up to
+ * `RUNS_AGAIN` times (`again`), and what the last run gives stands. An interrupt typed at a terminal and the
  * hang-up of one that closes go to the whole process group, so they end
  * `/bin/ps` beside a pane's chain command, which catches the signal and
- * goes on to end what its run left (`chain-command-run-end.ts`). The run that
- * follows starts after that signal, and a second one ends the chain command
- * itself. A group of its own would leave a moment in which `/bin/ps` still
+ * goes on to end what its run left (`chain-command-run-end.ts`). A group of its own would leave a moment in which `/bin/ps` still
  * stands in the terminal's.
  */
-function ps(args: readonly string[], again = true): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
+function ps(args: readonly string[], again = RUNS_AGAIN): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
   return new Promise((resolve) => {
     execFile("/bin/ps", args, { encoding: "utf8", timeout: READ_LIMIT_MS, maxBuffer: READ_BYTES, env: readerEnvironment(process.env) }, (error, stdout) => {
-      if (again && typeof error?.signal === "string" && error.killed !== true) resolve(ps(args, false));
+      if (again > 0 && typeof error?.signal === "string" && error.killed !== true) resolve(ps(args, again - 1));
       else resolve({ read: processesRead(error, stdout), text: stdout, error });
     });
   });
