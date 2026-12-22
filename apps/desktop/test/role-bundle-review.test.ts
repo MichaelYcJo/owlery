@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { FIX_CLASS_SECTION, NOTE_RULE_LEAD, RECURRING_UNIT_SECTION } from "../src/daemon/chain/prompts";
 import { sectionOf } from "../src/daemon/inspection-records";
 import { FINDING_BLOCK } from "../src/daemon/record-blocks";
+import { resumedRoundLine } from "../src/daemon/session-resume";
 import { ownPath } from "./own-repository";
 
 const BUNDLE = ownPath("apps/desktop/role-bundle", __filename);
@@ -519,6 +520,22 @@ describe("the role bundle", () => {
     // No frame sentence stands in for the issue's ask where the directory holds no `issue.md`.
     for (const file of ["agents/proofer.md", "skills/code-review/SKILL.md"]) expect(flat(file), file).not.toContain("what was asked from `routing.md` and the frame");
     expect(proofer).not.toContain("compliance first");
+  });
+
+  it("tells a proofer whose session ran the round before what it reads, that it works at the new target in a new clone, and that it carries no verdict, under the lead the daemon's line cites, and binds stage 1's order to a new session (S13 of #1794)", () => {
+    const proofer = read("agents/proofer.md").replace(/\s+/gu, " ");
+    const lead = /\*(A resumed round [^*]+)\*/u.exec(resumedRoundLine(1))![1]!;
+    expect(proofer).toContain(`**${lead}.**`);
+    expect(proofer).toContain(`*${lead}* below gives what you read in place of steps 1 to 6`);
+    const rule = proofer.slice(proofer.indexOf(`**${lead}.**`));
+    for (const says of [
+      "Read the record of the round before, as it is committed with the closes the fix pass handed back, then the fix diff with the code it calls, then each record of the work item that the range changed",
+      "Work at the new target your prompt's target line names, and in a new clone where a run needs one",
+      "Open no document of the bundle again that this conversation holds",
+      "Carry no verdict of the earlier round: answer each close at the new target, and take each run a verdict rests on again there",
+    ])
+      expect(rule).toContain(says);
+    expect(read("skills/code-review/SKILL.md").replace(/\s+/gu, " ")).toContain("The order binds a round on a new session. A resumed round, a verifying round that goes on in the session of the round before it, reads the diff with the frame already in its context");
   });
 
   it("writes a difference that stands in the records alone as a row of the round record's `## Nits`, between its confirmations and what it could not judge, which holds no block and no round open; the template, the form and the definition name the section (S11 of #1179, H4)", () => {

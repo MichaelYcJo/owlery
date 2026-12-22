@@ -25,7 +25,7 @@ describe("headless sessions", () => {
   describe("the ledger", () => {
     type Client = Awaited<ReturnType<typeof client>>;
     const USAGE: Usage = { costUsd: 0.25, converted: true, models: [{ model: "owl-1", inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40, costUsd: 0.25 }] };
-    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "given", "head", "kept", "model", "repo", "session", "stage", "startedAt", "state", "stopped", "usage", "windows", "workItemId"];
+    const ENTRY_FIELDS = ["account", "branch", "chain", "endedAt", "given", "head", "kept", "model", "repo", "resumed", "session", "stage", "startedAt", "state", "stopped", "usage", "windows", "workItemId"];
     const INSPECTOR = { role: "inspector", stage: "inspection" } as const;
     /** The reset time of the seven-day window the cases' sessions hand over values of, on the daemon's clock in milliseconds. */
     const WEEK_RESET = 1_797_775_200_000;
@@ -69,7 +69,7 @@ describe("headless sessions", () => {
       await ended(d, c, workItem.id, "And you?", INSPECTOR);
       const answer = await ledgerOf(c, workItem.id);
       const head = git(workItem.worktree, "rev-parse", "HEAD").trim();
-      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null, head, given: null, windows: null, kept: null };
+      const kept = { workItemId: workItem.id, repo: workItem.repo, branch: workItem.branch, state: "finished", stopped: null, account: { id: 0, name: "System default" }, model: null, head, given: null, windows: null, kept: null, resumed: null };
       expect(answer).toEqual({
         type: "ledger",
         requestId: answer.requestId,
@@ -131,7 +131,7 @@ describe("headless sessions", () => {
       const status = () => [git(workItem.worktree, "status", "--porcelain", "--ignored"), git(workItem.repo, "status", "--porcelain", "--ignored")];
       const before = status();
       await ended(first, c, workItem.id, "Which owl?");
-      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null, head: git(workItem.worktree, "rev-parse", "HEAD").trim(), session: "fake-1", given: null, windows: null, kept: null };
+      const kept = { workItemId: 1, repo: workItem.repo, branch: workItem.branch, stage: PROOFER, chain: null, startedAt: 1234, endedAt: 1234, state: "finished", stopped: null, usage: USAGE, account: { id: 0, name: "System default" }, model: null, head: git(workItem.worktree, "rev-parse", "HEAD").trim(), session: "fake-1", given: null, windows: null, kept: null, resumed: null };
       expect(await ledgerOf(c, workItem.id)).toMatchObject({ entries: [kept], unread: 0 });
       expect(status()).toEqual(before);
       await first.close();

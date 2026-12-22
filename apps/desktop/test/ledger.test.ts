@@ -67,6 +67,7 @@ function entry(startedAt: number, more: Partial<LedgerEntry> = {}): LedgerEntry 
     given: { agent: "agents/proofer.md", documents: ["skills/code-review/SKILL.md"] },
     windows: [{ window: "seven_day", from: 0.5, to: 0.52, resetsAt: 1_797_775_200_000 }],
     kept: { context: 87_000, until: 1_797_503_600_000, rules: "3f2a9c1be04d7a55" },
+    resumed: null,
     ...more,
   };
 }
@@ -121,6 +122,16 @@ describe("Ledger", () => {
     const { kept: _, ...before } = entry(1300);
     appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
     expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { kept: null })], unread: 0 });
+  });
+
+  it("gives each entry the conversation its stage was asked to go on with, beside a session it named or none, and a line written before entries named it with none (S2)", () => {
+    const runDir = runFolder();
+    const ledger = new Ledger(runDir);
+    const named = [entry(1000), entry(1100, { resumed: "s-7f3" }), entry(1200, { resumed: "s-7f3", session: null, state: "failed", kept: null })];
+    for (const added of named) ledger.add(added);
+    const { resumed: _, ...before } = entry(1300);
+    appendFileSync(join(runDir, "ledger.jsonl"), `${JSON.stringify(before)}\n`);
+    expect(new Ledger(runDir).read(7, 0)).toEqual({ entries: [...named, entry(1300, { resumed: null })], unread: 0 });
   });
 
   it("appends each entry as one line of a file the user alone can read, and gives a work item's entries in the order they were added, to a second store on the folder too", () => {
@@ -279,6 +290,9 @@ describe("Ledger", () => {
       { ...good, kept: { context: 1, until: "1", rules: "r" } },
       { ...good, kept: { context: 1, until: 1 } },
       { ...good, kept: { context: 1, until: 1, rules: "" } },
+      // The conversation a stage went on with is a name.
+      { ...good, resumed: "" },
+      { ...good, resumed: 7 },
     ];
     const right = [
       entry(1001, { stage: { role: "crafter", stage: "fix-pass" }, chain: { kind: "fix-pass", round: 1 } }),

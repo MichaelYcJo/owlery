@@ -28,7 +28,10 @@ A round reaches its view of the code before it reads the framer's account
 of it, as `skills/core/SKILL.md` *Each agent judges its own target,
 independently of the others* asks. So it reads the work item's records
 after the issue and the code, `routing.md` excepted. `agents/proofer.md`
-*Order of work* gives the steps.
+*Order of work* gives the steps. The order binds a round on a new session.
+A resumed round, a verifying round that goes on in the session of the round
+before it, reads the diff with the frame already in its context, and
+`agents/proofer.md` *A resumed round reads what changed* gives what it reads.
 
 1. **The change against the issue and the code.** The round reads the
    issue, from `issue.md` of the work item's directory, then the diff and

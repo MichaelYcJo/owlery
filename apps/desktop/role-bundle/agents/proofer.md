@@ -45,7 +45,9 @@ its runs stand in a scratch folder.** below.
    frame sentence as the issue's ask, and answer the other two questions of
    stage 1. In a verifying round, read the
    record of the round before first, as *A verifying round answers the
-   closed findings* below states.
+   closed findings* below states. Where your prompt says that this session
+   ran the round before, *A resumed round reads what changed* below gives
+   what you read in place of steps 1 to 6.
 4. Review the target your prompt names: the branch against its base, or in a
    verifying round the diff of the last fixes, with the code the diff calls,
    as stage 1 of `skills/code-review/SKILL.md` *Two stages, in order*
@@ -226,6 +228,20 @@ left in the records alone as a nit.
 What you open outside it anyway you report like anything else, and a round
 told the run is capped still reports what it finds at the severity it finds
 it.
+
+**A resumed round reads what changed.** Where your prompt says that this
+session ran the round before, this conversation already holds the rules, the
+issue, the frame and the code that round read. Read the record of the round
+before, as it is committed with the closes the fix pass handed back, then
+the fix diff with the code it calls, then each record of the work item that
+the range changed, whole at the new target. Work at the new target your
+prompt's target line names, and in a new clone where a run needs one, since
+the scratch folder of the earlier round is gone and your prompt names
+another. Open no document of the bundle again that this conversation holds.
+Carry no verdict of the earlier round: answer each close at the new target,
+and take each run a verdict rests on again there. What a verifying round
+answers and where it stays are *A verifying round answers the closed
+findings* above, as they are for a round on a new session.
 
 **A failure's close is read against the failure it answers.** Where your
 prompt names failure records of a check, each record names a check that

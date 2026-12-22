@@ -28,6 +28,8 @@ export interface FakeAdapterOptions {
   features?: readonly RoleFeature[];
   /** `start`: no session starts. `result`: the turn ends with an error, and exit 1. `exit`: the process exits 1 without a result. */
   fail?: "start" | "result" | "exit";
+  /** What a session told to go on with a conversation ends with where it gives a text, for that conversation's id: an error with that text before the session names itself, and exit 1, as an agent that no longer finds the conversation ends. Without it each such session goes on. */
+  lost?: (conversation: string) => string | null;
   /** How long each event waits after the one before it. */
   delayMs?: number;
   /** What every `exit` says the process printed on its error stream; nothing when absent. */
@@ -46,7 +48,7 @@ export interface FakeAdapterOptions {
   limits?: (prompt: string, role: RoleStage | undefined, refresh: boolean) => Omit<Extract<RoleEvent, { type: "limit" }>, "type">[];
   /** The limit value a session's stream hands over as the usage limit ends its turn, for the prompt and the role it was started with, if any: where it gives one, the session does its `work`, reports the value as a `limit` event, and its turn ends with an error, and exit 1, as a turn the usage limit stopped ends; where it gives none, or is absent, the session goes on as the other options say. */
   limitEnd?: (prompt: string, role?: RoleStage) => Omit<Extract<RoleEvent, { type: "limit" }>, "type"> | null;
-  /** The id and the model a session reports as its own, for the prompt and the role it was started with, if any. Without it each session reports the id `fake-<n>`, counted from 1 in each adapter, and the model `fake`. */
+  /** The id and the model a session reports as its own, for the prompt and the role it was started with, if any. A session that goes on with a conversation reports that conversation's id in place of it, as an agent keeps it. Without it each session reports the id `fake-<n>`, counted from 1 in each adapter, and the model `fake`. */
   session?: (prompt: string, role?: RoleStage) => { id: string; model: string | null };
   /** The stand-in live listing: the conversations that run under a config folder, asked at each call of `runningConversations`, which rejects with what it throws or rejects with. Without it none runs under any folder; null gives the adapter no live listing, as one that cannot tell. */
   running?: ((folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]>) | null;
@@ -73,6 +75,7 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
     starts,
     features: options.features ?? ["role-tools", "permission-requests", "accounts", "limit-refresh", "limits"],
     notice: () => Promise.resolve(options.notice ?? null),
+    rulesOf: () => FAKE_RULES,
     defaultLoginFolder: () => options.defaultLoginFolder ?? null,
     // The fake keeps a folder's conversations where Claude Code does, in its `projects`, so a case links two folders' `projects` to share them.
     conversationsOf: (folder) => {
@@ -102,7 +105,8 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
       const under = accountDir === undefined ? "" : ` under the config folder ${accountDir}`;
       const errorOutput = options.errorOutput ?? "";
       sessions += 1;
-      const named = options.session?.(prompt, role) ?? { id: `fake-${String(sessions)}`, model: "fake" };
+      const named = { ...(options.session?.(prompt, role) ?? { id: `fake-${String(sessions)}`, model: "fake" }), ...(given.resume === undefined ? {} : { id: given.resume.conversation }) };
+      const lost = given.resume === undefined ? null : (options.lost?.(given.resume.conversation) ?? null);
       let stopped = false;
       let timer: NodeJS.Timeout | undefined;
       // Each event on a later turn of the event loop, as a process's output arrives. A stop leaves the wait unsettled, so nothing follows it.
@@ -116,6 +120,10 @@ export function fakeAdapter(options: FakeAdapterOptions = {}): FakeAdapter {
       // The requests the session waits on, by their ids, each with what takes the line its answer adds to the text.
       const waiting = new Map<string, (line: string) => void>();
       const session = async (): Promise<void> => {
+        if (lost !== null) {
+          await report({ type: "result", text: lost, isError: true, usage: null });
+          return report({ type: "exit", exitCode: 1, errorOutput });
+        }
         // The session says who it is first, as an agent's first line does, and with no wait: `delayMs` is the wait before each event of the turn.
         await report({ type: "session", ...named }, 0);
         const lines: Promise<string>[] = [];

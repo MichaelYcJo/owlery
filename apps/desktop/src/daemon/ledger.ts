@@ -53,7 +53,7 @@ function accountOf(value: unknown): LedgerEntry["account"] | undefined {
   return { id: value.id, name: value.name };
 }
 
-/** The name a value of an optional field gives, a model's, a commit's or a session's: a name, null, or nothing where it is neither. A line written before entries named the field holds none, and names none. */
+/** The name a value of an optional field gives, a model's, a commit's, a session's or a conversation's: a name, null, or nothing where it is neither. A line written before entries named the field holds none, and names none. */
 function nameOf(value: unknown): string | null | undefined {
   if (value === undefined || value === null) return null;
   return typeof value === "string" && value !== "" ? value : undefined;
@@ -109,8 +109,9 @@ function entryOf(value: unknown): LedgerEntry | undefined {
   const given = givenOf(value.given);
   const windows = windowsOf(value.windows);
   const kept = keptOf(value.kept);
-  if (stage === undefined || chain === undefined || usage === undefined || account === undefined || model === undefined || head === undefined || session === undefined || given === undefined || windows === undefined || kept === undefined) return undefined;
-  return { workItemId, repo, branch, stage, chain, startedAt, endedAt, state, stopped, usage, account, model, head, session, given, windows, kept };
+  const resumed = nameOf(value.resumed);
+  if (stage === undefined || chain === undefined || usage === undefined || account === undefined || model === undefined || head === undefined || session === undefined || given === undefined || windows === undefined || kept === undefined || resumed === undefined) return undefined;
+  return { workItemId, repo, branch, stage, chain, startedAt, endedAt, state, stopped, usage, account, model, head, session, given, windows, kept, resumed };
 }
 
 /** Whether the file's last byte is no line break: a crash or a failed append cut its last line. A file that does not exist has none. */

@@ -68,6 +68,14 @@ describe("the first line of a role launch", () => {
     expect(roleCheck('{"type":"result","is_error":false,"result":"owl"}', "owlery:proofer")).toEqual({ seen: true, failure: "the session did not say which agents it holds" });
   });
 
+  it("fails with the errors a result names where no init line came first, as a session that finds no conversation to go on with ends, and with its own sentence where they name none (S5)", () => {
+    const ended = (more: object): string => JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, ...more });
+    const none = "the session did not say which agents it holds";
+    expect(roleCheck(ended({ errors: ["No conversation found with session ID: s-1"] }), "owlery:proofer")).toEqual({ seen: true, failure: "No conversation found with session ID: s-1" });
+    expect(roleCheck(ended({ errors: ["one", "", 7, "two"] }), "owlery:proofer").failure).toBe("one; two");
+    for (const more of [{ errors: [] }, { errors: "one" }, { errors: ["one"], is_error: false }]) expect(roleCheck(ended(more), "owlery:proofer").failure, JSON.stringify(more)).toBe(none);
+  });
+
   it("waits for another line where the line is neither: another system line, a message, or no JSON", () => {
     for (const line of ['{"type":"system","subtype":"hook_started"}', '{"type":"assistant","message":{"content":[]}}', "not json", "null", ""]) expect(roleCheck(line, "owlery:proofer"), line).toEqual({ seen: false, failure: null });
   });

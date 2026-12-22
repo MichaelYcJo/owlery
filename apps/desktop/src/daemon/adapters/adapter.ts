@@ -58,6 +58,8 @@ export interface RoleStart {
   stage?: Stage;
   /** The most the session's turn may spend, in US dollars: a number above 0, which the daemon gives only a role's session. The agent ends the turn once its spend reaches it (`result`'s `budget`), so the turn passes it by what its last call cost. An adapter that cannot hold it starts the session without it. */
   budgetUsd?: number;
+  /** The conversation a role's session goes on with, by its id, and what the conversation's earlier starts used together, or null where they reported nothing, which the daemon gives only through an adapter that has `rulesOf`. The session keeps the conversation's id, and what the adapter reports of it, its `result`'s usage among it, is this start's alone, whatever its agent counts. A conversation the agent no longer finds ends the turn with the agent's own error. */
+  resume?: { conversation: string; used: Usage | null };
 }
 
 export interface RoleAdapter {
@@ -103,6 +105,17 @@ export interface RoleAdapter {
    * rejects, with a message a person can read, where no session started.
    */
   start(options: RoleStart, listener: (event: RoleEvent) => void): Promise<RoleRun>;
+  /**
+   * The digest of the rules a start as `role` at `stage` would be launched
+   * under now, as `RoleRun.rules` names it once one has started, so the
+   * daemon knows before a start whether an earlier session ran under the same
+   * ones. `stage` is as `RoleStart.stage` gives it. Null where the adapter
+   * could not read the rules, whose start then says why. It starts nothing
+   * and writes no file. An adapter without it goes on with no conversation of
+   * a role's session, and the daemon starts each stage through it on a new
+   * one.
+   */
+  rulesOf?(role: RoleStage, stage?: Stage): string | null;
   /**
    * What a person should know of the adapter's agent before any session
    * starts, as a sentence a window shows as it is, or null where there is
