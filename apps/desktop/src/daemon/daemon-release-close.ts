@@ -276,10 +276,10 @@ export class ReleaseCloseSubject {
    * Reads whether a release owes its close (`release-close.ts#closeOwed`)
    * from its work items as the store holds them, the pull requests into its
    * branch on GitHub, both without what the release's hold keeps back
-   * (`release-hold.ts#heldBack`, #1739's H2), judged with the merge's row of
-   * the routing each such work item's branch commits, as the watch reads it
-   * (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), which are left out here once
-   * for the number, the settle and the close, and its branch's tip as a fetch
+   * (`release-hold.ts#heldBack`, #1739's H2), which are left out here once
+   * for the number, the settle and the close, and which it judges with the row
+   * `Merge` of the routing a work item's branch commits, as the watch reads it
+   * (`daemon-pull-request.ts#PullRequestSubject.mergeRead`), and its branch's tip as a fetch
    * of its remote reads it, read settled or not at that commit (`settle.ts#readSettledAt`), with what
    * the version files owe there against the release's version, the number it
    * took or the number the person's word gave, read only once no wait for
@@ -380,7 +380,7 @@ export class ReleaseCloseSubject {
     };
     const settle = settles ? await startSettle(release, { folder, cli, turns: this.uses.mergeTurns, hold }, { workItems, openPullRequests, unsettled, tip, version, personMerges }, this.judgments) : null;
     const owed = closeOwed({ branch: release.branch, number: release.version, workItems, openPullRequests, unsettled, version });
-    // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so only a read that owes the close again begins it.
+    // No work item is left to close with, so no later read owes this close, and the hold would have no end (#1739's A6d). It names no pull request that lifted it, so the hold begins again at a read that owes a settle or the close, and at no other.
     if (personMerges === null && holds(this.uses.releases.release(release.id) ?? release) && workItems.every(({ archived }) => archived)) this.keep(release.id, { holdsSince: null });
     // A settle's closed pull request lifts the hold only once the read knows that the close does not go on past it, so a hold that stands is not lifted and begun again in one read.
     if (settleClosed && liftsHold({ state: release.state, owed: settle === null && owed.owed, settled: unsettled.length === 0 && !versionSettles(version) })) this.keep(release.id, { holdsSince: null, liftedBy: "settle" });

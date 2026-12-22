@@ -326,18 +326,19 @@ describe("the settle the daemon starts in a release's close", () => {
     const w = await settling({ release: CLOSING });
     w.set("branch-92", BRANCH);
     w.set(`listed-${named(w.settle)}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+    // Once the hold is lifted this work counts again and has not merged, so no read of the settle begins the hold or lifts it from then on.
+    addWork(w, { id: 2, destination: "merge" });
+    openInto(w, 1002);
     const run = await w.start();
-    const settleClosed = (release: ListedRelease): boolean => release.close?.says?.startsWith("The settle's pull request #88 was closed") === true;
+    const waits = (release: ListedRelease): boolean => release.close?.says?.startsWith("The release's pull request #92 waits") === true;
     const releaseClosed = (release: ListedRelease): boolean => release.close?.says?.startsWith("The release's pull request #92 was closed") === true;
     /** Waits until the newest lists carry the release as `where` takes it. */
     const newest = (where: (release: ListedRelease) => boolean) => run.c.until(() => (where(run.latest()!) ? true : undefined));
-    await newest(settleClosed);
+    await newest((release) => release.close?.holdsSince === null && waits(release));
     w.set("closed-92", "");
     await newest(releaseClosed);
-    // Pull request #85 holds the settle at each tip from here on, so no read of the settle itself begins the hold or lifts it.
-    openInto(w, 85);
     w.drop("closed-92");
-    await newest((release) => release.close?.says?.startsWith("The release's pull request #92 waits") === true);
+    await newest(waits);
     // The settle's closed pull request keeps the hold lifted also once the branch moved past its tip.
     tipMoved(w.repo);
     const reads = w.reads();
