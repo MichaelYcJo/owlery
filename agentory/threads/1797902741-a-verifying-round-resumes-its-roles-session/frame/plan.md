@@ -49,7 +49,7 @@ Read on 2026-12-22: the issues #1790, #1791, #1792, #1793 and #1795, the order i
 
 ## Operational impact
 
-The work adds no migration, no environment variable and no dependency. A line of `ledger.jsonl` gains two fields. A daemon of an earlier release reads such a line and drops them, and this one reads an older line with both null, so the first verifying round after an update starts fresh. Every inspection starts a new session until phase 3 merges. A repository whose verifying rounds resume shows two stages with one session id in its ledger.
+The work adds no migration, no environment variable and no dependency. A line of `ledger.jsonl` gains two fields. A daemon of an earlier release reads such a line and drops them, and this one reads an older line with both null, so the first verifying round and the first later inspection after an update start fresh. A repository whose verifying rounds or later inspections resume shows one session id in several entries of its ledger.
 
 ## Judgments of the run
 
