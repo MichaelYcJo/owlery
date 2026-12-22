@@ -30,7 +30,7 @@ import { routeJudgedSays, routeJudgmentOf } from "./chain/judgments";
 import { GATE_LIMIT_MS, gateEnvironment, runListing, startGate } from "./gate";
 import { type GateFolder, gateFolder } from "./gate-folder";
 import { removeLeftFolders } from "./gate-folders-left";
-import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from "./gate-leftovers";
+import { type EarlierLeftovers, type Leftovers, earlierLeftWords, leftParagraph, withEarlierClause, withLeftClause } from "./gate-leftovers";
 import type { SignalHold } from "./chain-command-signals";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { backSection, bodyRecords, inspectionSection } from "./github";
@@ -530,9 +530,13 @@ export async function fixPass(context: CommandContext, args: readonly string[]):
  * (`leftover-ends.ts#endRunLeftovers`). Where the run is to run once more, it
  * then ends what earlier runs left in the same way
  * (`leftover-ends.ts#EndedReading.endEarlier`). A signal that comes while it
- * ends any of them lets no further one go to a leftover. Where the run runs
- * once more, it says on the error output, before the second run asks for its
- * turn, that the check runs once more, alone
+ * ends any of them lets no further one go to a leftover, and where one had
+ * gone out by then, it says on the error output what the run left and what
+ * became of it, and of what earlier runs left, before the signal is raised.
+ * Where the run runs once more, it says on the error output, before the
+ * second run asks for its turn, what the first run left and what became of
+ * each (`gate-leftovers.ts#leftParagraph`), and that the check runs once
+ * more, alone
  * (`chain/says.ts#gateAgainSays`), as the daemon's chain says it while its
  * second run waits and runs; that line, the sentence of the earlier run and
  * the refusal where both runs failed name, inside them, the processes
@@ -583,6 +587,8 @@ export async function gate(context: CommandContext, args: readonly string[]): Pr
     earlier = { says: first.again.says, left: leftParagraph(first.left, "earlier") };
     // The pane hears of the run again, with what earlier runs left, before the second run asks for its turn, as the daemon's chain says it in the window.
     context.say(gateAgainSays(check, first.again.left));
+    // What the first run left is said now too, since a second run that is refused or that a signal ends says nothing of the first.
+    if (earlier.left !== null) context.say(earlier.left);
     const second = await gateRun(context, at.worktree, place, standing, base, check, true);
     if (second.failure !== null) throw new Refusal(`${gateStoppedSays(check, twiceFailedWhy(first.failure, second.failure, first.again.left))}\n${second.output}`);
     passed = second;
@@ -622,7 +628,14 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
   let held: SignalHold | undefined;
   let noted: string | null;
   let reading: EndedReading;
+  let earlierEnded: EarlierLeftovers = { left: [] };
   let outcome: Awaited<ReturnType<typeof gateOutcome>>;
+  // Whether Owlery sent a signal to a process a run left, and the end of the ending of them.
+  let signalled = false;
+  let settle = (): void => {};
+  const settled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
   try {
     try {
       run = await gateOwed(place, standing, base, check);
@@ -635,6 +648,11 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     const started = startGate({ command: run.command, cwd: worktree, env: { ...gateEnvironment(context.env as NodeJS.ProcessEnv, null), ...folder.variables } });
     held = context.signals?.hold(async () => {
       await started.stop();
+      // Nothing waits for this run's own refusal, so what Owlery ended is said here, before the signal is raised. The ending already under way sends no further signal, and where it sent none, nothing is waited for or said.
+      if (signalled) {
+        await settled;
+        context.say(`${withEarlierClause(withLeftClause(`The chain command got ${held?.signal() ?? "a signal"} before the run of the check ${check} was recorded`, reading.left), earlierEnded)}.`);
+      }
       await made.remove();
     });
     const memory = watchMemory(started.pid);
@@ -648,12 +666,18 @@ async function gateRun(context: CommandContext, worktree: string, place: Place, 
     told = true;
     ran = await turn.end({ exitCode: end.exitCode, peakMemory: memory.stop() });
     // What the command left still running is read, and ended where it is shown to come from the run, before the run's folder is removed; a command that did not start left nothing. Once a signal ends this command, no further one goes to a leftover.
-    reading = await endRunLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, { stopped: () => (held?.signal() ?? null) !== null });
+    const signal = (pid: number, name: NodeJS.Signals | 0): void => {
+      process.kill(pid, name);
+      if (name !== 0) signalled = true;
+    };
+    reading = await endRunLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, { signal, stopped: () => (held?.signal() ?? null) !== null });
     const { endEarlier } = reading;
-    outcome = await gateOutcome({ end, stop: () => (late ? GATE_LIMIT_SAYS : null), first: !alone, over: ran?.over === true, commit: run.head, load: turn.load, cores: ran?.cores ?? null, beside: ran?.beside ?? 0, earlierLeft: async () => earlierLeftWords(await endEarlier()) });
+    outcome = await gateOutcome({ end, stop: () => (late ? GATE_LIMIT_SAYS : null), first: !alone, over: ran?.over === true, commit: run.head, load: turn.load, cores: ran?.cores ?? null, beside: ran?.beside ?? 0, earlierLeft: async () => earlierLeftWords((earlierEnded = await endEarlier())) });
   } finally {
-    held?.release();
+    settle();
     await folder?.remove();
+    // The hold ends after the removal, so a signal that comes during the removal still has what Owlery ended said.
+    held?.release();
     if (!told) await turn.end();
   }
   const signal = held?.signal() ?? null;

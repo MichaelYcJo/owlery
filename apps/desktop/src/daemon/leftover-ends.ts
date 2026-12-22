@@ -57,7 +57,7 @@ export interface Ending {
   makers?: (parent: string) => Promise<ReadonlySet<number> | null>;
   /** Sends one process, by its id, a signal, or 0, which asks whether a process holds the id. It throws as `process.kill` does. */
   signal?: (pid: number, signal: NodeJS.Signals | 0) => void;
-  /** Whether what runs the check is ending itself, as a daemon that closes and a chain command a signal ends: no signal goes out from then on, and what is given then is recorded by no caller. */
+  /** Whether what runs the check is ending itself, as a daemon that closes and a chain command a signal ends: no signal goes out from then on, and one that got a signal and still holds its id is given as not ended. Where a signal went out, the caller says what is given then, since it commits nothing: the daemon in its log, and the chain command on its error output. */
   stopped?: () => boolean;
   /** How long each of the two waits lasts at most, `GATE_KILL_AFTER_MS` where none is given. */
   waitMs?: number;
@@ -187,7 +187,9 @@ export function earlierJudgedOf(machine: Machine, run: { group: number; folder: 
  * spared now. Its origin is not asked again: a process whose parent ended by
  * the first signal no longer descends from it. After a second wait at most, a
  * last reading tells whether one still runs. No signal follows a reading that
- * failed.
+ * failed, and none goes out once what runs the check is ending: a process that
+ * got one and is still there then is given as not ended, whatever that signal
+ * does later.
  */
 async function endShown(parent: string, judge: (machine: Machine) => Judged, ending: Ending): Promise<(Item & { end: LeftoverEnd })[] | null> {
   const { read = readProcesses, makers = runningMakers, signal = (pid, name) => void process.kill(pid, name), stopped = () => false, waitMs = GATE_KILL_AFTER_MS } = ending;
@@ -228,6 +230,7 @@ async function endShown(parent: string, judge: (machine: Machine) => Judged, end
   const again = await readMachine();
   if (again === null || stopped()) return null;
   const items: Item[] = judge(again).left.map(({ process, not }) => ({ process, end: not === null ? null : { not }, signalled: false }));
+  const given = (): (Item & { end: LeftoverEnd })[] => items.flatMap((item) => (item.end === null ? [] : [{ ...item, end: item.end }]));
   const asked = items.filter((item) => {
     if (item.end !== null) return false;
     const sent = send(item.process.pid, "SIGTERM");
@@ -236,16 +239,25 @@ async function endShown(parent: string, judge: (machine: Machine) => Judged, end
     if (sent === "refused") item.end = { not: "the system refused the signal" };
     return sent === "sent";
   });
+  /** Gives the items as not ended where what runs the check is ending: a signal went to each, and whether it ends the process is not waited for. */
+  const cut = (still: readonly Item[]): void => {
+    for (const item of still) item.end = { not: "it still ran after Owlery's signal, as Owlery itself ended" };
+  };
   const stayed = await waited(asked);
-  if (stayed.length > 0 && !stopped()) {
+  if (stopped()) cut(stayed);
+  else if (stayed.length > 0) {
     const third = await readMachine();
+    if (stopped()) {
+      cut(third === null ? standing(stayed) : stayed.filter((item) => same(third.processes, item) !== undefined));
+      return given();
+    }
     const spared = third === null ? null : judge(third).spared;
     const killed = stayed.filter((item) => {
       if (third === null) {
         if (send(item.process.pid, 0) !== "gone") item.end = { not: "the processes were not read again" };
         return false;
       }
-      if (stopped() || same(third.processes, item) === undefined) return false;
+      if (same(third.processes, item) === undefined) return false;
       const not = spared?.get(item.process.pid);
       if (not !== undefined) {
         item.end = { not };
@@ -257,12 +269,13 @@ async function endShown(parent: string, judge: (machine: Machine) => Judged, end
       return sent === "sent";
     });
     const held = await waited(killed);
-    if (held.length > 0 && !stopped()) {
+    if (stopped()) cut(held);
+    else if (held.length > 0) {
       const last = await read();
       for (const item of held) if ("unread" in last || same(last.processes, item) !== undefined) item.end = { not: "unread" in last ? "the processes were not read again" : "it still ran after SIGKILL" };
     }
   }
-  return items.flatMap((item) => (item.end === null ? [] : [{ ...item, end: item.end }]));
+  return given();
 }
 
 /**

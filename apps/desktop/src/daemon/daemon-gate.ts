@@ -443,14 +443,24 @@ export class GateSubject {
       }
       const stoppedAtEnd = gate.stopped;
       // What the command left still running is read, and ended where it is shown to come from the run, before the run's folder is removed; a command that did not start left nothing. The gate is held until what earlier runs left is ended too, so a stop or the daemon's close then finds it, and a daemon that closed sends no further signal.
-      const reading = await endRunLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, { read: this.options.readProcesses, stopped: () => this.closed });
+      let signalled = false;
+      const signal = (pid: number, name: NodeJS.Signals | 0): void => {
+        process.kill(pid, name);
+        if (name !== 0) signalled = true;
+      };
+      const reading = await endRunLeftovers({ group: end.error === null ? started.pid : undefined, folder: folder.folder }, { read: this.options.readProcesses, signal, stopped: () => this.closed });
       const stopNow = (): string | null => stopRead(stoppedAtEnd, gate.stopped);
       let earlierEnded: EarlierLeftovers = { left: [] };
       const earlierLeft = async (): Promise<string> => earlierLeftWords((earlierEnded = await reading.endEarlier()));
       // A first run that ended with a code or a signal while the machine was over its load runs once more, named by the outcome's `again`, with what earlier runs left in the same reading, which is ended first where it may be.
       const outcome = await gateOutcome({ end, stop: stopNow, first: earlier === null, over: ran.over, commit: owed.head, load: given.load, cores: this.options.cores ?? null, beside: ran.beside, earlierLeft });
       this.gates.delete(item.id);
+      /** Logs what the run left and what became of it, and of what earlier runs left, where Owlery sent one of them a signal: a daemon that closed stores nothing of the chain, so its log is what names each process it ended. */
+      const logEnded = (): void => {
+        if (signalled) console.error(withEarlierClause(withLeftClause(`the daemon closed before the run of the check ${check} of work item ${String(item.id)} was recorded`, reading.left), earlierEnded));
+      };
       if (this.closed) {
+        logEnded();
         enter("failed", "daemon");
         throw new ChainStop("the daemon closed");
       }
@@ -463,7 +473,10 @@ export class GateSubject {
         try {
           await recordGate(place, { head: owed.head, base: owed.base, check, note, earlier: earlier?.again.says ?? null, earlierLeft: earlier?.paragraph ?? null, notes: folder.notes(), left: leftParagraph(left, "below") }, this.turnOf(item));
         } catch (error) {
-          if (this.closed) throw error;
+          if (this.closed) {
+            logEnded();
+            throw error;
+          }
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
         }
       }

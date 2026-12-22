@@ -35,7 +35,7 @@ import { head } from "./chain-work-item";
 import { commandOn } from "./chain-command-run";
 import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { commandLine, endChild, leavingCommand, leftIn } from "./left-child";
-import { LEFT_AGES, LEFT_PROGRAM, escaped, leaves, leftNamed, leftPid, parentOf, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
+import { LEAVES_DEAF, LEFT_AGES, STILL_RAN, escaped, leaves, leftNamed, leftPid, oneOfTwoEnded, parentOf, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
 import { git } from "./repositories";
 import { until } from "./waits";
 
@@ -190,9 +190,6 @@ describe("the processes a run of the chain command's `gate` left", () => {
     expect(alive(left)).toBe(false);
   });
 
-  /** A command that leaves a Perl process named `deaf` in the group of its shell, which writes `deaf.told` into `$OUT` at a `SIGTERM` and goes on, and that waits until the process runs. */
-  const LEAVES_DEAF = `/usr/bin/perl -e '$SIG{TERM} = sub { open T, ">$ARGV[0]/deaf.told"; close T }; ${LEFT_PROGRAM}' "$OUT" deaf >/dev/null 2>&1 & echo $! > "$OUT/deaf.pid"; while [ ! -e "$OUT/deaf.on" ] && [ -d "$OUT" ]; do sleep 0.01; done`;
-
   it("are ended with `SIGKILL` where they take `SIGTERM` and go on, at the end of a run its time limit stopped, and the refusal says so (S4, S6 of #1761)", async () => {
     const out = outside();
     const on = await toGate(`${LEAVES_DEAF}; while [ -d "$OUT" ]; do sleep 0.05; done`, out, runsOf(out), { gateLimitMs: 3_000 });
@@ -203,19 +200,67 @@ describe("the processes a run of the chain command's `gate` left", () => {
     await until(() => (alive(Number(pid)) ? undefined : true), "the end of the process that goes on at `SIGTERM`");
   });
 
-  it("get no further signal once a signal ends the command while it ends them, which commits nothing and refuses with the signal (S10 of #1761)", async () => {
-    const out = outside();
+  /** The signals of a command a case sends one to with no real one: the lines on the signal the command had said on its error output when the signal was raised, or null while none was. */
+  function driven(told: () => readonly string[]): { signals: ReturnType<typeof signalEnds>; send: () => void; raisedAt: () => readonly string[] | null } {
     const listeners = new Map<string, () => void>();
-    const signals = signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: () => undefined }, () => undefined);
-    const on = await toGate(LEAVES_DEAF, out, runsOf(out), { signals });
+    let raised: readonly string[] | null = null;
+    return {
+      signals: signalEnds({ on: (each, listener) => void listeners.set(each, listener), off: (each) => void listeners.delete(each), raise: () => void (raised = told().filter((line) => line.startsWith("The chain command got SIGTERM"))) }, () => undefined),
+      send: () => listeners.get("SIGTERM")?.(),
+      raisedAt: () => raised,
+    };
+  }
+
+  it("get no further signal once a signal ends the command while it ends them, which commits nothing, refuses with the signal and says what became of each before it raises the signal (S10 of #1761)", async () => {
+    const out = outside();
+    let told: () => readonly string[] = () => [];
+    const command = driven(() => told());
+    const on = await toGate(`${leaves("gone")}; ${LEAVES_DEAF}`, out, runsOf(out), { signals: command.signals });
+    told = () => on.told;
     const before = head(on.repo);
     const ran = on.run(["gate"]);
     // The process tells that `SIGTERM` reached it, so the command waits for its end, and `SIGKILL` is still to come.
-    await until(() => (existsSync(join(out, "deaf.told")) ? true : undefined), "the `SIGTERM` of the process the run left");
-    listeners.get("SIGTERM")?.();
+    await until(() => (existsSync(join(out, "deaf.told")) && !alive(Number(leftPid(out, "gone"))) ? true : undefined), "the `SIGTERM` of the processes the run left");
+    command.send();
     const end = await ran;
     expect([end.code, end.err]).toEqual([1, "The broad gate failed: the chain command got SIGTERM, which ended the command.\n"]);
     expect(alive(Number(leftPid(out, "deaf")))).toBe(true);
+    expect(head(on.repo)).toBe(before);
+    const said = await until(() => command.raisedAt() ?? undefined, "the signal raised again");
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^The chain command got SIGTERM before the run of the check broad gate was recorded, and once its command had ended it left 2 processes running: .*\.$/u);
+    expect(said[0]).toMatch(new RegExp(leftNamed(out, "gone"), "u"));
+    expect(said[0]).toMatch(new RegExp(`\\(pid ${leftPid(out, "deaf")}, running for ${LEFT_AGES}, ${escaped(STILL_RAN)}\\)`, "u"));
+  });
+
+  it("of earlier runs that Owlery ended are named too where a signal ends the command while it ends them, before the signal is raised (S10 of #1761)", async () => {
+    const out = outside();
+    let told: () => readonly string[] = () => [];
+    const command = driven(() => told());
+    const on = await toGate("exit 3", out, runsOf(out), { signals: command.signals });
+    told = () => on.told;
+    const gone = await spinsEnded(cleanups, out, runsOf(out));
+    const deaf = await spinsEnded(cleanups, out, runsOf(out), true);
+    await overLoad(on);
+    const ran = on.run(["gate"]);
+    await until(() => (alive(gone) ? undefined : true), "the end of the process an earlier run left");
+    command.send();
+    expect((await ran).code).toBe(1);
+    expect(alive(deaf)).toBe(true);
+    const said = await until(() => command.raisedAt() ?? undefined, "the signal raised again");
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(new RegExp(`^The chain command got SIGTERM before the run of the check broad gate was recorded, and ${oneOfTwoEnded(gone, deaf)}\\.$`, "u"));
+  });
+
+  it("are named before the second run asks for its turn, so the pane reads what became of each where that run is refused before its command starts (S4 of #1761)", async () => {
+    const out = outside();
+    const on = await toGate(`${leaves("first")}; echo left > left-by-the-suite.txt; exit 3`, out);
+    await overLoad(on);
+    const before = head(on.repo);
+    const end = await on.run(["gate"]);
+    expect(end.code).toBe(1);
+    expect(end.err).toMatch(/^The broad gate did not run: .*left-by-the-suite\.txt/u);
+    expect(on.told).toEqual([gateAgainSays(BROAD_GATE, earlierLeftWords({ left: [] })), expect.stringMatching(new RegExp(`^Once its command had ended, the earlier run left 1 process running: ${leftNamed(out, "first")}\\.$`, "u"))]);
     expect(head(on.repo)).toBe(before);
   });
 

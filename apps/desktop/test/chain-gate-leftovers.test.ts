@@ -8,7 +8,8 @@
 // (#603), those of a run of the same daemon whose command has ended among
 // them (#1760). Owlery ends each that is shown to come from its run once that
 // run has ended, an earlier run's before the second run asks for its turn,
-// and the words say what became of it (#1761). Each command leaves a real process, and a case starts a real
+// and the words say what became of it, which a daemon that closes meanwhile
+// logs (#1761). Each command leaves a real process, and a case starts a real
 // spinning process with parent 1, which the daemon reads with the machine's
 // `ps`.
 // Every session runs on the fake adapter, on a copy of a world whose broad
@@ -20,8 +21,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { routingText } from "../src/daemon/chain/routing";
 import { GATE_STOPPED_AFTER_END, earlierRunSays, gateAgainSays } from "../src/daemon/chain/says";
 import { type ReadProcesses, earlierLeftWords, readProcesses } from "../src/daemon/gate-leftovers";
@@ -31,9 +32,10 @@ import { clean, roles } from "./chain-roles";
 import { GATE_GIVEN, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, commitAll, write } from "./chain-work-item";
 import { endChild, leavingCommand, leftIn } from "./left-child";
-import { LEFT_AGES, LEFT_PROGRAM, LEFT_TIMES, escaped, leaves, leavesHeld, leftNamed, leftPid, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
+import { LEAVES_DEAF, LEFT_AGES, LEFT_PROGRAM, LEFT_TIMES, STILL_RAN, escaped, leaves, leavesHeld, leftNamed, leftPid, oneOfTwoEnded, spinsEnded, spinsLeft, spunNamed } from "./left-processes";
 import { removeFolder } from "./remove-folder";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 import { until } from "./waits";
 import { world } from "./worlds";
 
@@ -307,6 +309,7 @@ describe("the processes a run of the broad gate left", () => {
   }
 
   it("are ended where a stopGate comes while Owlery ends them, and the stage then fails as at a stop, naming each as ended, and no further signal goes out where the daemon closes then (S10 of #1761)", async () => {
+    const lines = logged();
     const out = outside();
     const held = secondHeld();
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: `${leaves("stopped")}; exit 3`, gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), readProcesses: held.read, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
@@ -333,6 +336,8 @@ describe("the processes a run of the broad gate left", () => {
     // The run's folder goes once the ending has given its result.
     await until(() => (readdirSync(parent).length === 0 ? true : undefined), "the removal of the run's folder");
     expect(alive(Number(leftPid(outClosed, "closed")))).toBe(true);
+    // No signal went out, so the log names nothing.
+    expect(lines().filter((line) => line.startsWith(CLOSED_LEAD))).toEqual([]);
   });
 
   it("of earlier runs are ended where a stopGate comes while Owlery ends them, and the stage then fails as at a stop, naming each as ended, with no second run, and get no signal where the daemon closes then (S10 of #1761)", async () => {
@@ -368,6 +373,56 @@ describe("the processes a run of the broad gate left", () => {
     // The run's folder goes once the ending has given its result.
     await until(() => (readdirSync(parentClosed).length === 0 ? true : undefined), "the removal of the run's folder");
     expect(alive(kept)).toBe(true);
+  });
+
+  /** The lines the daemon logs while a case runs. */
+  function logged(): () => string[] {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => log.mockRestore());
+    return () => log.mock.calls.map(([line]) => String(line));
+  }
+  /** What a daemon that closed logs of a run of the broad gate, up to what the run left. */
+  const CLOSED_LEAD = "the daemon closed before the run of the check broad gate of work item 1 was recorded, and ";
+
+  it("are named in the daemon's log with what became of each where the daemon closes while Owlery ends them, this run's and those of earlier runs alike (S10 of #1761)", async () => {
+    const lines = logged();
+    const out = outside();
+    const own = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: `${leaves("gone")}; ${LEAVES_DEAF}; exit 3`, gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }) });
+    expect(await own.c.startChain(own.workItems[0]!.id)).toBe("done");
+    // The process tells that `SIGTERM` reached it, so the daemon waits for its end, and `SIGKILL` is still to come.
+    await own.c.until(() => (existsSync(join(out, "deaf.told")) && !alive(Number(leftPid(out, "gone"))) ? true : undefined));
+    await own.d.close();
+    const said = lines().filter((line) => line.startsWith(CLOSED_LEAD));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain(`${CLOSED_LEAD}once its command had ended it left 2 processes running: `);
+    expect(said[0]).toMatch(new RegExp(named(out, "gone"), "u"));
+    expect(said[0]).toMatch(new RegExp(`\\(pid ${leftPid(out, "deaf")}, running for ${LEFT_AGES}, ${escaped(STILL_RAN)}\\)`, "u"));
+    expect(alive(Number(leftPid(out, "deaf")))).toBe(true);
+
+    const outEarlier = outside();
+    const parent = runsIn(outEarlier);
+    const gone = await spinsEnded(cleanups, outEarlier, parent);
+    const deaf = await spinsEnded(cleanups, outEarlier, parent, true);
+    const earlier = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: "exit 3", gateEnv: env({ OUT: outEarlier }), gateFolderParent: parent, roleAdapter: roles({ proofer: clean }), load: () => 9, cores: 4 });
+    expect(await earlier.c.startChain(earlier.workItems[0]!.id)).toBe("done");
+    await earlier.c.until(() => (alive(gone) ? undefined : true));
+    await earlier.d.close();
+    expect(lines().filter((line) => line.startsWith(CLOSED_LEAD)).slice(1)).toEqual([expect.stringMatching(new RegExp(`^${escaped(CLOSED_LEAD)}${oneOfTwoEnded(gone, deaf)}$`, "u"))]);
+    expect(alive(deaf)).toBe(true);
+  });
+
+  it("are named in the daemon's log where the daemon closes while git commits the record of the run that passed, which is then not committed (S10 of #1761)", async () => {
+    const lines = logged();
+    const out = outside();
+    const { c, d, workItems } = await standing(cleanups, ["Cleared work"], { world: givenWork, gateCommand: leaves("gone"), gateEnv: env({ OUT: out }), gateFolderParent: runsIn(out), roleAdapter: roles({ proofer: clean }), commitCloseWaitMs: 0 });
+    const { id, worktree } = workItems[0]!;
+    // The hook holds the commit that follows the gate's command, and lets the round's record through.
+    standIn(resolve(worktree, git(worktree, "rev-parse", "--git-path", "hooks/pre-commit").trim()), `[ -e '${out}/gone.pid' ] || exit 0\ntouch '${out}/held'\nwhile [ -d '${out}' ]; do sleep 0.05; done`);
+    expect(await c.startChain(id)).toBe("done");
+    await c.until(() => (existsSync(join(out, "held")) ? true : undefined));
+    await d.close();
+    expect(lines().filter((line) => line.startsWith(CLOSED_LEAD))).toEqual([expect.stringMatching(new RegExp(`^${escaped(CLOSED_LEAD)}once its command had ended it left 1 process running: ${named(out, "gone")}$`, "u"))]);
+    expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("chore: record review round 1");
   });
 
   it("start no run again and commit nothing where a stopGate or the daemon's close comes while the processes at a failed first run's end are read: the stop fails the stage with a sentence that says so, and the close leaves it stored as working (A11)", async () => {

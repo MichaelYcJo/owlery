@@ -67,7 +67,7 @@ export interface MachineProcess {
 export type Leftover = Pick<MachineProcess, "pid" | "command" | "age" | "cpu">;
 
 /** Why Owlery did not end a leftover, as the record's words say it. */
-export type NotEnded = "nothing shows that the run started it" | "it belongs to a run that still runs" | "a run that still runs stands on it" | "the processes were not read again" | "the system refused the signal" | "it still ran after SIGKILL";
+export type NotEnded = "nothing shows that the run started it" | "it belongs to a run that still runs" | "a run that still runs stands on it" | "the processes were not read again" | "the system refused the signal" | "it still ran after SIGKILL" | "it still ran after Owlery's signal, as Owlery itself ended";
 
 /** What became of a leftover: the last signal Owlery ended it with, or why it was not ended. */
 export type LeftoverEnd = { ended: "SIGTERM" | "SIGKILL" } | { not: NotEnded };

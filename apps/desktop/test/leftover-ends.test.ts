@@ -267,6 +267,21 @@ describe("the ending of a run's leftovers", () => {
     expect(await logged(9)).toEqual([...terms, "read", [501, "SIGKILL"], [502, "SIGKILL"], "read"]);
   });
 
+  it("gives one that got a signal and still holds its id as not ended where what runs the check is ending, in the wait after `SIGTERM`, at the reading after it and in the wait after `SIGKILL`, and one that has gone or exited by then as ended (S10)", async () => {
+    const still = { not: "it still ran after Owlery's signal, as Owlery itself ended" };
+    const all = reading(grouped(501), grouped(502), grouped(503));
+    /** What became of each where what runs the check is ending from the log's entry `from` on, `third` is the reading after the first wait, 501 ends at its `SIGTERM` and the others stay. */
+    const from = async (entry: number, third: ProcessesRead): Promise<Record<number, unknown>> => {
+      const on = machine([all, all, third], [501, 502, 503], (pid) => (pid === 501 ? "ends" : "stays"));
+      return endsOf({ ...on, stopped: () => on.log.length >= entry });
+    };
+    const ended = { ended: "SIGTERM" };
+    expect(await from(5, all)).toEqual({ 501: ended, 502: still, 503: still });
+    expect(await from(6, reading(grouped(502), grouped(503, { state: "Z" })))).toEqual({ 501: ended, 502: still, 503: ended });
+    expect(await from(6, { unread: "no" })).toEqual({ 501: ended, 502: still, 503: still });
+    expect(await from(8, all)).toEqual({ 501: ended, 502: still, 503: still });
+  });
+
   it("signals no process where the runs' folders were not read, or hold a live run whose maker the reading does not hold, before `SIGTERM` and before `SIGKILL` alike, and asks for the folders beside the run's own (H2, S14)", async () => {
     const not = "the processes were not read again";
     const all = reading(grouped(501), listed(20));
