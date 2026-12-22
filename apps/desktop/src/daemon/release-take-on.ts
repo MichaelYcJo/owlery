@@ -25,7 +25,8 @@ export interface TakeOnFacts {
  * (`frame/design.md` T2): no release of the id the press names; a release
  * that does not read `open`; an open release whose close holds the merges
  * into its branch (`release-hold.ts#holds`, #1739's A14), since an issue's
- * work made now ships in no release its milestone names; a release whose repository the daemon no longer
+ * work made now would wait for the tag, or would hold the close where the
+ * person kept its merge; a release whose repository the daemon no longer
  * keeps; no list of issues, an empty one, an entry that is no whole number
  * from 1, and an issue named twice; and an issue that has a work item of the
  * release. The first of these in that order is said. The input comes from a
