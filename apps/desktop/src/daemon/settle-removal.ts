@@ -41,6 +41,11 @@ export const NO_ROOT_SAYS = "The commit this checkout stands at holds no records
 /** Why a plan is blocked where the checkout stands on no branch. */
 export const NO_BRANCH_SAYS = "No branch is checked out here, so the commit has no branch to land on. Check a branch out and open this again.";
 
+/** Why nothing can be committed in a checkout where that is under way, in the words `worktree-stands.ts#underWay` gives it. */
+export function underWaySays(under: string): string {
+  return `${under[0]?.toUpperCase() ?? ""}${under.slice(1)} is under way in this checkout, so nothing can be committed on its branch. Finish it or abort it, and open this again.`;
+}
+
 /** How many paths a blocked plan's sentence names before it counts the rest. */
 const PATHS_NAMED = 5;
 
@@ -202,7 +207,7 @@ export async function planSettle(folder: string): Promise<SettlePlan> {
   const threads = `${root}/threads`;
   if (branch === null) return plan(commit, removes, keeps, NO_BRANCH_SAYS);
   const under = await underWay(folder);
-  if (under !== null) return plan(commit, removes, keeps, `${under[0]?.toUpperCase() ?? ""}${under.slice(1)} is under way in this checkout, so nothing can be committed on its branch. Finish it or abort it, and open this again.`);
+  if (under !== null) return plan(commit, removes, keeps, underWaySays(under));
   const status = await git(folder, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", threads]);
   if (status.code !== 0) throw new Error(status.stderr.trim() || "git could not say how the checkout differs from its commit");
   const differing = [...new Set(status.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)))].sort(byPath);
