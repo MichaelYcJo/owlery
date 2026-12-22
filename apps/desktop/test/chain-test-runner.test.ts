@@ -16,8 +16,9 @@ import { standingOf } from "../src/daemon/chain/standing";
 import { stepOwed } from "../src/daemon/chain/step";
 import { NOTE_RULE_LEAD } from "../src/daemon/chain/prompts";
 import { type RunnerChanges, runnerChanges } from "../src/daemon/test-runner-changes";
-import { workItemInspection } from "../src/daemon/inspection-state";
+import { refusedAt, routeAt, workItemInspection } from "../src/daemon/inspection-state";
 import { TEST_RUNNER_KEY } from "../src/daemon/test-runner";
+import type { Workflow } from "../src/daemon/workflow";
 import { clean, commitGateRun, commitInspection, commitVerdict, gateRecord, givenInspection, givenRound, runSection } from "./chain-roles";
 import { BRANCH, MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
 import { DIRECTORY as COMMAND_DIRECTORY, cleanups, read as textOf } from "./chain-command-cases";
@@ -221,6 +222,24 @@ describe("the order where the base names the check that runs the suite (#1795)",
     expect(await inspected("main")).toEqual({ state: "cleared", commit: routed, why: null });
     // The commit the work starts from names no check, so a work item that stores it alone owes the run.
     expect(await inspected(null)).toMatchObject({ state: "lapsed", why: `The broad gate is owed after the cleared commit \`${routed.slice(0, 7)}\`.` });
+  });
+
+  it("reads the key at the stored bases in what the readers refuse of a head and in the head a direct route reads as reviewed, where no round record names a base", async () => {
+    const { repo, main } = await builtWork.copy(cleanups);
+    onMain(repo, () => setRunner(repo, "suite"));
+    const at = commitInspection(repo, { workItem: NAME, branch: BRANCH, base: main, inspection: false, route: { route: "inspection", destination: "stop", answered: "2026-12-04" } });
+    git(repo, "reset", "--quiet", "--hard", `${at}~1`);
+    write(repo, GATE, gateRecord(NAME, [[head(repo), main]]).replace("\n```\n", "\non-base: `a/x.test.ts`\n```\n"));
+    commitAll(repo, "chore: record the plugin's gate run");
+    // The chain reads no run of the gate under the name `main` holds, and the commit the work starts from names no check.
+    const item = (baseBranch: string | null) => ({ worktree: repo, branch: BRANCH, baseBranch, baseCommit: main });
+    expect(await refusedAt(item("main"), head(repo))).toBeNull();
+    expect(await refusedAt(item(null), head(repo))).toContain("the broad gate's newest run");
+    const routing = `${DIRECTORY}/routing.md`;
+    write(repo, routing, readFileSync(join(repo, routing), "utf8").replace("| Inspection | the inspector |", "| Inspection | none |"));
+    commitAll(repo, "chore: judge the route direct");
+    const reviewed = async (baseBranch: string | null) => (await routeAt(item(baseBranch), head(repo), () => Promise.resolve({ skeleton: "rounds-then-inspection" } as Workflow))).reviewed;
+    expect([await reviewed("main"), await reviewed(null)]).toEqual([head(repo), null]);
   });
 });
 
