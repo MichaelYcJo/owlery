@@ -25,8 +25,8 @@ function packageIn(/** @type {string | null} */ text) {
   } catch {
     return null;
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  return Object.hasOwn(value, "version") && typeof value.version === "string" ? /** @type {Record<string, unknown> & { version: string }} */ (value) : null;
+  // A list JSON gives holds no field `version`.
+  return typeof value === "object" && value !== null && typeof value.version === "string" ? /** @type {Record<string, unknown> & { version: string }} */ (value) : null;
 }
 
 /** Whether two parsed JSON values are the same value, with the fields of each object in the same order. */

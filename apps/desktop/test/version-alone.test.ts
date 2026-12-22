@@ -26,7 +26,7 @@ describe("a package.json whose top-level version alone moved (#561)", () => {
       ["a nested field named version", moved({ dependencies: { a: "1.0.0", version: "2.0.1" } })],
       ["a field more", moved({ type: "module" })],
       ["a field less", moved({ files: undefined })],
-      ["a field renamed", moved({ files: undefined, file: ["b", "c"] })],
+      ["a field renamed", moved().replace('"files"', '"file"')],
       ["an entry of a list", moved({ files: ["b"] })],
       ["the order of a list", moved({ files: ["c", "b"] })],
       ["the order of an object's fields", moved({ exports: { default: "./d.js", import: "./i.js" } })],
@@ -49,12 +49,15 @@ describe("a package.json whose top-level version alone moved (#561)", () => {
       ["null", "null"],
       ["a list", '["1.0.1"]'],
       ["a string", '"1.0.1"'],
-      ["no version", moved({ version: undefined })],
-      ["a version that is no string", moved({ version: 2 })],
+      ["no version", "{}"],
+      ["a version that is no string", '{"version":2}'],
     ];
     for (const [name, text] of unread) {
-      expect(versionAloneMoved(BEFORE, text), name).toBe(false);
-      expect(versionAloneMoved(text, BEFORE), name).toBe(false);
+      // The second side holds the version and no other field, so no other field tells the two apart.
+      for (const read of [BEFORE, '{"version":"1.0.0"}']) {
+        expect(versionAloneMoved(read, text), name).toBe(false);
+        expect(versionAloneMoved(text, read), name).toBe(false);
+      }
       expect(versionAloneMoved(text, text), name).toBe(false);
     }
   });
