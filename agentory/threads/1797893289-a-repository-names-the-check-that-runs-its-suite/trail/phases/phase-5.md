@@ -54,6 +54,8 @@ exit 0, the file in 28.3 s
 
 `node apps/desktop/scripts/tests-reading.mjs` names nearly every test file for this change, because `apps/desktop/src/shared/protocol.ts` changed by one comment. The files outside the 59 were left to the broad gate, which `gaps.md` names. At the same commit `pnpm run typecheck` in `apps/desktop` exited 0, and `node scripts/documents-check.mjs`, the command of `Fast checks`, exited 0.
 
+`4bd3aa20a` came after those runs and rewords one sentence of `docs/architecture.md`, because the pull request check refuses a passage that stands in two policy documents. The documents' leg and the cases of `test/citations.test.ts` and `test/documents-check.test.ts` passed on it.
+
 ### Mutations
 
 No census was needed: the phase renames and moves no unit. Each case of `apps/desktop/test/role-bundle-test-runner.test.ts` was seen red against a mutant of the text it reads, and so was the case of each changed message of the daemon and the window.

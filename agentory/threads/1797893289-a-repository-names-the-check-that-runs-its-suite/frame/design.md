@@ -355,8 +355,19 @@ None of the five is inside this work's scope.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
+  from: **뒤따르는 검수는 확인 회차와 같은 한도 안에서 가장 새 검수의 세션을 이어 시작하고, 그 뒤로 리뷰 회차가 브랜치를 읽었으면 이어 시작하지 않습니다.** 컨텍스트, 캐시, 계정, 모델, 규칙 글, 대화, 저장소가 직접 둔 정의에 거는 조건은 확인 회차의 것과 같고, 가장 새 검수의 판정이 무엇인지는 따지지 않습니다. 이때 데몬은 브랜치 전체의 diff 대신, 그 검수가 읽은 커밋 뒤로 바뀐 것을 세션에 건넵니다. 어느 회차 기록의 target이 그보다 뒤의 커밋을 말하면 그 뒤로 회차가 브랜치를 읽은 것이므로 검수는 새 세션으로 시작합니다. 검수한 커밋을 브랜치가 더는 갖고 있지 않을 때도 새 세션으로 시작합니다. 첫 검수는 이어 시작하는 일이 없고, 데몬은 이어 갈 대화를 그 작업의 검수 가운데서만 찾으므로, 작업을 만들었거나 리뷰한 세션이 그 작업을 검수하는 일은 없습니다. 이어 시작한 검수는 판정도 결과도 넘겨받지 않고, 뒤따르는 검수가 해야 하는 읽기를 새 커밋에서 다시 합니다.
+    check: apps/desktop/test/session-resume.test.ts apps/desktop/test/stage-records.test.ts apps/desktop/test/chain-resume.test.ts
+  to: 
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
   from: **리뷰 회차가 끝나면 데몬은 브랜치의 head 커밋에서 전체 검사의 실행이 성립하지 않을 때만 저장소의 전체 검사를 돌리고, 마감 기록만 뒤따르는 가장 새 커밋, 곧 전체 검사의 가장 새 실행이 성립하는 커밋에 대한 판정을 검수자에게 묻습니다.** closing memo에 검수가 통과시킬 수 없는 열린 행이 있으면 다음 규칙이 말하는 대로 둘 다 시작하지 않습니다.
   to: **리뷰 회차가 끝나면 데몬은 브랜치의 head 커밋에서 전체 검사의 실행이 성립하지 않을 때만 저장소의 전체 검사를 돌리고, 마감 기록만 뒤따르는 가장 새 커밋, 곧 전체 검사의 가장 새 실행이 성립하는 커밋에 대한 판정을 검수자에게 묻습니다. 작업의 기준이 `Test runner`에 검사를 밝혔으면 전체 검사를 돌리지 않고 그 실행 없이 판정을 묻습니다.** closing memo에 검수가 통과시킬 수 없는 열린 행이 있으면 다음 규칙이 말하는 대로 둘 다 시작하지 않습니다. 그렇게 검사가 밝혀졌을 때 검수의 프롬프트는 기기에서 돌아야 하는 전체 검사의 실행이 없고 밝혀진 검사가 PR의 head에서 테스트 전체를 책임진다고 말하며([docs/aicd.ko.md *검수와 그 검사*](aicd.ko.md#검수와-그-검사)), 이 규칙이 전체 검사의 실행을 두고 하는 말은 모듈의 다른 검사에만 성립합니다.
+- change
+  file: docs/architecture.ko.md
+  section: 순서는 코드가, 판단은 orchestrator가
+  from: 검수자는 파일만 읽는 역할 세션이고, 첫 검수는 언제나 새 세션이며, 그 답이 곧 판정입니다.
+  to: 검수자는 파일만 읽는 새 역할 세션이고, 그 답이 곧 판정입니다.
 - change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
@@ -383,10 +394,15 @@ None of the five is inside this work's scope.
   from: 프롬프트에 해결이 담기고 머지 기록이 적힌 검증 회차, 전체 검사, 검수, 그리고 head를 push하는 PR 단계입니다.
   to: 프롬프트에 해결이 담기고 머지 기록이 적힌 검증 회차, 기기에서 돌아야 할 때의 전체 검사, 검수, 그리고 head를 push하는 PR 단계입니다.
 - change
+  file: docs/architecture.ko.md
+  section: Claude Code를 띄우는 옵션
+  from: | `--resume <세션 ID>`, `--session-id <uuid>` | `--resume`은 프로세스가 끝난 칸과 사람이 대화를 가져온 칸을 같은 ID의 새 프로세스에서 그 대화로 시작하고, 확인 회차를 앞 회차의 세션에서, 뒤따르는 검수를 가장 새 검수의 세션에서 출력 모드로 이어 시작합니다.
+  to: | `--resume <세션 ID>`, `--session-id <uuid>` | `--resume`은 프로세스가 끝난 칸과 사람이 대화를 가져온 칸을 같은 ID의 새 프로세스에서 그 대화로 시작하고, 확인 회차를 앞 회차의 세션에서 출력 모드로 이어 시작합니다.
+- change
   file: docs/architecture.md
   section: Conclusions
   from: A Claude Code pane of a repository on the Owl Chain, which is Owlery's default AICD workflow, also carries Owlery's role bundle for that session, and its session takes the branch it built through the review rounds, the broad gate and the inspector ([What each session loads](#what-each-session-loads)).
-  to: A Claude Code pane of a repository on the Owl Chain, which is Owlery's default AICD workflow, also carries Owlery's role bundle for that session, and its session takes the branch it built through the review rounds, the broad gate where the work item's base names no check on GitHub that runs it, and the inspector ([What each session loads](#what-each-session-loads)).
+  to: A Claude Code pane of a repository on the Owl Chain, which is Owlery's default AICD workflow, also carries Owlery's role bundle for that session, and its session takes the branch it built through the review rounds, the broad gate unless a check on GitHub that the base names runs it, and the inspector ([What each session loads](#what-each-session-loads)).
 - change
   file: docs/architecture.md
   section: Agent adapters
@@ -425,8 +441,19 @@ None of the five is inside this work's scope.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
+  from: **A later inspection resumes the session of the newest one under the bound a verifying round has, and never where a review round read the branch since.** The conditions on the context, the cache, the account, the model, the rules text, the conversation and the repository's own definition are those of a verifying round, and the verdict of the newest inspection does not matter. The daemon then hands the session what changed since the commit that inspection read, in place of the branch's whole diff. Where a round record's target names a later commit, a round read the branch since, and the inspection starts a new session. It starts a new one too where the branch no longer holds the inspected commit. A first inspection never resumes, and the daemon looks for the conversation among the inspections of the work item alone, so no session that built or reviewed the work inspects it. A resumed inspection carries no verdict and no result: it takes each read a later inspection owes again at the new commit.
+    check: apps/desktop/test/session-resume.test.ts apps/desktop/test/stage-records.test.ts apps/desktop/test/chain-resume.test.ts
+  to: 
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
   from: **After the rounds settle, the daemon runs the repository's broad gate on the branch's head commit where no run of it holds there, and asks an inspector for a verdict on the newest commit that only the closing records follow, at which the gate's newest run holds.** Neither starts over an open row of the closing memo that the inspection cannot clear, as the next rule states.
   to: **After the rounds settle, the daemon runs the repository's broad gate on the branch's head commit where no run of it holds there, and asks an inspector for a verdict on the newest commit that only the closing records follow, at which the gate's newest run holds; where the work item's base names a check in `Test runner`, it runs no broad gate and asks for the verdict without one.** Neither starts over an open row of the closing memo that the inspection cannot clear, as the next rule states. Under such a name the inspection's prompt says that no run of the broad gate is owed on the machine and that the named check answers for the suite on the pull request's head ([docs/aicd.md *The inspection and its check*](aicd.md#the-inspection-and-its-check)), and what this rule says of a run of the gate holds for the module's other checks alone.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The inspector is a role session that reads files only, a new one at the first inspection, and its answer is its verdict.
+  to: The inspector is a fresh role session that reads files only, and its answer is its verdict.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
@@ -452,6 +479,11 @@ None of the five is inside this work's scope.
   section: Code runs the order, the orchestrator judges
   from: The order then owes what it owes after any merge a party resolved ([docs/aicd.md *The three states, as Owlery reads them*](aicd.md#the-three-states-as-owlery-reads-them)): a verifying round, whose prompt holds the resolution and names the merge record, then the gate, the inspection and the pull request stage, which pushes the head.
   to: The order then owes what it owes after any merge a party resolved ([docs/aicd.md *The three states, as Owlery reads them*](aicd.md#the-three-states-as-owlery-reads-them)): a verifying round, whose prompt holds the resolution and names the merge record, then the gate where one is owed on the machine, the inspection and the pull request stage, which pushes the head.
+- change
+  file: docs/architecture.md
+  section: Options for launching Claude Code
+  from: | `--resume <session ID>`, `--session-id <uuid>` | `--resume` starts a pane whose process has ended on its conversation, and a pane a person brings a conversation into, in a new process under the same id, and it starts a verifying round on the session of the round before it, and a later inspection on the session of the newest one, in print mode.
+  to: | `--resume <session ID>`, `--session-id <uuid>` | `--resume` starts a pane whose process has ended on its conversation, and a pane a person brings a conversation into, in a new process under the same id, and it starts a verifying round on the session of the round before it in print mode.
 - change
   file: docs/product.ko.md
   section: 무엇을 약속하는가
@@ -508,6 +540,11 @@ None of the five is inside this work's scope.
   section: 파일 탐색기와 편집기
   from: 검수는 저장소에 정해 둔 전체 검사 명령을 그 커밋에서 다시 돌린 결과에만 기댑니다.
   to: 테스트 결과 가운데 검수가 기대는 것은 저장소에 정해 둔 전체 검사 명령을 Owlery의 코드가 돌린 결과뿐입니다. 작업의 기준이 그 명령을 돌리는 GitHub 검사를 밝혔으면 검수는 어떤 테스트 결과에도 기대지 않고, Owlery가 합격한 head에서 하는 머지가 그 검사의 통과에 기댑니다.
+- change
+  file: docs/product.ko.md
+  section: 성능에서의 차이
+  from: 확인 회차는 앞 회차의 세션을, 뒤따르는 검수는 가장 새 검수의 세션을 이어 시작할 수 있지만 컨텍스트가 한도 안일 때만 그러므로, 대화가 길어지며 컨텍스트가 쌓이지 않습니다 |
+  to: 확인 회차는 앞 회차의 세션을 이어 시작할 수 있지만 컨텍스트가 한도 안일 때만 그러므로, 대화가 길어지며 컨텍스트가 쌓이지 않습니다 |
 - change
   file: docs/product.ko.md
   section: 검수가 보장하는 것과 보장하지 않는 것
@@ -579,6 +616,11 @@ None of the five is inside this work's scope.
   section: File explorer and editor
   from: The inspection relies only on the result of rerunning, on that commit, the broad gate command set in the repository.
   to: Of the suite's results, the inspection relies only on a run of the broad gate command set in the repository that Owlery's code made, and where the work item's base names the check on GitHub that runs that command, on none, and Owlery's merge at a cleared head on that check's pass.
+- change
+  file: docs/product.md
+  section: Where performance differs
+  from: A verifying round may go on from the session of the round before it, and a later inspection from the session of the newest one, and only under a bound on its context, so context does not pile up as a conversation grows |
+  to: A verifying round may go on from the session of the round before it, and only under a bound on its context, so context does not pile up as a conversation grows |
 - change
   file: docs/product.md
   section: What an inspection guarantees and what it doesn't
