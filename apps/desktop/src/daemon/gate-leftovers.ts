@@ -6,10 +6,9 @@
 // processes earlier runs of a check or of a heavy command left, less those of
 // a run that still runs (`run-makers.ts#runState`), with the CPU they use,
 // which the sentences of the run again name (`chain/says.ts#gateAgainSays`,
-// `#earlierRunSays`, `#twiceFailedWhy`). The
-// daemon's chain and the chain command's `gate` in a pane call it at the end
-// of each run (`daemon-gate.ts#GateSubject.runGate`,
-// `chain-command-stages.ts#gate`). It ends no process: it names them, so a
+// `#earlierRunSays`, `#twiceFailedWhy`). The daemon's chain and the chain
+// command's `gate` in a pane call it at the end of each run
+// (`daemon-gate.ts#GateSubject.runGate`, `chain-command-stages.ts#gate`). It ends no process: it names them, so a
 // process a gate left is named at the run that left it, and a load that
 // leftovers make is read for what it is (docs/architecture.md, "Code runs the
 // order, the orchestrator judges").

@@ -52,7 +52,7 @@ function folderGone(folder: string): boolean {
   }
 }
 
-/** The state of the run whose folder has this path, as `RunState` gives it. Where the system's answer leaves it open, the run reads as one that runs, so no reader takes a live run for an ended one. */
+/** The state of the run whose folder has this path, as `RunState` gives it. An answer that leaves open whether a process holds the id reads as one that does, and one that leaves open whether the folder stands reads as a folder that stands, so neither makes a run read as ended. */
 export function runState(folder: string): RunState {
   const name = basename(folder);
   const maker = makerOf(name);

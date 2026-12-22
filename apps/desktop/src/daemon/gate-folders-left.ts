@@ -5,9 +5,10 @@
 // leaves one. The name of a run's folder holds its maker's process id, so a
 // removal over the place runs' folders are made in tells a leftover from a
 // live run's folder by whether its maker still runs (`run-makers.ts`), and
-// leaves every entry whose name holds no maker. The daemon's start and each making of a run's
-// folder, the daemon chain's and the chain command's `gate`'s, begin it
-// (docs/architecture.md, "Code runs the order, the orchestrator judges").
+// leaves every entry whose name holds no maker. The daemon's start and each
+// making of a run's folder, the daemon chain's and the chain command's
+// `gate`'s, begin it (docs/architecture.md, "Code runs the order, the
+// orchestrator judges").
 import { lstat, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { GATE_FOLDER_PARENT, GATE_FOLDER_PREFIX } from "./gate-folder";
@@ -24,9 +25,9 @@ export function leftRemovedSays(folder: string, maker: number): string {
  * link followed, that is a folder, whose name is a check's run's and holds its
  * maker's id (`run-makers.ts#makerOf`) and whose maker no process holds
  * (`run-makers.ts#makerGone`), with all it holds. It leaves every other
- * entry, a heavy command's run's folder among them. It first renames the folder to
- * a name that holds this process's own id, so of two removals at once one
- * takes each folder and the other passes it by as gone, and a removal ended
+ * entry, a heavy command's run's folder among them. It first renames the
+ * folder to a name that holds this process's own id, so of two removals at
+ * once one takes each folder and the other passes it by as gone, and a removal ended
  * meanwhile leaves the folder named for a maker that no longer runs. It logs
  * one line for each folder it removed, with the folder's path and its maker's
  * id (`leftRemovedSays`), and one for each failure, with the path, and gives

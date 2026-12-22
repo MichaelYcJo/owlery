@@ -9,10 +9,10 @@
 // arguments, and a check's run's folder holds the file the command may leave
 // its notes in too. This module holds which runs of its own process have not
 // ended, which `run-makers.ts#runState` reads. The caller removes the folder
-// once the run has ended, however it ended. A check's run's folder whose maker ended before that removal goes at
-// the removal of the folders earlier runs left (`gate-folders-left.ts`),
-// which reads no heavy command's folder. Starting a check's command is
-// `gate.ts#startGate`'s
+// once the run has ended, however it ended. A check's run's folder whose
+// maker ended before that removal goes at the removal of the folders earlier
+// runs left (`gate-folders-left.ts`), which removes no heavy command's
+// folder. Starting a check's command is `gate.ts#startGate`'s
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -70,8 +70,9 @@ export interface HeavyFolder {
  * hyphen and the characters the system picks, readable by the user alone,
  * holding an empty folder `tmp`, readable by the user alone too, and gives
  * its real path. This process holds the run as not ended from then until
- * `runEnded` or the folder's removal. It throws an `Error` whose message is the second half of a
- * sentence where the folder was not made, and leaves no folder then.
+ * `runEnded` or the folder's removal. It throws an `Error` whose message is
+ * the second half of a sentence where the folder was not made, and leaves no
+ * folder then.
  */
 function madeFolder(parent: string, prefix: string): string {
   let made: string | undefined;
