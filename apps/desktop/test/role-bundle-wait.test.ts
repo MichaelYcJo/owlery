@@ -92,6 +92,15 @@ describe.each(["/bin/sh", "/bin/zsh"])("the wait on a long run the verify skill 
     expect(scratch.slept()).toBeLessThan(AT_BOUND);
   });
 
+  it("ends the wait with no sleep where the exit-code file stands, though the run's PID still runs (S8 of #1791)", async () => {
+    const scratch = world("0");
+    writeFileSync(scratch.pid, "1\n");
+    writeFileSync(scratch.exit, "0\n");
+    const wait = scratch.run(scratch.fill(stated().wait));
+    expect(await ended(wait)).toBe(0);
+    expect(scratch.slept()).toBe(0);
+  });
+
   it("ends the wait before its bound where the run was killed before its last act, and no exit-code file stands (S9 of #1791)", async () => {
     const scratch = world("0.1");
     const { run, wait } = await waiting(scratch);
