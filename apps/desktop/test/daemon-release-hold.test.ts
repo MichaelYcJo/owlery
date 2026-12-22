@@ -1,12 +1,13 @@
 // layer: daemon
 // The hold a closing release puts on the merges a person gave Owlery into its
 // branch, end to end in one daemon (`src/daemon/daemon-release-close.ts` and
-// `src/daemon/daemon-pull-request.ts`, #1739's `frame/design.md` A1, A2,
-// A6, A7, A8, A9 and A11): two work items whose chains cleared and whose merge into
+// `src/daemon/daemon-pull-request.ts`, #1739's `frame/design.md` A1, A2, A4,
+// A6, A6b, A7, A8, A9 and A11): two work items whose chains cleared and whose merge into
 // `release/x` a person gave Owlery, on a repository with a bare remote and
-// real git, a release of that branch whose close waits, and a stand-in for
-// `gh` that answers for their pull requests (`bring-up-world.ts#turnGh`) and
-// for the release's, so no case reaches GitHub. The merges the hold keeps
+// real git, a release of that branch whose close waits, or runs beside the
+// one of them it holds back, and a stand-in for `gh` that answers for their
+// pull requests (`bring-up-world.ts#turnGh`) and for the release's and its
+// settle's, so no case reaches GitHub. The merges the hold keeps
 // back during the watch's own read stand in `watch-merge.test.ts`, the reads
 // that begin and lift the hold in `daemon-release-close.test.ts` and
 // `daemon-release-settle.test.ts`, and what decides it in
@@ -15,12 +16,14 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { holdSays } from "../src/daemon/release-hold";
+import { settleBranch } from "../src/daemon/release-settle";
 import type { PullRequest } from "../src/shared/protocol-github";
-import type { Release } from "../src/shared/protocol-release";
+import { type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { BASE, baseMoved, broughtCleared, turnGh, urlOf } from "./bring-up-world";
 import { client, standing } from "./chain-run";
-import { type Cleanups, head } from "./chain-work-item";
+import { type Cleanups, NOW, head } from "./chain-work-item";
 import { HELD, RELEASE_PULL_REQUEST, closeOf, heldRelease, latestRelease, writeRelease } from "./held-release";
+import { OPEN, T, named, pullLine, settleGh } from "./release-settle-world";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -92,6 +95,72 @@ async function waiting(release: Release) {
   };
 }
 
+/**
+ * The world's two work items on a daemon that settles, merges and tags the
+ * release itself: the first is the release's own, made after it opened, its
+ * pull request #1 merged, and the second belongs to no release, with the
+ * pull request #2 open into `release/x`, or with none where `opened` is
+ * false. The remote's `release/x` holds the files given, and the release
+ * reads `open` with the close given. The close's calls of `gh`, which run in
+ * the repository's folder, are answered by `release-settle-world.ts#settleGh`
+ * in the folder `close-gh`, where `set` and `unset` write, and each other
+ * call, which runs in a work item's worktree, by `turnGh`. The next pull
+ * request the close opens is #91.
+ */
+async function beside(files: Record<string, string>, close: Release["close"], opened = true) {
+  const stood = await standing(cleanups, TITLES, { world: twoWork });
+  await stood.d.close();
+  const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
+  const tip = baseMoved(stood.made, stood.remote, files);
+  const turn = turnGh(stood.made.base);
+  const folder = join(stood.made.base, "close-gh");
+  mkdirSync(folder);
+  settleGh(folder, stood.remote);
+  const gh = join(stood.made.base, "either-gh");
+  standIn(gh, `if [ "$(git rev-parse --absolute-git-dir)" = '${git(stood.made.repo, "rev-parse", "--absolute-git-dir").trim()}' ]; then exec '${join(folder, "gh")}' "$@"; fi\nexec '${turn.gh[0]}' "$@"`);
+  const set = (name: string, text = ""): void => writeFileSync(join(folder, name), text);
+  const merged = pullLine(1, TITLES[0] as string, "closed", "2026-12-15T10:00:00Z");
+  const listOpen = (): void => set(`pulls-${named(BASE)}`, `${merged}\n${pullLine(2, TITLES[1] as string, "open")}\n`);
+  set(`pulls-${named(BASE)}`, `${merged}\n`);
+  if (opened) listOpen();
+  set("next", "91\n");
+  const file = join(stood.runDir, "repositories.json");
+  const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { settlesReleases?: boolean; workItems: { id: number; createdAt: number; worktree: string; pullRequest: PullRequest | null }[] }[] };
+  store.repositories[0]!.settlesReleases = true;
+  for (const item of store.repositories[0]!.workItems) {
+    const at = head(item.worktree);
+    git(item.worktree, "push", "--quiet", "origin", "HEAD");
+    if (item.id === first.id) item.createdAt = NOW;
+    if (item.id === first.id || opened) item.pullRequest = { number: item.id, url: urlOf(item.id), state: item.id === first.id ? "merged" : "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: BASE, draft: false };
+  }
+  writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
+  const release = heldRelease({ state: "open", close });
+  writeRelease(stood.runDir, { ...release, answers: { ...release.answers, releaseMerge: { by: "owlery", words: releaseMergeWords("owlery", "main"), at: NOW } } });
+  const start = async () => {
+    const c = await client(await stood.start({ gh: [gh], prPollMs: 60_000, prRestPollMs: 60_000, releaseClose: true, releaseCloseMs: 200 }), cleanups);
+    await c.message("ready");
+    return c;
+  };
+  /** The second work item's pull request is opened outside the window: GitHub lists it, by the folder it runs in and into the release's branch. */
+  const openSecond = (): void => {
+    writeFileSync(join(stood.made.base, "turn-gh", `pr-${basename(second.worktree)}`), "2");
+    listOpen();
+  };
+  const lines = (at: string): string[] => readFileSync(at, "utf8").split("\n");
+  return {
+    ...stood,
+    second,
+    tip,
+    start,
+    set,
+    openSecond,
+    unset: (name: string): void => rmSync(join(folder, name), { force: true }),
+    /** The pull requests the close merged, and those the watch merged, each in its order. */
+    closeMerged: (): string[] => lines(join(folder, "calls")).filter((call) => call.startsWith("merged ")),
+    watchMerged: (): string[] => turn.calls().filter((call) => call.startsWith("merged ")),
+  };
+}
+
 describe("a closing release's hold on the merges a person gave Owlery (#1739)", () => {
   it("holds both work items while the close fails, while its pull request is open and once that one merged with no tag, on a release an earlier build left closing, then merges the first at once at the tag, and the second once its branch holds the first's merge (A2, A7, A8, A11)", async () => {
     const w = await waiting(heldRelease());
@@ -143,5 +212,44 @@ describe("a closing release's hold on the merges a person gave Owlery (#1739)", 
     c.send({ type: "readLists", requestId: 8 });
     await c.until(() => (c.workItem(w.first.id)?.pullRequest?.state === "merged" ? true : undefined));
     expect(w.merged()).toEqual(["merged 1"]);
+  });
+
+  it("settles, merges and tags the release beside a delegated work item whose pull request is open into its branch, with none of that work in the tagged tree, and then brings that work item up to the settled base and merges it (A2, A4)", async () => {
+    const w = await beside({ [`${T}/1-a/routing.md`]: "# Routing\n" }, closeOf({ pullRequest: null, holdsSince: NOW }));
+    const work = head(w.second.worktree);
+    const c = await w.start();
+    // The hold ends at the tag, and no list is asked for before the second is brought up.
+    await c.chain(w.second.id, "rested");
+    expect(latestRelease(c.messages)).toMatchObject({ state: "closed", close: { pullRequest: { number: 92 }, tagged: true, holdsSince: NOW } });
+    expect([w.closeMerged(), w.watchMerged()]).toEqual([["merged 91", "merged 92"], []]);
+    const settled = git(w.remote, "rev-parse", `refs/heads/${BASE}`).trim();
+    // The tag's commit merged the settled branch alone: the settle's merge on the tip, and no commit of the held work.
+    expect(git(w.remote, "log", "-1", "--format=%P", "v0.8.0").trim().split(" ")[1]).toBe(settled);
+    expect(git(w.remote, "log", "-1", "--format=%P", settled).trim().split(" ")[0]).toBe(w.tip);
+    expect(git(w.remote, "rev-list", "v0.8.0").split("\n")).not.toContain(work);
+    expect(git(w.second.worktree, "log", "-1", "--format=%P", "HEAD").trim().split(" ")).toEqual([work, settled]);
+    c.send({ type: "readLists", requestId: 7 });
+    await c.until(() => (c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(w.watchMerged()).toEqual(["merged 2"]);
+  });
+
+  it("holds from the release's own pull request on where the close needs nothing of its settle's closed one, so a delegated work item whose pull request comes then waits for the tag (A6b)", async () => {
+    // At this tip the settle would have a settler rewrite the memo of `2-b`, and the close waits for nothing.
+    const w = await beside({ [`${T}/2-b/decisions.md`]: OPEN, [`${T}/2-b/gaps.md`]: "# Closing memo\n" }, null, false);
+    w.set(`listed-${named(settleBranch("0.8.0", w.tip))}`, JSON.stringify([{ number: 88, url: urlOf(88), state: "CLOSED" }]));
+    // A check of the release's pull request runs until the second work item is held.
+    w.set("pending-91");
+    const c = await w.start();
+    await c.until(() => (latestRelease(c.messages)?.state === "closing" ? true : undefined));
+    w.openSecond();
+    c.send({ type: "readLists", requestId: 7 });
+    await c.until(() => (c.workItem(w.second.id)?.pullRequest?.releaseHold === "0.8.0" ? true : undefined));
+    expect(c.workItem(w.second.id)?.pullRequest?.held).toBe(HELD);
+    w.unset("pending-91");
+    await c.chain(w.second.id, "rested");
+    expect(latestRelease(c.messages)).toMatchObject({ state: "closed", close: { pullRequest: { number: 91 }, holdsSince: NOW } });
+    expect([w.closeMerged(), w.watchMerged()]).toEqual([["merged 91"], []]);
+    c.send({ type: "readLists", requestId: 8 });
+    await c.until(() => (c.workItem(w.second.id)?.pullRequest?.state === "merged" ? true : undefined));
   });
 });

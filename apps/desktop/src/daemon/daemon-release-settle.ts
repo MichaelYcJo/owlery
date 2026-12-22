@@ -40,7 +40,7 @@ import { type SettleRemoval, readRemoval } from "./settle-removal";
 import type { VersionMove, VersionOwed } from "./version-files";
 import { versionAt } from "./version-files-git";
 
-/** What the close's read of a release found, which the settle reads: the release's work items, the pull requests open into its branch, the directories its tip holds that the close waits for the settle to remove, that tip, what the version files owe at that tip against the release's number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H4 and H5), and `personMerges`, the sentence that the release's pull request into the default branch waits for the person's merge where the read is the one before that merge, or null in the close's own read and in the one before Owlery's merge. */
+/** What the close's read of a release found, which the settle reads: the release's work items and the pull requests open into its branch, both without what the release's hold keeps back (`release-hold.ts#heldBack`, #1739's H2), the directories its tip holds that the close waits for the settle to remove, that tip, what the version files owe at that tip against the release's number (`version-files-git.ts#versionAt`, #1698's `frame/design.md` H4 and H5), and `personMerges`, the sentence that the release's pull request into the default branch waits for the person's merge where the read is the one before that merge, or null in the close's own read and in the one before Owlery's merge. */
 export interface SettleFacts {
   workItems: readonly CloseWorkItem[];
   openPullRequests: readonly OpenPullRequest[];
@@ -50,7 +50,7 @@ export interface SettleFacts {
   personMerges: string | null;
 }
 
-/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), and `hold`, which has the close begin or lift the release's hold on the merges into its branch and store it before it returns (`release-hold.ts`, #1739's H1). */
+/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it does not go on past that settle (`release-hold.ts#liftsHold`). */
 export interface SettleMergeReach extends SettleReach {
   turns: Pick<MergeTurns, "take">;
   hold: (move: HoldMove) => void;
@@ -85,9 +85,9 @@ export type SettledRelease = Pick<Release, "id" | "repositoryId" | "version" | "
  * (`release-settle-github.ts#readSettleBranch`), which Owlery does not merge
  * (#1633's A10), and what the version files owe at the tip, which stops the
  * settle with its sentence where it is a refusal. Before it does what the
- * step says, it moves the release's hold on the merges into its branch where
- * the read owes a settle or found the settle's pull request closed
- * (`release-hold.ts#settleHold`, #1739's H1). Where the step judges, the settle goes on
+ * step says, it begins the release's hold on the merges into its branch where
+ * the read owes a settle, or tells the close that it found the settle's pull
+ * request closed (`release-hold.ts#settleHold`, #1739's H1). Where the step judges, the settle goes on
  * as `judgeSettle` states. Where it starts the settle, it pushes the settle's
  * branch, its commit moving each version file owed at the tip with the
  * subject `release-settle.ts#settleSubject` gives, or takes one that already
@@ -265,7 +265,8 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * reads the pull request merged or closed, as where another daemon merged it
  * since the list read it open (A10), fetches nothing, since GitHub may have
  * deleted the merged branch, and asks no merge, and one that reads it closed
- * lifts the release's hold on the merges into its branch (#1739's H1). It gives the sentence of what
+ * is told to the close, which lifts the release's hold on the merges into its
+ * branch (#1739's H1). It gives the sentence of what
  * holds the merge, GitHub's words where GitHub refused it, as it refuses a
  * pull request merged or closed after the view (A8), the sentence that
  * Owlery merged it (A9), or null where the daemon's close ended the wait for

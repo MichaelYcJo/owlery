@@ -60,7 +60,8 @@ export function write(repo: string, path: string, text: string): void {
  * requests into a branch from `pulls-<branch>`, one line each; those from a
  * head from `listed-<head>`, or none; `pr create`, which takes the next
  * number of `next`, keeps the body's file as `body-<head>`, its base as
- * `base-<number>` and its title as `title-<number>`, lists the pull request
+ * `base-<number>`, its title as `title-<number>` and the run folder's
+ * `releases.json` as it stood at that call as `at-create-<number>`, lists the pull request
  * from that head as open and adds it to the open ones into its base; `pr view`
  * of a number, at the tip of the branch `branch-<number>` names on the
  * remote, into the base `base-<number>` names or `main`, merged where
@@ -135,6 +136,7 @@ export function settleGh(folder: string, remote: string): void {
       '  list) h=$(printf \'%s\' "$4" | tr / _); cat "$d/listed-$h" 2>/dev/null || echo "[]" ;;',
       '  create) prev=""; for a; do case "$prev" in --head) h=$a ;; --base) b=$a ;; --title) t=$a ;; --body-file) f=$a ;; esac; prev=$a; done',
       '    n=$(cat "$d/next"); echo $((n + 1)) > "$d/next"; hh=$(printf \'%s\' "$h" | tr / _); bb=$(printf \'%s\' "$b" | tr / _)',
+      '    [ ! -e "$d/../run/releases.json" ] || cp "$d/../run/releases.json" "$d/at-create-$n"',
       '    cp "$f" "$d/body-$hh"; echo "$h" > "$d/branch-$n"; echo "$b" > "$d/base-$n"; echo "$t" > "$d/title-$n"',
       '    printf \'[{"number":%s,"url":"https://github.com/owner/project/pull/%s","state":"OPEN"}]\' "$n" "$n" > "$d/listed-$hh"',
       '    printf \'{"number":%s,"title":"%s","body":"","state":"open","merged_at":null,"repository":"owner/project"}\\n\' "$n" "$t" >> "$d/pulls-$bb"',
@@ -304,6 +306,8 @@ export async function settling({ settles = true, open = false, release = RELEASE
           .join("\n")
           .concat("\n"),
       ),
+    /** The releases as the run folder kept them when the pull request of the number was opened. */
+    atCreate: (number: number): Release[] => (JSON.parse(readFileSync(at(`at-create-${String(number)}`), "utf8")) as { releases: Release[] }).releases,
     body: (head: string): string => readFileSync(at(`body-${named(head)}`), "utf8"),
     /** The commit a branch of the remote stands at, or the empty text where it stands nowhere. */
     remoteAt: (branch: string): string => git(w.remote, "for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`).trim(),

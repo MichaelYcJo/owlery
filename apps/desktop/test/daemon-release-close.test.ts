@@ -660,6 +660,7 @@ describe("when the daemon reads a release's close again", () => {
         reads += 1;
         return Promise.reject(new Error("no environment"));
       },
+      personMergesOf: () => [],
       holdEnded: () => {
         ended += 1;
       },

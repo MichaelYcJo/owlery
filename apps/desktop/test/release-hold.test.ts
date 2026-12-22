@@ -1,16 +1,16 @@
 // layer: logic
 // The hold a release's close puts on the merges a person gave Owlery into the
 // release's branch (`src/daemon/release-hold.ts`, #1739's `frame/design.md`
-// H1 and H3, A7, A8, A11, A12, A13 and A15), each decided from releases given
+// H1 to H3, A4 to A8, A6b, A11, A12, A13 and A15), each decided from releases given
 // as values: whether a release holds, which release holds the merges into a
-// branch, what the held work item is told, and what a read of the settle
-// moves the hold to. What the store keeps of it stands in
+// branch, what the close leaves out meanwhile, what the held work item is
+// told, and what a read of the settle moves the hold to. What the store keeps of it stands in
 // `releases.test.ts`, the reads that begin and lift it in
 // `daemon-release-close.test.ts` and `daemon-release-settle.test.ts`, and the
 // merges it keeps back in `watch-merge.test.ts` and
 // `daemon-release-hold.test.ts`.
 import { describe, expect, it } from "vitest";
-import { holdSays, holds, mergeHold, settleHold } from "../src/daemon/release-hold";
+import { type HeldItem, heldBack, holdSays, holds, liftsHold, mergeHold, settleHold } from "../src/daemon/release-hold";
 import type { SettleStep } from "../src/daemon/release-settle";
 import type { VersionOwed } from "../src/daemon/version-files";
 import type { Release, ReleaseClose } from "../src/shared/protocol-release";
@@ -52,6 +52,32 @@ describe("which release holds the merges into a branch (A12, A13, A15)", () => {
   });
 });
 
+describe("what the close leaves out while its release holds (H2, A4, A5, A6)", () => {
+  const PATTERNS = ["~DEFAULT_BRANCH", "release/v*"];
+  const release = releaseOf({ defaultBranch: "main" });
+  /** A work item of repository 1 whose merge into the release's branch the person gave Owlery, with its pull request #`id` + 100 open, changed as the case says. */
+  const entry = (id: number, more: Partial<HeldItem> = {}, repository = 1) => ({ repository: { id: repository }, item: { id, archivedAt: null, route: { destination: "merge" as const }, baseBranch: "origin/release/next", pullRequest: { number: id + 100, state: "open" }, ...more } });
+  const of = (entries: ReturnType<typeof entry>[], by = release, personMerges = PATTERNS): [number[], number[]] => {
+    const { workItems, pullRequests } = heldBack(by, entries, personMerges);
+    return [[...workItems], [...pullRequests]];
+  };
+
+  it("leaves out each delegated work item that has not merged, with the pull request it stores, whether that one is open or closed or it stores none", () => {
+    expect(of([entry(1), entry(2, { pullRequest: null }), entry(3, { pullRequest: { number: 103, state: "closed" } }), entry(4, { baseBranch: "release/next" })])).toEqual([[1, 2, 3, 4], [101, 103, 104]]);
+  });
+
+  it("leaves in one that merged, is archived, whose merge the person kept or whose route is unanswered, of another repository, and of another base or none", () => {
+    const left = [entry(1, { pullRequest: { number: 101, state: "merged" } }), entry(2, { archivedAt: AT }), entry(3, { route: { destination: "pull-request" } }), entry(4, { route: null }), entry(5, {}, 2), entry(6, { baseBranch: "origin/main" }), entry(7, { baseBranch: null })];
+    for (const each of left) expect(of([each]), String(each.item.id)).toEqual([[], []]);
+  });
+
+  it("leaves out nothing where the release does not hold, or where the person merges its branch", () => {
+    for (const close of [null, closeOf({ holdsSince: null }), EARLIER]) expect(of([entry(1)], { ...release, close })).toEqual([[], []]);
+    expect(of([entry(1)], release, ["release/*"])).toEqual([[], []]);
+    expect(of([entry(1)], { ...release, defaultBranch: "release/next" })).toEqual([[], []]);
+  });
+});
+
 describe("what a held work item is told (H3, A7, A8)", () => {
   it("names the release, the tag it waits for, where the window says what the close waits for, and both ways past the hold, and repeats nothing of the close's own sentence", () => {
     const says = 'Release 0.8.0 is closing, so Owlery holds this merge until the release\'s tag v0.8.0 stands; the row of release 0.8.0 in the dialog "Open a release" says what its close waits for. To go ahead sooner, merge this pull request yourself, by "Merge" or on GitHub, or, while the pull request of the release\'s settle or of the release itself is open, close that one without a merge, which stops the close.';
@@ -83,5 +109,10 @@ describe("what a read of the release's settle moves the hold to (H1, A6)", () =>
 
   it("changes nothing where the settle waits for another pull request, for a directory or a version a person mends, or has merged", () => {
     expect([settleHold(null, NONE, { does: "nothing" }), settleHold(open, NONE, { does: "nothing" }), settleHold(null, NONE, say), settleHold(open, REFUSED, say), settleHold({ state: "merged" }, NONE, { does: "nothing" })]).toEqual([null, null, null, null, null]);
+  });
+
+  it("lets the settle's closed pull request lift the hold only where the close does not go on past it: not where the close is owed, nor at a closing release's settled tip, which owes that settle nothing (A6, A6b)", () => {
+    const lifts = (state: string) => [liftsHold({ state, owed: false, settled: false }), liftsHold({ state, owed: false, settled: true }), liftsHold({ state, owed: true, settled: true })];
+    expect({ open: lifts("open"), closing: lifts("closing") }).toEqual({ open: [true, true, false], closing: [true, false, false] });
   });
 });

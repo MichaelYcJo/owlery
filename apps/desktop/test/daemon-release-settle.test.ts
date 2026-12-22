@@ -16,7 +16,7 @@
 // stand-in for the person's `gh` of `release-settle-world.ts`, so no case
 // reaches GitHub. What the settle decides stands in `release-settle.test.ts`,
 // and its reach to git and `gh` in `release-settle-github.test.ts`.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MergeTurns } from "../src/daemon/merge-turns";
@@ -261,7 +261,7 @@ describe("the settle the daemon starts in a release's close", () => {
     expect(w.calls().filter((call) => call.startsWith("pr merge"))).toEqual([]);
   });
 
-  it("writes no hold while the settle's pull request for the tip reads closed without a merge, though the close waits for no directory of that settle and goes on to the release's pull request (#1739's H1)", async () => {
+  it("holds before it opens the release's pull request where the settle's pull request for the tip reads closed without a merge and the close waits for nothing of that settle, and keeps that hold at later reads, also while other work is open into the branch (#1739's H1, A6b)", async () => {
     const w = await settling();
     // At this tip the settle would have a settler rewrite the memo of `2-b`, and the close waits for nothing.
     git(w.repo, "switch", "--quiet", BRANCH);
@@ -276,8 +276,39 @@ describe("the settle the daemon starts in a release's close", () => {
     const run = await w.start();
     await run.release((release) => release.state === "closing" && release.close?.says?.startsWith("The release's pull request #91 waits") === true);
     expect(w.calls().filter((call) => call.startsWith(`pr list --head ${settle} `)).length).toBeGreaterThan(0);
-    expect(run.holds().filter((since) => typeof since === "number")).toEqual([]);
-    expect(run.latest()?.close?.holdsSince).toBeNull();
+    expect(w.atCreate(91)).toMatchObject([{ state: "open", close: { holdsSince: NOW } }]);
+    // Pull request #85, which nobody gave Owlery to merge, holds the close at the same tip, and the settle's closed one lifts nothing.
+    w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, "feat: more work", "open")}\n`);
+    const reads = w.reads();
+    await run.c.until(() => (w.reads() >= reads + 3 ? true : undefined));
+    // No list a daemon sent carries the hold lifted.
+    expect([...new Set(run.holds())].filter((since) => since !== undefined)).toEqual([NOW]);
+  });
+
+  it("leaves out, while the release holds, the delegated work and its pull request, of the release and of none, and waits for the work whose merge the person kept, which it names (#1739's A4, A5)", async () => {
+    const w = await settling({ release: { ...OWLERY, close: { ...CLOSING.close!, pullRequest: null, holdsSince: NOW - 1 } } });
+    const stored = join(w.base, "run", "repositories.json");
+    const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+    const [work] = store.repositories[0]!.workItems;
+    for (const [id, destination, createdAt] of [[2, "merge", NOW], [3, "merge", NOW - 60_000], [4, "pull-request", NOW]] as const) {
+      const worktree = join(w.root, `work-${String(id)}`);
+      git(w.repo, "worktree", "add", "--quiet", "-b", `feat/work-${String(id)}`, worktree, "main");
+      w.set(`branch-${String(1000 + id)}`, BRANCH);
+      w.set(`base-${String(1000 + id)}`, BRANCH);
+      store.repositories[0]!.workItems.push({ ...work, id, createdAt, worktree, branch: `feat/work-${String(id)}`, route: { route: "whole", destination, answeredAt: NOW }, pullRequest: { ...(work!.pullRequest as object), number: 1000 + id, url: urlOf(1000 + id), state: "open" } });
+    }
+    writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
+    const open = [1002, 1003, 1004].map((number) => pullLine(number, `feat: work ${String(number)}`, "open"));
+    w.set(`pulls-${named(BRANCH)}`, `${[WORK, ...open].join("\n")}\n`);
+    const run = await w.start();
+    await run.release((release) => release.close?.says?.startsWith("Waits for") === true);
+    expect(run.said()).toEqual(["Waits for the work to merge: a work item with no issue (feat/work-4) has its pull request #1004 open."]);
+    expect(w.opened(w.settle)).toEqual([]);
+    // The person merges #1004, and the other two stay open while the release settles, merges and is tagged.
+    w.set("merged-1004", w.tip);
+    w.closePull(1004, true);
+    await run.release((release) => release.state === "closed");
+    expect(w.calls().filter((call) => call.startsWith("merged "))).toEqual(["merged 91", "merged 92"]);
   });
 
   it("says that a closing release's pull request waits for the person's merge where its settle does nothing, and reads no settle with the setting off (A2, A5)", async () => {
