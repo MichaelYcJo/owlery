@@ -104,7 +104,7 @@ The Owl Chain's inspector works after the review rounds end and the broad gate p
 | base | The base branch's commit |
 | item | The work item |
 | gate | The commit on which the broad gate passed on the machine, where the records hold such a run |
-| test runner | The check on GitHub that runs the broad gate on the pull request's head, where the work item's base names one |
+| test runner | The check on GitHub that runs the broad gate on the pull request's head, where the work item's base names one. The app reads it at the base, and no record holds it |
 | rounds | The number of review rounds |
 
 The app shows this inspection in three places.
@@ -129,8 +129,8 @@ The inspection splits into three layers. The judging party can change, but the p
 | Layer | What it is | Whose it is |
 |---|---|---|
 | Judging party | The agent that runs the review rounds and the inspector | The role definitions belong to the product. In the first version the implementation is Claude carrying the Owlery role bundle, and porting the same role definitions lets another model take its place |
-| Inspection record | Which commit was judged against which base, the commit the broad gate passed on and whether its run holds at the judged commit, or, where the work item's base names the check on GitHub that runs the broad gate, that check, the number of review rounds and the verdict. Also who judged it (which model, which rules version) | The product. It stays as a file in the user's repository |
-| Display | The app's inbox and inspection sheet, the PR body, GitHub's check results, the terminal, the phone | The product. All of them read the same record |
+| Inspection record | Which commit was judged against which base, the commit the broad gate passed on and whether its run holds at the judged commit, where the records hold such a run, the number of review rounds and the verdict. Also who judged it (which model, which rules version) | The product. It stays as a file in the user's repository |
+| Display | The app's inbox and inspection sheet, the PR body, GitHub's check results, the terminal, the phone | The product. All of them read the same record. The sheet and the PR body also name the check on GitHub that runs the broad gate, where the work item's base names one |
 
 Owlery's records show why this split works. The verdict's result is plain text: the `aicd` block (the commit inspected and the verdict) inside `inspection.md`. `chain_check`, which checks it on the PR, is a Python script. Neither needs Claude to run. Only the judging party, that is the agent definitions, is tied to Claude.
 
