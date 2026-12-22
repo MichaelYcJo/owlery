@@ -13,7 +13,9 @@ import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "nod
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { TEST_RUNNER_KEY, baseTestRunner, namedCheck, testRunner, testRunnerAt } from "../src/daemon/test-runner";
+import { testRunnerBodySays } from "../src/shared/test-runner-says";
 import { configWith } from "./accepted-inspectors-cases";
+import { BRANCH, commandOn, inspectThrough } from "./chain-command-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
 import { ownFile, ownPath } from "./own-repository";
 import { git, temporaryRepository } from "./repositories";
@@ -198,6 +200,19 @@ describe("the check a repository names in `Test runner`", () => {
     // A base this clone holds no copy of holds, and a stored base git cannot read holds whatever the other names.
     expect(await stored("main", "gone")).toEqual({ is: "unreadable", says: "Owlery could not read `Test runner` of `agentory/config.json` at gone, the branch the pull request merges into on GitHub, so it cannot tell which check runs the repository's suite and does not merge the pull request: git gives no commit for refs/remotes/origin/gone. Fetch gone from origin, and Owlery reads it there." });
     expect(await stored("lost", "main")).toMatchObject({ is: "unreadable", says: expect.stringContaining("git gives no commit for lost") as string });
+  });
+
+  it("names no check in the body the chain command writes where round 1's base is gone and nothing names another, so the head stands in for it, though the branch's own config names one (#1795, H1)", async () => {
+    const on = await commandOn(cleanups);
+    git(on.repo, "checkout", "--quiet", BRANCH);
+    write(on.repo, CONFIG, `${JSON.stringify({ ...(JSON.parse(readFileSync(join(on.repo, CONFIG), "utf8")) as Record<string, unknown>), [TEST_RUNNER_KEY]: "mine" }, null, 2)}\n`);
+    commitAll(on.repo, "chore: the branch names a check of its own");
+    await inspectThrough(on);
+    git(on.repo, "branch", "-m", "main", "trunk");
+    const { body } = await on.said<{ body: string }>(["body"], { OWLERY_BASE: undefined });
+    const text = readFileSync(body, "utf8");
+    expect(text).toContain("## Inspection");
+    expect(text).not.toContain(testRunnerBodySays("mine"));
   });
 
   it("says the base cannot be read, and not that it names no check, where git gives no commit for the stored base or fails (#1795, H1)", async () => {
