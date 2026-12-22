@@ -42,6 +42,12 @@ apps/desktop/src/daemon/session-resume.ts, the end of the docstring of `earlierI
 and where a review round read the branch after it. What the new session is handed is `stage-records.ts#inspectionStage`'s.
 ```
 
+```aicd
+verdict: fixed d8c2840e9
+answer: the finding holds, and its text stands in the five places it names. One further place gave the same reason in other words: the lead of the second bullet of `changelog.md` said that a new session starts wherever the audit asks for it, over a list that holds an inspection after a round, and it now gives no such reason. The command of `evidence:`, run again at the fix, still prints two lines of `apps/desktop/role-bundle/agents/inspector.md`, 524 and 526, which speak of an earlier section with no row and of a `withheld` verdict and are right, and the lines of this record that quote the old text. `frame/grounding.md:90` gives the reason in general too, that the rule of #1793 has an inspection after a round audit as a first one does. That rule says it after `withheld` alone. The fix pass leaves that line, which is the framer's, and the hand-back names it. The behaviour is unchanged.
+location: `docs/architecture.md:463`, `docs/architecture.ko.md:463`, `apps/desktop/src/daemon/session-resume.ts:118`, `agentory/threads/1797902741-a-verifying-round-resumes-its-roles-session/frame/design.md:90`, `agentory/threads/1797902741-a-verifying-round-resumes-its-roles-session/frame/design.md:100`, `agentory/threads/1797902741-a-verifying-round-resumes-its-roles-session/changelog.md:6`
+```
+
 ## Confirmations
 
 ```aicd
