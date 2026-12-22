@@ -13,7 +13,7 @@
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | A repository names its fast whole-tree checks, and each crafter the daemon starts is told to run them before it hands back and what to do with a failure. *Scope* items 1 to 4; H1 | The files `node apps/desktop/scripts/tests-reading.mjs <paths>` names for the changed paths, under `pnpm --filter @owlery/desktop run test` and, for the built-app files among them, `test:app`; the typecheck; `node scripts/documents-check.mjs`. S7 by a case that reads this repository's own file. S8 by a run of the built app that starts an agent, which the orchestrator takes | |
+| 1 | nothing | A repository names its fast whole-tree checks, and each crafter the daemon starts is told to run them before it hands back and what to do with a failure. *Scope* items 1 to 4; H1 | The files `node apps/desktop/scripts/tests-reading.mjs <paths>` names for the changed paths, under `pnpm --filter @owlery/desktop run test` and, for the built-app files among them, `test:app`; the typecheck; `node scripts/documents-check.mjs`. S7 by a case that reads this repository's own file. S8 by a run of the built app that starts an agent, which the orchestrator takes | dbda2caab |
 
 ## Overlap with the release
 
