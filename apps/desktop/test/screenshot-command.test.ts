@@ -106,6 +106,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-merge-conflict.png",
       "night-watch-dark-merge-lapsed.png",
       "night-watch-dark-merge-hotfix.png",
+      "night-watch-dark-merge-check.png",
       "night-watch-dark-merge-stopped.png",
       "night-watch-dark-rewrite-failed.png",
       "night-watch-dark-merged.png",
@@ -199,6 +200,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-merge-conflict.png",
       "night-watch-light-merge-lapsed.png",
       "night-watch-light-merge-hotfix.png",
+      "night-watch-light-merge-check.png",
       "night-watch-light-merge-stopped.png",
       "night-watch-light-rewrite-failed.png",
       "night-watch-light-merged.png",
@@ -227,8 +229,8 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(576);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(576);
+    expect(all).toHaveLength(582);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(582);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
     expect(all[557]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
     expect(all.slice(558).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));

@@ -4,6 +4,7 @@
 // column, and the list of the daemon's chain at the view's foot with a gate's
 // output. Like every module of this folder, it draws nothing.
 import { joined } from "../../shared/inspection-sheet";
+import { mergeOffer } from "../../shared/merge-offer";
 import { BROAD_GATE, type ChainStage } from "../../shared/protocol-chain";
 import type { FailedCheck, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import { JUDGED_LABEL, ROUTE_OPTIONS, type RouteName, type WorkItemRoute } from "../../shared/protocol-route";
@@ -276,7 +277,8 @@ function checkRowOutput(workItemId: number, check: PullRequestCheck, events: rea
  * result of the checks and each check's row, with what a failed check's row
  * offers and shows of the failure's text (`checkRowOutput`), `read` being
  * what the window last read of a failed check's output, or null. Why Owlery
- * held a merge it was delegated stands under the rows. A read that failed
+ * held a merge it was delegated stands under the rows, but where the refused
+ * "Merge" beneath them says the same sentence, which then stands once. A read that failed
  * keeps the facts of the read before it, and its sentence stands under them,
  * then, under an open pull request alone, why Owlery did not rewrite its body
  * for its head on GitHub where the daemon said so.
@@ -288,6 +290,8 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
   const failed = pullRequest.list.filter((check) => check.state === "failed").length;
   const checks = { none: "No checks", pending: "Checks running", passed: checksPassedSays(pullRequest.list, pullRequest.listCount), failed: `${counted(failed, "check", "checks")} failed` }[pullRequest.checks];
   const failure = pullRequest.failure === null ? "" : `The last read failed, so the facts above are from the read before it: ${pullRequest.failure}`;
+  const offer = mergeOffer(workItem);
+  const heldSays = pullRequest.held ?? "";
   return {
     head: `Pull request #${String(pullRequest.number)}`,
     url: pullRequest.url,
@@ -298,7 +302,7 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
       return { name: check.name, ...CHECK_SAYS[check.state], link: check.link, ...(output === undefined ? {} : { output }) };
     }),
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
-    held: pullRequest.held ?? "",
+    held: offer?.is === "refused" && offer.why === heldSays ? "" : heldSays,
     failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
     // The press of "Merge" can store a merged pull request with the sentence the watch stored while it was open, so it is read on an open one alone.
     rewriteFailure: pullRequest.state === "open" ? (pullRequest.rewriteFailure ?? "") : "",

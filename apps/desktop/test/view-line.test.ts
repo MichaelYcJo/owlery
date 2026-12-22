@@ -4,6 +4,7 @@ import { decisionLines, decisionMark } from "../src/renderer/view/decisions";
 import { DIRECT_LINE, inspectionShown, REVIEWED_LINE } from "../src/renderer/view/inspection-words";
 import { branchPlace, choiceNote, gainedSince, inboxGroups, inboxLine, type InboxLine, inboxSummary, lineBadge, lineMarks, lineText, setupMark, stateHeading, stateSays, stateWithAge, workItemEntries } from "../src/renderer/view/line";
 import { lineSession, tookUnmerged } from "../src/shared/line-state";
+import { testRunnerHeldSays } from "../src/shared/test-runner-says";
 import { stageAhead } from "../src/renderer/view/machine";
 import { chainSays, headlessLines, pullRequestFacts } from "../src/renderer/view/facts";
 import { untakenSays } from "../src/renderer/view/inspection";
@@ -802,6 +803,15 @@ describe("a work item's pull request", () => {
     expect(pullRequestFacts(LOGIN)).toBeNull();
     const { pullRequest: _, ...earlier } = LOGIN;
     expect(pullRequestFacts(earlier as WorkItem)).toBeNull();
+  });
+
+  it("leaves out why Owlery held the merge where the refused \"Merge\" beneath says the same sentence, as at a named check that did not pass, and keeps it where the button says another (#1795)", () => {
+    const held = testRunnerHeldSays("suite", "absent");
+    const at = OPEN.pullRequest!.head;
+    const cleared = (more: Partial<PullRequest>): WorkItem => ({ ...with_({ pushed: at, held, ...more }), inspection: { state: "cleared", commit: at, why: null } });
+    expect(pullRequestFacts(cleared({ testRunner: { name: "suite", state: "absent" } }))?.held).toBe("");
+    expect(pullRequestFacts(cleared({ testRunner: { name: "suite", state: "passed" } }))?.held).toBe(held);
+    expect(pullRequestFacts(cleared({ draft: true, testRunner: { name: "suite", state: "absent" } }))?.held).toBe(held);
   });
 
   it("says under an open pull request, after the failed read's sentence, why Owlery did not rewrite its body for its head on GitHub, as the daemon said it, and nothing under a merged or closed one (S6, S8)", () => {
