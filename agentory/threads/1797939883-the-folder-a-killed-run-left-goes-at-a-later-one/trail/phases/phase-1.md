@@ -49,3 +49,11 @@ The seams of the launcher, `test-in-electron.mjs#main` and `#runVitest`: `starti
 TMPDIR=<a folder of the run's own> agentic mutate apps/desktop/scripts/test-in-electron.mjs --replace <6 pairs, in the order above> --tests "node scripts/test-in-electron.mjs test/suite-folder-runs.test.ts --bail 1" --cwd apps/desktop --out <out>
 agentic mutate: 6 mutants, 6 red, 0 SURVIVED, 0 with no verdict (116.9s)
 ```
+
+### After review round 1
+
+`trail/rounds/round-1.md` changed three things this phase built, and phase 2 needs the first two for the runner:
+
+- **The launcher's own removal renames the folder first**, to its own process id, `-removing-` and what followed the prefix, as a later removal does. Where the rename fails, it removes the folder under the name it has. Where the removal fails, it writes `none` before it gives the name back, since a kill between the two in the other order leaves the first name with no file `command`.
+- **The line for a folder in the second form of H1** reads `was removed: the process <id> that was removing it no longer runs`. One in the first form still reads `that made it`.
+- **A run that measures, `OWLERY_TEST_ALONE=1`, begins no removal** of what earlier launchers left. It still removes its own folder at its end.

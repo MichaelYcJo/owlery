@@ -9,8 +9,8 @@
 // loses its files with it: it is a folder of the person's own and no link,
 // its whole name is one that `suiteFolder` or a removal gives, no process
 // holds the id of its maker, and its file `command` says that vitest was
-// never started or has ended, or said so to a removal that was cut short.
-// Every other entry stays.
+// never started or has ended, or its name says that a removal had begun, which
+// begins only once that is so. Every other entry stays.
 // The launcher runs this module, so a launcher that reads a break of it, such
 // as a mutant, removes by that break what stands under the machine's `/tmp`.
 // A run over a break therefore names a folder of its own in `TMPDIR`, for
@@ -75,8 +75,8 @@ function why(/** @type {unknown} */ error) {
  * name: the id of the launcher that made the folder, or of the process that
  * last began to remove it, which stands for the maker. A folder named as
  * `suiteFolder` named it goes only where its file `command` says its vitest
- * does not run. One a removal took was judged by that removal, so it goes
- * without the file. It says nothing of an entry it leaves so.
+ * does not run. One a removal took goes without the file, since a removal
+ * begins only where vitest was not started or has ended. It says nothing of an entry it leaves so.
  *
  * It first renames the folder to a name that holds this process's own id, so
  * of two removals at once one takes each folder and the other passes it by as
