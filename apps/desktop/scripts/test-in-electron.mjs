@@ -4,18 +4,20 @@
 // It writes and runs once the wrapper each stand-in of the cases links to
 // (`test/stand-ins.ts`), and names the app folder of the run's own, which the
 // run builds its app into and starts it from (`test/run-app.ts`). All of them
-// stand in the run's folder, and the temporary folder vitest is handed is
-// that folder's `tmp` where this process was handed the person's shared one
+// stand in the run's folder, and the temporary folder vitest is handed is that
+// folder's `tmp` where this process was handed the person's shared one
 // (`suite-folder.mjs`); a run whose folder cannot be made ends with 1 before
-// it takes a slot. A run takes the machine's slots for the files of the
-// layers `process`, `daemon`, `pty` and `app` it runs at once after that and
-// before vitest starts (`suite-turn.mjs`), and gives vitest the time it waited
-// for them, which the reporter records (`test-times.mjs`). It names the run
-// to the reporter `test-failures.mjs`, which keeps a run's failures in the
-// clone's shared git folder (`kept-failures.mjs`), and a launcher that holds
-// the mark of a held turn names none. A run whose
-// `OWLERY_TEST_AT_ONCE` names no counts ends with 1 before it takes a slot
-// (`layers.mjs#atOnceProblem`).
+// it takes a slot. Where it made its folder under `/tmp`, it also removes the
+// folders that ended launchers left there, beside the run, and waits for that
+// removal once vitest has ended (`suite-folders-left.mjs`). A run takes the
+// machine's slots for the files of the layers `process`, `daemon`, `pty` and
+// `app` it runs at once after that and before vitest starts
+// (`suite-turn.mjs`), and gives vitest the time it waited for them, which the
+// reporter records (`test-times.mjs`). It names the run to the reporter
+// `test-failures.mjs`, which keeps a run's failures in the clone's shared git
+// folder (`kept-failures.mjs`), and a launcher that holds the mark of a held
+// turn names none. A run whose `OWLERY_TEST_AT_ONCE` names no counts ends with
+// 1 before it takes a slot (`layers.mjs#atOnceProblem`).
 // Before anything else it checks the installed Electron
 // (`installed-electron.mjs`) and, where the binary is missing, names it and
 // ends with 1; the install downloads the binary, and this script downloads
@@ -36,6 +38,7 @@ import { electronProblem } from "./installed-electron.mjs";
 import { KEPT_RUN, keptRun } from "./kept-failures.mjs";
 import { atOnceProblem } from "./layers.mjs";
 import { darwinUserTemp, sharedTemporary, suiteFolder } from "./suite-folder.mjs";
+import { removeLeftSuiteFolders } from "./suite-folders-left.mjs";
 import { SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
@@ -168,16 +171,20 @@ export async function launcherWords(/** @type {readonly string[]} */ words) {
 }
 
 /**
- * Runs `command` with `args` and `env`, and gives its exit code, or 1 where
- * it could not be started or ended with no code. While it runs, an interrupt
- * from the terminal reaches it too, so this process waits for it, and a
- * `SIGTERM` or a `SIGHUP` sent to this process is sent on to it, so this
+ * Runs `command` with `args` and `env`, and gives its exit code, or 1 where it
+ * could not be started or ended with no code. The folder `run` says directly
+ * before the start that vitest may run, and directly after it under which id,
+ * since vitest goes on when this process is killed. While it runs, an
+ * interrupt from the terminal reaches it too, so this process waits for it,
+ * and a `SIGTERM` or a `SIGHUP` sent to this process is sent on to it, so this
  * process ends after it and the machine's slots free after it.
  */
-function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ env) {
+function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ env, /** @type {import("./suite-folder.mjs").SuiteFolder} */ run) {
   return new Promise(
     /** @param {(status: number) => void} give */ (give) => {
+      run.starting();
       const child = spawn(command, args, { stdio: "inherit", env });
+      if (child.pid !== undefined) run.started(child.pid);
       process.on("SIGINT", () => {});
       for (const signal of /** @type {const} */ (["SIGTERM", "SIGHUP"])) process.on(signal, () => child.kill(signal));
       child.on("error", () => give(1));
@@ -214,8 +221,9 @@ async function main() {
   // The run's own folder, made and written before the slots are taken: each step runs a child process synchronously, and a holder whose event loop is blocked writes no line to a run that waits, which reads the port as another program's after 2 s and starts beside it. It stands under `/tmp` where this process was handed the person's shared temporary folder, and inside the folder it was handed otherwise (`suite-folder.mjs`). The folder is removed when vitest exits, and with it the run's app folder, which the run builds its app into (`test/run-app.ts`), and every file the cases made in its `tmp`.
   /** @type {import("./suite-folder.mjs").SuiteFolder} */
   let run;
+  const shared = sharedTemporary(process.env.TMPDIR, process.platform, darwinUserTemp);
   try {
-    run = suiteFolder({ handed: process.env.TMPDIR, shared: sharedTemporary(process.env.TMPDIR, process.platform, darwinUserTemp) });
+    run = suiteFolder({ handed: process.env.TMPDIR, shared });
   } catch (error) {
     process.stderr.write(`The launcher ran nothing and took no slot of the machine, since ${error instanceof Error ? error.message : String(error)}.\n`);
     process.exit(1);
@@ -231,6 +239,8 @@ async function main() {
     process.on(signal, leave);
     return () => process.off(signal, leave);
   });
+  // The folders earlier launchers left under `/tmp` go beside the run: nothing waits for them before vitest has ended. A launcher handed another folder removes none, since what stands in that folder goes with it.
+  const left = shared ? removeLeftSuiteFolders() : undefined;
   let status = 1;
   let release = () => {};
   try {
@@ -244,11 +254,13 @@ async function main() {
     release = await suiteTurn({ env: process.env, words, root, folder: process.cwd(), say: (line) => process.stderr.write(`${line}\n`) });
     env[SLOT_WAIT] = String(Date.now() - waitFrom);
     for (const stop of leaving) stop();
-    status = await runVitest(electron, [vitest, "run", ...words], env);
+    status = await runVitest(electron, [vitest, "run", ...words], env, run);
   } finally {
     run.remove();
   }
   release();
+  // The slots are free by now, so no run waits for this removal. Without the wait a short run would be over before it.
+  await left;
   process.exit(status);
 }
 
