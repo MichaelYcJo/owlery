@@ -6,9 +6,9 @@
 // (`runsSince`, #472); what a round and a fix pass left that Owlery
 // refuses or commits (`recordRound`, `recordFixPass`); and the closing memo
 // a build's and a fix pass's record commit reads (#1626). Each case calls the
-// function on a repository of its own or a copy of a world. The build stage the daemon runs from `Daemon#startChain`
-// stands in `chain-build.test.ts`, and its rounds and fix passes in
-// `chain-judgments.test.ts`.
+// function on a repository of its own or a copy of a world. The daemon's own
+// build stage stands in `chain-build.test.ts`, and its rounds and fix passes
+// in `chain-judgments.test.ts`.
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
