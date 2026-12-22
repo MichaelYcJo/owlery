@@ -292,16 +292,16 @@ worktree you are in, and every worktree and Owlery's daemon read them.
 Three ways reach the older code. First, in your own worktree, after a
 commit: an `Edit` puts the changed lines back to their old text, which
 `git show <commit>:<path>` prints, then the run, then an `Edit` that undoes
-it, and `git -C <worktree> diff --quiet -- <file>` exits 0 once the file is the
+it, and `git -C "<worktree>" diff --quiet -- "<file>"` exits 0 once the file is the
 committed one again, as `skills/verify/SKILL.md` *A unit: a break by hand*
 does for a break.
 
 Second, in your own worktree, for a run that needs a file the change added or
 removed, or the whole tree of that commit, such as a run of a file at the base.
-Once `git -C <worktree> status --porcelain=v1 --untracked-files=all` prints
+Once `git -C "<worktree>" status --porcelain=v1 --untracked-files=all` prints
 nothing, an index file in your scratch folder takes the head's tree:
-`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> read-tree HEAD`. Then
-`GIT_INDEX_FILE=<scratch>/<file> git -C <worktree> restore --source=<commit> --staged --worktree -- <paths>`
+`GIT_INDEX_FILE="<scratch>/<file>" git -C "<worktree>" read-tree HEAD`. Then
+`GIT_INDEX_FILE="<scratch>/<file>" git -C "<worktree>" restore --source=<commit> --staged --worktree -- <paths>`
 sets the paths the run needs, or `:/` for the whole tree, to that commit. The
 run follows, without the variable. The same restore with `--source=HEAD`, the
 variable written before it again, sets them back, and the status prints
@@ -380,9 +380,9 @@ forms below, and you read the whole of what a form prints.
   for `^(#{2,6} |\*\*)` with line numbers lists a document's headings and its
   bold openings, and `Read` then takes the part by `offset` and `limit`. In
   the worktree, a clone or your scratch directory,
-  `sed -n '/^## <heading words>/,/^## /p' <file>` prints a section whose
+  `sed -n '/^## <heading words>/,/^## /p' "<file>"` prints a section whose
   heading has two `#`, and
-  `sed -n '/^### <heading words>/,/^#\{2,3\} /p' <file>` one whose heading has
+  `sed -n '/^### <heading words>/,/^#\{2,3\} /p' "<file>"` one whose heading has
   three. A part your rules already hold is read there. Where a step names a
   file and no part of it, or the part is not found, read the file whole.
 - **A command whose whole output the step acts on stays whole.** Examples, and

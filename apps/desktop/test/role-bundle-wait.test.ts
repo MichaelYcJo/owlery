@@ -50,7 +50,8 @@ describe.each(["/bin/sh", "/bin/zsh"])("the wait on a long run the verify skill 
 
   /** A scratch folder with a stand-in `sleep` that notes each call and sleeps `seconds`. */
   function world(seconds: string): { pid: string; exit: string; slept: () => number; fill: (command: string) => string; run: (command: string) => ChildProcess } {
-    folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-wait-")));
+    // The path holds a space, as a role session's scratch folder does under `Application Support`.
+    folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery wait-")));
     mkdirSync(join(folder, "bin"));
     const notes = join(folder, "slept");
     standIn(join(folder, "bin", "sleep"), `echo "$@" >> '${notes}'\nexec /bin/sleep ${seconds}`);
@@ -60,7 +61,7 @@ describe.each(["/bin/sh", "/bin/zsh"])("the wait on a long run the verify skill 
       pid: join(folder, "run.pid"),
       exit: join(folder, "run.exit"),
       slept: () => (existsSync(notes) ? readFileSync(notes, "utf8").split("\n").length - 1 : 0),
-      fill: (command) => command.replaceAll("<scratch>", folder).replaceAll("<run>", "run").replace("<command>", job),
+      fill: (command) => command.replaceAll("<scratch>", folder).replaceAll("<run>", "run").replace("<command>", `"${job}"`),
       run: (command) => {
         const child = spawn(shell, ["-c", command], { env: { PATH: `${join(folder, "bin")}:/usr/bin:/bin` }, stdio: "ignore", detached: true });
         children.push(child);

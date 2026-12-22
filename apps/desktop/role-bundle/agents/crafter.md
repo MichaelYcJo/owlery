@@ -115,7 +115,7 @@ A write not named here is a write you do not make.
    `skills/verify/SKILL.md` *A unit: a break by hand* states: run the cases
    that cover it, break it with one `Edit`, run the cases and see one fail,
    undo the break with one `Edit`, and run
-   `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file
+   `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the file
    is the committed one again. Break each seam your change touches the same
    way, as `skills/implement/SKILL.md` *Break each seam the change touches,
    and keep a case that fails on the break* states.
@@ -287,7 +287,7 @@ does not already cover is not added.
 revert through `git checkout -- <file>` restores the committed state and
 takes every uncommitted fix in that file with it. An `Edit` that undoes
 the break is one you see land, and
-`git -C <worktree> diff --quiet -- <file>` exiting 0 shows the file is the
+`git -C "<worktree>" diff --quiet -- "<file>"` exiting 0 shows the file is the
 committed one again.
 
 **Break every unit that adds behaviour, one break at a time.** Break one
@@ -346,7 +346,7 @@ judgment of what each meant, so read both sides' records before you choose
 a line, and resolve each conflict so that the behaviour of both sides
 holds. Add a case where the two works meet, one that fails where either
 side's behaviour is lost, in the merge commit or in a commit after it.
-Conclude the merge with `git -C <worktree> commit --no-edit`, which keeps
+Conclude the merge with `git -C "<worktree>" commit --no-edit`, which keeps
 git's message and its routing trailer, so the merge commit's first parent
 is the head before it. Rewrite no commit: no amend, no rebase, no reset,
 and no merge of another commit. Write no file of the work item's

@@ -95,8 +95,8 @@ frame quotes the search's pattern. `<pathspec>` states what the search is
 about, `.` for a rename.
 
 ```
-git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>.txt
-git ls-files -- '<pathspec of the old spelling>' ':!<dir>' | LC_ALL=C sort | diff - <dir>/frame/keep-<N>-paths.txt
+git grep --no-color --no-line-number -P '<pattern>' -- <pathspec> ':!<dir>' | LC_ALL=C sort | diff - "<dir>/frame/keep-<N>.txt"
+git ls-files -- '<pathspec of the old spelling>' ':!<dir>' | LC_ALL=C sort | diff - "<dir>/frame/keep-<N>-paths.txt"
 ```
 
 Each command prints nothing and exits 0 when the phase is done, and its
@@ -137,7 +137,7 @@ where they pass: a case that already fails would read as a case that
 noticed the break. Break the unit with one `Edit`, in whatever way makes it
 wrong: a constant, a flipped comparison or a sentence a case pins. Run the
 same cases and see one fail on the break. Undo the break with one `Edit`,
-and run `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the
+and run `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the
 file is the committed one again. A unit that stays green while broken has
 nothing behind it.
 
@@ -225,10 +225,12 @@ same way. The command that starts it writes the run's PID to a file under the
 scratch directory as its first act, and the run's exit code to a file there
 as its last act. Each run has two such files of its own. A command that holds a
 single quote stands in a script under the scratch directory, which `<command>`
-then names:
+then names, and a double quote in `<command>` stands as it is. Each path in
+these commands stands in double quotes, a path that `<command>` names among
+them, since a scratch folder's path can hold a space:
 
 ```
-sh -c 'echo $$ > <scratch>/<run>.pid; <command> > <scratch>/<run>.txt 2>&1; echo $? > <scratch>/<run>.exit'
+sh -c 'echo $$ > "<scratch>/<run>.pid"; <command> > "<scratch>/<run>.txt" 2>&1; echo $? > "<scratch>/<run>.exit"'
 ```
 
 The party waits with a foreground call, whose timeout is 600,000 ms, the most
@@ -236,7 +238,7 @@ one call may run. Its command ends at the first of three: the exit-code file
 stands, the run's PID is gone, or the bound of 540 seconds has passed:
 
 ```
-i=0; until [ -f <scratch>/<run>.exit ] || kill -0 "$(cat <scratch>/<run>.pid)" 2>&1 | grep -qi 'no such process' || [ "$i" -ge 540 ]; do sleep 5; i=$((i+5)); done
+i=0; until [ -f "<scratch>/<run>.exit" ] || kill -0 "$(cat "<scratch>/<run>.pid")" 2>&1 | grep -qi 'no such process' || [ "$i" -ge 540 ]; do sleep 5; i=$((i+5)); done
 ```
 
 The command reads the words `no such process` and not the exit code of
@@ -365,7 +367,7 @@ different way returns nothing the first run did not already have. Redirect to a 
 and read the file:
 
 ```
-out=<scratchpad>/<work-item-id>/run.txt; mkdir -p "$(dirname "$out")"
+out="<scratchpad>/<work-item-id>/run.txt"; mkdir -p "$(dirname "$out")"
 uv run pytest <scope> > "$out" 2>&1; tail -8 "$out"
 grep '^FAILED' "$out"                # same run, second question
 ```

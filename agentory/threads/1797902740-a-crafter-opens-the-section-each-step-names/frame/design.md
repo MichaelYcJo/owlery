@@ -122,7 +122,7 @@ In H1, phase 2 changes both lines. In H2, phase 2 writes steps 1, 2, 5, 8 and 9 
 +   what the phase changes against the table in `skills/verify/SKILL.md`
     *The narrow command still has to be able to fail*. Build the phase as a
 …
-    `git -C <worktree> diff --quiet -- <file>`, which exits 0 once the file
+    `git -C "<worktree>" diff --quiet -- "<file>"`, which exits 0 once the file
 -   is the committed one again.
 +   is the committed one again. Break each seam your change touches the same
 +   way, as `skills/implement/SKILL.md` *Break each seam the change touches,
@@ -207,10 +207,12 @@ In H1, phase 2 changes both lines. In H2, phase 2 writes steps 1, 2, 5, 8 and 9 
 +scratch directory as its first act, and the run's exit code to a file there
 +as its last act. Each run has two such files of its own. A command that holds a
 +single quote stands in a script under the scratch directory, which `<command>`
-+then names:
++then names, and a double quote in `<command>` stands as it is. Each path in
++these commands stands in double quotes, a path that `<command>` names among
++them, since a scratch folder's path can hold a space:
 +
 +```
-+sh -c 'echo $$ > <scratch>/<run>.pid; <command> > <scratch>/<run>.txt 2>&1; echo $? > <scratch>/<run>.exit'
++sh -c 'echo $$ > "<scratch>/<run>.pid"; <command> > "<scratch>/<run>.txt" 2>&1; echo $? > "<scratch>/<run>.exit"'
 +```
 +
 +The party waits with a foreground call, whose timeout is 600,000 ms, the most
@@ -218,7 +220,7 @@ In H1, phase 2 changes both lines. In H2, phase 2 writes steps 1, 2, 5, 8 and 9 
 +stands, the run's PID is gone, or the bound of 540 seconds has passed:
 +
 +```
-+i=0; until [ -f <scratch>/<run>.exit ] || kill -0 "$(cat <scratch>/<run>.pid)" 2>&1 | grep -qi 'no such process' || [ "$i" -ge 540 ]; do sleep 5; i=$((i+5)); done
++i=0; until [ -f "<scratch>/<run>.exit" ] || kill -0 "$(cat "<scratch>/<run>.pid")" 2>&1 | grep -qi 'no such process' || [ "$i" -ge 540 ]; do sleep 5; i=$((i+5)); done
 +```
 +
 +The command reads the words `no such process` and not the exit code of
@@ -290,9 +292,9 @@ In H1, phase 2 changes both lines. In H2, phase 2 writes steps 1, 2, 5, 8 and 9 
 +  for `^(#{2,6} |\*\*)` with line numbers lists a document's headings and its
 +  bold openings, and `Read` then takes the part by `offset` and `limit`. In
 +  the worktree, a clone or your scratch directory,
-+  `sed -n '/^## <heading words>/,/^## /p' <file>` prints a section whose
++  `sed -n '/^## <heading words>/,/^## /p' "<file>"` prints a section whose
 +  heading has two `#`, and
-+  `sed -n '/^### <heading words>/,/^#\{2,3\} /p' <file>` one whose heading has
++  `sed -n '/^### <heading words>/,/^#\{2,3\} /p' "<file>"` one whose heading has
 +  three. A part your rules already hold is read there. Where a step names a
 +  file and no part of it, or the part is not found, read the file whole.
 +- **A command whose whole output the step acts on stays whole.** Examples, and
