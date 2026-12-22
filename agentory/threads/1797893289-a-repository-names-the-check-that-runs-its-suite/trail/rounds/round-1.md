@@ -45,6 +45,12 @@ The function's docstring, which says that an entry is replaced by an entry that 
     expect(stateOf([job(1, 1, "SUCCESS", 1), job(1, 2, "SUCCESS", 5), job(2, 3, "FAILURE", 3), job(2, 4, "SUCCESS", 6)], overlap)).toBe("failed");
 ```
 
+```aicd
+verdict: fixed 930a6b6eb
+answer: A workflow run is replaced as a whole by a later run of the same workflow and event, and a run began when the first of its entries of the name began. The round's snippet stands, less its comparison `other.run !== one.run`, which decides nothing once one run has one beginning. The case beside line 101 has the older run's late job begin at minute 9 and not 5, so it also fails where a run's beginning is read from its last job. What the replaced line handled, each held by a case that stood green before: a run a later run of the same workflow and event replaced, and a run that has not begun as the newest, and two runs that began together both read ("reads only the run that began last"); two jobs of one run both read ("reads both of two jobs of one workflow run"); another workflow or another event both read, and an entry with no run in its address never dropped ("reads each entry two workflows report"). The dropped item is the defect. It also means that a job of an older run started again after a newer run began is no longer the one read, as H2 states. Five breaks of the new lines went red, the old comparison among them, and none survived. `docs/aicd.md` *The inspection and its check* states the rule in both editions.
+location: `apps/desktop/src/daemon/test-runner-check.ts:37`, `apps/desktop/test/test-runner-check.test.ts:101`, `docs/aicd.md:183`, `docs/aicd.ko.md:183`
+```
+
 ### 2. A press of "Merge" goes through while the named check of the base it merges into failed, where the work item stores another base
 
 ```aicd
@@ -73,6 +79,12 @@ Read the key at both bases, and let neither remove the other's name:
 How the pull request's base on GitHub is found in the worktree is open: github.ts#pushTarget gives the stored base's name on GitHub, and the reverse is not in the tree.
 ```
 
+```aicd
+verdict: fixed 33106e55b
+answer: `baseTestRunner` reads the stored base and, where the pull request merges into another branch on GitHub, `refs/remotes/<remote>/<name>`, the remote being the one `github.ts#pushTarget` gives. Two different names, or a base git cannot read, hold with a sentence, and for a branch the clone lacks the sentence says to fetch it. `viewPullRequestUpdated` asks which check to read with the base of its own one answer, so the name, the base, the head and the verdict come from one `gh pr view`, and a press makes no second one. The press, the watch and the look's read all go through it. Where no key stands and the pull request merges into its stored base, no call and no hold is added. The body names the check of the chain's base at the stage, at a person's press and at the watch's rewrite, as H1 says of whichever party writes it, and the inspection sheet in the window reads it there too so that the two agree. The stage takes the bases `chainBase` reads in its order and not `base.reads`, which is the head where no base stands. The cases are "holds the merge on the check the base the pull request merges into names" and "refuses, and says which branch to fetch" in `test-runner-press.test.ts`, "stores the state of the check" and "names, in the inspection sheet and in the body" in `test-runner-merge.test.ts`, and "reads the base a pull request merges into" in `test-runner.test.ts`. The breaks of each seam went red and none survived. An existing case of `watch-merge.test.ts` presses into a base its clone held no copy of, and met the new hold; its clone now holds that branch (72a250cfb). `trail/phases/phase-1.md` is corrected, two rows of `frame/design.md` *Rule changes* are added, and the documents say it in both editions (02b92deb8). `trail/phases/phase-2.md` *The commit the press reads the base's answer at* says that the press and the sheet read the stored base alone, and its bullet on a base git cannot read says that the press refuses before it calls `gh`; HEAD reads the second base after the one `gh pr view`, and the sheet at the chain's base.
+location: `apps/desktop/src/daemon/test-runner.ts:104`, `apps/desktop/src/daemon/github.ts:479`, `apps/desktop/src/daemon/daemon-merge-pull-request.ts:178`, `apps/desktop/src/daemon/daemon-pull-request.ts:305`, `apps/desktop/src/daemon/daemon-open-pull-request.ts`, `apps/desktop/src/daemon/daemon-reads.ts`, `apps/desktop/src/daemon/pull-request-send.ts`, `apps/desktop/test/watch-merge.test.ts:440`, `docs/aicd.md:183`, `docs/architecture.md:519`, `docs/design.md:484`, `docs/product.md:121`, `agentory/threads/1797893289-a-repository-names-the-check-that-runs-its-suite/trail/phases/phase-1.md`, `agentory/threads/1797893289-a-repository-names-the-check-that-runs-its-suite/frame/design.md`
+```
+
 ### 3. The chain command names the branch's own check in the pull request's body where round 1's base is gone
 
 ```aicd
@@ -94,6 +106,12 @@ It is `should` because the line in the body judges nothing at this target. Phase
   // A base that names neither a commit nor a branch is the head's stand-in (`chain-command-here.ts#baseHere`), and the head names no check.
   const stands = base.commit !== null || base.branch !== null;
   records = { ...records, testRunner: stands ? namedCheck(await testRunnerAt(at.worktree, [base.reads])) : null };
+```
+
+```aicd
+verdict: fixed b102bab12
+answer: The round's snippet stands as given. The case "names no check in the body the chain command writes where round 1's base is gone" is the round's probe D, in `test-runner.test.ts` since `chain-command-stages.test.ts` stands near its limit of lines. It went red with the guard taken out, and the case of `pr-check-records.test.ts` whose base names `suite` went red with the guard always closed.
+location: `apps/desktop/src/daemon/chain-command-stages.ts:679`, `apps/desktop/test/test-runner.test.ts`
 ```
 
 ### 4. No case holds that a press drops the stored state of a check the base no longer names
@@ -124,6 +142,11 @@ The case below passes at the target, and fails against the same mutant with the 
 
 The file then imports `dirname` from `node:path`.
 
+```aicd
+verdict: fixed 2028e53bd
+answer: The round's case is added to `apps/desktop/test/test-runner-press.test.ts`, with one line more, that the merged pull request stores no `testRunner`. It went red against the round's mutant of `daemon-merge-pull-request.ts`, which survives no more.
+```
+
 ### 5. `docs/product.md` still says the required check `inspection` is what protects a base, which no longer covers the suite where the base names a check
 
 ```aicd
@@ -141,6 +164,11 @@ docs/product.md, the end of the sentence:
 
 docs/product.ko.md, the end of the sentence:
 ... 다른 모든 사람을 위해 base를 지키는 것은 필수 검사 `inspection`이고, base가 `Test runner`로 검사를 밝혔으면 ruleset이 함께 필수로 정해야 하는 그 검사입니다.
+```
+
+```aicd
+verdict: fixed 02b92deb8
+answer: Both editions end the sentence as the round gives it. The round's search still prints `docs/product.md:121`, which is the corrected sentence itself.
 ```
 
 ## Confirmations
