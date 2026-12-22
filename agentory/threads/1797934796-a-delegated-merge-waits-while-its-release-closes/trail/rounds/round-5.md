@@ -38,6 +38,11 @@ changelog.md, in the place of the sentence that opens "One failure lifts it":
 One failure can lift it (#1837): in an open release whose settle's pull request was closed, where git cannot read whether the merge of a delegated work item is Owlery's.
 ```
 
+```aicd
+verdict: deferred #1837
+answer: The chain reached its third finding, so this pass fixes no `should`. The wording was committed at b392155ad and taken back by the commit after it. #1837 holds the two conditions the sentence leaves out, and its fix takes the sentence away.
+```
+
 ## Confirmations
 
 What matched: the sentence on the rename, in both editions and in `changelog.md`. After a rename in the window the head's routing names the old branch until the commit, and `readsAsOwlerys` finds none for the new name. "By its routing" is right, since a merge kept in the window still holds the close. It names every such rename and not the refused commit alone, which is what the code does.
