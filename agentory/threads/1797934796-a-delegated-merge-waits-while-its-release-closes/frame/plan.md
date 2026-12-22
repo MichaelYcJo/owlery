@@ -38,7 +38,7 @@ The three phases ship in one pull request. Between phases 1 and 2 a held pull re
 
 ## Operational impact
 
-No migration, no environment variable and no dependency. `releases.json` gains one optional field, which an earlier build carries and does not read. After a return to an earlier build, delegated merges are no longer held. A release that reads `closing` when this build first starts holds the delegated merges into its branch from then on.
+No migration, no environment variable and no dependency. `releases.json` gains two optional fields, which an earlier build carries and does not read. After a return to an earlier build, delegated merges are no longer held. A release that reads `closing` when this build first starts holds the delegated merges into its branch from then on.
 
 ## Judgments of the run
 
@@ -50,3 +50,6 @@ No migration, no environment variable and no dependency. `releases.json` gains o
 | 2026-12-22 | Does the held work item's sentence offer to close the settle's pull request where the close needs nothing of that settle? No. It would name a way past that changes nothing (*Scope* item 5). Phase 3 corrects the words. | `trail/phases/phase-2.md` *Gaps of the frame* | A6b, A7 |
 | 2026-12-22 | Do the four texts of `## Rule changes` that phase 2 wrote otherwise hold as written? Yes. The operations on `docs/architecture.md` and its Korean edition now give the paragraphs as they stand there, and `docs/aicd.md` carries one sentence made plain beside its operation. | `trail/phases/phase-2.md` | the code at `44da46d9d` |
 | 2026-12-22 | Do phase 3's differences from the frame hold? Yes. The view `inbox` scrolls to the held line, so the parked line's words are read in the view `commits`, as `docs/design.md` now says. The other views gain the scene's one line and no change of their own, so their shots are not committed. | `trail/phases/phase-3.md`, and both committed shots opened | `docs/design.md` *A pull request that changes the window carries its screenshots* |
+| 2026-12-22 | How does a hold end where every merged work item was archived? The hold is lifted, so the late work merges and the close goes on. Counting archived work in the close was the other way, and it changes a rule this issue does not set. | `trail/rounds/round-1.md`, finding 1 | A7, and the issue's second *Done when* item |
+| 2026-12-22 | Is what lifted the hold stored? Yes, as `liftedBy`. Kept in memory, a restart let a release ship without the work a person had stopped it for, which no act takes back. It answers phase 1's second gap, and finding 3 with it. | `trail/rounds/round-1.md`, findings 2 and 3 | A6 |
+| 2026-12-22 | Does the close wait for a work item whose committed routing keeps its merge with the person? Yes, as it did before this work: the watch never merges it, so nothing would tell the person that the release went without it. | `trail/rounds/round-1.md`, finding 4 | H2, `docs/aicd.md` *What holds for every workflow* |
