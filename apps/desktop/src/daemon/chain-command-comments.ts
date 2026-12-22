@@ -4,12 +4,14 @@
 // and handed the crafter's prompt (`chain-command-stages.ts#owed`). The record is committed through the
 // module the daemon's chain commits it with (`comment-stages.ts`), so a pass
 // in a pane and one in the daemon's chain are held by one set of checks.
+import { join } from "node:path";
+import { COMMENTS_FOLDER, batchFile } from "./chain/record-names";
 import { stoppedSays, ChainStop } from "./chain/says";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { commentsCommitted, commentsRound, recordComments } from "./comment-stages";
 import { worktreeHead } from "./commit-reads";
 import { type CommandContext, Refusal, baseHere, here, parsed } from "./chain-command-here";
-import { answerOf, declared, owedHere, owes, placeOf, standingHere, tell } from "./chain-command-stages";
+import { answerOf, declared, owedHere, owes, passPlaceOf, standingHere, tell } from "./chain-command-stages";
 
 /**
  * Commits the batch's record of the pass, with a close block placed under
@@ -35,7 +37,7 @@ export async function comments(context: CommandContext, args: readonly string[])
   const standing = await standingHere(at, base);
   const step = owes((await owedHere(context, at, standing)).step, "comments", "comments");
   try {
-    const place = placeOf(at);
+    const place = await passPlaceOf(at, join(COMMENTS_FOLDER, batchFile(step.batch)));
     await recordComments(place, standing, step, { committed: await commentsCommitted(place, standing, step), answer, builtBy: by });
     const commit = await worktreeHead(at.worktree);
     await tell(context, { is: "stage-ended", folder: at.worktree });

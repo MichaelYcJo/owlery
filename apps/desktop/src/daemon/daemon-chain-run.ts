@@ -45,6 +45,7 @@ import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { RECORD_FILE, workItemDirectories, workItemDirectory } from "./decision-record";
 import type { Ledger } from "./ledger";
+import { inspectionRowsStop } from "./memo-hold";
 import { writeRecordFile } from "./record-writer";
 import { type Asker, type JudgmentRecord, type Written, convergenceRecord, foldRecord, rulingRecord, rulingStage, settlementRecord, unconvergedRecord } from "./judgment-records";
 import type { Held, RepositoryStore } from "./repositories";
@@ -591,7 +592,7 @@ export class ChainRunSubject {
    * names a commit the branch's head holds and the round's target does not,
    * which changed a path its finding's `location:` or its close block's names,
    * the worktree holds no change outside the work item's directory, and the
-   * work item's closing memo reads, or none stands
+   * work item's closing memo reads and no row of it stops the commit, or none stands
    * (`stage-commit.ts#memoStops`). Where one does not hold, nothing is committed. The record's commit
    * carries each decision the prompt gave as reversed, written `applied`
    * with the branch's head after the pass, and the trailer `AICD-Built-By:`
@@ -868,6 +869,8 @@ export class ChainRunSubject {
    * the work item's worktree, launched from the inspector module the work
    * item's workflow names, and started by no step where that module does
    * not read or the branch changed it (`daemon-chain-stage.ts#ChainStageSubject.inspectorUnchanged`),
+   * nor, with the ruling below, where the memo the head holds has an open row
+   * the inspection cannot clear (`memo-hold.ts#inspectionRowsStop`),
    * whose prompt names its run, the `target:`
    * line its verdict carries, `<inspected commit> against <base>`
    * (`chain/step.ts#Standing.inspected`), the records
@@ -923,6 +926,8 @@ export class ChainRunSubject {
   private async runInspection(held: Held, directory: string, standing: Standing, step: Extract<Step, { is: "inspection" }>, base: ChainBase): Promise<string | null> {
     const { item } = held;
     const place = this.placeOf(item, directory);
+    const stops = await inspectionRowsStop({ worktree: item.worktree, directory, head: standing.head });
+    if (stops !== null) throw new ChainStop(stops);
     const at = inspectionBefore(standing, this.options.undecidedCeiling ?? UNDECIDED_CEILING, { settles: true });
     if (at.is === "ruling") {
       await this.runRuling(held, directory, standing.directory, "inspection", step.round, [undecidedAsk(at.run, at.question)], at.defers);

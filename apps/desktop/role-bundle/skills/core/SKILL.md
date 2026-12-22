@@ -126,19 +126,18 @@ other place links to it. Less text means nothing said twice, not fewer lines:
 a change that grows is kept where what it adds serves a reader, and a count
 of the lines a change adds against those it removes is context, never a
 criterion. A script holds a gate only on a fact it reads exactly: an exit
-code, a parser's result, or a line of the plugin's own forms in the one
-spelling the form gives it. It names as not read a line or a file that
-looks like one of its form's and is not one, and decides nothing on it. No
-script carries a list of the spellings a label is written in: whether such
-a line meant the label is the judgment of the agent that reads the text. A
-reading that is noisy or guessed from
-words is reported, never used to block. Nothing is kept beside the tree to
-stay in step with it, such as a stored count or coordinate. Do not avoid
-the change a problem calls for: before a fix adapts to an existing
-structure, ask whether the structure should change, and when fixes chase
-one mechanism's edge cases, ask what it decides; what exists is a
+code, a parser's result, or a line of the plugin's own forms in a spelling
+its form gives. A form gives more than one spelling only across a rename, one
+for each name its records were written under. A script names as not read a
+line or a file that looks like one of its form's and is not one, and decides
+nothing on it. No script reads a label in a spelling no form gives: what such
+a line meant is the judgment of the agent that reads the text. A reading that
+is noisy or guessed from words is reported, never used to block. Nothing is
+kept beside the tree to stay in step with it, such as a stored count or
+coordinate. Do not avoid the change a problem calls for: before a fix adapts
+to an existing structure, ask whether the structure should change, and when
+fixes chase one mechanism's edge cases, ask what it decides; what exists is a
 reference, not a constraint. A thing is re-checked only when the diff or CI
 shows it changed. A change rewrites the text it amends in place, and in the
 same commit removes what stood on the old fact: a check, an exception, a
-comment, a copy. History goes to git, the release notes and the work
-record.
+comment, a copy. History goes to git, the release notes and the work record.

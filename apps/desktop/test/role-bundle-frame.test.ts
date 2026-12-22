@@ -9,10 +9,11 @@
 // What the bundle tells the proofer and the inspector stands in
 // `role-bundle-review.test.ts`, and the rest of its text in
 // `role-bundle-texts.test.ts`.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readClosingMemo } from "../src/daemon/closing-memo";
+import { ANSWERER_OPENINGS, CLOSURE_OPENINGS, answererOpening, closureOpening } from "../src/daemon/memo-openings";
 import { readPrerequisites } from "../src/daemon/prerequisites-record";
 import { ownPath } from "./own-repository";
 
@@ -177,11 +178,11 @@ describe("the role bundle", () => {
     for (const gone of ["**A search you write into a cell is run before the cell states its result.**", "**Bound each call, not the reading.**", "**What the tree can answer, you answer.**", "Read wide, in the order of authority."]) expect(framer, gone).not.toContain(gone);
   });
 
-  it("leaves a run on the real path that only the person can take to the person as a step: the cell names the run, its cause and that it is the person's, the crafter's gaps row names the person beside one leaves block, and no row of the questions holds it (scenario S6)", () => {
+  it("leaves a run on the real path that only the person can take to the person as a step: the cell names the run, its cause and that it is the person's, the crafter's gaps row opens with the person beside one leaves block, and no row of the questions holds it (scenario S6)", () => {
     const method = read("skills/implement/framing.md").replace(/\s+/gu, " ");
     for (const said of [
       "Two causes give a run to the person and excuse the build from it: it starts an agent, or it needs a platform the build's machine lacks. Where one holds, the cell names the run, says which cause holds, and says that the run is the person's.",
-      "The crafter then writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` names the person, and gives the run as one `leaves:` block, which Owlery leaves to the person as a step.",
+      "The crafter then writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `answerer:` opens with `the person`, and gives the run as one `leaves:` block, which Owlery leaves to the person as a step.",
       "No row of `frame/questions.md` holds such a run:",
     ])
       expect(method, said).toContain(said);
@@ -194,7 +195,7 @@ describe("the role bundle", () => {
       "A promise that a later act first applies excuses the build from its run too. A later act runs only after the pull request merges, such as the settle of the release that carries the work, so no stage of the work item can take it.",
       "For such a promise the cell names three things: the reading that holds the rule before the merge, which is a case that reads the rule's file in the tree, or, where the rule stands only as an operation of the design's `## Rule changes`, the round that reads that operation; the later act that first applies the promise; and the party that takes that act.",
       "The frame holds it in no row of `frame/questions.md`, since no answer of the person's and no measurement closes it before the pull request.",
-      "The crafter gives it no `leaves:` block, since the act is no step the person takes for this work item, and writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `item:` says that the act first applies the promise and whose `answerer:` names the act and its party, as the cell does.",
+      "The crafter gives it no `leaves:` block, since the act is no step the person takes for this work item, and writes the promise `unverified` in a row of `gaps.md` `## Not verified` whose `item:` says that the act first applies the promise and whose `answerer:` opens with `a later act, phase <N>`, `<N>` being the number of the phase whose cell gives the run to that act, and after a colon names the act and its party, as the cell does.",
     ])
       expect(method, said).toContain(said);
     expect(method).not.toContain("Two causes alone excuse");
@@ -294,7 +295,7 @@ describe("the role bundle", () => {
     expect(skill).not.toContain("The second cell of a closed row");
   });
 
-  it("holds the closing memo's form to the settle's reader: the template, as it stands, is refused at the fences below its guidance line, and with its prose filled in at its block's placeholder, and each example block of the implement skill's section on the memo reads, a row open, a row closed and `unverified: none` among them (A11 of #1609)", () => {
+  it("holds the closing memo's form to the settle's reader: the template, as it stands, is refused at the fences below its guidance line, and with its prose filled in at the placeholder of each block's item, and each example block of the implement skill's section on the memo reads, a row open, a row closed and `unverified: none` among them (A11 of #1609)", () => {
     const template = read("templates/records/sdd-gaps.md");
     const lines = template.split("\n");
     // As it stands, a line of prose that is whole one placeholder opens what the walk reads as an HTML block, so it places no fence below it.
@@ -303,14 +304,14 @@ describe("the role bundle", () => {
     const fences = lines.flatMap((line, at) => (line.startsWith("```") ? [at + 1] : []));
     expect(asItStands.is === "unread" ? asItStands.problems.map((problem) => problem.line) : []).toEqual(fences);
     for (const problem of asItStands.is === "unread" ? asItStands.problems : []) expect(problem.why).toContain("a line above it opens an HTML block");
-    // With each such line filled in, the block's own placeholder is what the reader refuses.
+    // With each such line filled in, the placeholder of each block's item is what the reader refuses.
     const filled = lines.map((line) => (/^<[^<>]*>$/u.test(line) ? "Filled in." : line)).join("\n");
-    const placeholder = lines.indexOf("item: <what was not verified>") + 1;
-    expect(placeholder).toBeGreaterThan(0);
-    expect(readClosingMemo(filled)).toEqual({ is: "unread", problems: [{ line: placeholder, why: expect.stringMatching(/^`item: <what was not verified>` does not read whole as `item: <value>`: /u) as unknown as string }] });
-    // With the block's own placeholders filled in too, the template gives one open row.
+    const placeholders = lines.flatMap((line, at) => (line === "item: <what was not verified>" ? [at + 1] : []));
+    expect(placeholders).toHaveLength(2);
+    expect(readClosingMemo(filled)).toEqual({ is: "unread", problems: placeholders.map((line) => ({ line, why: expect.stringMatching(/^`item: <what was not verified>` does not read whole as `item: <value>`: /u) as unknown as string })) });
+    // With the blocks' own placeholders filled in too, the template gives one open row and one closed row.
     const whole = readClosingMemo(filled.replace(/<[^<>\n]*>/gu, "Filled in."));
-    expect(whole.is === "rows" ? whole.rows.map((row) => [row.id, row.state]) : whole).toEqual([[1, "open"]]);
+    expect(whole.is === "rows" ? whole.rows.map((row) => [row.id, row.state]) : whole).toEqual([[1, "open"], [2, "closed"]]);
     const section = /^### 4\. The closing memo[^\n]*\n([\s\S]*?)^### /mu.exec(read("skills/implement/SKILL.md"))?.[1] ?? "";
     const examples = [...section.matchAll(/^```aicd\n[\s\S]*?^```$/gmu)].map((found) => found[0]);
     const readings = examples.map((example) => readClosingMemo(example));
@@ -332,6 +333,40 @@ describe("the role bundle", () => {
     expect(skill).not.toContain("decides nothing on a line outside every block");
     expect(flat("skills/code-review/SKILL.md")).toContain("A row of `## Not verified` is ended by writing its block's `state: closed` and its `closure:`, not by taking the block out");
     expect(flat("docs/forms/the-rule-changes.md")).not.toContain("`## Not verified` reads the block the same way.");
+  });
+
+  it("spells a row of the closing memo as the code reads it: the implement skill lists each opening and no other, its example rows and the template's rows open with one, a closed row going on with a colon and what was shown, each text that has a role write or read an open row names its kind by an opening, and no text of the bundle has an `answerer:` name a party in free text (S11 of #1792)", () => {
+    const section = /^### 4\. The closing memo[^\n]*\n([\s\S]*?)^### /mu.exec(read("skills/implement/SKILL.md"))?.[1] ?? "";
+    // Each list item of the section that a code span opens and a colon follows is one opening, in the module's order.
+    const listed = [...section.matchAll(/^- (?:`` (.+?) ``|`([^`]+)`):/gmu)].map(([, padded, plain]) => padded ?? plain);
+    expect(listed).toEqual([...Object.values(ANSWERER_OPENINGS), ...Object.values(CLOSURE_OPENINGS)]);
+    // The rows a writer copies: the section's examples, and the template's with its coordinates filled in.
+    const examples = [...section.matchAll(/^```aicd\n[\s\S]*?^```$/gmu)].map((found) => found[0]).filter((block) => !block.includes("unverified: none"));
+    const template = [...read("templates/records/sdd-gaps.md").matchAll(/^```aicd\n[\s\S]*?^```$/gmu)].map((found) => found[0]);
+    const rows = [...examples, ...template.map((block) => block.replace("<commit>", "0123abc").replace(/^item: .*$/mu, "item: The run."))].flatMap((block) => {
+      const reading = readClosingMemo(block);
+      return reading.is === "rows" ? reading.rows : [];
+    });
+    expect(rows.map((row) => [answererOpening(row.answerer)?.kind, row.closure === null ? null : closureOpening(row.closure)?.kind])).toEqual([
+      ["pullRequestChecks", null],
+      ["beforeInspection", "ran"],
+      ["broadGate", null],
+      ["beforeInspection", "ran"],
+    ]);
+    for (const row of rows) if (row.closure !== null) expect(row.closure, "what the run showed").toMatch(/^ran `[^`]+` at `[^`]+`: \S/u);
+    // Each text that has a role write or read an open row, and the words that name its kind.
+    const { broadGate, laterAct, person, beforeInspection } = ANSWERER_OPENINGS;
+    const named: Record<string, string[]> = {
+      "agents/crafter.md": [`\`answerer:\` opens with \`${person}\``, `\`answerer:\` opens with \`${laterAct}\``, `\`answerer:\` opens with \`${beforeInspection}\``, `\`answerer:\` opens with \`${broadGate}\``],
+      "skills/implement/fix-pass.md": [`\`${person}\` where a row of`, `\`${laterAct}\` where the cell`, `\`${beforeInspection}\` where the cell`],
+      "skills/implement/framing.md": [`\`answerer:\` opens with \`${person}\``, `\`answerer:\` opens with \`${laterAct}\``],
+      "skills/agent-contract/SKILL.md": [`\`answerer:\` opens with \`${broadGate}\``],
+      "skills/code-review/SKILL.md": [`\`${person}\` for a person`, `\`${laterAct}\` for an act after the merge`],
+    };
+    for (const [file, said] of Object.entries(named)) for (const words of said) expect(flat(file), file).toContain(words);
+    const texts = readdirSync(BUNDLE, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".md"));
+    expect(texts).toEqual(expect.arrayContaining(Object.keys(named)));
+    for (const file of texts) expect(flat(file), file).not.toMatch(/whose `answerer:` names|its `answerer:` names/u);
   });
 
   it("takes AgenticSeal 0.52.0's texts for the framer in Owlery's words: the checklist's list of an input's cases holds the empty or unreadable input, the source in no order and the tool or ref that answers nothing; a Done when item that names an instance is held to a scenario or a cell; a question's row holds a summary, options named in bold and a default that opens with one name; and an answered row's status names one option (S3, S5 and S6 of #1029)", () => {
