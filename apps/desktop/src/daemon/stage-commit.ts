@@ -21,7 +21,7 @@ import { writeRecordFile } from "./record-writer";
 import { repositoryFileText } from "./repository-file";
 import { SHOTS_FOLDER } from "./shot-links";
 import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
-import { CLOSING_MEMO_FILE, memoKeeps, readClosingMemo } from "./closing-memo";
+import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-memo";
 import { fileAt, lineSubjects, uncommittedPaths } from "./commit-reads";
 import { type CommitBounds, commitPaths } from "./worktree-stands";
 
@@ -121,7 +121,7 @@ export const MEMO_HOLDS = "Owlery commits the stage's record only once the memo 
  * with the settle's reader (`closing-memo.ts#readClosingMemo`). It stops the
  * commit where it cannot be read as a plain file, with why; where it reads as
  * the form before this one, as a memo that does not read or as one with no
- * block, with each reason `closing-memo.ts#memoKeeps` gives; and where the
+ * block, with why (`closing-memo.ts#memoUnreadWhy`); and where the
  * worktree holds none and the branch held it, as a memo removed. The branch
  * held it where one of the commits in `held` holds it, the commit the head
  * last shared with the chain's base, for a build, or the round's target, the batch's head or the failure's head for
@@ -155,9 +155,8 @@ export async function memoStops(worktree: string, directory: string, held: reado
     }
     return null;
   }
-  const reading = readClosingMemo(text);
-  if (reading.is === "rows" || reading.is === "none") return null;
-  return `the closing memo ${path} does not read: ${memoKeeps(reading).join("; ")}`;
+  const why = memoUnreadWhy(readClosingMemo(text));
+  return why === null ? null : `the closing memo ${path} does not read: ${why}`;
 }
 
 /** Throws a `ChainStop` where the worktree holds a change no commit holds, or an untracked file, outside the work item's directory. */

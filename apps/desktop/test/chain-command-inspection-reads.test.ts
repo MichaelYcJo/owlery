@@ -11,7 +11,7 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NOTES_ABOVE_LINE, NOTE_RULE_LEAD, RECORDS_ONLY_LINE, UNREAD_LINE } from "../src/daemon/chain/prompts";
-import { CHANGED_LINE, CLOSED_LINE, CLOSED_SINCE_LINE, GONE_LINE, MEMO_RULE_LEAD } from "../src/daemon/memo-unread";
+import { CHANGED_LINE, CLOSED_LINE, CLOSED_SINCE_LINE, GONE_LINE, MEMO_RULE_LEAD, MEMO_UNREAD_LINE } from "../src/daemon/memo-unread";
 import { clean, closesBlock, commitFix, givenFix, givenInspection, givenRound, roundRecord, runSection } from "./chain-roles";
 import { commitAll, head, status, write } from "./chain-work-item";
 import { MODULE_M, commandOn, commandWorld, moduleOnMain } from "./chain-command-run";
@@ -113,7 +113,7 @@ describe("the inspection's prompt, from the chain command's records", () => {
     const inspection = await on.said(["owed"]);
     expect(inspection).toMatchObject({ step: "inspection", round: 1 });
     const prompt = read(inspection.prompt);
-    for (const absent of [NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, UNREAD_LINE, CLOSED_SINCE_LINE, CLOSED_LINE, GONE_LINE, CHANGED_LINE]) expect(prompt, absent).not.toContain(absent);
+    for (const absent of [NOTES_ABOVE_LINE, RECORDS_ONLY_LINE, UNREAD_LINE, CLOSED_SINCE_LINE, CLOSED_LINE, GONE_LINE, CHANGED_LINE, MEMO_UNREAD_LINE]) expect(prompt, absent).not.toContain(absent);
   });
 
   it("names each row of the closing memo closed, gone and changed in its item since the last round's target, each kind on its line, as the audited commit and that target hold the memo, and no row the round read as it stands; and names the closed rows alone where the target holds no memo (S15 of #1793)", async () => {
@@ -144,6 +144,22 @@ describe("the inspection's prompt, from the chain command's records", () => {
     commitAll(late.repo, "docs: write the closing memo");
     await late.said(["gate"]);
     expect(read((await late.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"))).toEqual([`- ${CLOSED_SINCE_LINE} \`unverified: 2\`. ${reads}`]);
+  });
+
+  it("says that the closing memo does not read, and why, where a commit after the round broke its form, and names no row of it (S15 of #1793)", async () => {
+    const on = await commandOn(cleanups, {});
+    await on.said(["start"]);
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null]));
+    commitAll(on.repo, "docs: open the closing memo");
+    const round = await on.said(["owed"]);
+    await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
+    write(on.repo, `${DIRECTORY}/gaps.md`, memo([1, "The run on the runner.", null]).replace("state: open", "state: done"));
+    commitAll(on.repo, "docs: end the row of the memo");
+    await on.said(["gate"]);
+    const lines = read((await on.said(["owed"])).prompt).split("\n").filter((line) => line.includes("closing memo"));
+    expect(lines).toEqual([
+      `- ${MEMO_UNREAD_LINE} \`\` gaps.md cannot be read at line 9: \`state: done\` does not read whole as \`state: <value>\`: a row's state is \`open\` or \`closed\` \`\`. Read it by the paragraph of your definition that opens ${MEMO_RULE_LEAD}`,
+    ]);
   });
 
   it("hands no inspection and takes none at a head where the gate's newest run does not hold: before the gate ran, after its command failed, and after a commit that changed a path of its input, `owed` names the gate and `inspect` refuses with its sentence and commits nothing (S16 of #1793)", async () => {

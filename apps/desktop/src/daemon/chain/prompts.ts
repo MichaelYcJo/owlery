@@ -452,7 +452,7 @@ function checkChangeLines(changes: readonly CheckChange[], config: string): stri
  * (`stage-records.ts#roundsUnread`), a commit a close names among them. A line names each of the last two
  * lists where it holds one, with the target. Absent or null, and for a list
  * that is empty, no such line stands. `memo` is the rows of the closing memo
- * no round read, whose lines stand below those
+ * no round read, or why the memo does not read, whose lines stand below those
  * (`memo-unread.ts#memoUnreadLines`).
  *
  * `carried` is given where the daemon's chain passed the ceiling of rulings

@@ -164,8 +164,8 @@ export async function recordFailed(place: Place, failure: Failure, inTurn: InTur
  * (`inspection-records.ts#holdsNotes`), the last round
  * record's findings fixed in the records alone and the commits after its
  * target that change a path outside the work item's directory
- * (`roundsUnread`), and the rows of the closing memo no round read
- * (`memoRowsUnread`), which the inspector's definition tells it to
+ * (`roundsUnread`), and the rows of the closing memo no round read,
+ * or why that memo does not read (`memoRowsUnread`), which the inspector's definition tells it to
  * read. Where the route takes no review round, it names the batches of the
  * person's line comments no cleared inspection read (`batchesCleared`).
  * `carried` is the questions the orchestrator carried to the person, given
@@ -227,7 +227,7 @@ async function roundsUnread(worktree: string, standing: Standing, inspected: str
   return { target: last.target.commit, recordsOnly, unread };
 }
 
-/** The rows of the closing memo no round read, from the memo as the inspected commit and the last round record's target hold it (`memo-unread.ts#memoUnread`). */
+/** The rows of the closing memo no round read, or why it does not read, from the memo as the inspected commit and the last round record's target hold it (`memo-unread.ts#memoUnread`). */
 async function memoRowsUnread(worktree: string, standing: Standing, inspected: string): Promise<MemoUnread> {
   const memoAt = (commit: string): Promise<string | null> => fileAt(worktree, commit, join(standing.directory, CLOSING_MEMO_FILE));
   const last = standing.rounds.at(-1);
