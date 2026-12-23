@@ -110,74 +110,70 @@ describe("a chain whose pull request merged on GitHub while the daemon did not r
     expect(c.workItem(a.id)?.pullRequest).toMatchObject({ number: 1, state: "merged", mergeCommit: MERGE, pushed: at });
   });
 
-  it("starts no ruling on the questions of a round, or of a fix pass that committed, where the merge comes during that stage: what the stage committed stands, and nothing is committed after it (S1)", async () => {
-    for (const asking of ["round", "fix-pass"] as const) {
-      let merge = (): void => undefined;
-      const { adapter, started } = noted(
-        roles(
-          asking === "round"
-            ? { proofer: (given) => `${ASKS}\n${clean(given)}` }
-            : {
-                crafter: async (cwd, prompt) => {
-                  merge();
-                  return `${ASKS}\n${String(await fixes(cwd, prompt))}`;
-                },
+  it.each(["round", "fix-pass"] as const)("starts no ruling on the questions of a %s where the merge comes during that stage: what the stage committed stands, and nothing is committed after it (S1)", async (asking) => {
+    let merge = (): void => undefined;
+    const { adapter, started } = noted(
+      roles(
+        asking === "round"
+          ? { proofer: (given) => `${ASKS}\n${clean(given)}` }
+          : {
+              crafter: async (cwd, prompt) => {
+                merge();
+                return `${ASKS}\n${String(await fixes(cwd, prompt))}`;
               },
-          asking === "round" ? { work: (_cwd, _prompt, role) => (role?.role === "proofer" ? merge() : undefined) } : {},
-        ),
-      );
-      const { c, a, gh, at, calls } = await storing("open", { world: builtWork, roleAdapter: adapter });
-      merge = () => gh.answer("view", viewed("MERGED", at));
-      expect(await c.startChain(a.id), asking).toBe("done");
-      const chain = await c.chain(a.id, "stopped");
-      const ran = asking === "round" ? ["round"] : ["round", "fix-pass"];
-      expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])], asking).toEqual([STOPPED, ran.map((kind) => [kind, "finished"])]);
-      expect(started.map(({ role }) => role?.role), asking).toEqual(asking === "round" ? ["proofer"] : ["proofer", "crafter"]);
-      expect(commitsAfterMain(a.worktree).at(-1)?.subject, asking).toBe(asking === "round" ? "chore: record review round 1" : "chore: record the fix pass of round 1");
-      // One read for each turn, and the one before the ruling, which found the merge.
-      expect(kindsOf(gh).slice(calls), asking).toEqual([...ran.map(() => "view"), "view"]);
-    }
+            },
+        asking === "round" ? { work: (_cwd, _prompt, role) => (role?.role === "proofer" ? merge() : undefined) } : {},
+      ),
+    );
+    const { c, a, gh, at, calls } = await storing("open", { world: builtWork, roleAdapter: adapter });
+    merge = () => gh.answer("view", viewed("MERGED", at));
+    expect(await c.startChain(a.id)).toBe("done");
+    const chain = await c.chain(a.id, "stopped");
+    const ran = asking === "round" ? ["round"] : ["round", "fix-pass"];
+    expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])]).toEqual([STOPPED, ran.map((kind) => [kind, "finished"])]);
+    expect(started.map(({ role }) => role?.role)).toEqual(asking === "round" ? ["proofer"] : ["proofer", "crafter"]);
+    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe(asking === "round" ? "chore: record review round 1" : "chore: record the fix pass of round 1");
+    // One read for each turn, and the one before the ruling, which found the merge.
+    expect(kindsOf(gh).slice(calls)).toEqual([...ran.map(() => "view"), "view"]);
   });
 
-  it("starts neither the second run of a check that failed over the load, nor the crafter's pass on a failure whose output was lost, where the merge comes during the run before it (S1)", async () => {
-    for (const next of ["second run", "pass"] as const) {
-      const out = mkdtempSync(join(tmpdir(), "owlery-merged-gate-"));
-      cleanups.push(() => rmSync(out, { recursive: true, force: true }));
-      // Each run notes itself and fails. The run the merge comes during, the first or the one that stands in for the lost output, waits for the case.
-      const held = next === "second run" ? 1 : 2;
-      const gateCommand = `echo run >> "$OUT/runs"; if [ "$(wc -l < "$OUT/runs")" -eq ${String(held)} ]; then touch "$OUT/held"; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done; fi; echo " FAIL  greets"; exit 3`;
-      const { adapter, started } = noted(roles({ proofer: clean }));
-      const { c, a, gh, at, calls, runDir } = await storing("open", { world: settledWork, gateCommand, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OUT: out }, roleAdapter: adapter, load: () => (next === "second run" ? 9 : 0), cores: 4 });
-      // A folder where the daemon keeps what a failed run left refuses the write, so the next turn runs the check in place of the lost output.
-      if (next === "pass") mkdirSync(join(runDir, "gate-output", `${String(a.id)}-failure.json`), { recursive: true });
-      expect(await c.startChain(a.id), next).toBe("done");
-      await until(() => (existsSync(join(out, "held")) ? true : undefined), "the check's run that waits for the case");
-      gh.answer("view", viewed("MERGED", at));
-      writeFileSync(join(out, "go"), "");
-      const chain = await c.chain(a.id, "stopped");
-      expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])], next).toEqual([STOPPED, Array(held).fill(["gate", "failed"])]);
-      expect([started.length, readFileSync(join(out, "runs"), "utf8")], next).toEqual([0, "run\n".repeat(held)]);
-      // One read for each turn, and the one that found the merge.
-      expect(kindsOf(gh).slice(calls), next).toEqual(Array(held + 1).fill("view"));
-    }
+  it.each(["second run", "pass"] as const)("starts no %s after a check's run that the merge comes during, neither the second run of a check that failed over the load nor the crafter's pass on a failure whose output was lost (S1)", async (next) => {
+    const out = mkdtempSync(join(tmpdir(), "owlery-merged-gate-"));
+    cleanups.push(() => rmSync(out, { recursive: true, force: true }));
+    // Each run notes itself and fails. The run the merge comes during, the first or the one that stands in for the lost output, waits for the case.
+    const held = next === "second run" ? 1 : 2;
+    const gateCommand = `echo run >> "$OUT/runs"; if [ "$(wc -l < "$OUT/runs")" -eq ${String(held)} ]; then touch "$OUT/held"; while [ -d "$OUT" ] && [ ! -e "$OUT/go" ]; do sleep 0.05; done; fi; echo " FAIL  greets"; exit 3`;
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { c, a, gh, at, calls, runDir } = await storing("open", { world: settledWork, gateCommand, gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OUT: out }, roleAdapter: adapter, load: () => (next === "second run" ? 9 : 0), cores: 4 });
+    // A folder where the daemon keeps what a failed run left refuses the write, so the next turn runs the check in place of the lost output.
+    if (next === "pass") mkdirSync(join(runDir, "gate-output", `${String(a.id)}-failure.json`), { recursive: true });
+    expect(await c.startChain(a.id)).toBe("done");
+    await until(() => (existsSync(join(out, "held")) ? true : undefined), "the check's run that waits for the case");
+    gh.answer("view", viewed("MERGED", at));
+    writeFileSync(join(out, "go"), "");
+    const chain = await c.chain(a.id, "stopped");
+    expect([chain.says, chain.stages.map(({ kind, state }) => [kind, state])]).toEqual([STOPPED, Array(held).fill(["gate", "failed"])]);
+    expect([started.length, readFileSync(join(out, "runs"), "utf8")]).toEqual([0, "run\n".repeat(held)]);
+    // One read for each turn, and the one that found the merge.
+    expect(kindsOf(gh).slice(calls)).toEqual(Array(held + 1).fill("view"));
   });
 
-  it("starts no later stage of a turn where the work item was archived, or the daemon closed, while GitHub was asked before it", async () => {
-    for (const change of ["archived", "closed"] as const) {
-      let ask = (): void => undefined;
-      const { adapter, started } = noted(roles({ proofer: (given) => `${ASKS}\n${clean(given)}` }, { work: (_cwd, _prompt, role) => (role?.role === "proofer" ? ask() : undefined) }));
-      const { c, d, a, gh, at, calls } = await storing("closed", { world: builtWork, roleAdapter: adapter });
-      ask = () => gh.answer("view", { ...viewed("CLOSED", at), ...(change === "archived" ? { held: true } : { hangs: true }) });
-      expect(await c.startChain(a.id), change).toBe("done");
-      await c.until(() => (kindsOf(gh).length === calls + 2 ? true : undefined));
-      if (change === "archived") {
-        expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
-        gh.release("view");
-        expect((await c.chain(a.id, "stopped")).says).toBe(`The chain stopped: work item ${String(a.id)} is archived, restore it first.`);
-      } else await d.close();
-      expect(started.map(({ role }) => role?.role), change).toEqual(["proofer"]);
-      expect(commitsAfterMain(a.worktree).at(-1)?.subject, change).toBe("chore: record review round 1");
-    }
+  it.each(["archived", "closed"] as const)("starts and lists no later stage of a turn where, while GitHub was asked before it, the work item was archived or the daemon closed: %s", async (change) => {
+    let ask = (): void => undefined;
+    const { adapter, started } = noted(roles({ proofer: (given) => `${ASKS}\n${clean(given)}` }, { work: (_cwd, _prompt, role) => (role?.role === "proofer" ? ask() : undefined) }));
+    const { c, d, a, gh, at, calls, runDir } = await storing("closed", { world: builtWork, roleAdapter: adapter });
+    ask = () => gh.answer("view", { ...viewed("CLOSED", at), ...(change === "archived" ? { held: true } : { hangs: true }) });
+    expect(await c.startChain(a.id)).toBe("done");
+    await c.until(() => (kindsOf(gh).length === calls + 2 ? true : undefined));
+    if (change === "archived") {
+      expect((await c.asked({ type: "archiveWorkItem", requestId: 2, id: a.id, running: { panes: [], headless: [] }, chain: true })).type).toBe("done");
+      gh.release("view");
+      expect((await c.chain(a.id, "stopped")).says).toBe(`The chain stopped: work item ${String(a.id)} is archived, restore it first.`);
+    } else await d.close();
+    const store = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { chain: { state: string; stages: { kind: string; state: string }[] } }[] }[] };
+    expect(store.repositories[0]?.workItems[0]?.chain).toMatchObject({ state: change === "archived" ? "stopped" : "running", stages: [{ kind: "round", state: "finished" }] });
+    expect(started.map(({ role }) => role?.role)).toEqual(["proofer"]);
+    expect(commitsAfterMain(a.worktree).at(-1)?.subject).toBe("chore: record review round 1");
   });
 
   it("stops on the merge while a session of the work item still works, and does not wait for it", async () => {
