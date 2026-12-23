@@ -33,6 +33,12 @@ The press itself asks for no turn of a worktree, no step of the queue of changes
 The two items of frame/design.md `## Rule changes` take the documents' text.
 ```
 
+```aicd
+verdict: fixed 1a22f8442
+answer: The last sentence of the rule now excepts the start that brings a branch up to its base, which holds its base's turn, in both editions and both items; the record's two sentences became one, so that no sentence was added. The comment of the press takes the record's words, in 709b87889. The searches still print `startBringUp` and its callers and each other caller of `beginChain`, which run in a step of the queue, and the uses of the queue's name, which stand.
+location: `docs/architecture.md:80`, `docs/architecture.ko.md:80`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/frame/design.md:71`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/frame/design.md:107`, `apps/desktop/src/daemon/daemon-open-pull-request.ts:117`
+```
+
 ### 2. The sentences on what the close ends claim every git of an act, and three rewritten sentences on the close and the turn read wrongly
 
 ```aicd
@@ -76,6 +82,12 @@ daemon.ts:168: "An act begins once every one before it has ended, so [...]"
 daemon-parts.ts:163: "The person's own git acts in the window, a file or a hunk staged or unstaged, a commit, a push and a save, in the worktree's turn (`wordCommits`), whose takers `daemon.ts#Daemon.wordCommits` lists, and which the close waits for."
 
 The two items of frame/design.md `## Rule changes` on the close take the documents' text.
+```
+
+```aicd
+verdict: fixed 1a22f8442
+answer: Each place takes the record's words but two. The sentence that a read of git takes no signal was left out of the comment of `close`, since `github.ts#writeUpstream` reads the config under the signal, and "the git that writes" holds the limit. The comment in `daemon-parts.ts` names the acts of the Changes tab and saves with no list of them. The search prints the uses of the signal as before, since no code changed.
+location: `apps/desktop/src/daemon/daemon.ts:168`, `apps/desktop/src/daemon/daemon.ts:359`, `apps/desktop/src/daemon/daemon.ts:427`, `apps/desktop/src/daemon/daemon-word.ts:33`, `apps/desktop/src/daemon/daemon-parts.ts:163`, `docs/architecture.md:59`, `docs/architecture.ko.md:59`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/frame/design.md:61`, `agentory/threads/1798062721-two-acts-of-one-repository-take-turns/frame/design.md:97`
 ```
 
 ## Confirmations
