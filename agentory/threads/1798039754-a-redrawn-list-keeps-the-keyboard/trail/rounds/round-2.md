@@ -43,6 +43,11 @@ In `apps/desktop/test/release-dialog.test.ts:169`, the comment "The refusal draw
 
 In a clone that file and `draft-releases-view.test.ts` passed with both changes, and failed with the new draw taken out.
 
+```aicd
+verdict: fixed 81a50f3d7
+answer: the refusal of a press draws the dialog again, in the round's words, and the case holds the row's button on at once
+```
+
 ### 2. The pull request's text says that no other button ever takes the keyboard, and the summary's main button does
 
 ```aicd
@@ -77,6 +82,11 @@ The fourth paragraph:
 In "Open a release" an answer the dialog waits for that arrives while the mouse button is down is shown after the click. Where another window comes in front meanwhile, it is held for ten seconds at most.
 ```
 
+```aicd
+verdict: fixed 81a50f3d7
+answer: the pull request's text takes the round's wording
+```
+
 ### 3. The rule says that Enter already opens the line a list selects, and on the archived screen it opens nothing
 
 ```aicd
@@ -98,6 +108,11 @@ In `docs/architecture.ko.md:784`, and in its `to:` line there:
 
 ```markdown
 목록의 줄만은 다릅니다. 목록이 그 자리에서 대신 고른 줄이 키보드를 받는데, 목록의 키가 이미 그 줄에 작용하기 때문입니다.
+```
+
+```aicd
+verdict: fixed 81a50f3d7
+answer: both editions take the round's wording; the frame's rule items follow from them
 ```
 
 ## Confirmations
