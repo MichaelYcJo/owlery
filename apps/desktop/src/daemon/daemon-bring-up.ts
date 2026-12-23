@@ -175,8 +175,8 @@ export class BringUpSubject {
   }
 
   /**
-   * What a read of the watch found of the work item's merge in its turn of
-   * the base (`daemon-pull-request.ts#PullRequestSubject.mergeRead`): where the work item holds
+   * What a read of the watch found of the work item's merge, or that it could
+   * not judge it (`daemon-pull-request.ts#PullRequestSubject.mergeRead`): where the work item holds
    * a base's turn, and that read or what the store holds of it frees the turn
    * (`base-bring-up.ts#turnFreed`), the turn is free for the next work item
    * that waits.
