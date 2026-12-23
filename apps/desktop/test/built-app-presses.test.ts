@@ -191,7 +191,26 @@ describe("the presses of the built app's harness", () => {
     expect(await reached(started)).toEqual({ "aimed click": 1 });
   });
 
-  it("sends a press whose pointerdown lands on an element that holds its element, as the check reads its point, and keeps nothing of it from the page (A20)", async () => {
+  it("sends a press again where its element moved between the check and the press and the press lands on an element that only holds it, so the text typed after it reaches the field (K12)", async () => {
+    // Each element moves off the point once, as the pointer comes, after the harness's check and before its press. The field's form stands at the point then; so does the ground around the holder the check read for an element that takes no pointer.
+    const moves = (id: string): string =>
+      `window.__landed = [];
+       const moving = document.getElementById(${JSON.stringify(id)});
+       moving.addEventListener("pointermove", () => { moving.style.left = "400px"; }, { once: true });
+       for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) document.getElementById("ground").addEventListener(type, (event) => window.__landed.push(type + " " + event.target.id));`;
+    const once = (id: string): string[] => ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].map((type) => `${type} ${id}`);
+    const field = await stage(`<form id="ground" style="${AT(0, 0)} width: 800px; height: 200px;"><input id="field" style="${AT(40, 40)}"></form>`, moves("field"));
+    await field.click("#field", { pointerFirst: true });
+    expect(await field.evaluate("window.__landed"), "what the page heard of the presses").toEqual(once("field"));
+    await field.type("#field", "Typed");
+    expect(await field.evaluate(`document.getElementById("field").value`)).toBe("Typed");
+
+    const inert = await stage(`<div id="ground" style="${AT(0, 0)} width: 800px; height: 200px;"><div id="holder" style="${AT(40, 40)}"><span id="inert" style="pointer-events: none;">Inert</span></div></div>`, moves("holder"));
+    await inert.click("#inert", { pointerFirst: true });
+    expect(await inert.evaluate("window.__landed"), "what the page heard of the presses").toEqual(once("holder"));
+  });
+
+  it("sends a press whose pointerdown lands on an element that holds its element, as the check reads its point, and keeps nothing of it from the page (A20, K13)", async () => {
     // The inner element takes no pointer, so the page finds the element that holds it at its middle, and the press lands there.
     const started = await stage(`<div id="holder" style="${AT(40, 40)}"><span id="inert" style="pointer-events: none;">Inert</span></div>`);
     await started.click("#inert");

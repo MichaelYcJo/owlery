@@ -62,6 +62,7 @@ export function noticeButton(): HTMLButtonElement | null {
   if (says === "") return null;
   const button = document.createElement("button");
   button.id = "update-notice";
+  button.dataset.keyboard = "update";
   button.type = "button";
   button.textContent = says;
   button.title = UPDATE_NOTICE_OPENS;

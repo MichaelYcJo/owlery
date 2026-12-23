@@ -40,6 +40,7 @@ import { EXPECTED_WORDS } from "../src/renderer/view/expected-spend";
 import type { ClientMessage, ServerMessage } from "../src/shared/protocol";
 import { MARKER } from "../src/shared/protocol-repository";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { pressRefresh } from "./refresh-press";
 import { until } from "./waits";
 import { commitInspection } from "./chain-roles";
 import { heldGit } from "./chain-run";
@@ -101,6 +102,14 @@ describe("the decisions and the questions in the built app", () => {
   }
   /** Tab, from wherever the page holds the keyboard. */
   const tab = (): Promise<void> => press("body", "Tab", 9);
+
+  /** Puts the keyboard on the button `selector` finds, has the daemon's lists draw the view, and holds that the same button of the new drawing has it (#1855's K6). */
+  async function staysOver(selector: string): Promise<void> {
+    await app.evaluate(`(() => { window.__held = document.querySelector(${JSON.stringify(selector)}); window.__held.focus(); })()`);
+    await pressRefresh(app, "page");
+    await app.until(`!window.__held.isConnected`, "the view drawn anew");
+    expect(await app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`), `the keyboard on ${selector} after the draw`).toBe(true);
+  }
 
   /** Opens the view of a work item by a click on its line in the inbox. */
   async function openView(workItemId: number, title: string): Promise<void> {
@@ -225,6 +234,7 @@ describe("the decisions and the questions in the built app", () => {
     // Under the list, the line of the record the reader refused, with the reader's reason.
     expect(await texts("#view-detail .decisions .unread")).toEqual([`Line ${refusedAt("alpha")} of decisions.md was not read: the decision block holds no \`decided:\` line, and it holds one`]);
     const before = refusedAt("alpha");
+    await staysOver("#view-detail .decisions li.decision:last-child button");
     await app.click("#view-detail .decisions li.decision:last-child button");
     await app.until(`document.getElementById("reverse-dialog").open`, "the dialog that reverses a decision");
     expect(await text("#reverse-decision")).toBe("Default taken: Start the branch from main.");
@@ -460,6 +470,7 @@ describe("the decisions and the questions in the built app", () => {
     const order: string[] = await app.evaluate(`[...document.querySelectorAll("#view-detail > section")].map((section) => section.className).filter((name) => ["approval", "steps", "decisions"].includes(name))`);
     expect(order.slice(-2)).toEqual(["steps", "decisions"]);
     expect(order.indexOf("approval")).toBeLessThan(order.indexOf("steps"));
+    await staysOver("#view-detail section.steps li.step button");
     await app.click("#view-detail section.steps li.step button");
     await app.until(`document.querySelector("#view-detail section.steps li.step .taken")?.textContent === "Taken" && !document.querySelector("#view-detail section.steps li.step button")`, "the step read as taken");
     expect(recordOf("gamma").steps.map(({ state }) => state)).toEqual(["taken"]);

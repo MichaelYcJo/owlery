@@ -6,6 +6,7 @@
 // panel (./usage). What it says is ./view/accounts's.
 import { type ClientMessage } from "../shared/protocol";
 import { byId, held, request, send } from "./shared";
+import { keepKeyboard } from "./keyboard";
 import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused } from "./sign-in-pane";
 import { accountRemoval, accountRows } from "./view/accounts";
 import { dialogOpen } from "./dialog";
@@ -16,8 +17,9 @@ const accountsButton = byId<HTMLButtonElement>("accounts-button");
 
 // The requests the Accounts dialog sent, which its own place answers: the dialog stays open, and a refusal is said in it.
 export const accountsAsked = new Set<number>();
-// The account whose row shows the field that renames it, while one does.
+// The account whose row shows the field that renames it, while one does, and what the person typed in the field, which a draw writes into the field it makes.
 let renamingAccount: number | undefined;
+let renamedTo = "";
 
 // The account whose row asks whether to remove it, while one does.
 let removingAccount: number | undefined;
@@ -69,15 +71,18 @@ export function openAccounts(): void {
  * and the buttons that rename and remove it; while it is renamed, the field
  * and its two buttons; and while its removal is asked, what the removal does
  * and clears, and its two buttons. The sign-in pane the dialog draws is
- * shown under the list.
+ * shown under the list. The keyboard stays on the button or in the field it
+ * was on (./keyboard).
  */
 export function showAccounts(): void {
-  byId("accounts-list").replaceChildren(
-    ...accountRows(held.accounts, Date.now()).map((row) => {
+  const list = byId("accounts-list");
+  const rows = (): HTMLLIElement[] =>
+    accountRows(held.accounts, Date.now()).map((row) => {
       const item = document.createElement("li");
       item.dataset.account = String(row.id);
-      const button = (text: string, act: () => void): HTMLButtonElement => {
+      const button = (text: string, does: string, act: () => void): HTMLButtonElement => {
         const made = document.createElement("button");
+        made.dataset.keyboard = `${does} ${String(row.id)}`;
         made.type = "button";
         made.className = "quiet";
         made.textContent = text;
@@ -89,26 +94,29 @@ export function showAccounts(): void {
       if (renamingAccount === row.id) {
         const field = document.createElement("input");
         field.autocomplete = "off";
-        field.value = row.name;
+        field.value = renamedTo;
+        field.dataset.keyboard = `new-name ${String(row.id)}`;
         field.setAttribute("aria-label", `New name of ${row.name}`);
         const save = (): void => {
           const id = row.id;
           askAccounts((requestId) => ({ type: "renameAccount", requestId, id, name: field.value }));
         };
+        field.addEventListener("input", () => {
+          renamedTo = field.value;
+        });
         field.addEventListener("keydown", (event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
           save();
         });
         acts.append(
-          button("Cancel", () => {
+          button("Cancel", "keep-name", () => {
             renamingAccount = undefined;
             showAccounts();
           }),
-          button("Rename", save),
+          button("Rename", "save-name", save),
         );
         item.append(field, acts);
-        queueMicrotask(() => field.select());
         return item;
       }
       const removal = removingAccount === row.id && held.accounts !== null ? accountRemoval(held.accounts, row.id, held.repositories, held.workItems, held.archived) : null;
@@ -126,11 +134,11 @@ export function showAccounts(): void {
         }
         const id = row.id;
         acts.append(
-          button("Cancel", () => {
+          button("Cancel", "keep", () => {
             removingAccount = undefined;
             showAccounts();
           }),
-          button("Remove the account", () => askAccounts((requestId) => ({ type: "removeAccount", requestId, id }))),
+          button("Remove the account", "remove", () => askAccounts((requestId) => ({ type: "removeAccount", requestId, id }))),
         );
         item.append(asks, acts);
         return item;
@@ -156,23 +164,26 @@ export function showAccounts(): void {
         acts.append(said);
       } else {
         const id = row.id;
-        acts.append(button("Make the default", () => askAccounts((requestId) => ({ type: "setDefaultAccount", requestId, id }))));
+        acts.append(button("Make the default", "make-default", () => askAccounts((requestId) => ({ type: "setDefaultAccount", requestId, id }))));
       }
       if (row.offersSignIn) {
         const id = row.id;
-        const signIn = button("Sign in", () => askedSignIn(askAccounts((requestId) => ({ type: "signIn", requestId, id, ...SIGN_IN_SIZE })), id));
+        const signIn = button("Sign in", "sign-in", () => askedSignIn(askAccounts((requestId) => ({ type: "signIn", requestId, id, ...SIGN_IN_SIZE })), id));
         // `showSignIn` disables it while a sign-in this window started waits or runs.
         signIn.dataset.signIn = "";
-        acts.append(signIn, button("Check sign-in", () => askAccounts((requestId) => ({ type: "readSignIn", requestId, id }))));
+        acts.append(signIn, button("Check sign-in", "check-sign-in", () => askAccounts((requestId) => ({ type: "readSignIn", requestId, id }))));
       }
       if (!row.fixed)
         acts.append(
-          button("Rename", () => {
+          button("Rename", "rename", () => {
             renamingAccount = row.id;
+            renamedTo = row.name;
             removingAccount = undefined;
             showAccounts();
+            // The press alone selects the name and puts the keyboard in its field: a later draw leaves both as the person has them.
+            list.querySelector("input")?.select();
           }),
-          button("Remove…", () => {
+          button("Remove…", "ask-removal", () => {
             removingAccount = row.id;
             renamingAccount = undefined;
             showAccounts();
@@ -180,10 +191,12 @@ export function showAccounts(): void {
         );
       item.append(named, acts);
       return item;
-    }),
-  );
-  // After the rows, so the rows' "Sign in" buttons it disables stand.
-  showSignIn();
+    });
+  keepKeyboard(list, () => {
+    list.replaceChildren(...rows());
+    // After the rows, so the rows' "Sign in" buttons it disables stand.
+    showSignIn();
+  });
 }
 
 /** Draws the Accounts dialog where it is open, at an `accounts` message, through the hold: its draw replaces each account's row with its buttons. One function, so the hold keeps it once per press. The answer to the person's own request draws it at once (`takeAccountsAnswer`). */

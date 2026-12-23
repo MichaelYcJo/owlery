@@ -12,12 +12,14 @@
 // opens, as the system's browser would open it. A closed release of the first
 // repository, 0.7.0, stands in the run folder's `releases.json`, and the
 // dialog "Open a release" says of it that its build waits as a draft while
-// the drafts read holds the draft of its tag (#1261). The window keeps its
+// the drafts read holds the draft of its tag (#1261). A file of the case's
+// holds the stand-in's answer to that dialog's read of the milestones, so the
+// answer comes while a press on the dialog lasts (#1538). The window keeps its
 // notifications in `window.__notifications`, since the app starts in the
 // background, and the last case reads there the notice of a draft published
 // in the repository a signed Owlery updates from, whose name the stand-in's
 // answer gives (#1259).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RELEASES_FILE } from "../src/daemon/releases";
@@ -31,6 +33,7 @@ import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
 import { KEYS } from "./built-app-presses";
 import { draftsText, releaseNode, suiteNode, tagNode, tagsText } from "./github-stand-in";
 import { pressRefresh } from "./refresh-press";
+import { milestone } from "./release-gh";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -61,11 +64,17 @@ describe("the inbox's group of draft releases in the built app", () => {
       return [];
     }
   };
-  /** What the stand-in `gh` answers a read in a repository's folder with, the drafts' read or, after `.tags`, the read of the runs at the tags: the text it prints, and where it fails, its exit code and what it prints on its error stream. */
-  const answer = (repo: "project" | "second" | "project.tags" | "second.tags", out: string, failure?: { exit: number; err: string }): void => {
+  /** What the stand-in `gh` answers a read in a repository's folder with, the drafts' read or, after `.tags`, the read of the runs at the tags: or what it answers the dialog's read of the milestones with: the text it prints, and where it fails, its exit code and what it prints on its error stream. */
+  const answer = (repo: "project" | "second" | "project.tags" | "second.tags" | "milestones", out: string, failure?: { exit: number; err: string }): void => {
     writeFileSync(join(answers, `${repo}.out`), out);
     writeFileSync(join(answers, `${repo}.exit`), String(failure?.exit ?? 0));
     writeFileSync(join(answers, `${repo}.err`), failure?.err ?? "");
+  };
+  /** Opens the dialog "Open a release" from the first repository's menu. */
+  const openRelease = async (): Promise<void> => {
+    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
+    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
+    await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
   };
   const refresh = async (): Promise<void> => {
     await pressRefresh(app);
@@ -90,6 +99,8 @@ describe("the inbox's group of draft releases in the built app", () => {
     // No tag of either repository holds a run that failed, until the case of the failed tags.
     answer("project.tags", tagsText([], []));
     answer("second.tags", tagsText([], []));
+    answer("milestones", "[]");
+    writeFileSync(join(answers, "issues.out"), JSON.stringify([7, 8, 9].map((number) => ({ number, title: `Issue ${String(number)}`, url: `https://github.com/case-owner/project/issues/${String(number)}`, labels: [], assignees: [], updatedAt: "2026-12-14T00:00:00Z" }))));
     const gh = standIn(
       join(first.base, "gh"),
       [
@@ -103,7 +114,12 @@ describe("the inbox's group of draft releases in the built app", () => {
         '  cat "$d/$k.out"',
         '  exit "$(cat "$d/$k.exit")"',
         "fi",
-        "echo '[]'",
+        'case "$*" in',
+        // The dialog's read of the milestones waits while the file `hold` stands, and no longer than this stand-in does.
+        '  *"/milestones?state=open"*) while [ -e "$d/hold" ] && [ -e "$0" ]; do sleep 0.05; done; cat "$d/milestones.err" >&2; cat "$d/milestones.out"; exit "$(cat "$d/milestones.exit")" ;;',
+        '  "issue list --milestone "*) cat "$d/issues.out" ;;',
+        "  *) echo '[]' ;;",
+        "esac",
       ].join("\n"),
     );
     const opener = standIn(join(first.base, "opener.sh"), `printf '%s\\n' "$@" >> '${openedFile}'`);
@@ -244,10 +260,67 @@ describe("the inbox's group of draft releases in the built app", () => {
     await app.until(`document.querySelectorAll("#inbox-lines .failed-tag").length === 0 && document.querySelectorAll("#inbox-lines .draft-note").length === 0`, "the group without the failed tag's row and its sentence");
   });
 
+  it("does in the dialog Open a release what a button does whose press the daemon's answer came into, a list and a refusal alike, and draws that answer after the click (#1538's press, #1855's K11)", async () => {
+    // Notes each type of message the window takes, and the words of each button a click of the page reaches.
+    await app.evaluate(`(() => { const parse = JSON.parse; window.__taken = []; window.__clicked = []; JSON.parse = (...from) => { const read = parse(...from); if (typeof read?.type === "string") window.__taken.push(read.type); return read; }; window.__restore = () => { JSON.parse = parse; }; document.addEventListener("click", (event) => window.__clicked.push(event.target.textContent), true); })()`);
+    const says = `document.getElementById("release-milestones-says").textContent`;
+    const listed = `document.getElementById("release-milestone").options.length`;
+    for (const [type, drawnAs] of [["error", `${says}.includes("HTTP 502")`], ["milestones", `${listed} === 1 && document.querySelectorAll("#release-issues input").length === 3`]] as const) {
+      if (type === "error") answer("milestones", "", { exit: 1, err: "HTTP 502: Bad Gateway" });
+      else answer("milestones", JSON.stringify([milestone(4, "Goal: releases")]));
+      writeFileSync(join(answers, "hold"), "");
+      await openRelease();
+      await app.until(`document.querySelector("#release-releases li button")`, "the closed release's row with its press");
+      const before = opened().length;
+      const asking = await app.evaluate<string>(says);
+      await app.evaluate(`(() => { window.__taken = []; window.__clicked = []; })()`);
+      const held = await app.press("#release-releases li button");
+      rmSync(join(answers, "hold"));
+      await app.until(`window.__taken.includes("${type}")`, "the daemon's answer to the dialog's read, while the button is down");
+      const during = await app.evaluate<[string, number]>(`[${says}, ${listed}]`);
+      await held.release();
+      expect(await app.evaluate(`window.__clicked`), `the click of the press the ${type} came into`).toEqual([RELEASE_DRAFT_OPENS]);
+      await until(() => (opened().length > before ? true : undefined), "the opener's address of the draft", { read: opened });
+      expect(opened().slice(before)).toEqual([page("project", "v0.7.0")]);
+      expect(during, "what the dialog drew while the button was down").toEqual([asking, 0]);
+      await app.until(drawnAs, "the daemon's answer, drawn after the click");
+      if (type === "error") await app.click("#release-cancel");
+    }
+    await app.evaluate(`window.__restore()`);
+  });
+
+  it("leaves the keyboard on a release's \"Publish…\" in the dialog Open a release as the daemon's lists draw it, on an issue's box and on \"Earlier\" as the person presses them, and on nothing where the issue moved to the top (#1855's K4, K9)", async () => {
+    // The dialog is open as the case before left it.
+    const on = (selector: string): Promise<boolean> => app.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`);
+    const hold = (selector: string): Promise<void> => app.evaluate(`(() => { window.__held = document.querySelector(${JSON.stringify(selector)}); window.__held.focus(); })()`);
+    const publish = "#release-releases li button:nth-of-type(2)";
+    expect(await app.evaluate(`document.querySelector("${publish}").textContent`)).toBe(PUBLISH_OPENS);
+    await hold(publish);
+    await pressRefresh(app, "page");
+    await app.until(`!window.__held.isConnected`, "the release's row drawn anew");
+    expect(await on(publish)).toBe(true);
+    for (const at of [1, 2, 3]) {
+      const box = `#release-issues li:nth-child(${String(at)}) input`;
+      await hold(box);
+      await app.key(box, KEYS.Space);
+      expect(await app.evaluate(`[window.__held.isConnected, document.querySelector("${box}").checked]`)).toEqual([false, true]);
+      expect(await on(box), `the keyboard on the box of issue ${String(at)}`).toBe(true);
+    }
+    const picks = (): Promise<string[]> => app.evaluate(`[...document.querySelectorAll("#release-picks .pick span")].map((pick) => pick.textContent)`);
+    const earlier = (at: number): string => `#release-picks li:nth-child(${String(at)}) button`;
+    await hold(earlier(3));
+    await app.key(earlier(3), KEYS.Enter);
+    expect(await picks()).toEqual(["#7 Issue 7", "#9 Issue 9", "#8 Issue 8"]);
+    // Issue 9 moved up one place, and the keyboard with it, so the next Enter moves the same issue on.
+    expect(await on(earlier(2))).toBe(true);
+    await app.key(earlier(2), KEYS.Enter);
+    expect(await picks()).toEqual(["#9 Issue 9", "#7 Issue 7", "#8 Issue 8"]);
+    expect(await app.evaluate(`document.activeElement === document.body`)).toBe(true);
+    await app.click("#release-cancel");
+  });
+
   it("says in the dialog Open a release that a closed release's build waits as a draft where the drafts read names its tag, opens that draft's page at its press, keeps both over a read that failed, and takes both away once the draft is published, with the dialog open, and the row takes no other repository's draft of the same tag (#1261 A1, A5, A6, A7)", async () => {
-    await app.click(`#repositories section[data-repository="1"] .repository-menu`);
-    await app.until(`document.querySelector('[role="menu"]')`, "the repository's menu");
-    await app.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Open a release…").click()`);
+    await openRelease();
     const row = `document.querySelector("#release-releases li")`;
     const presses = (): Promise<string[]> => app.evaluate(`[...${row}.querySelectorAll("button")].map((button) => button.textContent)`);
     const sentence = (): Promise<string> => app.evaluate(`${row}.querySelector("span").textContent`);

@@ -219,6 +219,12 @@ describe("the dialog of a repository's shared workflows in the built app", () =>
       ["Workflow w", [said(`From \`${address}\` at \`${first}\``)], "No newer version.", null],
     ]);
 
+    // The keyboard stays on the module's "Update…" as the listing of a source draws the lists anew (#1855).
+    const update = `[...document.querySelectorAll("#adoptions-copies-list li")].find((item) => item.querySelector(".name").textContent === "Inspector module m").querySelector("button.offer")`;
+    await value(`(() => { window.__held = ${update}; window.__held.focus(); const field = document.getElementById("adoptions-address"); field.value = ${JSON.stringify(address)}; field.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("adoptions-list").click(); })()`);
+    await app.until(`document.querySelectorAll("#adoptions-listed li").length === 2`, "the source's listing beside the copies");
+    expect(await value(`[window.__held.isConnected, document.activeElement === ${update}]`)).toEqual([false, true]);
+
     const before = git(made.repo, "rev-parse", "HEAD").trim();
     await offer("adoptions-copies-list", "Inspector module m");
     await app.until(`!document.getElementById("adoptions-submit").disabled`, "the plan of the update");
