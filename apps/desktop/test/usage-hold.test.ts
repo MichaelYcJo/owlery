@@ -15,7 +15,7 @@
 // the machine's caps.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type Hold, heldAgain, holds, limitEnd, limitEndFailure, limitEndSays, usageHold } from "../src/daemon/usage-hold";
+import { type Hold, heldAgain, holds, limitEnd, limitEndFailure, limitEndSays, pastHoldAfter, restsOnLimit, usageHold } from "../src/daemon/usage-hold";
 import { type AccountLimit, timeWords } from "../src/shared/protocol-accounts";
 import type { Chain, ChainStage } from "../src/shared/protocol-chain";
 import { USAGE_HOLD_DEFAULT, USAGE_HOLD_MOST } from "../src/shared/machine";
@@ -137,6 +137,22 @@ describe("what a chain that rests on the hold owes when the hold is read again",
     const ended = { ...resting([limitEnded]), says: "Review round 1 ended at the usage limit of Work. The chain goes on from its last finished stage once the limit resets, at 14:30." };
     expect(heldAgain(ended, hold())).toBeNull();
     expect(heldAgain(ended, hold({ resumesAt: LATER }))).toEqual({ says: SAYS, resumesAt: LATER });
+  });
+});
+
+describe("whether a stored chain rests on the usage limit", () => {
+  it("does where it is stored rested and waits on usage, and not where it rests on another hold or at the end of its route, runs, or stopped on a limit that named no reset time (#1738's A1, A7)", () => {
+    const chains = [{ state: "rested", waits: "usage" }, { state: "rested", waits: "prerequisites" }, { state: "rested" }, { state: "running" }, { state: "stopped", waits: "usage" }, null, undefined] as const;
+    expect(chains.map((chain) => restsOnLimit(chain))).toEqual([true, false, false, false, false, false, false]);
+  });
+});
+
+describe("how long a person's \"Start now\" lasts", () => {
+  it("lasts the next run too where the run the press started had no session to start and rested at the end of its route, and ends with that next run, whatever it ran (#1738's H2)", () => {
+    const nothing = { sessions: false, atEnd: true };
+    expect(pastHoldAfter("press", nothing)).toBe("next");
+    expect([pastHoldAfter("press", { sessions: true, atEnd: true }), pastHoldAfter("press", { sessions: false, atEnd: false })]).toEqual([null, null]);
+    expect([pastHoldAfter("next", nothing), pastHoldAfter("next", { sessions: true, atEnd: true }), pastHoldAfter(undefined, nothing)]).toEqual([null, null, null]);
   });
 });
 

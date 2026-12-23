@@ -23,7 +23,7 @@ import { fileAt } from "./commit-reads";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { failurePassRound } from "./gate-failure-stages";
-import { type HandedMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
+import { type HandedMerge, type LeftMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import type { TakenBase } from "./take-base";
@@ -72,9 +72,9 @@ function withJudgment(said: string, judgment: Exclude<MergeJudgment, { case: "ma
 
 /**
  * Runs the crafter's pass on the merge of `base` that the chain's run left
- * under way in the work item's worktree, on the head `onto` it was merged
- * into (`take-base.ts#mergeBase`): the stage of the kind `fix-pass` under the
- * newest round's number (`gate-failure-stages.ts#failurePassRound`), with the
+ * under way in the work item's worktree, with the head it was merged into
+ * and what the worktree held uncommitted before it (`begun`): the stage of
+ * the kind `fix-pass` under the newest round's number (`gate-failure-stages.ts#failurePassRound`), with the
  * sentence `merge-pass-stages.ts#mergePassSays`, handed the prompt
  * `merge-pass-stages.ts#mergeStage` writes, with the sentence the newest
  * pass of that round failed with (`chain/step.ts#failedPass`). Once the
@@ -86,21 +86,28 @@ function withJudgment(said: string, judgment: Exclude<MergeJudgment, { case: "ma
  * judgment's sentence, so the chain stops. Where the session did not end
  * well, or the stage never began its session, the branch is judged with no
  * answer, which takes a merge still under way back, and the stage's stop
- * carries the judgment's sentence after its own; a stage the usage limit
- * holds, or ended at, rests the chain on that hold as any stage does, after
- * the same judgment. Where the prompt could not be written, a merge still
- * under way is taken back too. Where the daemon closed, nothing is judged
+ * carries the judgment's sentence after its own; a stage a usage limit that
+ * names its reset time holds, or ended, rests the chain on that hold as any
+ * stage does, after the same judgment, and a stage ended by a limit that
+ * names none stops it. Where git refused to take that merge back over what
+ * the worktree holds, or the branch was rewritten, the chain stops at once
+ * with the judgment's sentence in place of the rest, since no reset of the
+ * limit changes either (#1738). Where the take-back failed for another
+ * reason, such as a lock another git held, or git could not say where the
+ * branch stands, the chain rests, and its start after the rest asks for the
+ * take-back again (`daemon-chain-start.ts#ChainStartSubject.beginChain`). Where the
+ * prompt could not be written, a merge still under way is taken back too. Where the daemon closed, nothing is judged
  * and nothing taken back: the next daemon takes back the merge its
  * hand-over left under way before it starts the chain.
  */
-export async function runMergePass(held: Held, directory: string, standing: Standing, base: TakenBase, onto: string, uses: MergePassUses): Promise<void> {
+export async function runMergePass(held: Held, directory: string, standing: Standing, base: TakenBase, begun: LeftMerge, uses: MergePassUses): Promise<void> {
   const { item } = held;
   const place = uses.placeOf(item, directory);
   const round = failurePassRound(standing);
   let merge: HandedMerge | null = null;
   let judged = false;
   try {
-    const staged = await mergeStage(place, base, onto, failedPass(item.chain?.stages ?? [], round));
+    const staged = await mergeStage(place, base, begun, failedPass(item.chain?.stages ?? [], round));
     const handed = staged.merge;
     merge = handed;
     const { asks } = await uses.runStage(
@@ -126,11 +133,17 @@ export async function runMergePass(held: Held, directory: string, standing: Stan
       // The prompt was not written, so no session ran: a merge still under way is the chain's, and is taken back.
       if ((await underWay(item.worktree).catch(() => null)) === "a merge") await gitIn(item.worktree, ["merge", "--abort"]);
     } else {
-      const after = await afterMergePass(place, merge, "");
+      const after = await afterMergePass(place, merge, "").catch((unread: unknown) => {
+        throw error instanceof UsageHeld ? error : unread;
+      });
       // A session that ended with no answer gives no account, so a merge it made is judged `no account`, and no record is written for it.
       judgment = after.case === "made" ? null : after;
     }
-    if (error instanceof UsageHeld) throw error;
+    if (error instanceof UsageHeld) {
+      // A merge git refused to take back over what the worktree holds, and a branch whose commit was rewritten, are the person's to put right, and no reset of the limit changes either, so the chain stops on them. A take-back that failed otherwise, as on a lock, is asked again at the chain's start after the rest.
+      if (judgment?.case === "rewritten" || (judgment?.case === "under way" && judgment.refused)) throw new ChainStop(judgment.says);
+      throw error;
+    }
     const said = error instanceof Error ? error.message : String(error);
     throw error instanceof StageStopped ? new StageStopped(withJudgment(said, judgment)) : new ChainStop(withJudgment(said, judgment));
   }

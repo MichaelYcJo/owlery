@@ -6,7 +6,9 @@
 // step of the queue of changes starts each chain nothing holds any more and
 // writes again each that rests on another time or sentence
 // (`usage-hold.ts#heldAgain`); and it answers a person's "Start now"
-// (`startPastHold`), whose run reads no hold. A start the turn asks that is
+// (`startPastHold`), whose run reads no hold, nor the run after it where the
+// first started no session and rested at the end of its route
+// (`usage-hold.ts#pastHoldAfter`). A start the turn asks that is
 // refused stops the chain, and a press refused is answered with why. The
 // start refuses where the work item's pull request merged while the chain
 // rested (`daemon-chain-start.ts#ChainStartSubject.startResting`), and the
@@ -24,7 +26,7 @@ import { restartStopped } from "./chain-restart";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import type { MachineSubject } from "./daemon-machine";
 import type { Held, RepositoryStore } from "./repositories";
-import { heldAgain } from "./usage-hold";
+import { heldAgain, restsOnLimit } from "./usage-hold";
 
 /** How long after a chain's `resumesAt` the turn reads it again, so the clock the turn reads stands past every reset time the chain waited for. */
 export const RESET_SLACK_MS = 1_000;
@@ -58,7 +60,7 @@ export interface UsageHoldUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Starts a chain that rests on a hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
   startResting: (workItemId: number) => Promise<void>;
-  /** What holds a stage of a work item's chain, and the work items whose run reads no hold (`daemon-chain-stage.ts#ChainStageSubject`). */
+  /** What holds a stage of a work item's chain, and the work items whose run a person's "Start now" has read no hold (`daemon-chain-stage.ts#ChainStageSubject`). */
   chainStage: Pick<ChainStageSubject, "usageHoldOf" | "pastHold">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -199,8 +201,8 @@ export class UsageHoldSubject {
    * the queue of changes: where the work item's chain rests on the hold and
    * does not run, it starts the chain (`daemon-chain-start.ts#ChainStartSubject.startResting`)
    * with the work item among the chain's stage's `pastHold`, so no stage of
-   * the run it starts reads the hold, and the run's end takes it out
-   * (`daemon-chain-run.ts#ChainRunSubject.runChain`). It answers `done`
+   * the run it starts reads the hold, and the run's end takes it out, or
+   * keeps it for the next run (`usage-hold.ts#pastHoldAfter`). It answers `done`
    * once the chain is stored `running`, and an `error` with the sentence,
    * nothing started and nothing written, where the chain does not rest on
    * the hold (`NOT_HELD_SAYS`) and where the start is refused. A press whose
@@ -212,7 +214,7 @@ export class UsageHoldSubject {
       if (typeof workItemId !== "number") throw new Error("The press names no work item.");
       const item = this.store.workItem(workItemId)?.item;
       if (item === undefined || !restsOnHold(item) || this.chains.has(workItemId)) throw new Error(NOT_HELD_SAYS);
-      this.chainStage.pastHold.add(workItemId);
+      this.chainStage.pastHold.set(workItemId, "press");
       try {
         await this.startResting(workItemId);
       } catch (error) {
@@ -226,5 +228,5 @@ export class UsageHoldSubject {
 
 /** Whether a work item is not archived and its chain rests on its account's usage limit. */
 function restsOnHold(item: Held["item"]): boolean {
-  return item.archivedAt === null && item.chain?.state === "rested" && item.chain.waits === "usage";
+  return item.archivedAt === null && restsOnLimit(item.chain);
 }
