@@ -107,7 +107,7 @@ describe("the keyboard over a draw of the window in the built app", () => {
     commitText(NOTES, numbered(5, "note"), "docs: add notes");
     await app.evaluate(`document.querySelector('${SIDEBAR_LINE(1)}').click()`);
     await pressRefresh(app, "page");
-    await app.until(`document.querySelector('#view-detail [data-keyboard="open-file 1 ${NOTES}"]') && document.querySelector("#place-tabs .tab.back") && document.querySelector("#view-fact-list .fact-link")`, "the view with the changed file, the inspection sheet's tab and the issue");
+    await app.until(`document.querySelector('#view-detail button[title="Open ${NOTES} in the Files tab"]') && document.querySelector("#place-tabs .tab.back") && document.querySelector("#view-fact-list .fact-link")`, "the view with the changed file, the inspection sheet's tab and the issue");
   }
 
   /** Archives a work item through a second client of the daemon, and waits for the daemon's answer. */
@@ -363,10 +363,10 @@ describe("the keyboard over a draw of the window in the built app", () => {
       expect(await on(selector), `the keyboard on ${selector} after the draw, and it is on ${await keyboardOn()}`).toBe(true);
     }
     // Enter opens the file whose button the keyboard is on, also where a commit put another file above it.
-    const file = `#view-detail [data-keyboard="open-file 1 ${NOTES}"]`;
+    const file = `#view-detail button[title="Open ${NOTES} in the Files tab"]`;
     await hold(file);
     commitText("a-first.txt", "first\n", "docs: add a file above");
-    await app.until(`document.querySelector('#view-detail [data-keyboard="open-file 1 a-first.txt"]')`, "the file the commit put above");
+    await app.until(`document.querySelector('#view-detail button[title="Open a-first.txt in the Files tab"]')`, "the file the commit put above");
     await drawn();
     await app.key(file, KEYS.Enter);
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === "${NOTES}"`, "the file whose button had the keyboard, open in the Files tab");
@@ -390,11 +390,11 @@ describe("the keyboard over a draw of the window in the built app", () => {
   });
 
   it("leaves the keyboard on \"Open in editor\" and in the text of an open file as a commit changes that file, the cursor on the line of the same number or on the last one of a shorter text (K7, K8)", async () => {
-    const editor = "#files .file-head button[data-keyboard]";
+    const editor = "#files .file-head > button.quiet:not(.save)";
     const says = (text: string) => app.until(`document.querySelector("#files .cm-content")?.textContent.includes(${JSON.stringify(text)})`, `the file's text with ${text}`);
     /** The number of the line the cursor is on where the file's text has the keyboard, and null where it has none. */
     const cursor = (): Promise<number | null> => app.evaluate(`(() => { const text = document.querySelector("#files .cm-content"); if (document.activeElement !== text) return null; const at = getSelection().focusNode; return [...text.querySelectorAll(".cm-line")].findIndex((line) => line.contains(at)) + 1; })()`);
-    await app.evaluate(`document.querySelector('#view-detail [data-keyboard="open-file 1 ${NOTES}"]').click()`);
+    await app.evaluate(`document.querySelector('#view-detail button[title="Open ${NOTES} in the Files tab"]').click()`);
     await says("note 5");
     await hold(editor);
     commitText(NOTES, numbered(5, "second"), "docs: change the notes");
