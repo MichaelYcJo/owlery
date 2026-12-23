@@ -334,7 +334,9 @@ export const TAKEN_RECORDS = "1795396350-add-tags-to-the-history";
  * no route of, and stores its chain stopped on that routing, as the daemon's
  * chain stops (`chain/skeletons.ts#skeletonRefusesSays`). So its approval
  * line holds the crafter's and the inspector's places, with the framer's
- * and the proofer's skipped. Its view is the view "inspection-alone".
+ * and the proofer's skipped. Its view is the view "inspection-alone", and
+ * the view "workflow-edit" opens a second workflow file of its worktree
+ * (`refusedWorkflowText`).
  */
 export const ALONE = "Rename the export's columns";
 export const ALONE_RECORDS = "1795396359-rename-the-exports-columns";
@@ -347,6 +349,16 @@ export function aloneWorkflowText(): string {
   const owlChain = JSON.parse(readFileSync(join(APP_DIR, "role-bundle", "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
   const stages = Object.fromEntries(Object.entries(owlChain.stages).filter(([kind]) => SKELETONS["inspection-alone"].stages.some((pair) => pair.stage === kind)));
   return `${JSON.stringify({ ...owlChain, workflow: ALONE_WORKFLOW, skeleton: "inspection-alone", stages }, null, 2)}\n`;
+}
+/** The workflow file the run commits in the same work item's worktree beside that one, which no work item runs and the loaders refuse: the Owl Chain's file of the role bundle under the file's name, whose first stage names the model `REFUSED_MODEL`. The view "workflow-edit" opens it. */
+export const REFUSED_FILE = "agentory/workflows/team.json";
+/** A model the loaders refuse of a stage of a repository's own workflow. */
+export const REFUSED_MODEL = "claude-opus";
+/** The refused workflow's file as the run commits it, one key on a line, so the marked line is the key's. */
+export function refusedWorkflowText(): string {
+  const owlChain = JSON.parse(readFileSync(join(APP_DIR, "role-bundle", "workflows", "owl-chain.json"), "utf8")) as { stages: Record<string, object> };
+  const stages = Object.fromEntries(Object.entries(owlChain.stages).map(([kind, stage], at) => [kind, at === 0 ? { ...stage, model: REFUSED_MODEL } : stage]));
+  return `${JSON.stringify({ ...owlChain, workflow: "team", stages }, null, 2)}\n`;
 }
 /** The sentence the stopped chain of that work item says: the daemon's refusal of the whole Owl Chain's rows under the skeleton, as a chain that stopped outside a stage says it. */
 export const ALONE_SAYS = chainStoppedSays(skeletonRefusesSays("inspection-alone", { directory: `agentory/threads/${ALONE_RECORDS}`, review: "through the review chain" }));

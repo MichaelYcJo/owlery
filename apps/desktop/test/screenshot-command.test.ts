@@ -2,13 +2,15 @@
 // The cases of the screenshot command's own functions (./screenshots.ts),
 // which start no app and no process: the themes a run is asked for, the file of each view,
 // the run's folder, a PNG file's size, the pane a work item's events go to,
-// and the order of the scene's work items (./screenshots-scene.ts). The run
+// the order of the scene's work items and its refused workflow file
+// (./screenshots-scene.ts). The run
 // itself is ./screenshots.test.ts, and these cases are skipped where
 // `OWLERY_SCREENSHOTS` is `1`, as `pnpm run screenshots` sets it.
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { isModelChoice } from "../src/shared/stage-models";
 import { createdPane, pngSize, runFolder, shots, themesAsked } from "./screenshots";
-import { RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
+import { REFUSED_MODEL, refusedWorkflowText, RUN, STORED, WORK_ITEMS } from "./screenshots-scene";
 
 describe.skipIf(RUN)("the screenshot command, without the app", () => {
   it("captures the theme a first run opens in where no theme is asked for", () => {
@@ -25,6 +27,13 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
 
   it("stands the stored work items first among the run's work items, in their order, so their ids count from 1", () => {
     expect(WORK_ITEMS.slice(0, STORED.length).map(({ title }) => title)).toEqual(STORED);
+  });
+
+  it("commits, for the view workflow-edit, a workflow file one of whose stages names a model the loaders refuse, on a line of its own", () => {
+    expect(isModelChoice(REFUSED_MODEL)).toBe(false);
+    const { stages } = JSON.parse(refusedWorkflowText()) as { stages: Record<string, { model: string }> };
+    expect(Object.values(stages).filter(({ model }) => !isModelChoice(model)).map(({ model }) => model)).toEqual([REFUSED_MODEL]);
+    expect(refusedWorkflowText().split("\n").filter((line) => line.includes(REFUSED_MODEL)).map((line) => line.trim())).toEqual([`"model": "${REFUSED_MODEL}"`]);
   });
 
   it("refuses a name that is no theme's, and names it", () => {
@@ -52,6 +61,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-files-finding.png",
       "night-watch-dark-file-edit.png",
       "night-watch-dark-file-held.png",
+      "night-watch-dark-workflow-edit.png",
       "night-watch-dark-lapsed.png",
       "night-watch-dark-commits.png",
       "night-watch-dark-staging.png",
@@ -146,6 +156,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-files-finding.png",
       "night-watch-light-file-edit.png",
       "night-watch-light-file-held.png",
+      "night-watch-light-workflow-edit.png",
       "night-watch-light-lapsed.png",
       "night-watch-light-commits.png",
       "night-watch-light-staging.png",
@@ -229,7 +240,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(582);
+    expect(all).toHaveLength(588);
     expect(new Set(all.map((shot) => shot.file)).size).toBe(582);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
     expect(all[563]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
