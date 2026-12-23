@@ -242,11 +242,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(588);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(588);
+    expect(all).toHaveLength(594);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(594);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[569]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
-    expect(all.slice(570).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[575]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all.slice(576).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {
