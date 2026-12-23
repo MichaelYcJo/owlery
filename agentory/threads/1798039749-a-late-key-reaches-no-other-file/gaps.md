@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the repository-wide lint and the typecheck over the tree that merges | the broad run |
+| closed The whole suite, the repository-wide lint and the typecheck over the tree that merges | recorded in `trail/gate.md`: the broad run passed at `fe5d12b2a` |
 
 ## Not done
 

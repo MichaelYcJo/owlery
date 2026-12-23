@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite, the repository-wide lint and the typecheck at the work item's last commit | the broad run |
+| closed The desktop suite, the repository-wide lint and the typecheck at the work item's last commit | recorded in `trail/gate.md`: the broad run passed at `536ae2707` |
 
 ## Not done
 

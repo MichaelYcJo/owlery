@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| the whole suite, the repository-wide lint and the typecheck over the finished work | the broad run |
+| closed the whole suite, the repository-wide lint and the typecheck over the finished work | recorded in `trail/gate.md`: the broad run passed at `a63db2fef` |
 
 ## Not done
 

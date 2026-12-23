@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The built-app test files that read the changed paths and that neither phase ran, the rest of the suite, and the repository-wide checks of the gate | the broad run |
+| closed The built-app test files that read the changed paths and that neither phase ran, the rest of the suite, and the repository-wide checks of the gate | recorded in `trail/gate.md`: the broad run passed at `4b7690f7c` |
 
 ## Not done
 

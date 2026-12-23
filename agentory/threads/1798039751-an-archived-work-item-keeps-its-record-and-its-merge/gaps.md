@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The whole suite, the built-app files among it, the repository-wide lint and the typecheck over the finished change | the broad run: phases 2 and 3 each ran the typecheck, the files it changed and the files of the archive, the lists, the watch, the releases and the person's word |
+| closed The whole suite, the built-app files among it, the repository-wide lint and the typecheck over the finished change | recorded in `trail/gate.md`: the broad run passed at `ddd92a99f` |
 
 ## Not done
 
