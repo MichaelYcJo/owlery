@@ -238,14 +238,13 @@ describe("the dialog Open a release in the built app (A1)", () => {
     const plan = `document.getElementById("release-plan").textContent`;
     const says = `[...document.querySelectorAll("#release-releases > li > p:not([id^='release-word-'])")].map((sentence) => sentence.textContent)`;
     const lines = `[...document.querySelectorAll("#release-releases > li > ul > li > span")].map((line) => line.textContent)`;
-    // The count is of the `planRelease` messages the window sends for the version typed. The daemon refuses that plan before it calls `gh`, since release 0.8.0 holds release/next, so no call of the stand-in tells of it. A plan the dialog drops is asked again and adds to the count, as one it drops at a new `readAt` of the release's `close` does. The plan of release 0.8.0, which the dialog asks as it opens for the setup, names another version, so the count is the same whenever that one comes (#1707).
+    // The counts are of the `planRelease` messages the window sends for each version. The one of the version typed holds the plan the case keeps: the daemon refuses it before it calls `gh`, since release 0.8.0 holds release/next, so no call of the stand-in tells of it. A plan the dialog drops is asked again and adds to that count, as one it drops at a new `readAt` of the release's `close` does. The one of 0.8.0 holds the plan the dialog asks for the setup, once at an opening. Each message is counted as it is sent, so a late answer changes neither count (#1707).
     await app.evaluate(`(() => { window.plansAsked = []; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (said) { const message = JSON.parse(said); if (message.type === "planRelease") window.plansAsked.push(message.version); return send.call(this, said); }; })()`);
-    const plansAsked = (): Promise<number> => value<number>(`window.plansAsked.filter((version) => version === "0.9.0").length`);
+    const plansAsked = (): Promise<number[]> => value<number[]>(`["0.8.0", "0.9.0"].map((asked) => window.plansAsked.filter((version) => version === asked).length)`);
     await openDialog();
     await put("release-version", "0.9.0", "input");
     await app.until(`${plan} !== "" && !${plan}.startsWith("Asking")`, "the plan of the version typed");
     const planned = await text("release-plan");
-    expect(await plansAsked()).toBe(1);
     // Each read is the refresh's look, pressed once the window's earlier request has ended (./refresh-press.ts), and each changes what the row shows, so the lists reach the window.
     gh.fail("milestone-issues", 1, "HTTP 502: Bad Gateway");
     await pressRefresh(app, "page");
@@ -253,9 +252,9 @@ describe("the dialog Open a release in the built app (A1)", () => {
     gh.write("milestone-issues.json", [...[7, 8, 9, 10, 11].map((number) => ({ number, title: `Issue ${String(number)}`, html_url: `https://github.com/owner/project/issues/${String(number)}`, state: "open" })), { number: 5, title: "Issue 5", html_url: "https://github.com/owner/project/issues/5", state: "closed" }]);
     await pressRefresh(app, "page");
     await app.until(`${lines}.some((line) => line.startsWith("#11 ")) && !${says}.some((sentence) => sentence.startsWith("The latest read"))`, "the row with #11 read");
-    // A plan dropped at either draw reads "Asking what the release takes…" until the answer to its new ask comes, so once the plan reads as typed again a drop's ask stands in the count.
+    // A plan dropped at either draw reads "Asking what the release takes…" until the answer to its new ask comes, so once the plan reads as typed again a drop's ask stands in its count.
     await app.until(`${plan} === ${JSON.stringify(planned)}`, "the plan of the version typed after the two reads");
-    expect(await plansAsked()).toBe(1);
+    expect(await plansAsked()).toEqual([1, 1]);
     await app.click("#release-cancel");
   });
 
