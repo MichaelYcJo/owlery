@@ -49,25 +49,25 @@ The work has no handover: it has one phase, and no message, stored format or pro
 ## Rule changes
 
 - change
-  file: docs/product.md
-  section: File explorer and editor
-  from: The tab reads again where the work item's head or changes move or a pane of it changes its state, and at its "Refresh",
-  to: The tab reads again where the work item's head or changes move or a pane of it changes its state, and at its "Refresh". Where the read of a folder or of the file was refused, the tab reads that one again once the reason that holds the work item has changed since, as where the worktree's folder came back.
-- change
   file: docs/product.ko.md
   section: 파일 탐색기와 편집기
-  from: 탭은 작업 항목의 헤드나 변경이 움직이거나 그 작업의 터미널 칸이 상태를 바꿀 때, 그리고 "Refresh"를 누를 때 다시 읽고,
-  to: 탭은 작업 항목의 헤드나 변경이 움직이거나 그 작업의 터미널 칸이 상태를 바꿀 때, 그리고 "Refresh"를 누를 때 다시 읽습니다. 폴더나 파일을 읽지 못했다면, 작업 트리의 폴더가 돌아왔을 때처럼 작업을 붙드는 까닭이 그 뒤로 바뀌었을 때 읽지 못한 것만 다시 읽습니다.
-- change
-  file: docs/product.md
-  section: File explorer and editor
-  from: and a file open when one of them starts turns read-only in place with any unsaved text kept.
-  to: and a file open when one of them starts turns read-only in place with any unsaved text kept. The same holds while the worktree's folder is gone, except for a file with nothing unsaved that is read again meanwhile, as where the branch's head moved. Its place then says why the file cannot be read, until a later read draws it again. Neither loses the person's keyboard, so typing goes on in the text once the file can be edited again, unless the person moved the keyboard meanwhile.
+  from: 탭은 작업 항목의 헤드나 변경이 움직이거나 그 작업의 터미널 칸이 상태를 바꿀 때, 그리고 "Refresh"를 누를 때 다시 읽고, 다른 부분이 앞에 오면 사람이 고치고 저장하지 않은 파일의 글 말고는 아무것도 붙들지 않습니다.
+  to: 탭은 작업 항목의 헤드나 변경이 움직이거나 그 작업의 터미널 칸이 상태를 바꿀 때, 그리고 "Refresh"를 누를 때 다시 읽습니다. 폴더나 파일을 읽지 못했다면, 작업 트리의 폴더가 돌아왔을 때처럼 작업을 붙드는 까닭이 그 뒤로 바뀌었을 때 읽지 못한 것만 다시 읽습니다. 다른 부분이 앞에 오면 사람이 고치고 저장하지 않은 파일의 글 말고는 아무것도 붙들지 않습니다.
 - change
   file: docs/product.ko.md
   section: 파일 탐색기와 편집기
   from: 파일이 열려 있을 때 그중 하나가 시작되면 파일은 그 자리에서 읽기 전용이 되고, 저장하지 않은 글은 그대로 남습니다.
   to: 파일이 열려 있을 때 그중 하나가 시작되면 파일은 그 자리에서 읽기 전용이 되고, 저장하지 않은 글은 그대로 남습니다. 작업 트리의 폴더가 없는 동안에도 같습니다. 다만 저장하지 않은 글이 없는 파일을 브랜치의 헤드가 움직였을 때처럼 그동안 다시 읽게 되면, 나중에 다시 읽혀 그려질 때까지 읽지 못한 까닭이 그 자리에 나옵니다. 어느 쪽이든 사람의 키보드를 잃지 않으므로, 그사이 사람이 키보드를 옮기지 않았다면 파일을 다시 고칠 수 있게 되었을 때 글에 이어서 칠 수 있습니다.
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: The tab reads again where the work item's head or changes move or a pane of it changes its state, and at its "Refresh", and once another part comes in front it holds nothing but the text of a file the person edited and has not saved.
+  to: The tab reads again where the work item's head or changes move or a pane of it changes its state, and at its "Refresh". Where the read of a folder or of the file was refused, the tab reads that one again once the reason that holds the work item has changed since, as where the worktree's folder came back. Once another part comes in front it holds nothing but the text of a file the person edited and has not saved.
+- change
+  file: docs/product.md
+  section: File explorer and editor
+  from: - **A person edits and saves a file in the Files tab while nothing changes the work item, and a save of a tracked file is a hand commit.** While the work item's chain runs, a session of it works, or a pane's stage or the worktree's broad gate stands, a file is drawn read-only and its head says why, and a file open when one of them starts turns read-only in place with any unsaved text kept.
+  to: - **A person edits and saves a file in the Files tab while nothing changes the work item, and a save of a tracked file is a hand commit.** While the work item's chain runs, a session of it works, or a pane's stage or the worktree's broad gate stands, a file is drawn read-only and its head says why, and a file open when one of them starts turns read-only in place with any unsaved text kept. The same holds while the worktree's folder is gone, except for a file with nothing unsaved that is read again meanwhile, as where the branch's head moved. Its place then says why the file cannot be read, until a later read draws it again. Neither loses the person's keyboard, so typing goes on in the text once the file can be edited again, unless the person moved the keyboard meanwhile.
 
 ## Removes
 
