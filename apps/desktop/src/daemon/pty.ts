@@ -1,3 +1,4 @@
+import { writeSync } from "node:fs";
 import * as pty from "node-pty";
 
 export interface SpawnOptions {
@@ -112,7 +113,28 @@ export class TerminalSession {
     this.proc.resize(Math.max(1, cols), Math.max(1, rows));
   }
 
+  /**
+   * Signals the process, and writes Control-Q, which resumes output a person
+   * stopped with Control-S, unless the program set its terminal otherwise
+   * (`docs/architecture.md` *Overall layout*). The patch of node-pty
+   * (`patches/`) makes a pane's process wait at its end until its output is
+   * read, and a stopped terminal gives a reader none, so without the resume a
+   * process with output left would not end.
+   *
+   * The byte is written within this call, while the descriptor is still the
+   * terminal's: node-pty's own write runs later, on another thread, by when the
+   * descriptor may be closed and its number another file's. A write the
+   * terminal refuses is dropped.
+   */
   kill(): void {
     this.proc.kill();
+    // Members node-pty's types do not name. The library destroys the socket, which closes the descriptor, on this thread, so it cannot close during this call.
+    const { fd, _socket } = this.proc as unknown as { fd: number; _socket: { destroyed: boolean } };
+    if (_socket.destroyed) return;
+    try {
+      writeSync(fd, "\x11");
+    } catch {
+      // Such as `EIO` where the process has gone, or `EAGAIN` where the terminal's input is full, as the descriptor does not block.
+    }
   }
 }
