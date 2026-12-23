@@ -2,7 +2,7 @@
 // The built app's role bundle and the built app's notices: the bundle a build
 // writes at dist/bundle, what the built daemon launches a role session and a
 // Claude Code pane on the Owl Chain with, and what the window's status line
-// says of an old CLI and of a repositories file the daemon kept. Each case
+// says of an old CLI and of the files the daemon kept aside. Each case
 // builds the app, or starts the built daemon or the built app. The bundle's
 // text in the tree stands in `role-bundle-texts.test.ts`,
 // `role-bundle-frame.test.ts` and `role-bundle-review.test.ts`, and the case of
@@ -319,19 +319,24 @@ describe("the built app's notice of an old CLI", () => {
   });
 });
 
-// The window's status line against the daemon the app starts on a run folder whose `repositories.json` holds no JSON.
-describe("the built app's notice of a kept repositories file", () => {
-  it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` it could not read", async () => {
+// The window's status line against the daemon the app starts on a run folder whose `repositories.json` and `accounts.json` hold no JSON.
+describe("the built app's notice of the files kept aside", () => {
+  it("says in the status line, drawn as a notice, where the daemon kept a `repositories.json` and an `accounts.json` it could not read, the repositories first, and both stand under those names", async () => {
+    const unread = { repositories: "{ not json", accounts: "[ not json" };
     // The login shell names no CLI, so the person's own Claude Code is not read.
-    const app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { writeRun: (runDir) => writeFileSync(join(runDir, "repositories.json"), "{ not json", { mode: 0o600 }) });
+    const app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { writeRun: (runDir) => Object.entries(unread).forEach(([stem, text]) => writeFileSync(join(runDir, `${stem}.json`), text, { mode: 0o600 })) });
     let left: number[];
     try {
-      // The stamp is the daemon's own clock, so the sentence is matched up to the kept file's name and from its end.
-      const opening = `Owlery could not read its list of repositories, so it kept the file as ${join(app.userData, "run", "repositories-unread-")}`;
-      const closing = ".json and started with none. Nothing in that file was changed.";
-      await app.until(`document.getElementById("status")?.textContent?.startsWith(${JSON.stringify(opening)}) === true`, "the notice of the kept file");
-      const said = await app.evaluate(`({ notice: document.getElementById("status").classList.contains("notice"), closing: document.getElementById("status").textContent.endsWith(${JSON.stringify(closing)}) })`);
-      expect(said).toEqual({ notice: true, closing: true });
+      await app.until(`document.getElementById("status")?.textContent?.startsWith("Owlery could not read its list of repositories") === true`, "the notice of the kept files");
+      // The stamp is the daemon's own clock, so the names are read from the disk.
+      const runDir = join(app.userData, "run");
+      const kept = (stem: string): string => join(runDir, readdirSync(runDir).find((name) => name.startsWith(`${stem}-unread-`)) ?? "");
+      const said = await app.evaluate(`({ notice: document.getElementById("status").classList.contains("notice"), text: document.getElementById("status").textContent })`);
+      expect(said).toEqual({
+        notice: true,
+        text: `Owlery could not read its list of repositories, so it kept the file as ${kept("repositories")} and started with none. Nothing in that file was changed. Owlery could not read its list of accounts, so it kept the file as ${kept("accounts")} and started with System default alone. Nothing in that file was changed. A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again.`,
+      });
+      expect({ repositories: readFileSync(kept("repositories"), "utf8"), accounts: readFileSync(kept("accounts"), "utf8") }).toEqual(unread);
     } finally {
       left = await app.stop();
     }

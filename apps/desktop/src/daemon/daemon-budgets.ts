@@ -12,6 +12,7 @@ import { BudgetsStore } from "./budgets";
 /** The options of the daemon the budgets read, each as `daemon.ts#DaemonOptions` states it. */
 export interface BudgetsOptions {
   runDir?: string;
+  now?: () => number;
 }
 
 /** The acts of other subjects the budgets call, by name. */
@@ -30,7 +31,7 @@ export class BudgetsSubject {
   private readonly broadcastInbox: BudgetsUses["broadcastInbox"];
 
   constructor(options: BudgetsOptions, uses: BudgetsUses) {
-    this.store = new BudgetsStore(options.runDir);
+    this.store = new BudgetsStore(options.runDir, options.now);
     this.send = uses.send;
     this.broadcast = uses.broadcast;
     this.broadcastInbox = uses.broadcastInbox;

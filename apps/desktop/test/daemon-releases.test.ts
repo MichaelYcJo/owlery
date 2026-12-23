@@ -37,6 +37,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { DESTINATION_LABELS, ROUTE_OPTIONS } from "../src/shared/protocol-route";
 import { noted } from "./chain-roles";
 import { cleanups, client, daemon } from "./daemon-run";
+import { heldRelease } from "./held-release";
 import { git, runs, temporaryRepository, writeStore } from "./repositories";
 import { TITLE, milestone, releaseGh, viewed } from "./release-gh";
 import { until } from "./waits";
@@ -554,13 +555,34 @@ describe("a release opened from a milestone's issues", () => {
     expect(JSON.parse(readFileSync(join(runDir, RELEASES_FILE), "utf8")).releases.map((release: Release) => release.answers.releaseMerge.words)).toEqual([granted.words, releaseMergeWords("person", "main"), granted.words, earlier.words, "Owlery merges it into main and tags it when the release closes, once every check of its pull request has passed, Owlery's inspection among them"]);
   });
 
-  it("keeps aside a releases.json it cannot read, starts with no release, and says so in ready", async () => {
+  it("keeps aside a releases.json it cannot read, starts with no release, and says so in ready, to the dialog and to the status line", async () => {
     const { runDir, options } = await releasing();
     writeFileSync(join(runDir, RELEASES_FILE), "{ not json");
     const { url } = await daemon(options);
     const ready = await (await client(url)).message("ready");
     expect(ready.releases).toEqual([]);
     expect(ready.releasesNotice).toMatch(/^Owlery could not read its list of releases, so it kept the file as .*releases-unread-[0-9TZ]+\.json and started with none\./u);
+    // The status line says it too, whether or not the dialog is opened.
+    expect(ready.storeNotice).toBe(ready.releasesNotice);
+  });
+
+  it.each([["states no counts", "{ not json"], ["states its counts", JSON.stringify({ nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, repositories: 4 })]])("joins a release it keeps to no repository added while a list of repositories that %s is unread, and to its own once that list is back (A25)", async (_kind, unread) => {
+    const { repo, d, runDir, options } = await releasing({}, [heldRelease()]);
+    await d.close();
+    const list = join(runDir, "repositories.json");
+    const listed = readFileSync(list);
+    writeFileSync(list, unread);
+    const { daemon: second, url } = await daemon(options);
+    const c = await client(url);
+    expect((await c.message("ready")).releases?.map((release) => release.repo)).toEqual([null]);
+    c.send({ type: "addRepository", requestId: 901, folder: repo });
+    await c.message("done", (m) => m.requestId === 901);
+    const inbox = await c.message("inbox", (m) => m.repositories.length === 1);
+    expect([inbox.repositories.map(({ folder }) => folder), inbox.releases?.map((release) => release.repo)]).toEqual([[repo], [null]]);
+    await second.close();
+    writeFileSync(list, listed);
+    const { url: last } = await daemon(options);
+    expect((await (await client(last)).message("ready")).releases?.map((release) => release.repo)).toEqual([repo]);
   });
 });
 

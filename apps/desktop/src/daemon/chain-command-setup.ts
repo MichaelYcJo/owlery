@@ -17,8 +17,8 @@ import { earlierRecordsSays, migrateRecords, planMigration } from "./records-mig
 import { repositoryFileText } from "./repository-file";
 import { Ledger } from "./ledger";
 import { ModelOutcomes } from "./model-outcomes";
-import { StageModelsStore, modelRecord, stagesInForce } from "./stage-models";
-import { StageRangesStore } from "./stage-ranges";
+import { modelRecord, personalDefaults, stagesInForce } from "./stage-models";
+import { personalRanges } from "./stage-ranges";
 import { DIRECT_SAYS } from "./pane-chain";
 import { type StoredAnswer, askRoute } from "./turn-socket";
 import { declaredDirectory } from "./stages-before-build";
@@ -281,9 +281,7 @@ export async function models(context: CommandContext, args: readonly string[]): 
   parsed(args, []);
   const at = await here(context);
   const workflow = await workflowHere(context, at);
-  const store = new StageModelsStore(runFolder(context));
-  const ranges = new StageRangesStore(runFolder(context));
-  const stages = stagesInForce(workflow, await routedHere(at), (stage) => store.get(stage), (stage) => ranges.get(stage));
+  const stages = stagesInForce(workflow, await routedHere(at), personalDefaults(runFolder(context)), personalRanges(runFolder(context)));
   const repo = await repositoryOf(at.worktree);
   const { record, unnamed } = modelRecord(new Ledger(runFolder(context)).readRepository(repo).entries, new ModelOutcomes(runFolder(context)).ofRepository(repo));
   return { stages, record, unnamed };

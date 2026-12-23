@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { noBudget } from "../shared/budgets";
 import type { ModelChoice } from "../shared/stage-models";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { accountFor, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
+import { SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
 import { type HeadlessInfo, NO_WORK_ITEM } from "../shared/protocol-sessions";
 import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { RoleStage } from "../shared/protocol-roles";
@@ -107,7 +107,7 @@ export interface RoleSessionsUses {
   /** What each chain that waits for its sessions to end asks again at each change of a session. */
   idleWaits: ReadonlySet<() => void>;
   /** The acts of the accounts the role sessions call. */
-  accountsSubject: Pick<AccountsSubject, "accountSetting" | "furnish" | "foldersOf" | "loggedUsage" | "broadcastAccounts">;
+  accountsSubject: Pick<AccountsSubject, "accountFor" | "accountSetting" | "furnish" | "foldersOf" | "loggedUsage" | "broadcastAccounts">;
   /** The acts of the machine the role sessions call. */
   machine: Pick<MachineSubject, "agentsCap" | "agentsRunning" | "settleHold" | "agentsCounted">;
   /** The check that no process runs a conversation. */
@@ -628,7 +628,7 @@ export class RoleSessionsSubject {
       name = resolve;
     });
     // Through an adapter that declares no accounts a session runs under the agent's default login whatever setting is nearest, so it is launched under none.
-    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(own, item ?? { accountId: null }, repository, this.accounts.defaultId()) : null;
+    const accountId = this.options.roleAdapter.features.includes("accounts") ? this.accountsSubject.accountFor(own, item ?? { accountId: null }, repository) : null;
     // The budgets are read before anything of the session is made, so a work item with nothing left of its budget begins none.
     const hold = this.holdOf(item, role, accountId);
     if ("refused" in hold) throw new BudgetReached(hold.refused);

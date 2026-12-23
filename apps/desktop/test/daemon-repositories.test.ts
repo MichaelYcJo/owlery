@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import type { MachineReader } from "../src/daemon/machine";
 import { git, temporaryRepository } from "./repositories";
 import { ASLEEP, FIRST_BLOCK, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
 
@@ -124,7 +125,7 @@ describe("repositories", () => {
     expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8"))).toMatchObject({ nextRepositoryId: 2, repositories: [{ id: 1, folder: repo, workItems: [] }] });
   });
 
-  it("keeps aside a `repositories.json` it cannot read, writes a new one beside it that goes on from the refused file's counts, and says where the file was kept in each `ready`", async () => {
+  it("keeps aside a `repositories.json` it cannot read, writes a new one beside it that gives none of the refused file's ids, and says where the file was kept in each `ready`", async () => {
     const { repo, root, base } = repository();
     const runDir = join(base, "run");
     mkdirSync(runDir);
@@ -140,12 +141,55 @@ describe("repositories", () => {
     const kept = join(runDir, "repositories-unread-20261126T123005Z.json");
     expect(readFileSync(kept, "utf8")).toBe(refused);
     expect(readdirSync(runDir).filter((name) => name.startsWith("repositories")).sort()).toEqual(["repositories-unread-20261126T123005Z.json", "repositories.json"]);
-    // The repository takes the id the refused file's count gives, and not one that file already gave.
-    expect(JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8"))).toMatchObject({ nextRepositoryId: 3, repositories: [{ id: 2, folder: repo, workItems: [] }] });
+    // The repository takes an id no count reaches, and not the next one of the refused file, which that file gives once it is put back.
+    const { repositories } = JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { id: number }[] };
+    expect(repositories).toMatchObject([{ folder: repo, workItems: [] }]);
+    expect(repositories[0]!.id).toBeGreaterThanOrEqual(2 ** 40);
     const notice = `Owlery could not read its list of repositories, so it kept the file as ${kept} and started with none. Nothing in that file was changed.`;
     expect(ready.storeNotice).toBe(notice);
     // The notice stands while the daemon runs, a change of the store notwithstanding: a window that connects later is told too.
     expect((await (await client(url)).message("ready")).storeNotice).toBe(notice);
+  });
+
+  it("says in one text of `ready` each file it could not read at its start, the repositories first and the accounts second, and says nothing once a later start reads the new files", async () => {
+    const { base, root } = repository();
+    const runDir = join(base, "run");
+    mkdirSync(join(runDir, "unsaved-edits"), { recursive: true });
+    const names = ["repositories", "accounts", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9", "budgets", "limits", "stage-models", "stage-ranges", "keep-awake", "ready-worktrees", "last-look", "record-times", "agent-memory"];
+    // One file of settings reads in part, and what it reads holds.
+    const texts = names.map((name) => (name === "stage-models" ? JSON.stringify({ round: "sonnet", inspection: "later" }) : "{ not json"));
+    names.forEach((name, at) => writeFileSync(join(runDir, `${name}.json`), texts[at]!));
+    // A daemon given no reader of the machine reads no `agent-memory.json`.
+    const machine: MachineReader = { read: () => ({ memoryBytes: 1, cores: 1, performanceCores: 1, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
+    const options = { runDir, worktreesRoot: root, machine, now: () => Date.UTC(2026, 10, 26, 12, 30, 5) };
+    const { daemon: first, url } = await daemon(options);
+    const { storeNotice, stageModels } = await (await client(url)).message("ready");
+    expect(stageModels?.stages.flatMap(({ pair, personal }) => (personal === null ? [] : [[pair.stage, personal]]))).toEqual([["round", "sonnet"]]);
+    const kept = names.map((name) => join(runDir, `${name}-unread-20261126T123005Z.json`));
+    const sentence = (what: string, at: number, started = "none"): string => `Owlery could not read ${what}, so it kept the file as ${kept[at]!} and started with ${started}. Nothing in that file was changed.`;
+    expect(storeNotice).toBe([
+      sentence("its list of repositories", 0),
+      `${sentence("its list of accounts", 1, "System default alone")} A repository or a work item set to one of those accounts keeps that setting, and runs under System default until you choose another account or Owlery reads that list again.`,
+      sentence("its list of releases", 2),
+      sentence("its list of pending comments", 3),
+      sentence("its list of the panes whose conversations can be resumed", 4),
+      sentence("the unsaved edit of work item 7", 5, "no unsaved edit of it"),
+      sentence("the unsaved edit of work item 9", 6, "no unsaved edit of it"),
+      sentence("the budgets you set", 7),
+      sentence("the limits you set for this machine", 8),
+      sentence("all of the default models you set for the stages", 9, "those it could read"),
+      sentence("the model ranges you set for the stages", 10),
+      sentence("your choice of when to keep the Mac awake", 11, '"While an agent works"'),
+      sentence("its list of the repositories that keep a worktree ready", 12),
+      sentence("its note of when you last looked", 13),
+      sentence("the times it first read each decision and question at", 14, "none, so the age of each starts again"),
+      sentence("its measurements of the agents' memory", 15),
+    ].join(" "));
+    expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual(texts);
+    await first.close();
+    const { url: again } = await daemon(options);
+    expect((await (await client(again)).message("ready")).storeNotice).toBeUndefined();
+    expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual(texts);
   });
 
   it("adds a repository it keeps no second time: the second add is answered, and no inbox follows it", async () => {

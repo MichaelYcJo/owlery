@@ -68,7 +68,7 @@ describe("the store of the unsaved edits", () => {
     expect(again.workItemIds().sort()).toEqual([7, 8]);
     expect(again.get(7)).toEqual(README);
     expect(again.pathOf(8)).toBe("docs/README.md");
-    expect(again.keptAs()).toEqual([]);
+    expect(again.setAside()).toEqual([]);
   });
 
   it("lets a work item's edit go with its file and says whether it held one, and a store started after reads none (H4)", () => {
@@ -101,7 +101,7 @@ describe("the store of the unsaved edits", () => {
     expect(JSON.parse(readFileSync(fileOf(runDir, 7), "utf8"))).toEqual(ENV);
   });
 
-  it("keeps aside a file that holds no JSON, and one whose shape this build does not read, as <work item id>-unread-<UTC time>.json, holds no edit of its work item, says where the file went in its log, and reads the other work items' files (U15)", () => {
+  it("keeps aside a file that holds no JSON, and one whose shape this build does not read, as <work item id>-unread-<UTC time>.json, holds no edit of its work item, says where the file went in its log and to a person, the work item by its title where it is given one, and reads the other work items' files (U15)", () => {
     const runDir = runFolder();
     const said = logged();
     const folder = join(runDir, UNSAVED_EDITS_FOLDER);
@@ -116,14 +116,16 @@ describe("the store of the unsaved edits", () => {
     };
     for (const [id, text] of Object.entries(unread)) writeFileSync(join(folder, `${id}.json`), text);
     writeFileSync(join(folder, "7.json"), JSON.stringify(README));
-    const store = new UnsavedEditStore(runDir, () => NOON);
+    const store = new UnsavedEditStore(runDir, () => NOON, (id) => (id === 2 ? "Fix the login" : undefined));
     expect(store.workItemIds()).toEqual([7]);
     for (const id of [1, 2, 3, 4, 5, 6]) expect(store.get(id), unread[id]).toBeNull();
     const kept = [1, 2, 3, 4, 5, 6].map((id) => join(folder, `${String(id)}-unread-20261218T120000Z.json`));
-    expect(store.keptAs()).toEqual(kept);
+    expect(store.setAside().map(({ keptAs }) => keptAs)).toEqual(kept);
     expect(readFileSync(kept[0]!, "utf8")).toBe("{ not json");
     expect(readdirSync(folder).sort()).toEqual([...kept.map((path) => path.slice(folder.length + 1)), "7.json"].sort());
-    expect(said[0]).toBe(`Owlery could not read the unsaved edit of work item 1, so it kept the file as ${kept[0]!} and keeps no edit of the work item.`);
+    expect(said[0]).toBe(`Owlery could not read the unsaved edit of work item 1, so it kept the file as ${kept[0]!} and started with no unsaved edit of it. Nothing in that file was changed.`);
+    expect(said[1]).toBe(`Owlery could not read the unsaved edit of the work item "Fix the login", so it kept the file as ${kept[1]!} and started with no unsaved edit of it. Nothing in that file was changed.`);
+    expect(store.setAside().map(({ says }) => says)).toEqual(said);
     expect(said).toHaveLength(6);
     // A store started after reads the kept-aside files as no work item's, and writes a new edit of the work item beside them.
     const again = new UnsavedEditStore(runDir, () => NOON);
@@ -169,8 +171,10 @@ describe("the store of the unsaved edits", () => {
     const said = logged();
     const store = new UnsavedEditStore(runDir, () => NOON);
     expect(store.workItemIds()).toEqual([8]);
-    expect(store.keptAs()).toEqual([]);
-    expect(said[0]).toMatch(/^Owlery could not read the unsaved edit of work item 7 at .*7\.json, nor move it aside, so it keeps no edit of the work item past its end: EACCES/u);
+    const says = `Owlery could not read the unsaved edit of work item 7 at ${join(folder, "7.json")}, nor move it aside. The file stays as it is, and no unsaved edit of the work item is kept once the daemon stops.`;
+    expect(store.setAside()).toEqual([{ refused: join(folder, "7.json"), keptAs: null, partly: false, says }]);
+    expect(said).toHaveLength(1);
+    expect(said[0]?.startsWith(`${says} The move failed: EACCES`)).toBe(true);
     chmodSync(folder, 0o700);
     store.keep(7, ENV);
     expect(store.get(7)).toEqual(ENV);
@@ -191,6 +195,9 @@ describe("the store of the unsaved edits", () => {
     expect(blocked.get(7)).toEqual(README);
     expect(readFileSync(join(runDir, UNSAVED_EDITS_FOLDER), "utf8")).toBe("a file where the folder stands");
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/^Owlery could not read its unsaved edits at .*, so it started with none and keeps none past its end: ENOTDIR/u);
+    const at = join(runDir, UNSAVED_EDITS_FOLDER);
+    const says = `Owlery could not read its unsaved edits in ${at}. The folder stays as it is, and no unsaved edit is kept once the daemon stops.`;
+    expect(blocked.setAside()).toEqual([{ refused: at, keptAs: null, partly: false, says }]);
+    expect(said[0]?.startsWith(`${says} The read failed: ENOTDIR`)).toBe(true);
   });
 });

@@ -168,6 +168,40 @@ describe("bringing a conversation into a work item", () => {
     expect((await staying.launches(id, 3))[2]).toContain(`--resume '${MAIN}'`);
   });
 
+  it("starts a pane, brings a conversation in and resumes a pane that ran under an account it no longer keeps, each under System default, where it cannot read `accounts.json` and the work item is set to that account (A16 of #281)", async () => {
+    const at = place([]);
+    const staying = stayingShell();
+    // The adapter keeps every conversation under every folder, so the account each start names is the one its settings give.
+    const roleAdapter = fakeAdapter({ defaultLoginFolder: at.config });
+    delete roleAdapter.keepsConversation;
+    const first = await resuming(at, staying.shell, { roleAdapter });
+    const other = await secondAccount(first.c, join(at.made.base, "Handed"), 1);
+    const { workItemId } = await claudePane(first.c, at.made, 2);
+    first.c.send({ type: "setWorkItem", requestId: 4, id: workItemId, accountId: other });
+    expect(await answer(first.c, 4)).toEqual({ type: "done", requestId: 4 });
+    first.c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 5, workItemId });
+    const under = await brought(first.c, 5);
+    if (under.type !== "started") throw new Error(under.message);
+    expect(under.session.accountId).toBe(other);
+    await staying.launches(under.session.id, 1);
+    first.d.agentEvent(under.session.id, "UserPromptSubmit", { session_id: WORK });
+    first.d.agentEvent(under.session.id, "Stop", { session_id: WORK });
+    await first.d.close();
+
+    writeFileSync(join(at.runDir, "accounts.json"), "{ not json");
+    logged();
+    const { c } = await resuming(at, staying.shell, { roleAdapter });
+    c.send({ type: "start", kind: "claude", cols: 80, rows: 24, requestId: 1, workItemId });
+    expect(await brought(c, 1)).toMatchObject({ type: "started", session: { accountId: 0 } });
+    c.send({ type: "bringIn", requestId: 2, workItemId, conversation: MAIN, cols: 80, rows: 24 });
+    expect(await brought(c, 2)).toMatchObject({ type: "started", session: { accountId: 0 } });
+    const ended = await c.until(() => c.messages.find((m) => m.type === "ready")?.sessions.find((session) => session.accountId === other));
+    await until(c, ended.id, (session) => session.resume?.can === true);
+    c.send({ type: "resume", requestId: 3, id: ended.id });
+    expect(await answer(c, 3)).toEqual({ type: "done", requestId: 3 });
+    expect((await until(c, ended.id, (session) => session.alive)).accountId).toBe(0);
+  });
+
   it("refuses, with a sentence and nothing started, a conversation no kept account's folder keeps and one a live pane runs before it asks the live listing, one the live listing names, a listing that cannot be read, an archived work item and a work item whose branch is gone, and what changed while the listing ran, and of two bring-ins of one conversation sent at once starts one (S12, S7, S8)", async () => {
     const at = place([]);
     const staying = stayingShell();
