@@ -15,7 +15,7 @@
 | The two new modules, and no unit added to `forward.ts` or `discovery.ts` | None found | chosen: each is a new subject |
 | #1271 and #1084 in one pull request | One larger review | chosen: each phase is one crafter's spawn, and both write the same section of the documents. Where the run has to cut, phase 1 merges first and phase 2 follows as #1084's own |
 | How often a refused daemon is started again inside the wait | None that a reader meets: the wait's length is the bound | left to the build: the person sees the same load and no program reads the pace. It is no tighter than one start at a time |
-| The words of the refused daemon's line, of A7's message, and of a line a second app may write to its standard error | None beyond what H1, A7 and B1 state | left to the build: the app reads the code and not the words, and the documents quote none of them |
+| The words of the refused daemon's line, of A7's message, of a line a second app may write to its standard error, and of the dialog of B10 | None beyond what H1, A7 and B1 state | left to the build: the app reads the code and not the words, and the documents quote none of them |
 | Which layer and file each case stands in, beyond the four files `## Rule changes` names | None | left to the build: `scripts/layers.mjs` refuses a file whose layer is too light |
 | How the second app stops the rest of `main.ts` from running | A window or a write under `run/` before the exit would break B1 | left to the build: B1 holds the result, and nothing reads the way |
 | Each further place, outside the policy root, that states that two daemons can run on a folder or that a second app opens | A sentence that stays false after the change | left to the build: the round reads what was found in `trail/phases/phase-N.md` under `## What this phase found` |
@@ -44,6 +44,7 @@ No item of the release waits for this one.
 
 - A new file, `daemon.lock`, stands in the run folder. Nothing migrates, and an earlier build ignores it.
 - `pnpm start` in one checkout while the app of another checkout runs now brings that app forward, since both use one user data folder. A start that needs its own app passes `--user-data-dir`.
+- A person who opens Owlery on a folder in which it can make no lock reads a dialog and gets no window. Before, the window opened where the daemon's folder still took files.
 - No new dependency, setting or environment variable.
 
 ## Judgments of the run

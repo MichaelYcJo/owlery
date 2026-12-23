@@ -55,6 +55,11 @@ ipcMain.handle(Channel.restartUpdate, (): Promise<UpdateRestart | null> => insta
 // expects FORWARD. The cases of `stays` call `restarts` with a restart that calls `quitsIntoUpdate` and answers.
 ```
 
+```aicd
+verdict: fixed dd8d3e2b3
+answer: `singleInstance` registers the `second-instance` listener itself, through the `on` its lock gained, so `main.ts` has no line of its own to lose, and the logic cases hand each open in through that listener with the open as the fourth argument. Taking the listener out and handing on `undefined` are both red in `single-instance.test.ts`. `stays` and its call in the update's handler are kept, in place of the snippet's `restarts`, since a wrapper in the module would leave its call in `main.ts` as unheld as before. A new case of `single-instance-app.test.ts` has Electron's updater say `before-quit-for-update` in the running app, reads that the lock went, asks for the restart through the window's page and reads that the lock is back. It is red without `instance.stays()`, and red without the listener of `before-quit-for-update`, which is now set in every build and not only in one that updates itself. The sentence of `trail/phases/phase-2.md` on three seams no case holds was true of its commit, and at HEAD the window's coming forward on the screen (Q1) is the one left of the three.
+```
+
 ### 2. The release note says that `pnpm start` shows the Owlery that already runs, and beside an installed Owlery it opens a second app
 
 ```aicd
@@ -68,6 +73,11 @@ Why it matters: the fragment becomes the release's note. An app started from a c
 
 ```markdown
 - **From a checkout, `pnpm start` shows the app that another `pnpm start` already runs, from whichever checkout.** Pass `--user-data-dir` with another folder to start one beside it. An installed Owlery keeps its data in a folder of its own, so the two run beside each other as before.
+```
+
+```aicd
+verdict: fixed dd8d3e2b3
+answer: The changelog says that `pnpm start` shows the app another `pnpm start` already runs, and that an installed Owlery and a checkout's app run beside each other. `git grep -n -F "pnpm start"` over the work item, both READMEs and `docs` prints no other sentence that says otherwise: `frame/plan.md` *Operational impact* and `frame/grounding.md` speak of checkouts, the two editions of `docs/testing.md` of what builds `dist/`, and the two editions of `docs/architecture.md` of the folder the checkouts share.
 ```
 
 ### 3. A person told to end the background process in Activity Monitor can choose "Quit" there, and a process that does not answer does not end at it
@@ -88,6 +98,11 @@ In the probe the built daemon under SIGSTOP, and a process with the same kind of
 const [which, end] = holder === undefined ? ["", "restart the Mac"] : [` It is process ${holder}.`, `end process ${holder} with "Force Quit" in Activity Monitor`];
 // changelog.md:9, in place of "end the process with that number in Activity Monitor":
 //   end the process with that number with "Force Quit" in Activity Monitor
+```
+
+```aicd
+verdict: fixed dd8d3e2b3
+answer: The window's message, the case that pins it and the changelog name "Force Quit", and the comment of `silentSays` says why. The case is red on the code before. `git grep -n -F "Activity Monitor"` still prints the measurements' comments, which name the tool that shows memory, and `trail/phases/phase-1.md`, which records the words at its own commit.
 ```
 
 ### 4. Owlery opened from Finder on a user data folder it cannot write into ends with no window and no word
@@ -129,6 +144,11 @@ export function unwritableSays(userData: string): string {
 }
 ```
 
+```aicd
+verdict: fixed dd8d3e2b3
+answer: A refused start reads what Electron's lock left in the folder, in place of the folder's permissions. A running app has the lock where `SingletonLock` names a living process of the person's that is not the start itself and something stands where `SingletonSocket` leads. Otherwise a person's start shows a dialog, and a background start writes the same words on standard error. `test_tmp_left.mjs`, with Electron alone, gave no `SingletonLock` for an unwritable folder and for a lock Electron could not finish, and the old link for a stale lock it could not remove, while a running app's link and socket stood, also once its folder could no longer be written. The words name no cause: they say that the lock was not taken, that no running Owlery of the person's was found to have it, and what to check. One logic case holds each way to tell the two apart, and an app case starts the built app in the background on an unwritable folder. The rule in both editions, the module's comments and the changelog say so. Unverified: that the dialog shows on the screen and that `main.ts` hands it to Electron, which a person's start on such a folder answers, and a disk with no space left. `gaps.md` names the two starts that still show no dialog. The sentence of `trail/phases/phase-2.md` that a person who opens it from the Finder sees nothing was true of its commit, and at HEAD a dialog is shown.
+```
+
 ### 5. A copy of a running app's user data folder leads a start on it to the original app, against the module's comment and the line the start prints
 
 ```aicd
@@ -163,6 +183,11 @@ docs/architecture.ko.md:83, "… 자기 사용자 데이터 폴더를 지정해 
 앱이 도는 동안 복사한 사용자 데이터 폴더에는 그 앱의 잠금도 들어 있으므로, 사본에서 `SingletonLock`, `SingletonCookie`, `SingletonSocket`을 지우기 전에는 사본으로 연 앱도 원래 앱으로 넘어갑니다.
 ```
 
+```aicd
+verdict: fixed b23ceffad
+answer: The module's comment, the line a refused start prints where a running app has the lock, the rule in both editions and the changelog say that a copy made while an app runs holds that app's lock, and which three links to remove. Each but the printed line limits it to while that app runs, since the round's P2 shows a dead process's lock taken over. The printed line stands only where such an app was found. The searches of the `evidence:` line print the corrected places and `frame/design.md` *Rule changes*, which the orchestrator writes from the diff.
+```
+
 ### 6. The rule an agent opens to start the app does not say that the start needs a user data folder of its own
 
 ```aicd
@@ -182,6 +207,11 @@ Such a start also passes `--user-data-dir` with a folder of its own: on the fold
 
 docs/architecture.ko.md:817, 굵은 문장 뒤
 이때 `--user-data-dir`로 자기 폴더도 지정합니다. 모든 체크아웃이 함께 쓰는 폴더에서는 이미 도는 앱이 있으면 아무것도 시작하지 않고, 없으면 사람이 돌린 `pnpm start`가 창을 열지 못하게 막습니다([전체 구성](#전체-구성)).
+```
+
+```aicd
+verdict: fixed dd8d3e2b3
+answer: The bullet of *Measure before building* in both editions asks for `--user-data-dir` with a folder of the start's own, and says what the shared folder costs each side. `git grep -n -E "OWLERY_BACKGROUND=1|user-data-dir"` still prints `docs/testing.md` *The runs of a work item*, which sends the reader to that bullet for the reason and stays true, commands of the suite and the measurements, whose starts take a folder of their own, and sentences on what an app in the background does.
 ```
 
 ## Confirmations
