@@ -1,6 +1,6 @@
 {
   "name": "@owlery/desktop",
-  "version": "0.19.1-next",
+  "version": "0.19.1",
   "private": true,
   "description": "The Owlery desktop app",
   "license": "Apache-2.0",
