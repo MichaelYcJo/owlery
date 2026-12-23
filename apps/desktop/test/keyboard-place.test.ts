@@ -231,6 +231,15 @@ describe("the keyboard over a draw of the lists in the built app", () => {
     expect(await app.evaluate(ring)).toBe(false);
     await redraw();
     expect([await on(COPY), await app.evaluate(ring)]).toEqual([true, false]);
+    // A key that does nothing there draws no ring on it, and neither does the draw after that key.
+    await app.click(COPY);
+    await app.key(COPY, { key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 });
+    await app.key(COPY, { key: "x", code: "KeyX", windowsVirtualKeyCode: 88 });
+    const before = await app.evaluate(ring);
+    await app.evaluate(`void (window.__held = document.activeElement)`);
+    await redraw();
+    expect([await on(COPY), await app.evaluate(ring)], "the ring after a key and a draw, as before the draw").toEqual([true, before]);
+    expect(before).toBe(false);
     // The Tab key puts it on the next control with one.
     await app.key(COPY, KEYS.Tab);
     await app.evaluate(`void (window.__held = document.activeElement)`);
@@ -344,7 +353,13 @@ describe("the keyboard over a draw of the lists in the built app", () => {
     await pressRefresh(app, "page");
     await app.until(`window.__drawn === true`, "the summary drawn with its second control standing");
     expect(await keyboardOn()).toBe("the page");
+    // A draw that turns the control off leaves it no keyboard either.
     await app.evaluate(`document.getElementById("summary-second").focus()`);
+    await atTheDraw(`window.__drawn = "off"; document.getElementById("summary-second").disabled = true;`, "summary-lines");
+    await pressRefresh(app, "page");
+    await app.until(`window.__drawn === "off"`, "the summary drawn with its second control off");
+    expect(await on("#summary-main"), `the keyboard is on ${await keyboardOn()}`).toBe(true);
+    await app.evaluate(`(() => { const second = document.getElementById("summary-second"); second.disabled = false; second.focus(); })()`);
     await archive(1);
     await app.until(`document.getElementById("summary-second").hidden`, "the summary with no line and one control");
     expect(await on("#summary-main"), `the keyboard is on ${await keyboardOn()}`).toBe(true);
