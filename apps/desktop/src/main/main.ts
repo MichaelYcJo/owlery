@@ -265,7 +265,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
-  // The lock is asked for here and no sooner: an app that asks before it is ready, reaches another app and is then given the lock, because that one was frozen or ended just then, never becomes ready (probed 2026-12-24 on Electron 45.3.3). Nothing above this line writes a file, starts a process or makes a window, so an app that is refused has touched nothing of the running one. Nothing is awaited between `ready` and the lock either: an app that waited a second there wrote into the running app's caches, and one that made a session there into its page's storage.
+  // The lock is asked for here and no sooner: an app that asks before it is ready, reaches another app and is then given the lock, because that one was frozen or ended just then, never becomes ready (probed 2026-12-24 on Electron 45.3.3). Nothing above this line writes a file, starts a process or makes a window, so an app that is refused leaves the running one's files as they are, but for `DevToolsActivePort`, which Electron itself writes where a test or an agent starts the app with a debugging port. Nothing is awaited between `ready` and the lock either: an app that waited a second there wrote into the running app's caches, and one that made a session there into its page's storage.
   if (!instance.take()) {
     // The app asks whether a running one has the lock, says what it found and ends.
     void refusedSays(userData, process.pid, background)
