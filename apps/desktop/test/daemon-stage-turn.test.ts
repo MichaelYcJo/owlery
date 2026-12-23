@@ -227,7 +227,8 @@ describe("the turn a delegated work item takes at the end of its pull request st
     for (let turn = 0; turn < 2; turn += 1) {
       const before = views();
       s.readAll();
-      await s.c.until(() => (views() > before ? true : undefined));
+      // A waiting work item brought up is read no more while its chain runs, so its merge ends the wait too.
+      await s.c.until(() => s.merged(s.w) ?? (views() > before ? true : undefined));
     }
     expect([head(s.w.worktree), s.c.workItem(s.w.id)?.chain ?? null, s.c.workItem(s.w.id)?.pullRequest?.held]).toEqual([s.at.c, null, BEHIND]);
   });
