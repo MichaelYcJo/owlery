@@ -119,6 +119,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-dark-release-number.png",
       "night-watch-dark-release-number-kept.png",
       "night-watch-dark-settle.png",
+      "night-watch-dark-carry.png",
       "night-watch-dark-records-earlier.png",
       "night-watch-dark-update-notice.png",
       "night-watch-dark-update.png",
@@ -213,6 +214,7 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-number.png",
       "night-watch-light-release-number-kept.png",
       "night-watch-light-settle.png",
+      "night-watch-light-carry.png",
       "night-watch-light-records-earlier.png",
       "night-watch-light-update-notice.png",
       "night-watch-light-update.png",
@@ -229,11 +231,11 @@ describe.skipIf(RUN)("the screenshot command, without the app", () => {
       "night-watch-light-release-proposal-failed.png",
     ]);
     const all = shots(["night-watch", "register", "desk"]);
-    expect(all).toHaveLength(582);
-    expect(new Set(all.map((shot) => shot.file)).size).toBe(582);
+    expect(all).toHaveLength(588);
+    expect(new Set(all.map((shot) => shot.file)).size).toBe(588);
     // The shots of a release's proposal stand after every other shot of every theme and appearance.
-    expect(all[563]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
-    expect(all.slice(564).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
+    expect(all[569]).toEqual({ theme: "desk", appearance: "light", view: "update-waits", file: "desk-light-update-waits.png" });
+    expect(all.slice(570).map((shot) => `${shot.theme}-${shot.appearance}-${shot.view}`)).toEqual(["night-watch", "register", "desk"].flatMap((theme) => ["dark", "light"].flatMap((appearance) => ["release-proposal-asked", "release-proposal", "release-proposal-failed"].map((view) => `${theme}-${appearance}-${view}`))));
   });
 
   it("writes into a folder named by the run's start, or into the folder it is given", () => {

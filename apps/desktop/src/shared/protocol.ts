@@ -27,12 +27,14 @@
 // work item offers its stopped pull request stage again in
 // `pull-request-retry.ts`; a release
 // and the dialog that opens one in `protocol-release.ts`; the plan of a
-// repository's settle in `protocol-settle.ts`; the press that publishes a
+// repository's settle in `protocol-settle.ts`; the carry of a reversed decision to
+// an issue in `protocol-carry.ts`; the press that publishes a
 // draft release in `protocol-publish-draft.ts`; and a window's ask for a
 // release's proposal in `protocol-release-proposal.ts`.
 import type { Account } from "./protocol-accounts";
 import type { AdoptionPlan, Adoptions, PublishMark, SharedKind, SharedSearch, SourceListing, SourceUsers } from "./protocol-adoption";
 import type { BackRecords } from "./protocol-back-records";
+import type { Carried, CarryDecision, CarryDrafted, DraftCarry } from "./protocol-carry";
 import type { ListedConversation } from "./protocol-conversations";
 import type { DiffFileBody, DiffFileEntry, DiffHunk, DiffSide, DiffSource, TurnInfo } from "./protocol-diff";
 import type { FolderRead, WorktreeFileRead } from "./protocol-files";
@@ -118,6 +120,9 @@ export type ClientMessage =
   | { type: "planSettle"; requestId: number; id: number }
   // Makes the commit a `planSettle` planned: the daemon plans again, and refuses with a sentence, writing nothing, where its stamp is not `stamp`, where it is blocked, and where it removes no directory. It removes those directories alone from the index and the working tree, a file git ignores there staying, and commits those paths alone on the branch the main checkout stands on, with the subject and the trailer `AICD-Routing: no work item`, the person's git identity and the repository's hooks, and pushes nothing. Where the commit fails or is ended, each removed file stands again in the index and the working tree as the planned commit holds it, and the daemon answers with git's words. It waits behind the creations, the renames of a branch and the deletes. The daemon answers with `done`.
   | { type: "settleRecords"; requestId: number; id: number; stamp: string }
+  // The dialog that carries a reversed decision to an issue (#139, `protocol-carry.ts`, `daemon/daemon-carry.ts`). A `draftCarry` has the daemon draft the issue from the decision's block as the commit the main checkout stands at holds it, and reads through the person's `gh` the repository the checkout's remote `origin` names, where the issue goes; it writes nothing and sends nothing of the record. A `carryDecision`, a person's press, has the daemon read the checkout again and refuse with a sentence, before it reaches GitHub, where the carry could not be written there; then open one issue in that repository through the person's `gh`, or read the open issue of the number given there; then write the decision's state as `carried #<number>` in one commit of the record alone, which is not pushed. It waits behind the creations, the renames of a branch, the deletes and a settle's commit.
+  | DraftCarry
+  | CarryDecision
   // Asks what the source repository at `address` holds at the commit its `HEAD` names, for the repository `id`: each workflow and inspector module at the paths a repository keeps its own, with what the loaders read of each as its copy would stand in the repository, or why it offers no adoption. The address is `https://<host>/<path>`, `file://` and an absolute path, or `<owner>/<repo>` for GitHub, and any other is refused before git runs. The daemon reads the source with the person's git, with no terminal prompt and in bounded time, writes nothing in the repository, and answers with a `sourceListing`, or an `error` that names the address where the source could not be read.
   | { type: "listSource"; requestId: number; id: number; address: string }
   // Asks for the repository `id`'s own workflows and inspector modules, the address another person adopts them by, and its copies, each with its state against its source, which the daemon reads from each source when asked. It writes nothing, and answers with an `adoptions`.
@@ -367,6 +372,9 @@ export type ServerMessage =
   | { type: "recordsPlan"; requestId: number; id: number; plan: RecordsPlan }
   // Answers a `planSettle` with the plan of the repository `id`'s settle.
   | { type: "settlePlan"; requestId: number; id: number; plan: SettlePlan }
+  // The answers of the dialog that carries a reversed decision (`protocol-carry.ts`): the draft, and the issue that holds the decision once one was opened or read, with why its commit was not made where it was not. A carry that ends before that is answered with an `error`.
+  | CarryDrafted
+  | Carried
   // Answers a `listSource` with what the source holds at the commit its `HEAD` names.
   | { type: "sourceListing"; requestId: number; id: number; listing: SourceListing }
   // Answers a `readAdoptions` with the repository's own shared files and its copies.
@@ -403,8 +411,8 @@ export type ServerMessage =
   | { type: "inspectionStarted"; requestId: number; workItemId: number; offered: InspectionOffer }
   // Answers a request that was carried out and has no other answer, before the `inbox` that carries what it changed. A `readLists`'s `done` follows the `inbox` that answers it.
   | { type: "done"; requestId: number }
-  // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type.
-  | { type: "error"; requestId: number; message: string; unknown?: true }
+  // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type. `mayStand` is set where a carry of a decision (`carryDecision`) ended with GitHub holding its issue for all the daemon knows, or was refused since the carry it waited behind opened one, as `message` then says.
+  | { type: "error"; requestId: number; message: string; unknown?: true; mayStand?: true }
   | { type: "output"; id: number; data: string }
   | { type: "replay"; id: number; data: string }
   // The session's process ended. The session's output already ends with the line that says so, which the daemon wrote.

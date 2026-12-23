@@ -72,7 +72,7 @@ describe("the directories a settle keeps", () => {
       expect(reading.kept, end).toEqual([
         {
           directory: "agentory/threads/1-a",
-          rows: [{ line: 3, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol." }],
+          rows: [{ line: 3, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 }],
         },
       ]);
       const got = run(repo);
@@ -100,7 +100,7 @@ describe("the directories a settle keeps", () => {
         directory: "agentory/threads/1-a",
         rows: [
           { line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" },
-          { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol." },
+          { line: 10, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 },
         ],
       },
     ]);
@@ -218,7 +218,7 @@ describe("the directories a settle keeps", () => {
       expect(readSettle(repo).kept, removed).toEqual([
         {
           directory: "agentory/threads/1-a",
-          rows: [{ line: 3, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol." }],
+          rows: [{ line: 3, why: "decision 1 is reversed; decided: The work item runs through the review chain, with no framer.; reversal: Frame it first: the change reaches the protocol.", decision: 1 }],
         },
         { directory: "agentory/threads/2-b", rows: [{ line: 3, why: "question 2 is open; asks: May the run push the branch to `origin`?" }] },
       ]);

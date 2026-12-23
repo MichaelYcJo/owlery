@@ -3,10 +3,10 @@
 // `frame/design.md` A1 and A2, *Scope* item 6). It starts the app once, in
 // the background, on a temporary repository whose commit holds a records
 // root with the directory of a released work item no row keeps, the
-// directory of one whose question and a row block of whose `gaps.md` are
-// open, and the directory of one whose `gaps.md` is of the closing memo's
-// form before the blocks (issue #1609), and a hook that leaves a mark
-// and holds the commit until the case lets it go,
+// directory of one with an open question, a reversed decision and an open
+// row block of its `gaps.md`, and the directory of one whose `gaps.md` is of
+// the closing memo's form before the blocks (issue #1609), and a hook that
+// leaves a mark and holds the commit until the case lets it go,
 // and registers the repository through the form. Through Electron's
 // debugging port it opens the dialog from the repository's menu, reads the
 // directory the commit removes and the rows that keep the others, presses
@@ -41,9 +41,9 @@ const OLD_GAPS = ["# Closing memo: t", "", "## Not verified", "", "| Item | Who 
 /** The row that keeps the directory for that memo, as the dialog shows it. */
 const OLD_ROW = "gaps.md is in the closing memo's form before this one, whose table's head `| Item | Who must answer |` stands at line 5: each row is rewritten as an `aicd` block of the closing memo's form";
 /** The part of the dialog that lists the directories the commit keeps, as `parts` reads it. */
-const KEEPS = ["Keeps", OLD, OLD_ROW, OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", GAPS_ROW];
-/** A record whose one block is an open question, at line 3 after its head of two lines. */
-const OPEN_RECORD = ["# Decisions and questions", "", `${F}aicd`, "question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open", F, ""].join("\n");
+const KEEPS = ["Keeps", OLD, OLD_ROW, OPEN, "Line 3: question 2 is open; asks: May the run push the branch to `origin`?", "Line 10: decision 1 is reversed; decided: No framer.; reversal: Frame it first.", GAPS_ROW];
+/** A record of an open question, at line 3 after its head of two lines, and a decision a person reversed. */
+const OPEN_RECORD = ["# Decisions and questions", "", `${F}aicd`, "question: 2", "asks: May the run push the branch to `origin`?", "grounds: No document grants it.", "state: open", F, "", `${F}aicd`, "decision: 1 route", "decided: No framer.", "grounds: The change reaches no protocol.", "state: reversed", "reversal: Frame it first.", F, ""].join("\n");
 
 describe("the dialog of a repository's settle in the built app (A1, A2)", () => {
   let app: BuiltApp;
@@ -118,14 +118,15 @@ describe("the dialog of a repository's settle in the built app (A1, A2)", () => 
       await app.click("#settle-submit");
       // While the commit's answer is awaited, Settle is off over the plan the person read.
       await until(() => existsSync(mark) || undefined, "the hook's run");
-      expect(await value<boolean>(`document.getElementById("settle-submit").disabled`)).toBe(true);
+      // So is the press of the row a person can carry to an issue, which would close the dialog over the answer.
+      expect(await value<boolean[]>(`["#settle-submit", "#settle-parts button"].map((press) => document.querySelector(press).disabled)`)).toEqual([true, true]);
       expect(await parts()).toEqual([
         ["Removes", SETTLED],
         KEEPS,
       ]);
       writeFileSync(go, "");
       await app.until(`document.getElementById("settle-dialog").open && ${JSON.stringify(JSON.stringify([["Removes", NONE_REMOVED_SAYS], KEEPS]))} === JSON.stringify([...document.querySelectorAll("#settle-parts section")].map((part) => [...part.querySelectorAll("h3, .path, .why, .says")].map((line) => line.textContent)))`, "the plan read again after the commit, with nothing to remove");
-      expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent]`)).toEqual([true, ""]);
+      expect(await value<unknown[]>(`[document.getElementById("settle-submit").disabled, document.getElementById("settle-error").textContent, document.querySelector("#settle-parts button").disabled]`)).toEqual([true, "", false]);
       expect(git(made.repo, "rev-parse", "HEAD~1").trim()).toBe(before);
       expect(git(made.repo, "log", "-1", "--format=%B").trim()).toBe(`${SETTLE_SUBJECT}\n\nAICD-Routing: no work item`);
       expect(git(made.repo, "show", "--name-status", "--format=", "HEAD").trim().split("\n")).toEqual([`D\t${SETTLED}/frame/design.md`, `D\t${SETTLED}/routing.md`]);

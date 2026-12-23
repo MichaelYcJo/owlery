@@ -60,7 +60,7 @@ const OWLERY: Release = { ...RELEASE, answers: { ...RELEASE.answers, releaseMerg
 /** The settle's sentence of a release whose merge the person kept, once its pull request #91 opened. */
 const SETTLE_WAITS = settleSays.waits(91, BRANCH);
 /** The close's sentence of a release that waits for the settle of `1-a`, with the repository's setting off. */
-const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and the settle removes them.";
+const WAITS_FOR_SETTLE = "Waits for the settle of the release: agentory/threads/1-a stands on `release/next`, and a settle removes it. With the main checkout on `release/next` and level with the remote, press \"Settle the records…\" in the repository's menu and push the commit it makes, or turn on \"Settle a release once its work has merged\" in the repository's settings.";
 /** The close's sentence of a release that waits for the person's word on its number `version`. */
 const WAITS_FOR_WORD = NUMBER_SAYS.waitsForWord;
 /** Sends the person's word `version` on the number of the release `release` (issue #1699's H2). */
