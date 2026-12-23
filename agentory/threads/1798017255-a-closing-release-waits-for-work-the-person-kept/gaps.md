@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The full suite and the repository-wide lint at the phases' commits: only the files tests-reading.mjs prints for each phase's paths, the typecheck and the documents check ran | the broad run |
+| The full suite and the repository-wide lint at the commits of the phases and of the fix pass over round 1: only the files tests-reading.mjs prints for the paths each changed, the typecheck and the documents check ran | the broad run |
 
 ## Not done
 
