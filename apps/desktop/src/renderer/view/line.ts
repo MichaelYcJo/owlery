@@ -11,6 +11,7 @@ import type { CommentEvent, PullRequest, PullRequestCheck } from "../../shared/p
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
 import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "./came-back";
+import { APART_LINE, inspectionApart } from "./inspection-apart";
 import { CLEARED_LINE, INSPECTION_LAPSED, reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { ageOf } from "./words";
@@ -44,7 +45,7 @@ export interface InboxLine {
   commits: string;
 }
 
-/** The words that name a check that failed at a pull request's head, as a line's second row and a notification of its failure say them: "Check failed:" and the check's name. */
+/** The words that name a check that failed at a pull request's head, as a line's second row and a notification of its failure say them: "Check failed:" and the check's name. Where the check is `inspection` and the two answers stand apart (`inspection-apart.ts#inspectionApart`), both say `APART_LINE` in their place. */
 export function checkFailedSays(name: string): string {
   return `Check failed: ${name}`;
 }
@@ -322,7 +323,10 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * (`changes`), who requested the oldest of them and how many more people
  * did (`changesSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
- * request's words (`pullRequestSays`); its inspection cleared (`cleared`),
+ * request's words (`pullRequestSays`), or where GitHub's check `inspection`
+ * failed at an open pull request's head that Owlery reads cleared, that the check failed though Owlery
+ * reads it cleared, whichever other check failed too
+ * (`inspection-apart.ts#APART_LINE`); its inspection cleared (`cleared`),
  * "Cleared"; its inspection cleared and the merge the person delegated
  * waiting for a release that closes (`release`), "Cleared" and that release
  * (`clearedSays`); a head that owes `reviewed` (`reviewed`), `reviewedLine`'s
@@ -384,7 +388,7 @@ export function lineText(workItem: WorkItem, line: Pick<InboxLine, "why">, sessi
   const held = why === "changes" ? pullRequestOf(workItem)?.changesHold : undefined;
   if (held !== undefined && held.length > 0) return { says: "pull-request", text: changesSays(held) };
   const pullRequest = why === "checks" || why === "check" || why === "merged" || why === "closed" || why === "pull-request" ? pullRequestOf(workItem) : null;
-  if (pullRequest) return { says: "pull-request", text: pullRequestSays(pullRequest) };
+  if (pullRequest) return { says: "pull-request", text: inspectionApart(workItem) === null ? pullRequestSays(pullRequest) : APART_LINE };
   const pane = paneText(workItem, session);
   return why === "pane-stage" || why === "pane" ? { ...pane, text: told(pane.text) } : pane;
 }

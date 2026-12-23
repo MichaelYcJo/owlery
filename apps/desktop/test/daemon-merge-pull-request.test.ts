@@ -103,6 +103,22 @@ describe("the press of Merge", () => {
     expect(hotfixKept(p.file).hotfixMerges).toBeUndefined();
   });
 
+  it("merges at a cleared head where the read of the press finds the check inspection failed there, though the button had not said so yet (#1542 S14)", async () => {
+    const p = await pressing();
+    const failed = { __typename: "StatusContext", context: "inspection", state: "FAILURE", targetUrl: null, startedAt: "2026-12-06T09:00:00Z" };
+    p.gh.answer("view", viewed(p.at, { statusCheckRollup: [failed] }));
+    expect(p.c.workItem(p.a.id)?.pullRequest?.inspectionCheck).toBeUndefined();
+    p.gh.answer("merge", { held: true });
+    const answer = p.press(1);
+    await p.c.until(() => (merges(p.gh.calls()).length === 1 ? true : undefined));
+    p.gh.answer("view", viewed(p.at, { state: "MERGED", mergedAt: "2026-12-06T10:00:00Z", statusCheckRollup: [failed] }));
+    p.gh.release("merge");
+    expect(await answer).toMatchObject({ type: "pullRequestMerged", requestId: 1, under: "cleared" });
+    // The read after the merge stores what GitHub lists, so the check had failed for the press as well.
+    await p.c.until(() => (p.c.workItem(p.a.id)?.pullRequest?.state === "merged" ? true : undefined));
+    expect(p.c.workItem(p.a.id)?.pullRequest?.inspectionCheck?.state).toBe("failed");
+  });
+
   it("merges on a hotfix branch whose head holds no cleared inspection, under a base whose config.json names no prefix, at the head with --match-head-commit, answers hotfix, and keeps the merge with the repository before it answers, which the lists count apart from the pull requests opened that way; a merge GitHub refused keeps none (scenario 6, acceptance rows 6 and 14, H5)", async () => {
     const p = await pressing(() => ({}), {}, { branch: HOTFIX }, (worktree) => git(worktree, "branch", "-m", HOTFIX));
     expect(await p.c.until(() => p.c.workItem(p.a.id)?.hotfix ?? undefined)).toEqual({ prefix: "hotfix/" });
