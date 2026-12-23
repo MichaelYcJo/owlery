@@ -22,7 +22,7 @@ Each case is seen to fail without its repair, and the phase record quotes that r
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
 | 1 | nothing | A test's press that lands beside its field is sent again, so typed text reaches the field. *Scope* item 6. | The narrow runs. K12 and K13 in `apps/desktop/test/built-app-presses.test.ts`, in the built app. | 0cbdb1f9d |
-| 2 | nothing | The sidebar, the inbox, the history, the archived screen and the summary keep the keyboard on the same row or button when the lists are drawn again. *Scope* items 1 and 2; H1, H2, H3. | The narrow runs. K1 to K5 and K14 in the built app; the F10 case of `apps/desktop/test/work-item-menu.test.ts` and the Enter case of `apps/desktop/test/draft-releases-view.test.ts` pass. | |
+| 2 | nothing | The sidebar, the inbox, the history, the archived screen and the summary keep the keyboard on the same row or button when the lists are drawn again. *Scope* items 1 and 2; H1, H2, H3. | The narrow runs. K1 to K5 and K14 in the built app; the F10 case of `apps/desktop/test/work-item-menu.test.ts` and the Enter case of `apps/desktop/test/draft-releases-view.test.ts` pass. | d4ddfd82e |
 | 3 | H1, H2, H3 | A work item's view and its open file keep the keyboard when the view is drawn again. *Scope* item 3. | The narrow runs. K6 to K8 in the built app, K7 and K8 with a real commit. | |
 | 4 | H1, H2, H3 | The dialogs and the usage panel keep the keyboard and what is being typed, and a press in "Open a release" is not lost to an answer. *Scope* items 4 and 5. | The narrow runs. K9 to K11 in the built app. | |
 
