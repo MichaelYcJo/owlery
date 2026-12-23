@@ -4,7 +4,7 @@
 
 | Item | Who must answer |
 |---|---|
-| The desktop suite, the repository-wide lint and the typecheck at the work item's last commit, among them the test files that read a path of phase 1 or of phase 2 and that the phase did not run | the broad run |
+| The desktop suite, the repository-wide lint and the typecheck at the work item's last commit, among them the test files that read a path of phase 1, of phase 2 or of phase 3 and that the phase did not run | the broad run |
 
 ## Not done
 
