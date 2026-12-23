@@ -5,6 +5,7 @@
 | Item | Who must answer |
 |---|---|
 | The whole suite, the repository-wide lint and the typecheck over the finished change | the broad run: the orchestrator, once the rounds end |
+| Phase 2's shot costs about a third less time than before it, on a calm machine | before the preflight: the orchestrator, by `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path*, with the run of `frame/questions.md` Q1. The run of phase 2 shared the machine, and the figures in `trail/phases/phase-2.md` are inferred from it |
 
 ## Not done
 
