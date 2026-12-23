@@ -5,7 +5,7 @@ flowchart TD
     view["Open the view of a work item whose pull request merged"] --> reverse["Press Reverse on a decision and write a message"]
     reverse --> holds{"Does the commit that merged hold the reversal?"}
     holds -->|"Yes"| settle["The row reads Reversed, and the dialog of the settle offers its carry"]
-    holds -->|"No"| late["The row says that no stage takes the reversal in and no settle reads it"]
+    holds -->|"No"| late["The row says that nothing that merged takes the reversal in and no settle reads it"]
     holds -->|"The clone does not hold that commit"| unknown["The row says that Owlery cannot tell"]
     late --> press["Press Carry to an issue… on the row"]
     unknown --> press
