@@ -14,7 +14,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { ARCHIVE_UNDER_WAY_SAYS } from "../src/daemon/daemon-word";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { type ServerMessage } from "../src/shared/protocol";
@@ -119,7 +118,7 @@ describe("what a person sets on a work item", () => {
     const reversal = { type: "reverseDecision", workItemId: workItem.id, decisionId: 1, message: "Keep it." } as const;
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
     c.send({ ...reversal, requestId: 2 });
-    expect([await answer(2), readFileSync(record, "utf8")]).toEqual([{ type: "error", requestId: 2, message: ARCHIVE_UNDER_WAY_SAYS }, text]);
+    expect([await answer(2), readFileSync(record, "utf8")]).toEqual([{ type: "error", requestId: 2, message: "Nothing was written: the work item is being archived. Send it again once the archive has ended, and where it removed the folder, once you restored the work item." }, text]);
     c.send({ type: "input", id: session.id, data: "go\n" });
     expect(await answer(1)).toEqual({ type: "done", requestId: 1 });
     c.send({ ...reversal, requestId: 3 });

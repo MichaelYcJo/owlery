@@ -16,7 +16,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ARCHIVE_UNDER_WAY_SAYS, FOLDER_REMOVED_SAYS } from "../src/daemon/daemon-word";
+import { FOLDER_REMOVED_SAYS } from "../src/daemon/daemon-word";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withBatchQuestion, withDecision, withQuestion, withReversal, withStep } from "../src/daemon/decision-record-text";
 import { ISSUE_FILE } from "../src/daemon/issue-record";
@@ -75,6 +75,9 @@ function dropped(repo: string, branch: string): void {
 
 /** The test `heldGit` is given to hold the read of where a worktree stands before a person's word is written (`worktree-stands.ts#standsAt`). */
 const STANDS_READ = '[ "$1" = rev-parse ] && [ "$2" = --git-path ] && case "$*" in *--symbolic-full-name*) true ;; *) false ;; esac';
+
+/** What a person's word is refused with while an archive of its work item runs (`daemon-wiring-word.ts`). */
+const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written: the work item is being archived. Send it again once the archive has ended, and where it removed the folder, once you restored the work item.";
 
 /** The test `heldGit` is given to hold an archive that removes the folder after its store holds the folder's files and before the store is whole (`worktree-archive.ts#keepInStore`). */
 const COPYING = '[ "$1" = rev-list ] && [ "$2" = --count ] && case "$*" in *" --not "*) true ;; *) false ;; esac';
@@ -398,13 +401,14 @@ describe("a person's word on a work item while an archive removes its folder, an
     const s = await working(threeWords);
     const { repo, id, worktree, branch, store } = s;
     const [reversal, , step] = wordsOn(id);
+    const head = git(worktree, "rev-parse", "HEAD");
     await s.d.close();
     // A store with no manifest is a copy that was cut: the folder is whole.
     mkdirSync(join(store, "files"), { recursive: true });
     const second = await s.start();
     expect(await answerTo(second.c, reversal!)).toMatchObject({ type: "done" });
     await until(() => (existsSync(store) ? undefined : true), "the start to remove the cut store");
-    await until(() => (git(worktree, "status", "--porcelain") === "" ? true : undefined), "the word's commit");
+    await until(() => (git(worktree, "rev-parse", "HEAD") === head ? undefined : true), "the word's commit");
     expect(await archiveRemoving(second.c, id)).toMatchObject({ type: "done" });
     await second.d.close();
     // A store marked as removing and not as removed is a removal that was cut, here with the folder still there.

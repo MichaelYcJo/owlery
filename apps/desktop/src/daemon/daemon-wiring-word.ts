@@ -71,7 +71,8 @@ export function wireWord(root: Wiring): void {
     batchItemOf: (held) => parts.chainStart.batchItemOf(held),
     commitBounds: root.commitBounds,
     folderRemoved: (workItemId) => parts.archive.folderRemovedOf(workItemId) !== null,
-    archiving: root.archiving,
+    // An archive that removes the folder has listed what its store keeps, or is about to, so a restore would not hold the word. One that keeps the folder would lose none, and is not told apart: it runs no longer than the work item's sessions take to end (`daemon-panes.ts#END_WAIT_MS`). The sentence holds for each end of an archive: the folder kept, the folder removed, the archive refused.
+    archivingSays: (workItemId) => (root.archiving.has(workItemId) ? "Nothing was written: the work item is being archived. Send it again once the archive has ended, and where it removed the folder, once you restored the work item." : null),
     readRecord: (held) => parts.record.readRecord(held),
     flushTimes: () => parts.record.flushTimes(),
     routeOwedOf: (item) => parts.route.routeOwedOf(item),
