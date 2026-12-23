@@ -16,10 +16,8 @@ export function wireWord(root: Wiring): void {
     recordsRead: root.recordsRead,
     times: parts.times,
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
-    // The set is asked first: the record reads the archived work items at its construction, before the archive stands.
-    removingFolder: (workItemId) => root.archiving.has(workItemId) && parts.archive.folderRemovedOf(workItemId) !== null,
-    // The record is read at its construction too, before the archive stands: no store is known then, and the archive's read of the stores gives their issues later.
-    storedIssue: (workItemId) => (parts.archive as typeof parts.archive | undefined)?.storedIssueOf(workItemId),
+    // The archive stands before the first record is read: its read of the stores at the daemon's start has the archived work items' records read.
+    storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId),
   });
   parts.route = new RouteSubject(options, {
     store: parts.store,
@@ -72,6 +70,9 @@ export function wireWord(root: Wiring): void {
     paneStageOf: (item) => parts.workItems.paneStageOf(item),
     batchItemOf: (held) => parts.chainStart.batchItemOf(held),
     commitBounds: root.commitBounds,
+    folderRemoved: (workItemId) => parts.archive.folderRemovedOf(workItemId) !== null,
+    // An archive that removes the folder has listed what its store keeps, or is about to, so a restore might not hold the word. One that keeps the folder would lose none, and is not told apart: it runs no longer than the work item's sessions take to end (`daemon-panes.ts#END_WAIT_MS`). The sentence asks for the restore wherever the work item ends up archived: a word on one whose folder was removed needs it, and so does an answer to a batch on one whose folder was kept, since a batch leaves archived work items out (`shared/batch.ts#requestBatch`). A reversal, an answer to a park and a step on one whose folder was kept are taken without it too. It names the work item alone, and asks for what was not written, since a batch cut between two of its writes keeps the answers written before and takes none of them a second time.
+    archivingSays: (workItemId) => (root.archiving.has(workItemId) ? "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send again what was not written." : null),
     readRecord: (held) => parts.record.readRecord(held),
     flushTimes: () => parts.record.flushTimes(),
     routeOwedOf: (item) => parts.route.routeOwedOf(item),

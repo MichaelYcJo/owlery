@@ -139,7 +139,7 @@ export interface DaemonParts {
   adoptions: AdoptionsSubject;
   /** The settle of a repository's records: the plan of the commit that removes each work item's directory Owlery's settle reader does not keep, and that commit in the main checkout. */
   settle: SettleSubject;
-  /** The late reversals: the decisions that stand `reversed` in a merged work item's worktree and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
+  /** The late reversals: the decisions that stand `reversed` in a merged work item's record, in its worktree or in the store of an archive that removed it, and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
   lateReversals: LateReversalsSubject;
   /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried`, in the main checkout or in a merged work item's worktree. */
   carry: CarrySubject;
