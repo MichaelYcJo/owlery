@@ -2,7 +2,8 @@
 // a worktree (issue #1878, `frame/design.md` H2): the plain files the commit
 // holds under the records root's `threads/`, the branch each directory's
 // `routing.md` names there, and the bytes of the files a caller asks for. A
-// commit is given by its id or by the name of a branch.
+// commit is given by its id or by the whole name of a branch's ref,
+// `refs/heads/<name>`, since git reads a bare name as a tag's first.
 //
 // A repository's folder may stand on a drive that stopped answering, so this
 // module leaves every step into it to git's own process and takes none on the
