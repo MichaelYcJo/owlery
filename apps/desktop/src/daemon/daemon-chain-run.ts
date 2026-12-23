@@ -26,7 +26,7 @@ import { ROUNDS_CEILING, type Settled, type Standing, type Step, UNDECIDED_CEILI
 import { weighingOf, weighingPrompt, weighingSplit } from "./chain/should-weighing";
 import { skeletonOf, stepUnder } from "./chain/skeletons";
 import { OWL_CHAIN_SKELETON } from "../shared/protocol-skeletons";
-import { type BaseReads, fileAt, worktreeHead } from "./commit-reads";
+import { type BaseReads, fileAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { chainBranch } from "./daemon-chain-branch";
 import { type Alone, fixPassAct, judgedAct, stepAct, turnOpens, turnStands, waitSays } from "./chain-turn";
 import { type ChainStageSubject, OWLERY_DECIDES } from "./daemon-chain-stage";
@@ -57,7 +57,7 @@ import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
-import { UsageHeld } from "./usage-hold";
+import { UsageHeld, pastHoldAfter } from "./usage-hold";
 
 /** The options of the daemon the chain's run reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface ChainRunOptions {
@@ -280,7 +280,7 @@ export class ChainRunSubject {
    * stays under way and the crafter's pass on it runs
    * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
    * verifying round, and a pass that made no merge stops the chain, or rests
-   * it until the limit resets where a usage limit held or ended the pass. Before each step, while a session of the
+   * it where a usage limit that names its reset time held or ended the pass. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
@@ -308,7 +308,7 @@ export class ChainRunSubject {
    * to the person as a step, and the chain goes on. Whatever stops a stage, and whatever the reads between
    * two stages throw, leaves the chain `stopped` with a sentence that says
    * why, and nothing of another work item is stopped or refused, but for a
-   * stage the usage limit of its account holds or ended (`usage-hold.ts#UsageHeld`):
+   * stage a usage limit of its account that names its reset time holds or ended (`usage-hold.ts#UsageHeld`):
    * the chain then rests `rested` on that hold (`Chain.waits` `usage`) with
    * its sentence and the time every value of it has reset (`Chain.resumesAt`),
    * and the hold's turn starts it once nothing holds it
@@ -400,8 +400,13 @@ export class ChainRunSubject {
         // The work the build is built after has merged and the branch does not hold it, or the start named a base to take: that base is merged in, and the next turn reads the step at the head the merge made. A conflict in the merge the start named goes to the crafter's pass where the chain hands a merge over, as it hands a failed check over (`daemon-merge-pass.ts`).
         if (act.is === "takes base") {
           const hands = act.hands && handsOver({ settles: true, skeleton }, standing);
-          const onto = await this.turnOf(held.item)(() => mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back"));
-          if (onto !== null) await runMergePass(held, directory, standing, act.base, onto, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, isClosed: () => this.closed, ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
+          let drafts: string[] = [];
+          const onto = await this.turnOf(held.item)(async () => {
+            // What the worktree holds uncommitted before the merge, as a pass the usage limit ended leaves, the crafter's prompt names (`merge-pass-stages.ts#mergeStage`).
+            if (hands) drafts = await uncommittedPaths(worktree);
+            return mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back");
+          });
+          if (onto !== null) await runMergePass(held, directory, standing, act.base, { onto, drafts }, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, isClosed: () => this.closed, ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
           first = false;
           continue;
         }
@@ -461,9 +466,11 @@ export class ChainRunSubject {
       rest("stopped", error instanceof StageStopped ? said : chainStoppedSays(said));
     } finally {
       this.chains.delete(workItemId);
+      // A person's "Start now" lasts the run it started, and the next too where that run started no session and rested at the end of its route (`usage-hold.ts#pastHoldAfter`).
+      const past = pastHoldAfter(this.pastHold.get(workItemId), { sessions: this.chainStaged.has(workItemId), atEnd: this.store.workItem(workItemId)?.item.chain?.atEnd === true });
+      if (past === null) this.pastHold.delete(workItemId);
+      else this.pastHold.set(workItemId, past);
       this.chainStaged.delete(workItemId);
-      // The pass a person's "Start now" gave lasts the run it started.
-      this.pastHold.delete(workItemId);
       if (!this.closed) {
         this.machine.settleHold();
         this.checkIdle();

@@ -112,7 +112,7 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     const { repo, place, base, onto, korean, louder, noted } = await conflicted();
     // A change of a file the merge does not touch, which git lets stand beside it, is no path in conflict.
     write(repo, `${DIRECTORY}/routing.md`, "# Routing, changed\n");
-    const { prompt, merge } = await mergeStage(place, base, onto);
+    const { prompt, merge } = await mergeStage(place, base, { onto, drafts: [] });
     expect(merge).toEqual({ base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] });
     expect(prompt.diff).toBe("");
     for (const line of [
@@ -131,12 +131,20 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     expect(prompt.shown).not.toContain("docs: say what to read first");
     // With the merge taken back no merge is handed over, and a head that holds a merge record numbers the next one after it.
     git(repo, "merge", "--abort");
-    await expect(mergeStage(place, base, onto)).rejects.toThrow(new ChainStop("no merge of `main` stands under way in the worktree to hand to the crafter"));
+    await expect(mergeStage(place, base, { onto, drafts: [] })).rejects.toThrow(new ChainStop("no merge of `main` stands under way in the worktree to hand to the crafter"));
     write(repo, `${DIRECTORY}/trail/merges/merge-1.md`, "# Merge 1\n");
     write(repo, `${DIRECTORY}/trail/merges/notes.md`, "# Not a record\n");
     const recorded = commitAll(repo, "chore: record merge 1 of the base");
     startMerge(repo, noted);
-    expect((await mergeStage(place, base, recorded)).merge.number).toBe(2);
+    expect((await mergeStage(place, base, { onto: recorded, drafts: [] })).merge.number).toBe(2);
+  });
+
+  it("names each path the worktree held uncommitted before the merge began but the record of decisions, as a draft to commit with the pass's work or to remove, and names none where it held none (#1738's A8, H3)", async () => {
+    const { place, base, onto } = await conflicted();
+    const says = "An earlier stage left these paths uncommitted, before this merge began. They are a draft no party has read: read each, then commit it with your work, in the merge commit or in a commit after it, or remove it, since the chain stops on a change outside the work item's own directory that no commit holds.";
+    const { prompt } = await mergeStage(place, base, { onto, drafts: ["test/meeting.test.ts", `${DIRECTORY}/decisions.md`, "a note.md"] });
+    expect(prompt.shown).toContain(`\n\n${says}\n- \`a note.md\`\n- \`test/meeting.test.ts\`\n\nEach path git left in conflict`);
+    for (const drafts of [[], [`${DIRECTORY}/decisions.md`]]) expect((await mergeStage(place, base, { onto, drafts })).prompt.shown).not.toContain("uncommitted");
   });
 
   it("judges a merge made where the head's first-parent line holds the merge of the base's commit onto the head before it, the case added after it, and commits the record alone with the session that made it (H2 case 6, A3)", async () => {
@@ -254,7 +262,7 @@ async function passed(given: Awaited<ReturnType<typeof conflicted>>, runStage: (
     isClosed: () => closed,
     ruling: () => Promise.reject(new Error("the pass rules on no question in these cases")),
   };
-  const thrown = await runMergePass({ item } as unknown as Held, given.place.directory, { rounds: [{ round: 1 }] } as unknown as Standing, given.base, given.onto, uses).then(
+  const thrown = await runMergePass({ item } as unknown as Held, given.place.directory, { rounds: [{ round: 1 }] } as unknown as Standing, given.base, { onto: given.onto, drafts: [] }, uses).then(
     () => null,
     (error: unknown) => error,
   );

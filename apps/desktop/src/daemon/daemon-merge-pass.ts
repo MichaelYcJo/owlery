@@ -23,7 +23,7 @@ import { fileAt } from "./commit-reads";
 import type { ChainStageSubject } from "./daemon-chain-stage";
 import { ROUTING_FILE, workItemDirectory } from "./decision-record";
 import { failurePassRound } from "./gate-failure-stages";
-import { type HandedMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
+import { type HandedMerge, type LeftMerge, type MergeJudgment, afterMergePass, mergePassSays, mergeStage, recordMerge } from "./merge-pass-stages";
 import type { Held } from "./repositories";
 import { routeRows } from "./routing-declaration";
 import type { TakenBase } from "./take-base";
@@ -72,9 +72,9 @@ function withJudgment(said: string, judgment: Exclude<MergeJudgment, { case: "ma
 
 /**
  * Runs the crafter's pass on the merge of `base` that the chain's run left
- * under way in the work item's worktree, on the head `onto` it was merged
- * into (`take-base.ts#mergeBase`): the stage of the kind `fix-pass` under the
- * newest round's number (`gate-failure-stages.ts#failurePassRound`), with the
+ * under way in the work item's worktree, with the head it was merged into
+ * and what the worktree held uncommitted before it (`begun`): the stage of
+ * the kind `fix-pass` under the newest round's number (`gate-failure-stages.ts#failurePassRound`), with the
  * sentence `merge-pass-stages.ts#mergePassSays`, handed the prompt
  * `merge-pass-stages.ts#mergeStage` writes, with the sentence the newest
  * pass of that round failed with (`chain/step.ts#failedPass`). Once the
@@ -86,21 +86,22 @@ function withJudgment(said: string, judgment: Exclude<MergeJudgment, { case: "ma
  * judgment's sentence, so the chain stops. Where the session did not end
  * well, or the stage never began its session, the branch is judged with no
  * answer, which takes a merge still under way back, and the stage's stop
- * carries the judgment's sentence after its own; a stage the usage limit
- * holds, or ended at, rests the chain on that hold as any stage does, after
- * the same judgment. Where the prompt could not be written, a merge still
+ * carries the judgment's sentence after its own; a stage a usage limit that
+ * names its reset time holds, or ended, rests the chain on that hold as any
+ * stage does, after the same judgment, and a stage ended by a limit that
+ * names none stops it. Where the prompt could not be written, a merge still
  * under way is taken back too. Where the daemon closed, nothing is judged
  * and nothing taken back: the next daemon takes back the merge its
  * hand-over left under way before it starts the chain.
  */
-export async function runMergePass(held: Held, directory: string, standing: Standing, base: TakenBase, onto: string, uses: MergePassUses): Promise<void> {
+export async function runMergePass(held: Held, directory: string, standing: Standing, base: TakenBase, begun: LeftMerge, uses: MergePassUses): Promise<void> {
   const { item } = held;
   const place = uses.placeOf(item, directory);
   const round = failurePassRound(standing);
   let merge: HandedMerge | null = null;
   let judged = false;
   try {
-    const staged = await mergeStage(place, base, onto, failedPass(item.chain?.stages ?? [], round));
+    const staged = await mergeStage(place, base, begun, failedPass(item.chain?.stages ?? [], round));
     const handed = staged.merge;
     merge = handed;
     const { asks } = await uses.runStage(

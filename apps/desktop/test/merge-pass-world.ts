@@ -2,7 +2,8 @@
 // cleared on the whole Owl Chain with its merge given to Owlery, its base a
 // branch of a bare remote, and the remote's branch moved by a commit that
 // conflicts with the work item's branch. The cases of the daemon's chain on
-// the fake adapter (`daemon-merge-pass.test.ts`) and the run with real
+// the fake adapter (`daemon-merge-pass.test.ts`,
+// `daemon-merge-pass-limit.test.ts`) and the run with real
 // sessions (`role-session-merge.test.ts`) start from it, each with the role
 // adapter it gives. The base's names and the move of the remote's branch are
 // the bring-up's world's (`bring-up-world.ts`). What the cases assert stands
@@ -10,13 +11,14 @@
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
+import type { FakeAdapterOptions } from "../src/daemon/adapters/fake";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { Daemon, type DaemonOptions } from "../src/daemon/daemon";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { BASE, STORED_BASE, baseMoved } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
-import { clean, roles } from "./chain-roles";
+import { type CrafterWork, clean, roles } from "./chain-roles";
 import { PULL_REQUEST_URL, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
 import { removeFolder } from "./remove-folder";
@@ -118,11 +120,79 @@ export async function movedIntoConflict(cleanups: Cleanups, from: { copy(cleanup
     const listed = git(stood.remote, "for-each-ref", "--format=%(objectname)", `refs/heads/${a.branch}`).trim();
     return listed === "" ? null : listed;
   };
+  // The daemon `start` started last.
+  let running: Daemon | null = null;
   /** Starts the copy's daemon, with the stand-in for `gh`, whose watch reads the pull request at its start and again only at a `readLists`, and a client of it. */
   const start = async () => {
-    const c = await client(await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 }), cleanups);
+    const started = await stood.start({ gh: stood.gh.gh, prPollMs: 60_000, prRestPollMs: 60_000 });
+    running = started.d;
+    const c = await client(started, cleanups);
     await c.message("ready");
     return c;
   };
-  return { ...stood, a, at, moved, trailer, pushed, start };
+  /** Closes the daemon `start` started last, as where another starts on the copy after it. */
+  const close = async (): Promise<void> => {
+    await running?.close();
+  };
+  return { ...stood, a, at, moved, trailer, pushed, start, close };
 }
+
+/** The case the merge pass adds where the two works meet, from the worktree's top, and its name. */
+export const MEETING = "meeting.txt";
+export const MEETING_CASE = `${MEETING} greets both ways`;
+
+/** How long after the daemon's clock the 5-hour window that `nearLimit` writes resets: two hours. */
+const RESETS_IN_MS = 2 * 3_600_000;
+/** When that window resets at the cases' own clock. */
+export const RESETS = NOW + RESETS_IN_MS;
+
+/** The account block the crafter hands back for merge 1, of `feature.txt` and the case where the two works meet. */
+const ACCOUNT = ["```aicd", "account: 1", "resolved: feature.txt", "how: keeps the branch's greeting and the base's after it", `case: ${MEETING_CASE}`, "```", ""].join("\n");
+
+/** The crafter's pass that resolves the conflict in `feature.txt` with both greetings, adds the case where the two works meet, concludes the merge with `git commit --no-edit`, and hands back its account. */
+export function resolves(cwd: string): string {
+  writeFileSync(join(cwd, "feature.txt"), `A greeting\n${BASE_GREETING}`);
+  writeFileSync(join(cwd, MEETING), "Both greetings stand.\n");
+  git(cwd, "add", "--", "feature.txt", MEETING);
+  git(cwd, "commit", "--quiet", "--no-edit");
+  return ACCOUNT;
+}
+
+/** What a case changes of the world `conflictingWork` gives: what else the store holds of the work item, what wraps the role adapter, what its fake takes beside the roles, and what each daemon of the copy is given. */
+export interface ConflictingWork {
+  stored?: (item: Record<string, unknown>) => Record<string, unknown>;
+  wrap?: (adapter: RoleAdapter) => RoleAdapter;
+  fake?: FakeAdapterOptions;
+  daemon?: Partial<DaemonOptions>;
+}
+
+/**
+ * The world's work item moved into conflict with its base
+ * (`movedIntoConflict`), on a copy of `from` whose daemon's crafter works as
+ * `crafter` does on the merge pass's prompt, and whose proofer finds nothing,
+ * with no daemon running; `stored` changes what else
+ * the store holds of the work item, and `wrap` the role adapter, whose fake
+ * takes `fake` too, and `daemon` is what each daemon of the copy is given.
+ * `crafted` holds each prompt the crafter was given, and `proofed` each a
+ * proofer was.
+ */
+export async function conflictingWork(cleanups: Cleanups, from: { copy(cleanups: Cleanups): Promise<StandingWorld> }, crafter: CrafterWork, given: ConflictingWork = {}) {
+  const { stored, wrap = (adapter) => adapter, fake, daemon } = given;
+  const crafted: string[] = [];
+  const proofed: string[] = [];
+  const roleAdapter = roles({
+    proofer: (given, prompt) => {
+      proofed.push(prompt);
+      return clean(given);
+    },
+    crafter: (cwd, prompt) => {
+      crafted.push(prompt);
+      return crafter(cwd, prompt);
+    },
+  }, fake);
+  const w = await movedIntoConflict(cleanups, from, wrap(roleAdapter), { stored, daemon });
+  return { ...w, crafted, proofed };
+}
+
+/** Has the next daemon of the run folder keep System default's 5-hour window at 95%, which holds under the default threshold of 90%, as a session hands it over (`daemon-usage-hold.test.ts#nearAccounts`), at the clock `now`. */
+export const nearLimit = (runDir: string, now = NOW): void => writeFileSync(join(runDir, "accounts.json"), JSON.stringify({ nextId: 1, defaultId: 0, accounts: [], adding: [], systemLimits: [{ status: "ok", used: 0.95, resetsAt: now + RESETS_IN_MS, window: "five_hour", at: now - 60_000 }] }));

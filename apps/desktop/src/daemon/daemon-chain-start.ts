@@ -93,8 +93,8 @@ export interface ChainStartUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Runs a work item's chain from where its records stand until it rests, merging first the base its start names (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   runChain: (workItemId: number, byPerson: boolean, alone?: Alone, takes?: TakenBase | null) => Promise<void>;
-  /** Tells the bring-up of a branch to its base that a person's word started the work item's chain (`daemon-bring-up.ts#BringUpSubject.personStarted`). */
-  personStarted: (workItemId: number) => void;
+  /** Has the bring-up of a branch to its base forget the start it made of the work item's chain for a merge of the base (`daemon-bring-up.ts#BringUpSubject.forgetsStart`). */
+  forgetsStart: (workItemId: number) => void;
   /** The base a work item's chain reads its branch against at the head given (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
   chainBase: (item: Held["item"], directory: string | null, head: string, reads: BaseReads) => Promise<ChainBase>;
 }
@@ -114,7 +114,7 @@ export class ChainStartSubject {
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
   private readonly runChain: ChainStartUses["runChain"];
-  private readonly personStarted: ChainStartUses["personStarted"];
+  private readonly forgetsStart: ChainStartUses["forgetsStart"];
   private readonly chainBase: ChainStartUses["chainBase"];
 
   constructor(private readonly options: ChainStartOptions, uses: ChainStartUses) {
@@ -130,7 +130,7 @@ export class ChainStartSubject {
     this.send = uses.send;
     this.queueChange = uses.queueChange;
     this.runChain = uses.runChain;
-    this.personStarted = uses.personStarted;
+    this.forgetsStart = uses.forgetsStart;
     this.chainBase = uses.chainBase;
     // The leave at the daemon's start (`request-hold.ts#leavesAtStart`), for a chain stored `stopped` in a request that no write of
     // `chainSet` left: such a work item takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain
@@ -258,8 +258,8 @@ export class ChainStartSubject {
    * records owe it and rests with a sentence where they owe another step,
    * as a stopped pull request stage's press of "Retry pull request" does.
    * `takes` is the base the run merges into the branch at its first step
-   * `cleared` (`startBringUp`). A start on a person's word is told to the
-   * bring-up of the branch to its base (`ChainStartUses.personStarted`) once
+   * `cleared` (`startBringUp`). A start on a person's word has the bring-up
+   * of the branch to its base forget its own (`ChainStartUses.forgetsStart`) once
    * the chain is stored `running`. Where no chain of the work item runs, a
    * merge the run left under way in the worktree for the crafter's pass on it
    * is taken back before `whyNoChain` reads the worktree
@@ -279,7 +279,7 @@ export class ChainStartSubject {
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
       this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone, takes)));
-      if (byPerson) this.personStarted(workItemId);
+      if (byPerson) this.forgetsStart(workItemId);
     });
     // A start refused holds back nothing queued after it in the worktree.
     this.wordCommits.set(
@@ -396,8 +396,14 @@ export class ChainStartSubject {
    * request leaves no step of the route to run (`chain-restart.ts#restartsFrom`,
    * `route-change.ts#changeTaken`), and where the start is refused as any
    * start is (`whyNoChain`), and the asker stores or answers the refusal.
+   * Before any of these, the bring-up of the branch to its base forgets the
+   * start it made for a merge of the base (`ChainStartUses.forgetsStart`), so
+   * a merge the usage limit held goes back to the crafter at a later read of
+   * the watch, after a start that was refused too, once why it was refused is
+   * gone (#1738).
    */
   async startResting(workItemId: number): Promise<void> {
+    this.forgetsStart(workItemId);
     const gone = this.workItems.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const held = this.store.workItem(workItemId);
