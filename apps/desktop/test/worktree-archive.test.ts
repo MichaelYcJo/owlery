@@ -3,25 +3,27 @@
 // (`src/daemon/worktree-archive.ts`): what it reads it would keep and leave
 // out, the store it keeps the work in and the removal of the folder, the
 // restore that puts each kept file, the staged state and the commits back,
-// the removal of a store, what a delete's loss names of a store, and what a
+// the copy of the work item's records and what it leaves where it cannot be
+// made, the removal of a store, what a delete's loss names of a store, and what a
 // start finds of an archive or a restore the daemon's end cut. Every case
 // runs git on a temporary repository and starts no daemon.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { ARCHIVES_FOLDER, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, restoreFromStore, storedWork } from "../src/daemon/worktree-archive";
+import { ARCHIVES_FOLDER, type Manifest, STORE_RECORD, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, storedRecord, storedWork } from "../src/daemon/worktree-archive";
 import { readLoss } from "../src/daemon/worktree-loss";
 import { createWorktree } from "../src/daemon/worktrees";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
-import { cleanups } from "./daemon-run";
+import { cleanups, logged } from "./daemon-run";
 import { standIn } from "./stand-ins";
 
-// No case can end the daemon part way through a removal, so a case swaps in an `rm` that stops where an end would; every other case removes as the system does.
+// No case can end the daemon part way through a removal or a copy, nor fill the disk, so a case swaps in an `rm` or a `cp` that stops or refuses there; every other case removes and copies as the system does.
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, rm: vi.fn(actual.rm) };
+  return { ...actual, cp: vi.fn(actual.cp), rm: vi.fn(actual.rm) };
 });
 
 /** A temporary repository that ignores `.env`, `node_modules/` and `build/`, with `* text=auto`, an executable script and a link committed, and a run folder beside it. */
@@ -97,7 +99,7 @@ function filesOf(folder: string, skip: readonly string[] = []): Record<string, s
 /** What git says of a worktree: its status, its staged diff, its head and the branch it has checked out. */
 const gitSays = (worktree: string) => [git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all"), git(worktree, "diff", "--cached", "--binary"), git(worktree, "rev-parse", "HEAD"), git(worktree, "branch", "--show-current")];
 
-const ABOUT = { id: 7, at: 1234, issue: null };
+const ABOUT = { id: 7, at: 1234, issue: null, record: null };
 
 /** What a start finds in the stores (`recoverStores`), once each removal it leaves to the daemon has run, as the daemon runs them after it listens. */
 async function started(archives: string): Promise<{ stores: Manifest[]; unread: string[] }> {
@@ -264,7 +266,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     const head = git(detached.worktree, "rev-parse", "HEAD").trim();
     const second = join(made.archives, "8");
     const readDetached = await readArchive(made.repo, detached.worktree, { store: second, sizes: false });
-    const kept = await keepInStore(second, readDetached, [], { id: 8, at: 1, issue: null, repo: made.repo });
+    const kept = await keepInStore(second, readDetached, [], { ...ABOUT, id: 8, repo: made.repo });
     expect([kept.head, existsSync(join(second, "commits.bundle"))]).toEqual([{ branch: null, commit: head }, true]);
     await removeArchived(second, kept, readDetached.held);
     git(made.repo, "reflog", "expire", "--expire=now", "--all");
@@ -590,5 +592,145 @@ describe("the store of an archive that removes a work item's folder", () => {
     writeFileSync(join(store, "staged", String(number)), "bytes the index never held\n");
     await expect(restoreFromStore(store, manifest)).rejects.toThrow(`The store's staged ${entry.path} no longer hashes to ${entry.object ?? ""}, so its staged state was not put back.`);
     expect([existsSync(join(store, "manifest.json")), existsSync(join(store, "restoring"))]).toEqual([true, true]);
+  });
+});
+
+/** The directory of records the cases below keep, from the worktree's top. */
+const RECORD = "agentory/threads/1-work";
+
+/** A worktree whose directory of records holds files a commit holds, one changed since, one no commit holds, one git ignores in a folder the archive leaves out, a link, a pipe and a screenshot, beside another work item's directory. */
+async function worktreeWithRecords(made: ReturnType<typeof repository>) {
+  const place = await branchedWorktree({ folder: made.repo, title: "Records", root: made.root });
+  const at = (path: string) => join(place.worktree, RECORD, path);
+  mkdirSync(at("trail/rounds"), { recursive: true });
+  mkdirSync(at("screenshots"));
+  mkdirSync(join(place.worktree, "agentory/threads/2-other"));
+  writeFileSync(join(place.worktree, "agentory/threads/2-other/routing.md"), "another's\n");
+  writeFileSync(at("routing.md"), "routing\n");
+  writeFileSync(at("trail/rounds/round-1.md"), "round\n");
+  writeFileSync(at("screenshots/view.png"), "shot\n");
+  symlinkSync("routing.md", at("link.md"));
+  git(place.worktree, "add", "--all");
+  git(place.worktree, "commit", "--quiet", "-m", "records");
+  writeFileSync(at("routing.md"), "changed\n");
+  writeFileSync(at("decisions.md"), "in no commit\n");
+  mkdirSync(at("build"));
+  writeFileSync(at("build/out.txt"), "ignored\n");
+  execFileSync("mkfifo", [at("pipe")]);
+  const store = join(made.archives, "7");
+  const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+  return { ...place, at, store, read, keep: () => keepInStore(store, read, [], { ...ABOUT, repo: made.repo, record: RECORD }) };
+}
+
+describe("the copy of the records in the store", () => {
+  it("holds the work item's directory as the worktree held it, in a commit or in none, a link as a link, without its screenshots, a pipe and another work item's directory, goes with the store, and is null in the manifest where the worktree held none (H1, R4, R9)", async () => {
+    const made = repository();
+    const { worktree, store, read, keep } = await worktreeWithRecords(made);
+    const manifest = await keep();
+    expect([manifest.record, readManifest(store)]).toEqual([RECORD, manifest]);
+    const all = filesOf(join(store, STORE_RECORD));
+    expect(Object.keys(all).sort()).toEqual(["build/out.txt", "decisions.md", "link.md", "routing.md", "trail/rounds/round-1.md"].map((path) => `${RECORD}/${path}`));
+    expect([all[`${RECORD}/link.md`], readFileSync(join(store, STORE_RECORD, RECORD, "routing.md"), "utf8")]).toEqual(["link routing.md", "changed\n"]);
+    expect(storedRecord(store, manifest)).toEqual({ issue: null, copy: { path: RECORD, folder: join(store, STORE_RECORD, RECORD) } });
+    await removeStore(store);
+    expect(existsSync(store)).toBe(false);
+
+    const none = await keepInStore(store, await readArchive(made.repo, worktree, { store, sizes: false }), [], { ...ABOUT, repo: made.repo });
+    expect([none.record, readManifest(store)?.record, existsSync(join(store, STORE_RECORD)), storedRecord(store, none)]).toEqual([null, null, false, { issue: null, copy: null }]);
+    expect(read.removable).toBeNull();
+  });
+
+  it("holds what the work item's directory leads to where the directory is a link, as the lists read it", async () => {
+    const made = repository();
+    const { worktree, at, store, keep } = await worktreeWithRecords(made);
+    renameSync(join(worktree, RECORD), join(worktree, "records"));
+    symlinkSync("../../records", join(worktree, RECORD));
+    expect(readFileSync(at("decisions.md"), "utf8")).toBe("in no commit\n");
+    await keep();
+    expect([lstatSync(join(store, STORE_RECORD, RECORD)).isDirectory(), readFileSync(join(store, STORE_RECORD, RECORD, "decisions.md"), "utf8")]).toEqual([true, "in no commit\n"]);
+  });
+
+  it("reads a manifest whose field names no directory of records as one of a store that holds no copy", async () => {
+    const made = repository();
+    const { store, keep } = await worktreeWithRecords(made);
+    await keep();
+    const written = JSON.parse(readFileSync(join(store, "manifest.json"), "utf8")) as Record<string, unknown>;
+    for (const record of [undefined, 7, "", "agentory/threads", "agentory/threads/", "agentory/threads/..", "agentory/threads/../../files", "other/threads/1-work", "agentory/other/1-work"]) {
+      writeFileSync(join(store, "manifest.json"), JSON.stringify({ ...written, record }));
+      const read = readManifest(store);
+      expect([read?.id, read?.record, storedRecord(store, read!).copy], String(record)).toEqual([7, undefined, undefined]);
+    }
+  });
+
+  it("fails no archive where it cannot be made, at a full disk or at a file that cannot be read: the store keeps the work, holds no part of the copy, names none in its manifest and restores, and the log says why (R9)", async () => {
+    const made = repository();
+    const { worktree, at, store, read, keep } = await worktreeWithRecords(made);
+    const stood = filesOf(join(worktree, RECORD), ["build", "pipe"]);
+    const said = logged();
+    /** The store as an archive leaves it that made no copy. */
+    const without = async () => {
+      const manifest = await keep();
+      expect(["record" in manifest, readManifest(store)?.record, readdirSync(store).sort()]).toEqual([false, undefined, ["commits.bundle", "files", "manifest.json", "staged"]]);
+      return manifest;
+    };
+    const { cp: copies } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    vi.mocked(cp).mockImplementation(async (source, target, options) => {
+      await copies(source, target, options);
+      // The disk is full once the copy wrote its files.
+      if (String(target).includes(`${STORE_RECORD}.new`)) throw Object.assign(new Error("ENOSPC: no space left on device, copyfile"), { code: "ENOSPC" });
+    });
+    try {
+      await without();
+    } finally {
+      vi.mocked(cp).mockImplementation(copies);
+    }
+    await removeStore(store);
+    // A file of a folder git ignores, which the archive leaves out and reads for nothing else.
+    chmodSync(at("build/out.txt"), 0o000);
+    const manifest = await without();
+    expect(said).toEqual([expect.stringMatching(/^the records of work item 7 were not copied into its archive's store, .*ENOSPC/u), expect.stringMatching(/^the records of work item 7 .*EACCES/u)]);
+    await removeArchived(store, manifest, read.held);
+    expect(existsSync(worktree)).toBe(false);
+    await restoreFromStore(store, manifest);
+    expect(filesOf(join(worktree, RECORD))).toEqual(stood);
+  });
+
+  it("stands at its place only once it is whole, so the daemon's end in the middle of it leaves a store with no manifest, which the next start removes with the folder whole", async () => {
+    const made = repository();
+    const { worktree, store, keep } = await worktreeWithRecords(made);
+    const { cp: copies } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const cut = join(made.base, "cut", ARCHIVES_FOLDER);
+    vi.mocked(cp).mockImplementation(async (source, target, options) => {
+      await copies(source, target, options);
+      // The run folder as an end of the daemon would leave it here.
+      if (String(target).includes(`${STORE_RECORD}.new`)) cpSync(made.archives, cut, { recursive: true, verbatimSymlinks: true });
+    });
+    try {
+      await keep();
+    } finally {
+      vi.mocked(cp).mockImplementation(copies);
+    }
+    await removeStore(store);
+    expect(readdirSync(join(cut, "7")).sort()).toEqual(["commits.bundle", "files", "manifest.json.new", `${STORE_RECORD}.new`, "staged"]);
+    expect(await started(cut)).toEqual({ stores: [], unread: [] });
+    expect([readdirSync(cut), readFileSync(join(worktree, RECORD, "decisions.md"), "utf8")]).toEqual([[], "in no commit\n"]);
+  });
+
+  it("leaves a store that a daemon of an earlier build restores and deletes as before: the manifest reads by the fields and the version that daemon asks for, and a restore that knows those fields alone puts every kept file back and removes the store with the copy (R7)", async () => {
+    const made = repository();
+    const { worktree, store, read, keep } = await worktreeWithRecords(made);
+    const stood = [filesOf(join(worktree, RECORD), ["build", "pipe"]), ...gitSays(worktree)];
+    await removeArchived(store, await keep(), read.held);
+    const written = JSON.parse(readFileSync(join(store, "manifest.json"), "utf8")) as Manifest;
+    // What `worktree-archive.ts#readManifest` of release 0.19.0 refuses a manifest without, and the fields it and its restore read beside them.
+    expect([written.version, typeof written.id, typeof written.repo, typeof written.worktree, typeof written.head.commit, typeof written.archivedAt, typeof written.kept]).toEqual([1, "number", "string", "string", "string", "number", "object"]);
+    expect([written.deleted, written.staged, written.leftOut, written.intentToAdd].map(Array.isArray)).toEqual([true, true, true, true]);
+    const { version, id, repo, worktree: folder, head, archivedAt, kept, deleted, staged, intentToAdd, leftOut, bundle, issue } = written;
+    const known: Manifest = { version, id, repo, worktree: folder, head, archivedAt, kept, deleted, staged, intentToAdd, leftOut, bundle, ...(issue === undefined ? {} : { issue }) };
+    expect(await started(made.archives)).toMatchObject({ stores: [known], unread: [] });
+    expect((await planRestore(store, known)).blocked).toBeNull();
+    await restoreFromStore(store, known);
+    expect([filesOf(join(worktree, RECORD)), ...gitSays(worktree)]).toEqual(stood);
+    expect(existsSync(store)).toBe(false);
   });
 });

@@ -3,6 +3,7 @@
 // the list of the hidden repositories, each with the button that shows it
 // again. What each says is a function of a module of ./view/.
 import { byId, held, request, send } from "./shared";
+import { keepKeyboard } from "./keyboard";
 import { accountChoices, offersAccounts } from "./view/accounts";
 import { hiddenRepositories } from "./view/lists";
 import { type PlanAnswered } from "./view/plan";
@@ -141,26 +142,27 @@ export function openIcon(repositoryId: number): void {
   iconField.select();
 }
 
-/** Draws the list of the hidden repositories, each with the button that shows it again, and closes the dialog where none is hidden any more. */
+/** Draws the list of the hidden repositories, each with the button that shows it again, which keeps the keyboard where it had it (./keyboard), and closes the dialog where none is hidden any more. */
 export function showHidden(): void {
   const { hidden } = hiddenRepositories(held.repositories);
   if (hidden.length === 0 && hiddenDialog.open) hiddenDialog.close();
-  byId("hidden-list").replaceChildren(
-    ...hidden.map((repository) => {
-      const name = document.createElement("span");
-      name.textContent = repository.name;
-      // Two repositories of one name are told apart by their folders.
-      name.title = repository.folder;
-      const show = document.createElement("button");
-      show.type = "button";
-      show.className = "quiet";
-      show.textContent = "Show";
-      show.addEventListener("click", () => send({ type: "setRepository", requestId: request(), id: repository.id, hidden: false }));
-      const item = document.createElement("li");
-      item.append(name, show);
-      return item;
-    }),
-  );
+  const list = byId("hidden-list");
+  const rows = hidden.map((repository) => {
+    const name = document.createElement("span");
+    name.textContent = repository.name;
+    // Two repositories of one name are told apart by their folders.
+    name.title = repository.folder;
+    const show = document.createElement("button");
+    show.type = "button";
+    show.className = "quiet";
+    show.textContent = "Show";
+    show.dataset.keyboard = `show ${String(repository.id)}`;
+    show.addEventListener("click", () => send({ type: "setRepository", requestId: request(), id: repository.id, hidden: false }));
+    const item = document.createElement("li");
+    item.append(name, show);
+    return item;
+  });
+  keepKeyboard(list, () => list.replaceChildren(...rows));
 }
 
 /** Opens the dialog that takes the name of a repository's new group, with an empty field. */

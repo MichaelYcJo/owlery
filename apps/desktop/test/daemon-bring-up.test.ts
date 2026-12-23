@@ -12,7 +12,9 @@
 // a merge that does not go through is not tried again at the same head and
 // commit (A7). One work item of a base is brought up at a time, the one made
 // first, and the others wait until its pull request merged, a check of its
-// head failed or its gate failed (A8, A11, A12), on a world of two work items
+// head failed, its gate failed (A8, A11, A12) or a read of its pull request
+// cannot judge its merge, as where its worktree's folder is gone (#1894's S1
+// to S4), on a world of two work items
 // and a stand-in for `gh` of their own; a conflict whose merge the chain hands
 // to the crafter takes the turn as a merge git can make (#920's A9), and a
 // merge handed over on the route that takes review rounds stands in
@@ -31,7 +33,7 @@
 // `merge-tree.test.ts`.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSays, conflictSays, limitHoldsSays, localBaseSays } from "../src/daemon/base-bring-up";
 import { ROUTING_TRAILER } from "../src/daemon/chain/record-names";
 import { chainStoppedSays } from "../src/daemon/chain/says";
@@ -522,21 +524,23 @@ describe("the turn of a base among the delegated work items that wait on its tip
    * given; and a daemon started on them with the stand-in `turnGh`, whose
    * broad gate's command is the one given, whose watch reads each pull request
    * at its start and again only after a minute, or at a `readLists`; and a
-   * client of that daemon.
+   * client of that daemon. `stored`, where given, changes the clone and the
+   * work items the store holds before that daemon starts.
    */
-  async function waiting(gateCommand: string, files: Record<string, string>) {
+  async function waiting(gateCommand: string, files: Record<string, string>, stored: (made: { repo: string }, remote: string, items: { baseBranch: string }[]) => void = () => undefined) {
     const stood = await standing(cleanups, TWO, { world: twoWork, gateCommand });
     await stood.d.close();
     const [first, second] = stood.workItems as [(typeof stood.workItems)[number] & { branch: string }, (typeof stood.workItems)[number] & { branch: string }];
     const gh = turnGh(stood.made.base);
     const file = join(stood.runDir, "repositories.json");
-    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string; pullRequest: PullRequest | null }[] }[] };
+    const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string; baseBranch: string; pullRequest: PullRequest | null }[] }[] };
     for (const item of store.repositories[0]!.workItems) {
       const at = head(item.worktree);
       git(item.worktree, "push", "--quiet", "origin", "HEAD");
       writeFileSync(join(stood.made.base, "turn-gh", `pr-${basename(item.worktree)}`), String(item.id));
       item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: BASE, draft: false };
     }
+    stored(stood.made, stood.remote, store.repositories[0]!.workItems);
     writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
     const at = { first: head(first.worktree), second: head(second.worktree) };
     const moved = baseMoved(stood.made, stood.remote, files);
@@ -601,6 +605,42 @@ describe("the turn of a base among the delegated work items that wait on its tip
     w.c.send({ type: "readLists", requestId: 7 });
     await w.c.until(() => w.merged(w.second));
     expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
+  });
+
+  it.each<[string, (w: Awaited<ReturnType<typeof waiting>>) => void, string | undefined]>([
+    ["the folder of the holder's worktree gone, whose pull request says so (S1)", (w) => rmSync(w.first.worktree, { recursive: true }), "The folder of the work item's worktree is gone, where Owlery reads the work item's records, so Owlery does not merge the pull request. Merging it on GitHub is left to you."],
+    ["the holder's branch deleted (S2)", (w) => git(w.made.repo, "update-ref", "-d", `refs/heads/${w.first.branch}`), undefined],
+    ["no directory of the holder's records (S3)", (w) => rmSync(dirname(join(w.first.worktree, routingOf(w.first.worktree))), { recursive: true }), undefined],
+  ])("frees the turn at the read that finds %s, merges the base into the other at that read, and does not merge the holder", async (_, breaks, held) => {
+    const w = await waiting("false", { "other.txt": "Other work\n" });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    breaks(w);
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => w.merged(w.second));
+    expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
+    const first = w.c.workItem(w.first.id)?.pullRequest;
+    expect([first?.state, first?.held, w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual(["open", held, []]);
+  });
+
+  it("frees the turn at the read an error ends while it judges the holder's merge, as where the clone lost the remote of the holder's base and no other is named origin, which the log says, and merges the base into the other, whose base another remote holds, at that read (S4)", async () => {
+    const w = await waiting("false", { "other.txt": "Other work\n" }, (made, remote, items) => {
+      for (const name of ["fork", "upstream"]) git(made.repo, "remote", "add", name, remote);
+      git(made.repo, "fetch", "--quiet", "upstream");
+      items[1]!.baseBranch = `upstream/${BASE}`;
+    });
+    await w.c.until(() => (w.c.workItem(w.second.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    await w.c.chain(w.first.id, "rested");
+    git(w.made.repo, "remote", "remove", "origin");
+    // The stand-in for `gh` reads the bare remote under the name `origin`, which git then takes for an address and no remote.
+    git(w.made.repo, "config", `url.${w.remote}.insteadOf`, "origin");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => log.mockRestore());
+    w.c.send({ type: "readLists", requestId: 7 });
+    await w.c.until(() => w.merged(w.second));
+    expect(w.merged(w.second)).toEqual([w.at.second, w.moved]);
+    expect(log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith(`the merge of work item ${String(w.first.id)} was not read: `))).toEqual([`the merge of work item ${String(w.first.id)} was not read: the clone has the remotes fork and upstream, none of them named origin, and the work item's base branch ${STORED_BASE} is on none of them, so Owlery cannot tell which to push to`]);
+    expect(w.gh.calls().filter((call) => call.startsWith("merged "))).toEqual([]);
   });
 
   it("stops the chain where the broad gate fails at the merged head, pushes nothing, leaves the pull request at the head it had, and frees the turn for the other (A8)", async () => {

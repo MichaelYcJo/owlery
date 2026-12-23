@@ -1,5 +1,6 @@
 // What a work item's records say of its chain, as the daemon reads them in
-// the work item's directory of its worktree, committed or not: whether the
+// the work item's directory of its worktree, committed or not, or in the copy
+// of it the store of an archive that removed the folder holds: whether the
 // frame stands, how many rounds are recorded, the commit of the gate's last
 // run and the inspector's last verdict. The window draws the approval line from
 // these facts, the work item's questions, its chain and the stage a pane's
@@ -27,7 +28,7 @@ import type { Recorded } from "../shared/protocol-chain";
 import { repositoryFileText } from "./repository-file";
 import { newestRunOf, readGate, readInspection } from "./inspection-records";
 
-/** What a work item holds of its records where its worktree holds no directory of its own, or the directory holds none of them. */
+/** What a work item holds of its records where it has no directory of its own, in its worktree or in the store of an archive that removed it, or the directory holds none of them. */
 export const NOTHING_RECORDED: Recorded = { framed: false, rounds: 0, gate: null, verdict: null };
 
 /** The name of a round record: `round-`, a whole number from 1 with no leading zero, and `.md`. */

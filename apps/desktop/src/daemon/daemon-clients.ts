@@ -222,12 +222,12 @@ export class ClientsSubject {
    * Reads again what the daemon holds from outside: the one list a client's
    * hello and a `readLists` both read, so a press reads what a window that
    * connects reads. It reads the adapter's notice where one stands, makes
-   * every watched pull request due now, reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`), and
+   * every watched pull request, and each that `archived-pull-request.ts` reads, due now, reads git (`daemon-reads.ts#ReadsSubject.readCommitsNow`), and
    * starts the read of each repository's draft releases (`daemon-drafts.ts#DraftsSubject.look`) and of
    * its kept records of the suite's failed runs (`daemon-failing-cases.ts#FailingCasesSubject.look`), and of
    * the milestone of each open release (`daemon-release-milestones.ts#ReleaseMilestonesSubject.look`). It
    * gives that read of git, what settles once the watch's turn that
-   * reads those pull requests has ended, at once where the watch reads none.
+   * reads those pull requests has ended, at once where the watch follows none.
    * The drafts' reads run one repository at a time, the milestones' one release at a time, and each that changes what
    * a window shows sends every client an `inbox`, so no answer waits for them.
    */

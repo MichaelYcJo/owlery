@@ -47,7 +47,7 @@ export function withComments(pullRequest: PullRequest, events: readonly CommentE
   return events.length === 0 ? rest : { ...rest, comments: [...events] };
 }
 
-/** The events of a pull request a store replaces, to carry into the one it stores where both are the same pull request, by its address, so the person's set aside and hand stand (`check-failures.ts#failuresCarried` gives the failed-check events beside them, to `daemon-pull-request.ts#PullRequestSubject.storeRead`); none where the addresses differ or nothing was stored. */
+/** The events of a pull request a store replaces, to carry into the one it stores where both are the same pull request, by its address, so the person's set aside and hand stand (`check-failures.ts#failuresCarried` gives the failed-check events beside them, to `daemon-pull-request.ts#PullRequestSubject.storeRead` and to `archived-pull-request.ts`); none where the addresses differ or nothing was stored. */
 export function commentsCarried(stored: PullRequest | null | undefined, url: string): Pick<PullRequest, "comments"> {
   return stored?.url === url && stored.comments !== undefined ? { comments: stored.comments } : {};
 }

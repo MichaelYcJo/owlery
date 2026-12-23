@@ -26,6 +26,7 @@ import { type StageRefusals, leftStepsOf } from "./chain/answers";
 import { chainBranch } from "./daemon-chain-branch";
 import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { PullRequestSubject } from "./daemon-pull-request";
+import type { WorkItemsSubject } from "./daemon-work-items";
 import { type HeadlessSession, type LaunchReads, NO_FRAME_FOLDER, type RoleSessionsSubject } from "./daemon-role-sessions";
 import type { WordSubject } from "./daemon-word";
 import type { MayResume } from "./session-resume";
@@ -79,7 +80,8 @@ export interface ChainStageUses {
   /** The acts of other subjects the chain's stage calls, by the name the root holds each subject under. */
   roleSessions: Pick<RoleSessionsSubject, "writableOf" | "beginHeadless">;
   word: Pick<WordSubject, "inWorktree">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "mergedMeanwhile">;
+  workItems: Pick<WorkItemsSubject, "whyNoRun">;
   chainStart: Pick<ChainStartSubject, "chainSet">;
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
   commitBounds: () => CommitBounds;
@@ -103,6 +105,7 @@ export class ChainStageSubject {
   private readonly roleSessions: ChainStageUses["roleSessions"];
   private readonly word: ChainStageUses["word"];
   private readonly pullRequest: ChainStageUses["pullRequest"];
+  private readonly workItems: ChainStageUses["workItems"];
   private readonly chainStart: ChainStageUses["chainStart"];
   private readonly commitBounds: ChainStageUses["commitBounds"];
   private readonly accounts: ChainStageUses["accounts"];
@@ -119,6 +122,7 @@ export class ChainStageSubject {
     this.roleSessions = uses.roleSessions;
     this.word = uses.word;
     this.pullRequest = uses.pullRequest;
+    this.workItems = uses.workItems;
     this.chainStart = uses.chainStart;
     this.commitBounds = uses.commitBounds;
     this.accounts = uses.accounts;
@@ -194,7 +198,12 @@ export class ChainStageSubject {
    * (`stage-outcome.ts`), and the stage is listed under the bound on a
    * chain's stages (`chain/store.ts#withNewestStage`). A stage the daemon's
    * end cut leaves its edit unmarked: its hashes end with the daemon. A
-   * daemon that closed meanwhile throws too, and stores nothing. A role that writes the frame, where the worktree holds no
+   * daemon that closed meanwhile throws too, and stores nothing. Before
+   * anything else it reads the work item's pull request again where an
+   * earlier stage of the chain's turn ran, and throws a `ChainStop`, listing
+   * no stage and starting no session, where the stored pull request merged
+   * (`merged-meanwhile.ts#MergedMeanwhile`), or where by then the daemon
+   * closed or nothing can run in the work item, as one that was archived. A role that writes the frame, where the worktree holds no
    * directory for the branch, starts no session: it throws a `ChainStop`
    * with `NO_FRAME_FOLDER`, and the chain lists no stage. Where the work
    * item's `Models` row or its workflow does not read, it starts no session
@@ -230,6 +239,11 @@ export class ChainStageSubject {
    * session that goes on and fails fails the stage as any other does.
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: RecordChange | null) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null): Promise<T> {
+    await this.pullRequest.mergedMeanwhile.atTurn(workItemId, "stage");
+    if (this.closed) throw new ChainStop("the daemon closed");
+    const gone = this.workItems.whyNoRun(workItemId);
+    if (gone !== null) throw new ChainStop(gone);
+    this.pullRequest.mergedMeanwhile.stopsMerged(workItemId);
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
     const read = await this.launchReads(worktree, directory, role.stage);
     const held = this.store.workItem(workItemId);

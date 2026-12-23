@@ -139,7 +139,7 @@ export interface DaemonParts {
   adoptions: AdoptionsSubject;
   /** The settle of a repository's records: the plan of the commit that removes each work item's directory Owlery's settle reader does not keep, and that commit in the main checkout. */
   settle: SettleSubject;
-  /** The late reversals: the decisions that stand `reversed` in a merged work item's worktree and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
+  /** The late reversals: the decisions that stand `reversed` in a merged work item's record, in its worktree or in the store of an archive that removed it, and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
   lateReversals: LateReversalsSubject;
   /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried`, in the main checkout or in a merged work item's worktree. */
   carry: CarrySubject;
@@ -182,7 +182,7 @@ export interface DaemonParts {
   chainStage: ChainStageSubject;
   /** The gate: the gate's stage, which runs one check of the inspector module, its turn on the machine, its stop, and what its command printed. */
   gate: GateSubject;
-  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at each write of the store, and the pull requests the watch reads for it. */
+  /** The hold of a build on the work it is built after: its read at the step `build`, its turn at the daemon's start, at a write of the store that owes one and at the end of a run that rested a chain on it, and which archived work items the resting chains wait for. */
   prerequisites: PrerequisitesSubject;
   /** The chain's run: the loop over the steps a work item's records owe until its chain rests, and each stage it runs. */
   chainRun: ChainRunSubject;

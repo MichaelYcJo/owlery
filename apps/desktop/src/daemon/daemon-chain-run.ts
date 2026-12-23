@@ -55,6 +55,7 @@ import { roundMayResume } from "./session-resume";
 import { smallChangeBoundAt } from "./small-change";
 import { inspectionStage, recordVerdict } from "./stage-records";
 import { type TakenBase, mergeBase } from "./take-base";
+import { takenBackFolder } from "./taken-back-copies";
 import { declaredDirectory, frameStage, recordFrame, recordNoBatch, recordRouteJudgment, reframeStage, routeStage, workItemsBeside } from "./stages-before-build";
 import { type CommitBounds, standsAt, whyNoCommitFrom } from "./worktree-stands";
 import { UsageHeld, pastHoldAfter } from "./usage-hold";
@@ -63,6 +64,7 @@ import { UsageHeld, pastHoldAfter } from "./usage-hold";
 export interface ChainRunOptions {
   now?: () => number;
   version?: string;
+  runDir?: string;
   roundsCeiling?: number;
   undecidedCeiling?: number;
 }
@@ -90,8 +92,8 @@ export interface ChainRunUses {
   word: Pick<WordSubject, "inWorktree">;
   machine: Pick<MachineSubject, "settleHold">;
   reads: Pick<ReadsSubject, "readBranchNow">;
-  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure">;
-  chainStart: Pick<ChainStartSubject, "chainSet" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
+  pullRequest: Pick<PullRequestSubject, "runPullRequest" | "scheduleWatch" | "handedFailure" | "mergedMeanwhile">;
+  chainStart: Pick<ChainStartSubject, "chainSet" | "nameCopy" | "batchOwedBeforeBuild" | "batchHeld" | "startRequest">;
   /** Writes a decision into a work item's record (`daemon.ts#Daemon.decided`). */
   decided: RecordSubject["decided"];
   /** Asks the daemon whether it may exit, once nothing keeps it (`daemon-clients.ts#ClientsSubject.checkIdle`). */
@@ -210,7 +212,9 @@ export class ChainRunSubject {
    * (`chain-turn.ts#stepAct`), and the rest after the judgment
    * (`chain-turn.ts#judgedAct`). The run
    * takes each read and each act, keeps its own state and orders them as
-   * follows. At the top of each turn it commits the person's change of the route in
+   * follows. At the top of each turn it reads the pull request the work item stores from GitHub, as each
+   * stage does before it starts where an earlier one of its turn ran
+   * (`merged-meanwhile.ts#MergedMeanwhile`), whose merge stops the chain there. It then commits the person's change of the route in
    * the work item's view that no commit holds yet (`daemon-route.ts#RouteSubject.commitRouteChange`),
    * then, before each stage, it reads the step the records owe under the
    * skeleton of the work item's workflow at that head
@@ -280,7 +284,7 @@ export class ChainRunSubject {
    * stays under way and the crafter's pass on it runs
    * (`daemon-merge-pass.ts#runMergePass`), whose record's commit owes the
    * verifying round, and a pass that made no merge stops the chain, or rests
-   * it where a usage limit that names its reset time held or ended the pass, but for the two ends `runMergePass` stops it on. Before each step, while a session of the
+   * it where a usage limit that names its reset time held or ended the pass, but where `runMergePass` finds the branch rewritten, or a copy no stage can name. Before each step, while a session of the
    * work item works (`daemon-work-items.ts#WorkItemsSubject.works`) or its worktree's setup command runs in its
    * pane, the chain keeps `running` with `chain/says.ts#paneWorksSays`, given
    * the command where only the setup runs and said again each time the
@@ -339,12 +343,15 @@ export class ChainRunSubject {
     let released = false;
     try {
       for (;;) {
+        // GitHub is asked first, so what the turn reads of the ledger and the work item stands as it is once GitHub answered.
+        await this.pullRequest.mergedMeanwhile.atTurn(workItemId);
         // The entry of a session of the work item that was stopped is waited for, so what this turn reads of the ledger, a launch's budgets among it, holds what that session used.
         await this.ledger.settled(workItemId);
         // The top of the turn decides from the daemon's close, `whyNoRun`, the sessions, the setup and the store whether the run ends, the chain stops or waits, or the turn reads on (`chain-turn.ts#turnOpens`).
         const opened = turnOpens(workItemId, { closed: () => this.closed, whyNoRun: (id) => this.workItems.whyNoRun(id), works: (id) => this.workItems.works(id), workItem: (id) => this.store.workItem(id) });
         if (opened.is === "ends") return;
         if (opened.is === "stops") throw new ChainStop(opened.says);
+        this.pullRequest.mergedMeanwhile.stopsMerged(workItemId);
         if (opened.is === "waits") {
           // A session of the work item that works, or its worktree's setup command in its shell pane, changes the tree the next stage would read, so the chain waits for it, running, and then reads the records again. The line is said at each ask of the wait (`chain-turn.ts#waitSays`).
           await this.sessionsIdle(workItemId, () => {
@@ -400,13 +407,14 @@ export class ChainRunSubject {
         // The work the build is built after has merged and the branch does not hold it, or the start named a base to take: that base is merged in, and the next turn reads the step at the head the merge made. A conflict in the merge the start named goes to the crafter's pass where the chain hands a merge over, as it hands a failed check over (`daemon-merge-pass.ts`).
         if (act.is === "takes base") {
           const hands = act.hands && handsOver({ settles: true, skeleton }, standing);
+          const kept = takenBackFolder(this.options.runDir, held.item.id);
           let drafts: string[] = [];
           const onto = await this.turnOf(held.item)(async () => {
             // What the worktree holds uncommitted before the merge, as a pass the usage limit ended leaves, the crafter's prompt names (`merge-pass-stages.ts#mergeStage`).
             if (hands) drafts = await uncommittedPaths(worktree);
-            return mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back");
+            return mergeBase(worktree, branch, act.base, [`${ROUTING_TRAILER}: ${basename(directory)}`], this.commitBounds(), hands ? "leaves" : "takes back", kept);
           });
-          if (onto !== null) await runMergePass(held, directory, standing, act.base, { onto, drafts }, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, isClosed: () => this.closed, ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
+          if (onto !== null) await runMergePass(held, directory, standing, act.base, { onto, drafts }, { runStage: this.runStage, placeOf: this.placeOf, turnOf: this.turnOf, left: () => this.closed || this.store.workItem(workItemId) === undefined, kept, namesCopy: (back, before) => this.chainStart.nameCopy(workItemId, act.base.name, back, before), ruling: (round, asks) => this.runRuling(held, directory, standing.directory, "fix-pass", round, asks) });
           first = false;
           continue;
         }
@@ -475,7 +483,7 @@ export class ChainRunSubject {
         this.machine.settleHold();
         this.checkIdle();
         this.reads.readBranchNow(workItemId);
-        // The watch passes over a work item while its chain runs.
+        // The watch passes over a work item while its chain runs: its turns and stages read the stored pull request for a merge (`merged-meanwhile.ts`), and its pull request stage stores the one it sent.
         this.pullRequest.scheduleWatch();
         // Where the run rested on its batch, stopped and left its request, or ended, the request's other work items may start or wait on other words.
         if (request !== null) this.chainStart.startRequest(request);

@@ -127,7 +127,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   githubLimitMs?: number;
   /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed; `PR_POLL_MS` of `github.ts` when absent. */
   prPollMs?: number;
-  /** How long the watch waits between two reads of any other open pull request, and after a read that failed; `PR_REST_POLL_MS` of `github.ts` when absent. */
+  /** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say, and between two looks for the pull requests of a repository's work items; `PR_REST_POLL_MS` of `github.ts` when absent. */
   prRestPollMs?: number;
   /** How long a client has to present the token. */
   helloTimeoutMs?: number;
@@ -322,6 +322,7 @@ export class Daemon {
    * decision is costly to undo, its `heavy:` line, where one is given. It
    * returns nothing, writes nothing and sends nothing for a work item the
    * daemon does not keep, one whose worktree holds no directory of its own,
+   * one whose folder an archive removed, whatever stands at the path,
    * a kind that is none of `DecisionKind`, what was decided or grounds that
    * are empty or no text, a weight or who decided that is empty or no text,
    * and where the record's writer throws, which the log then says.

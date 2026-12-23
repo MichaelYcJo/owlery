@@ -90,7 +90,7 @@ export interface GateUses {
   isClosed: () => boolean;
   /** The acts of other subjects the gate calls, by the name the root holds each subject under. */
   machine: Pick<MachineSubject, "turnGiver">;
-  pullRequest: Pick<PullRequestSubject, "commandEnvironment">;
+  pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "mergedMeanwhile">;
   workItems: Pick<WorkItemsSubject, "whyNoRun">;
   chainStart: Pick<ChainStartSubject, "chainSet">;
   /** Sends one client a message. */
@@ -353,11 +353,16 @@ export class GateSubject {
    * left (`earlier`), asks to run alone, its chain's sentences name what
    * earlier runs left, and its record carries the earlier run's sentence and
    * that paragraph. A passed run's record carries `note` above it where one is
-   * given.
+   * given. Before anything else a second run has the work item's pull request
+   * read again, since the first was a stage of the same turn, and a run lists no
+   * stage and throws a `ChainStop` where the stored pull request merged
+   * (`merged-meanwhile.ts#MergedMeanwhile`).
    */
   private async gateRun(held: Held, directory: string, standing: Standing, round: number, base: ChainBase, check: string, earlier: { again: Again; paragraph: string | null } | null, note: string | null): Promise<FailedRun | null> {
     const { item, repository } = held;
     const { worktree } = item;
+    await this.pullRequest.mergedMeanwhile.atTurn(item.id, "stage");
+    this.pullRequest.mergedMeanwhile.stopsMerged(item.id);
     const now = this.options.now ?? Date.now;
     const place = this.placeOf(item, directory);
     // The sentence of why the declaration of the check's input was not read, beside each of the chain's sentences of the run.

@@ -14,6 +14,7 @@
 import type { Chain, ChainStage, ChainStageKind } from "../shared/protocol-chain";
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import { DAEMON_ENDED } from "./chain/store";
+import { failureAlone } from "./chain/taken-back";
 import type { LoggedUsage } from "./adapters/adapter";
 import { cutNotResumedSays, notResumedSays, notRestartedSays, usageNotResumedSays } from "./chain/says";
 import { cutUsage } from "./stopped-usage";
@@ -55,10 +56,10 @@ export function restartStopped(chain: Chain | null | undefined, from: RestartedF
   return { ...chain, state: "stopped", says, since: now() };
 }
 
-/** The stage a chain stored `stopped` was cut in by the daemon's end: its newest, where the store's load read it as failed with `chain/store.ts#DAEMON_ENDED` and it has no end; undefined otherwise. */
+/** The stage a chain stored `stopped` was cut in by the daemon's end: its newest, where the store's load read it as failed with `chain/store.ts#DAEMON_ENDED`, whether or not a clause that names a copy follows it (`chain/taken-back.ts#failureAlone`), and it has no end; undefined otherwise. */
 export function cutStage(chain: Pick<Chain, "stages"> | null | undefined): ChainStage | undefined {
   const cut = chain?.stages.at(-1);
-  return cut !== undefined && cut.state === "failed" && cut.failure === DAEMON_ENDED && cut.endedAt === null ? cut : undefined;
+  return cut !== undefined && cut.state === "failed" && failureAlone(cut.failure) === DAEMON_ENDED && cut.endedAt === null ? cut : undefined;
 }
 
 /** Whether a cut stage's process is ended: where the stage stored a process id, its end is asked (`ChainStartSubject.endCut`), and it gives whether the group was signalled; where it stored none, nothing is ended and nothing is asked. */

@@ -209,6 +209,9 @@ describe("why a work item's chain cannot start", () => {
     expect(await after(stage("build", "working", 2))).toBeNull();
     expect(await after(stage("ruling", "finished", 0))).toBeNull();
     expect(await after(stage("round", "finished", 1), stage("fix-pass", "failed", 1, DAEMON_ENDED))).toBeNull();
+    // The clause that names a copy of what was written in a merge leaves its files a draft (#1875's H2).
+    expect(await after(stage("fix-pass", "failed", 1, `${DAEMON_ENDED}; Owlery took back its merge of origin/main and keeps for the person a copy of what was written in it, at \`f\`, in \`/run/taken-back/7/1\``))).toBeNull();
+    expect(await after(stage("fix-pass", "failed", 1, "the session failed; Owlery took back its merge of origin/main and keeps for the person a copy of what was written in it, at `f`, in `/run/taken-back/7/1`"))).toBe(refused);
     // Only the newest stage is read.
     expect(await after(stage("build", "failed", 1, "the session failed"), stage("build", "finished", 1))).toBe(refused);
     expect(await after(stage("ruling", "finished", 1))).toBe(refused);

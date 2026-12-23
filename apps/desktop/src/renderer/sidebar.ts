@@ -3,6 +3,7 @@
 // work items, the button that says how many repositories are hidden, and
 // the status line at its foot.
 import type { WorkItem } from "../shared/protocol-work-item";
+import { keepKeyboard } from "./keyboard";
 import { REFRESH_SAYS, REFRESHING_SAYS } from "./refresh";
 import { byId, changedSince, changes, CHEVRON, DOTS, entries, filterOptions, held, icon, lineMarkIcons, marked, markPlace, narrowed, part, PLUS, stateIcon, titleClass } from "./shared";
 import { daemonStatus, noticeWithout, statusNotice } from "./view/connection";
@@ -117,14 +118,17 @@ export function untell(text: string): void {
  * read at its start, then what the daemon said of its agent, then the daemon's
  * state, once the daemon said it. Where the main process holds a newer
  * release, the line ends in the notice that names it, which the update's
- * part of the window draws (./update) and the actions hand over.
+ * part of the window draws (./update) and the actions hand over, and keeps
+ * the keyboard where it had it.
  */
 export function showStatus(): void {
   const said = statusNotice(notice, held.daemonNotice, held.storeNotice, held.agentNotice);
-  status.textContent = said || (held.ready ? daemonStatus(held.sessions, held.paneKinds, held.keepAwake?.held ?? false, held.machine) : "");
-  status.classList.toggle("notice", said !== "");
-  const update = actions.updateNotice();
-  if (update !== null) status.append(update);
+  keepKeyboard(status, () => {
+    status.textContent = said || (held.ready ? daemonStatus(held.sessions, held.paneKinds, held.keepAwake?.held ?? false, held.machine) : "");
+    status.classList.toggle("notice", said !== "");
+    const update = actions.updateNotice();
+    if (update !== null) status.append(update);
+  });
 }
 
 /** A button of a repository's row that shows an icon alone: a screen reader is told its name, and a pointer that rests on it what a press does. */
@@ -145,6 +149,7 @@ function olderCheckButton(repositoryId: number, repositoryName: string, version:
   button.textContent = label;
   button.title = says;
   button.setAttribute("aria-label", says);
+  button.dataset.keyboard = `older-check ${String(repositoryId)}`;
   button.addEventListener("click", () => actions.openRecords(repositoryId));
   return button;
 }
@@ -157,6 +162,7 @@ function earlierRecordsButton(repositoryId: number, repositoryName: string, root
   button.textContent = label;
   button.title = says;
   button.setAttribute("aria-label", says);
+  button.dataset.keyboard = `earlier-records ${String(repositoryId)}`;
   button.addEventListener("click", () => actions.openRecords(repositoryId));
   return button;
 }
@@ -166,6 +172,7 @@ function workItemElement(workItem: WorkItem, title: string, marks: readonly (rea
   const button = document.createElement("button");
   button.className = "side-item";
   button.dataset.workItem = String(workItemId);
+  button.dataset.keyboard = `work-item ${String(workItemId)}`;
   // The sidebar marks the work item whose view is on screen.
   if (workItemId === held.viewing) button.setAttribute("aria-current", "page");
   // The letters of the title that match what is typed in the search field are marked, as a line of the list marks them. A pin and a mute each put a mark after the title. A cleared and a lapsed line end in the inspection's place, drawn as on a line, which tells them from a finished and a waiting one that share their mark.
@@ -196,7 +203,8 @@ function workItemElement(workItem: WorkItem, title: string, marks: readonly (rea
  * their list. The filter's control is on while a search or a filter
  * narrows the sidebar (./view/lists, `filterMark`). The search field is the
  * person's: a draw leaves it as it is, and the press of the button that
- * shows every work item empties it.
+ * shows every work item empties it. A row or a button that has the keyboard
+ * has it again in the new drawing, where that still holds it (./keyboard).
  */
 export function showSidebar(inFront: Front = front): void {
   front = inFront;
@@ -224,6 +232,12 @@ export function showSidebar(inFront: Front = front): void {
   filterControl.classList.toggle("on", mark.on);
   searchCount.textContent = held.query === "" ? "" : matchCount(left.length, all.length);
   const tree = sidebarTree(held.repositories, held.workItems, held.sessions, held.paneKinds, held.query, held.filter);
+  keepKeyboard(repositories, () => drawRepositories(tree));
+  showStatus();
+}
+
+/** Draws the repositories of `tree`, the sentence that stands where there is none, and the button of the hidden ones. */
+function drawRepositories(tree: ReturnType<typeof sidebarTree>): void {
   repositories.replaceChildren(
     ...tree.map((repository) => {
       const isFolded = folded.has(repository.id);
@@ -235,6 +249,7 @@ export function showSidebar(inFront: Front = front): void {
       // Two repositories of one name are told apart by their folders.
       head.title = repository.repo;
       head.dataset.repo = repository.repo;
+      head.dataset.keyboard = `repository ${String(repository.id)}`;
       head.setAttribute("aria-expanded", String(!isFolded));
       head.append(icon(CHEVRON), ...(repository.icon === null ? [] : [part("repository-icon", repository.icon)]), part("word", repository.name), part("count", String(repository.count)));
       head.addEventListener("click", () => {
@@ -244,8 +259,10 @@ export function showSidebar(inFront: Front = front): void {
       });
       const buttons = rowButtons(repository.name);
       const add = rowButton("repository-add", buttons.add, PLUS);
+      add.dataset.keyboard = `new-work-item ${String(repository.id)}`;
       add.addEventListener("click", () => actions.openForm(repository.repo));
       const menu = rowButton("repository-menu", buttons.menu, DOTS);
+      menu.dataset.keyboard = `repository-menu ${String(repository.id)}`;
       menu.setAttribute("aria-haspopup", "menu");
       menu.addEventListener("click", () => actions.openRepositoryMenu(repository.id, menu));
       const row = document.createElement("div");
@@ -281,6 +298,7 @@ export function showSidebar(inFront: Front = front): void {
     sentence.textContent = empty;
     const every = document.createElement("button");
     every.id = "show-every";
+    every.dataset.keyboard = "show-every";
     every.className = "quiet";
     every.textContent = SHOW_EVERY_WORK_ITEM;
     every.addEventListener("click", () => {
@@ -295,10 +313,10 @@ export function showSidebar(inFront: Front = front): void {
   if (says !== "") {
     const hidden = document.createElement("button");
     hidden.id = "hidden-repositories";
+    hidden.dataset.keyboard = "hidden-repositories";
     hidden.className = "side-item";
     hidden.append(part("word", says));
     hidden.addEventListener("click", () => actions.openHidden());
     repositories.append(hidden);
   }
-  showStatus();
 }

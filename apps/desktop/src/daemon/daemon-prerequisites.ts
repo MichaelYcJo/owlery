@@ -6,10 +6,12 @@
 // merge commit, after a fetch of a remote's base where it does not
 // (`take-base.ts#baseHoldsRead`); the read a chain's turn takes at the step
 // `build`, which owes a wait or the merge of the base (`builtAfterAt`); the hold's turn, which reads git outside the queue of changes, and in one step of it writes again the sentence of each chain
-// that rests on the hold and starts each one whose hold passes (`turn`). The
-// pull request of a work item a chain rests on is the watch's to read, as it
-// reads every followed pull request whether or not a client is connected
-// (`pull-request-watch.ts#watches`). The root
+// that rests on the hold and starts each one whose hold passes (`turn`); and
+// which archived work items the resting chains wait for, from each read of the
+// hold (`waitedFor`). The pull request of a work item a chain rests on is read
+// whether or not a client is connected: by the watch where it follows the work
+// item (`pull-request-watch.ts#watches`), and, where the work item is archived,
+// by the reads of `archived-pull-request.ts`, which take `waitedFor`. The root
 // (`daemon.ts#Daemon`) builds it once, and passes it by name the state it
 // reads that other subjects share and the acts of other subjects it calls
 // (`PrerequisitesUses`). What it alone reads and writes stands here.
@@ -42,10 +44,10 @@ export interface PrerequisitesOptions {
 export interface PrerequisitesUses {
   /** The repositories and their work items, whose every write the hold is told of (`RepositoryStore#onWrite`). */
   store: RepositoryStore;
-  /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where an archive removed the folder, the one the archive's store gives (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
+  /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where its folder is gone, the one `daemon-record.ts#RecordSubject.issueWithoutFolder` gives. */
   recordsRead: ReadonlyMap<number, RecordRead>;
-  /** The work items whose chain is running, by their ids. */
-  chains: ReadonlyMap<number, unknown>;
+  /** The run of each work item's chain that runs, by the work item's id: a promise that settles once the run has ended and left the map (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
+  chains: ReadonlyMap<number, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** Queues a step behind every step that takes a folder or a branch, a chain's start among them. */
@@ -54,15 +56,19 @@ export interface PrerequisitesUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** Starts a chain that rests on the hold, in the step of the queue that asks, and throws the refusal (`daemon-chain-start.ts#ChainStartSubject.startResting`). */
   startResting: (workItemId: number) => Promise<void>;
+  /** Arranges the watch's next turn, which reads the pull requests of the archived work items waited for (`daemon-pull-request.ts#PullRequestSubject.scheduleWatch`). */
+  scheduleWatch: () => void;
   /** The daemon's keeper of the fetches of bases, through which the hold fetches a remote's base (`take-base.ts#baseHoldsRead`). */
   fetches: Pick<BaseFetches, "fetch">;
 }
 
 export class PrerequisitesSubject {
-  // What the store held of what the hold reads, at the last write that queued a turn (`changed`).
+  // What the store held of what the hold reads, at the last write that asked for a turn, and empty since a write at which no chain rested on the hold (`changed`).
   private seen = "";
   // Whether a turn is asked for and has not begun, so a write meanwhile asks for no second one.
   private queued = false;
+  // The archived work items the last read of each chain's hold found it waiting for, by the id of the chain's work item, where it found any. An entry says nothing of a chain that does not rest on the hold (`waitedFor`).
+  private readonly archivedOf = new Map<number, readonly number[]>();
   /** The hold's turns, one after another, each ending once its step of the queue of changes has: the daemon's close waits for the last (`daemon.ts#Daemon.close`). */
   turning: Promise<void> = Promise.resolve();
   private readonly store: PrerequisitesUses["store"];
@@ -72,6 +78,7 @@ export class PrerequisitesSubject {
   private readonly queueChange: PrerequisitesUses["queueChange"];
   private readonly chainSet: PrerequisitesUses["chainSet"];
   private readonly startResting: PrerequisitesUses["startResting"];
+  private readonly scheduleWatch: PrerequisitesUses["scheduleWatch"];
   private readonly fetches: PrerequisitesUses["fetches"];
 
   constructor(
@@ -85,6 +92,7 @@ export class PrerequisitesSubject {
     this.queueChange = uses.queueChange;
     this.chainSet = uses.chainSet;
     this.startResting = uses.startResting;
+    this.scheduleWatch = uses.scheduleWatch;
     this.fetches = uses.fetches;
     uses.store.onWrite(() => this.changed());
     // The daemon's start reads each chain that rested on the hold when the daemon before it ended (`frame/design.md` P18 of #917).
@@ -103,11 +111,19 @@ export class PrerequisitesSubject {
    * names no work. `inside` is the work item's
    * directory from the worktree's top. It throws a `ChainStop` that names the
    * plan and the line where the plan's block does not read (`frame/design.md`
-   * P10 of #917).
+   * P10 of #917). It keeps the archived work items the wait is for
+   * (`waitedFor`), and where the hold waits it asks for the hold's turn once
+   * the run that read it has ended. A turn that begins before that end passes
+   * the chain over (`resting`), so what was written since the run's read, an
+   * archive of a work item it waits for among it, is this turn's to read.
    */
   async builtAfterAt(held: Held, inside: string, head: string): Promise<BuiltAfter> {
     const { hold, base } = await this.holdOf(held, inside, head);
-    if (hold.waits) return { is: "waits", says: hold.says };
+    this.keepArchived(held.item.id, hold);
+    if (hold.waits) {
+      void this.chains.get(held.item.id)?.catch(() => undefined).then(() => this.turnSoon());
+      return { is: "waits", says: hold.says };
+    }
     const { item } = held;
     for (const commit of hold.commits) {
       if (base !== null && !(await holdsCommit(item.worktree, head, commit).catch(() => false))) return { is: "takes", base };
@@ -123,17 +139,46 @@ export class PrerequisitesSubject {
   }
 
   /**
+   * The archived work items that a chain resting on the hold waits for now, by
+   * their ids: those the last read of that chain's hold gave (`Hold`). A
+   * chain that runs, was archived or deleted, or rests on anything else waits
+   * for none.
+   */
+  waitedFor(): ReadonlySet<number> {
+    const waited = new Set<number>();
+    if (this.archivedOf.size === 0) return waited;
+    for (const { item } of this.resting()) for (const id of this.archivedOf.get(item.id) ?? []) waited.add(id);
+    return waited;
+  }
+
+  /** Keeps the archived work items a read of the work item's hold gave, in place of those the read before gave, and none where the hold passed or did not read. */
+  private keepArchived(workItemId: number, hold: Hold | null): void {
+    if (hold?.waits === true && hold.archived.length > 0) this.archivedOf.set(workItemId, hold.archived);
+    else this.archivedOf.delete(workItemId);
+  }
+
+  /**
    * What a write of the store owes the hold: nothing where no chain rests on
    * it, and otherwise a turn (`turnSoon`) where the store now holds another
    * value of what the hold reads of it, each work item's repository, base,
    * branch, archive, chain's state, marks and sentence of a stop, and its pull
    * request's number, state and merge commit. So a creation, an archive, a
-   * restore, a removal, a chain that rests or stops, and a pull request that
-   * the watch stores in another state each owe one, and a sentence the turn
-   * writes again owes none.
+   * restore, a removal, a chain that stops, and a pull request stored in
+   * another state each owe one while a chain rests on it, and a sentence the
+   * turn writes again owes none. A run writes its chain's rest before it has
+   * ended, so that write owes one only for another chain at rest, and the
+   * run's end asks for this chain's (`builtAfterAt`). At a write that leaves
+   * no chain at rest on it, what the store held at an earlier one is
+   * forgotten, so the next write that leaves one at rest owes a turn though
+   * the store then holds the same again, as after an archive of the one work
+   * item that waited, for whose chain the turn under way then does nothing,
+   * and its restore.
    */
   private changed(): void {
-    if (this.resting().length === 0) return;
+    if (this.resting().length === 0) {
+      this.seen = "";
+      return;
+    }
     const now = JSON.stringify(
       this.store.workItems().map(({ item, repository }) => {
         const { chain, pullRequest } = item;
@@ -181,8 +226,10 @@ export class PrerequisitesSubject {
    * merge of the base where it does not (`builtAfterAt`). A start refused
    * leaves the chain `stopped` with `prerequisite-hold.ts#notStartedSays`. A
    * work item whose worktree holds no directory that names its branch is
-   * passed over. A daemon that closes ends the turn at its next chain, and its
-   * step then starts nothing.
+   * passed over. The step keeps the archived work items each chain it leaves
+   * at rest waits for (`waitedFor`), and where a resting chain waits for any,
+   * it arranges the watch's next turn, which reads their pull requests. A daemon that closes
+   * ends the turn at its next chain, and its step then starts nothing.
    */
   private async turn(): Promise<void> {
     const read: { id: number; resting: Chain; hold: Hold | null }[] = [];
@@ -205,6 +252,7 @@ export class PrerequisitesSubject {
         const now = this.store.workItem(id)?.item;
         // A start, a write of the chain, an archive or a delete while git was read leaves it to what moved it.
         if (now?.archivedAt !== null || now.chain !== resting || this.chains.has(id) || this.isClosed()) continue;
+        this.keepArchived(id, hold);
         if (hold?.waits === true) {
           if (hold.says !== resting.says) this.chainSet(id, { ...resting, says: hold.says });
           continue;
@@ -216,6 +264,7 @@ export class PrerequisitesSubject {
           if (chain) this.chainSet(id, { ...chain, state: "stopped", says: notStartedSays(error instanceof Error ? error.message : String(error)), since: (this.options.now ?? Date.now)() });
         }
       }
+      if (this.waitedFor().size > 0) this.scheduleWatch();
     });
   }
 
@@ -321,7 +370,7 @@ export class PrerequisitesSubject {
 
   /**
    * A work item of a named issue as the hold reads it (`Prerequisite`): its
-   * issue's title, whether it is archived, its chain and its stored pull
+   * id, its issue's title, whether it is archived, its chain and its stored pull
    * request as the store holds them; whether the base holds the pull
    * request's merge commit, asked through `holds` only for one that reads
    * `merged` and names one; the issues its own plan
@@ -348,6 +397,6 @@ export class PrerequisitesSubject {
     const routing = ended ? await at(ROUTING_FILE) : null;
     const commit = merged ? pullRequest.mergeCommit : undefined;
     const baseHolds = commit !== undefined && (await holds(commit));
-    return { title: issue.title, archived: item.archivedAt !== null, chain, opensPullRequest: routeRows(routing ?? "")?.destination === OPEN_PULL_REQUEST, pullRequest, baseHolds, after };
+    return { id: item.id, title: issue.title, archived: item.archivedAt !== null, chain, opensPullRequest: routeRows(routing ?? "")?.destination === OPEN_PULL_REQUEST, pullRequest, baseHolds, after };
   }
 }

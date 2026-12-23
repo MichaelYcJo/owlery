@@ -1,14 +1,16 @@
 // Which reversals of a person's the merged commit of their work item does not
-// hold (issue #1842): the decisions that stand `reversed` in the record of the work
-// item's worktree, committed or not, and that the record at the merged commit
+// hold (issue #1842): the decisions that stand `reversed` in the work item's
+// record, in its worktree, committed or not, or in the store of an archive that
+// removed the folder, and that the record at the merged commit
 // does not hold `reversed`. The merged commit is the head GitHub held of the
 // pull request when it merged, as the daemon stored it, and it is what a
 // settle comes to read whatever the merge's method. The comparison reads
 // neither the main checkout nor the branch the work merged into, so it answers
 // after a squash merge and after a settle removed the work item's directory.
 //
-// The record of the worktree is the one the daemon last read for the lists,
-// so this module asks git for the merged commit's record alone. A commit
+// The record of the worktree, or of its copy in the store of an archive that
+// removed the folder, is the one the daemon last read for the lists, so this
+// module asks git for the merged commit's record alone. A commit
 // never changes, so a reading of one the clone holds is kept in memory for as
 // long as the work item stores that head and has that directory, and asks git
 // nothing more. Nothing is stored: a daemon that starts reads it again. A
@@ -22,6 +24,7 @@ import { recordIn } from "./decision-carry-checkout";
 import { RECORD_FILE, workItemDirectory } from "./decision-record";
 import { readDecisionRecord } from "./decision-record-text";
 import type { Held } from "./repositories";
+import type { StoredRecord } from "./worktree-archive";
 
 /** What the merged commit holds of a work item's record: the commit, the work item's directory from the repository's top, and the ids of the decisions the record there holds `reversed`, none where the commit holds no such record, and null where the clone does not hold the commit. */
 export interface MergedReading {
@@ -40,6 +43,8 @@ export function directoryFromTop({ worktree, branch }: Pick<Held["item"], "workt
 export interface LateReversalsUses {
   /** What was last read of each work item's record, by the work item's id. */
   recordsRead: ReadonlyMap<number, Pick<RecordRead, "decisions">>;
+  /** What the store of an archive that removed the work item's folder gives of its records, or undefined where no store of it stands (`daemon-archive.ts#ArchiveSubject.storedRecordOf`). */
+  storedRecord: (workItemId: number) => StoredRecord | undefined;
 }
 
 export class LateReversalsSubject {
@@ -64,17 +69,20 @@ export class LateReversalsSubject {
    * gives something else than before. A reading that knows the commit is not
    * asked again. One the clone did not hold is, since a fetch can bring it,
    * but for an archived work item, which keeps what was last read of it. A
-   * worktree that holds no directory of the work item asks nothing. Where git
+   * worktree that holds no directory of the work item asks nothing. Where an
+   * archive removed the folder, the directory is the one the archive's store
+   * names, and git is asked in the repository's folder. Where git
    * fails, the reading stays as it was and the log says why.
    */
-  async read({ item }: Held): Promise<boolean> {
+  async read({ item, repository }: Held): Promise<boolean> {
     if (item.pullRequest?.state !== "merged" || this.reversed(item.id).length === 0) return false;
     if (item.archivedAt !== null && this.readings.get(item.id)?.head === item.pullRequest.head) return false;
-    const directory = directoryFromTop(item);
+    const stored = this.uses.storedRecord(item.id);
+    const directory = stored === undefined ? directoryFromTop(item) : (stored.copy?.path ?? null);
     if (directory === null) return false;
     const before = JSON.stringify(this.of(item));
     try {
-      await this.atMerge(item, directory);
+      await this.atMerge(item, directory, stored === undefined ? item.worktree : repository.folder);
       this.failed.delete(item.id);
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
@@ -84,12 +92,12 @@ export class LateReversalsSubject {
     return JSON.stringify(this.of(item)) !== before;
   }
 
-  /** What the merged commit of a work item holds of its record in that directory, kept as the work item's reading: the one kept where it knows that commit, and otherwise read from git, one call where the clone does not hold the commit and three at most. It throws git's words where git fails. */
-  async atMerge(item: Held["item"], directory: string): Promise<MergedReading> {
+  /** What the merged commit of a work item holds of its record in that directory, kept as the work item's reading: the one kept where it knows that commit, and otherwise read from git, one call where the clone does not hold the commit and three at most. Git is asked in `folder`, a folder of the clone that stands. It throws git's words where git fails. */
+  async atMerge(item: Held["item"], directory: string, folder: string = item.worktree): Promise<MergedReading> {
     const head = item.pullRequest?.head ?? "";
     const kept = this.readings.get(item.id);
     if (kept !== undefined && kept.reversed !== null && kept.head === head && kept.directory === directory) return kept;
-    const reading: MergedReading = { head, directory, reversed: await reversedAt(item.worktree, head, directory) };
+    const reading: MergedReading = { head, directory, reversed: await reversedAt(folder, head, directory) };
     this.readings.set(item.id, reading);
     return reading;
   }
@@ -107,8 +115,8 @@ export class LateReversalsSubject {
 }
 
 /** The ids of the decisions the record of that directory holds `reversed` at a commit, or null where the clone does not hold the commit (`MergedReading.reversed`). It throws git's words where git fails. */
-async function reversedAt(worktree: string, commit: string, directory: string): Promise<ReadonlySet<number> | null> {
-  if (((await commitsNamed(worktree, [commit])).get(commit) ?? null) === null) return null;
-  const text = await recordIn(worktree, commit, `${directory}/${RECORD_FILE}`);
+async function reversedAt(folder: string, commit: string, directory: string): Promise<ReadonlySet<number> | null> {
+  if (((await commitsNamed(folder, [commit])).get(commit) ?? null) === null) return null;
+  const text = await recordIn(folder, commit, `${directory}/${RECORD_FILE}`);
   return new Set(text === null ? [] : readDecisionRecord(text).decisions.filter(({ state }) => state.is === "reversed").map(({ id }) => id));
 }

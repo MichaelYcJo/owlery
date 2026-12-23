@@ -100,14 +100,23 @@ export interface ListedIssue {
   updatedAt: string;
 }
 
-/** A work item's pull request, as the daemon last read it from GitHub through the person's `gh`. */
+/**
+ * A work item's pull request, as the daemon last stored it from a read of
+ * GitHub through the person's `gh`. "The last read" below is the last one that
+ * stored. The read a running chain makes stores a merge alone
+ * (`daemon/merged-meanwhile.ts`). While a resting chain waits for an archived
+ * work item (`daemon/archived-pull-request.ts`), a read that finds its stored
+ * pull request still open, or that fails, stores nothing, so `readAt` and
+ * `failure` stay as they were, and one that stores adds no event to
+ * `failedChecks`, so a check can stand failed in `list` with none.
+ */
 export interface PullRequest {
   number: number;
   url: string;
   state: "open" | "merged" | "closed";
   /** The commit GitHub held as the pull request's head at the last read. */
   head: string;
-  /** The commit the pull request stage or a person's press last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`), the empty string until the daemon has written the inspection cleared at its head into the body, and then that head; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
+  /** The commit the pull request stage or a person's press last pushed; for a pull request the look found open for a work item that stored no open one and the daemon pushed none of (`daemon-pull-request.ts#PullRequestSubject.adopt`, and for an archived work item `archived-pull-request.ts#ArchivedPullRequest.adopt`), the empty string until the daemon has written the inspection cleared at its head into the body, which it begins for no archived work item, and then that head; and for a cleared head the person pushed, whose body the watch rewrote (`daemon-pull-request.ts#PullRequestSubject.followHead`), that head. */
   pushed: string;
   /** The result of its checks, the newest run of each check read alone: `none` where GitHub lists no check, `failed` where one failed, `pending` where none failed and one is pending, and `passed` otherwise. */
   checks: "none" | "pending" | "passed" | "failed";

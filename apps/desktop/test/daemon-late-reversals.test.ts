@@ -367,7 +367,7 @@ describe("the read of the merged commit", () => {
     const branch = git(place.worktree, "symbolic-ref", "--short", "HEAD").trim();
     const held = (more: Record<string, unknown>): Held => ({ repository: { id: 1, folder: repo }, item: { ...place, branch, archivedAt: null, ...more } }) as unknown as Held;
     const decided = [{ id: 1, state: "reversed" }, { id: 2, state: "decided" }, { id: 3, state: "reversed" }];
-    const subject = (decisions = decided) => new LateReversalsSubject({ recordsRead: new Map([[1, { decisions: decisions as never }]]) });
+    const subject = (decisions = decided) => new LateReversalsSubject({ recordsRead: new Map([[1, { decisions: decisions as never }]]), storedRecord: () => undefined });
     const watched = watchedGit(base);
     const asked = async (reads: LateReversalsSubject, one: Held): Promise<[boolean, number]> => {
       const before = watched.noted().length;

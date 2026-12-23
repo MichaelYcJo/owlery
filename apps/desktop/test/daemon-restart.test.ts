@@ -388,17 +388,25 @@ describe("the daemon's log of how a daemon ended", () => {
   });
 
   it("holds no such line where the daemon starts on a run folder without a daemon.json, or on one whose daemon.json names a daemon that still answers", async () => {
-    const runDir = runFolder();
-    const first = await startDaemon(runDir);
-    // The second start finds the first daemon's file, and the first daemon answers at its address.
-    const second = await startDaemon(runDir);
-    // A daemon logs `listening on` after it wrote its daemon.json, so the case waits for the second daemon's line. A start's line of a daemon that ended without stopping comes before the file.
-    const listening = await until(() => {
-      const lines = logLines(runDir, " listening on 127.0.0.1:");
-      return lines.some((line) => line.startsWith(`owlery daemon ${String(second)} listening on `)) ? lines : undefined;
-    }, "the second daemon's `listening on` line");
-    expect(listening.map((line) => Number(line.split(" ")[2])).sort((a, b) => a - b)).toEqual([first, second].sort((a, b) => a - b));
-    expect(logLines(runDir, " ended without stopping")).toEqual([]);
+    const without = runFolder();
+    await startDaemon(without);
+    const beside = runFolder();
+    // A stand-in for a daemon of a build before the hold on the run folder, which takes none, so this build's daemon starts beside it: it answers a hello at the address the file names.
+    const earlier = join(beside, "earlier.cjs");
+    writeFileSync(
+      earlier,
+      `const { WebSocketServer } = require(${JSON.stringify(createRequire(import.meta.url).resolve("ws"))});
+       const { writeFileSync } = require("node:fs");
+       const server = new WebSocketServer({ host: "127.0.0.1", port: 0 }, () => writeFileSync(${JSON.stringify(join(beside, "daemon.json"))}, JSON.stringify({ port: server.address().port, token: "earlier", pid: process.pid })));
+       server.on("connection", (socket) => socket.on("message", () => { writeFileSync(${JSON.stringify(join(beside, "asked"))}, ""); socket.send(JSON.stringify({ type: "ready" })); }));`,
+    );
+    const pid = spawn(process.execPath, [earlier], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" }).pid as number;
+    started.push(pid);
+    await until(() => (named(beside) === pid ? true : undefined), "the stand-in's daemon.json");
+    await startDaemon(beside);
+    // The daemon asked the stand-in before it wrote its own file, and a start's line of a daemon that ended without stopping comes before that file.
+    expect(existsSync(join(beside, "asked"))).toBe(true);
+    for (const runDir of [without, beside]) expect(logLines(runDir, " ended without stopping")).toEqual([]);
   });
 
   it("holds one line of a daemon that SIGTERM reached as its daemon.json landed, and the daemon exits 0 and removes the file", async () => {

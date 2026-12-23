@@ -39,10 +39,12 @@ function listItem(button: HTMLButtonElement): HTMLElement {
 function draftElement(draft: DraftRow): HTMLElement {
   const button = rowButton("draft", DRAFT_OPENS, draft.url, [part("title", draft.title), part("age", draft.age)], [part("tag", draft.tag), part("repo", draft.repository)]);
   button.dataset.draft = draft.url;
+  button.dataset.keyboard = `draft ${draft.url}`;
   const item = listItem(button);
   item.className = "draft-item";
   const publish = Object.assign(document.createElement("button"), { type: "button", className: "quiet publish", textContent: PUBLISH_OPENS });
   const { repositoryId, repository, tag, title } = draft;
+  publish.dataset.keyboard = `publish ${draft.url}`;
   publish.addEventListener("click", () => openPublishDraft({ repositoryId, repository, tag, title }));
   item.append(publish);
   return item;
@@ -51,6 +53,7 @@ function draftElement(draft: DraftRow): HTMLElement {
 function failedTagElement(failed: FailedTagRow): HTMLElement {
   const button = rowButton("failed-tag", FAILED_TAG_OPENS, failed.url, [part("title", failed.says), part("age", failed.age)], [part("tag", failed.tag), part("repo", failed.repository)]);
   button.dataset.run = failed.url;
+  button.dataset.keyboard = `run ${failed.url}`;
   return listItem(button);
 }
 

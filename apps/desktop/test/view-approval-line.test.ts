@@ -494,6 +494,9 @@ describe("the approval line", () => {
     const limited: WorkItem = { ...RECORDED, chain: { state: "rested", says: "", stages: [ROUND_ONE, ended], since: NOW - MINUTE, waits: "usage", resumesAt: NOW + 60 * MINUTE } };
     expect(read(limited)?.[2]).toEqual(["proofer", "waiting", "Usage limit", "Proofer: Ended at the usage limit"]);
     expect(under(limited)).toEqual(["Proofer: The usage limit of Work was reached, and it resets at 14:30."]);
+    // The clause that names the copy of what was written in a merge stands in the same sentence (#1875's H2).
+    const copied = { ...ended, kind: "fix-pass" as const, failure: `${ended.failure ?? ""}; Owlery took back its merge of main and keeps for the person a copy of what was written in it, at \`a.txt\`, in \`/run/taken-back/7/1\`` };
+    expect(under({ ...RECORDED, chain: { state: "rested", says: "", stages: [ROUND_ONE, copied], since: NOW - MINUTE, waits: "usage", resumesAt: NOW + 60 * MINUTE } })).toEqual(["Crafter: The usage limit of Work was reached, and it resets at 14:30; Owlery took back its merge of main and keeps for the person a copy of what was written in it, at `a.txt`, in `/run/taken-back/7/1`."]);
     const { reached: _reached, ...failed } = ended;
     expect(read(chained("stopped", ROUND_ONE, failed))?.[2]).toEqual(["proofer", "failed", "Failed", "Proofer: Round 2 failed"]);
   });
