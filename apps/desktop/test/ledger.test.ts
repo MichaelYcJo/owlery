@@ -175,6 +175,20 @@ describe("Ledger", () => {
     expect(held.ofRepository("/repos/project")).toEqual([other]);
   });
 
+  it("adds an entry that is on its way once it is known, and has a reader that can wait for it wait for the entries of its own work item alone (H4 of #141)", async () => {
+    const ledger = new Ledger(runFolder());
+    let known = (_entry: LedgerEntry): void => {};
+    const written = ledger.addLater(7, new Promise((resolve) => (known = resolve)));
+    expect([ledger.settled(2), ledger.settled(7) === undefined, ledger.settled() === undefined]).toEqual([undefined, false, false]);
+    expect(await ledger.readSettled(2, 0)).toEqual({ entries: [], unread: 0 });
+    const reading = ledger.readSettled(7, 0);
+    expect(ledger.read(7, 0).entries).toEqual([]);
+    known(entry(5));
+    expect((await reading).entries).toEqual([entry(5)]);
+    await written;
+    expect(ledger.settled()).toBeUndefined();
+  });
+
   it("gives an empty ledger where its file does not exist", () => {
     const said = errors();
     expect(new Ledger(runFolder()).read(7, 0)).toEqual({ entries: [], unread: 0 });

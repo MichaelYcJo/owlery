@@ -47,7 +47,7 @@ export interface LedgerEntry {
   state: "finished" | "failed";
   /** What stopped the stage before it ended by itself: its limit, a request, or the daemon's own stop. Null where it ended by itself. */
   stopped: "limit" | "request" | "daemon" | null;
-  /** What the adapter reported the stage used, or null where it reported none before the stage ended. */
+  /** What the stage used: what its result reported, or for a stage that ended with none, its part of the total the agent's own log holds, or else what its ended model calls used, with no cost (`daemon/stopped-usage.ts`). Null where none of them is known. */
   usage: Usage | null;
   /** The account the stage ran under, by its id and its name as they stood when the stage started, or null for a broad gate, which runs no agent. A line written before entries named the account holds none, and the daemon reads it as null. */
   account?: { id: number; name: string } | null;

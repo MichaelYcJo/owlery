@@ -161,7 +161,7 @@ describe("what the budgets hold a role session to", () => {
     expect((await entriesOf(c, workItem.id)).map(({ state, stopped }) => [state, stopped])).toEqual([["finished", null], ["finished", null]]);
   });
 
-  it("stops a session under a login billed as no charge once the tokens of its model calls reach its stage's budget: it fails stopped at its limit, says the budget and what it spent, and its entry holds the calls added up with no cost (S5, S10, H7)", async () => {
+  it("stops a session under a login billed as no charge once the tokens of its model calls reach its stage's budget: it fails stopped at its limit, says the budget and what it spent, and its entry holds the calls added up with no cost, since the adapter reads no log (S5, S10, H7)", async () => {
     const fake = fakeAdapter({ calls: () => [call(true), call(true), call(true), call(true), call(true)], usage: () => used(true, [1, 1, 1, 1], 1), pieces: () => ["An owl."] });
     const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fake });
     // A dollar budget beside it holds nothing under this login, and the cap reaches the agent as no option.

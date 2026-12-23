@@ -333,7 +333,7 @@ export class Daemon {
   /**
    * Closes the daemon: it ends its timers, its panes, its headless runs,
    * its broad gates and its clients, and resolves once each of those has
-   * ended and so has every git and `gh` it started in the background: the
+   * ended, with the entry of each run in the ledger, and so has every git and `gh` it started in the background: the
    * reads of the commits and of a branch, the watch's turn under way, whose
    * calls of `gh` it ends (`github.ts#runProcess`), the fetches of a base,
    * which it ends (`worktree-bases.ts#BaseFetches`), the reads of a shared
@@ -380,10 +380,12 @@ export class Daemon {
     const stops: Promise<void>[] = [];
     for (const session of this.headless.values()) {
       clearTimeout(session.limit);
-      // The close changes no session's state, and a session still working is entered as the daemon's stop, before its run's end can say anything else.
-      if (session.info.state === "working") this.parts.roleSessions.enter(session, "failed", "daemon");
+      // The close changes no session's state, and a session still working is entered as the daemon's stop, before its run's end can say anything else. Its entry is written once its run has ended.
+      if (session.info.state === "working") void this.parts.roleSessions.enter(session, "failed", "daemon");
       if (session.run) stops.push(session.run.stop());
     }
+    // The entries on their way are those sessions' and those of the ones stopped shortly before, one that left the list among them.
+    stops.push(this.parts.ledger.settled() ?? Promise.resolve());
     stops.push(...this.parts.accountsSubject.stopRefreshes());
     // A broad gate's command is ended as a stage's session is: its chain's run waits for the command's process, and the close waits for that run.
     for (const id of this.parts.gate.gates.keys()) {

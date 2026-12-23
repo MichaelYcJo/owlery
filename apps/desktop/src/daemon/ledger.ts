@@ -151,6 +151,8 @@ export class Ledger {
   private readonly file: string | undefined;
   // The entries no line of the file holds, in the order they were added: every entry where there is no file, and otherwise the ones whose append failed.
   private held: LedgerEntry[] = [];
+  // The entries on their way (`addLater`), each as the promise of its write, with its work item.
+  private readonly coming = new Map<Promise<void>, number>();
 
   constructor(runDir: string | undefined) {
     this.file = runDir === undefined ? undefined : join(runDir, LEDGER_FILE);
@@ -176,6 +178,22 @@ export class Ledger {
     }
   }
 
+  /** Adds an entry of the work item once it is known, as a stopped session's is once its process has ended, and gives the promise of its write. `entry` never rejects. */
+  addLater(workItemId: number, entry: Promise<LedgerEntry>): Promise<void> {
+    const written = entry.then((known) => {
+      this.add(known);
+      this.coming.delete(written);
+    });
+    this.coming.set(written, workItemId);
+    return written;
+  }
+
+  /** The write of each entry of the work item that is on its way now, or of every work item's where none is named, which a reader waits for so that it finds them, and nothing where none is. */
+  settled(workItemId?: number): Promise<void> | undefined {
+    const waits = [...this.coming].flatMap(([written, of]) => (workItemId === undefined || of === workItemId ? [written] : []));
+    return waits.length === 0 ? undefined : Promise.all(waits).then(() => undefined);
+  }
+
   /**
    * The entries of one work item whose stage started at `since` or later, in
    * the order they were added, and how many lines of the file, of any work
@@ -184,6 +202,12 @@ export class Ledger {
    */
   read(workItemId: number, since: number): { entries: LedgerEntry[]; unread: number } {
     return this.kept((entry) => entry.workItemId === workItemId && entry.startedAt >= since);
+  }
+
+  /** The entries of the work item as `read` gives them, once each of its entries on its way now stands (`settled`), for a reader that can wait. */
+  async readSettled(workItemId: number, since: number): Promise<{ entries: LedgerEntry[]; unread: number }> {
+    await this.settled(workItemId);
+    return this.read(workItemId, since);
   }
 
   /** The entries of the repository whose main checkout is the folder given, of every work item, in the order they were added, and how many lines of the file are no entry, as `read` reads them. */
