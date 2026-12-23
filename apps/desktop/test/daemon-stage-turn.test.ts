@@ -251,7 +251,7 @@ describe("the turn a delegated work item takes at the end of its pull request st
     for (let read = 0; read < 3; read += 1) await s.readOnce();
     s.unset(`view-fails-${String(s.w.id)}`);
     await s.readOnce();
-    expect([holds(s)[1], s.c.workItem(s.w.id)?.chain ?? null, holds(s)[0]?.includes("went on") ?? false]).toEqual([BEHIND, null, false]);
+    expect([holds(s)[1], s.c.workItem(s.w.id)?.chain ?? null, holds(s)[0]?.includes("no longer holds that turn") ?? false]).toEqual([BEHIND, null, false]);
   });
 
   it("goes on at the second read in a row that finds no check listed for the holder, whose pull request says so once after its hold; once the holder's checks passed the sentence is gone, and it waits behind the other and is brought up after that one merged (#1903 S4, S10, S11)", async () => {
@@ -290,6 +290,8 @@ describe("the turn a delegated work item takes at the end of its pull request st
     s.gh.set(`running-${String(s.a.id)}`);
     for (let read = 0; read < 3; read += 1) await s.readOnce();
     expect(holds(s)).toEqual([NO_CHECK, BEHIND]);
+    // The stand-in answers for any commit, so the call is read for the head it names.
+    expect(s.callsOf(s.a)).toContain(`api repos/{owner}/{repo}/actions/runs?head_sha=${s.at.a}&per_page=100`);
   });
 
   it("goes on at the second read in a row that GitHub does not answer for the holder while it answers for the other, whose chain merges the base, and the holder's pull request says so after the hold of its last answered read (#1903 S6, S10)", async () => {
@@ -333,7 +335,7 @@ describe("the turn a delegated work item takes at the end of its pull request st
     await s.readOnce();
     await s.c.until(() => s.merged(s.a));
     await s.c.chain(s.a.id, "rested");
-    s.unset(`conflicting-${String(s.a.id)}`);
+    // GitHub still calls the merged head conflicting, so each read below goes on to the base's tip, which that head holds, and is held on the missing check there.
     expect([s.merged(s.a), holds(s)[1]]).toEqual([[s.at.a, s.moved], BEHIND]);
     await s.readOnce();
     expect([holds(s), head(s.w.worktree)]).toEqual([[NO_CHECK, BEHIND], s.at.c]);
@@ -341,7 +343,7 @@ describe("the turn a delegated work item takes at the end of its pull request st
     expect(holds(s)[0]).toBe(`${NO_CHECK} ${passedOverSays(BASE, "none")}`);
   });
 
-  it("is freed with no sentence that it went on, at a read with no check whose merge of the base git cannot make and the chain hands to nobody, though the read before gave nothing either (#1903 H1)", async () => {
+  it("is freed with no sentence that says so, at a read with no check whose merge of the base git cannot make and the chain hands to nobody, though the read before gave nothing either (#1903 H1)", async () => {
     const s = await started();
     await staged(s);
     s.passes(s.w);
@@ -352,7 +354,7 @@ describe("the turn a delegated work item takes at the end of its pull request st
     s.gh.set(`conflicting-${String(s.a.id)}`);
     await s.readOnce();
     const [held] = holds(s);
-    expect([held?.startsWith(conflictSays(BASE, ["feature.txt"])), held?.includes("went on"), head(s.a.worktree)]).toEqual([true, false, s.at.a]);
+    expect([held?.startsWith(conflictSays(BASE, ["feature.txt"])), held?.includes("no longer holds that turn"), head(s.a.worktree)]).toEqual([true, false, s.at.a]);
   });
 
   it("starts no count from the reads of the daemon before: after a restart no work item holds the turn, so the first read of the one that had one empty read passes nothing over, and the other is brought up (#1903 S12)", async () => {

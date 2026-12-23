@@ -88,6 +88,13 @@ describe("the reads of the work item that holds a base's turn (#1903)", () => {
 });
 
 describe("a work item its base's turn passed over (#1903)", () => {
+  it("is said to hold the turn no longer, and nothing of others that wait, where it is the one work item of its base and its checks run for as long as the limit says (S8, S10, H2)", async () => {
+    const { bringUp, stored, says } = await held(0);
+    stored.delete(OTHER);
+    for (let read = 0; read < 2; read += 1) await bringUp.onRead(HOLDER, { ...none, checks: "pending" }, ended);
+    expect(says()).toBe(`Held. Owlery brings one work item of ${BASE} up to its tip at a time, and this one no longer holds that turn, because Owlery waited six hours for the checks of this pull request and had not read them as ended. Owlery goes on reading this pull request.`);
+  });
+
   /** The holder passed over with no check listed. */
   const over = async () => {
     const all = await held();

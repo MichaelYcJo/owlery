@@ -152,8 +152,8 @@ describe("the reads of a turn's holder that pass it over (#1903 H1, H2)", () => 
 });
 
 describe("the hold of a pull request whose base's turn passed it over (#1903 S10, H3)", () => {
-  it("names the base, that the turn went on, why, and that Owlery goes on reading", () => {
-    const says = (why: string): string => `Owlery brings one work item of release/x up to its tip at a time, and that turn went on from this one to the others that wait for it, because ${why}. Owlery goes on reading this pull request.`;
+  it("names the base, that the work item no longer holds its turn, why, and that Owlery goes on reading", () => {
+    const says = (why: string): string => `Owlery brings one work item of release/x up to its tip at a time, and this one no longer holds that turn, because ${why}. Owlery goes on reading this pull request.`;
     expect(passedOverSays("release/x", "none")).toBe(says("GitHub listed no check for this pull request"));
     expect(passedOverSays("release/x", "unanswered")).toBe(says("GitHub did not answer Owlery for this pull request"));
     expect(passedOverSays("release/x", "running")).toBe(says("Owlery waited six hours for the checks of this pull request and had not read them as ended"));

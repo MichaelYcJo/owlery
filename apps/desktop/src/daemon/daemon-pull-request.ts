@@ -130,7 +130,7 @@ export interface PullRequestUses {
   chainSet: (workItemId: number, chain: Chain) => void;
   /** The acts of the reads the pull request calls. */
   inspectionOf: ReadsSubject["inspectionOf"];
-  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a merge tells what it found, for the turn of a base the work item holds, and which the end of each pull request stage that ended well tells so, for the turn the work item takes there (`daemon-bring-up.ts`). */
+  /** The bring-up of a branch to its base, which a merge held on the base's tip asks for the pull request's hold, which a read of a pull request tells what it found or that GitHub did not answer, for the turn of a base the work item holds, which says after the hold that a work item no longer holds that turn, and which the end of each pull request stage that ended well tells so, for the turn the work item takes there (`daemon-bring-up.ts`). */
   bringUp: Pick<BringUpSubject, "onTip" | "onRead" | "onUnanswered" | "heldAfter" | "onStage">;
 }
 
@@ -479,11 +479,9 @@ export class PullRequestSubject {
    * otherwise. Where the call fails or its answer does not read, the stored
    * pull request keeps what the last read gave, its `failure` holds the
    * sentence that says why, and the next read is due after `prRestPollMs`.
-   * The bring-up counts such a call too, and says after the hold where its
-   * base's turn passed the work item over (`BringUpSubject.heldAfter`).
+   * The bring-up counts such a call too (`BringUpSubject.onUnanswered`).
    * That wait counts from this read whether or not the read stores what it
-   * gave, since it asked GitHub. Where
-   * `daemon-clients.ts#ClientsSubject.readOutside` made every pull request
+   * gave, since it asked GitHub. Where `ClientsSubject.readOutside` made every pull request
    * due while `gh` was asked, or a stage, or the press that opens a pull
    * request, stored the work item's pull request and set its next read
    * meanwhile, that time stands. A read of an output that stored meanwhile
@@ -646,16 +644,12 @@ export class PullRequestSubject {
    * Where that holds the merge on the base's tip, the hold stored is the one
    * the bring-up of the branch to its base gives in that turn
    * (`daemon-bring-up.ts#BringUpSubject.onTip`). The read tells the bring-up
-   * what it found of the merge, for a turn of a base the work item holds
-   * (`daemon-bring-up.ts#BringUpSubject.onRead`): that the routing or the
-   * person's choice no longer gives Owlery the merge into the pull request's
-   * base, or that it cannot judge the merge, where the worktree's folder is
-   * gone, git gives no head of the branch, the worktree holds no one directory
-   * of its records or an error ends the reads of the clone; or else whether
-   * the inspection is cleared at the head, and the checks, with the head
-   * GitHub gave them at, but where the bring-up follows the read.
-   * Where the merge is owed, it reads the pull request's base on GitHub again
-   * (`base-again.ts#readBaseAgain`), its last read of GitHub, and then the
+   * what it found of the merge (`base-bring-up.ts#TurnRead`), for a turn of a
+   * base the work item holds (`BringUpSubject.onRead`). It could not judge the
+   * merge where the worktree's folder is gone, git gives no head of the
+   * branch, the worktree holds no one directory of its records or an error
+   * ends the reads of the clone. Where the merge is owed, it reads the pull request's
+   * base on GitHub again (`base-again.ts#readBaseAgain`), its last read of GitHub, and then the
    * branch's head and that release's hold again, so a hold stored while
    * GitHub was read keeps the merge back (#1739, A10).
    * Where that head is still the head it read, the merge does not wait
@@ -707,7 +701,6 @@ export class PullRequestSubject {
       await this.bringUp.onRead(item.id, { given: false });
       return read;
     }
-    // What this read found of the merge, for a turn of the bring-up of a branch to its base that the work item holds (`daemon-bring-up.ts#BringUpSubject.onRead`).
     const found: TurnRead = given.destination === OPEN_PULL_REQUEST && given.chosen && given.chosenBase === viewed.base ? { given: true, cleared: given.inspection?.state === "cleared", checks: viewed.checks } : { given: false };
     const at = { head: viewed.head, unended: () => readRunUnended((group, call, args) => ghCall(cli, group, call, args), viewed.head) };
     const asked = mergeTurn(owed, head, viewed, this.mergeAsks.get(item.id));

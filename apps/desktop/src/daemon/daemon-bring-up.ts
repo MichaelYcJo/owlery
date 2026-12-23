@@ -20,7 +20,8 @@
 // while its checks run (`onStage`, H2 of #1081), and each other that waits
 // says which work item it waits behind, until the watch's reads or the store
 // show that the holder freed it (`base-bring-up.ts#turnFreed`), or the reads
-// of the holder pass it over, since its checks do not come or do not end
+// of the holder pass it over, since its checks do not come or do not end, or
+// GitHub does not answer for its pull request
 // (`base-bring-up.ts#holderRead`, #1903), which its pull request then says
 // (`heldAfter`). Where it read the base's commit,
 // the pull request also carries, after its sentence, the sentence of the
@@ -77,7 +78,7 @@ export class BringUpSubject {
   private readonly tried = new Map<number, Tried>();
   // What the reads of each work item that holds a turn gave since it took it (`base-bring-up.ts#HolderReads`), by its id, in memory alone as the turn is.
   private readonly reads = new Map<number, HolderReads>();
-  // Each work item its base's turn passed over, by its id, with the address of the pull request it stored then and why, in memory alone: its pull request says so until `clears` drops it.
+  // Each work item its base's turn passed over, by its id, with the address of the pull request it stored then and why, in memory alone: its pull request says so until `clears`, `takes` or `heldAfter` drops it.
   private readonly passed = new Map<number, { url: string; why: PassedWhy }>();
   private readonly checksLimitMs: number;
 
