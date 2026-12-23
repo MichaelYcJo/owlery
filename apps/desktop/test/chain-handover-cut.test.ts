@@ -184,7 +184,8 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
 /**
  * An adapter whose first build stage runs a stand-in for the agent's CLI: a
  * shell that leads a process group of its own, ignores the signals
- * `ignores` names, the hangup among them, and reports nothing, and whose
+ * `ignores` names, the hangup among them, from before its run stands, and
+ * reports nothing, and whose
  * run's stop ends nothing, as a daemon that crashes ends no process. It ends
  * by itself once the folder the session was started in is gone. It names
  * itself `names` where that is given. Every other session is `inner`'s. `pid` names the stand-in once it started; the
@@ -199,13 +200,17 @@ function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM", names?: strin
       // The group ended.
     }
   });
-  const start: RoleAdapter["start"] = (given, listener) => {
+  const start: RoleAdapter["start"] = async (given, listener) => {
     if (given.role?.stage !== "build" || child !== undefined) return inner.start(given, listener);
-    child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; while [ -d "$0" ]; do sleep 1; done`, given.cwd], { detached: true, stdio: "ignore" });
+    child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; echo set; while [ -d "$0" ]; do sleep 1; done >/dev/null`, given.cwd], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    const { pid, stdout } = child;
+    // A signal sent before the shell set its trap would end it.
+    await new Promise((resolve) => stdout?.once("data", resolve));
+    stdout?.destroy();
     child.unref();
     // After the run is held, as an agent's first line arrives.
     if (names !== undefined) setTimeout(() => listener({ type: "session", id: names, model: null }), 0);
-    return Promise.resolve({ ...(child.pid === undefined ? {} : { pid: child.pid }), stop: () => Promise.resolve(), answer: () => undefined });
+    return { ...(pid === undefined ? {} : { pid }), stop: () => Promise.resolve(), answer: () => undefined };
   };
   return { adapter: { ...inner, start }, pid: () => child?.pid };
 }
@@ -353,7 +358,6 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const holds = () => {
       let goesOn: () => void = () => undefined;
       const held = new Promise<void>((resolve) => (goesOn = resolve));
-      cleanups.push(() => goesOn());
       return { goesOn: () => goesOn(), says: () => held.then((): LoggedUsage => ({ of: "conversation", usage: TOTAL })) };
     };
     const [ofClosing, ofNext] = [holds(), holds()];
@@ -374,6 +378,8 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     };
     // The entry waits for the process and not for the bound, which the next daemon's start could outlast.
     const stood = await handing({ ...cut.adapter, start }, { now: Date.now, endWaitMs: 60_000 });
+    // Before the daemons' own cleanups, whose closes wait for a read that is held.
+    cleanups.push(() => (ofClosing.goesOn(), ofNext.goesOn()));
     const id = await stood.hand("inspection");
     const working = await buildNamed(stood, id);
     const closed = stood.d.close();

@@ -198,6 +198,11 @@ describe("Ledger", () => {
     const ledger = new Ledger(runDir);
     for (const each of [entry(5), ...others, entry(5, { session: null })]) await ledger.addLater(7, Promise.resolve(each));
     expect(ledger.read(7, 0).entries).toEqual([held, ...others]);
+    // An entry no line of a file holds is kept as it was given, with no session where it names none.
+    const inMemory = new Ledger(undefined);
+    const { session: _, ...unnamed } = held;
+    for (const each of [unnamed, unnamed, { ...unnamed, session: null }]) await inMemory.addLater(7, Promise.resolve(each));
+    expect(inMemory.read(7, 0).entries).toEqual([unnamed]);
   });
 
   it("gives an empty ledger where its file does not exist", () => {
