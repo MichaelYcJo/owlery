@@ -97,7 +97,7 @@ export function NOT_INPUT_SAYS(method: string): string {
 }
 
 /** How long a wait gives the page to draw a frame before it says the page drew none. */
-const FRAME_MS = 2_000;
+export const FRAME_MS = 2_000;
 
 /** The page's function that names an element as its tag, its id, its classes and the first of its words. */
 const NAMED = `(on) => {

@@ -67,14 +67,17 @@ describe("headless sessions", () => {
     const inner = fakeAdapter({ delayMs: 5000 });
     let asked = 0;
     let stopped = 0;
+    let letStart = (): void => {};
+    const mayStart = new Promise<void>((resolve) => (letStart = resolve));
+    cleanups.push(letStart);
     const roleAdapter: RoleAdapter = {
       name: "slow",
       features: ["role-tools", "permission-requests"],
       notice: () => Promise.resolve(null),
       start: async (options, listener) => {
         asked++;
-        // A wait that measures time on purpose: the stand-in's run starts a moment after it is asked for, once the daemon has closed.
-        await pause(150, "the stand-in's start after the close");
+        // The stand-in's run starts once the case lets it, after the daemon has closed.
+        await mayStart;
         const run = await inner.start(options, listener);
         return {
           ...run,
@@ -91,7 +94,7 @@ describe("headless sessions", () => {
     await until(() => (asked === 1 ? true : undefined), "the adapter asked once", { read: () => asked });
     await d.close();
     expect(stopped).toBe(0);
-    // The run starts once the adapter's own wait has passed.
+    letStart();
     await until(() => (stopped === 1 ? true : undefined), "the late run stopped", { read: () => stopped });
   });
 
@@ -189,13 +192,16 @@ describe("headless sessions", () => {
   it("stops at its limit a session whose adapter is still starting, once it has started, and leaves alone a session that ended before its limit", async () => {
     const inner = quickOrSlow();
     let stopped = 0;
-    // A wait that measures time on purpose: the prompt "Slow to start?" waits for its adapter for 400 ms, past the limit.
+    let letStart = (): void => {};
+    const mayStart = new Promise<void>((resolve) => (letStart = resolve));
+    cleanups.push(letStart);
+    // The adapter starts the prompt "Slow to start?" once the case lets it, after the limit.
     const roleAdapter: RoleAdapter = {
       name: "fake",
       features: ["role-tools", "permission-requests"],
       notice: () => Promise.resolve(null),
       start: async (options, listener) => {
-        if (startedWith(options) === "Slow to start?") await pause(400, "a start past the limit");
+        if (startedWith(options) === "Slow to start?") await mayStart;
         const run = await inner.adapter.start(options, listener);
         return {
           ...run,
@@ -212,6 +218,7 @@ describe("headless sessions", () => {
     const headless = await d.startRoleSession(workItem.id, "Slow to start?", PROOFER);
     expect((await c.message("headless", (m) => m.headless.id === headless.id && m.headless.state === "failed")).headless).toMatchObject({ stopped: "limit" });
     expect(stopped).toBe(0);
+    letStart();
     await c.until(() => (stopped === 1 ? true : undefined));
     // A wait that measures time on purpose: a second stop would have come within it.
     await pause(300, "no second stop");

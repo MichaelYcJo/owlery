@@ -54,11 +54,11 @@ async function typedItem(app: BuiltApp, candidate: Candidate, item: { name: stri
     await showBar(app, barOf(candidate.title, item.does, place[0], place[1], again));
     await untilNoted(app, (noted) => endedBy(item.endsAt, noted), `the act that ends ${item.name} in ${candidate.title}`);
     if (item.leaves) {
-      // A wait that measures time on purpose: the input source composes the syllable after the press of its last key, and the keyboard leaves while it is composed.
+      // A wait that measures time on purpose, though the syllable it gives time to come is a state: the input source composes it after the press of its last key, and the keyboard leaves while it is composed. The page's text would tell of it. The wait stands until the person's run of #1230, since no other run sees a change of it hold.
       await pause(500, "the syllable composed before the keyboard leaves");
       if (!(await app.evaluate<boolean>(LEAVE))) throw new Error('the "New work item" button did not take the keyboard');
     }
-    // A wait that measures time on purpose: what the input source commits at the act arrives after the act's own event.
+    // A wait that measures time on purpose: a commit too many would show within it. It also gives the syllable the input source commits at the act, after the act's own event, time to come, which the page's text would tell of. That half stands until the person's run of #1230, since no other run sees a change of it hold.
     await pause(300, "what the act commits");
     const read = await app.evaluate<string>(TEXT);
     await take(app, held);

@@ -16,7 +16,7 @@ import type { ServerMessage } from "../src/shared/protocol";
 import type { FailingCase, Repository } from "../src/shared/protocol-repository";
 import { cleanups, client, daemon, watchedGit } from "./daemon-run";
 import { git, temporaryRepository } from "./repositories";
-import { pause } from "./waits";
+import { pause, until } from "./waits";
 
 type Connected = Awaited<ReturnType<typeof client>>;
 
@@ -118,8 +118,7 @@ describe("the daemon's reads of the cases that fail on this machine", () => {
     await add(c, made.repo);
     await casesWhere(c, () => true);
     const askedAtAdding = asked();
-    // A wait that measures time on purpose: the listings run on the timer while the client is connected.
-    await pause(every * 10, "the timer lists while a client is connected");
+    await until(() => (listings() > 2 ? true : undefined), "more than two listings of the timer", { read: listings });
     expect([askedAtAdding > 0, listings() > 2, asked()]).toEqual([true, true, askedAtAdding]);
     c.socket.close();
     await c.until(() => c.closed());
