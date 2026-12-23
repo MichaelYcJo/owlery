@@ -83,7 +83,7 @@ export interface ChainStartUses {
   chains: Map<number, Promise<void>>;
   /** The last word of a person that was taken for each worktree, by the worktree. */
   words: ReadonlyMap<string, Promise<void>>;
-  /** The last commit of a person's word, or act of the person's, a press that opens the pull request among them, that was asked for in each worktree, by the worktree: the worktree's turn, which a chain's start takes for its checks and its entry into `chains`. */
+  /** The last act that was asked for in each worktree, by the worktree: the worktree's turn, whose takers `daemon.ts#Daemon.wordCommits` lists, and which a chain's start takes for its checks and its entry into `chains`. */
   wordCommits: Map<string, Promise<void>>;
   /** Whether the daemon closed. */
   isClosed: () => boolean;
@@ -282,7 +282,7 @@ export class ChainStartSubject {
    */
   private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null, takesBack = false): Promise<void> {
     await this.words.get(worktree);
-    // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save, an act of the Changes tab or a press that opens the pull request, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
+    // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, such as a save, a send of line comments or a press that opens the pull request, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
       // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, and a take-back that failed, is read before the start reads the worktree, while no chain of the work item runs (#920).
       if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, takesBack);

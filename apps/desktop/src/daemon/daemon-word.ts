@@ -30,7 +30,7 @@ import { type Refused, batchAnswered, batchGiven, batchItemTaken, batchTaken, no
 import { wordCommit, wordTurn, wordTurnOpens } from "./word-commit";
 import { writeFrameAnswers } from "./frame-answers";
 
-/** How long the daemon's close waits for the commits, and the presses that open a pull request, under way in the worktrees before it ends each one that still runs, where the options name no time. */
+/** How long the daemon's close waits for the acts under way in the worktrees' turns before it ends what still runs of them, where the options name no time. */
 export const COMMIT_CLOSE_WAIT_MS = 3000;
 
 /** How often the pass over the person's words that no commit holds turns while a work item owes one, where the options name no time. */
@@ -72,7 +72,7 @@ export interface WordUses {
   store: RepositoryStore;
   /** The last word of a person that was taken for each worktree, by the worktree. */
   words: Map<string, Promise<void>>;
-  /** The last commit of a person's word, act of the person's, a press that opens the pull request among them, or chain's start that was asked for in each worktree, by the worktree: the worktree's turn. */
+  /** The last act that was asked for in each worktree, by the worktree: the worktree's turn, whose takers `daemon.ts#Daemon.wordCommits` lists. */
   wordCommits: Map<string, Promise<void>>;
   /** The failed tries to commit each work item's change of the route in its view, by its id. */
   routeTries: ReadonlyMap<number, WordTries>;
