@@ -1,6 +1,6 @@
 // layer: pty
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, open, openSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,6 +95,87 @@ describe("TerminalSession", () => {
     }
     expect(await atExit).toContain("unread");
     rmSync(folder, { recursive: true });
+  });
+
+  // The two cases below start `/bin/zsh`: a shell that opens `/dev/tty` itself, as `/bin/sh` and `/bin/bash` do, holds its terminal without the repository's patch of node-pty.
+  it("gives the whole output of a command that has ended to a daemon that reads it late, and then the command's exit code", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const printed = join(folder, "printed");
+    const session = TerminalSession.spawn({ command: "/bin/zsh", args: ["-f", "-c", 'print first; print last; : > "$0"; exit 7', printed], cwd: process.cwd(), cols: 80, rows: 24 });
+    let out = "";
+    session.onData((chunk) => (out += chunk));
+    const atExit = new Promise<[number, string]>((resolve) => session.onExit((code) => resolve([code, out])));
+    // macOS discards what nobody has read 0.6 s after a terminal's last close. This wait holds the thread past that, which a wait of `waits.ts` would give up, so nothing is read meanwhile.
+    try {
+      execFileSync("/bin/sh", ["-c", 'while [ ! -e "$0" ]; do sleep 0.01; done; sleep 2', printed], { timeout: STATE_MS });
+    } catch (cause) {
+      throw new Error(`the process wrote no file within the timeout of ${String(STATE_MS)} ms`, { cause });
+    }
+    expect([existsSync(printed), out]).toEqual([true, ""]);
+    expect(await atExit).toEqual([7, "first\r\nlast\r\n"]);
+    rmSync(folder, { recursive: true });
+  });
+
+  it("ends a process whose output a person stopped with Control-S when it is killed, with the resume written within kill() itself", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const go = join(folder, "go");
+    const printed = join(folder, "printed");
+    const fifo = join(folder, "fifo");
+    execFileSync("/usr/bin/mkfifo", [fifo]);
+    const script = 'print ready; while [[ ! -e "$1" ]]; do sleep 0.01; done; print more; : > "$2"; exec sleep 30';
+    const session = TerminalSession.spawn({ command: "/bin/zsh", args: ["-f", "-c", script, "zsh", go, printed], cwd: process.cwd(), cols: 80, rows: 24 });
+    let out = "";
+    session.onData((chunk) => (out += chunk));
+    let exited = false;
+    session.onExit(() => (exited = true));
+    try {
+      await until(() => (out.includes("ready") ? true : undefined), "the session's first line");
+      // node-pty's own write runs later, on another thread, and could land after the process has printed on. The terminal takes a write made here, and stops, before the call returns.
+      writeSync((session["proc"] as unknown as { fd: number }).fd, "\x13");
+      // What the process prints from here on waits in the stopped terminal, which no reader can take it from.
+      writeFileSync(go, "");
+      await until(() => (existsSync(printed) ? true : undefined), "the process's second print");
+      expect(out).not.toContain("more");
+      // An open of a fifo that nobody writes to holds a thread of Node's pool until a writer comes, so work handed to the pool waits. A resume left to the pool could run after the descriptor closed, when its number is another file's.
+      const threads = Number(process.env.UV_THREADPOOL_SIZE ?? 4);
+      const held = Array.from({ length: threads }, () => new Promise<void>((resolve) => open(fifo, "r", (_error, fd) => (closeSync(fd), resolve()))));
+      try {
+        session.kill();
+        await until(() => (exited ? true : undefined), "the stopped session's exit while the pool is held");
+      } finally {
+        const writer = openSync(fifo, "w");
+        await Promise.all(held);
+        closeSync(writer);
+      }
+    } finally {
+      // A case that failed midway leaves the process looping or stopped: Control-Q resumes it, and the kill ends it.
+      if (!exited) {
+        session.write("\x11");
+        session.kill();
+      }
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  it("writes nothing when a session that has ended is killed, though another file has taken its descriptor's number", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "owlery-pty-"));
+    const session = TerminalSession.spawn({ command: "/bin/sh", args: ["-c", "exit 0"], cwd: process.cwd(), cols: 80, rows: 24 });
+    const { fd } = session["proc"] as unknown as { fd: number };
+    await new Promise<void>((resolve) => session.onExit(() => resolve()));
+    // Each open takes the lowest free number, so the opens reach the number the terminal had.
+    const files: { path: string; fd: number }[] = [];
+    try {
+      do {
+        const path = join(folder, String(files.length));
+        files.push({ path, fd: openSync(path, "w") });
+      } while (files.every((file) => file.fd < fd));
+      expect(files.map((file) => file.fd)).toContain(fd);
+      session.kill();
+      expect(files.filter((file) => statSync(file.path).size > 0)).toEqual([]);
+    } finally {
+      for (const file of files) closeSync(file.fd);
+      rmSync(folder, { recursive: true });
+    }
   });
 
   it("leaves no pseudo-terminal open in this process once its processes have ended, by themselves or by kill()", async () => {
