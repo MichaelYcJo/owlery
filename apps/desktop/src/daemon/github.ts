@@ -11,7 +11,9 @@
 // when the watch reads. Owlery reads and stores no token, and calls `gh` for
 // nothing else but the calls that list and read a repository's issues, which
 // are `issues.ts`'s, the call that opens an issue at a person's carry of a
-// reversed decision, which is `issue-opening.ts`'s, the call that reads a repository's releases with the
+// reversed decision, which is `issue-opening.ts`'s, the call that reads which repository the checkout's `origin`
+// names and whether it takes issues, at that carry's draft and at its press, which is `daemon-carry.ts`'s, the
+// call that reads a repository's releases with the
 // person's permission on it, whose drafts the inbox shows, which is
 // `draft-releases.ts`'s, the call that reads a repository's newest tags with
 // the check suites of their commits, whose failed runs at a tag's push the

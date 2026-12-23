@@ -23,7 +23,7 @@ flowchart TD
     refused["The dialog says why, with the person's texts kept, and nothing was written"]
     unwritten["The dialog names the opened issue and why the commit was not made, and its number stands in the field of an issue that exists"]
     unknown["The dialog says that GitHub may hold the issue, now and each time it opens for that decision, and the person reads the repository's issues"]
-    other["The dialog names the issue another window's carry of the decision opened, now and each time it opens for that decision"]
+    other["The dialog names the issue another window's carry of the decision opened, now and each time it opens for that decision, but where the checkout takes no carry by then (issue 1859)"]
     carried["The dialog of the settle opens again, says which issue the decision was carried to, and reads the plan again"]
     alone{"Does another row keep the directory?"}
     removes["The directory stands under 'Removes'"]

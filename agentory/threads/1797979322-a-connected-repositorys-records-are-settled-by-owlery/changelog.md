@@ -8,12 +8,17 @@ Issue #139: "Settle the records…" in a repository's menu keeps the directory o
 - **"Open the issue and carry" opens the issue through your `gh`, under your GitHub account.** It goes to the repository your main checkout's remote `origin` names, and the dialog names that repository before you press. In a clone of a fork the issue goes to your fork and never to `upstream`. Where that repository cannot be read, or has its issues turned off, the dialog says so and nothing can be carried. Where `origin` names another repository by the time you press, the carry is refused with the names of both, and you open the dialog again. Owlery then writes the decision as carried to that issue, in one commit in the repository's main checkout. The commit is not pushed. The next settle removes the directory, unless another row keeps it.
 - **You can name an issue that already exists.** Type its number in that repository, and the button reads "Carry to this issue". Owlery adds nothing to that issue. A pull request's number, a closed issue and an issue that was moved to another repository are refused.
 - **Owlery checks the main checkout before it reaches GitHub.** Where the commit could not be made, for example because the record has a change you have not committed or the checkout moved since the draft was read, the dialog says why and no issue is opened.
-- **While the carry is under way, the dialog says so.** Closing the dialog does not stop the carry. Owlery says there or in the dialog of the settle how it ended.
+- **While the carry is under way, the dialog says so.** Closing the dialog does not stop the carry. Owlery says there, in the dialog of the settle, or in the status line where both are closed, how it ended.
 - **Where the issue was opened and the commit failed, the dialog names the issue and fills in its number.** The next press carries to that issue and opens no second one.
-- **Where GitHub may hold an issue that `gh` gave no address of, the dialog says so each time you open it for that decision.** Read the repository's issues before you press again, and carry to the number if the issue stands there. A dialog in another window, whose carry waited behind one that opened the issue and made no commit, names that issue each time in the same way.
+- **Where GitHub may hold an issue that `gh` gave no address of, the dialog says so each time you open it for that decision.** Read the repository's issues before you press again, and carry to the number if the issue stands there. A dialog in another window, whose carry waited behind one that opened the issue and made no commit, names that issue each time in the same way, but for the second case below.
 - **What you typed is kept.** You can close the dialog, put right what it named and open it again with your text in it. The text goes once the decision is carried or the window loads again.
 
-One case is not covered. If Owlery's daemon ends between the opening of the issue and the commit, nothing in the window says that the issue exists. Carry the decision again with that issue's number.
+Two cases are not covered:
+
+- If Owlery's daemon ends between the opening of the issue and the commit, nothing in the window says that the issue exists.
+- If two windows carry one decision at once, and the checkout moves so that the first one's issue is opened and not written, the second window says only that the checkout moved (#1859).
+
+In both, look at the repository's issues before you press again, and carry the decision with that issue's number.
 
 ## A release that waits for its records
 

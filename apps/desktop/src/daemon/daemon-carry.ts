@@ -22,7 +22,9 @@
 // creations, the renames of a branch, the deletes and the settle's commit, so
 // the second of two carries of one decision meets the first one's commit.
 // Where the first opened an issue, or may have, and made no commit, each
-// carry of that decision that waited behind it opens none and is told of it.
+// carry of that decision that waited behind it opens none and is told of it,
+// but for one whose checkout can take no carry by then: it is told of the
+// checkout alone, and its next press can open a second issue (#1859).
 // The daemon keeps nothing of a carry once it is answered.
 //
 // The daemon's close ends the `gh` and the commit under way by the signal
