@@ -11,6 +11,7 @@
 import type { ServerMessage } from "../shared/protocol";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { byId, part, request, send } from "./shared";
+import { keepKeyboard } from "./keyboard";
 import { type IssueList, type IssueRead, type IssueRow, type IssueSearch, issueActive, issueKey, issueListFoot, issueListHead, issuePick, issueRefusal, issueRowHead, issueRows, issueSays, issueToRead, issueToSearch } from "./view/issue-field";
 
 /** How long the field waits after a key before it reads the number typed or searches the words typed, so a number typed digit by digit is read once and words typed letter by letter are searched once. */
@@ -149,6 +150,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
     remove.textContent = "Remove";
     remove.setAttribute("aria-label", `Remove #${String(row.number)}`);
     remove.disabled = field.disabled;
+    remove.dataset.keyboard = `unpick ${String(row.number)}`;
     // The press keeps the keyboard where it was, so no blur redraws the button between its press and its release.
     remove.addEventListener("mousedown", (event) => event.preventDefault());
     remove.addEventListener("click", () => unpick(row.number));
@@ -175,7 +177,7 @@ export function issueField(world: IssueFieldWorld): IssueField {
     const shown = rows();
     if (active !== null && active >= shown.length) active = shown.length === 0 ? null : shown.length - 1;
     const listOpen = open && !field.disabled;
-    picks.replaceChildren(...chosen.map(pickElement));
+    keepKeyboard(picks, () => picks.replaceChildren(...chosen.map(pickElement)));
     picks.hidden = chosen.length === 0;
     clear.hidden = chosen.length === 0;
     head.textContent = issueListHead(listed);

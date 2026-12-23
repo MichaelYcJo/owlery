@@ -20,6 +20,7 @@
 import type { PaneKind, SessionInfo } from "../shared/protocol-sessions";
 import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { keepKeyboard } from "./keyboard";
 import { openMenu as openItemMenu } from "./menu";
 import { byId, detail, entries, held, icon, openFileButton, part, request, send, showState, stateClass } from "./shared";
 import { newPaneMenu, paneButtonTitle, offersAccounts, viewAccount } from "./view/accounts";
@@ -148,6 +149,9 @@ function conversationsButton(): HTMLButtonElement[] {
  * front, or as many panes as the cap on panes side by side as tiles where "Side by side" is pressed, and
  * gives way to the place in front, the inspection sheet, the Changes tab or
  * the Files tab, while that place's tab is in front. It starts no process.
+ * The facts, the detail and the tabs are drawn anew at each call, and a
+ * button of theirs that has the keyboard has it again in the new drawing,
+ * where that still holds it (./keyboard).
  */
 export function showView(): void {
   const entry = entries().find((listed) => listed.workItem.id === held.viewing);
@@ -166,32 +170,29 @@ export function showView(): void {
   viewRepo.textContent = repoNameOf(workItem);
   viewFactsTitle.textContent = line.title;
   showState(viewState, line.state, since);
-  // The facts are drawn anew at each list of the daemon, and the keyboard stays on the button of a fact it stood on.
-  const factHeld = document.activeElement instanceof HTMLButtonElement && viewFactList.contains(document.activeElement) ? document.activeElement.title : undefined;
-  viewFactList.replaceChildren(
-    ...viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value, link, file }) => {
-      const term = document.createElement("dt");
-      term.textContent = label;
-      const said = document.createElement("dd");
-      if (file !== undefined) {
-        // A fact that is a file of the repository's own, as its workflow's, holds "Open file" at the row's end.
-        said.className = "fact-file";
-        said.append(part("fact-name", value), openFileButton(file.says, () => openFile(workItem.id, file.path, null, null)));
-      } else if (link === undefined) said.textContent = value;
-      else {
-        // A fact with an address, the issue's, is a button that opens it. The main process opens an `http` or `https` address alone, and none in an app started in the background.
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "fact-link";
-        button.textContent = value;
-        button.title = link.says;
-        button.addEventListener("click", () => void window.owlery.openLink(link.url));
-        said.append(button);
-      }
-      return [term, said];
-    }),
-  );
-  if (factHeld !== undefined) [...viewFactList.querySelectorAll("button")].find((button) => button.title === factHeld)?.focus({ preventScroll: true });
+  const facts = viewFacts(entry, held.paneKinds, now, offersAccounts(held.accounts) ? viewAccount(workItem, held.repositories.find((listed) => listed.id === workItem.repoId), held.accounts) : "").flatMap(({ label, value, link, file }) => {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const said = document.createElement("dd");
+    if (file !== undefined) {
+      // A fact that is a file of the repository's own, as its workflow's, holds "Open file" at the row's end.
+      said.className = "fact-file";
+      said.append(part("fact-name", value), openFileButton(file.says, () => openFile(workItem.id, file.path, null, null), `open-file ${String(workItem.id)} ${file.path}`));
+    } else if (link === undefined) said.textContent = value;
+    else {
+      // A fact with an address, the issue's, is a button that opens it. The main process opens an `http` or `https` address alone, and none in an app started in the background.
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "fact-link";
+      button.textContent = value;
+      button.title = link.says;
+      button.dataset.keyboard = `open-link ${String(workItem.id)} ${link.url}`;
+      button.addEventListener("click", () => void window.owlery.openLink(link.url));
+      said.append(button);
+    }
+    return [term, said];
+  });
+  keepKeyboard(viewFactList, () => viewFactList.replaceChildren(...facts));
   showQuestions(workItem);
   showBatch(workItem);
   showInspection(workItem);
@@ -200,13 +201,8 @@ export function showView(): void {
   if (!backed && placeInFront === "back") putInFront(null);
   // A pane in front lets the picked role go, so the right column lights no mark of it.
   if (placeInFront !== "back") setPicked(null);
-  // A drawing keeps the keyboard on the place of the approval line it stood on, as a press of the place and a list that arrives after it draw the column again, and as the sheet keeps it on a line's "Show the record".
-  const focused = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.closest<HTMLElement>("section.approval .place")?.dataset.role : undefined;
-  // It keeps it on a decision's "Carry to an issue…" too, where the press still stands.
-  const carrying = document.activeElement instanceof HTMLElement && viewDetail.contains(document.activeElement) ? document.activeElement.dataset.decision : undefined;
-  viewDetail.replaceChildren(...detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) }));
-  if (focused !== undefined) viewDetail.querySelector<HTMLElement>(`section.approval .place[data-role="${focused}"] button.press`)?.focus({ preventScroll: true });
-  if (carrying !== undefined) carryPress(carrying)?.focus({ preventScroll: true });
+  const parts = detail(entry, 0, { reverse: (decisionId) => reverseDecision(workItem.id, decisionId), carry: (decision, directory) => openCarry({ repositoryId: workItem.repoId, workItemId: workItem.id, directory, decision }), take: (stepId) => markTaken(workItem.id, stepId), runSetup: (command) => runSetup(workItem.id, command), pick: pickPlace, picked, openCommit: (hash) => openChanges(workItem.id, { kind: "commit", commit: hash }, null), openFile: (path) => openChanges(workItem.id, { kind: "branch" }, path), openInFiles: (path) => openFile(workItem.id, path, null, null) });
+  keepKeyboard(viewDetail, () => viewDetail.replaceChildren(...parts));
   stripWorktree.textContent = workItem.worktree;
   stripState.textContent = state;
   stripState.className = `state ${stateClass(line.state)}`;
@@ -215,7 +211,7 @@ export function showView(): void {
   const cap = paneCap(held.machine);
   sideBySideButton.title = sideBySideTitle(cap);
   const { front: target, shown } = placeInFront !== null ? { front: undefined, shown: [] } : stageOf(listed, recent.get(workItem.id) ?? [], sideBySide, cap);
-  tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null)));
+  keepKeyboard(tabs, () => tabs.replaceChildren(...listed.map((session) => tabElement(session, listed, session.id === target, shown.includes(session.id), workItem.setup?.paneId ?? null))));
   // The Files tab lets its file go while its drawing still stands in the page, so it reads the line in sight of an unsaved edit it keeps (E15).
   if (placeInFront !== "files") dropFiles();
   noPanes.hidden = listed.length > 0 || placeInFront !== null;
@@ -229,7 +225,7 @@ export function showView(): void {
   else dropChanges();
   if (placeInFront === "files") showFiles(workItem);
   // The places' tabs are drawn once the place in front is, since the Files tab's drawing can let its edit go, as where it takes back a kept text the file holds or draws another file after "Discard", and the tab "Files" then carries no unsaved mark at that drawing (U7 of #1205, #1581). The strip is fitted after them, to their widths.
-  placeTabs.replaceChildren(...(backed ? [placeTab("back", placeInFront === "back")] : []), placeTab("changes", placeInFront === "changes"), placeTab("files", placeInFront === "files", unsavedIn(workItem)));
+  keepKeyboard(placeTabs, () => placeTabs.replaceChildren(...(backed ? [placeTab(workItem.id, "back", placeInFront === "back")] : []), placeTab(workItem.id, "changes", placeInFront === "changes"), placeTab(workItem.id, "files", placeInFront === "files", unsavedIn(workItem))));
   // The pane's tab that comes in front, or stands in front of a view entered, is scrolled into the panes' part of the strip (./tab-strip). A view entered holds no pane in front until this drawing sets one (`enterView`), so its pane in front is set anew here, also where the view stood on screen with that same pane in front.
   showStrip(placeInFront ?? String(target), target !== front);
   stageShows(shown);

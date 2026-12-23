@@ -322,6 +322,7 @@ export class Daemon {
    * decision is costly to undo, its `heavy:` line, where one is given. It
    * returns nothing, writes nothing and sends nothing for a work item the
    * daemon does not keep, one whose worktree holds no directory of its own,
+   * one whose folder an archive removed, whatever stands at the path,
    * a kind that is none of `DecisionKind`, what was decided or grounds that
    * are empty or no text, a weight or who decided that is empty or no text,
    * and where the record's writer throws, which the log then says.

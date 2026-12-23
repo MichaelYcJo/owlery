@@ -9,6 +9,7 @@ import type { BackRecords } from "../shared/protocol-back-records";
 import type { WorkItem } from "../shared/protocol-work-item";
 import { GUESS_WORDS } from "../shared/guessed-cost";
 import { SHEET_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
+import { keepKeyboard } from "./keyboard";
 import { byId, held, item, listOf, markPlace, opener, part, request, row, send, withCode } from "./shared";
 import { BACK_READING, backKey, backShown, markedBy, noStageSays, placeShown, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts } from "./view/inspection";
 import type { InspectionShown } from "./view/inspection-words";
@@ -57,10 +58,9 @@ export function showBack(workItem: WorkItem): void {
   if (drawn !== backDrawn) {
     backDrawn = drawn;
     back.dataset.workItem = String(workItem.id);
-    // A drawing keeps the keyboard on a line's "Show the record" where it stood there, as when the record's text arrives.
-    const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches("#back .stage .show") ? document.activeElement.closest<HTMLElement>(".stage")?.dataset.line : undefined;
-    back.replaceChildren(...backParts(shown, place, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line), openPlace: (round, finding, place) => openPlace(workItem.id, round, finding, place) }));
-    if (focused !== undefined) back.querySelector<HTMLElement>(`.stage[data-line="${focused}"] .show`)?.focus({ preventScroll: true });
+    const parts = backParts(shown, place, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line), openPlace: (round, finding, place) => openPlace(workItem.id, round, finding, place) });
+    // A drawing keeps the keyboard on a line's "Show the record" and on a finding's place, as when a record's text arrives.
+    keepKeyboard(back, () => back.replaceChildren(...parts));
   }
   if (scrollOwed && typeof shown !== "string") {
     scrollOwed = false;
@@ -78,7 +78,7 @@ function dropRecords(): void {
  * A press of a line's "Show the record": where the line's record is shown it
  * is hidden, and otherwise the daemon is asked for the text of each record
  * the line names, which stands under the line as each answer comes. The
- * keyboard stays on the button pressed.
+ * keyboard stays on the button pressed, as each drawing keeps it.
  */
 function showRecord(workItemId: number, line: StageLine): void {
   const key = stageKey(line);
@@ -96,7 +96,6 @@ function showRecord(workItemId: number, line: StageLine): void {
   const workItem = viewed();
   if (placeInFront !== "back" || workItem?.id !== workItemId) return;
   showBack(workItem);
-  back.querySelector<HTMLElement>(`.stage[data-line="${key}"] .show`)?.focus({ preventScroll: true });
 }
 
 /** Takes the daemon's `recordFile`, or its refusal of a `readRecordFile`, for a record the sheet asked for, and answers whether the request was one of the sheet's. The answer stands under its line where the record is still shown, and the answer to a request its line let go is let go. */
@@ -248,6 +247,7 @@ function stageLine(line: StageLine, acts: SheetActs | undefined): HTMLElement {
     button.textContent = shown === undefined ? RECORD_SHOWS : RECORD_HIDES;
     button.title = shown === undefined ? "Show the record this stage left, as the branch's head commit holds it" : "Hide the record this stage left";
     button.setAttribute("aria-expanded", String(shown !== undefined));
+    button.dataset.keyboard = `record ${stageKey(line)}`;
     button.addEventListener("click", () => acts.show(line));
     second.append(button);
     for (const record of shown ?? []) {
@@ -273,13 +273,13 @@ function stageLines(lines: readonly StageLine[], acts: SheetActs | undefined): H
   return [list];
 }
 
-/** One finding's line of a round: its number, its symptom and its close on the first row, its severity and its places under them, and the earlier finding or round it names. An open finding's close is drawn as one. Where `open` is given, as a view gives it, each place is a button whose press hands `open` the place's index. */
-function findingLine(line: FindingLine, open?: (place: number) => void): HTMLElement {
+/** One finding's line of the round `round`: its number, its symptom and its close on the first row, its severity and its places under them, and the earlier finding or round it names. An open finding's close is drawn as one. Where `open` is given, as a view gives it, each place is a button whose press hands `open` the place's index. */
+function findingLine(round: number, line: FindingLine, open?: (place: number) => void): HTMLElement {
   const places = part("places", "");
   line.places.forEach((place, at) => {
     const shown = document.createElement("code");
     shown.textContent = place;
-    places.append(open ? opener(`Open ${place} in the Changes tab`, () => open(at), [shown]) : shown, " ");
+    places.append(open ? opener(`Open ${place} in the Changes tab`, `finding ${String(round)} ${String(line.number)} ${place}`, () => open(at), [shown]) : shown, " ");
   });
   return item("finding", part("number", `${String(line.number)}.`), withCode("says", line.says), withCode(line.open ? "close open" : "close", line.close), row(part("severity", line.severity), places), ...(line.names === null ? [] : [part("names", line.names)]));
 }
@@ -292,7 +292,7 @@ function roundPart(round: RoundPart, acts: SheetActs | undefined): HTMLElement {
   if (round.findings.length > 0) {
     const list = document.createElement("ol");
     list.className = "findings";
-    list.append(...round.findings.map((finding) => findingLine(finding, acts ? (place) => acts.openPlace(round.round, finding.number, place) : undefined)));
+    list.append(...round.findings.map((finding) => findingLine(round.round, finding, acts ? (place) => acts.openPlace(round.round, finding.number, place) : undefined)));
     element.append(list);
   }
   if (round.says !== null) element.append(withCode("round-says", round.says, "p"));

@@ -44,7 +44,7 @@ export interface PrerequisitesOptions {
 export interface PrerequisitesUses {
   /** The repositories and their work items, whose every write the hold is told of (`RepositoryStore#onWrite`). */
   store: RepositoryStore;
-  /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where an archive removed the folder, the one the archive's store gives (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
+  /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where its folder is gone, the one `daemon-record.ts#RecordSubject.issueWithoutFolder` gives. */
   recordsRead: ReadonlyMap<number, RecordRead>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;

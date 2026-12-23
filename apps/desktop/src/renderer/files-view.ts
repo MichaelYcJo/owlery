@@ -29,6 +29,7 @@ import { fileDraws } from "./draws";
 import { askBeforeOpening, drawEdited, drawTakenBack, dropEdit, editTakes, editUnsaved, holdEdit, keepEdit, placeEdit, takeKept } from "./file-edit";
 import { askTree, drawTree, dropTree, readTreeAgain, takeFolder, takeFolderRefusal, treeFrom, treeVersion } from "./file-tree";
 import { editorButton } from "./finding-view";
+import { keepKeyboard } from "./keyboard";
 import { byId, codeNodes, held, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { lettingGo, readKept } from "./unsaved-edits";
@@ -191,7 +192,9 @@ function fileHead(workItem: WorkItem, file: FileShown): { head: HTMLElement; pat
   head.append(path);
   const differs = differsSays(file.since, file.read?.differs ?? null, file.line !== null, file.read?.tooLarge === true);
   if (differs !== null) head.append(withCode("file-differs", differs, "p"));
-  head.append(editorButton(`${workItem.worktree}/${file.path}`, head, () => drawing?.lineInSight() ?? file.line?.first));
+  const editor = editorButton(`${workItem.worktree}/${file.path}`, head, () => drawing?.lineInSight() ?? file.line?.first);
+  editor.dataset.keyboard = `editor ${file.path}`;
+  head.append(editor);
   return { head, path };
 }
 
@@ -201,7 +204,7 @@ function hostDraft(workItem: WorkItem, file: FileShown, head: HTMLElement, revea
   if (named !== null && drawing !== null) hostReading(head, workItem.id, file.path, named, drawing, saveCommits(file.read?.edit), reveal);
 }
 
-/** Runs `draw`, which draws the file or its head anew. A head drawn again keeps its scroll, and that of the sentence of what a save changes, which goes to the new head. Another file starts at the top, since its head is drawn first while it is read, and a head holds nothing to scroll then. The keyboard goes back to an element of the head that held it and stands in the new head, as a menu of the draft's choices does, and that element keeps its place in the head's sight where the head holds more or less above it than before. */
+/** Runs `draw`, which draws the file or its head anew. A head drawn again keeps its scroll, and that of the sentence of what a save changes, which goes to the new head. Another file starts at the top, since its head is drawn first while it is read, and a head holds nothing to scroll then. The keyboard goes back to an element of the head that held it and stands in the new head, as a menu of the draft's choices does, and that element keeps its place in the head's sight where the head holds more or less above it than before. "Open in editor", which each head makes anew, has the keyboard again where the new head is of the same file (./keyboard). */
 function keepingKeyboard(draw: () => void): void {
   const holding = document.activeElement;
   const before = document.querySelector("#files .file-head");
@@ -209,7 +212,7 @@ function keepingKeyboard(draw: () => void): void {
   const says = before?.querySelector(".draft-saves-says");
   const saysTop = says?.scrollTop ?? 0;
   const stoodAt = holding === null || before?.contains(holding) !== true ? null : holding.getBoundingClientRect().top - before.getBoundingClientRect().top;
-  draw();
+  keepKeyboard(files, draw);
   const after = document.querySelector("#files .file-head");
   if (after === null) return;
   after.scrollTop = top;
@@ -219,12 +222,14 @@ function keepingKeyboard(draw: () => void): void {
   after.scrollTop += holding.getBoundingClientRect().top - after.getBoundingClientRect().top - stoodAt;
 }
 
-/** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. */
+/** Draws the file's place: its head and its text, or why it draws none, or nothing where no file was opened. Where the keyboard is in the text and a read again of the file draws another, the new text has it, with the cursor on the line of the same number or on the last line of a shorter one. */
 function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
+  const file = current.file;
+  // A read again keeps the line in sight, and an opening asks for none, whose text starts with no keyboard.
+  const cursor = file === null || file.keep === null ? null : (drawing?.cursorLine() ?? null);
   releaseReading();
   drawing?.destroy();
   drawing = null;
-  const file = current.file;
   if (file === null) {
     dropEdit();
     current.shown.replaceChildren();
@@ -257,6 +262,7 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
     else if (file.line !== null) drawing.scrollToLine(file.line.first);
     // A read again keeps what stands in sight, and leaves an opening whose first reading has not come yet as it is.
     hostDraft(workItem, file, head, file.keep === null ? file.line === null : undefined);
+    if (cursor !== null) drawing.focusLine(cursor);
   }
 }
 

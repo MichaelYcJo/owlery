@@ -258,6 +258,15 @@ describe("the usage meter and its panel in the built app", () => {
     await app.until(`document.querySelector('${systemDefault} .usage-runs span')?.textContent === "1 headless session runs under it"`, "the working session counted in System default's block");
     expect((await blocks()).find(({ account }) => account === "0")?.words).toEqual(["System default", NO_VALUE_SAYS, "1 headless session runs under it", "Alpha", refreshed]);
 
+    // The keyboard stays on Alpha's button over a drawing, and goes to the panel where the drawing leaves the button out, so Escape still closes the panel (#1855).
+    const alphaName = `document.querySelector('${systemDefault} .usage-runs button')`;
+    await app.evaluate(`(() => { window.__held = ${alphaName}; window.__held.focus(); })()`);
+    await told({ type: "headless", headless: session });
+    expect(await app.evaluate(`[window.__held.isConnected, document.activeElement === ${alphaName}]`)).toEqual([false, true]);
+    await told({ type: "headless", headless: { ...session, state: "finished" } });
+    expect(await app.evaluate(`document.activeElement.id`)).toBe("usage-panel");
+    await told({ type: "headless", headless: session });
+
     // The press and its release are sent apart through the held press, which presses Alpha's button once it stands and holds still, and notes where the press and the release land: the case's fact is what the window draws while the button is down. The session ends during the press, which takes Alpha's button out of the block it draws.
     const alphaButton = `${systemDefault} .usage-runs button`;
     const held = await app.press(alphaButton);

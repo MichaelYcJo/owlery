@@ -6,10 +6,13 @@
 // point is the element, inside it, or holds it, (c) the element does not
 // match `:disabled` and no `aria-disabled="true"` stands on it or on an
 // element that holds it, and (d) its box is the same at two frames in a row.
-// Where the press's `pointerdown` still lands on another element, drawn there
-// between the check and the press, the page's listeners under the window's
+// Where the press's `pointerdown` still lands on another element, drawn or
+// moved there between the check and the press, the page's listeners under the window's
 // capture phase hear nothing of that press, no click and no context menu is
-// raised, and the press waits again and is sent again. A key press and typed
+// raised, and the press waits again and is sent again. An element that only
+// holds the one aimed at is another element there too, unless the check itself
+// read that holder at the point, as it does where the one aimed at takes no
+// pointer (#1855). A key press and typed
 // text name the element that should hold the keyboard, and wait until (a),
 // (c) and (d) hold for it and the keyboard is in it. A press sent at once can
 // come before the page drew, measured or enabled what it presses, and on a
@@ -139,10 +142,13 @@ export function standingExpression(selector: string, keyboard: boolean, button: 
     // The box is the one the selector found at each frame, so an element the page drew anew in the same place holds still.
     if (before !== boxOf(element)) unmet.push("its box was not the same at two frames in a row");
     const at = { x: box.x + along(box.width, point.x), y: box.y + along(box.height, point.y) };
+    // The element the page finds at the point where it only holds the one aimed at.
+    let holder = null;
     if (!${String(keyboard)}) {
       const hit = document.elementFromPoint(at.x, at.y);
       if (hit === null) unmet.push(place(box) + " stands outside the window");
-      else if (!(element.contains(hit) || hit.contains(element))) unmet.push("at " + place(box) + " stands " + named(hit));
+      else if (!element.contains(hit) && hit.contains(element)) holder = hit;
+      else if (!element.contains(hit)) unmet.push("at " + place(box) + " stands " + named(hit));
     }
     if (element.matches(":disabled")) unmet.push("it is disabled");
     const off = element.closest('[aria-disabled="true"]');
@@ -163,7 +169,10 @@ export function standingExpression(selector: string, keyboard: boolean, button: 
  * whether the event a press of `button` raises on the element, a click for
  * the left button and a context menu for the right, reached it. Where the
  * press's `pointerdown` lands on an element that is not the element, inside
- * it or holding it, the note keeps that press from the page: its listeners,
+ * it or the `holder` the check read at the point, the note keeps that press
+ * from the page. Until #1855 every element that holds the one aimed at
+ * counted, so a press beside a field landed on the form around it, and the
+ * field never had the keyboard. The note's listeners,
  * in the window's capture phase, stop that event and each event of a press,
  * a release, a click and a context menu after it before the document or any
  * element hears it, until `KEPT` reads the note. It notes too the last `blur`
@@ -179,8 +188,8 @@ function notePress(button: "left" | "right"): string {
     const press = { selector, raised: ${JSON.stringify(button === "left" ? "click" : "context menu")}, arrived: false, missed: null, released: false, releaseMissed: null, blurredAt: null, blurBefore: null, reached: false, kept: false, stop: () => { for (const type of types) window.removeEventListener(type, heard, true); window.removeEventListener("blur", blurred); } };
     // The element the selector finds when an event arrives is the one aimed at too, where the page drew it anew in between.
     const aimed = (on) => element.contains(on) || document.querySelector(selector)?.contains(on);
-    // The press stands on its element where it lands on the element, inside it, or on an element that holds it, as the check read the point.
-    const pressedOn = (on) => on instanceof Node && [element, document.querySelector(selector)].some((one) => one !== null && (one.contains(on) || on.contains(one)));
+    // The press stands on its element where it lands on the element, inside it, or on the element the check read at the point as holding it.
+    const pressedOn = (on) => on instanceof Node && (aimed(on) || on === holder);
     const keep = (event) => { event.stopImmediatePropagation(); event.preventDefault(); };
     // Each note takes the first event of its type after the press, so a later press of another kind notes nothing here.
     function heard(event) {
