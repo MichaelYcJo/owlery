@@ -16,9 +16,8 @@ import { STATE_MS } from "../scripts/state-bound.mjs";
  * motion that never ends, as the turning mark of a work item at work, and one
  * that is paused are not waited for. A terminal shows its scrollbar for half
  * a second after it scrolled, as when its view opens and its kept screen is
- * written, and then fades it out (`@xterm/xterm`,
- * `scrollableElement.ts#HIDE_TIMEOUT`), so a scrollbar that stands is a
- * motion yet to end. Where one still runs or stands after `ms` it fails and
+ * written, and then fades it out (`HIDE_TIMEOUT` of `@xterm/xterm`), so a
+ * scrollbar that stands is a motion yet to end. Where one still runs or stands after `ms` it fails and
  * names it, before the case's own limit ends it.
  */
 export const atRest = (ms = STATE_MS): string => `(async () => {
