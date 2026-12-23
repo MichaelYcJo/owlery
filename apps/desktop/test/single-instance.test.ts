@@ -63,8 +63,10 @@ describe("an app that starts", () => {
 });
 
 describe("a start that was given the lock", () => {
-  it.each([true, false])("starts itself again where it waited as long as a frozen app takes, with what it was started with, in the background %s, and does so once (B8)", (background) => {
+  it.each([true, false])("starts itself again where it waited for a frozen app, with what it was started with, in the background %s, and does so once (B8)", (background) => {
     const env: NodeJS.ProcessEnv = { SHELL: "/bin/sh", OWLERY_OPENER: "/opener" };
+    // Electron waits 20 s, and a person may end the frozen app sooner.
+    expect(startsAgain(1000, { ...env }, background)).toBe(true);
     expect(startsAgain(20_008, env, background)).toBe(true);
     expect(env).toEqual({ SHELL: "/bin/sh", OWLERY_OPENER: "/opener", OWLERY_STARTED_AGAIN: "1", ...(background ? { OWLERY_BACKGROUND: "1" } : {}) });
     // The start it made takes the background's switch out before it asks for the lock.
@@ -74,7 +76,7 @@ describe("a start that was given the lock", () => {
   });
 
   it("goes on where the lock came sooner, on a busy machine too, and hands the daemon no word of an earlier start", () => {
-    for (const waited of [0, 4, 9_999]) {
+    for (const waited of [0, 25, 999]) {
       const env: NodeJS.ProcessEnv = { SHELL: "/bin/sh" };
       expect(startsAgain(waited, env, true)).toBe(false);
       expect(env).toEqual({ SHELL: "/bin/sh" });

@@ -3,12 +3,13 @@
 // folder of a running one, a start on another folder, a start after a kill,
 // a start while the running one quits, a start on a folder that gives no
 // lock, a start where the running app's lock lost its link, and the lock
-// around a restart into an update that failed. Every app starts in the
+// around a restart into an update that failed, and a start that waited on a
+// frozen app. Every app starts in the
 // background on a folder of the case's own, so no case reaches the app a
 // person has open. What the running app does with an open of a person's
 // stands in `single-instance.test.ts`.
-import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, unlinkSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -126,6 +127,43 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     expect(await next.pages()).toHaveLength(1);
     expect(next.daemonPid()).toBe(quitting.daemonPid());
     process.kill(quitting.pid, "SIGKILL");
+  });
+
+  it("starts itself again, in the background as it was started, where it got the lock from a frozen app that ended while it waited, and opens its window (B8)", async () => {
+    const { folder, env } = ground();
+    const frozen = await started(folder, env);
+    const daemon = frozen.daemonPid();
+    process.kill(frozen.pid, "SIGSTOP");
+    const startEnv: NodeJS.ProcessEnv = { ...process.env, ...env, CLAUDE_CONFIG_DIR: join(folder, "claude"), OWLERY_BACKGROUND: "1" };
+    delete startEnv.ELECTRON_RUN_AS_NODE;
+    const waits = spawn(process.execPath, [runApp(), "--remote-debugging-port=0", `--user-data-dir=${folder}`], { cwd: runApp(), env: startEnv, stdio: "ignore" });
+    pids.push(waits.pid as number);
+    let code: number | null | undefined;
+    waits.once("exit", (ended) => (code = ended));
+    // Electron ends a frozen app after 20 s. The case ends it sooner, as a person can, once the start has waited well past the bound.
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    expect(code).toBeUndefined();
+    process.kill(frozen.pid, "SIGKILL");
+    // The process that has the lock, as Electron's link names it.
+    const again = await until(() => {
+      const holder = Number(/-(\d+)$/.exec(existsSync(join(folder, "SingletonSocket")) ? readlinkSync(join(folder, "SingletonLock")) : "")?.[1]);
+      return alive(holder) && ![frozen.pid, waits.pid].includes(holder) ? holder : undefined;
+    }, "the app the waiting start started");
+    pids.push(again);
+    expect(code).toBe(0);
+    expect(execFileSync("/bin/ps", ["-Eww", "-o", "command=", "-p", String(again)], { encoding: "utf8" })).toContain(" OWLERY_BACKGROUND=1");
+    const pages = async (): Promise<number | undefined> => {
+      try {
+        const port = readFileSync(join(folder, "DevToolsActivePort"), "utf8").split("\n")[0];
+        const open = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string }[];
+        return open.filter(({ type }) => type === "page").length || undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    expect(await until(pages, "the window of the app that started again")).toBe(1);
+    expect(frozen.daemonPid()).toBe(daemon);
+    expect(listening(folder)).toBe(1);
   });
 
   it("ends on a folder it cannot write into, with no daemon, and says that no running app has the lock (B10)", async () => {

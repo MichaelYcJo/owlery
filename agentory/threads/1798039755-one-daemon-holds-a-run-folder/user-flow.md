@@ -4,7 +4,9 @@
 flowchart TD
     open["Open Owlery"] --> lock{"Does an Owlery already run on this folder?"}
     lock -->|"Yes, and it answers"| front["Its window comes to the front, and the one you opened closes"]
-    lock -->|"Yes, and it answers nothing for 20 seconds"| replaced["The frozen one is ended, and the one you opened goes on"]
+    lock -->|"Yes, and it answers nothing for 20 seconds"| replaced["The frozen one is ended, and the one you opened starts itself again"]
+    lock -->|"Yes, and Quit Owlery Completely is stopping its background process"| leaving["The one you opened closes, and none is left once the first has quit"]
+    leaving --> open
     lock -->|"No"| window["The window opens"]
     lock -->|"No, and Owlery cannot take its lock on the folder"| dialog["A dialog says so and what to check, and no window opens"]
     dialog --> fix["Make the folder one you can write, or free space on its disk"]

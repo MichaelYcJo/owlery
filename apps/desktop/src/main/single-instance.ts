@@ -106,17 +106,27 @@ export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInsta
   };
 }
 
-/** How long a start waits for the lock before it starts again once it has it, in milliseconds. An ordinary start has the lock within 4 ms, and one that found the running app frozen after 20 s, when Electron has killed that app (probed 2026-12-24). A start on a busy machine is not to be taken for the second, so the bound stands far from the first. */
-const LONG_WAIT_MS = 10_000;
+/**
+ * How long a start waits for the lock before it starts again once it has it, in
+ * milliseconds. An ordinary start has the lock within 4 ms, and had it within
+ * 25 ms while 40 started at once at a load of 72. A start that found the
+ * running app frozen has it after 20 s, when Electron has killed that app, or
+ * sooner where a person ended that app meanwhile (probed 2026-12-24).
+ */
+const LONG_WAIT_MS = 1000;
 /** The variable that tells a start that the app started it again itself. */
 const STARTED_AGAIN = "OWLERY_STARTED_AGAIN";
 
 /**
  * Whether an app that was given the lock starts itself again, from how long
  * the lock took. A start that waited while the running app was frozen has the
- * lock once Electron killed that one, and then never becomes ready: it would
- * make no window and refuse each later start (probed 2026-12-24 on Electron
+ * lock once that one ended, and then never becomes ready: it would make no
+ * window, and each later start would be refused (probed 2026-12-24 on Electron
  * 45.3.3). The app it starts gets the lock at once and becomes ready.
+ *
+ * The same probe found that state after a wait of a few milliseconds too, where
+ * the running app let the lock go or ended just as it was asked. A wait that
+ * short is an ordinary one, and nothing here answers it.
  *
  * It starts itself again once: the start it makes finds `STARTED_AGAIN` in its
  * environment, and goes on however long its own wait was. The variable leaves
