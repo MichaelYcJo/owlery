@@ -253,7 +253,7 @@ describe("the accounts Owlery makes", () => {
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8"))).toMatchObject({ accounts: [], adding: [] });
   });
 
-  it("keeps the folder as the account Account <id>, its sign-in not read, where the CLI could not say whether the sign-in left a login, removes nothing, and tells the client that asked why (scenario D)", async () => {
+  it("keeps the folder as the account "Account" with its place in the list, its sign-in not read, where the CLI could not say whether the sign-in left a login, removes nothing, and tells the client that asked why (scenario D)", async () => {
     const { cli } = authStandIn();
     const stand = loginsOf(cli, () => null);
     const { c, runDir } = await daemon({ roleAdapter: fakeAdapter({ logins: { ...stand, status: () => Promise.reject(new Error("claude auth status did not finish.")) } }) });
