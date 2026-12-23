@@ -2,12 +2,13 @@
 // One app on a user data folder, with the built app: a second start on the
 // folder of a running one, a start on another folder, a start after a kill,
 // a start while the running one quits, a start on a folder that gives no
-// lock, and the lock around a restart into an update that failed. Every app starts in the
+// lock, a start where the running app's lock lost its link, and the lock
+// around a restart into an update that failed. Every app starts in the
 // background on a folder of the case's own, so no case reaches the app a
 // person has open. What the running app does with an open of a person's
 // stands in `single-instance.test.ts`.
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -87,6 +88,20 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
     expect(await beside.pages()).toHaveLength(1);
   });
 
+  it("finds the running app where the lock's link was taken away from it, as a start at the same moment does, and leaves it running and hearing opens (B10)", async () => {
+    const { folder, env } = ground();
+    const app = await started(folder, env);
+    unlinkSync(join(folder, "SingletonLock"));
+    for (const heard of [1, 2]) {
+      const { pid, end, said } = await refused(folder, env);
+      expect(end).toEqual({ code: 0, signal: null });
+      expect(said).toContain(`so process ${pid} opens no window of its own.`);
+      expect(await until(async () => ((await opens(app)).length >= heard ? opens(app) : undefined), "the open the refused start handed over")).toEqual(Array(heard).fill({ background: true }));
+    }
+    expect(alive(app.pid)).toBe(true);
+    expect(await app.pages()).toHaveLength(1);
+  });
+
   it("starts whole on the folder of an app that was killed, and attaches to the daemon that lived on (B5)", async () => {
     const { folder, env } = ground();
     const killed = await started(folder, env);
@@ -115,13 +130,15 @@ describe("the built app opened again", { timeout: STOP_MS + 4 * STATE_MS }, () =
 
   it("ends on a folder it cannot write into, with no daemon, and says that no running app has the lock (B10)", async () => {
     const { folder, env } = ground();
+    // A run folder an earlier start made still takes files, so a refused app that went on would leave its daemon's there.
+    mkdirSync(join(folder, "run"));
     chmodSync(folder, 0o500);
     try {
       const { end, said } = await refused(folder, env);
       expect(end).toEqual({ code: 0, signal: null });
       // In the background the words of the dialog stand on the standard error alone.
       expect(said).toContain(`Owlery could not take its lock on the folder ${folder}, and found no running Owlery of yours that has it.`);
-      expect(existsSync(join(folder, "run"))).toBe(false);
+      expect(readdirSync(join(folder, "run"))).toEqual([]);
     } finally {
       chmodSync(folder, 0o700);
     }

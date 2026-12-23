@@ -8,7 +8,8 @@
 // in a folder nothing can be written into, and then the app says so before it
 // exits. The lock, the window and the app's quit are passed in, and the
 // module imports nothing of Electron, so the cases run without the app.
-import { existsSync, readlinkSync } from "node:fs";
+import { readlinkSync } from "node:fs";
+import { createConnection } from "node:net";
 import { join } from "node:path";
 import { comeForward, type ForwardWindow } from "./forward";
 
@@ -106,30 +107,49 @@ export function singleInstance(lock: InstanceLock, app: RunningApp): SingleInsta
  * What a start that was refused the lock says: the line it writes to its
  * standard error, and the text of the dialog it shows, or null where it shows
  * none. Electron answers a lock another app has and a lock it could not make
- * alike, so the cause is read from what its lock leaves in the folder. An app
- * that has the lock is named by `SingletonLock`, a link to `<host>-<process id>`,
- * and listens at the socket the link `SingletonSocket` leads to. Where no
- * process of this person's has that id, or nothing stands at the socket's
- * path, no running app of theirs has the lock, and a person who opened Owlery
- * is told in a dialog. A start in the background shows none. The text says
- * what to check and names no cause, since a folder that takes no file and an
- * app that ended just then can leave the same. A killed app's links are read
- * as a running one's where its socket's file still stands and its id has gone
- * to another process of this person's.
+ * alike, so the start asks whether an app answers at the lock's socket, which
+ * the link `SingletonSocket` in the folder leads to. A running app listens
+ * there while it has the lock. `SingletonLock` is not read: a start that meets
+ * another at the same moment can take it away from the one that got the lock,
+ * and a killed app leaves it, as it leaves its socket's file, at which nobody
+ * answers. The connection carries nothing, and the running app drops it and
+ * shows nothing for it.
+ *
+ * An app that has just started may not listen yet, so the start asks again
+ * until `waitMs` has passed, and gives a connection that neither opens nor
+ * fails as long again. Where no app answered, a person who opened Owlery is
+ * told in a dialog. A start in the background shows none. The text says what to
+ * check and names no cause, since a folder that takes no file and an app that
+ * ended just then can leave the same.
  */
-export function refusedSays(userData: string, pid: number, background: boolean): { line: string; dialog: string | null } {
-  const held = (): boolean => {
-    try {
-      const holder = Number(/-([1-9]\d*)$/.exec(readlinkSync(join(userData, "SingletonLock")))?.[1]);
-      // Throws where no such process runs, where it is another user's and where the link names none.
-      return holder !== pid && process.kill(holder, 0) && existsSync(join(userData, "SingletonSocket"));
-    } catch {
-      return false;
-    }
-  };
-  if (held()) {
+export async function refusedSays(userData: string, pid: number, background: boolean, waitMs = 1000): Promise<{ line: string; dialog: string | null }> {
+  const until = Date.now() + waitMs;
+  const answers = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      try {
+        // The socket's own path, since the link's can be longer than a socket's may be.
+        const socket = createConnection(readlinkSync(join(userData, "SingletonSocket")));
+        const done = (answered: boolean): void => {
+          clearTimeout(limit);
+          socket.destroy();
+          resolve(answered);
+        };
+        const limit = setTimeout(() => done(false), waitMs);
+        socket.on("connect", () => done(true));
+        socket.on("error", () => done(false));
+      } catch {
+        // No link stands there.
+        resolve(false);
+      }
+    });
+  let answered = await answers();
+  while (!answered && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    answered = await answers();
+  }
+  if (answered) {
     return {
-      line: `Owlery opens once on a user data folder, and a running one has the lock on ${userData}, so process ${pid} opens no window of its own. A start with its own window passes --user-data-dir with another folder. A copy made of a folder while Owlery ran on it holds the lock of that Owlery: remove SingletonLock, SingletonCookie and SingletonSocket from the copy first.`,
+      line: `Owlery opens once on a user data folder, and a running one has the lock on ${userData}, so process ${pid} opens no window of its own. A start with its own window passes --user-data-dir with another folder. A copy made of a folder while Owlery ran on it holds the lock of that Owlery, the address of its background process and the list of what that process runs: remove SingletonLock, SingletonCookie, SingletonSocket and the folder run from the copy first.`,
       dialog: null,
     };
   }

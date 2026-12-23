@@ -57,7 +57,7 @@ import { leastWidth, WINDOW_SIZE } from "./window-size";
 // notarization, and on the person's second word quits into it, leaving the
 // daemon running. It takes the app's lock on its user data folder before it
 // sets anything else up, exits where the lock is not given, with a dialog
-// where a person opened it and no running app has the lock, and brings the
+// where a person opened it and no running app answers, and brings the
 // window forward where a person opened the app again.
 const userData = app.getPath("userData");
 const runDir = join(userData, "run");
@@ -72,13 +72,16 @@ const instance = singleInstance(app, {
   makeWindow: () => createWindow(),
   activate: () => app.focus({ steal: true }),
 });
-if (!instance.take()) {
-  const said = refusedSays(userData, process.pid, background);
-  process.stderr.write(`${said.line}\n`);
-  // Electron shows this dialog before the app is ready too, and goes on once the person closed it.
-  if (said.dialog !== null) dialog.showErrorBox("Owlery did not open", said.dialog);
-  // Before the app is ready the exit ends the process here, so nothing below runs.
-  app.exit(0);
+// An app that is not given the lock asks whether a running one has it, says what it found and ends. The app can be ready before that, so `whenReady`'s callback, which writes the run folder, answers the window and makes it, does nothing in such an app.
+const refused = !instance.take();
+if (refused) {
+  void refusedSays(userData, process.pid, background)
+    .then((said) => {
+      process.stderr.write(`${said.line}\n`);
+      // Electron goes on once the person closed the dialog.
+      if (said.dialog !== null) dialog.showErrorBox("Owlery did not open", said.dialog);
+    })
+    .finally(() => app.exit(0));
 }
 // The program `OWLERY_OPENER` names, which acts in place of the system's browser and of Finder. The variable leaves the environment here too.
 const program = takeOpener(process.env);
@@ -273,6 +276,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  if (refused) return;
   mkdirSync(runDir, { recursive: true, mode: 0o700 });
   ipcMain.handle(Channel.daemon, async (): Promise<DaemonConnection | DaemonFailure> => {
     try {

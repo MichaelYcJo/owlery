@@ -2,7 +2,8 @@
 // What an app that opens hands the one running on its folder, and what the
 // running one does with it (`src/main/single-instance.ts`). The lock itself is
 // Electron's, and `single-instance-app.test.ts` holds it on the built app.
-import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, symlinkSync } from "node:fs";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -63,40 +64,71 @@ describe("an app that starts", () => {
 
 describe("a start that was refused the lock", () => {
   const folders: string[] = [];
-  afterEach(() => {
+  const servers: Server[] = [];
+  afterEach(async () => {
+    for (const server of servers.splice(0)) await new Promise((resolve) => server.close(resolve));
     for (const folder of folders.splice(0)) removeFolder(folder);
   });
 
-  /** A user data folder as Electron's lock leaves it: a lock that names `holder`, or none, and a socket that stands or went. */
-  function folder(holder: string | null, socket = true): string {
-    const made = mkdtempSync(join(tmpdir(), "owlery-lock-"));
-    folders.push(made);
-    if (holder !== null) symlinkSync(holder, join(made, "SingletonLock"));
-    if (socket) writeFileSync(join(made, "socket"), "");
-    symlinkSync(join(made, "socket"), join(made, "SingletonSocket"));
-    return made;
+  /** A user data folder whose `SingletonSocket` leads to `socket` in it, with a `SingletonLock` that names `holder` where one is given. */
+  function folder(holder?: number): { at: string; socket: string } {
+    const at = mkdtempSync(join(tmpdir(), "owlery-lock-"));
+    folders.push(at);
+    if (holder !== undefined) symlinkSync(`a-host.local-${holder}`, join(at, "SingletonLock"));
+    symlinkSync(join(at, "socket"), join(at, "SingletonSocket"));
+    return { at, socket: join(at, "socket") };
   }
-  // The process that started this one: it lives, and is this person's.
-  const LIVE = `a-host.local-${process.ppid}`;
+  /** An app that listens at the socket, and the count of the connections it took. */
+  async function listening(socket: string): Promise<{ server: Server; taken: () => number }> {
+    let taken = 0;
+    const server = createServer((connection) => {
+      taken += 1;
+      connection.on("error", () => undefined).resume();
+    });
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    return { server, taken: () => taken };
+  }
+  const held = (at: string): string => `Owlery opens once on a user data folder, and a running one has the lock on ${at}, so process 7 opens no window of its own. A start with its own window passes --user-data-dir with another folder. A copy made of a folder while Owlery ran on it holds the lock of that Owlery, the address of its background process and the list of what that process runs: remove SingletonLock, SingletonCookie, SingletonSocket and the folder run from the copy first.`;
   const unheld = (at: string): string => `Owlery could not take its lock on the folder ${at}, and found no running Owlery of yours that has it. Check that you can write into the folder and that its disk has space left, then open Owlery again.`;
 
-  it("says, where a running app has it, which folder and how a start gets a window of its own, and shows no dialog", () => {
-    const at = folder(LIVE);
-    const line = `Owlery opens once on a user data folder, and a running one has the lock on ${at}, so process 7 opens no window of its own. A start with its own window passes --user-data-dir with another folder. A copy made of a folder while Owlery ran on it holds the lock of that Owlery: remove SingletonLock, SingletonCookie and SingletonSocket from the copy first.`;
-    for (const background of [true, false]) expect(refusedSays(at, 7, background)).toEqual({ line, dialog: null });
+  it.each([
+    ["names it", process.pid],
+    ["was taken away by a start at the same moment", undefined],
+    ["names a process that ended", 4_000_001],
+  ])("says, where an app answers at the lock's socket and the lock's link %s, which folder and how a start gets a window of its own, and shows no dialog", async (_link, holder) => {
+    const { at, socket } = folder(holder);
+    servers.push((await listening(socket)).server);
+    for (const background of [true, false]) expect(await refusedSays(at, 7, background)).toEqual({ line: held(at), dialog: null });
+  });
+
+  it("asks again where the app that has the lock does not listen yet, and once it answers asks no more", async () => {
+    const { at, socket } = folder();
+    const said = refusedSays(at, 7, false, 5000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const { server, taken } = await listening(socket);
+    servers.push(server);
+    expect(await said).toEqual({ line: held(at), dialog: null });
+    expect(taken()).toBe(1);
   });
 
   it.each([
-    ["no lock stands in the folder", null, true],
-    ["the lock names a process that ended", "a-host.local-4000001", true],
-    ["the lock names another user's process", "a-host.local-1", true],
-    ["the lock names the refused start itself", `a-host.local-${process.pid}`, true],
-    ["the lock names no process", "a-host.local-0", true],
-    ["the lock names a process that listens at no socket", LIVE, false],
-  ])("tells a person in a dialog that no running app has it, where %s, and a start in the background on its line alone (B10)", (_where, holder, socket) => {
-    const at = folder(holder, socket);
-    expect(refusedSays(at, process.pid, false)).toEqual({ line: unheld(at), dialog: unheld(at) });
-    expect(refusedSays(at, process.pid, true)).toEqual({ line: unheld(at), dialog: null });
+    ["no link leads to a socket", async (at: string) => renameSync(join(at, "SingletonSocket"), join(at, "gone"))],
+    ["the link leads to nothing", async () => undefined],
+    ["a folder stands in the link's place", async (at: string) => {
+      renameSync(join(at, "SingletonSocket"), join(at, "gone"));
+      mkdirSync(join(at, "SingletonSocket"));
+    }],
+    ["a killed app left its socket's file", async (at: string, socket: string) => {
+      const { server } = await listening(join(at, "first"));
+      // The server's close removes the path it listened at, so the file stands under another name, with nobody listening.
+      renameSync(join(at, "first"), socket);
+      await new Promise((resolve) => server.close(resolve));
+    }],
+  ])("tells a person in a dialog that no running app has it, where %s and the lock names a process that lives, and a start in the background on its line alone (B10)", async (_where, leaves) => {
+    const { at, socket } = folder(process.ppid);
+    await leaves(at, socket);
+    expect(await refusedSays(at, 7, false, 150)).toEqual({ line: unheld(at), dialog: unheld(at) });
+    expect(await refusedSays(at, 7, true, 150)).toEqual({ line: unheld(at), dialog: null });
   });
 });
 
