@@ -29,6 +29,9 @@ export const ENVIRONMENTS_ARGS: readonly string[] = ["-axwwE", "-o", "pid=,lstar
 /** How long the reading may run before it is ended. */
 const READ_LIMIT_MS = 10_000;
 
+/** How often one reading runs `/bin/ps` again where a signal ended it: once for each signal a chain command can meet and go on, which are the first one that ends it and the two hang-ups of a terminal that closes (`chain-command-signals.ts#signalEnds`). */
+const RUNS_AGAIN = 3;
+
 /** How many bytes of the reading are read: far more than the processes of a machine print, so the bound ends no reading but a broken one. */
 const READ_BYTES = 64 * 1024 * 1024;
 
@@ -163,15 +166,27 @@ export function readerEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, LC_ALL: "", LC_CTYPE: env.LC_ALL || env.LC_CTYPE || env.LANG || "", LC_TIME: "C" };
 }
 
-/** Runs `/bin/ps` once and gives what it printed, with the processes that text holds or why it was not read (`processesRead`). */
-function ps(args: readonly string[]): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
+/**
+ * Runs `/bin/ps` and gives what it printed, with the processes that text
+ * holds or why it was not read (`processesRead`). Where a signal ended it
+ * that this reading's own limit did not send, it runs again, up to
+ * `RUNS_AGAIN` times (`again`), and what the last run gives stands. An interrupt typed at a terminal and the
+ * hang-up of one that closes go to the whole process group, so they end
+ * `/bin/ps` beside a pane's chain command, which catches the signal and
+ * goes on to end what its run left (`chain-command-run-end.ts`). A group of its own would leave a moment in which `/bin/ps` still
+ * stands in the terminal's.
+ */
+function ps(args: readonly string[], again = RUNS_AGAIN): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
   return new Promise((resolve) => {
-    execFile("/bin/ps", args, { encoding: "utf8", timeout: READ_LIMIT_MS, maxBuffer: READ_BYTES, env: readerEnvironment(process.env) }, (error, stdout) => resolve({ read: processesRead(error, stdout), text: stdout, error }));
+    execFile("/bin/ps", args, { encoding: "utf8", timeout: READ_LIMIT_MS, maxBuffer: READ_BYTES, env: readerEnvironment(process.env) }, (error, stdout) => {
+      if (again > 0 && typeof error?.signal === "string" && error.killed !== true) resolve(ps(args, again - 1));
+      else resolve({ read: processesRead(error, stdout), text: stdout, error });
+    });
   });
 }
 
 /**
- * Reads every process of the machine with `/bin/ps`: one run of it, and
+ * Reads every process of the machine with `/bin/ps` (`ps`): one run of it, and
  * where `environments` is true one before that for the environments, so the
  * processes are as near to what the caller does next as a reading is. Where
  * the run for the environments failed, the whole reading reads as failed,
@@ -311,6 +326,19 @@ export async function runLeftovers(run: { group: number | undefined; folder: str
 /** Whether Owlery ended a leftover. */
 const wasEnded = ({ end }: EndedLeftover): boolean => "ended" in end;
 
+/** A leftover's command line in a span of code, its id, its age and its CPU time, as `leftItems` states them, with `became`, what became of it, after them where it is given. */
+function itemOf({ pid, command, age, cpu }: Leftover, home: string, became = ""): string {
+  const bare = home.replace(/\/+$/u, "");
+  const homeAt = bare === "" ? null : new RegExp(`${bare.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\p{N}._-])`, "gu");
+  const named = homeAt === null ? command : command.replace(homeAt, "~");
+  const chars = [...plain(named)];
+  const text = chars.length > COMMAND_CHARS ? `${chars.slice(0, COMMAND_CHARS).join("")}…` : chars.join("");
+  return `\`${text}\` (pid ${String(pid)}, running for ${age}, ${cpu} of CPU${became})`;
+}
+
+/** The ids of processes, as a sentence names them. */
+const pidsOf = (of: readonly { pid: number }[]): string => `${of.length === 1 ? "pid" : "pids"} ${listed(of.map(({ pid }) => pid))}`;
+
 /** What became of a leftover, as its item says it. */
 function endWords(end: LeftoverEnd): string {
   if ("not" in end) return `not ended: ${end.not}`;
@@ -337,18 +365,18 @@ function leftCount(left: readonly Leftover[]): string {
  * changes nothing.
  */
 export function leftItems(left: readonly EndedLeftover[], home: string = homedir()): string {
-  const bare = home.replace(/\/+$/u, "");
-  const homeAt = bare === "" ? null : new RegExp(`${bare.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\p{N}._-])`, "gu");
-  const items = left.slice(0, LEFTOVERS_NAMED).map(({ pid, command, age, cpu, end }) => {
-    const named = homeAt === null ? command : command.replace(homeAt, "~");
-    const chars = [...plain(named)];
-    const text = chars.length > COMMAND_CHARS ? `${chars.slice(0, COMMAND_CHARS).join("")}…` : chars.join("");
-    return `\`${text}\` (pid ${String(pid)}, running for ${age}, ${cpu} of CPU, ${endWords(end)})`;
-  });
+  const items = left.slice(0, LEFTOVERS_NAMED).map((each) => itemOf(each, home, `, ${endWords(each.end)}`));
   const more = left.slice(LEFTOVERS_NAMED);
   if (more.length === 0) return items.join("; ");
-  const ended = more.filter(wasEnded).map(({ pid }) => pid);
-  return `${items.join("; ")}; and ${String(more.length)} more${ended.length === 0 ? "" : ` (Owlery ended ${ended.length === 1 ? "pid" : "pids"} ${listed(ended)})`}`;
+  const ended = more.filter(wasEnded);
+  return `${items.join("; ")}; and ${String(more.length)} more${ended.length === 0 ? "" : ` (Owlery ended ${pidsOf(ended)})`}`;
+}
+
+/** The line a pane's chain command that a signal ends says of the processes Owlery sends `SIGTERM`, before what became of them is known: how many, and each of the first `LEFTOVERS_NAMED` as `leftItems` names it, then the ids of the rest. `whose` says which run left them: the one whose command has just ended, or earlier runs. */
+export function sendingSays(processes: readonly Leftover[], whose: "the run" | "earlier runs", home: string = homedir()): string {
+  const items = processes.slice(0, LEFTOVERS_NAMED).map((each) => itemOf(each, home));
+  const more = processes.slice(LEFTOVERS_NAMED);
+  return `Owlery sends SIGTERM to ${String(processes.length)} process${processes.length === 1 ? "" : "es"} ${whose} left: ${[...items, ...(more.length === 0 ? [] : [`and ${pidsOf(more)}`])].join("; ")}.`;
 }
 
 /**
@@ -356,10 +384,13 @@ export function leftItems(left: readonly EndedLeftover[], home: string = homedir
  * long, which no reader of the record reads as a line of its own: for the
  * run whose block stands below it (`run` "below"), or for the earlier run
  * whose sentence stands above it, the first run of a gate that failed under
- * load and ran again (`run` "earlier"). Null where the run left nothing.
+ * load and ran again (`run` "earlier"). For a run that a signal to a pane's
+ * chain command ended (`run` "ended"), it is the line the command says on its
+ * error output, since no record names what that run left. Null where the run
+ * left nothing.
  */
-export function leftParagraph(leftovers: Leftovers, run: "below" | "earlier"): string | null {
-  const whose = run === "below" ? "the run below" : "the earlier run";
+export function leftParagraph(leftovers: Leftovers, run: "below" | "earlier" | "ended"): string | null {
+  const whose = { below: "the run below", earlier: "the earlier run", ended: "the run" }[run];
   if ("unread" in leftovers) return `Once its command had ended, the processes ${whose} left were not read: ${leftovers.unread}.`;
   if (leftovers.left.length === 0) return null;
   return `Once its command had ended, ${whose} left ${leftCount(leftovers.left)}: ${leftItems(leftovers.left)}.`;
@@ -382,11 +413,10 @@ export function earlierLeftWords(earlier: EarlierLeftovers): string {
   if (left.length === 0) return "no process left by an earlier run was running";
   const cores = (left.reduce((sum, { percent }) => sum + percent, 0) / 100).toFixed(1);
   const one = left.length === 1;
-  const pids = (of: readonly EarlierLeftover[]): string => `${of.length === 1 ? "pid" : "pids"} ${listed(of.map(({ pid }) => pid))}`;
   const ended = left.filter(({ became }) => became === "ended");
   const stayed = left.filter(({ became }) => became === "stayed");
-  const endedWords = one ? ", which Owlery ended" : `, of which Owlery ended ${String(ended.length)} (${pids(ended)})`;
-  return `${String(left.length)} process${one ? "" : "es"} left by earlier runs ${one ? "was" : "were"} running, using ${cores} cores (${pids(left.slice(0, EARLIER_NAMED))}${left.length > EARLIER_NAMED ? " used the most" : ""})${ended.length === 0 ? "" : endedWords}${stayed.length === 0 ? "" : `, and ${pids(stayed)} did not end`}`;
+  const endedWords = one ? ", which Owlery ended" : `, of which Owlery ended ${String(ended.length)} (${pidsOf(ended)})`;
+  return `${String(left.length)} process${one ? "" : "es"} left by earlier runs ${one ? "was" : "were"} running, using ${cores} cores (${pidsOf(left.slice(0, EARLIER_NAMED))}${left.length > EARLIER_NAMED ? " used the most" : ""})${ended.length === 0 ? "" : endedWords}${stayed.length === 0 ? "" : `, and ${pidsOf(stayed)} did not end`}`;
 }
 
 /** The failure of a first run's stage followed by the words of what earlier runs left (`earlierLeftWords`) where Owlery sent one of them a signal or the system refused one, or the failure alone. The stage is kept whatever follows it, so a process Owlery ended is recorded where a stop, or a pass on the second run's failure, leaves no sentence of the run again. */
