@@ -87,7 +87,7 @@ export interface WorkItemLoss {
   stamp: string;
 }
 
-/** Whether a delete would lose work: the loss names a commit, a tracked file with a change, an untracked file or a text of a copy kept of a merge that was taken back, which is among the untracked files. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
+/** Whether a delete would lose work: the loss names a commit, a tracked file with a change, an untracked file, or a text of a copy kept of a merge that was taken back or a folder of one that cannot be read, which are among the untracked files. Such a delete runs only where the person chose to force it. The ignored files and folders lose none. */
 export function losesWork(loss: Pick<WorkItemLoss, "commitCount" | "uncommittedCount" | "untrackedCount">): boolean {
   return loss.commitCount > 0 || loss.uncommittedCount > 0 || loss.untrackedCount > 0;
 }
