@@ -259,20 +259,26 @@ describe("the settle the daemon starts in a release's close", () => {
       expect(shipped()).toEqual(["merged 92"]);
     });
 
-    /** Gives the work item 2's stored route the destination that stops at an open pull request, so the person keeps its merge in the window. */
-    const keptInWindow = (w: World): void => {
+    /** Changes the work item 2 the run folder's store holds. */
+    function changeStored(w: World, change: (item: { route: { destination: string }; pullRequest: { state: string } }) => void): void {
       const stored = join(w.base, "run", "repositories.json");
-      const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: { id: number; route: object }[] }[] };
-      const item = store.repositories[0]!.workItems.find(({ id }) => id === 2)!;
-      item.route = { ...item.route, destination: "pull-request" };
+      const store = JSON.parse(readFileSync(stored, "utf8")) as { repositories: { workItems: (Parameters<typeof change>[0] & { id: number })[] }[] };
+      change(store.repositories[0]!.workItems.find(({ id }) => id === 2)!);
       writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
-    };
+    }
+    /** The work item 2 as the newest lists carry it once its pull request reads merged there. */
+    const listedMerged = ({ run }: Beside) =>
+      run.c.until(() => {
+        const lists = run.c.messages.filter((m) => m.type === "inbox").at(-1);
+        return lists?.workItems.find(({ id, pullRequest }) => id === 2 && pullRequest?.state === "merged");
+      });
 
     it.each<[string, (w: World) => void]>([
       ["in its routing", () => undefined],
-      ["in the window", keptInWindow],
+      ["in the window", (w) => changeStored(w, (item) => (item.route.destination = "pull-request"))],
     ])("ends its wait for work whose merge the person kept %s and whose pull request, stored closed, was opened again and merged between two looks of the watch, and stores it merged (#1837's A14)", async (_, before) => {
-      const { w, run, shipped } = await besideWork("the person", before);
+      const beside = await besideWork("the person", before);
+      const { w, run, shipped } = beside;
       await run.release((release) => release.close?.says === WAITS_2);
       w.set("closed-1002", "");
       w.closePull(1002, false);
@@ -281,11 +287,20 @@ describe("the settle the daemon starts in a release's close", () => {
       w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${JSON.stringify({ ...merged, merge_commit_sha: w.tip })}\n`);
       await run.release((release) => release.state === "closed");
       expect(shipped()).toEqual(["merged 92"]);
-      const item = await run.c.until(() => {
-        const lists = run.c.messages.filter((m) => m.type === "inbox").at(-1);
-        return lists?.workItems.find(({ id, pullRequest }) => id === 2 && pullRequest?.state === "merged");
+      expect((await listedMerged(beside)).pullRequest).toMatchObject({ number: 1002, mergeCommit: w.tip });
+    });
+
+    it("stores the merge GitHub lists for delegated work the hold leaves out, stored closed, and sends it to the window though what the close says does not change (#1837's A14)", async () => {
+      const beside = await besideWork("Owlery", (w) => {
+        // Pull request #85, which nobody gave Owlery to merge, holds the close throughout.
+        w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, "feat: more work", "open")}\n${pullLine(1002, "feat: work 1002", "closed")}\n`);
+        changeStored(w, (item) => (item.pullRequest.state = "closed"));
       });
-      expect(item.pullRequest).toMatchObject({ number: 1002, mergeCommit: w.tip });
+      await beside.run.release((release) => typeof release.close?.says === "string");
+      await beside.readsMore();
+      beside.w.closePull(1002, true);
+      await listedMerged(beside);
+      expect(beside.run.said()).toHaveLength(1);
     });
 
     it("ends its wait for work whose merge the person kept once GitHub lists its pull request merged, where the watch still reads it open (#1837's A14)", async () => {

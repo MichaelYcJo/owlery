@@ -400,9 +400,11 @@ describe("the daemon's close of a release", () => {
   });
 
   it("reads a release's close once the watch stores the merge of its work item's pull request, with no timed read between (A1)", async () => {
-    const w = await closing([releaseOf(1, "0.8.0", "person")], { open: true });
+    const listed = (state: "open" | "closed", mergedAt: string | null): string => JSON.stringify({ number: 1001, title: "feat: the work of 0.8.0", body: "Closes #7", state, merged_at: mergedAt, repository: "owner/project" });
+    const w = await closing([releaseOf(1, "0.8.0", "person")], { open: true, before: (gh) => gh.set("pulls-release_v0.8.0", listed("open", null)) });
     const waits = await w.release("0.8.0", (release) => release.close?.says?.startsWith("Waits for the work") === true);
     expect(waits.close?.says).toBe("Waits for the work to merge: a work item with no issue (feat/work-0.8.0) has its pull request #1001 open.");
+    w.gh.set("pulls-release_v0.8.0", listed("closed", "2026-12-15T10:00:00Z"));
     w.gh.set("merged-1001", w.remoteAt("refs/heads/release/v0.8.0"));
     const opened = await w.release("0.8.0", (release) => release.state === "closing");
     expect(opened.close?.pullRequest).toEqual({ number: 80, url: urlOf(80) });

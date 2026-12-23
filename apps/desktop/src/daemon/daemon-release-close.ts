@@ -352,6 +352,16 @@ export class ReleaseCloseSubject {
     // The pull requests into the branch are read before its tip, so the fetched tip holds the merge of each the list names merged, and one that merges after the list was open in it, which holds the close, unless the release's hold leaves it out, as one the person merged just then.
     const pulls = await readPullRequestsInto(cli, asRead.branch);
     const tip = await fetchTip(git, asRead.remote, asRead.branch);
+    // The watch follows an open pull request alone, and its look lists open ones alone, so one stored closed that was opened again and merged between two looks is read by neither. The store takes that merge from the list, so the work item's own line and view say it too, also for work the hold leaves out below.
+    let taken = false;
+    for (const { item } of this.workItemsOf(asRead)) {
+      const pull = item.pullRequest;
+      const merged = pull?.state === "closed" ? pulls.merged.find(({ number }) => number === pull.number) : undefined;
+      if (pull === null || merged === undefined) continue;
+      this.uses.store.setWorkItem(item.id, { pullRequest: { ...pull, state: "merged", ...(merged.mergeCommit === null ? {} : { mergeCommit: merged.mergeCommit }) } });
+      taken = true;
+    }
+    if (taken) this.uses.broadcastInbox();
     // What the release's hold keeps back is left out once, of the work items and the pull requests alike, so the number, the settle and the close read the same (#1739's H2).
     const holding = this.uses.releases.release(asRead.id) ?? asRead;
     const patterns = this.uses.personMergesOf(folder);
@@ -364,21 +374,14 @@ export class ReleaseCloseSubject {
     const held = heldBack(holding, this.uses.store.workItems().map(({ repository, item }) => ({ repository, item: { ...item, keepsMerge: !owlerys.has(item.id) } })), patterns);
     const openPullRequests = pulls.open.filter(({ number }) => !held.pullRequests.has(number));
     const members = this.workItemsOf(asRead).filter(({ item }) => !held.workItems.has(item.id));
-    let stored = false;
     const workItems: CloseWorkItem[] = members.map(({ item }) => {
       const directory = workItemDirectory(item.worktree, item.branch);
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
       const pull = item.pullRequest;
-      const merged = pull === null ? undefined : pulls.merged.find(({ number }) => number === pull.number);
-      // The watch follows an open pull request alone, and its look lists open ones alone, so one stored closed that was opened again and merged between two looks is read by neither. The store takes that merge from the list, so the work item's own line and view say it too.
-      if (pull?.state === "closed" && merged !== undefined) {
-        this.uses.store.setWorkItem(item.id, { pullRequest: { ...pull, state: "merged", ...(merged.mergeCommit === null ? {} : { mergeCommit: merged.mergeCommit }) } });
-        stored = true;
-      }
-      const pullRequest = pull === null ? null : { number: pull.number, state: merged === undefined ? pull.state : "merged" };
+      // One the store holds open reads merged from the list too, and the watch stores its merge.
+      const pullRequest = pull === null ? null : { number: pull.number, state: pulls.merged.some(({ number }) => number === pull.number) ? "merged" : pull.state };
       return { issue: text === null ? null : (readIssueRecord(text)?.number ?? null), branch: item.branch, archived: item.archivedAt !== null, pullRequest };
     });
-    if (stored) this.uses.broadcastInbox();
     // A release that reads `open` takes its number before its settle is read, so the settle's branch, the release's pull request and its tag carry it, and the close waits while the orchestrator judges it (#1673's N1, N4).
     const numbers = personMerges === null && asRead.state === "open" ? this.uses.numbers : null;
     const judging = numbers === null ? null : await numbers.step(asRead.id, { folder, cli, git }, { workItems, openPullRequests, merged: pulls.merged, tip });

@@ -518,12 +518,13 @@ describe("the settle the daemon starts in a release's close", () => {
   it("holds the settle while the release's work has not merged and while a pull request is open into the release's branch, the settle's of an earlier tip among them, and starts it on the tip's own branch once that one closed (A5, A13)", async () => {
     const w = await settling({ open: true });
     const earlier = settleBranch("0.8.0", "0".repeat(40));
-    w.set(`pulls-${named(BRANCH)}`, `${WORK}\n${pullLine(85, SETTLE_TITLE, "open")}\n`);
+    w.set(`pulls-${named(BRANCH)}`, `${pullLine(1001, "feat: the work of 0.8.0", "open")}\n${pullLine(85, SETTLE_TITLE, "open")}\n`);
     w.set(`listed-${named(earlier)}`, JSON.stringify([{ number: 85, url: urlOf(85), state: "OPEN" }]));
     const run = await w.start();
     await run.release((release) => release.close?.says === "Waits for the work to merge: a work item with no issue (feat/work) has its pull request #1001 open.");
     expect(w.calls().filter((call) => call.startsWith("pr list") || call.startsWith("pr create"))).toEqual([]);
-    // The watch reads #1001 merged, and the close is read again.
+    // GitHub lists #1001 merged, the watch reads it so, and the close is read again.
+    w.closePull(1001, true);
     w.set("merged-1001", w.tip);
     await run.release((release) => release.close?.says === `Waits for the pull requests open into \`release/next\` to merge or close: #85 (${SETTLE_TITLE}).`);
     const reads = w.reads();
