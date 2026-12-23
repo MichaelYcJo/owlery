@@ -15,15 +15,20 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { RECORD_FILE } from "../src/daemon/decision-record";
-import { withDecision } from "../src/daemon/decision-record-text";
+import { withBatchQuestion, withDecision } from "../src/daemon/decision-record-text";
 import { type ServerMessage } from "../src/shared/protocol";
+import type { WorkItem } from "../src/shared/protocol-work-item";
 import { branchOf, commitFile, git, temporaryRepository } from "./repositories";
-import { NOTHING_NEW, cleanups, client, onDisk, NONE_RUNNING, PROOFER, withDirectory } from "./daemon-run";
+import { NOTHING_NEW, cleanups, client, handedOver, onDisk, NONE_RUNNING, PROOFER, storedWorlds, withDirectory, withStoredWorkItems } from "./daemon-run";
 import { repository, withWorkItem, lossOf } from "./daemon-work-items-cases";
 import { until } from "./waits";
 
 describe("what a person sets on a work item", () => {
   const ARCHIVED = "work item 1 is archived, restore it first";
+  /** What a person's word is refused with while an archive of its work item runs (`daemon-wiring-word.ts`). */
+  const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send this again.";
+  /** The world of the case of a batch, which this file builds once: two work items on their branches. */
+  const stored = storedWorlds(["Put away", "Beside"]);
   /** The first of a client's messages that is an inbox listing an archived work item, and where it stands among the messages. */
   const archivedInbox = (c: Awaited<ReturnType<typeof client>>) => c.until(() => { const at = c.messages.findIndex((m) => m.type === "inbox" && m.archived.length > 0); return at === -1 ? undefined : { at, inbox: c.messages[at] as Extract<ServerMessage, { type: "inbox" }> }; });
   const CHANGED = "What the delete would remove has changed. Read it again.";
@@ -118,11 +123,40 @@ describe("what a person sets on a work item", () => {
     const reversal = { type: "reverseDecision", workItemId: workItem.id, decisionId: 1, message: "Keep it." } as const;
     c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] } });
     c.send({ ...reversal, requestId: 2 });
-    expect([await answer(2), readFileSync(record, "utf8")]).toEqual([{ type: "error", requestId: 2, message: "Nothing was written: the work item is being archived. Send it again once the archive has ended, and where it removed the folder, once you restored the work item." }, text]);
+    expect([await answer(2), readFileSync(record, "utf8")]).toEqual([{ type: "error", requestId: 2, message: ARCHIVE_UNDER_WAY_SAYS }, text]);
     c.send({ type: "input", id: session.id, data: "go\n" });
     expect(await answer(1)).toEqual({ type: "done", requestId: 1 });
     c.send({ ...reversal, requestId: 3 });
     expect(await answer(3)).toEqual({ type: "done", requestId: 3 });
+  });
+
+  it("takes no answer to a request's batch that names a work item while an archive that keeps its folder runs, nor after it, with both records as they stood, and takes it once the work item is restored", async () => {
+    const given = await withStoredWorkItems(stored(["Put away", "Beside"]));
+    const [away, beside] = given.workItems as [WorkItem, WorkItem];
+    const records = [withDirectory(away, "1-away"), withDirectory(beside, "2-beside")].map((directory) => join(directory, RECORD_FILE));
+    const text = withBatchQuestion("", { asks: "Does the screen keep a draft?", grounds: "The issue says nothing of a draft.", by: "framer" });
+    for (const record of records) writeFileSync(record, text);
+    // As above: the archive is under way until the case hands the pane's process a line.
+    const { c } = await handedOver(given, [[away.id, beside.id]], { commitPollMs: 60_000, endWaitMs: 60_000, commandFor: () => ({ command: "/bin/sh", args: ["-c", "trap '' HUP; echo deaf; read line"], env: {} }) });
+    c.send({ type: "start", kind: "shell", cols: 80, rows: 24, requestId: 1, workItemId: away.id });
+    const { session } = await c.message("started", (m) => m.requestId === 1);
+    c.send({ type: "attach", id: session.id });
+    await c.until(() => (c.messages.some((m) => (m.type === "output" || m.type === "replay") && m.id === session.id && m.data.includes("deaf")) ? true : undefined));
+    const answer = (requestId: number) => c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === requestId));
+    const press = (requestId: number) => {
+      c.send({ type: "answerBatch", requestId, request: 1, answers: [beside, away].map(({ id }) => ({ workItemId: id, questionId: 1, answer: "No." })) });
+      return answer(requestId);
+    };
+    const texts = () => records.map((record) => readFileSync(record, "utf8"));
+    c.send({ type: "archiveWorkItem", requestId: 2, id: away.id, running: { panes: [session.id], headless: [] } });
+    expect([await press(3), texts()]).toEqual([{ type: "error", requestId: 3, message: ARCHIVE_UNDER_WAY_SAYS }, [text, text]]);
+    c.send({ type: "input", id: session.id, data: "go\n" });
+    expect(await answer(2)).toEqual({ type: "done", requestId: 2 });
+    expect([await press(4), texts()]).toEqual([{ type: "error", requestId: 4, message: `Work item ${away.id} holds no open question 1 of the batch of request 1.` }, [text, text]]);
+    c.send({ type: "restoreWorkItem", requestId: 5, id: away.id });
+    expect(await answer(5)).toEqual({ type: "done", requestId: 5 });
+    expect(await press(6)).toEqual({ type: "done", requestId: 6 });
+    expect(texts().map((written) => written.includes("No."))).toEqual([true, true]);
   });
 
   it("deletes a work item that would lose nothing but an ignored file, with the loss's stamp and no force: it ends the pane the delete names, removes the folder and the branch, takes the work item, its pane and its headless sessions off the lists, answers before the inbox, and gives its id to no work item made after", async () => {

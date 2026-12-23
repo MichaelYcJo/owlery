@@ -388,7 +388,7 @@ export class WordSubject {
     const asked = batchGiven(message);
     if ("refused" in asked) throw new Error(asked.refused);
     const { request, given } = asked;
-    // The batch leaves an archived work item out, so its own refusal of an answer to one names no restore.
+    // The batch leaves an archived work item out until it is restored, so its own refusal of an answer to one, which one whose folder an archive kept is given, names no restore.
     for (const { workItemId } of given) {
       const archiving = this.archivingSays(workItemId);
       if (archiving !== null) throw new Error(archiving);
