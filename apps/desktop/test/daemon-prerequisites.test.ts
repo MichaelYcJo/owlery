@@ -22,6 +22,7 @@ import { withDecision } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { WorkItem } from "../src/shared/protocol-work-item";
 import { answered, builds, clean, givenInspection, judges, noted, planOf, runSection, workedAnswers } from "./chain-roles";
+import { issueText } from "./daemon-archive-cases";
 import { client, heldGit, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, write } from "./chain-work-item";
 import { git } from "./repositories";
@@ -91,6 +92,14 @@ function removalHeld(base: string, folder: string): { removed: () => boolean; re
   };
   cleanups.push(release);
   return { removed: () => existsSync(removed), reads: () => (existsSync(noted) ? readFileSync(noted, "utf8").split("\n").length - 1 : 0), release };
+}
+
+/** Writes a work item's pull request into the run folder's `repositories.json` as merged with the commit given. */
+function mergedStored(runDir: string, id: number, merge: string): void {
+  const file = join(runDir, "repositories.json");
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: object | null }[] }[] };
+  for (const item of stored.repositories.flatMap(({ workItems }) => workItems)) if (item.id === id) item.pullRequest = { ...item.pullRequest, state: "merged", mergeCommit: merge };
+  writeFileSync(file, JSON.stringify(stored));
 }
 
 /** The plan of one phase, with the block that names the issues given, or `none`. */
@@ -536,13 +545,36 @@ describe("a build waits for the work it is built after, and starts once that wor
     // The next daemon finds the first's pull request stored as merged, as one read before the archive leaves it, and the base holds the merge commit.
     const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "main", "main^{tree}").trim();
     git(made.repo, "merge", "--quiet", "--ff-only", merge);
-    const next = await restart(() => {
-      const file = join(runDir, "repositories.json");
-      const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; pullRequest: object | null }[] }[] };
-      for (const item of stored.repositories.flatMap(({ workItems }) => workItems)) if (item.id === first) item.pullRequest = { ...item.pullRequest, state: "merged", mergeCommit: merge };
-      writeFileSync(file, JSON.stringify(stored));
-    });
+    const next = await restart(() => mergedStored(runDir, first, merge));
     await next.until(() => (kinds(next.workItem(second)?.chain).includes("build") ? true : undefined));
+  });
+
+  it("takes an archived work item for the one of the issue its store names and not of the issue the branch of its name holds now, so a build that waits for both issues finds the first's merged pull request under its own issue and goes on waiting for the other (#1706)", async () => {
+    // The second is built after #7 and after #9, for which Owlery holds no work item.
+    const { adapter, started } = noted(framesAfterFirst(() => {}, (directory) => (directory.endsWith("first-work") ? "none" : "#7 #9")));
+    const { c, made, runDir, handMany, restart } = await handing(adapter);
+    const [first = 0, second = 0] = await handMany("inspection", "pull-request", [FIRST.number, SECOND.number]);
+    await c().until(() => (c().workItem(second)?.chain?.waits === "prerequisites" ? true : undefined));
+    await c().until(() => (c().workItem(first)?.pullRequest?.state === "open" && c().workItem(first)?.chain?.state !== "running" ? true : undefined));
+    c().send({ type: "planArchive", requestId: 800, id: first });
+    const plan = await c().message("archivePlan", (m) => m.requestId === 800);
+    c().send({ type: "archiveWorkItem", requestId: 801, id: first, running: { panes: [], headless: [] }, removeFolder: { stamp: plan.stamp, keep: [] } });
+    expect((await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 801))).type).toBe("done");
+    // The branch of the first's name holds the records of a work item of #9, as after a delete of the branch and a new work item of the same title.
+    const branch = c().workItem(first)?.branch ?? "";
+    const folder = join(made.base, "again");
+    git(made.repo, "worktree", "add", "--quiet", folder, branch);
+    write(folder, "agentory/threads/1795388700-first-work/issue.md", issueText(9));
+    git(folder, "commit", "--quiet", "-am", "docs: the records of #9");
+    git(made.repo, "worktree", "remove", "--force", folder);
+    const merge = git(made.repo, "commit-tree", "-m", "feat: the first work (#1)", "-p", "main", "main^{tree}").trim();
+    git(made.repo, "merge", "--quiet", "--ff-only", merge);
+    await restart(() => mergedStored(runDir, first, merge));
+    const before = started.filter(({ role }) => role?.role === "crafter").length;
+    // A start of the second's chain reads the hold again.
+    expect(await c().startChain(second)).toBe("done");
+    await restsOn(c, second, "The build waits for the work it is built after: Owlery holds no work item for #9 on `main`.");
+    expect(started.filter(({ role }) => role?.role === "crafter").length).toBe(before);
   });
 
   it("holds each of two work items whose plans name each other with a sentence that names the ring, reading the other's plan at its branch, and builds neither (P8)", async () => {

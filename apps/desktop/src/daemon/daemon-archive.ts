@@ -3,7 +3,8 @@
 // keeps the work in a store of the run folder before the folder goes, the
 // archive that keeps the folder, the plan of a restore and its act, which
 // puts the worktree back at its folder and runs its setup again, the
-// stores a daemon finds in its run folder at its start, and the work item's
+// stores a daemon finds in its run folder at its start, the issue such a store
+// gives the daemon's readers while it stands, and the work item's
 // ports across them: an archive that removes the folder frees the work
 // item's block, and the restore takes one before its setup. The store itself
 // stands in `worktree-archive.ts`. The end of a work item's sessions, why

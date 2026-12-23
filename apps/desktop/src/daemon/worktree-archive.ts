@@ -8,8 +8,9 @@
 // before it cut (`recoverStores`), what a store keeps as a delete's loss
 // names it (`storedWork`), and the removal of a store, its manifest first
 // (`removeStore`). The store holds the kept files as plain
-// files, what the index staged, and a git bundle of the commits no other
-// branch, no remote and no tag holds, so nothing is written into the person's
+// files, what the index staged, a git bundle of the commits no other
+// branch, no remote and no tag holds, and a manifest that names them and the
+// work item's issue, so nothing is written into the person's
 // repository but the objects a restore needs back (docs/architecture.md,
 // "State lives in three places"). The daemon's acts that call it stand in
 // `daemon-archive.ts`.

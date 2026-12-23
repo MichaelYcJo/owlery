@@ -42,7 +42,7 @@ export interface PrerequisitesOptions {
 export interface PrerequisitesUses {
   /** The repositories and their work items, whose every write the hold is told of (`RepositoryStore#onWrite`). */
   store: RepositoryStore;
-  /** What the lists carry of each work item's record, whose issue stands for a work item whose records neither its worktree nor its branch holds: the one last read, or, where an archive removed the folder, the one the archive's store gives (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
+  /** What the lists carry of each work item's record, whose issue stands for a work item where its worktree gives none and its branch gives none or another (`issueOf`): the one last read, or, where an archive removed the folder, the one the archive's store gives (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
   recordsRead: ReadonlyMap<number, RecordRead>;
   /** The work items whose chain is running, by their ids. */
   chains: ReadonlyMap<number, unknown>;
@@ -281,6 +281,9 @@ export class PrerequisitesSubject {
    * at the branch, read through the clone's git, whose `routing.md` names the
    * branch, where exactly one does, as `decision-record.ts#workItemDirectory`
    * finds one on disk, and the issue is its `issue.md` at the branch. Where
+   * that is another issue than the one the lists carry for the work item, the
+   * lists' issue is the work item's, and no directory is found, since the
+   * branch may hold other work by then. Where
    * neither gives an issue, it is the one the lists carry for the work item
    * (`PrerequisitesUses.recordsRead`), as after an archive that removed the
    * folder and a delete of the branch, and null where they carry none.
@@ -306,6 +309,12 @@ export class PrerequisitesSubject {
       inside = naming.length === 1 ? (naming[0] ?? null) : null;
       const text = inside === null ? null : await fileAt(repository.folder, branch, `${inside}/${ISSUE_FILE}`);
       issue = text === null ? null : readIssueRecord(text);
+      // A branch whose records name another issue than the lists carry may have been given to other work since, as after a delete of the branch and a new work item of the same title, so its records are not read as this work item's.
+      const carried = this.recordsRead.get(item.id)?.issue ?? null;
+      if (carried !== null && issue !== null && issue.number !== carried.number) {
+        issue = carried;
+        inside = null;
+      }
     }
     return { issue: issue ?? this.recordsRead.get(item.id)?.issue ?? null, inside };
   }

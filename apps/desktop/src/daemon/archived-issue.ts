@@ -8,8 +8,10 @@
 //
 // The daemon listens only after this read, and its launcher waits ten seconds
 // for it, so the stores are read under one limit: at the limit each git still
-// running is ended, and a store whose read was cut has no issue until the
-// next start reads it.
+// running is ended, and a store whose read was cut has no issue until a later
+// start reads it. A repository's folder may stand on a drive that stopped
+// answering, so this module leaves every step into it to git's own process,
+// which the limit can end, and never takes one on the daemon's thread.
 import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -24,8 +26,8 @@ import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** How long git has for the reads of every earlier store together, in milliseconds: half of what the daemon's launcher waits for the daemon to answer (`main/daemon-client.ts#ensureDaemon`). */
 const READ_LIMIT_MS = 5_000;
-/** How many stores are read at once, each with one git at a time. */
-const AT_ONCE = 8;
+/** How many stores are read at once over all repositories, each with one git at a time. Each repository has an equal share of them for itself, and one where there are more repositories than this, so a repository whose git does not answer holds up no store of another. */
+const AT_ONCE = 16;
 
 /** The folder that holds the directories of the work items, from the worktree's top. */
 const THREADS = `${ROOT}/threads`;
@@ -39,11 +41,11 @@ export interface EarlierStore {
   branch: string | null;
 }
 
-/** What git printed in the repository, with `input` on its standard input. Git is told to ask nothing on a terminal and to fetch no object the repository lacks, and is ended at the signal. It throws where git fails, cannot start or is ended. */
+/** What git printed in the repository, with `input` on its standard input. Git enters the repository's folder itself (`-C`): given as the process's `cwd`, the folder is entered while the daemon's thread waits for the process to start, where no limit acts. Git is told to ask nothing on a terminal and to fetch no object the repository lacks, and is ended at the signal. It throws where git fails, cannot start or is ended. */
 function printed(repo: string, args: string[], input: string, signal: AbortSignal): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
-    const child = execFile("git", args, { cwd: repo, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal, killSignal: "SIGKILL", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } }, (error, stdout) => {
+    const child = execFile("git", ["-C", repo, ...args], { encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES, signal, killSignal: "SIGKILL", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" } }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout);
     });
@@ -102,8 +104,7 @@ function keptNames(store: string): string[] {
 /** The issue of one earlier store, as `archivedIssues` says. */
 async function issueOf({ store, manifest, branch: stored }: EarlierStore, signal: AbortSignal): Promise<WorkItemIssue | null> {
   const { repo, head } = manifest;
-  const branch = head.branch ?? stored;
-  if (branch === null) return null;
+  if (stored === null) return null;
   const deleted = new Set(manifest.deleted);
   // A repository git cannot read, and a commit it no longer holds, leave the files the store keeps. A read the limit cut leaves nothing, since what the commit holds is not known.
   const committed = await filesUnderThreads(repo, head.commit, signal).catch((error: unknown) => {
@@ -119,40 +120,64 @@ async function issueOf({ store, manifest, branch: stored }: EarlierStore, signal
   };
   const names = [...new Set([...keptNames(store), ...[...committed.keys()].map((path) => path.slice(THREADS.length + 1).split("/")[0] ?? "")])];
   const routings = await texts(names.map((name) => `${THREADS}/${name}/${ROUTING_FILE}`));
-  const naming = names.filter((_, at) => declaredBranch(routings[at] ?? "") === branch);
-  const [only] = naming;
-  if (naming.length !== 1 || only === undefined) return null;
+  const naming = (branch: string): string[] => names.filter((_, at) => declaredBranch(routings[at] ?? "") === branch);
+  // The lists found the directory by the stored branch while the folder stood.
+  let found = naming(stored);
+  if (found.length === 0 && head.branch !== null && head.branch !== stored) {
+    // A rename of the work item after the archive changes the stored branch and not the files, and leaves no branch of the name `head` holds. Where that branch stands, the worktree may have stood on another work item's branch, whose issue is not this one's. Git exits 1 where no branch has the name; where it fails otherwise it cannot say, and the branch is taken to stand, since no issue leaves a press offered, and a wrong one would refuse a press for an issue that has no work item.
+    const gone = await printed(repo, ["show-ref", "--verify", "--quiet", `refs/heads/${head.branch}`], "", signal).then(
+      () => false,
+      (error: unknown) => {
+        if (signal.aborted) throw error;
+        return (error as { code?: unknown }).code === 1;
+      },
+    );
+    if (gone) found = naming(head.branch);
+  }
+  const [only] = found;
+  if (found.length !== 1 || only === undefined) return null;
   const [text = null] = await texts([`${THREADS}/${only}/${ISSUE_FILE}`]);
   return text === null ? null : readIssueRecord(text);
 }
 
 /**
- * The issue of each earlier store, in their order, as its worktree named it
- * at the archive. The branch is the one the manifest's `head` names, or the
- * work item's stored branch where it names none. The directory is the one
- * under `agentory/threads/` whose `routing.md` names that branch, and the
- * issue is the one its `issue.md` names. Each file is the one the store
- * keeps, is none where the manifest names it as deleted, and is otherwise
- * read at the commit the manifest's `head` names, in the clone. A store has
- * no issue where no directory or more than one names the branch, where the
- * `issue.md` is missing or does not read, where neither the store nor git
- * holds the files, and where its read still waited for git `limitMs` after the
- * first read began, which the log then says. It never throws.
+ * The issue of each earlier store, in their order. The branch is the work
+ * item's stored branch, or, where no directory names that one, the branch
+ * the manifest's `head` names, if git says that no branch of the clone has
+ * its name. The directory is the one under `agentory/threads/` whose
+ * `routing.md` names the branch, and the issue is the one its `issue.md`
+ * names. Each file is the one the store keeps, is none where the manifest
+ * names it as deleted, and is otherwise read at the commit the manifest's
+ * `head` names, in the clone. A store has no issue where the daemon keeps no
+ * branch with the work item, where no directory or more than one names the
+ * branch, where the `issue.md` is missing or does not read, where neither
+ * the store nor git holds the files, and where its read had not ended
+ * `limitMs` after the first read began, which the log then says. It never
+ * throws.
+ *
+ * Two states are read otherwise than the worktree stood. A work item renamed
+ * after its archive whose earlier branch name a branch has again gives no
+ * issue. A worktree that stood on another work item's branch, which a person
+ * deleted since, gives that work item's issue where its commit holds no
+ * directory of the stored branch.
  */
 export async function archivedIssues(stores: readonly EarlierStore[], limitMs: number = READ_LIMIT_MS): Promise<(WorkItemIssue | null)[]> {
   const issues = stores.map((): WorkItemIssue | null => null);
   const signal = AbortSignal.timeout(limitMs);
-  let next = 0;
   let cut = 0;
-  const reader = async (): Promise<void> => {
-    for (let at = next++; at < stores.length; at = next++) {
+  /** The places of each repository's stores that no reader took yet. */
+  const queues = new Map<string, number[]>();
+  for (const [at, { manifest }] of stores.entries()) queues.set(manifest.repo, [...(queues.get(manifest.repo) ?? []), at]);
+  const share = Math.max(1, Math.floor(AT_ONCE / queues.size));
+  const reader = async (queue: number[]): Promise<void> => {
+    for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
       issues[at] = await issueOf(stores[at] as EarlierStore, signal).catch(() => {
         if (signal.aborted) cut += 1;
         return null;
       });
     }
   };
-  await Promise.all(Array.from({ length: Math.min(AT_ONCE, stores.length) }, reader));
-  if (cut > 0) console.error(`the issues of ${String(cut)} archived work items were not read in ${String(limitMs)} ms, so those work items name none until the next start of the daemon`);
+  await Promise.all([...queues.values()].flatMap((queue) => Array.from({ length: Math.min(share, queue.length) }, () => reader(queue))));
+  if (cut > 0) console.error(`the issues of ${String(cut)} archived work items were not read in ${String(limitMs)} ms, so those work items name none until a later start of the daemon reads them`);
   return issues;
 }
