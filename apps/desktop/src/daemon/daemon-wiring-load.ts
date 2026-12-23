@@ -55,7 +55,7 @@ export function wireLoad(root: Wiring): void {
     send: (socket, message) => parts.clientsSubject.send(socket, message),
     queueChange: root.queueChange,
     runChain: (workItemId, byPerson, alone, takes) => parts.chainRun.runChain(workItemId, byPerson, alone, takes),
-    personStarted: (workItemId) => parts.bringUp.personStarted(workItemId),
+    forgetsStart: (workItemId) => parts.bringUp.forgetsStart(workItemId),
     chainBase: (item, directory, head, reads) => parts.chainRun.chainBase(item, directory, head, reads),
   });
   parts.lastLook = new LastLook(options.runDir);

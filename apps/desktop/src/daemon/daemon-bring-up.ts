@@ -8,7 +8,8 @@
 // whether that commit merges into the head with no conflict
 // (`merge-tree.ts#testMerge`), and where it does not, whether the work item's
 // chain hands such a merge to its crafter (`daemon-merge-pass.ts#handsMergeAt`,
-// #920). What that owes, and the sentence the pull
+// #920) and rests on its account's usage limit, during which no such merge is
+// handed over (#1738). What that owes, and the sentence the pull
 // request carries meanwhile, is `base-bring-up.ts#bringUpOf`'s. Where it owes
 // the merge, it starts the work item's chain, whose run merges that commit
 // into the branch first (`daemon-chain-start.ts#ChainStartSubject.startBringUp`),
@@ -24,7 +25,7 @@
 // (`daemon-merge-leaves.ts#MergeLeavesSubject.says`)
 // and which changes no turn. It keeps in memory the turns, and
 // the head and the commit of each start, so a merge that did not go through
-// is not tried again at them. It writes nothing to the branch, the worktree or
+// is not tried again at them until the start is forgotten (`forgetsStart`). It writes nothing to the branch, the worktree or
 // the store itself. The root (`daemon.ts#Daemon`) builds it once, and passes
 // it by name the acts of other subjects it calls (`BringUpUses`).
 import { BaseTurns, type BringUp, type StageReads, type TurnHolder, type TurnRead, behindSays, bringUpOf, conflictSays, takesAtStage, turnFreed } from "./base-bring-up";
@@ -33,6 +34,7 @@ import { type MergeTest, testMerge } from "./merge-tree";
 import { mergeChosen } from "./pull-request-watch";
 import type { StoredRepository, StoredWorkItem } from "./repositories";
 import { type TakenBase, fetchForHold } from "./take-base";
+import { restsOnLimit } from "./usage-hold";
 import { type BaseFetches, baseRef } from "./worktree-bases";
 
 /** The acts of other subjects the bring-up calls, each by name. */
@@ -41,7 +43,7 @@ export interface BringUpUses {
   fetches: Pick<BaseFetches, "fetch">;
   /** Starts the work item's chain for the merge of the base at the commit given, or throws why it did not start (`daemon-chain-start.ts#ChainStartSubject.startBringUp`). */
   start: (workItemId: number, base: TakenBase) => Promise<void>;
-  /** The work item as the store holds it, or undefined where it holds none, read for the turn of a base it holds. */
+  /** The work item as the store holds it, or undefined where it holds none, read for the turn of a base it holds and for whether its chain rests on its account's usage limit. */
   workItem: (workItemId: number) => Pick<StoredWorkItem, "title" | "archivedAt" | "chain" | "pullRequest" | "route"> | undefined;
   /** Whether the work item's chain hands a merge of the base git cannot make to its crafter at the branch's head given (`daemon-merge-pass.ts#handsMergeAt`). */
   hands: (workItemId: number, head: string) => Promise<boolean>;
@@ -63,7 +65,7 @@ export class BringUpSubject {
   private readonly listing: BringUpUses["listing"];
   // The turn of each base of each repository, which one work item holds at a time (`frame/design.md` H4 of #683), in memory alone.
   private readonly turns = new BaseTurns();
-  // The start of a chain for the merge of the base each work item had last, by its id, which the daemon keeps in memory alone: a later read at the same head and the same commit of the base finds the merge not gone through, since the merge would have moved the head, and starts nothing (`frame/design.md` H2's seventh case of #683). A person's start of the chain forgets it (`personStarted`).
+  // The start of a chain for the merge of the base each work item had last, by its id, which the daemon keeps in memory alone: a later read at the same head and the same commit of the base finds the merge not gone through, since the merge would have moved the head, and starts nothing (`frame/design.md` H2's seventh case of #683). A person's start of the chain forgets it, and so does a start of a chain that rested on a hold (`forgetsStart`).
   private readonly tried = new Map<number, Tried>();
 
   constructor(uses: BringUpUses) {
@@ -86,7 +88,10 @@ export class BringUpSubject {
    * test no answer, with git's words. Where git stops that merge in conflict,
    * whether the work item's chain hands such a merge to its crafter at the
    * head is read (`BringUpUses.hands`), and where it does the merge is owed
-   * as one git can make (#920). Where git can merge it, or the chain hands
+   * as one git can make (#920), but for a work item whose chain the store
+   * then holds resting on its account's usage limit: nothing starts, and the
+   * pull request carries `base-bring-up.ts#limitHoldsSays`, whether or not
+   * another work item holds the base's turn (#1738). Where git can merge it, or the chain hands
    * it over, and another
    * work item holds the base's turn, which the store does not show it freed
    * (`turnFreed`), nothing starts, and the pull request carries the tip's
@@ -95,8 +100,8 @@ export class BringUpSubject {
    * stored name of the base, the work item takes the base's turn, and the
    * pull request carries the tip's sentence; where the start is refused,
    * nothing is merged and it carries the start's sentence. Where a start was
-   * made at the same head and the same commit and no person's start of the
-   * chain came after it, nothing starts, and the pull request carries the
+   * made at the same head and the same commit and was not forgotten since
+   * (`forgetsStart`), nothing starts, and the pull request carries the
    * tip's sentence alone, or, where git stops the merge in conflict, the
    * conflict's sentence (`base-bring-up.ts#conflictSays`), since the pass the
    * start handed it to made no merge. Where the base's commit was read, which
@@ -126,7 +131,7 @@ export class BringUpSubject {
       }
     }
     const hands = test?.merges === false && (await this.hands(item.id, head).catch(() => false));
-    const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test, hands });
+    const owed = bringUpOf({ base, tipSays, local, fetchFailed, lacks, test, hands, rests: restsOnLimit(this.workItem(item.id)?.chain) });
     if (commit === null) return this.leaves(item.id, owed);
     const said = await this.listing(repository.folder, base, commit);
     const listed = (held: string): string => (said === null ? held : `${held} ${said}`);
@@ -203,8 +208,8 @@ export class BringUpSubject {
     return owed;
   }
 
-  /** Forgets the start of the chain for a merge of the base the work item had, at a person's start of its chain (`daemon-chain-start.ts#ChainStartSubject.beginChain`), so the next read tries the merge again. */
-  personStarted(workItemId: number): void {
+  /** Forgets the start of the chain for a merge of the base the work item had, so a later read tries the merge again: at a person's start of its chain (`daemon-chain-start.ts#ChainStartSubject.beginChain`), and at each start asked for a chain that rested on a hold, one that is refused among them (`daemon-chain-start.ts#ChainStartSubject.startResting`), since a merge pass the usage limit held or ended is no failed try (#1738). */
+  forgetsStart(workItemId: number): void {
     this.tried.delete(workItemId);
   }
 }

@@ -33,9 +33,9 @@ export async function branchExists(repo: string, branch: string): Promise<boolea
   }
 }
 
-/** Runs git in a worktree, and gives whether it failed, its words, and the lines it printed. */
-export function gitIn(worktree: string, args: string[]): Promise<{ failed: boolean; said: string; printed: string[] }> {
+/** Runs git in a worktree, and gives whether it failed, its words, and the lines it printed. `env` is what the child's environment holds beside the daemon's, such as the locale a caller that reads git's words needs. */
+export function gitIn(worktree: string, args: string[], env: Record<string, string> = {}): Promise<{ failed: boolean; said: string; printed: string[] }> {
   return new Promise((done) => {
-    execFile("git", args, { cwd: worktree, encoding: "utf8" }, (error, stdout, stderr) => done({ failed: error !== null, said: `${stderr}${stdout}`.trim() || (error?.message ?? ""), printed: stdout.split("\n").filter((line) => line !== "") }));
+    execFile("git", args, { cwd: worktree, encoding: "utf8", env: { ...process.env, ...env } }, (error, stdout, stderr) => done({ failed: error !== null, said: `${stderr}${stdout}`.trim() || (error?.message ?? ""), printed: stdout.split("\n").filter((line) => line !== "") }));
   });
 }

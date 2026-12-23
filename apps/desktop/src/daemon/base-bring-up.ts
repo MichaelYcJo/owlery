@@ -17,12 +17,14 @@ import type { MergeTest } from "./merge-tree";
  * `local`, whether the work item's base is a branch of the clone, which
  * Owlery does not move; `fetchFailed`, git's reason where the fetch of a
  * remote's base failed, or null; `lacks`, whether the clone's ref of the base
- * holds a commit the branch's head lacks; and `test`, what the test of the
+ * holds a commit the branch's head lacks; `test`, what the test of the
  * merge of that commit into the head answered (`merge-tree.ts#testMerge`), or
  * null where the daemon did not ask it, since one of the others already
- * answers; and `hands`, whether the work item's chain hands a merge git
+ * answers; `hands`, whether the work item's chain hands a merge git
  * cannot make to its crafter (`daemon-merge-pass.ts#handsMergeAt`), read only
- * where the test found a conflict, and false otherwise.
+ * where the test found a conflict, and false otherwise; and `rests`, whether
+ * the store holds that chain resting on its account's usage limit
+ * (`usage-hold.ts#restsOnLimit`).
  */
 export interface TipReads {
   base: string;
@@ -32,15 +34,26 @@ export interface TipReads {
   lacks: boolean;
   test: MergeTest | null;
   hands: boolean;
+  rests: boolean;
 }
 
 /** What a merge held on the base's tip owes: the merge of the base into the branch, or none; and the sentence the pull request carries in `held` meanwhile. */
 export type BringUp = { merges: boolean; held: string };
 
-/** The sentence of a merge of the base git cannot make alone, naming the base and each path in conflict (H2's second case). */
-export function conflictSays(base: string, paths: readonly string[]): string {
+/** What the two sentences of a merge of the base git cannot make alone open with, naming the base and each path in conflict, where git names one. */
+function stopsInConflict(base: string, paths: readonly string[]): string {
   const at = paths.length === 0 ? "" : ` at ${paths.map((path) => `\`${path}\``).join(", ")}`;
-  return `Git cannot merge ${base} into the branch alone, as it stops in conflict${at}, so Owlery merged nothing and the merge of the base is yours.`;
+  return `Git cannot merge ${base} into the branch alone, as it stops in conflict${at}`;
+}
+
+/** The sentence of a merge of the base git cannot make alone and that is the person's (H2's second case). */
+export function conflictSays(base: string, paths: readonly string[]): string {
+  return `${stopsInConflict(base, paths)}, so Owlery merged nothing and the merge of the base is yours.`;
+}
+
+/** The sentence of a merge of the base git cannot make alone while the chain that hands it to the crafter rests on its account's usage limit (H1 of #1738). It names no time, since the chain's own sentence does. */
+export function limitHoldsSays(base: string, paths: readonly string[]): string {
+  return `${stopsInConflict(base, paths)}. The merge goes to the work item's crafter once the usage limit its chain waits for lets the chain go on.`;
 }
 
 /** The sentence of a test of the merge git gave no answer to, with git's line (H2's third case). */
@@ -184,7 +197,9 @@ export class BaseTurns {
  * order of H2: git cannot merge the base, with the paths in conflict, where
  * the work item's chain hands no such merge over, and otherwise the merge,
  * which the chain leaves under way for the crafter's pass on it (#920), with
- * the tip's sentence until it is made; the test
+ * the tip's sentence until it is made, but for a chain that rests on its
+ * account's usage limit, whose merge waits for the limit with
+ * `limitHoldsSays` (#1738); the test
  * gave no answer; the base is a local branch, or its fetch failed, each after
  * the tip's sentence; the clone's ref of the base holds no commit the head
  * lacks, with the tip's sentence alone; and otherwise the merge, with the
@@ -193,7 +208,10 @@ export class BaseTurns {
  */
 export function bringUpOf(reads: TipReads): BringUp {
   const { base, tipSays, test } = reads;
-  if (test?.merges === false) return reads.hands ? { merges: true, held: tipSays } : { merges: false, held: conflictSays(base, test.paths) };
+  if (test?.merges === false) {
+    if (!reads.hands) return { merges: false, held: conflictSays(base, test.paths) };
+    return reads.rests ? { merges: false, held: limitHoldsSays(base, test.paths) } : { merges: true, held: tipSays };
+  }
   if (test?.merges === null) return { merges: false, held: untestedSays(base, test.why) };
   if (reads.local) return { merges: false, held: `${tipSays} ${localBaseSays(base)}` };
   if (reads.fetchFailed !== null) return { merges: false, held: `${tipSays} ${fetchFailedSays(base, reads.fetchFailed)}` };

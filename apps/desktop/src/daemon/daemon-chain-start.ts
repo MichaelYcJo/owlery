@@ -39,9 +39,10 @@ import type { Held, RepositoryStore, StoredWorkItem } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { type BaseReads, readsAt, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { newCommits } from "./branch-since-base";
-import { type TakenBase, takeBackHanded } from "./take-base";
+import { type TakenBase, handedUnderWay, takeBackHanded } from "./take-base";
 import { ROUTING_TRAILER } from "./chain/record-names";
 import { type Stands, standsAt, whyNoCommitFrom } from "./worktree-stands";
+import { restsOnLimit } from "./usage-hold";
 
 /** The reads of a work item's chain's base at one head (`commit-reads.ts#readsAt`), which take the commit of the stored base branch from where the worktree stands, where that read gave one. */
 export function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">, stands: Stands | null): BaseReads {
@@ -93,8 +94,8 @@ export interface ChainStartUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Runs a work item's chain from where its records stand until it rests, merging first the base its start names (`daemon-chain-run.ts#ChainRunSubject.runChain`). */
   runChain: (workItemId: number, byPerson: boolean, alone?: Alone, takes?: TakenBase | null) => Promise<void>;
-  /** Tells the bring-up of a branch to its base that a person's word started the work item's chain (`daemon-bring-up.ts#BringUpSubject.personStarted`). */
-  personStarted: (workItemId: number) => void;
+  /** Has the bring-up of a branch to its base forget the start it made of the work item's chain for a merge of the base (`daemon-bring-up.ts#BringUpSubject.forgetsStart`). */
+  forgetsStart: (workItemId: number) => void;
   /** The base a work item's chain reads its branch against at the head given (`daemon-chain-run.ts#ChainRunSubject.chainBase`). */
   chainBase: (item: Held["item"], directory: string | null, head: string, reads: BaseReads) => Promise<ChainBase>;
 }
@@ -114,7 +115,7 @@ export class ChainStartSubject {
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
   private readonly runChain: ChainStartUses["runChain"];
-  private readonly personStarted: ChainStartUses["personStarted"];
+  private readonly forgetsStart: ChainStartUses["forgetsStart"];
   private readonly chainBase: ChainStartUses["chainBase"];
 
   constructor(private readonly options: ChainStartOptions, uses: ChainStartUses) {
@@ -130,7 +131,7 @@ export class ChainStartSubject {
     this.send = uses.send;
     this.queueChange = uses.queueChange;
     this.runChain = uses.runChain;
-    this.personStarted = uses.personStarted;
+    this.forgetsStart = uses.forgetsStart;
     this.chainBase = uses.chainBase;
     // The leave at the daemon's start (`request-hold.ts#leavesAtStart`), for a chain stored `stopped` in a request that no write of
     // `chainSet` left: such a work item takes a request of its own here, before `daemon.ts#Daemon.listen`, so no client and no chain
@@ -258,28 +259,32 @@ export class ChainStartSubject {
    * records owe it and rests with a sentence where they owe another step,
    * as a stopped pull request stage's press of "Retry pull request" does.
    * `takes` is the base the run merges into the branch at its first step
-   * `cleared` (`startBringUp`). A start on a person's word is told to the
-   * bring-up of the branch to its base (`ChainStartUses.personStarted`) once
+   * `cleared` (`startBringUp`). A start on a person's word has the bring-up
+   * of the branch to its base forget its own (`ChainStartUses.forgetsStart`) once
    * the chain is stored `running`. Where no chain of the work item runs, a
    * merge the run left under way in the worktree for the crafter's pass on it
-   * is taken back before `whyNoChain` reads the worktree
-   * (`take-base.ts#takeBackHanded`), and a merge a person started under way
-   * is left, which `whyNoChain` refuses the start on; a take-back git refuses
-   * refuses the start with git's words.
+   * is read before `whyNoChain` reads the worktree (`takeBackHanded`): with
+   * `takesBack`, which a start after a rest (`startResting`) and
+   * the start of a chain the daemon's end cut (`resumeCut`) give, it is taken
+   * back, and a take-back that fails refuses the start with git's words; at
+   * every other start, a person's press and a read of the watch among them,
+   * it is left and refuses the start, since the person may have resolved it
+   * (#1738). A merge a person started under way is left at each, which
+   * `whyNoChain` refuses the start on.
    */
-  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null): Promise<void> {
+  private async beginChain(workItemId: number, worktree: string, byPerson: boolean, alone: Alone = null, takes: TakenBase | null = null, takesBack = false): Promise<void> {
     await this.words.get(worktree);
     // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, a save or an act of the Changes tab, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
-      // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, is no merge of the person's: it is taken back before the start reads the worktree, while no chain of the work item runs (#920).
-      if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId);
+      // A merge the hand-over of a conflict left under way for the crafter's pass, which a daemon's end during the pass leaves, and a take-back that failed, is read before the start reads the worktree, while no chain of the work item runs (#920).
+      if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, takesBack);
       const why = await this.whyNoChain(workItemId);
       if (why !== null) throw new Error(why);
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
       this.store.setWorkItem(workItemId, { chain: { state: "running", says: READING_SAYS, stages: held.item.chain?.stages ?? [], since: (this.options.now ?? Date.now)() } });
       this.chains.set(workItemId, Promise.resolve().then(() => this.runChain(workItemId, byPerson, alone, takes)));
-      if (byPerson) this.personStarted(workItemId);
+      if (byPerson) this.forgetsStart(workItemId);
     });
     // A start refused holds back nothing queued after it in the worktree.
     this.wordCommits.set(
@@ -292,13 +297,17 @@ export class ChainStartSubject {
     await started;
   }
 
-  /** Takes back the merge the chain's run left under way in the work item's worktree for the crafter's pass on it, as `take-base.ts#takeBackHanded` reads one, by the work item's branch, its stored base and its directory's routing trailer; a work item with no branch, no stored base or no directory has none. */
-  private async takeBackHanded(workItemId: number): Promise<void> {
+  /** Takes back the merge the chain's run left under way in the work item's worktree for the crafter's pass on it, as `take-base.ts#takeBackHanded` reads one, by the work item's branch, its stored base and its directory's routing trailer, where `takesBack` says so, and otherwise leaves it and throws why nothing starts; a work item with no branch, no stored base or no directory has none. */
+  private async takeBackHanded(workItemId: number, takesBack: boolean): Promise<void> {
     const item = this.store.workItem(workItemId)?.item;
     if (item === undefined || item.branch === null || item.baseBranch === null) return;
     const directory = workItemDirectory(item.worktree, item.branch);
     if (directory === null) return;
-    await takeBackHanded(item.worktree, item.branch, item.baseBranch, [`${ROUTING_TRAILER}: ${basename(directory)}`]);
+    const trailers = [`${ROUTING_TRAILER}: ${basename(directory)}`];
+    if (takesBack) await takeBackHanded(item.worktree, item.branch, item.baseBranch, trailers);
+    // While the chain rests on the usage limit the merge is no one's to finish: its start after the rest takes it back.
+    else if (await handedUnderWay(item.worktree, item.branch, item.baseBranch, trailers))
+      throw new Error(`A merge of ${item.baseBranch} that Owlery began stands under way in the worktree, so nothing starts. ${restsOnLimit(item.chain) ? "Owlery takes it back once the usage limit the chain waits for lets the chain go on." : "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. Where git refuses to take it back over a file, run `git add` on each file it names first."}`);
   }
 
   /**
@@ -396,15 +405,21 @@ export class ChainStartSubject {
    * request leaves no step of the route to run (`chain-restart.ts#restartsFrom`,
    * `route-change.ts#changeTaken`), and where the start is refused as any
    * start is (`whyNoChain`), and the asker stores or answers the refusal.
+   * Before any of these, the bring-up of the branch to its base forgets the
+   * start it made for a merge of the base (`ChainStartUses.forgetsStart`), so
+   * a merge the usage limit held goes back to the crafter at a later read of
+   * the watch, after a start that was refused too, once why it was refused is
+   * gone (#1738).
    */
   async startResting(workItemId: number): Promise<void> {
+    this.forgetsStart(workItemId);
     const gone = this.workItems.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const held = this.store.workItem(workItemId);
     if (!held) return;
     const merged = held.item.pullRequest;
     if (merged?.state === "merged") throw new Error(`The work item's pull request #${String(merged.number)} merged, so no step of its route is left to run.`);
-    await this.beginChain(workItemId, held.item.worktree, false);
+    await this.beginChain(workItemId, held.item.worktree, false, null, null, true);
     this.broadcastInbox();
   }
 
@@ -525,7 +540,7 @@ export class ChainStartSubject {
     }
     if (this.closed || this.workItems.whyNoRun(workItemId) !== null) return;
     try {
-      await this.beginChain(workItemId, held.item.worktree, false);
+      await this.beginChain(workItemId, held.item.worktree, false, null, null, true);
     } catch (error) {
       const stopped = restartStopped(this.store.workItem(workItemId)?.item.chain, "cut", error instanceof Error ? error.message : String(error), () => (this.options.now ?? Date.now)());
       if (stopped !== null) this.chainSet(workItemId, stopped);

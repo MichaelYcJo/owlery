@@ -5,7 +5,8 @@
 // over, where the test gave no answer,
 // where the base is a local branch or its fetch failed, and where the clone's
 // ref holds no commit the head lacks, and the merge where git can make it or
-// where the chain hands a merge git cannot make to the crafter (#920's A1, A6).
+// where the chain hands a merge git cannot make to the crafter (#920's A1, A6),
+// but for a chain that rests on its account's usage limit (#1738's H1).
 // The turn of each base (H4, A12 to A14) stands here too: the sentence of a
 // work item that waits behind the one that holds it, each way its holder
 // frees it, and the turns of two bases and of two repositories, and whether
@@ -13,12 +14,12 @@
 // H2). The reads behind the values, on real git through a daemon, stand in
 // `daemon-bring-up.test.ts` and `daemon-stage-turn.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BaseTurns, type StageReads, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, localBaseSays, takesAtStage, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
+import { BaseTurns, type StageReads, type TipReads, type TurnHolder, behindSays, bringUpOf, conflictSays, fetchFailedSays, limitHoldsSays, localBaseSays, takesAtStage, turnFreed, untestedSays } from "../src/daemon/base-bring-up";
 
 const TIP = "The pull request's head lacks 2 commits of release/x, and GitHub runs no check again when a base moves, so Owlery merges once the head holds them.";
 
 /** The reads of a merge held on the tip of `release/x`, a remote's branch fetched, whose ref holds a commit the head lacks and git can merge, of a work item whose chain hands no merge over: each case changes one of them. */
-const reads = (more: Partial<TipReads> = {}): TipReads => ({ base: "release/x", tipSays: TIP, local: false, fetchFailed: null, lacks: true, test: { merges: true }, hands: false, ...more });
+const reads = (more: Partial<TipReads> = {}): TipReads => ({ base: "release/x", tipSays: TIP, local: false, fetchFailed: null, lacks: true, test: { merges: true }, hands: false, rests: false, ...more });
 
 describe("what a merge held on the base's tip owes", () => {
   it("names the base and each path in conflict where git cannot merge the base alone and the chain hands no such merge over, and says Owlery merged nothing and the merge is the person's (A4, #920's A6)", () => {
@@ -31,6 +32,15 @@ describe("what a merge held on the base's tip owes", () => {
     expect(bringUpOf(reads({ test: { merges: false, paths: ["a.txt"] }, hands: true }))).toEqual({ merges: true, held: TIP });
     // The hand-over reads nothing past the conflict: a base the clone holds, or one whose fetch failed, gives no test at all.
     expect(bringUpOf(reads({ test: null, local: true, hands: true }))).toEqual({ merges: false, held: `${TIP} ${localBaseSays("release/x")}` });
+  });
+
+  it("owes no merge git cannot make alone while the chain that hands it to the crafter rests on its usage limit, and says that the merge goes to the crafter once the limit lets the chain go on, with each path in conflict where git names one; a merge git can make, and one the chain hands to nobody, are owed as they are with no such rest (#1738's A1, A4, H1)", () => {
+    expect(limitHoldsSays("release/x", ["a.txt", "b c.txt"])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict at `a.txt`, `b c.txt`. The merge goes to the work item's crafter once the usage limit its chain waits for lets the chain go on.");
+    expect(limitHoldsSays("release/x", [])).toBe("Git cannot merge release/x into the branch alone, as it stops in conflict. The merge goes to the work item's crafter once the usage limit its chain waits for lets the chain go on.");
+    const conflict = { merges: false as const, paths: ["a.txt"] };
+    expect(bringUpOf(reads({ test: conflict, hands: true, rests: true }))).toEqual({ merges: false, held: limitHoldsSays("release/x", ["a.txt"]) });
+    expect(bringUpOf(reads({ test: conflict, rests: true }))).toEqual({ merges: false, held: conflictSays("release/x", ["a.txt"]) });
+    expect(bringUpOf(reads({ rests: true }))).toEqual({ merges: true, held: TIP });
   });
 
   it("says Owlery could not test the merge, with git's line and one full stop, where git gave the test no answer (A5)", () => {
