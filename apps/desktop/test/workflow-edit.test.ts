@@ -481,6 +481,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await says(sentence, true);
     await menuShows(ROUND_MODEL, "haikux (not offered)");
     const stands = await caret();
+    // Two choices of one menu, the second at once after the first, are two steps.
+    await choose(BUILD_MODEL, "sonnet");
     await choose(BUILD_MODEL, "fable");
     await says(sentence, true);
     await menuShows(BUILD_MODEL, "fable");
@@ -496,6 +498,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await menuShows(ROUND_MODEL, "haikux (not offered)");
     await menuShows(BUILD_MODEL, "fable");
     await app.key(CONTENT, UNDO);
+    await menuShows(BUILD_MODEL, "sonnet");
+    await app.key(CONTENT, UNDO);
     await menuShows(BUILD_MODEL, "opus");
     await menuShows(ROUND_MODEL, "haikux (not offered)");
     // A menu stands on through the pause in the typing, and a choice in it writes nothing into a text that by then holds no JSON.
@@ -508,6 +512,11 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await menuShows(BUILD_MODEL, "opus");
     await app.type(CONTENT, '"');
     await app.until(`document.querySelectorAll("#files .draft-choices select").length === 0 && document.querySelector("#files .draft-choices").textContent.endsWith("once the text holds JSON.")`, "the sentence in the menus' place");
+    // The rows of menus that come back take more of the head, and the line being typed keeps its place on the screen.
+    const low = (await caret()).top;
+    await app.key(CONTENT, UNDO);
+    await menuShows(ROUND_MODEL, "haikux (not offered)");
+    expect(Math.abs((await caret()).top - low)).toBeLessThanOrEqual(1);
     await undoAll();
     await menuShows(ROUND_MODEL, "haiku");
   });
@@ -558,7 +567,8 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     expect(await app.evaluate(standing)).toEqual({ kept: true, open: false, offers: ["owl-chain", "fresh", "other"], keyboard: true });
     await menuShows(INSPECTOR, "fresh");
     await says(READS.replace("owl-chain", "fresh"), false);
-    // A session that takes the work item while a menu stands open leaves it open, and a choice in it writes nothing.
+    // A session that takes the work item while a menu stands open leaves it open, and a choice in it writes nothing. The menu waits for no reading to be disabled.
+    await holdAsks();
     await app.click(INSPECTOR);
     await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).matches(":open")`, "the menu open again");
     feed("UserPromptSubmit");
@@ -567,6 +577,7 @@ describe("the loaders' reading of a workflow file in the Files tab in the built 
     await app.key(":focus", KEYS.ArrowDown);
     await app.key(":focus", KEYS.Enter);
     await app.until(`document.querySelector(${JSON.stringify(INSPECTOR)}).disabled`, "the menu disabled");
+    await releaseAsks();
     await menuShows(INSPECTOR, "fresh");
     expect(await app.evaluate(`document.querySelector("${CONTENT}").textContent.includes('"other"')`)).toBe(false);
     feed("Stop");

@@ -145,6 +145,8 @@ describe("the values a draft may name", () => {
     symlinkSync("m.json", join(repo, "agentory", "inspectors", "link.json"));
     const next = commitAll(repo, "feat: another module");
     for (const [named, draft] of [[TEAM, "no json"], [M, module()]] as const) expect((await draftReading(repo, next, named, draft, BUNDLE)).choices?.inspectors, named.kind).toEqual([OWL_CHAIN, "broken", "m", "m-2"]);
+    // The commit asked for is the one read, and not where the branch's head stands since.
+    expect((await draftReading(repo, head, TEAM, team(), BUNDLE)).choices).toEqual(CHOICES);
   });
 });
 
