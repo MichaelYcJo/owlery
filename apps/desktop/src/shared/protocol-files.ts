@@ -3,6 +3,8 @@
 // folder and for a file the worktree holds. The messages themselves stand in
 // `protocol.ts`, and the daemon reads them in `src/daemon/file-reads.ts`.
 
+import type { DraftNamed } from "./protocol-workflow-draft";
+
 /**
  * One entry of a folder of a work item's worktree. `name` is the last part of
  * its path. `kind` is `repository` for a folder that holds a repository of
@@ -69,4 +71,6 @@ export interface WorktreeFileRead {
   differs: boolean | null;
   /** What the read says of editing the file, null where `text` is null. A daemon of an earlier build sends no such field, and a client reads its absence as a file it cannot edit until the daemon restarts. */
   edit?: FileEdit | null;
+  /** The workflow file or the inspector module file the path is, whose text a client may ask the loaders' reading of (`protocol-workflow-draft.ts#ReadWorkflowDraft`), and null for every other path and where `text` is null. A daemon of an earlier build sends no such field, and a client then asks for no reading. */
+  draft?: DraftNamed | null;
 }

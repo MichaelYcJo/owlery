@@ -50,6 +50,7 @@ import type { RouteChoice } from "./protocol-route";
 import type { SettlePlan } from "./protocol-settle";
 import type { AgentEvent, HeadlessInfo, PaneKind, PaneKindInfo, Running, SessionInfo, TabColour } from "./protocol-sessions";
 import type { DropUnsavedEdit, KeepUnsavedEdit, ReadUnsavedEdit, UnsavedEditDropped, UnsavedEditKept, UnsavedEditRead } from "./protocol-unsaved-edits";
+import type { ReadWorkflowDraft, WorkflowDraftRead } from "./protocol-workflow-draft";
 import type { ArchivePlan, RestorePlan, WorkItem, WorkItemLoss } from "./protocol-work-item";
 import type { Budgets } from "./budgets";
 import type { ModelChoice, StageModels, StageName } from "./stage-models";
@@ -257,6 +258,8 @@ export type ClientMessage =
   | DropUnsavedEdit
   // Asks for the unsaved edit the daemon keeps for a work item. The daemon answers with an `unsavedEdit`, and with an `error` for an id it lists no work item under. A daemon of an earlier build answers with an `error` whose `unknown` is true.
   | ReadUnsavedEdit
+  // Asks for the loaders' reading of a text of a workflow file or an inspector module file of a work item's worktree, saved or not (`protocol-workflow-draft.ts#ReadWorkflowDraft`). The daemon answers with a `workflowDraft`, and with an `error` for an id it lists no work item under, a worktree that is gone, a path a read of the file sets no `draft` for and a request that carries no text. A daemon of an earlier build answers with an `error` whose `unknown` is true.
+  | ReadWorkflowDraft
   // Says that a person looked at what the client shows, now. The daemon records the look and answers nothing.
   | { type: "looked" }
   // Sets the daemon's choice of when to keep its machine awake. It has no answer of its own: the `keepAwake` message that follows a change is the answer. The daemon ignores a value that is none of the three, and a daemon that can hold nothing ignores them all.
@@ -355,6 +358,8 @@ export type ServerMessage =
   | UnsavedEditKept
   | UnsavedEditDropped
   | UnsavedEditRead
+  // Answers a `readWorkflowDraft` (`protocol-workflow-draft.ts#WorkflowDraftRead`). The daemon keeps none of it.
+  | WorkflowDraftRead
   // Answers a `readGateOutput`: the last characters of what the command of the work item's newest gate printed on its two streams, in the order they arrived, as many as the daemon keeps at most (`GATE_OUTPUT_CHARS` of `src/daemon/gate.ts`). `cut` says that the text is as long as that bound, so the command printed that many characters or more and the text may open after the output's start. The daemon keeps the text in its run folder, so a daemon started later answers the same. A daemon of an earlier build answers a `readGateOutput` with nothing.
   | { type: "gateOutput"; requestId: number; workItemId: number; text: string; cut: boolean }
   // Answers a `readCheckOutput`: the failed check's name, the whole id of the head it failed at and its `since`, as its event holds them, and the text the daemon keeps of what GitHub gave of the failure, its last characters as many as the daemon keeps at most (`CHECK_OUTPUT_CHARS` of `src/daemon/check-output.ts`). `cut` says that the text is as long as that bound, so it may open after the start of what GitHub gave. A daemon of an earlier build sends no `since`, and a client reads its absence as the `since` of the event whose row it pressed. The daemon keeps the text in its run folder, so a daemon started later answers the same.

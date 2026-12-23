@@ -52,6 +52,7 @@ import type { LineCommentsSubject } from "./daemon-line-comments";
 import type { LineCommentStore } from "./line-comments";
 import type { HandGitSubject } from "./daemon-hand-git";
 import type { UnsavedEditsSubject } from "./daemon-unsaved-edits";
+import type { WorkflowDraftsSubject } from "./daemon-workflow-drafts";
 import type { TurnBounds } from "./turn-bounds";
 import type { PullRequestSubject } from "./daemon-pull-request";
 import type { MergePullRequestSubject } from "./daemon-merge-pull-request";
@@ -157,6 +158,8 @@ export interface DaemonParts {
   handGit: HandGitSubject;
   /** The unsaved edits: each work item's unsaved edit of a file as a client last handed it over, kept in `unsaved-edits/` of the run folder, its path in the lists, and its read back. */
   unsavedEdits: UnsavedEditsSubject;
+  /** The readings of a draft: the loaders' reading of a client's text of a workflow file or an inspector module file, against the commit at the branch's head, which the close waits for. */
+  workflowDrafts: WorkflowDraftsSubject;
   /** The pull request: the chain's stage that opens it, the watch that reads it again from GitHub, and the merge Owlery makes, with the environment and the person's `gh` these run with. */
   pullRequest: PullRequestSubject;
   /** The bring-up of a branch to its base: at a read of the watch whose merge is held on the base's tip, the fetch of the base, the test of its merge into the branch, and the start of the chain that merges it (`daemon-bring-up.ts`). */

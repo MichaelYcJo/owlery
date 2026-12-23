@@ -689,6 +689,8 @@ const HANDLERS: Handlers = {
   unsavedEditKept: takeUnsavedEditKept,
   unsavedEditDropped: takeUnsavedEditDropped,
   unsavedEdit: takeUnsavedEdit,
+  // The answer to a reading of a workflow file's or an inspector module's draft, which no part of this window asks for.
+  workflowDraft() {},
   conversations(message) {
     takeConversations(message.requestId, message.conversations, message.unread);
   },

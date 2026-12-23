@@ -107,8 +107,26 @@ export const SETTLE_STAGE_FILE = "stages/settle.json";
 /** The check of the repository's broad gate (`gate.ts`), which every inspector module names once and the Owl Chain's names alone. A run of it is a block of `trail/gate.md` with no `check:` line, which the pull request check reads. */
 export const BROAD_GATE_CHECK: Check = { name: BROAD_GATE, command: { config: BROAD_GATE_NAME } };
 
-/** The refusal of a workflow, whose message is the whole sentence that names the file and the key, or the choice, that does not read. */
-export class WorkflowRefusal extends Error {}
+/**
+ * The refusal of a workflow, whose message is the whole sentence that names
+ * the file and the key, or the choice, that does not read. `file` is the path
+ * the sentence names the refused file by, and null where it names no file of
+ * a form: a row or a key of a choice, a name with no file, and a commit that
+ * holds a file of the name `owl-chain`. `key` is the key as the sentence
+ * names it, the empty string for the file's top, and null where the sentence
+ * names no key, as for a file that cannot be read or holds no JSON, and where
+ * `file` is null.
+ */
+export class WorkflowRefusal extends Error {
+  readonly file: string | null;
+  readonly key: string | null;
+
+  constructor(says: string, at: { file: string; key: string | null } | null = null) {
+    super(says);
+    this.file = at?.file ?? null;
+    this.key = at?.key ?? null;
+  }
+}
 
 /** A file being read: what it is, for the refusal's sentence, the path the sentence names it by, and the bundle its bundle's paths are read from. */
 export interface Reading {
@@ -119,7 +137,7 @@ export interface Reading {
 
 /** Throws the refusal of a file at a key, the key written as its path of names and list positions joined by dots, or the file's top where it is empty. */
 export function refuse(at: Reading, key: string, reason: string): never {
-  throw new WorkflowRefusal(`The ${at.what} ${at.file} is refused at ${key === "" ? "its top" : `\`${key}\``}: ${reason}.`);
+  throw new WorkflowRefusal(`The ${at.what} ${at.file} is refused at ${key === "" ? "its top" : `\`${key}\``}: ${reason}.`, { file: at.file, key });
 }
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -129,7 +147,7 @@ export function jsonIn(at: Reading, text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch (error) {
-    throw new WorkflowRefusal(`The ${at.what} ${at.file} holds no JSON: ${message(error)}.`);
+    throw new WorkflowRefusal(`The ${at.what} ${at.file} holds no JSON: ${message(error)}.`, { file: at.file, key: null });
   }
 }
 
@@ -139,7 +157,7 @@ function jsonOf(at: Reading): unknown {
   try {
     text = readFileSync(at.file, "utf8");
   } catch (error) {
-    throw new WorkflowRefusal(`The ${at.what} ${at.file} cannot be read: ${message(error)}.`);
+    throw new WorkflowRefusal(`The ${at.what} ${at.file} cannot be read: ${message(error)}.`, { file: at.file, key: null });
   }
   return jsonIn(at, text);
 }
