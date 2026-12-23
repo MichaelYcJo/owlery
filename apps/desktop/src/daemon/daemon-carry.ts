@@ -22,10 +22,10 @@
 // A carry runs in the queue of the main checkout's changes, behind the
 // creations, the renames of a branch, the deletes and the settle's commit, so
 // the second of two carries of one decision meets the first one's commit.
-// Where the first opened an issue, or may have, and made no commit, each
-// carry of that decision to a new issue that waited behind it opens none and
-// is told of that issue, before anything of the checkout or of `gh` is read
-// for it. A carry to a given number that waited there goes on, and where it
+// Where the first opened an issue and made no commit, or its opening failed,
+// each carry of that decision to a new issue that waited behind it opens none
+// and is told how the first ended, before anything of the checkout or of `gh`
+// is read for it. A carry to a given number that waited there goes on, and where it
 // writes the decision, those still waiting are told what the checkout says.
 // The daemon keeps nothing of a carry once it is answered.
 //
@@ -127,7 +127,7 @@ export class CarrySubject {
     if (typeof repository !== "string" || !/^https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+$/u.test(repository)) throw new Error("A carry names the repository its draft gave, by its web address.");
     const carry: Carry = { ...decisionOf(message), commit };
     const to = placeOf(message.to);
-    // Read before anything of the checkout or of `gh`: a carry to a new issue that waited behind one that opened an issue, or may have, is told of that issue, whatever the checkout holds by now.
+    // Read before anything of the checkout or of `gh`: a carry to a new issue that waited behind one that opened an issue and made no commit, or whose opening failed, is told how that one ended, whatever the checkout holds by now.
     if (!("issue" in to) && own.refused !== null) throw own.refused;
     const bounds = this.uses.commitBounds();
     // The login shell can take seconds to answer the environment, so it is asked before the checkout is read.
