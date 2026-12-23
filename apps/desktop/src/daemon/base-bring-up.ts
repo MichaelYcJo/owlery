@@ -111,9 +111,9 @@ export interface TurnHolder {
  * read given could not judge its merge, or found that its routing or that
  * choice no longer gives Owlery the merge, that the inspection is not cleared
  * at its head, that a check failed, or that the checks passed, so the read
- * merges it or holds it. A chain that
- * runs keeps the turn, and so does a read that found the checks still running
- * or none listed yet. A holder whose read holds the merge on the base's tip
+ * merges it or holds it. A chain that runs keeps the turn, and so does a read
+ * that could judge the merge and found the inspection cleared and the checks
+ * still running or none listed yet. A holder whose read holds the merge on the base's tip
  * again frees the turn in that read's turn of the base, and takes it back
  * there where the bring-up starts its chain again
  * (`daemon-bring-up.ts#BringUpSubject.onTip`), so no other work item takes it
