@@ -377,7 +377,7 @@ export class RoleSessionsSubject {
    */
   private holdOf(item: StoredWorkItem | null, role: RoleStage, accountId: number | null): ReturnType<typeof launchHold> {
     const unit = accountUnit(this.accounts.listed(), accountId);
-    if (item === null) return launchHold({ ...this.budgets.get(), workItem: noBudget() }, role.stage, unit, () => ({ tokens: 0, usd: 0 }));
+    if (item === null) return launchHold({ ...this.budgets.get(), workItem: noBudget() }, role.stage, unit, () => ({ tokens: 0, usd: 0, costed: [] }));
     return launchHold(this.budgets.get(), role.stage, unit, () => workItemSpend(this.ledger.read(item.id, item.createdAt).entries));
   }
 
@@ -496,7 +496,7 @@ export class RoleSessionsSubject {
         session.calls = withCall(session.calls, event.usage);
         session.cache = withCache(session.cache, event, (this.options.now ?? Date.now)());
         const used = usageTokens(session.calls);
-        if (session.hold?.unit === "tokens" && capReached(session.hold, used)) void this.stopHeadless(session, reachedSays(session.hold, used), "limit");
+        if (session.hold?.unit === "tokens" && capReached(session.hold, used)) void this.stopHeadless(session, reachedSays(session.hold, session.calls), "limit");
         return;
       }
       if (event.type === "text") {
@@ -509,7 +509,7 @@ export class RoleSessionsSubject {
       // A turn the agent ended at the cap in dollars it was given stopped at its limit, and says which budget gave the cap.
       if (event.isError && event.budget === true && session.hold?.unit === "usd") {
         info.stopped = "limit";
-        failed(reachedSays(session.hold, event.usage?.costUsd ?? null));
+        failed(reachedSays(session.hold, event.usage));
         return;
       }
       if (event.isError) {

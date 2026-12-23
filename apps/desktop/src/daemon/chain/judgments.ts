@@ -7,6 +7,7 @@
 // convergence and of the fold among them, which `convergedOf` and `foldsOf`
 // read back for the standing. The settlement stands in `settlement.ts`, and
 // the weighing in `should-weighing.ts`.
+import { guessWords } from "../../shared/guessed-cost";
 import type { ChainStageKind } from "../../shared/protocol-chain";
 import type { LeftStep } from "../../shared/protocol-decisions";
 import type { LedgerEntry } from "../../shared/protocol-ledger";
@@ -486,12 +487,14 @@ const CLOSING_COSTS: readonly ChainStageKind[] = ["gate", "inspection"];
 /** The words of a set of entries of agents' stages none of which reported a cost, as a pane's stages are: a sum of $0.00 would read as free. */
 export const NO_COST_REPORTED = "no cost reported";
 
-/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices, or `NO_COST_REPORTED` where the set holds an entry of an agent's stage and none reported a cost. A broad gate runs no agent, so its entry is no stage that failed to report, and a set with none stays a sum. */
+/** A sum of costs in US dollars, as a line of `routeHistory` gives it, marked where a usage in it was converted at API prices and with how much of it is a guess, or `NO_COST_REPORTED` where the set holds an entry of an agent's stage and none reported a cost. A broad gate runs no agent, so its entry is no stage that failed to report, and a set with none stays a sum. */
 function costLine(entries: readonly LedgerEntry[]): string {
   const reported = entries.flatMap(({ usage }) => (usage === null || usage.costUsd === null ? [] : [usage]));
   if (reported.length === 0 && entries.some(({ stage }) => stage?.role !== null)) return NO_COST_REPORTED;
+  const dollars = (usd: number): string => `$${usd.toFixed(2)}`;
   const sum = reported.reduce((total, usage) => total + (usage.costUsd ?? 0), 0);
-  return `$${sum.toFixed(2)}${reported.some((usage) => usage.converted) ? ", converted at API prices" : ""}`;
+  const guess = guessWords(reported, dollars);
+  return `${dollars(sum)}${reported.some((usage) => usage.converted) ? ", converted at API prices" : ""}${guess === null ? "" : ` ${guess}`}`;
 }
 
 /**
@@ -500,10 +503,10 @@ function costLine(entries: readonly LedgerEntry[]): string {
  * `ROUTE_HISTORY_ITEMS` of them: its branch, its review rounds, counted as
  * the highest round of a `round` entry, the cost of its judgments of the
  * route, rounds, fix passes, judgments and rulings, and the cost of its broad
- * gate and inspection, each marked where a usage in it was converted. The
- * work item `workItemId` names has no line, nor has one with no entry that
- * names a chain's stage. A set of agents' stages none of which reported a
- * cost says `NO_COST_REPORTED` in place of a sum.
+ * gate and inspection, each marked where a usage in it was converted and with
+ * how much of it is a guess. The work item `workItemId` names has no line, nor
+ * has one with no entry that names a chain's stage. A set of agents' stages
+ * none of which reported a cost says `NO_COST_REPORTED` in place of a sum.
  */
 export function routeHistory(entries: readonly LedgerEntry[], repo: string, workItemId: number): string[] {
   const items = new Map<number, LedgerEntry[]>();
@@ -528,9 +531,9 @@ export function routeHistory(entries: readonly LedgerEntry[], repo: string, work
  * rounds, counted as the highest round of a `round` entry, the cost of its
  * judgments of the route, rounds, fix passes, judgments and rulings, and the
  * cost of its broad gate and inspection, each marked where a usage in it was
- * converted, or marked `NO_COST_REPORTED` where the set holds an agent's stage
- * and none reported a cost. An entry that names no chain's stage counts toward
- * neither cost.
+ * converted and with how much of it is a guess, or marked `NO_COST_REPORTED`
+ * where the set holds an agent's stage and none reported a cost. An entry that
+ * names no chain's stage counts toward neither cost.
  */
 export function costsOf(held: readonly LedgerEntry[]): string {
   const rounds = Math.max(0, ...held.flatMap(({ chain }) => (chain?.kind === "round" ? [chain.round] : [])));

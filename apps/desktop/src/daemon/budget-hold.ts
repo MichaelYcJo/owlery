@@ -6,6 +6,7 @@
 // sessions (`daemon-role-sessions.ts`) read this before each launch and at
 // each model call a session reports.
 import type { Budget, Budgets } from "../shared/budgets";
+import { guessWords } from "../shared/guessed-cost";
 import { type Account, SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { LedgerEntry, Usage } from "../shared/protocol-ledger";
 import type { StageName } from "../shared/stage-models";
@@ -13,10 +14,11 @@ import type { StageName } from "../shared/stage-models";
 /** A unit a budget is set in: tokens, or US dollars. */
 export type BudgetUnit = keyof Budget;
 
-/** What a work item spent: the four token counts of its entries billed as no charge, and the dollars of its entries billed for each token. */
+/** What a work item spent: the four token counts of its entries billed as no charge, the dollars of its entries billed for each token, and the usages those dollars add up, which say how much of them is a guess. */
 export interface Spend {
   tokens: number;
   usd: number;
+  costed: readonly Usage[];
 }
 
 /** The cap a session is launched under. */
@@ -30,6 +32,8 @@ export interface LaunchCap {
   budget: number;
   /** What the work item had spent when the session was launched, in the unit. */
   spent: number;
+  /** The usages `spent` adds up where the unit is dollars, as `Spend.costed` gives them, and none in tokens. */
+  costed: readonly Usage[];
 }
 
 /** A launch the work item's budget refuses, since the work item has nothing left of it: its message is the clause that says so (`launchHold`), with no capital and no full stop, as a chain's stop and a refused start both take one. */
@@ -42,13 +46,17 @@ export function usageTokens(usage: Usage | null): number {
   return tokens;
 }
 
-/** What a work item spent, from its entries of the ledger: the cost of each entry billed for each token, in dollars, and the tokens of each other entry. An entry with no usage, and a cost that is null, add nothing. */
+/** What a work item spent, from its entries of the ledger: the cost of each entry billed for each token, in dollars, and the tokens of each other entry. A cost that is a guess counts in full, since the agent holds its own cap by the same amount. An entry with no usage, and a cost that is null, add nothing. */
 export function workItemSpend(entries: readonly Pick<LedgerEntry, "usage">[]): Spend {
-  const spend: Spend = { tokens: 0, usd: 0 };
+  const costed: Usage[] = [];
+  const spend = { tokens: 0, usd: 0, costed };
   for (const { usage } of entries) {
     if (usage === null) continue;
     if (usage.converted) spend.tokens += usageTokens(usage);
-    else spend.usd += usage.costUsd ?? 0;
+    else if (usage.costUsd !== null) {
+      spend.usd += usage.costUsd;
+      costed.push(usage);
+    }
   }
   return spend;
 }
@@ -69,25 +77,33 @@ export function amountSays(unit: BudgetUnit, amount: number): string {
   return `${amount.toLocaleString("en-US")} ${amount === 1 ? "token" : "tokens"}`;
 }
 
+/** An amount spent as a sentence names it (`amountSays`), and after dollars that add up the costs of `costed`, how much of them is a guess, where one is. */
+function spentSays(unit: BudgetUnit, amount: number, costed: readonly Usage[]): string {
+  const guess = unit === "usd" ? guessWords(costed, (usd) => amountSays("usd", usd)) : null;
+  return `${amountSays(unit, amount)}${guess === null ? "" : ` ${guess}`}`;
+}
+
 /**
  * What the budgets hold a session of the stage to, in the launch's unit:
  * the smaller of the stage's budget and what the work item has left of its
  * own, which `spend` gives, and no cap where neither budget is set. The work
  * item's spend is read only where its budget is set in the unit. A work item
  * with nothing left of its budget, or under one cent of a dollar budget,
- * refuses the launch, with the clause that
- * names its budget and what it spent.
+ * refuses the launch, with the clause that names its budget and what it spent,
+ * and how much of a spend in dollars is a guess.
  */
 export function launchHold(budgets: Budgets, stage: StageName, unit: BudgetUnit, spend: () => Spend): { cap: LaunchCap | null } | { refused: string } {
   const own = budgets.stages[stage][unit];
   const whole = budgets.workItem[unit];
-  if (whole === null) return { cap: own === null ? null : { unit, amount: own, by: "stage", budget: own, spent: 0 } };
-  const spent = spend()[unit];
+  if (whole === null) return { cap: own === null ? null : { unit, amount: own, by: "stage", budget: own, spent: 0, costed: [] } };
+  const read = spend();
+  const spent = read[unit];
+  const costed = unit === "usd" ? read.costed : [];
   const left = whole - spent;
   // What is under one cent is spent: the CLI is given a cap in cents and decimals, and a float residue such as 3.5e-15 is no cap.
-  if (unit === "usd" ? left < 0.01 : left <= 0) return { refused: `the work item reached its budget of ${amountSays(unit, whole)}, having spent ${amountSays(unit, spent)}, so no session began` };
-  if (own !== null && own <= left) return { cap: { unit, amount: own, by: "stage", budget: own, spent } };
-  return { cap: { unit, amount: left, by: "workItem", budget: whole, spent } };
+  if (unit === "usd" ? left < 0.01 : left <= 0) return { refused: `the work item reached its budget of ${amountSays(unit, whole)}, having spent ${spentSays(unit, spent, costed)}, so no session began` };
+  if (own !== null && own <= left) return { cap: { unit, amount: own, by: "stage", budget: own, spent, costed } };
+  return { cap: { unit, amount: left, by: "workItem", budget: whole, spent, costed } };
 }
 
 /** Whether a session that has used `used`, in its cap's unit, has reached its cap. */
@@ -95,11 +111,12 @@ export function capReached(cap: LaunchCap, used: number): boolean {
   return used >= cap.amount;
 }
 
-/** Why a session that reached its cap ended: the budget that gave the cap, and what the session spent, or for the work item's, what the work item spent with it; what was spent is left out where the agent reported none. A clause with no capital and no full stop. */
-export function reachedSays(cap: LaunchCap, used: number | null): string {
+/** Why a session that reached its cap ended: the budget that gave the cap, and what the session spent, or for the work item's, what the work item spent with it, read from the session's `usage` in the cap's unit; of dollars, how much is a guess, and what was spent is left out where the agent reported none. A clause with no capital and no full stop. */
+export function reachedSays(cap: LaunchCap, usage: Usage | null): string {
   const budget = `its ${cap.by === "stage" ? "stage's" : "work item's"} budget of ${amountSays(cap.unit, cap.budget)}`;
-  if (used === null) return `the session reached ${budget}`;
-  return cap.by === "stage" ? `the session reached ${budget}, having spent ${amountSays(cap.unit, used)}` : `the session reached ${budget}, the work item having spent ${amountSays(cap.unit, cap.spent + used)}`;
+  const used = cap.unit === "tokens" ? usageTokens(usage) : (usage?.costUsd ?? null);
+  if (usage === null || used === null) return `the session reached ${budget}`;
+  return cap.by === "stage" ? `the session reached ${budget}, having spent ${spentSays(cap.unit, used, [usage])}` : `the session reached ${budget}, the work item having spent ${spentSays(cap.unit, cap.spent + used, [...cap.costed, usage])}`;
 }
 
 /**

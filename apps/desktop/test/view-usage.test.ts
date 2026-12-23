@@ -176,6 +176,9 @@ describe("the usage meter and its panel", () => {
     const converted = { costUsd: 0.003, converted: true, models: [] };
     expect(ended({ state: "ended", at: NOW - 2 * MINUTE, handed: 1, usage: converted, error: null })).toBe("Refreshed 2 min ago. It cost under $0.01, converted at API prices and not charged.");
     expect(ended({ state: "ended", at: NOW, handed: 0, usage: { ...converted, costUsd: 0.02, converted: false }, error: null })).toBe("The refresh less than a minute ago ended, and Claude Code handed over no usage value. It cost $0.02.");
+    // A cost the agent had no price for says that it is a guess, after how it is billed (S6 of #141).
+    expect(ended({ state: "ended", at: NOW - 2 * MINUTE, handed: 1, usage: { ...converted, guessed: true }, error: null })).toBe("Refreshed 2 min ago. It cost under $0.01, converted at API prices and not charged (a guess).");
+    expect(ended({ state: "ended", at: NOW - 2 * MINUTE, handed: 1, usage: { ...converted, converted: false, costUsd: 0.02, guessed: true }, error: null })).toBe("Refreshed 2 min ago. It cost $0.02 (a guess).");
     expect(ended({ state: "ended", at: NOW, handed: 0, usage: null, error: "The refresh gave no result within a minute and was stopped." })).toBe("The refresh less than a minute ago failed: The refresh gave no result within a minute and was stopped. It reported no cost.");
     expect(REFRESH_SAYS).toBe("A refresh starts one short Claude Code session under the account, and uses a little of its limit.");
   });

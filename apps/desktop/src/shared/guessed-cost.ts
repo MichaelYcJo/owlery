@@ -9,7 +9,10 @@ import type { Usage } from "./protocol-ledger";
 /** The words after an amount that is a guess as a whole. */
 export const GUESS_WORDS = "(a guess)";
 
-/** The sentence that says what a guess is, which a surface that shows one adds once. */
+/** The words after a mean that counts a cost that is a guess. */
+export const GUESS_COUNTED_WORDS = "(a guess counted in it)";
+
+/** The sentence that says what a guess is, which the inspection sheet, the pull request's body and the ledger's export each add once where they show one. */
 export const GUESS_SAYS = "A cost marked as a guess is one the agent had no price for, so the amount is what the agent assumed.";
 
 /**

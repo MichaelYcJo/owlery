@@ -54,11 +54,12 @@ export interface FakeAdapterOptions {
   running?: ((folder: string) => readonly RunningConversation[] | Promise<readonly RunningConversation[]>) | null;
 }
 
-/** One model call a fake session makes: what the call used, which the session reports as a `used` event as the call ends, how long the provider keeps what it wrote to its cache where a case names it, and what the call costs in US dollars, which the session adds up against its start's `budgetUsd`. */
+/** One model call a fake session makes: what the call used, which the session reports as a `used` event as the call ends, how long the provider keeps what it wrote to its cache where a case names it, what the call costs in US dollars, which the session adds up against its start's `budgetUsd`, and whether that cost is a guess, which the usage of a turn ended at the cap then says. */
 export interface FakeCall {
   usage: Usage;
   cacheMs?: number;
   costUsd: number;
+  guessed?: true;
 }
 
 /** The digest of its rules every role's session of the fake adapter names, which launches nothing and so reads no rules. */
@@ -204,7 +205,7 @@ function spentBy(calls: FakeCall[], costUsd: number): Usage {
       else Object.assign(held, { inputTokens: add(held.inputTokens, used.inputTokens), outputTokens: add(held.outputTokens, used.outputTokens), cacheReadTokens: add(held.cacheReadTokens, used.cacheReadTokens), cacheWriteTokens: add(held.cacheWriteTokens, used.cacheWriteTokens), costUsd: add(held.costUsd, cost) });
     }
   }
-  return { costUsd, converted: calls[0]?.usage.converted ?? true, models };
+  return { costUsd, converted: calls[0]?.usage.converted ?? true, ...(calls.some(({ guessed }) => guessed === true) ? { guessed: true as const } : {}), models };
 }
 
 /** The conversations of a config folder's stand-in transcripts, as the fake adapter's `listConversations` gives them. */
