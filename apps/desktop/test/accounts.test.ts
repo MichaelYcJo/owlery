@@ -197,6 +197,20 @@ describe("AccountStore", () => {
     }
   });
 
+  it("gives an account added after a second unread file no id next above a drawn one that a folder of accounts/ or a setting still names, since that file may hold an account of it (A23)", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Higher than any draw, so each case meets a draw that falls below the id still named.
+    const named = 2 ** 47 + 5;
+    const runDir = folder();
+    mkdirSync(join(runDir, "accounts", String(named)), { recursive: true });
+    writeFileSync(join(runDir, "accounts.json"), "{ not json");
+    expect(new AccountStore(runDir).addHanded("Home", handedFolder(), "claude").id).toBeGreaterThanOrEqual(named + 2 ** 40);
+    const none = folder();
+    const store = new AccountStore(none);
+    store.passOver([named]);
+    expect(store.addHanded("Home", handedFolder(), "claude").id).toBeGreaterThanOrEqual(named + 2 ** 40);
+  });
+
   it("gives an account added an id that no count reaches at a start that finds no file beside one kept aside, as after a daemon that ended between the two, and counts from 1 where neither stands (A12, A23)", () => {
     const runDir = folder();
     const kept = join(runDir, "accounts-unread-20261223T090507Z.json");

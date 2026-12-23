@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import { type Account, type AccountLimit, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
 import { forecastsOf } from "./usage-forecast";
 import { type HistoryValue, inHistory, withValue } from "./usage-history";
-import { type AsideWords, type Refused, type SetAside, StateFile, type Taken, asideSays, drawnNextId } from "./state-file";
+import { type AsideWords, type Refused, type SetAside, StateFile, type Taken, asideSays, drawnNextId, idAbove } from "./state-file";
 
 const FILE = "accounts.json";
 
@@ -195,9 +195,9 @@ export class AccountStore {
     }
   }
 
-  /** Raises the next id above each of the ids given that `isPassed` takes, so no account added later takes one of them. The daemon tells it at its start the ids that the settings of its repositories and work items name (`daemon-accounts.ts#AccountsSubject`) and those its pane records name (`daemon-resume.ts#ResumeSubject`). It is told of no id that `ledger.jsonl` or a chain's stage names. It writes nothing: the next write of the file carries the next id, and each start is told again the ids that are named then. */
+  /** Raises the next id above each of the ids given that `isPassed` takes (`state-file.ts#idAbove`), so no account added later takes one of them. The daemon tells it at its start the ids that the settings of its repositories and work items name (`daemon-accounts.ts#AccountsSubject`) and those its pane records name (`daemon-resume.ts#ResumeSubject`). It is told of no id that `ledger.jsonl` or a chain's stage names. It writes nothing: the next write of the file carries the next id, and each start is told again the ids that are named then. */
   passOver(ids: Iterable<unknown>): void {
-    for (const id of ids) if (isPassed(id)) this.stored.nextId = Math.max(this.stored.nextId, id + 1);
+    for (const id of ids) if (isPassed(id) && id >= this.stored.nextId) this.stored.nextId = idAbove(id);
   }
 
   /** What became of a file the store could not read at its start, or null where it read its file or found none. */

@@ -8,7 +8,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type AsideWords, type Refused, StateFile, type Taken, asideSays, readStateFile, storeNoticeOf } from "../src/daemon/state-file";
+import { type AsideWords, type Refused, StateFile, type Taken, asideSays, idAbove, readStateFile, storeNoticeOf } from "../src/daemon/state-file";
 import { partialOf } from "../src/daemon/whole-file";
 import { removeFolder } from "./remove-folder";
 
@@ -91,6 +91,12 @@ describe("a state file", () => {
     removeFolder(partialOf(file));
     state.renew(() => "{}", true);
     expect(readFileSync(file, "utf8")).toBe("{}");
+  });
+
+  it("goes on from a counted id by one, from one as high as a drawn id by a draw, and by one where a number would not hold the sum", () => {
+    const drawn = 2 ** 40;
+    expect([idAbove(4), idAbove(drawn - 1), idAbove(2 ** 53 - 10)]).toEqual([5, drawn, 2 ** 53 - 9]);
+    expect(idAbove(drawn)).toBeGreaterThanOrEqual(drawn + 2 ** 40);
   });
 
   it("answers that an unread file of its name stands, moved now or before or not moved, and where it cannot list the folder, and writes a file asked for always beside one kept before", () => {

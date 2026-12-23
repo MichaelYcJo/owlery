@@ -64,8 +64,24 @@ export function storeNoticeOf(asides: readonly (Pick<SetAside, "says"> | null)[]
   return says.length === 0 ? null : says.join(" ");
 }
 
+/** The lowest number `drawnNextId` gives. */
+const DRAWN_FROM = 2 ** 40;
+
 /** The first id of a list that counts its ids, where the file that held the count could not be read, so the ids that file gave are not known: a whole number drawn at random from 2^40 up to 2^47. A count from 1 does not reach it, and a given id counted on from one draw is a given one counted on from another by a chance of less than one in a hundred million million. A clock is no such number: one set back, or two starts in one second, would give an id twice. */
-export const drawnNextId = (): number => randomInt(2 ** 40, 2 ** 47);
+export const drawnNextId = (): number => randomInt(DRAWN_FROM, 2 ** 47);
+
+/**
+ * The next id of a list that counts its ids, above an id that something
+ * beside the list still names: one more than an id a count from 1 gave, and
+ * a draw more than one as high as a drawn id. Such an id was counted on from
+ * a draw, and the ids next above it may be of a file that could not be read,
+ * so one more would give one of them again. An id so high that a number
+ * would not hold the sum exactly is passed by one.
+ */
+export function idAbove(id: number): number {
+  const drawn = id + drawnNextId();
+  return id >= DRAWN_FROM && Number.isSafeInteger(drawn) ? drawn : id + 1;
+}
 
 /** What the name of each file kept aside from `name`, `<stem>.json`, opens with. */
 const keptPrefix = (name: string): string => `${basename(name, ".json")}-unread-`;

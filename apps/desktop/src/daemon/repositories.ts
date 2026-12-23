@@ -6,7 +6,7 @@ import { type RouteChoice, isRouteChoice } from "../shared/protocol-route";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
-import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, drawnNextId, readStateFile } from "./state-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, drawnNextId, idAbove, readStateFile } from "./state-file";
 import { isPorts } from "./worktree-ports";
 import { repositoryOfSync } from "./worktree-repository";
 import { DAEMON_STOPPED, isWorktreeSetup, setupOf } from "./worktree-setup";
@@ -425,9 +425,9 @@ export class RepositoryStore {
     return this.unreadAt;
   }
 
-  /** Raises the next work item's id above each of the ids given, so no work item made later takes one of them. It writes nothing, and each start is told again the ids that are named then. */
+  /** Raises the next work item's id above each of the ids given (`state-file.ts#idAbove`), so no work item made later takes one of them. It writes nothing, and each start is told again the ids that are named then. */
   passOver(ids: Iterable<number>): void {
-    for (const id of ids) if (Number.isSafeInteger(id) && Number.isSafeInteger(id + 1)) this.counts.nextWorkItemId = Math.max(this.counts.nextWorkItemId, id + 1);
+    for (const id of ids) if (Number.isSafeInteger(id) && Number.isSafeInteger(id + 1) && id >= this.counts.nextWorkItemId) this.counts.nextWorkItemId = idAbove(id);
   }
 
   /** Raises each count that is not past every id of its kind the store holds. None is lowered. */

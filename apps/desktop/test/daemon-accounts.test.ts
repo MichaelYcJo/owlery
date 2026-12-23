@@ -280,9 +280,10 @@ describe("the daemon's accounts", () => {
     expect((await ended(fourth.d, fourth.c, workItemId)).accountId).toBe(1);
     // The work item set to "Home" runs under the default, and under no account of the file put back that took its id.
     expect((await ended(fourth.d, fourth.c, later.workItemId)).accountId).toBe(1);
-    // The setting made to the account of the replaced file names its id still, so an account added now takes another.
+    // The setting made to the account of the replaced file names its id still, so an account added now takes another, and not the id next above it, which the replaced file may have given.
     await fourth.c.request({ type: "addAccount", folder: handedFolder("Third") });
-    expect((await fourth.c.message("accounts", (m) => m.accounts.length === 4)).accounts.map(({ id }) => id)).toEqual([SYSTEM_DEFAULT_ID, 1, 2, home + 1]);
+    const ids = (await fourth.c.message("accounts", (m) => m.accounts.length === 4)).accounts.map(({ id }) => id);
+    expect([ids.slice(0, 3), ids[3]! >= home + 2 ** 40]).toEqual([[SYSTEM_DEFAULT_ID, 1, 2], true]);
   });
 
   it("replaces a kept setting with the account a person sets meanwhile, and leaves it at a change of another setting (A19)", async () => {

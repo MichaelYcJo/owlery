@@ -146,7 +146,9 @@ describe("RepositoryStore", () => {
     const read = new RepositoryStore(dir);
     expect(read.listAwaited()).toBe(true);
     read.passOver([4, next! + 6, Number.MAX_SAFE_INTEGER]);
-    expect(read.addWorkItem(PLACE).item.id).toBe(next! + 7);
+    // Not the id next above a drawn one, which the kept file may hold.
+    const { id } = read.addWorkItem(PLACE).item;
+    expect([id >= next! + 6 + 2 ** 40, Number.isSafeInteger(id)]).toEqual([true, true]);
     rmSync(kept);
     expect(new RepositoryStore(dir).listAwaited()).toBe(false);
     writeFileSync(join(dir, "repositories.json"), "{ not json");
