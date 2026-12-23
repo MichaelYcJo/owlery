@@ -1,6 +1,6 @@
 # Inspection: 1797981005-a-cut-stages-cost-is-known-and-a-guessed-one-is-marked
 
-`<runner>` is `env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs`, run in `apps/desktop` of the inspection's own clone at the audited commit. Each break was made there and restored after its run. A claim of a phase record is named by the `--out` label of its `agentic mutate` block.
+`<runner>` is `env OWLERY_BACKGROUND=1 node scripts/test-in-electron.mjs`, run in `apps/desktop` of the inspection's own clone at the audited commit. Each break was made there and restored after its run. Every row was taken at 2384d7ea4 and again, in a new clone, at 4aa39837a, with the same result. A claim of a phase record is named by the `--out` label of its `agentic mutate` block.
 
 ## Claims re-run
 
@@ -39,7 +39,8 @@
 | The same for a stage stopped by its limit or a request (comment of 2026-11-23, and the row release 0.0.2's settle carried) | `apps/desktop/src/daemon/daemon-role-sessions.ts#enter` | holds |
 | A guessed cost is marked in the entry and every display, where `costBasis` is `unknown` | `apps/desktop/src/daemon/adapters/claude.ts#usageOf`, `apps/desktop/src/daemon/ledger.ts#usageOf`, `apps/desktop/src/shared/guessed-cost.ts` and its readers | holds |
 | The budget per stage and the share of the usage window, moved to #1098 and #1101 | the diff | holds: neither is built here |
-| The sentences the diff writes outside the work item's directory | the documents in both editions, the docstrings, the comments and the messages of the diff | does not hold in two docstrings. `apps/desktop/src/renderer/sheet.ts:330` lists the sheet's foot in order and goes from the sentence on a guess to the one on the limit used, where line 380 draws the sentence on a stopped stage's cost between them. `apps/desktop/src/daemon/github.ts:638` lists the sentences after the sums and leaves out the same one, which line 663 writes |
+| The sentences the diff writes outside the work item's directory | the documents in both editions, the docstrings, the comments and the messages of the diff | holds at 4aa39837a. At 2384d7ea4 the docstrings of `backParts` in `apps/desktop/src/renderer/sheet.ts` and of `backSection` in `apps/desktop/src/daemon/github.ts` left out the sentence on a stopped stage's cost. 086db3048 names it in both, between a guess and the limit used, as the code draws and writes it. A search of the sources and the documents for a converted cost and the limit used, a sample, finds no third list without it |
+| What the merge of the base brings | `git diff ae42bd716 f6df558a8`, and the merge 4aa39837a against its automatic merge | holds: the resolution changed nothing, and the base's part changes no file under `apps/desktop/src`, `apps/desktop/role-bundle` or `scripts`. The wait of the view `finished` in `apps/desktop/test/screenshots-views.ts` still holds the guess |
 | The release note | `changelog.md` | holds |
 
 ## Notes
@@ -50,4 +51,9 @@ No note.
 target: 2384d7ea4 against ae42bd716
 confirms: round-2#1
 Verdict: withheld reason: two docstrings the diff rewrote are contradicted by the code, both from the crafter's phase 1 and left as they were when phase 3 added the sentence on a stopped stage's cost: `apps/desktop/src/renderer/sheet.ts:330` lists the foot of the sheet in order without that sentence, which line 380 draws between the ones on a guess and on the limit used, and `apps/desktop/src/daemon/github.ts:638` lists the sentences after the sums without it, which line 663 writes
+```
+
+```aicd
+target: 4aa39837a against f6df558a8
+Verdict: cleared
 ```
