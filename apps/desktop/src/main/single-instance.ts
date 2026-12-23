@@ -3,11 +3,10 @@
 // folder, so two apps on two folders know nothing of each other, unless one
 // folder is a copy made while an app ran on the other: the copy holds that
 // app's lock, and a start on it reaches that app while it runs. An app that is
-// not given the lock exits. Where a
-// running app has it, Electron hands that one the open, and it brings its
-// window forward. Electron answers the same where it could make no lock, as
-// in a folder nothing can be written into, and then the app says so before it
-// exits. The lock, the window and the app's quit are passed in, and the
+// not given the lock exits. Where a running app has it, Electron hands that one
+// the open, and it brings its window forward. Electron answers the same where
+// it could make no lock, as in a folder nothing can be written into, and then
+// the app says so before it exits. The lock, the window and the app's quit are passed in, and the
 // module imports nothing of Electron, so the cases run without the app.
 import { readlinkSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -67,8 +66,9 @@ function inBackground(open: unknown): boolean {
  *
  * The lock is let go as the quit begins and not at the process's end, so an
  * app opened while this one ends is not refused and starts whole. An open
- * heard once the quit has begun makes no window in an app that is going. A restart into an update that failed leaves the app running, so
- * it asks for the lock again, unless the app has begun to quit since. "Quit
+ * heard once the quit has begun makes no window in an app that is going. A
+ * restart into an update that failed leaves the app running, so it asks for the
+ * lock again, unless the app has begun to quit since. "Quit
  * Owlery Completely…" stops the daemon first and begins the quit after it
  * (./daemon-control), so until the daemon has stopped the app has the lock and
  * a start is refused.
