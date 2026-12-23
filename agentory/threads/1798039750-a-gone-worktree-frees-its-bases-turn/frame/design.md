@@ -52,15 +52,15 @@ The work has no handover: it has one phase, and it changes no message, no stored
 ## Rule changes
 
 - change
-  file: docs/architecture.md
-  section: Code runs the order, the orchestrator judges
-  from: a read finds that its merge waits for its account's usage limit, or it is archived. The daemon keeps that turn in memory
-  to: a read finds that its merge waits for its account's usage limit, a read of its pull request that GitHub answered finds the folder of its worktree gone, its branch gone or no one directory of its records, or ends in an error while it judges the merge, or it is archived. A read that GitHub did not answer keeps the turn, since it found nothing of the work item. The daemon keeps that turn in memory
-- change
   file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
-  from: 그 머지가 계정의 사용 한도를 기다린다는 것을 읽기가 알아냈을 때, 그 작업이 보관될 때까지입니다. 데몬은 이 차례를 메모리에만 두므로
-  to: 그 머지가 계정의 사용 한도를 기다린다는 것을 읽기가 알아냈을 때, GitHub이 답한 PR 읽기에서 그 작업의 worktree 폴더나 브랜치가 없거나 그 작업의 기록 디렉터리를 하나로 정할 수 없을 때, 그 읽기가 머지를 판단하다가 오류로 끝났을 때, 그 작업이 보관될 때까지입니다. GitHub이 답하지 않은 읽기는 그 작업에 대해 알아낸 것이 없으므로 차례를 그대로 둡니다. 데몬은 이 차례를 메모리에만 두므로
+  from: 앞선 작업의 PR이 머지되거나 닫힐 때, 그 체인이 멈출 때, 그 검수가 더는 합격으로 읽히지 않을 때, 그 head의 검사가 실패할 때, 그 검사가 통과했는데도 읽기가 머지하지 않을 때, 그 머지가 계정의 사용 한도를 기다린다는 것을 읽기가 알아냈을 때, 그 작업이 보관될 때까지입니다.
+  to: 앞선 작업의 PR이 머지되거나 닫힐 때, 그 체인이 멈출 때, 그 검수가 더는 합격으로 읽히지 않을 때, 그 head의 검사가 실패할 때, 그 검사가 통과했는데도 읽기가 머지하지 않을 때, 그 머지가 계정의 사용 한도를 기다린다는 것을 읽기가 알아냈을 때, 열린 PR을 읽다가 그 작업의 worktree 폴더나 브랜치가 없거나 기록 디렉터리를 하나로 정할 수 없음을 알아냈을 때, 그 읽기가 저장소를 읽으며 머지를 판단하다가 오류로 끝났을 때, 그 작업이 보관될 때까지입니다. 머지를 판단하기 전에 GitHub 호출이 실패해 끝난 읽기는, Owlery가 그 작업을 아직 머지할 수 있는지를 알려 주지 못하므로 차례를 그대로 둡니다.
+- change
+  file: docs/architecture.md
+  section: Code runs the order, the orchestrator judges
+  from: The others wait with a sentence that names the work item ahead of them, until its pull request has merged or closed, its chain stops, its inspection no longer reads cleared, a check of its head fails, a read finds its checks passed and does not merge it, a read finds that its merge waits for its account's usage limit, or it is archived.
+  to: The others wait with a sentence that names the work item ahead of them, until its pull request has merged or closed, its chain stops, its inspection no longer reads cleared, a check of its head fails, a read finds its checks passed and does not merge it, a read finds that its merge waits for its account's usage limit, a read of its open pull request finds the folder of its worktree gone, its branch gone or no one directory of its records, or ends in an error while it judges the merge from the clone, or it is archived. A read that a failed call to GitHub ends before it has judged the merge keeps the turn, since it says nothing of whether Owlery can still merge the work item.
 
 ## Removes
 
