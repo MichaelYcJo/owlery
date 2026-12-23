@@ -26,10 +26,11 @@ const O_EXLOCK = 0x20;
 export type Hold = { held: true; descriptor?: number } | { held: false; holder: number | undefined };
 
 /**
- * The process id the hold's file gives, or nothing where it gives none. It is
- * for a person to read, and nothing signals a process by it: a holder writes
- * its id a moment after it took the hold, and until then the file gives an
- * earlier holder's.
+ * The process id the hold's file gives, or nothing where it gives none. A
+ * person reads it, and the app tells by it whether the daemon it started last
+ * is the holder. Nothing signals a process by it: a holder writes its id a
+ * moment after it took the hold, and until then the file gives what an earlier
+ * holder left.
  */
 export function holderOf(runDir: string): number | undefined {
   try {
@@ -64,7 +65,7 @@ export function holdRunFolder(runDir: string): Hold {
     // The one code the system answers where another open file has the lock.
     if ((error as NodeJS.ErrnoException).code === "EAGAIN") return { held: false, holder: holderOf(runDir) };
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Owlery's background process could not lock its folder: ${reason}. The folder has to stand on a disk that takes file locks, as the Mac's own does, and ${HOLD_FILE} in it has to be a file you can write.`);
+    throw new Error(`Owlery's background process could not lock its folder: ${reason}. The folder has to stand on a disk that takes file locks, as the Mac's own does, and ${HOLD_FILE} in it has to be a file you can write`);
   }
   try {
     ftruncateSync(descriptor);

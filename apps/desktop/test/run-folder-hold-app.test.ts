@@ -1,20 +1,20 @@
 // layer: app
 // One daemon on a run folder, with the built daemon (`src/daemon/main.ts`):
 // two starts of the app's `ensureDaemon` at once, a start on a folder another
-// daemon holds and what it leaves there, a daemon that stands still past the
-// app's first wait, and a daemon killed under the built app while a pane's
-// process lives on. Each daemon is started on a run folder of the case's own,
+// daemon holds and what it leaves there, a start whose lock the system
+// refuses, a daemon that stands still past the app's first wait, and a daemon
+// killed under the built app while a pane's process lives on. Each daemon is started on a run folder of the case's own,
 // and SHELL is a stand-in, so nothing of the person's starts where a daemon
 // looks for a shell. The hold itself stands in `run-folder-hold.test.ts`, and
 // the app's waits with stand-in daemons in `daemon-client.test.ts`.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type Discovery, readDiscovery } from "../src/daemon/discovery";
-import { HELD_EXIT } from "../src/daemon/run-folder-hold";
-import { answers, ensureDaemon } from "../src/main/daemon-client";
+import { HELD_EXIT, HOLD_FILE } from "../src/daemon/run-folder-hold";
+import { answers, DaemonEnded, ensureDaemon } from "../src/main/daemon-client";
 import { alive, BuiltApp, untilGone } from "./built-app";
 import { openReceiverPane, RECEIVER } from "./korean-pane";
 import { removeFolder } from "./remove-folder";
@@ -105,6 +105,19 @@ describe("two starts of the built daemon on one run folder", () => {
     expect(said).toBe(`another daemon holds the run folder ${runDir}: process ${holder.pid}, so this one, process ${second.pid}, did not start\n`);
     expect(filesOf(runDir)).toEqual(before);
     expect(await answers(holder)).toBe(true);
+  });
+
+  it("fails the start at once where the system takes no lock on the folder's file, with a line that gives its reason and what the person checks, and writes nothing else there (A4)", async () => {
+    const runDir = runFolder();
+    // The named pipe stands in for a disk that takes no file lock, which no case mounts.
+    execFileSync("mkfifo", [join(runDir, HOLD_FILE)]);
+    const failed = await ensureDaemon(runDir, daemonScript()).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failed).toBeInstanceOf(DaemonEnded);
+    expect((failed as Error).message).toBe(`the daemon did not start: Owlery's background process could not lock its folder: ENOTSUP: operation not supported on socket, open '${join(runDir, HOLD_FILE)}'. The folder has to stand on a disk that takes file locks, as the Mac's own does, and daemon.lock in it has to be a file you can write (exit code 1); see ${join(runDir, "daemon.log")}`);
+    expect(readdirSync(runDir).sort()).toEqual([HOLD_FILE, "daemon.log"]);
   });
 
   it("gives the daemon that stood still past the first ask once it goes on, and none beside it (A5)", async () => {

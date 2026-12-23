@@ -123,7 +123,7 @@ describe("holdRunFolder", () => {
     } catch (error) {
       message = (error as Error).message;
     }
-    expect(message).toMatch(new RegExp(`^Owlery's background process could not lock its folder: ${code}: .*\\. The folder has to stand on a disk that takes file locks, as the Mac's own does, and daemon\\.lock in it has to be a file you can write\\.$`, "u"));
+    expect(message).toMatch(new RegExp(`^Owlery's background process could not lock its folder: ${code}: .*\\. The folder has to stand on a disk that takes file locks, as the Mac's own does, and daemon\\.lock in it has to be a file you can write$`, "u"));
   });
 });
 
