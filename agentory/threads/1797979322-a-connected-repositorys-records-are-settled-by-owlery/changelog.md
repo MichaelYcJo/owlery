@@ -16,7 +16,7 @@ Issue #139: "Settle the records…" in a repository's menu keeps the directory o
 Two cases are not covered:
 
 - If Owlery's daemon ends between the opening of the issue and the commit, nothing in the window says that the issue exists.
-- If two windows carry one decision at once, and the checkout moves so that the first one's issue is opened and not written, the second window says only that the checkout moved (#1859).
+- If two windows carry one decision at once, and the first one's issue is opened and not written while the checkout moves or its record is changed, the second window says only what is wrong with the checkout, and not that an issue stands (#1859).
 
 In both, look at the repository's issues before you press again, and carry the decision with that issue's number.
 
