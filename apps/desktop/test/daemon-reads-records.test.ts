@@ -355,8 +355,9 @@ describe("the inspection after a restart of the daemon", () => {
     const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { branch: string }[] }[] };
     stored.repositories[0]!.workItems[0]!.branch = branch;
     writeFileSync(file, JSON.stringify(stored));
+    let asked = 1;
     const facts = async (c: typeof stood.c) => {
-      expect(await c.asked({ type: "readLists", requestId: 1 })).toMatchObject({ type: "done" });
+      expect(await c.asked({ type: "readLists", requestId: asked++ })).toMatchObject({ type: "done" });
       const { inspection, route, roles, hotfix } = c.workItem(a.id)!;
       return { inspection: inspection?.state, route: route?.route, roles, hotfix };
     };
@@ -367,10 +368,23 @@ describe("the inspection after a restart of the daemon", () => {
 
     rmSync(a.worktree, { recursive: true });
     const c = await chainClient(await stood.start(), cleanups);
-    expect(await facts(c)).toEqual({ inspection: undefined, route: undefined, roles: null, hotfix: before.hotfix });
+    const without = { inspection: undefined, route: undefined, roles: null, hotfix: before.hotfix };
+    expect(await facts(c)).toEqual(without);
+    // A base that moves meanwhile has the prefix read again, and a later read at the same head asks git for the head's commits no more.
+    git(stood.made.repo, "commit", "--quiet", "--allow-empty", "-m", "chore: move the base");
+    expect(await facts(c)).toEqual(without);
+    const watched = watchedGit(stood.made.base);
+    expect([await facts(c), watched.calls("log")]).toEqual([without, 0]);
+    watched.stop();
     git(stood.made.repo, "worktree", "prune");
     git(stood.made.repo, "worktree", "add", "--quiet", a.worktree, branch);
-    c.messages.length = 0;
+    const head = git(a.worktree, "rev-parse", "HEAD").trim();
+    // The branch is gone at the read that finds the folder again, so nothing of its head is sent.
+    git(stood.made.repo, "update-ref", "-d", `refs/heads/${branch}`);
+    await facts(c);
+    expect(c.workItem(a.id)).toMatchObject({ id: a.id });
+    expect(c.workItem(a.id)).not.toHaveProperty("branchHead");
+    git(stood.made.repo, "update-ref", `refs/heads/${branch}`, head);
     expect(await facts(c)).toEqual(before);
   });
 
