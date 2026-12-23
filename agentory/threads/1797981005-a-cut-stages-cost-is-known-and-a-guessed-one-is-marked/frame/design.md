@@ -164,7 +164,7 @@ The work changes no flow a user follows: it adds words and amounts to texts that
   file: docs/architecture.md
   section: Measure before building
   from: Until the comparison is run, the ledger marks every cost as converted unless the session's login names an API key ([Agent adapters](#agent-adapters)).
-  to: Until the comparison is run, the ledger marks every cost as converted unless the session's login names an API key ([Agent adapters](#agent-adapters)). A cost for which Claude Code names no price table is marked as a guess beside that.
+  to: Until the comparison is run, the ledger marks every cost as converted unless the session's login names an API key ([Agent adapters](#agent-adapters)). A cost for which Claude Code names the price table `unknown` is marked as a guess beside that.
 - change
   file: docs/architecture.ko.md
   section: 만들기 전에 잴 것
