@@ -222,6 +222,13 @@ describe("the settle the daemon starts in a release's close", () => {
       expect([run.said().filter((says) => says.startsWith("Waits for the work")), shipped()]).toEqual([[], ["merged 92"]]);
     });
 
+    /** The work item 2 as the newest lists carry it once its pull request reads merged there. */
+    const listedMerged = ({ run }: Beside) =>
+      run.c.until(() => {
+        const lists = run.c.messages.filter((m) => m.type === "inbox").at(-1);
+        return lists?.workItems.find(({ id, pullRequest }) => id === 2 && pullRequest?.state === "merged");
+      });
+
     /** What the close says while it waits for the work item 2 once the watch stored its pull request closed. */
     const WAITS_CLOSED = WAITS_2.replace("#1002 open", "#1002 closed without a merge");
 
@@ -253,7 +260,9 @@ describe("the settle the daemon starts in a release's close", () => {
       gone(beside);
       await readsMore();
       expect(shipped()).toEqual([]);
+      // GitHub's list still names it open, so the watch alone stores the merge.
       w.set("merged-1002", w.tip);
+      await listedMerged(beside);
       w.closePull(1002, true);
       await run.release((release) => release.state === "closed");
       expect(shipped()).toEqual(["merged 92"]);
@@ -266,12 +275,6 @@ describe("the settle the daemon starts in a release's close", () => {
       change(store.repositories[0]!.workItems.find(({ id }) => id === 2)!);
       writeFileSync(stored, JSON.stringify(store), { mode: 0o600 });
     }
-    /** The work item 2 as the newest lists carry it once its pull request reads merged there. */
-    const listedMerged = ({ run }: Beside) =>
-      run.c.until(() => {
-        const lists = run.c.messages.filter((m) => m.type === "inbox").at(-1);
-        return lists?.workItems.find(({ id, pullRequest }) => id === 2 && pullRequest?.state === "merged");
-      });
 
     it.each<[string, (w: World) => void]>([
       ["in its routing", () => undefined],
