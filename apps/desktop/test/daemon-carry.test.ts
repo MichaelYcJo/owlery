@@ -195,8 +195,13 @@ describe("the carry of a reversed decision", () => {
     expect([opened().length, head() === commit]).toEqual([1, false]);
   });
 
-  it("opens no second issue for a carry that waited behind one whose issue was opened and not written, or may stand, and tells it of the first (A8, A9)", async () => {
-    const { repo, gh, c, stands, press, opened, untouched } = await kept();
+  it("opens no second issue for a carry that waited behind one whose issue was opened and not written, or may stand, and tells it of the first, and opens one for another decision that waited there (A8, A9)", async () => {
+    const { repo, gh, c, head, stands, press: pressAt, opened } = await kept();
+    const record = `${RECORD}\n${RECORD.slice(RECORD.indexOf(F), RECORD.indexOf(`${F}\n\n`)).replace("decision: 1", "decision: 3")}${F}\n`;
+    writeFileSync(join(repo, PATH), record);
+    git(repo, "commit", "--quiet", "--all", "-m", "docs: a third decision");
+    const untouched = [head(), "", record];
+    const press = (requestId: number, more: Record<string, unknown> = {}) => pressAt(requestId, { commit: untouched[0], ...more });
     standIn(join(repo, ".git/hooks/pre-commit"), "echo 'the hook refuses the carry' >&2\nexit 1");
     const first = "Another carry of this decision ran first, so this one opened no issue: ";
     gh.answer("issue create", { out: `${URL}\n`, wait: true });
@@ -204,18 +209,20 @@ describe("the carry of a reversed decision", () => {
     await until(() => (opened().length === 1 ? true : undefined), "the first carry's gh to start");
     c.send(press(3));
     c.send(press(4));
+    c.send(press(7, { decision: 3 }));
     gh.go("issue create");
+    expect((await carried(c, 7)).unwritten).toBe("the hook refuses the carry");
     expect((await carried(c, 2)).unwritten).toBe("the hook refuses the carry");
     const says = `${first}the first opened issue #12, ${URL}, and its commit was not made. Carry to #12.`;
     expect([await refused(c, 3), await refused(c, 4)]).toEqual([says, says]);
-    expect([opened().length, stands()]).toEqual([1, untouched]);
+    expect([opened().length, stands()]).toEqual([2, untouched]);
     gh.answer("issue create", { out: "", sleep: 1 });
     c.send(press(5));
-    await until(() => (opened().length === 2 ? true : undefined), "the third press's gh to start");
+    await until(() => (opened().length === 3 ? true : undefined), "the third press's gh to start");
     c.send(press(6));
     const unanswered = await refused(c, 5);
     expect(unanswered).toMatch(/^gh issue create printed no address of an issue, so GitHub may hold the issue/u);
-    expect([await refused(c, 6), opened().length]).toEqual([`${first}${unanswered}`, 2]);
+    expect([await refused(c, 6), opened().length]).toEqual([`${first}${unanswered}`, 3]);
   });
 
   it("ends the gh under way where the daemon closes, and leaves the record as it stood and a carry that waits unstarted (A7)", async () => {
