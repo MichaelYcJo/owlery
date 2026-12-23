@@ -125,6 +125,19 @@ describe("the copy made in a store that holds none", () => {
     expect(copyOf(given.store)).toEqual(copy);
   });
 
+  it("holds what the store keeps at a path where the commit holds something else: a link, dangling or not, a file or a folder in place of a file, and a file in place of a link or of a folder (R5)", async () => {
+    const mine = "agentory/threads/1-work";
+    const commit = committed({ ...directory("1-work", BRANCH, 7), [`${mine}/to-link.md`]: "a file\n", [`${mine}/to-dangling.md`]: "a file\n", [`${mine}/to-folder`]: "a file\n", [`${mine}/to-file/inner.md`]: "in a folder\n" }, () => symlinkSync("routing.md", join(made.repo, mine, "from-link.md")));
+    // As the archive writes it: git gives a file a folder took the place of, and a file of a folder a file took the place of, as deleted.
+    const given = store(commit, { [`${mine}/to-folder/kept.md`]: "kept\n", [`${mine}/to-file`]: "kept\n", [`${mine}/from-link.md`]: "kept\n" }, { deleted: [`${mine}/to-folder`, `${mine}/to-file/inner.md`] });
+    symlinkSync("routing.md", join(given.store, STORE_FILES, mine, "to-link.md"));
+    symlinkSync("nowhere.md", join(given.store, STORE_FILES, mine, "to-dangling.md"));
+    const said = logged();
+    expect(await archivedRecords([given])).toEqual([{ record: mine, issue: issueNamed(7) }]);
+    expect(copyOf(given.store)).toEqual({ "from-link.md": "kept\n", "issue.md": issueText(7), "routing.md": ROUTING, "to-dangling.md": "-> nowhere.md", "to-file": "kept\n", "to-folder/kept.md": "kept\n", "to-link.md": "-> routing.md" });
+    expect(said).toEqual([]);
+  });
+
   it("is made beside what a start left that ended in the middle of one, and takes nothing from it", async () => {
     const given = store(whole);
     mkdirSync(join(given.store, `${STORE_RECORD}.new`, "agentory/threads/1-work"), { recursive: true });

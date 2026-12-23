@@ -11,7 +11,7 @@
 // The read stands under the one limit of the start's reads
 // (`start-reads.ts#readAtStart`): a store whose read was cut there has no
 // record until a later start reads it.
-import { readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
@@ -56,6 +56,16 @@ function namesIn(folder: string): string[] {
     return readdirSync(join(folder, THREADS));
   } catch {
     return [];
+  }
+}
+
+/** Whether anything stands at the path, a link that leads nowhere among it. */
+function stands(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -119,7 +129,8 @@ export async function madeRecord({ store, manifest, branch: stored }: EarlierSto
   const [only] = found;
   if (found.length !== 1 || only === undefined) return UNREAD;
   const record = `${THREADS}/${only}`;
-  const inside = [...files].filter(([path]) => path.startsWith(`${record}/`) && !path.startsWith(`${record}/${SHOTS_FOLDER}/`));
+  // What the store keeps at a path is copied over these files, and a link is not copied over a file that stands, so the commit's file is left out there.
+  const inside = [...files].filter(([path]) => path.startsWith(`${record}/`) && !path.startsWith(`${record}/${SHOTS_FOLDER}/`) && !stands(join(kept, path)));
   const bytes = await bytesOf(repo, inside.map(([, object]) => object), signal);
   const keptIssue = textIn(kept, `${record}/${ISSUE_FILE}`);
   const issue = issueOf(keptIssue === undefined ? bytes.get(files.get(`${record}/${ISSUE_FILE}`) ?? "")?.toString("utf8") : keptIssue);
