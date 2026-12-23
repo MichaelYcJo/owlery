@@ -28,6 +28,11 @@ With the four numbers below, all nine cases of the file passed in a clone at the
 
 In the line after them, `all.slice(570)` becomes `all.slice(576)`.
 
+```aicd
+verdict: fixed ec597f594
+answer: the two counts are 594, and the proposal shots start at 576, so the case counts both views; its file passes, nine cases of nine.
+```
+
 ## Confirmations
 
 What matched: the three resolutions. Compared word by word against the merge base, each file holds what this work added and what #139 added, and nothing else: `workflowDrafts` and `carry` in the handlers' table and in what is wired to it, and in `apps/desktop/test/screenshots.ts` both views in `VIEWS` and both phrases in the sentence over it.
