@@ -49,10 +49,28 @@ The work has no handover: it has one phase, and it changes no format, field or m
 
 ## Rule changes
 
-| Rule | Document |
-|---|---|
-| Add: what a pane's process printed reaches the pane however soon the process ends and however late the daemon reads, since the process holds its terminal until then. The grounds name the 0.6 s macOS waits at a terminal's last close, the daemon's own close that was the last one, and the resume a kill sends. The rule ends with a check line that names `apps/desktop/test/pty.test.ts` | `docs/architecture.md`, *Overall layout*, after the rule that a pane's ended process leaves no pseudo-terminal open; `docs/architecture.ko.md`, *전체 구성*, at the same place |
-| Change: the rule that a pane's ended process leaves no pseudo-terminal open says that the patch follows node-pty's later source for the closes it names, and not for the helper's open of `/dev/tty`, which is this repository's own | the same two documents and headings, in that rule |
+- change
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  from: node-pty의 이후 소스가 닫는 방식과 같습니다.
+  to: node-pty의 이후 소스가 닫는 방식과 같습니다. 다음 규칙이 말하는 spawn helper의 `/dev/tty` 열기는 그 소스에서 온 것이 아니라 이 저장소가 더한 것입니다.
+- add
+  file: docs/architecture.ko.md
+  section: 전체 구성
+  to: check: apps/desktop/test/pty.test.ts
+
+    - **칸의 프로세스가 출력한 것은 프로세스가 아무리 빨리 끝나고 데몬이 아무리 늦게 읽어도 칸에 닿습니다. 그때까지 프로세스가 자기 터미널을 쥐고 있기 때문입니다.** macOS는 터미널의 마지막 close에서 읽는 쪽을 0.6초 기다린 뒤 아무도 읽지 않은 것을 버립니다. 데몬은 칸을 시작하자마자 터미널 반대쪽의 자기 사본을 닫는데, 그때 명령이 이미 끝나 있으면 그 close가 마지막이었습니다. 데몬은 그 0.6초 동안 close 안에 서 있어서 읽을 수 없었고, 출력은 사라졌습니다. 그래서 패치의 spawn helper가 명령이 되기 전에 `/dev/tty`를 열었다 닫습니다. 그러면 macOS는 칸의 세션을 터미널을 쓰는 쪽으로 세고, 프로세스의 종료는 출력이 읽힐 때까지 기다립니다. 이 열기가 실패해도 명령은 시작되며, 그때는 출력을 잃을 수 있습니다. 사람이 Control-S로 멈춘 터미널은 읽는 쪽에 아무것도 주지 않으므로, kill은 Control-Q도 써서 출력을 다시 흐르게 하고, 닫은 칸의 프로세스는 hangup을 무시하지 않는 한 끝납니다. kill 직전에 누른 키는 kill보다 늦게 닿을 수 있어서, 그때 누른 Control-S는 출력을 다시 멈추고 프로세스를 붙들어 둘 수 있습니다(이슈 #1876). 칸의 프로그램은 Control-Q가 아무것도 다시 흐르게 하지 못하도록 터미널을 설정할 수 있습니다. 예를 들어 `ixany`를 끈 채 `ixon`을 끄거나, 시작 문자를 다른 것으로 바꾸거나, 터미널이 더 받지 못할 때까지 입력을 읽지 않는 경우입니다. 그러면 읽을 출력이 남은 프로세스는 다른 무엇이 출력을 다시 흐르게 하거나 데몬이 끝날 때까지 기다립니다. 출력이 멈춘 채 명령이 스스로 끝났는데 아직 읽히지 않은 출력이 남아 있으면, 키를 눌러 출력이 다시 흐를 때까지 칸이 열려 있습니다. 칸의 프로세스가 끝난 뒤에 백그라운드 프로세스가 출력한 것은 이 규칙이 다루지 않습니다.
+- change
+  file: docs/architecture.md
+  section: Overall layout
+  from: The repository patches that version (`patches/`) the way node-pty's later source closes them.
+  to: The repository patches that version (`patches/`) the way node-pty's later source closes them. The patch's open of `/dev/tty` in the spawn helper, which the next rule states, is this repository's own and not from that source.
+- add
+  file: docs/architecture.md
+  section: Overall layout
+  to: check: apps/desktop/test/pty.test.ts
+
+    - **What a pane's process printed reaches the pane however soon the process ends and however late the daemon reads, since the process holds its terminal until then.** At a terminal's last close macOS waits 0.6 s for a reader and then discards what nobody has read. The daemon closes its copy of the terminal's other end right after a start, and where the command had ended by then, that close was the last one. The daemon stood in it for the 0.6 s, so it could not read, and the output was gone. So the patch's spawn helper opens and closes `/dev/tty` before it becomes the command. macOS then counts the pane's session as a user of the terminal, and the process's exit waits until its output is read. Where that open fails, the command starts all the same, and its output can be lost. A terminal a person stopped with Control-S gives a reader nothing, so a kill also writes Control-Q, which resumes the output, and the process of a closed pane ends where it takes the hangup. A key typed just before a kill can land after it, so a Control-S typed then can stop the output again and hold the process (issue #1876). A program can set its terminal so that Control-Q resumes nothing: with `ixany` off, for example, by turning `ixon` off, by naming another start character, or by leaving its input unread until the terminal takes no more. A process with output left to read then waits until something else resumes the output or the daemon ends. A command that ends by itself while its output is stopped, with some of it still unread, leaves the pane open until a key resumes the output. Output that a background process prints after the pane's own process has ended is outside this rule.
 
 ## Removes
 
