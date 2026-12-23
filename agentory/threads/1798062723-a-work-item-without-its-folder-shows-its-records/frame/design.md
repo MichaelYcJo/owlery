@@ -69,6 +69,11 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
   to: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts apps/desktop/test/branch-record.test.ts apps/desktop/test/daemon-branch-record.test.ts
 - change
   file: docs/architecture.ko.md
+  section: 기록은 저장소에 커밋합니다
+  from: 그 뒤집기를 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본의 기록을 GitHub이 머지한 head의 기록과 견줍니다.
+  to: 그 뒤집기를 커밋한 브랜치를 읽는 settle이 없기 때문입니다.** 작업의 PR이 머지된 것으로 읽히면 데몬은 워크트리의 기록을, 보관이 폴더를 지웠으면 보관 장소에 있는 복사본의 기록을 GitHub이 머지한 head의 기록과 견줍니다. 폴더가 없고 데몬이 읽을 보관 장소도 없으면 데몬이 마지막으로 읽은 기록을 견주고, 브랜치를 읽으면 그 기록으로 바뀝니다. 이때는 폴더가 있는 동안 머지된 커밋을 읽어 둔 경우에만 견줍니다.
+- change
+  file: docs/architecture.ko.md
   section: 순서는 코드가, 판단은 orchestrator가
   from: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-issue.test.ts
   to: apps/desktop/test/daemon-release-milestones.test.ts apps/desktop/test/release-take-on.test.ts apps/desktop/test/milestones.test.ts apps/desktop/test/daemon-releases.test.ts apps/desktop/test/view-release.test.ts apps/desktop/test/daemon-archived-issue.test.ts apps/desktop/test/branch-record.test.ts
@@ -82,6 +87,11 @@ The work changes no flow a user follows: a menu loses two entries that reach no 
   section: Records are committed to the repository
   from: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts
   to: apps/desktop/test/decision-record-text.test.ts apps/desktop/test/record-blocks-text.test.ts apps/desktop/test/branch-record.test.ts apps/desktop/test/daemon-branch-record.test.ts
+- change
+  file: docs/architecture.md
+  section: Records are committed to the repository
+  from: **A reversal the merged commit does not hold is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree, or in the copy the store of an archive that removed the folder holds, with the record at the head GitHub merged.
+  to: **A reversal the merged commit does not hold is carried from the work item's view, since no settle reads the branch it is committed on.** Where a work item's pull request reads merged, the daemon compares the record in the worktree, or in the copy the store of an archive that removed the folder holds, with the record at the head GitHub merged. Where the folder is gone and the daemon reads no such store, the record it compares is the one it last held, which a read of the branch replaces, and it compares only where it read the merged commit while the folder stood.
 - change
   file: docs/architecture.md
   section: Code runs the order, the orchestrator judges
