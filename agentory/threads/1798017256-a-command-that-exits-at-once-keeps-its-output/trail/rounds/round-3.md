@@ -30,6 +30,11 @@ docs/architecture.ko.md, after "... 닫은 칸의 프로세스는 hangup을 무�
   kill 직전에 누른 키는 kill보다 늦게 닿을 수 있어서, 그때 누른 Control-S는 출력을 다시 멈추고 프로세스를 붙들어 둘 수 있습니다(이슈 #1876).
 ```
 
+```aicd
+verdict: fixed 928b845e6
+answer: The finding holds. Both editions of the rule take the record's sentence, which names issue #1876, where the late write of a typed key is to be repaired. The fix is two sentences and no code, so no round follows it and the inspection confirms the close.
+```
+
 ## Confirmations
 
 ```aicd
