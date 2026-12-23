@@ -86,16 +86,18 @@ describe("the screenshots' links in the pull request stage's bodies", () => {
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     expect((await c.chain(a.id, "stopped")).says).toContain(`The pull request stage failed: the body leaves a screenshot the work item committed without its link: it holds no link to \`${view}\``);
-    expect(gh.calls().slice(listed).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list"]);
+    // The first four are the read of the stored pull request at the turn of the round, the gate, the inspection and the stage.
+    expect(gh.calls().slice(listed).map((call) => call.slice(0, 2).join(" "))).toEqual([...Array<string>(4).fill("pr view"), "pr list"]);
 
     dropping.last = false;
     const before = gh.calls().length;
     c.messages.length = 0;
     expect(await c.startChain(a.id)).toBe("done");
     await c.chain(a.id, "rested");
+    // The stage alone is left, so the stored pull request is read once before it.
     const later = head(a.worktree);
-    expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr list", "pr edit", "pr view"]);
-    const edited = gh.bodies()[before + 1] ?? "";
+    expect(gh.calls().slice(before).map((call) => call.slice(0, 2).join(" "))).toEqual(["pr view", "pr list", "pr edit", "pr view"]);
+    const edited = gh.bodies()[before + 2] ?? "";
     expect(edited).toBe(`${edited.slice(0, edited.indexOf(`${BACK_CLOSE}\n`))}${BACK_CLOSE}\n\n${sectionAt(later, [board, view])}\n\nA person's line below.\n`);
     expect(await unlinkedShots(a.worktree, later, DIRECTORY, edited)).toEqual([]);
   });
