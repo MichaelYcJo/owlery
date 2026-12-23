@@ -7,6 +7,7 @@ import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item"
 import { type WrittenChain, chainRead, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
 import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, drawnNextId, idAbove, readStateFile } from "./state-file";
+import { type Gone, type Known, type Names, UnknownFields } from "./unknown-fields";
 import { isPorts } from "./worktree-ports";
 import { repositoryOfSync } from "./worktree-repository";
 import { DAEMON_STOPPED, isWorktreeSetup, setupOf } from "./worktree-setup";
@@ -275,16 +276,63 @@ function setupRead(setup: WorktreeSetup | null | undefined): WorktreeSetup | nul
 /** What the store says of a `repositories.json` it could not read (`state-file.ts#asideSays`). */
 const WORDS: AsideWords = { what: "its list of repositories", did: "started with none", lost: "no change to the repositories" };
 
-/** What the store takes of its file: the repositories, and the counts where the file states them. */
+/** The fields this build knows beside the repositories, and of a repository, of a group and of a work item (`unknown-fields.ts#UnknownFields`). */
+const FILE_FIELDS: Names<Stored> = { nextWorkItemId: true, nextRepositoryId: true, nextGroupId: true, nextRequestId: true, repositories: true };
+const REPOSITORY_FIELDS: Names<StoredRepository> & { paneChain: Gone } = { id: true, folder: true, name: true, icon: true, defaultBase: true, hidden: true, addedAt: true, groups: true, workItems: true, accountId: true, personMerges: true, hotfixPullRequests: true, hotfixMerges: true, settlesReleases: true, paneChain: "gone" };
+const GROUP_FIELDS: Names<Group> = { id: true, name: true };
+const WORK_ITEM_FIELDS: Names<StoredWorkItem> = { id: true, title: true, branch: true, ownsBranch: true, worktree: true, createdAt: true, baseCommit: true, baseBranch: true, pinned: true, muted: true, groupId: true, archivedAt: true, setup: true, chain: true, pullRequest: true, accountId: true, worktreeSize: true, route: true, request: true, routeChange: true, ports: true };
+/** The fields this build knows of each inner value, a value the store replaces whole. */
+const SETUP_FIELDS: Known<WorktreeSetup> = { copied: true, copiedCount: true, failedCopies: { path: true, why: true }, command: true, paneId: true, state: true, exitCode: true, failure: true, startedAt: true, endedAt: true, takenReady: true };
+const CHAIN_FIELDS: Known<Chain> & { reviewedAt: Gone } = {
+  state: true,
+  says: true,
+  stages: { kind: true, round: true, state: true, failure: true, startedAt: true, endedAt: true, headlessId: true, refusals: true, gate: { command: true, check: true, exitCode: true, output: true, waits: true }, pid: true, session: { id: true, account: { id: true, name: true } }, reached: true },
+  since: true,
+  atEnd: true,
+  waits: true,
+  resumesAt: true,
+  reviewedAt: "gone",
+};
+const PULL_REQUEST_FIELDS: Known<PullRequest> = {
+  number: true,
+  url: true,
+  state: true,
+  head: true,
+  pushed: true,
+  checks: true,
+  list: { name: true, state: true, link: true, startedAt: true },
+  listCount: true,
+  readAt: true,
+  failure: true,
+  rewriteFailure: true,
+  base: true,
+  draft: true,
+  held: true,
+  changesHold: true,
+  releaseHold: true,
+  mergeState: { mergeable: true, status: true },
+  failedChecks: { name: true, link: true, startedAt: true, head: true, since: true, output: true, title: true, taken: true },
+  inspectionCheck: { state: true, link: true },
+  testRunner: { name: true, state: true },
+  mergeCommit: true,
+  comments: { kind: true, id: true, author: true, bot: true, review: true, place: { path: true, lines: { first: true, last: true }, side: true, commit: true, outdated: true, resolved: true }, url: true, written: true, since: true, words: true, taken: true },
+};
+const SIZE_FIELDS: Known<WorktreeSize> = { kilobytes: true, measuredAt: true };
+const ROUTE_FIELDS: Known<StoredRoute> = { route: true, destination: true, answeredAt: true, in: true };
+const ROUTE_CHANGE_FIELDS: Known<RouteChange> = { grounds: true, at: true };
+const PORTS_FIELDS: Known<WorkItemPorts> = { first: true, count: true };
+const HOTFIX_FIELDS: Known<HotfixPullRequest> = { workItemId: true, branch: true, number: true, url: true, at: true };
+
+/** What the store takes of its file: the whole object with the counts where the file states them, or null where it holds the list alone, and the repositories. */
 interface Read {
-  counts: Counts | null;
+  whole: WrittenCounts | null;
   repositories: WrittenRepository[];
 }
 
 /** The store's reading of its file (`state-file.ts#Reading`): a store with its counts, or the list alone that a build before the counts wrote. It takes nothing of any other value, the counts it may state among them. */
 function storeRead(value: unknown): Taken<Read> {
-  if (isStored(value)) return { taken: { counts: countsOf(value), repositories: value.repositories }, unread: false };
-  if (Array.isArray(value) && value.every(isStoredRepository)) return { taken: { counts: null, repositories: value }, unread: false };
+  if (isStored(value)) return { taken: { whole: value, repositories: value.repositories }, unread: false };
+  if (Array.isArray(value) && value.every(isStoredRepository)) return { taken: { whole: null, repositories: value }, unread: false };
   return { taken: null, unread: true };
 }
 
@@ -324,6 +372,14 @@ function storeRead(value: unknown): Taken<Read> {
  * account set, and a repository's `paneChain`, which a build that kept a
  * person's choice of a chain wrote, is read as nothing.
  *
+ * A field that this build does not know, of a file the store reads, is in
+ * none of the store's objects, and each write puts it back
+ * (`unknown-fields.ts#UnknownFields`): beside the counts, and in a
+ * repository, a group and a work item, for as long as the store holds that
+ * entry; and in a value the store replaces whole, as a chain or a pull
+ * request, for as long as it holds the value the file held. `paneChain` is known,
+ * so it is gone from the file at the next write.
+ *
  * Where that file does not exist, the store starts from `work-items.json`,
  * the list a build before the repositories wrote: one repository for each
  * distinct repository its work items' folders name, in the order of each
@@ -341,6 +397,8 @@ function storeRead(value: unknown): Taken<Read> {
 export class RepositoryStore {
   private readonly held: StoredRepository[] = [];
   private readonly file: StateFile;
+  // The fields of the file read at the start that this build does not know, for each write to put back.
+  private readonly unknown = new UnknownFields();
   private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
   // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.
   private readonly cut: number[] = [];
@@ -358,7 +416,10 @@ export class RepositoryStore {
     this.file = new StateFile(runDir, FILE);
     if (runDir === undefined) return;
     const read = this.file.start(storeRead, (refused) => asideSays(WORDS, refused), this.now);
-    if (read !== null && read.counts !== null) this.counts = read.counts;
+    if (read !== null && read.whole !== null) {
+      this.counts = countsOf(read.whole);
+      this.unknown.keepBeside(read.whole, FILE_FIELDS);
+    }
     this.awaited = this.file.keptStands();
     this.unreadAt = this.file.keptAt();
     // Drawn beside an unread file, so no id given now is one it gave, or one it gives once the person puts it back. A group's id is read with its repository or its work item, whose own id is new, so its count is not drawn.
@@ -374,10 +435,11 @@ export class RepositoryStore {
       this.file.renew(() => this.text(), drawn);
       return;
     }
-    // Only the fields of the store, whatever else the file's entries carry.
-    for (const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases } of read.repositories) {
+    // The store's objects hold only its own fields. Those the file holds beside them are kept apart (`keepUnknown`).
+    for (const written of read.repositories) {
+      const { id, folder, name, icon, defaultBase, hidden, addedAt, groups, workItems, accountId, personMerges, hotfixPullRequests, hotfixMerges, settlesReleases } = written;
       for (const item of workItems) if (item.chain?.state === "running") this.cut.push(item.id);
-      this.held.push({
+      const repository: StoredRepository = {
         id,
         folder,
         name,
@@ -392,10 +454,38 @@ export class RepositoryStore {
         ...(hotfixPullRequests === undefined || hotfixPullRequests.length === 0 ? {} : { hotfixPullRequests: hotfixPullRequests.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
         ...(hotfixMerges === undefined || hotfixMerges.length === 0 ? {} : { hotfixMerges: hotfixMerges.map(({ workItemId, branch, number, url, at }) => ({ workItemId, branch, number, url, at })) }),
         ...(settlesReleases === true ? { settlesReleases } : {}),
-      });
+      };
+      this.held.push(repository);
+      this.keepUnknown(repository, written);
     }
     // A file with no counts, and one whose counts stand below an id it holds, gives no id twice either.
     this.countPast();
+  }
+
+  /**
+   * Keeps what the file holds of a repository that this build does not know:
+   * the fields of the repository, of its groups and of its work items, and
+   * each inner value that holds one. The load gives each list the entries of
+   * the file's in the file's order. A chain and a setup that the load read as
+   * ended, where the file held them running, are other values than the file's,
+   * so nothing of those is kept.
+   */
+  private keepUnknown(repository: StoredRepository, written: WrittenRepository): void {
+    this.unknown.keepEntry(repository, written, REPOSITORY_FIELDS);
+    repository.groups.forEach((group, at) => this.unknown.keepEntry(group, written.groups[at]!, GROUP_FIELDS));
+    repository.hotfixPullRequests?.forEach((entry, at) => this.unknown.keepValue(entry, written.hotfixPullRequests?.[at], HOTFIX_FIELDS));
+    repository.hotfixMerges?.forEach((entry, at) => this.unknown.keepValue(entry, written.hotfixMerges?.[at], HOTFIX_FIELDS));
+    repository.workItems.forEach((item, at) => {
+      const { setup, chain, pullRequest, worktreeSize, route, routeChange, ports } = written.workItems[at]!;
+      this.unknown.keepEntry(item, written.workItems[at]!, WORK_ITEM_FIELDS);
+      if (item.setup?.state === setup?.state) this.unknown.keepValue(item.setup, setup, SETUP_FIELDS);
+      if (item.chain?.state === chain?.state) this.unknown.keepValue(item.chain, chain, CHAIN_FIELDS);
+      this.unknown.keepValue(item.pullRequest, pullRequest, PULL_REQUEST_FIELDS);
+      this.unknown.keepValue(item.worktreeSize, worktreeSize, SIZE_FIELDS);
+      this.unknown.keepValue(item.route, route, ROUTE_FIELDS);
+      this.unknown.keepValue(item.routeChange, routeChange, ROUTE_CHANGE_FIELDS);
+      this.unknown.keepValue(item.ports, ports, PORTS_FIELDS);
+    });
   }
 
   /** The work items whose chain the store's load read `running`, which the daemon's end cut: the load read each as stopped (`chain/store.ts#chainRead`), and the daemon starts each again (`daemon-chain-start.ts#ChainStartSubject.resumeCut`). It does not change after the load. */
@@ -687,9 +777,9 @@ export class RepositoryStore {
     this.told.push(listener);
   }
 
-  /** The whole store as its file holds it. */
+  /** The whole store as its file holds it, with what the file it read held that this build does not know. */
   private text(): string {
-    return JSON.stringify({ ...this.counts, repositories: this.held } satisfies Stored);
+    return this.unknown.text({ ...this.counts, repositories: this.held } satisfies Stored);
   }
 
   private write(): void {
