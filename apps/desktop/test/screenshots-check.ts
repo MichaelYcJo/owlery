@@ -76,7 +76,7 @@ export function readsTheFailure(call: string): boolean {
 const APART_FILE = (): string => join(app.userData, "run", "sample-gh.inspection-failed");
 /** The description the stand-in gives of that status, which is the failed run's title. */
 const APART_TITLE = "1 refusal: gaps.md names no one who must answer its first row";
-/** The sentence of the failed check with its title, under the view's foot and under the places of the approval line. */
+/** The sentence of the failed check with its title, under the head of the view's foot and under the places of the approval line. */
 const APART_SAYS = checkFailedSays(APART_TITLE);
 /** The merge button's sentence while the two answers stand apart, up to what GitHub and the reviews add. */
 const APART_MERGE = `Merges pull request #${String(PULL_REQUEST_NUMBER)} into main through your gh, at the head where the inspection is cleared. ${APART_SAYS}.`;
