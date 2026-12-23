@@ -40,6 +40,11 @@ if (item.leaves) {
 
 The fix also owes the counts that name 43 and 232: `frame/design.md`, `frame/plan.md`, `changelog.md` and the last sentence of the first paragraph of *Waits* in `docs/testing.md` and `docs/testing.ko.md`.
 
+```aicd
+verdict: fixed 217896e5d
+answer: the comments of the three waits now say what each gives time to, the composed syllable, and that it stands until the person's run of #1230; the second wait of `editor-typed.test.ts` also names the commit too many it would show; `frame/questions.md` row 2 and *Out* put the two waits out of the work
+```
+
 ### 2. The new rule in the testing document calls right waits wrong: a limit that passes, and an absence, each before an act
 
 ```aicd
@@ -66,6 +71,11 @@ What the wait gives time to tells the two apart, and what follows it shows which
 둘은 그 기다림이 무엇에 시간을 주는지로 가르고, 기다림 다음에 오는 것이 그것을 보여 줍니다. 테스트의 다음 동작에 필요하거나 다음 읽기가 왔다고 단언하는 것에 올 시간을 주는 기다림은 상태를 대신하는 것이므로, 테스트는 그 상태를 기다립니다. 오면 안 되는 것에 올 시간을 주는 기다림은 시간 자체를 재며, 테스트가 붙잡고 있던 것을 먼저 놓아주고 그 뒤에 읽을 때도 같습니다. 길이 자체가 사실인 기다림도 시간을 잽니다. 제한이나 간격이 지나는 것, 두 메시지의 순서를 지키는 간격이 그렇습니다.
 ```
 
+```aicd
+verdict: fixed c2ec825d7
+answer: both editions of `docs/testing.md` and the frame say that what a wait gives time to decides, and name a limit, an interval, an order and an absence read after a release as time itself
+```
+
 ### 3. The testing document says `settled` ends once a message is handled, where it ends once the daemon has taken it
 
 ```aicd
@@ -83,6 +93,11 @@ Why it matters: `settled` sends a `start` that the daemon refuses in the same tu
 
 ```markdown
 `apps/desktop/test/daemon-run.ts#settled`는 같은 클라이언트가 앞서 보낸 것을 데몬이 받으면 끝나지만, 그 메시지가 시킨 일은 아직 끝나지 않았을 수 있고,
+```
+
+```aicd
+verdict: fixed c2ec825d7
+answer: both editions of `docs/testing.md` and the frame say that `settled` ends once the daemon has taken what the same client sent before, though what a message asked for can still be under way; 217896e5d says the same in the comment of each copy of `settled`
 ```
 
 ### 4. The case of the second read of git passes where the daemon makes no second read
@@ -109,6 +124,11 @@ else standIn(/* as it stands */);
 // daemon-inbox-reads.test.ts:108
 // The hello's read has read the branch's head and its counts, and hands them on at the release, so it holds no commit made meanwhile.
 const held = heldGit(made.base, READ_OF_THE_BRANCHES, true);
+```
+
+```aicd
+verdict: fixed 5d76c39b3
+answer: `heldGit` can run git first and hand the answer over at the release, and the case uses it; with the daemon's wait for the read under way taken out the case fails, plain and slowed, on `expected [ 'inbox', 1 ] to deeply equal [ 'inbox', 2 ]`
 ```
 
 ## Confirmations
