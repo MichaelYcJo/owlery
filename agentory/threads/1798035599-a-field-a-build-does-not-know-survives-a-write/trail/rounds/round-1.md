@@ -39,6 +39,11 @@ changelog.md, last bullet, in place of the whole bullet:
 - **A field you add by hand to a repository, a group, a work item or an account in these two files, while Owlery's daemon does not run, stays too** where Owlery does not know its name. Before, Owlery removed it at the next change.
 ```
 
+```aicd
+verdict: fixed 3c273b0a5
+answer: Both editions, the design's rule changes and the changelog take the record's wording. The code is as it was.
+```
+
 ### 2. A new value under a name the build knows is lost, and the rule says nothing of it while the changelog says Owlery keeps what it does not know
 
 ```aicd
@@ -69,6 +74,11 @@ and after the sentence that ends "어떤 값에 대한 사실은 그 값 안에 
 
 changelog.md, first bullet, in place of its bold sentence:
 **Owlery now keeps the fields it does not know in your lists of repositories and accounts.**
+```
+
+```aicd
+verdict: fixed 3c273b0a5
+answer: Both editions, the design's rule changes and the changelog's bold sentence take the record's wording. The behaviour is as it was. The two nits are taken too, in `frame/plan.md` and `routing.md`.
 ```
 
 ## Confirmations
