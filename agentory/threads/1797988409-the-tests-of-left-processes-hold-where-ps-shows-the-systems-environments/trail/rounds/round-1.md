@@ -28,6 +28,11 @@ The search printed these other statements of the fact. `apps/desktop/src/daemon/
  *   (`gate-leftovers.ts#ENVIRONMENTS_ARGS`).
 ```
 
+```aicd
+verdict: fixed b59e7ab56
+answer: the comment now says that the system hides the environment where System Integrity Protection is on, in the round's text. The round's search prints no other statement of the fact without its condition.
+```
+
 ### 2. The closing memo holds no row for the hosted `unit` jobs, which the issue asks to pass
 
 ```aicd
@@ -41,6 +46,11 @@ Why it matters: the fourth item of the issue's *Done when* is that the hosted `u
 
 ```markdown
 | The hosted `unit` jobs pass at the branch's head on the draft pull request into `main`, the last item of the issue's *Done when* | the orchestrator, from the draft's jobs, before the inspection |
+```
+
+```aicd
+verdict: fixed 9de6747d7
+answer: the table names the hosted jobs, the `app` job among them, and who reads them before the inspection.
 ```
 
 ## Confirmations
