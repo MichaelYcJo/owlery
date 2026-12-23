@@ -3,13 +3,12 @@
 // an option, as it is given the holder of keep-awake, so that its cases read
 // a machine of their own.
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, statfsSync } from "node:fs";
+import { statfsSync } from "node:fs";
 import { availableParallelism, loadavg, totalmem } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { capRefusal } from "../shared/machine";
 import type { Cap, MachineReading } from "../shared/protocol-machine";
-import { type SetAside, StateFile, type Taken, settingsSays } from "./state-file";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, settingsSays } from "./state-file";
 
 const FILE = "limits.json";
 
@@ -239,6 +238,15 @@ export class LimitsStore {
   }
 }
 
+/** What the store says of an `agent-memory.json` it could not read (`state-file.ts#asideSays`). */
+const MEMORY_WORDS: AsideWords = { what: "its measurements of the agents' memory", did: "started with none", lost: "no measurement" };
+
+/** The reading of `agent-memory.json`: the last `AGENTS_KEPT` whole numbers above 0 of its list, or the file as unread where it holds no list. */
+function measuresRead(json: unknown): Taken<number[]> {
+  if (!Array.isArray(json)) return { taken: null, unread: true };
+  return { taken: json.filter((kilobytes): kilobytes is number => typeof kilobytes === "number" && Number.isInteger(kilobytes) && kilobytes > 0).slice(-AGENTS_KEPT), unread: false };
+}
+
 /**
  * What the daemon measured of its agents: for each of the last
  * `AGENTS_KEPT` agents it read at least once, the highest resident memory
@@ -246,28 +254,26 @@ export class LimitsStore {
  * read them. They live in `agent-memory.json` in the run directory, as a
  * list, readable by the user alone, and are read at start, so they outlive
  * the daemon. A value of the file that is no whole number above 0 is left
- * out. Given no run directory, they are kept in memory alone. The agents
+ * out. A file that holds no list is kept aside at the store's start or, where
+ * it cannot be moved, never written over (`state-file.ts#StateFile`), and
+ * `setAside()` answers what became of it. Given no run directory, they are kept in memory alone. The agents
  * that live are known by a name the daemon gives them. At each reading the
  * daemon tells the store which agents live, and the store forgets the
  * others: one it forgot is a new agent where its name comes again.
  */
 export class AgentMemoryStore {
-  private kept: { kilobytes: number }[] = [];
+  private kept: { kilobytes: number }[];
   private readonly living = new Map<string, { kilobytes: number }>();
-  private readonly file: string | undefined;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, MEMORY_FILE);
-    if (this.file === undefined) return;
-    let value: unknown;
-    try {
-      value = JSON.parse(readFileSync(this.file, "utf8"));
-    } catch {
-      // Nothing was measured here, or the file is not ours.
-      return;
-    }
-    if (!Array.isArray(value)) return;
-    this.kept = value.filter((kilobytes): kilobytes is number => typeof kilobytes === "number" && Number.isInteger(kilobytes) && kilobytes > 0).slice(-AGENTS_KEPT).map((kilobytes) => ({ kilobytes }));
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, MEMORY_FILE);
+    this.kept = (this.file.start(measuresRead, (refused) => asideSays(MEMORY_WORDS, refused), now) ?? []).map((kilobytes) => ({ kilobytes }));
+  }
+
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The measures kept, the agent read first first. */
@@ -285,7 +291,7 @@ export class AgentMemoryStore {
       this.living.set(agent, measured);
       this.kept = [...this.kept, measured].slice(-AGENTS_KEPT);
     }
-    if (this.file !== undefined) writeWholeFile(this.file, JSON.stringify(this.kilobytes()));
+    this.file.write(JSON.stringify(this.kilobytes()));
     return true;
   }
 

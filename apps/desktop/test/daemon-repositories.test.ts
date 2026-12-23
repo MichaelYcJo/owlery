@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
+import type { MachineReader } from "../src/daemon/machine";
 import { git, temporaryRepository } from "./repositories";
 import { ASLEEP, FIRST_BLOCK, WORK_ITEM_FIELDS, UNSET, NO_RECORDS, NO_CHAIN, PLAIN, cleanups, daemon, client, heldGit, standingIn, runFolderWithWorkItem, onDisk, NONE_RUNNING, PROOFER, startedWith } from "./daemon-run";
 
@@ -152,11 +153,13 @@ describe("repositories", () => {
     const { base, root } = repository();
     const runDir = join(base, "run");
     mkdirSync(join(runDir, "unsaved-edits"), { recursive: true });
-    const names = ["repositories", "accounts", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9", "budgets", "limits", "stage-models", "stage-ranges", "keep-awake", "ready-worktrees"];
+    const names = ["repositories", "accounts", "releases", "line-comments", "panes", "unsaved-edits/7", "unsaved-edits/9", "budgets", "limits", "stage-models", "stage-ranges", "keep-awake", "ready-worktrees", "last-look", "record-times", "agent-memory"];
     // One file of settings reads in part, and what it reads holds.
     const texts = names.map((name) => (name === "stage-models" ? JSON.stringify({ round: "sonnet", inspection: "later" }) : "{ not json"));
     names.forEach((name, at) => writeFileSync(join(runDir, `${name}.json`), texts[at]!));
-    const options = { runDir, worktreesRoot: root, now: () => Date.UTC(2026, 10, 26, 12, 30, 5) };
+    // A daemon given no reader of the machine reads no `agent-memory.json`.
+    const machine: MachineReader = { read: () => ({ memoryBytes: 1, cores: 1, performanceCores: 1, load: 0, disk: null }), sizeOf: () => Promise.resolve(null), memoryOf: () => Promise.resolve(new Map()) };
+    const options = { runDir, worktreesRoot: root, machine, now: () => Date.UTC(2026, 10, 26, 12, 30, 5) };
     const { daemon: first, url } = await daemon(options);
     const { storeNotice, stageModels } = await (await client(url)).message("ready");
     expect(stageModels?.stages.flatMap(({ pair, personal }) => (personal === null ? [] : [[pair.stage, personal]]))).toEqual([["round", "sonnet"]]);
@@ -176,6 +179,9 @@ describe("repositories", () => {
       sentence("the model ranges you set for the stages", 10),
       sentence("your choice of when to keep the Mac awake", 11, '"While an agent works"'),
       sentence("its list of the repositories that keep a worktree ready", 12),
+      sentence("its note of when you last looked", 13, "none, so nothing is marked as changed since then"),
+      sentence("the times it first read each decision and question at", 14, "none, so the age of each starts again"),
+      sentence("its measurements of the agents' memory", 15),
     ].join(" "));
     expect(kept.map((path) => readFileSync(path, "utf8"))).toEqual(texts);
     await first.close();

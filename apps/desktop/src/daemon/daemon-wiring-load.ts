@@ -58,7 +58,7 @@ export function wireLoad(root: Wiring): void {
     personStarted: (workItemId) => parts.bringUp.personStarted(workItemId),
     chainBase: (item, directory, head, reads) => parts.chainRun.chainBase(item, directory, head, reads),
   });
-  parts.lastLook = new LastLook(options.runDir);
+  parts.lastLook = new LastLook(options.runDir, options.now);
   parts.fetches = new BaseFetches({ waitMs: options.baseFetchMs, freshMs: options.baseFreshMs, now: options.now, fetched: (repo) => void parts.ready.refresh(repo) });
   parts.stageModels = new StageModelsStore(options.runDir, options.now);
   parts.stageRanges = new StageRangesStore(options.runDir, options.now);

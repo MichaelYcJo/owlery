@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Look } from "../shared/protocol";
 import type { Inspection } from "../shared/protocol-chain";
 import type { Decision, Question, Unread } from "../shared/protocol-decisions";
@@ -7,7 +5,7 @@ import type { AskedQuestion, SessionInfo } from "../shared/protocol-sessions";
 import type { Changes, CommitInfo, FileChange, LineIs, LineState, LineWhy, WorkItem } from "../shared/protocol-work-item";
 import { chainOf, isChain } from "./chain/store";
 import { isPullRequest, pullRequestOf } from "./github";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, asideSays } from "./state-file";
 import { isWorktreeSetup, setupOf } from "./worktree-setup";
 
 const FILE = "last-look.json";
@@ -218,6 +216,9 @@ function lookOf(at: number, sessions: readonly WrittenSession[], workItems: read
   };
 }
 
+/** What the store says of a `last-look.json` it could not read (`state-file.ts#asideSays`). */
+const WORDS: AsideWords = { what: "its note of when you last looked", did: "started with none, so nothing is marked as changed since then", lost: "no later look" };
+
 /**
  * The daemon's record of when a person last looked: the time, and the
  * sessions and the work items as they were listed then. It is one record,
@@ -232,22 +233,23 @@ function lookOf(at: number, sessions: readonly WrittenSession[], workItems: read
  * or a `state` is read without it, and so is one a build before the rename to IADD
  * wrote, whose reading stands under its earlier key: that key is not read. A field a work item no longer carries, such as the
  * `permissions` a daemon before release 0.0.5 wrote, is not read, and the
- * look is read without it.
+ * look is read without it. A file that is no look is kept aside at the store's
+ * start or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`), and `setAside()` answers what became of it.
  * Given no run directory, the look is kept in memory alone.
  */
 export class LastLook {
-  private look: Look | null = null;
-  private readonly file: string | undefined;
+  private look: Look | null;
+  private readonly file: StateFile;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
-    if (this.file === undefined) return;
-    try {
-      const value: unknown = JSON.parse(readFileSync(this.file, "utf8"));
-      if (isLook(value)) this.look = lookOf(value.at, value.sessions, value.workItems);
-    } catch {
-      // No daemon has written here, or the file is not ours.
-    }
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, FILE);
+    this.look = this.file.start((json) => (isLook(json) ? { taken: lookOf(json.at, json.sessions, json.workItems), unread: false } : { taken: null, unread: true }), (refused) => asideSays(WORDS, refused), now);
+  }
+
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The look last recorded, or null where none ever was. */
@@ -258,8 +260,7 @@ export class LastLook {
   /** Replaces the look. It is held before it is written, so a write that throws leaves the daemon with the look in memory. */
   record(at: number, sessions: readonly SessionInfo[], workItems: readonly WorkItem[]): void {
     this.look = lookOf(at, sessions, workItems);
-    if (this.file === undefined) return;
     // A daemon that starts meanwhile never reads a half-written file, and a write that fails removes its partial file.
-    writeWholeFile(this.file, JSON.stringify(this.look));
+    this.file.write(JSON.stringify(this.look));
   }
 }

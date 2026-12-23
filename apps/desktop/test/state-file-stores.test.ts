@@ -1,5 +1,6 @@
 // layer: logic
-// What each store of the person's settings and of the accounts does with a
+// What each store of the accounts, of the person's settings and of the
+// daemon's own measures does with a
 // file of its own it does not read (`src/daemon/state-file.ts` holds the acts
 // they share, and `state-file.test.ts` its cases): which files it finds
 // unread, what it starts with, what it says, and the file it writes after. What
@@ -11,8 +12,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AccountStore } from "../src/daemon/accounts";
 import { BUDGETS_FILE, BudgetsStore } from "../src/daemon/budgets";
 import { KeepAwakeStore } from "../src/daemon/keep-awake";
-import { LimitsStore } from "../src/daemon/machine";
+import { LastLook } from "../src/daemon/last-look";
+import { AgentMemoryStore, LimitsStore } from "../src/daemon/machine";
 import { type Keeping, READY_FILE, ReadyFile } from "../src/daemon/ready-worktrees-file";
+import { RecordTimes } from "../src/daemon/record-times";
 import { STAGE_MODELS_FILE, StageModelsStore } from "../src/daemon/stage-models";
 import { STAGE_RANGES_FILE, StageRangesStore } from "../src/daemon/stage-ranges";
 import type { SetAside } from "../src/daemon/state-file";
@@ -149,6 +152,46 @@ const ROWS: Row[] = [
     reads: [{}, { repositories: { "/r/one": KEEPING } }, { repositories: {}, leaving: { "/w/x": "/r/one" }, later: 1 }],
     part: { json: { repositories: { "/r/one": KEEPING, "/r/two": { ...KEEPING, state: "asleep" } }, leaving: { "/w/x": "/r/one", "/w/y": 4 } }, held: { keepings: { "/r/one": KEEPING }, leaving: { "/w/x": "/r/one" } } },
     words: { what: "its list of the repositories that keep a worktree ready", did: "started with none", lost: "no change to that list" },
+  },
+  {
+    file: "last-look.json",
+    start: (runDir) => {
+      const store = new LastLook(runDir, now);
+      return { held: () => store.get(), aside: () => store.setAside(), change: () => store.record((store.get()?.at ?? 0) + 1, [], []) };
+    },
+    refuses: [[], { at: 1, sessions: [] }, { at: 1, sessions: [], workItems: [{ id: 1 }] }],
+    reads: [{ at: 1, sessions: [], workItems: [] }, { at: 1, sessions: [], workItems: [], later: 1 }],
+    words: { what: "its note of when you last looked", did: "started with none, so nothing is marked as changed since then", lost: "no later look" },
+  },
+  {
+    file: "record-times.json",
+    start: (runDir) => {
+      const store = new RecordTimes(runDir, now);
+      // The store answers a time as it is told a block, so what it holds is asked with one, at a clock that only a store with no time of the block gives back.
+      let clock = 100;
+      return {
+        held: () => [...store.since(7, [{ id: 1, state: "decided" }], 99)],
+        aside: () => store.setAside(),
+        change: () => {
+          store.drop([7]);
+          store.since(7, [{ id: 1, state: "decided" }], clock++);
+          store.flush();
+        },
+      };
+    },
+    refuses: [[], { workItems: [] }, { workItems: { 7: { 1: { state: 3, since: 5 } } } }],
+    reads: [{ workItems: {} }, { workItems: { 7: { 1: { state: "decided", since: 5, later: 1 } } }, later: 1 }],
+    words: { what: "the times it first read each decision and question at", did: "started with none, so the age of each starts again", lost: "no such time" },
+  },
+  {
+    file: "agent-memory.json",
+    start: (runDir) => {
+      const store = new AgentMemoryStore(runDir, now);
+      return { held: () => store.kilobytes(), aside: () => store.setAside(), change: () => void store.note(`pane-${String(store.kilobytes().length)}`, 700) };
+    },
+    refuses: [{ kilobytes: [700] }, 700],
+    reads: [[], [700], [700, "800", 0]],
+    words: { what: "its measurements of the agents' memory", did: "started with none", lost: "no measurement" },
   },
 ];
 
