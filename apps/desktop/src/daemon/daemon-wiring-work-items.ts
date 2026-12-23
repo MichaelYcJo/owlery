@@ -28,7 +28,7 @@ import { LedgerExportSubject } from "./daemon-ledger-export";
 /** Builds the work items and the repositories, in the order the root built them. */
 export function wireWorkItems(root: Wiring): void {
   const { options, parts } = root;
-  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead });
+  parts.lateReversals = new LateReversalsSubject({ recordsRead: root.recordsRead, storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId) });
   parts.workItems = new WorkItemsSubject(options, {
     store: parts.store,
     ledger: parts.ledger,

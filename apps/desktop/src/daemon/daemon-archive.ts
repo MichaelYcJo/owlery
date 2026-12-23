@@ -3,8 +3,9 @@
 // keeps the work in a store of the run folder before the folder goes, the
 // archive that keeps the folder, the plan of a restore and its act, which
 // puts the worktree back at its folder and runs its setup again, the
-// stores a daemon finds in its run folder at its start, the issue such a store
-// gives the daemon's readers while it stands, and the work item's
+// stores a daemon finds in its run folder at its start, the records and the
+// issue such a store gives the daemon's readers while it stands, with the copy
+// of the records made in each store that holds none, and the work item's
 // ports across them: an archive that removes the folder frees the work
 // item's block, and the restore takes one before its setup. The store itself
 // stands in `worktree-archive.ts`. The end of a work item's sessions, why
@@ -23,13 +24,13 @@ import type { WorkItemIssue } from "../shared/protocol-github";
 import type { Running } from "../shared/protocol-sessions";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { archivedIssues } from "./archived-issue";
+import { archivedRecords } from "./archived-record";
 import { ARCHIVE_CHANGED, type Removal, archivePlanChecked, archiveTaken, keptRestored, restorePlanChecked, restoreTaken } from "./archive-delete";
 import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
 import type { Held, RepositoryStore } from "./repositories";
 import type { TurnBounds } from "./turn-bounds";
-import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, storedWork } from "./worktree-archive";
+import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, type StoredRecord, storedRecord, storedWork } from "./worktree-archive";
 import { type StoredWork, placeOf } from "./worktree-loss";
 import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
 import { beginSetup } from "./worktree-setup";
@@ -57,7 +58,7 @@ export interface ArchiveUses {
   /** The acts of other subjects the archive calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "endSessions">;
   panes: Pick<PanesSubject, "startSetup">;
-  record: Pick<RecordSubject, "readRecord" | "flushTimes" | "worktreeIssue" | "takeStoredIssue">;
+  record: Pick<RecordSubject, "readRecord" | "readArchived" | "flushTimes" | "worktreeRecord">;
   turns: Pick<TurnBounds, "written">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -74,7 +75,7 @@ export interface ArchiveUses {
 }
 
 export class ArchiveSubject {
-  // The manifest of each store in the run folder, by the work item's id: a work item whose folder an archive removed, or whose restore the daemon's end cut. The stores on disk are the record, read at the daemon's start, and `issue` of an earlier build's manifest is then the issue `archived-issue.ts` read for it, here alone and not on disk.
+  // The manifest of each store in the run folder, by the work item's id: a work item whose folder an archive removed, or whose restore the daemon's end cut. The stores on disk are the record, read at the daemon's start, and what `archived-record.ts` read then of a store whose manifest names no copy of the records stands here in `record` and, where the manifest says none, in `issue`, here alone and not in the manifest on disk.
   private readonly stores = new Map<number, Manifest>();
   // The manifest of each store the daemon found at its start that belongs to no work item it lists (`recover`): it stays on disk, and no creation takes its folder's path.
   private readonly left: Manifest[] = [];
@@ -137,6 +138,12 @@ export class ArchiveSubject {
     return manifest === undefined ? undefined : (manifest.issue ?? null);
   }
 
+  /** What the store of the archive that removed the work item's folder gives of its records, or undefined where no store of the work item stands and its worktree holds them. */
+  storedRecordOf(id: number): StoredRecord | undefined {
+    const [manifest, store] = [this.stores.get(id), this.storeOf(id)];
+    return manifest === undefined || store === null ? undefined : storedRecord(store, manifest);
+  }
+
   /** What the store of an archive that removed the work item's folder keeps, as a delete's loss names it, or null where no store of it stands. */
   storedWorkOf(id: number): StoredWork | null {
     const manifest = this.stores.get(id);
@@ -174,10 +181,11 @@ export class ArchiveSubject {
    * it is left on disk, keeps its folder's path from a creation, and the log
    * names it. So is a store whose manifest does not read. A work item a
    * store belongs to holds no block, as one a daemon of an earlier build gave
-   * it at its start: its restore takes one. The issue of a store whose
-   * manifest names none is read here (`archived-issue.ts#archivedIssues`),
-   * within that read's limit, so the first lists a client is sent carry it.
-   * The removals the read leaves to
+   * it at its start: its restore takes one. The copy of the records is made
+   * here in each store that holds none (`archived-record.ts#archivedRecords`),
+   * within that read's limit, and the records of the archived work items are
+   * read once the stores are known (`daemon-record.ts#RecordSubject.readArchived`),
+   * so the first lists a client is sent carry them. The removals the read leaves to
    * the daemon, which have no bound, are queued behind it, so the daemon
    * listens once the stores are owned and before those removals end, and a
    * creation, an archive, a restore or a delete queued after waits for them.
@@ -185,11 +193,11 @@ export class ArchiveSubject {
   private async recover(): Promise<void> {
     const { archives } = this;
     if (archives === null) return;
+    const owned: Held[] = [];
     try {
       const { stores, unread, ends } = await recoverStores(archives);
       for (const end of ends) void this.queueChange(end).catch((error: unknown) => console.error(`a removal the start of the daemon left in ${archives} failed: ${error instanceof Error ? error.message : String(error)}`));
       for (const store of unread) console.error(`the archive's store ${store} does not read as this build's, so it was left as it is`);
-      const owned: Held[] = [];
       for (const manifest of stores) {
         const held = this.store.workItem(manifest.id);
         if (held === undefined || held.repository.folder !== manifest.repo || held.item.worktree !== manifest.worktree) {
@@ -205,18 +213,18 @@ export class ArchiveSubject {
       }
       const earlier = owned.flatMap(({ item }) => {
         const [manifest, store] = [this.stores.get(item.id), this.storeOf(item.id)];
-        return manifest === undefined || store === null || manifest.issue !== undefined ? [] : [{ store, manifest, branch: item.branch }];
+        return manifest === undefined || store === null || manifest.record !== undefined ? [] : [{ store, manifest, branch: item.branch }];
       });
-      for (const [at, issue] of (await archivedIssues(earlier)).entries()) {
+      for (const [at, { record, issue }] of (await archivedRecords(earlier)).entries()) {
         const manifest = earlier[at]?.manifest;
-        if (manifest !== undefined) this.stores.set(manifest.id, { ...manifest, issue });
+        if (manifest !== undefined) this.stores.set(manifest.id, { ...manifest, issue: manifest.issue === undefined ? issue : manifest.issue, ...(record === null ? {} : { record }) });
       }
-      for (const held of owned) this.record.takeStoredIssue(held);
-      // Each work item a store belongs to is listed with its folder removed and its store's issue from now on.
-      if (owned.length > 0) this.broadcastInbox();
     } catch (error) {
       console.error(`the archives' stores were not read: ${error instanceof Error ? error.message : String(error)}`);
     }
+    this.record.readArchived();
+    // Each work item a store belongs to is listed with its folder removed and its store's records from now on.
+    if (owned.length > 0) this.broadcastInbox();
   }
 
   /** The work item a request names, or the refusal. */
@@ -265,9 +273,8 @@ export class ArchiveSubject {
         if (this.store.setWorkItem(id, { archivedAt: this.stores.get(id)?.archivedAt ?? (this.options.now ?? Date.now)() }) === undefined) throw new Error(`no work item ${String(id)}`);
         // The edit belongs to a worktree an archive may remove, and an archived work item takes no hand-over, so the archive lets it go before the lists carry the archive.
         this.letGoUnsavedEdit(id);
-        // No pass reads an archived work item, so its record is read here, as it stands at the archive. A folder the archive removed holds none, so its record is the one last read, with the issue its store names.
-        if (removal === null) this.record.readRecord(held);
-        else this.record.takeStoredIssue(held);
+        // No pass reads an archived work item, so its record is read here, as it stands at the archive: in the folder, or in the copy the store holds of a folder the archive removed.
+        this.record.readRecord(held);
         this.record.flushTimes();
         // The answer first, so the client that asked knows its request was carried out when the inbox carries the archive.
         this.send(socket, { type: "done", requestId: message.requestId });
@@ -289,7 +296,7 @@ export class ArchiveSubject {
    * leave out (`archive-delete.ts#archivePlanChecked`); it ends the
    * sessions, and refuses where a pane's process outlives the wait; it reads
    * the plan once more and refuses in the same ways; it keeps the work in the
-   * store, with the issue the worktree names then, and removes the folder last, which frees the work item's block for
+   * store, with the work item's records and the issue the worktree names then, and removes the folder last, which frees the work item's block for
    * another work item.
    */
   private async removing(held: Held, running: Running, removal: Removal): Promise<void> {
@@ -307,7 +314,7 @@ export class ArchiveSubject {
     await this.turns.written(worktree);
     const plan = await read();
     if (store === null) throw new Error(plan.removable ?? ARCHIVE_CHANGED);
-    const manifest = await keepInStore(store, plan, removal.keep, { id, repo: held.repository.folder, at: (this.options.now ?? Date.now)(), issue: this.record.worktreeIssue(held) });
+    const manifest = await keepInStore(store, plan, removal.keep, { id, repo: held.repository.folder, at: (this.options.now ?? Date.now)(), ...this.record.worktreeRecord(held) });
     // The path is held for the restore from the moment the store stands.
     this.stores.set(id, manifest);
     try {
@@ -318,7 +325,8 @@ export class ArchiveSubject {
       else if (this.store.setWorkItem(id, { archivedAt: manifest.archivedAt, ports: null })) {
         // The work item stands archived with part of its folder gone, so its edit goes as at a whole archive (U7).
         this.letGoUnsavedEdit(id);
-        this.record.takeStoredIssue(held);
+        this.record.readRecord(held);
+        this.record.flushTimes();
         this.broadcastInbox();
       }
       throw error;

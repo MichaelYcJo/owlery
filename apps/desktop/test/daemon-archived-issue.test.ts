@@ -8,11 +8,14 @@
 // a restore and after a delete. Every daemon runs on a temporary repository
 // with git real, and no case reaches GitHub: a press the daemon does not
 // refuse ends at the stand-in for `gh`. Which files give the issue of an
-// earlier build's store is `archived-issue.test.ts`'s.
+// earlier build's store is `archived-record.test.ts`'s, and what the lists
+// carry of such a work item's records beside its issue is
+// `daemon-archived-record.test.ts`'s.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ISSUE_FILE } from "../src/daemon/issue-record";
+import { STORE_RECORD } from "../src/daemon/worktree-archive";
 import { releaseIssues } from "../src/renderer/view/release";
 import type { ServerMessage } from "../src/shared/protocol";
 import { answerTo, archiveRemoving, issueNamed, issueText, restorePlanOf } from "./daemon-archive-cases";
@@ -66,7 +69,7 @@ const newest = (c: Client): Listed => c.messages.filter((m): m is Listed => m.ty
 const refused = async (c: Client, number: number): Promise<boolean> => ((await answerTo(c, { type: "takeOnIssues", release: 1, issues: [number] })) as { message?: string }).message === refusal(number);
 
 describe("the issue of a work item whose folder an archive removed", () => {
-  it("counts for the release's row and the refusal of a press, before and after a restart, with the branch deleted, also for a store whose manifest an earlier build wrote, in which the start writes nothing (A1, A2, A5)", async () => {
+  it("counts for the release's row and the refusal of a press, before and after a restart, with the branch deleted, also for a store an earlier build wrote, whose manifest the start leaves as it is (A1, A2, A5)", async () => {
     const { repo, d, c, start, workItem, manifest } = await releasing();
     expect(await refused(c, 7)).toBe(true);
     expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
@@ -80,8 +83,9 @@ describe("the issue of a work item whose folder an archive removed", () => {
     expect([itemOf(second.ready, workItem.id)?.issue, offered(second.ready), await refused(second.c, 7)]).toEqual([issueNamed(7), [8, 9], true]);
     await second.d.close();
 
-    // The manifest as an earlier build wrote it.
-    const { issue: _issue, ...earlier } = JSON.parse(readFileSync(manifest, "utf8")) as Record<string, unknown>;
+    // The store as an earlier build wrote it.
+    rmSync(join(manifest, "..", STORE_RECORD), { recursive: true });
+    const { issue: _issue, record: _record, ...earlier } = JSON.parse(readFileSync(manifest, "utf8")) as Record<string, unknown>;
     writeFileSync(manifest, JSON.stringify(earlier));
     const third = await start();
     expect([itemOf(third.ready, workItem.id)?.issue, offered(third.ready), await refused(third.c, 7)]).toEqual([issueNamed(7), [8, 9], true]);
@@ -103,10 +107,8 @@ describe("the issue of a work item whose folder an archive removed", () => {
     expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
     writeFileSync(join(withDirectory(workItem), ISSUE_FILE), issueText(8));
     expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: (await restorePlanOf(c, workItem.id)).stamp, setupCommand: null })).toMatchObject({ type: "error" });
-    // A decision written there has the daemon read the folder's record again.
-    expect(d.decided(workItem.id, { kind: "scope", says: "Leave the phone out.", grounds: "docs/roadmap.md." })).toMatchObject({ says: "Leave the phone out." });
-    const decided = await c.message("inbox", (m) => itemOf(m, workItem.id)?.decisions.length === 1);
-    expect([offered(decided), await refused(c, 7), await refused(c, 8)]).toEqual([[8, 9], true, false]);
+    expect(await answerTo(c, { type: "readLists" })).toMatchObject({ type: "done" });
+    expect([offered(newest(c)), await refused(c, 7), await refused(c, 8)]).toEqual([[8, 9], true, false]);
     await d.close();
     const { c: later, ready } = await start();
     expect([offered(ready), await refused(later, 7), await refused(later, 8)]).toEqual([[8, 9], true, false]);

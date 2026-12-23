@@ -1,17 +1,19 @@
 // layer: process
-// The issue of an archived work item whose store an earlier build wrote
-// (`src/daemon/archived-issue.ts`, #1706, `frame/design.md` H2, A6 to A8):
+// The records of an archived work item whose store holds no copy of them
+// (`src/daemon/archived-record.ts`, `src/daemon/record-at-commit.ts`; #1878,
+// `frame/design.md` H1, H2, R5 and R6, and #1706, A6 to A8): the copy the read
+// makes and what it holds, a store it was made in before, what makes none,
 // the kept files before the archived commit, the paths the manifest names as
 // deleted, the branch that finds the directory, the directories that name it,
 // a repository or a commit that cannot be read, the limit of the read, and
 // the places of the reads each repository has. Every case reads one
 // repository whose archived commits no branch holds, and starts no daemon.
-import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type EarlierStore, archivedIssues } from "../src/daemon/archived-issue";
+import { type EarlierStore, archivedRecords } from "../src/daemon/archived-record";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
-import { STORE_FILES } from "../src/daemon/worktree-archive";
+import { type Manifest, STORE_FILES, STORE_RECORD } from "../src/daemon/worktree-archive";
 import { issueNamed, issueText } from "./daemon-archive-cases";
 import { heldGit, logged } from "./daemon-run";
 import { git, temporaryRepository } from "./repositories";
@@ -51,23 +53,114 @@ function committed(files: Record<string, string>, more: () => void = () => {}): 
 }
 
 /** An earlier store of the commit that keeps the files given, of a work item stored with the branch, on which its worktree stood at the archive, changed as the case says. */
-function store(commit: string, kept: Record<string, string> = {}, more: { deleted?: string[]; head?: string | null; branch?: string | null; repo?: string } = {}): EarlierStore {
+function store(commit: string, kept: Record<string, string> = {}, more: { deleted?: string[]; head?: string | null; branch?: string | null; repo?: string; issue?: Manifest["issue"] } = {}): EarlierStore {
   const folder = join(made.base, `store-${String((stores += 1))}`);
   mkdirSync(join(folder, STORE_FILES), { recursive: true });
   for (const [path, text] of Object.entries(kept)) {
     mkdirSync(dirname(join(folder, STORE_FILES, path)), { recursive: true });
     writeFileSync(join(folder, STORE_FILES, path), text);
   }
-  const { deleted = [], branch = BRANCH, head = branch, repo = made.repo } = more;
-  return { store: folder, manifest: { repo, head: { branch: head, commit }, deleted }, branch };
+  const { deleted = [], branch = BRANCH, head = branch, repo = made.repo, issue } = more;
+  return { store: folder, manifest: { repo, head: { branch: head, commit }, deleted, ...(issue === undefined ? {} : { issue }) }, branch };
 }
 
 /** The number of each store's issue, or null, once each issue is held to be the whole one its `issue.md` names. */
 async function numbers(...given: EarlierStore[]): Promise<(number | null)[]> {
-  const issues = await archivedIssues(given);
+  const issues = (await archivedRecords(given)).map(({ issue }) => issue);
   for (const issue of issues) if (issue !== null) expect(issue).toEqual(issueNamed(issue.number));
   return issues.map((issue) => issue?.number ?? null);
 }
+
+/** What the read gives of a store that gives nothing. */
+const NONE = { record: null, issue: null };
+
+/** Each path of the store's copy below the work item's directory, with its text or its link's target. */
+function copyOf(folder: string, name = "1-work"): Record<string, string> {
+  const top = join(folder, STORE_RECORD, "agentory", "threads");
+  expect(readdirSync(top)).toEqual([name]);
+  return Object.fromEntries(
+    readdirSync(join(top, name), { recursive: true, encoding: "utf8" })
+      .sort()
+      .map((path) => [path, lstatSync(join(top, name, path))] as const)
+      .filter(([, stats]) => !stats.isDirectory())
+      .map(([path, stats]) => [path, stats.isSymbolicLink() ? `-> ${readlinkSync(join(top, name, path))}` : readFileSync(join(top, name, path), "latin1")]),
+  );
+}
+
+describe("the copy made in a store that holds none", () => {
+  const ROUTING = routing(BRANCH);
+  /** The commit whose directory `1-work` holds a file below another folder, bytes that are no text, a file the archive deleted, one changed since, a link, a file past the daemon's bound and a screenshot. */
+  const full = (): string =>
+    committed(
+      {
+        ...directory("1-work", BRANCH, 7),
+        ...directory("2-other", "owlery/other", 8),
+        "agentory/threads/1-work/trail/rounds/round-1.md": "round\n",
+        "agentory/threads/1-work/gone.md": "deleted at the archive\n",
+        "agentory/threads/1-work/decisions.md": "as committed\n",
+        "agentory/threads/1-work/large.log": "x".repeat(REPOSITORY_FILE_BYTES + 1),
+        "agentory/threads/1-work/screenshots/view.png": "shot\n",
+      },
+      () => {
+        writeFileSync(join(made.repo, "agentory/threads/1-work/bytes.bin"), Buffer.from([0xff, 0x00, 0xfe]));
+        symlinkSync("routing.md", join(made.repo, "agentory/threads/1-work/link.md"));
+      },
+    );
+
+  it("holds the directory the commit holds with the kept files over it, each byte of it, and without a deleted file, a link of the commit, a file past the daemon's bound and the screenshots, and is read again with the repository gone (H1, R5)", async () => {
+    const given = store(full(), { "agentory/threads/1-work/decisions.md": "as the worktree held it\n", "agentory/threads/1-work/new/kept.md": "in no commit\n", "agentory/threads/1-work/screenshots/kept.png": "shot\n" }, { deleted: ["agentory/threads/1-work/gone.md"] });
+    symlinkSync("decisions.md", join(given.store, STORE_FILES, "agentory/threads/1-work/kept-link.md"));
+    const read = [{ record: "agentory/threads/1-work", issue: issueNamed(7) }];
+    expect(await archivedRecords([given])).toEqual(read);
+    const copy = { "bytes.bin": "\u00ff\u0000\u00fe", "decisions.md": "as the worktree held it\n", "issue.md": issueText(7), "kept-link.md": "-> decisions.md", "new/kept.md": "in no commit\n", "routing.md": ROUTING, "trail/rounds/round-1.md": "round\n" };
+    expect(copyOf(given.store)).toEqual(copy);
+    expect(readdirSync(given.store).sort()).toEqual([STORE_FILES, STORE_RECORD]);
+    // A later start, once git dropped the commit and the repository's folder went.
+    expect(await archivedRecords([{ ...given, manifest: { ...given.manifest, repo: join(made.base, "nowhere") } }])).toEqual(read);
+    expect(copyOf(given.store)).toEqual(copy);
+  });
+
+  it("is made beside what a start left that ended in the middle of one, and takes nothing from it", async () => {
+    const given = store(whole);
+    mkdirSync(join(given.store, `${STORE_RECORD}.new`, "agentory/threads/1-work"), { recursive: true });
+    writeFileSync(join(given.store, `${STORE_RECORD}.new`, "agentory/threads/1-work/part.md"), "part\n");
+    expect(await archivedRecords([given])).toEqual([{ record: "agentory/threads/1-work", issue: issueNamed(7) }]);
+    expect([Object.keys(copyOf(given.store)), readdirSync(given.store).sort()]).toEqual([["issue.md", "routing.md"], [STORE_FILES, STORE_RECORD]]);
+  });
+
+  it("is not made where git no longer holds the commit or a file of the directory, where no directory or more than one names the branch, and where the directory names another issue than the manifest, one where the manifest says none, or none where the manifest names one (R6)", async () => {
+    const said = logged();
+    const two = committed({ ...directory("1-work", BRANCH, 7), ...directory("2-again", BRANCH, 7) });
+    const silent = committed({ [at("1-work", "routing.md")]: ROUTING });
+    const lacking = committed({ ...directory("1-work", BRANCH, 7), "agentory/threads/1-work/decisions.md": "lost to git\n" });
+    const object = git(made.repo, "rev-parse", `${lacking}:agentory/threads/1-work/decisions.md`).trim();
+    rmSync(join(made.repo, ".git", "objects", object.slice(0, 2), object.slice(2)));
+    const none = [store("0".repeat(39) + "1"), store(two), store(whole, {}, { branch: "owlery/none" }), store(whole, {}, { issue: issueNamed(8) }), store(whole, {}, { issue: null }), store(silent, {}, { issue: issueNamed(7) })];
+    expect(await archivedRecords(none)).toEqual(none.map(() => NONE));
+    expect(said).toEqual([]);
+    const short = store(lacking);
+    // The issue is read all the same.
+    expect(await archivedRecords([short])).toEqual([{ record: null, issue: issueNamed(7) }]);
+    expect(said).toEqual([expect.stringContaining(`git holds no agentory/threads/1-work/decisions.md of the commit ${lacking}`)]);
+    for (const { store: folder } of [...none, short]) expect(readdirSync(folder)).toEqual([STORE_FILES]);
+    // The issue the manifest says is the directory's, and so is none where neither gives one.
+    const agreed = [store(whole, {}, { issue: issueNamed(7) }), store(silent, {}, { issue: null })];
+    expect(await archivedRecords(agreed)).toEqual([{ record: "agentory/threads/1-work", issue: issueNamed(7) }, { record: "agentory/threads/1-work", issue: null }]);
+  });
+
+  it("is not made where the store cannot be written, which the log says, and is made by a later read once it can (R6)", async () => {
+    const said = logged();
+    const given = store(whole);
+    chmodSync(given.store, 0o500);
+    try {
+      expect(await archivedRecords([given])).toEqual([{ record: null, issue: issueNamed(7) }]);
+    } finally {
+      chmodSync(given.store, 0o700);
+    }
+    expect([said, existsSync(join(given.store, STORE_RECORD))]).toEqual([[expect.stringMatching(/^the records of the archived work item in .* were not copied there, .*EACCES/u)], false]);
+    expect(await archivedRecords([given])).toEqual([{ record: "agentory/threads/1-work", issue: issueNamed(7) }]);
+  });
+});
 
 describe("the issue of an earlier build's store", () => {
   it("is the one the archived commit names under the work item's stored branch, whatever branch the manifest's head names or whether it names one, and none where the daemon keeps no branch with the work item", async () => {
@@ -128,7 +221,7 @@ describe("the issue of an earlier build's store", () => {
     const kept = directory("1-work", BRANCH, 9);
     const others = Array.from({ length: 9 }, (_, number) => store(whole, { [at("1-work", "issue.md")]: issueText(20 + number) }));
     expect(await numbers(store(gone), store(whole, {}, { repo: nowhere }), store(whole, {}, { repo: made.base }), store(gone, kept), store(whole, kept, { repo: nowhere }), ...others)).toEqual([null, null, null, 9, 9, ...others.map((_, number) => 20 + number)]);
-    expect(await archivedIssues([])).toEqual([]);
+    expect(await archivedRecords([])).toEqual([]);
     // Git lacks the text of another work item's routing alone, as a clone that fetched only a part of the files does.
     const partly = committed({ ...directory("1-other", "owlery/lost", 8), ...directory("2-work", BRANCH, 7) });
     const lost = git(made.repo, "rev-parse", `${partly}:${at("1-other", "routing.md")}`).trim();
@@ -146,13 +239,14 @@ describe("the issue of an earlier build's store", () => {
       // Git does not answer until the release, which the case makes only once the read ended.
       const held = heldGit(base, `[ "$3" = ${command} ]`);
       try {
-        expect(await archivedIssues(given, 2_000)).toEqual([null, null]);
+        expect(await archivedRecords(given, 2_000)).toEqual([NONE, NONE]);
+        expect(given.map(({ store: folder }) => readdirSync(folder))).toEqual([[STORE_FILES], [STORE_FILES]]);
         expect(held.waiting()).toBe(true);
       } finally {
         held.release();
       }
     }
-    expect(said).toEqual(Array.from({ length: 3 }, () => "the issues of 2 archived work items were not read in 2000 ms, so those work items name none until a later start of the daemon reads them"));
+    expect(said).toEqual(Array.from({ length: 3 }, () => "the records of 2 archived work items were not read in 2000 ms, so those work items have none until a later start of the daemon reads them"));
     expect(await numbers(...given)).toEqual([7, 9]);
   });
 
@@ -164,11 +258,11 @@ describe("the issue of an earlier build's store", () => {
     try {
       const nowhere = Array.from({ length: 20 }, (_, number) => store(whole, directory("1-work", BRANCH, 20 + number), { repo: join(made.base, `nowhere-${String(number)}`) }));
       const hanging = Array.from({ length: 20 }, () => store(whole));
-      const kept = store(whole, directory("1-work", BRANCH, 9), { repo: other.repo });
-      expect((await archivedIssues([...hanging, kept], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...hanging.map(() => null), 9]);
-      expect((await archivedIssues([...hanging, ...nowhere], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...hanging.map(() => null), ...nowhere.map((_, number) => 20 + number)]);
+      const kept = () => store(whole, directory("1-work", BRANCH, 9), { repo: other.repo });
+      expect((await archivedRecords([...hanging, kept()], 3_000)).map(({ issue }) => issue?.number ?? null)).toEqual([...hanging.map(() => null), 9]);
+      expect((await archivedRecords([...hanging, ...nowhere], 3_000)).map(({ issue }) => issue?.number ?? null)).toEqual([...hanging.map(() => null), ...nowhere.map((_, number) => 20 + number)]);
       const apart = Array.from({ length: 17 }, (_, number) => store(whole, {}, { repo: join(other.base, `hanging-${String(number)}`) }));
-      expect((await archivedIssues([...apart, kept, kept, kept], 3_000)).map((issue) => issue?.number ?? null)).toEqual([...apart.map(() => null), 9, 9, 9]);
+      expect((await archivedRecords([...apart, kept(), kept(), kept()], 3_000)).map(({ issue }) => issue?.number ?? null)).toEqual([...apart.map(() => null), 9, 9, 9]);
       // The daemon's thread waits while a process enters the folder it is started in, so none is started in the repository's.
       const startedIn = readFileSync(join(other.base, "started-in"), "utf8").trim().split("\n");
       expect(new Set(startedIn)).toEqual(new Set([realpathSync(process.cwd())]));
@@ -193,7 +287,7 @@ describe("the issue of an earlier build's store", () => {
     const single = Array.from({ length: 4 }, (_, number) => store(first, kept, { repo: join(base, `single-${String(number)}`) }));
     const given = [...Array.from({ length: 20 }, () => store(first, kept, { repo: hanging })), store(first, kept), ...Array.from({ length: 30 }, () => store(rest, kept)), ...single];
     try {
-      expect((await archivedIssues(given, 4_000)).map((issue) => issue?.number ?? null)).toEqual([...Array.from({ length: 20 }, () => null), 9, ...Array.from({ length: 30 }, () => null), ...single.map(() => 9)]);
+      expect((await archivedRecords(given, 4_000)).map(({ issue }) => issue?.number ?? null)).toEqual([...Array.from({ length: 20 }, () => null), 9, ...Array.from({ length: 30 }, () => null), ...single.map(() => 9)]);
     } finally {
       held.release();
     }

@@ -16,10 +16,8 @@ export function wireWord(root: Wiring): void {
     recordsRead: root.recordsRead,
     times: parts.times,
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
-    // The set is asked first: the record reads the archived work items at its construction, before the archive stands.
-    removingFolder: (workItemId) => root.archiving.has(workItemId) && parts.archive.folderRemovedOf(workItemId) !== null,
-    // The record is read at its construction too, before the archive stands: no store is known then, and the archive's read of the stores gives their issues later.
-    storedIssue: (workItemId) => (parts.archive as typeof parts.archive | undefined)?.storedIssueOf(workItemId),
+    // The archive stands before the first record is read: its read of the stores at the daemon's start has the archived work items' records read.
+    storedRecord: (workItemId) => parts.archive.storedRecordOf(workItemId),
   });
   parts.route = new RouteSubject(options, {
     store: parts.store,
@@ -72,6 +70,7 @@ export function wireWord(root: Wiring): void {
     paneStageOf: (item) => parts.workItems.paneStageOf(item),
     batchItemOf: (held) => parts.chainStart.batchItemOf(held),
     commitBounds: root.commitBounds,
+    folderRemoved: (workItemId) => parts.archive.folderRemovedOf(workItemId) !== null,
     readRecord: (held) => parts.record.readRecord(held),
     flushTimes: () => parts.record.flushTimes(),
     routeOwedOf: (item) => parts.route.routeOwedOf(item),

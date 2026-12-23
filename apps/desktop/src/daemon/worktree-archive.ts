@@ -9,20 +9,25 @@
 // names it (`storedWork`), and the removal of a store, its manifest first
 // (`removeStore`). The store holds the kept files as plain
 // files, what the index staged, a git bundle of the commits no other
-// branch, no remote and no tag holds, and a manifest that names them and the
-// work item's issue, so nothing is written into the person's
-// repository but the objects a restore needs back (docs/architecture.md,
-// "State lives in three places"). The daemon's acts that call it stand in
+// branch, no remote and no tag holds, a copy of the work item's directory of
+// records, which the lists read while the store stands (`storedRecord`), and a
+// manifest that names them and the work item's issue, so nothing is written
+// into the person's repository but the objects a restore needs back
+// (docs/architecture.md, "State lives in three places"). A restore takes
+// nothing from the copy of the records: each file of them that no commit
+// holds is a kept file too. The daemon's acts that call it stand in
 // `daemon-archive.ts`.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { type Stats, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { constants as files } from "node:fs";
-import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { WorkItemIssue } from "../shared/protocol-github";
+import { ROOT } from "../shared/protocol-repository";
 import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-work-item";
 import { branchHead } from "./branch-since-base";
+import { SHOTS_FOLDER } from "./shot-links";
 import { BRANCH_OUTPUT_BYTES, branchExists, git, gitIn } from "./worktree-git";
 import { type StoredWork, linkedAt, listedWorktrees, placeOf, removeWorktree } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
@@ -34,6 +39,8 @@ export const ARCHIVES_FOLDER = "archives";
 const MANIFEST = "manifest.json";
 /** The folder of a store that holds each file it keeps, at the path it had from the worktree's top. */
 export const STORE_FILES = "files";
+/** The folder of a store that holds the copy of the work item's directory of records, at the path it had from the worktree's top. One that stands is whole (`putRecord`). */
+export const STORE_RECORD = "record";
 const STAGED = "staged";
 const BUNDLE = "commits.bundle";
 /** Written before the removal of the folder begins: a store that holds it and not `REMOVED` is one whose folder may be gone in part. */
@@ -62,8 +69,14 @@ export interface StagedEntry {
  * `issue` is the issue the `issue.md` of the work item's directory named at
  * the archive, or null where the worktree named none. A manifest an earlier
  * build wrote has no such field, and one whose field is neither null nor an
- * issue is read as one that has none: `archived-issue.ts` reads the issue of
- * such a store. A daemon of an earlier build passes over the field, so the
+ * issue is read as one that has none. `record` is the path of the work item's
+ * directory of records from the worktree's top, whose copy the store holds
+ * under `STORE_RECORD`, or null where the worktree held none. It is missing
+ * where the store held no copy when the manifest was written: in an earlier
+ * build's manifest, and where the archive could not make the copy
+ * (`keepInStore`). `archived-record.ts` makes the copy of such a store at a
+ * start of the daemon, and reads there the issue its manifest does not say. A
+ * daemon of an earlier build passes over both fields and over the copy, so the
  * version stays 1.
  */
 export interface Manifest {
@@ -80,6 +93,7 @@ export interface Manifest {
   leftOut: string[];
   bundle: boolean;
   issue?: WorkItemIssue | null;
+  record?: string | null;
 }
 
 /** What `readArchive` read: the plan a person reads, but whether the chain runs, which the daemon adds, and what the store is kept from. */
@@ -289,16 +303,71 @@ async function copyPath(source: string, target: string): Promise<void> {
 }
 
 /**
+ * Copies what a work item's directory of records holds into a folder that
+ * stands: each file, and each link as a link with its target as written,
+ * without the directory's own `SHOTS_FOLDER`. A pipe, a socket and a device
+ * are passed over, since their copy would refuse the whole and the daemon
+ * reads none. A file that went meanwhile is passed over too. It throws where
+ * anything else cannot be read or written.
+ */
+export async function copyRecord(directory: string, folder: string): Promise<void> {
+  // The directory may be a link itself, or stand below one, and the copy is to hold what it leads to.
+  const source = await realpath(directory);
+  const taken = async (path: string): Promise<boolean> => {
+    if (path === join(source, SHOTS_FOLDER)) return false;
+    try {
+      const stats = await lstat(path);
+      return stats.isFile() || stats.isDirectory() || stats.isSymbolicLink();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  };
+  await cp(source, folder, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, mode: files.COPYFILE_FICLONE, filter: taken });
+}
+
+/**
+ * Puts the copy of the directory of records `path`, named from the worktree's
+ * top, into a store: `fill` writes it into the folder it is given, beside its
+ * place, and one rename puts it at `STORE_RECORD`, so an end of the daemon in
+ * the middle leaves no copy there. Where `fill` throws, as on a full disk,
+ * what it wrote is removed and the failure is thrown.
+ */
+export async function putRecord(store: string, path: string, fill: (folder: string) => Promise<void>): Promise<void> {
+  const making = join(store, `${STORE_RECORD}.new`);
+  try {
+    // What a start of the daemon left that ended before its rename.
+    await rm(making, { recursive: true, force: true });
+    await mkdir(join(making, path), { recursive: true, mode: 0o700 });
+    await fill(join(making, path));
+    await rename(making, join(store, STORE_RECORD));
+  } catch (error) {
+    await rm(making, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
  * Keeps what `read` names in the store `store`, a folder that must not
  * stand: each changed, untracked and ignored file of the worktree as it
  * stands under `files/`, with the ignored folders `keep` names, the bytes of
  * each object the index staged under `staged/`, a bundle of the commits of
  * the worktree's `HEAD` and of its branch that no other local branch, no
- * remote's branch and no tag holds, where there is one, and the manifest
- * last, with the work item's issue as the caller read it, written whole by a rename. Nothing of the worktree is changed. A
- * store whose keeping fails is removed, and the failure is thrown.
+ * remote's branch and no tag holds, where there is one, a copy of the work
+ * item's directory of records, `about.record` from the worktree's top, and the
+ * manifest last, with the work item's issue as the caller read it, written
+ * whole by a rename. Nothing of the worktree is changed. A store whose keeping
+ * fails is removed, and the failure is thrown.
+ *
+ * The copy of the records alone fails nothing: where it cannot be made, as on
+ * a full disk or at a file that cannot be read, what was made of it goes, the
+ * log says why, and the manifest names no copy. Nothing of the person's work
+ * is lost by it, since each of its files is one the store keeps or the
+ * archived commit holds, from which the next start makes the copy
+ * (`archived-record.ts`). It is made after everything else the store keeps and
+ * after the manifest's bytes are on disk, so it takes no space from them.
  */
-export async function keepInStore(store: string, read: ArchiveRead, keep: readonly string[], about: { id: number; repo: string; at: number; issue: WorkItemIssue | null }): Promise<Manifest> {
+export async function keepInStore(store: string, read: ArchiveRead, keep: readonly string[], about: { id: number; repo: string; at: number; issue: WorkItemIssue | null; record: string | null }): Promise<Manifest> {
   if (read.head === null) throw new Error("The worktree's HEAD names no commit, so the archive keeps the folder.");
   if (existsSync(store)) throw new Error(`A store of work item ${String(about.id)} stands already at ${store}.`);
   const { worktree, head, paths } = read;
@@ -318,8 +387,19 @@ export async function keepInStore(store: string, read: ArchiveRead, keep: readon
     const not = ["--not", ...(head.branch === null ? [] : [`--exclude=${head.branch}`]), "--branches", "--remotes", "--tags"];
     const count = Number((await git(worktree, ["rev-list", "--count", ...tips, ...not])).trim());
     if (count > 0) await git(worktree, ["bundle", "create", "--quiet", join(store, BUNDLE), ...tips, ...not]);
-    const manifest: Manifest = { version: 1, id: about.id, repo: about.repo, worktree, head, archivedAt: about.at, kept: { changed: paths.changed, untracked: paths.untracked, ignored }, deleted: paths.deleted, staged: paths.staged, intentToAdd: paths.intentToAdd, leftOut, bundle: count > 0, issue: about.issue };
-    await writeFile(join(store, `${MANIFEST}.new`), JSON.stringify(manifest), { mode: 0o600 });
+    const manifest: Manifest = { version: 1, id: about.id, repo: about.repo, worktree, head, archivedAt: about.at, kept: { changed: paths.changed, untracked: paths.untracked, ignored }, deleted: paths.deleted, staged: paths.staged, intentToAdd: paths.intentToAdd, leftOut, bundle: count > 0, issue: about.issue, record: about.record };
+    const written = (): Promise<void> => writeFile(join(store, `${MANIFEST}.new`), JSON.stringify(manifest), { mode: 0o600 });
+    await written();
+    if (about.record !== null) {
+      const directory = join(worktree, about.record);
+      try {
+        await putRecord(store, about.record, (folder) => copyRecord(directory, folder));
+      } catch (error) {
+        console.error(`the records of work item ${String(about.id)} were not copied into its archive's store, so the next start of the daemon makes the copy: ${error instanceof Error ? error.message : String(error)}`);
+        delete manifest.record;
+        await written();
+      }
+    }
     await rename(join(store, `${MANIFEST}.new`), join(store, MANIFEST));
     return manifest;
   } catch (error) {
@@ -384,13 +464,20 @@ function issueField(value: unknown): WorkItemIssue | null | undefined {
   return typeof number === "number" && typeof title === "string" && typeof url === "string" ? { number, title, url } : undefined;
 }
 
+/** The path a manifest's field `record` names, null where it says the worktree held no directory of records, or undefined where the field is missing or holds anything else than the path of such a directory, as in an earlier build's manifest. */
+function recordField(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  const [root, threads, name = "", ...deeper] = typeof value === "string" ? value.split("/") : [];
+  return root === ROOT && threads === "threads" && !["", ".", ".."].includes(name) && deeper.length === 0 ? (value as string) : undefined;
+}
+
 /** The manifest of a store, or null where it holds none, or one that does not read as this build's. */
 export function readManifest(store: string): Manifest | null {
   try {
     const value = JSON.parse(readFileSync(join(store, MANIFEST), "utf8")) as Partial<Manifest> | null;
     if (value === null || typeof value !== "object" || value.version !== 1 || typeof value.id !== "number" || typeof value.repo !== "string" || typeof value.worktree !== "string" || typeof value.head?.commit !== "string" || typeof value.archivedAt !== "number" || !value.kept || !Array.isArray(value.deleted) || !Array.isArray(value.staged) || !Array.isArray(value.leftOut)) return null;
     // A manifest written before the store kept intent-to-add entries names none.
-    return { ...value, intentToAdd: Array.isArray(value.intentToAdd) ? value.intentToAdd : [], issue: issueField(value.issue) } as Manifest;
+    return { ...value, intentToAdd: Array.isArray(value.intentToAdd) ? value.intentToAdd : [], issue: issueField(value.issue), record: recordField(value.record) } as Manifest;
   } catch {
     return null;
   }
@@ -408,6 +495,15 @@ export const storedWork = (store: string, manifest: Manifest): StoredWork => ({
   untracked: manifest.kept.untracked,
   ignored: manifest.kept.ignored,
 });
+
+/** What a store gives the daemon's readers of its work item's records while it stands: the issue, null where none is known, and the copy of the work item's directory of records, by its path from the worktree's top and the folder it stands at. The copy is null where the worktree held no such directory, and undefined where the store holds no copy, so nothing says what the records held (`Manifest.record`). */
+export interface StoredRecord {
+  issue: WorkItemIssue | null;
+  copy: { path: string; folder: string } | null | undefined;
+}
+
+/** What the store `store` gives of its work item's records, by its manifest. */
+export const storedRecord = (store: string, { issue, record }: Pick<Manifest, "issue" | "record">): StoredRecord => ({ issue: issue ?? null, copy: typeof record === "string" ? { path: record, folder: join(store, STORE_RECORD, record) } : record });
 
 /**
  * What a daemon finds at its start in the stores of `archives`, each step

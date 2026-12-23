@@ -38,6 +38,8 @@ export const WORD_PASS_MS = 3000;
 
 /** Why a person's word, a reversal, an answer or a step marked taken, is refused for a work item with no branch yet: it is committed on the work item's branch, and no routing names a directory of one. */
 export const NO_BRANCH_TO_WRITE = "Nothing was written: the work item has no branch yet.";
+/** Why no word is written into a work item whose folder an archive removed, where a worktree on its branch stands at the path all the same. */
+export const FOLDER_REMOVED_SAYS = "Nothing was written: an archive removed the work item's folder. Restore the work item first.";
 
 /** The text a decision of `word-taken.ts` wrote over the record's, or its refusal thrown, so the record's writer writes nothing. */
 function writtenOrThrown(taken: Refused | { text: string }): string {
@@ -106,6 +108,8 @@ export interface WordUses {
   batchItemOf: (held: Held) => BatchItem & { record: DecisionRecord | null };
   /** The bounds of every commit the daemon makes. */
   commitBounds: () => CommitBounds;
+  /** Whether a store of an archive that removed the work item's folder stands (`daemon-archive.ts#ArchiveSubject.folderRemovedOf`). */
+  folderRemoved: (workItemId: number) => boolean;
   /** The acts of the record the person's word calls. */
   readRecord: RecordSubject["readRecord"];
   flushTimes: RecordSubject["flushTimes"];
@@ -151,6 +155,7 @@ export class WordSubject {
   private readonly paneStageOf: WordUses["paneStageOf"];
   private readonly batchItemOf: WordUses["batchItemOf"];
   private readonly commitBounds: () => CommitBounds;
+  private readonly folderRemoved: WordUses["folderRemoved"];
   private readonly readRecord: WordUses["readRecord"];
   private readonly flushTimes: WordUses["flushTimes"];
   private readonly routeOwedOf: WordUses["routeOwedOf"];
@@ -180,6 +185,7 @@ export class WordSubject {
     this.paneStageOf = uses.paneStageOf;
     this.batchItemOf = uses.batchItemOf;
     this.commitBounds = uses.commitBounds;
+    this.folderRemoved = uses.folderRemoved;
     this.readRecord = uses.readRecord;
     this.flushTimes = uses.flushTimes;
     this.routeOwedOf = uses.routeOwedOf;
@@ -289,8 +295,9 @@ export class WordSubject {
    * keep, for one with no branch yet (`NO_BRANCH_TO_WRITE`), for a worktree
    * that is not on the work item's branch or has a rebase, a merge, a
    * cherry-pick, a revert or a `git am` under way, for a
-   * worktree that holds no directory of the work item, and whatever the
-   * change or the writer throws. A word written into a worktree in the
+   * worktree that holds no directory of the work item, for a work item whose
+   * folder an archive removed, whatever stands at the path
+   * (`FOLDER_REMOVED_SAYS`), and whatever the change or the writer throws. A word written into a worktree in the
    * middle of a rebase would be lost where the rebase is aborted, and would
    * hold its continue as a change not staged, so it is refused before it is
    * written and the person sends it again. Where `routing` is given, the
@@ -310,6 +317,7 @@ export class WordSubject {
       // The work item is read again: git answered in a later turn of the daemon's thread than the one that took the message.
       const held = this.store.workItem(workItemId);
       if (!held) throw new Error(`no work item ${String(workItemId)}`);
+      if (this.folderRemoved(workItemId)) throw new Error(FOLDER_REMOVED_SAYS);
       const directory = workItemDirectory(held.item.worktree, held.item.branch);
       if (directory === null) throw new Error(`Work item ${String(workItemId)} has no record of decisions.`);
       const routingFile = join(directory, ROUTING_FILE);
