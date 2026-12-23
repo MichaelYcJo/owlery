@@ -60,6 +60,12 @@ The fix pass also owes these:
 - An account whose login names no email is called "Account" with its id (`apps/desktop/src/daemon/daemon-accounts.ts#AccountsSubject.endAdd`), which would then show a long number.
 - The class docstring of `AccountStore`, both editions of the rule on the accounts, H3, the `Starts with` cell of `accounts.json` and the row of `frame/plan.md` state where the next id starts, and each gains this case.
 
+```aicd
+verdict: fixed 5586b953f
+answer: The next id is drawn at random from 2^40 up to 2^47, and not read from the clock, because a clock set back or a second damage within one second would give an id twice. It is drawn where `accounts.json` was not read, moved or not, or is absent beside one kept aside before, and a new file is written at once where the start can write it. So an ordinary later start reads that file and draws nothing, however long the kept file stays, and an earlier build reads the id as any whole `nextId`. The replaced code took the stated `nextId` and the ids of the entries of an unread JSON object. That is dropped, since the part that does not read may name a higher id. The last text of the case A10, A23 of `accounts.test.ts` holds this. The ids of settings, pane records and folders are still passed over (the case A10 of `daemon-accounts.test.ts`). The probe's sequence stands in the case A16 to A18, and the interrupted start in the case A12, A23. An account whose login names no email is called "Account" with its place in the list, and the refusals say "Owlery keeps no such account.", so the window's sentences show no long number; a path of `accounts/` still does. The documents, H3, H4, A10, A18, A23, the tables and `plan.md` changed in d46235fd1, ed6497bb3 and 60c915736. A first mutant that put the clock in place of the draw survived, because its two ids lay two apart; the case now asks for more than 1000 between them and fails on it. Two sentences of the phase records no longer hold: that an unread file's `nextId` is handed on (`phase-2.md`), and that the ids of its entries are read (`phase-3.md`). One path is left and both documents name it: `accounts.json` is lost with no kept copy, or states a next id below one it gave, while `repositories.json` is unread.
+location: `apps/desktop/src/daemon/state-file.ts`, `apps/desktop/src/daemon/daemon-accounts.ts`, `apps/desktop/src/daemon/account-requests.ts`, `apps/desktop/src/daemon/conversation-start.ts`, `apps/desktop/src/shared/protocol.ts`, `apps/desktop/test/state-file.test.ts`, `apps/desktop/test/state-file-stores.test.ts`, `apps/desktop/test/daemon-made-accounts.test.ts`
+```
+
 ### 2. A start that cannot read `repositories.json` deletes the unsaved edits it can read, and the list of the repositories that keep a worktree ready
 
 ```aicd
@@ -90,6 +96,12 @@ A check of `store.setAside()` alone would not hold, since the next start reads t
 What the snippet gives up: a delete that the daemon's end cut leaves its edit's file in the run folder, listed nowhere. The case U15 of `apps/desktop/test/daemon-unsaved-edits.test.ts` expects such a file to go, and changes with it. The class docstring of the constructor changes too.
 
 The snippet leaves `ready-worktree.ts:343` to the fix pass. There `ReadyKeeper.start` deletes the keeping of each repository the store does not list. A keeping left in the file has to stay out of `shown`, `readyWorktrees`, `readyPorts` and the refresh at the end of `start` while its repository is not listed. A person can turn that setting on again, so this half is the smaller one.
+
+```aicd
+verdict: fixed 5586b953f
+answer: While a `repositories.json` the daemon could not read stands under its own or a kept name, an edit whose work item is not listed stays in its file, and the status line and the log say at each start how many wait, what shows them again and what removes them. No later work item takes its id: the stated counts go on, the ids of the waiting edits are passed over, and where the counts are not known the next work item's id is drawn. So no letting go was added in `daemon-creation.ts`. With no such file in the folder, an edit whose work item is not listed goes at the start as before, so no file is left for ever after a delete the daemon's end cut. The replaced code let go of the edits of archived work items (U15's first case holds it) and of those not listed (the case that opens "gives no work item made later the id of an edit that waits"). In `ready-worktree.ts` a keeping and a ready worktree whose setup succeeded stay while the list is awaited and are not refreshed. The folders of a cut take, and those listed before as leaving, stay too, because a work item of the unread list may hold one. `readyWorktrees` and `readyPorts` still count the ready worktree, against the finding's words, because its folder and its ports are taken. A mutant that refreshed the repositories not listed survived first; the case now changes the setup file before the start and fails on it. A24, *Scope* item 7, H2, H4, both documents and the changelog say this (d46235fd1). The edit of a work item made meanwhile goes when the kept list is put back in place of the new one, and the changelog says so.
+location: `apps/desktop/src/daemon/repositories.ts`, `apps/desktop/src/daemon/state-file.ts`, `apps/desktop/src/daemon/daemon-wiring-clients.ts`, `apps/desktop/test/repositories-file.test.ts`, `apps/desktop/test/ready-worktree-removal.test.ts`, `apps/desktop/test/ready-keeper.ts`
+```
 
 ### 3. The documents say that an unknown key makes only a file of `unsaved-edits/` unread, and `line-comments.json` is refused for one too
 
@@ -125,6 +137,12 @@ A field the build does not know makes no file unread but one of `unsaved-edits/`
 
 The `to:` texts of the two items of `## Rule changes` take the same words.
 
+```aicd
+verdict: fixed d46235fd1
+answer: Both documents, the two items of `## Rule changes` and *The state files* of `design.md` take the finding's words, and the nit's sentence in `grounding.md` names `line-comments.json`. Run again, the three searches print the two documents, the frame's lines, which hold the new words, and this record, which quotes the old ones. A script applied the items of `## Rule changes` to the documents of `origin/release/next` and got the documents of the branch, in both editions.
+location: `agentory/threads/1798017253-a-file-the-daemon-cannot-read-is-kept-aside/frame/grounding.md`
+```
+
 ### 4. The docstring of `passOver` says that the daemon tells it each id its other files name, and `ledger.jsonl` names accounts it is never told of
 
 ```aicd
@@ -138,6 +156,11 @@ Why it matters: an agent that adds a reader of the ledger by account would take 
 
 ```ts
   /** Raises the next id above each of the ids given that `isPassed` takes, so no account added later takes one of them. The daemon tells it at its start the ids that the settings of its repositories and work items name (`daemon-accounts.ts#AccountsSubject`) and those its pane records name (`daemon-resume.ts#ResumeSubject`). It is told of no id that `ledger.jsonl` or a chain's stage names. It writes nothing: the next write of the file carries the next id, and each start is told again the ids that are named then. */
+```
+
+```aicd
+verdict: fixed 5586b953f
+answer: The docstring takes the finding's words. `git grep -n "passOver(" -- apps/desktop/src` still prints the same three calls on the accounts, and beside them the two definitions and the call on the repositories' store that finding 2 added, whose docstring speaks of the ids it is told alone.
 ```
 
 ## Confirmations
