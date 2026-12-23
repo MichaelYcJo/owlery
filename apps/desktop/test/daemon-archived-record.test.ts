@@ -404,14 +404,14 @@ describe("a person's word on a work item while an archive removes its folder, an
     const s = await working(threeWords);
     const { repo, id, worktree, branch, store } = s;
     const [reversal, , step] = wordsOn(id);
-    const head = git(worktree, "rev-parse", "HEAD");
     await s.d.close();
     // A store with no manifest is a copy that was cut: the folder is whole.
     mkdirSync(join(store, "files"), { recursive: true });
     const second = await s.start();
     expect(await answerTo(second.c, reversal!)).toMatchObject({ type: "done" });
     await until(() => (existsSync(store) ? undefined : true), "the start to remove the cut store");
-    await until(() => (git(worktree, "rev-parse", "HEAD") === head ? undefined : true), "the word's commit");
+    // Read without the lock a status takes, which the commit under way would meet.
+    await until(() => (git(worktree, "--no-optional-locks", "status", "--porcelain") === "" ? true : undefined), "the word's commit");
     expect(await archiveRemoving(second.c, id)).toMatchObject({ type: "done" });
     await second.d.close();
     // A store marked as removing and not as removed is a removal that was cut, here with the folder still there.
