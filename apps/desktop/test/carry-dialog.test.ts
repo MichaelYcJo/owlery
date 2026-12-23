@@ -10,7 +10,8 @@
 // draft's answer and one over a plan's, changes the draft, and carries a decision to an issue the stand-in opens,
 // while the person closes the dialog and opens it again. It then has a hook
 // refuse the commit after the issue stands, and has `gh` and the checkout
-// refuse a carry whose draft the person changed. No case reaches GitHub, and
+// refuse a carry whose draft the person changed, and reads that a refusal
+// which says GitHub may hold the issue stands at the next opening. No case reaches GitHub, and
 // what the dialog says of each state is `view-carry.test.ts`'s.
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -222,7 +223,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     expect([opened().length - opens, git(made.repo, "log", "--format=%s", `${before}..HEAD`).trim()]).toEqual([1, "chore: carry a reversed decision to #13"]);
   });
 
-  it("sends nothing at a Return in a field that would open an issue, a composed syllable's among them, and keeps what the person typed through a refusal of gh and of a checkout that moved, past a close, with the draft's commit made the new one", async () => {
+  it("sends nothing at a Return in a field that would open an issue, a composed syllable's among them, and keeps what the person typed through a refusal of gh and of a checkout that moved, past a close, with the draft's commit made the new one and the sentence that GitHub may hold the issue said again (A7)", async () => {
     gh.answer("issue create", { err: "HTTP 410: Issues are disabled for this repo", exit: 1 });
     await openCarry(FIRST);
     const [opens, before] = [opened().length, head()];
@@ -244,6 +245,7 @@ describe("the dialog that carries a reversed decision to an issue in the built a
 
     await app.click("#carry-submit");
     await app.until(`document.getElementById("carry-error").textContent.includes("Issues are disabled for this repo")`, "gh's refusal");
+    const mayStand = await at("carry-error", "textContent");
     // One call, of this press: no Return sent the form.
     expect([opened().length, await fields()]).toEqual([opens + 1, [COMPOSED, false, body, false, "", false, OPENS, false]]);
 
@@ -253,14 +255,15 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     await app.click("#carry-cancel");
     await keeps(FIRST, FOURTH, FIFTH, SIXTH);
     await openCarry(FIRST);
-    expect([await at("carry-above", "hidden"), await at("carry-error", "textContent"), await fields()]).toEqual([true, "", [COMPOSED, false, body.replaceAll(before, head()), false, "", false, OPENS, false]]);
+    // The refusal that says GitHub may hold the issue stands again, and the one of the checkout, which no longer holds, does not.
+    expect([await at("carry-above", "hidden"), await at("carry-error", "textContent"), await fields()]).toEqual([true, mayStand, [COMPOSED, false, body.replaceAll(before, head()), false, "", false, OPENS, false]]);
     expect(body).toContain(before);
     expect(opened().length).toBe(opens + 1);
     await app.click("#carry-cancel");
     await keeps(FIRST, FOURTH, FIFTH, SIXTH);
   });
 
-  it("says in the settle's dialog how a carry ended whose own dialog was closed before, reads the plan again with the keyboard on the row it was on or, where that row went, on Close, keeps a row's press under way as that plan comes, shows the refusal of a draft whose record holds the reversal no longer, and closes with the repository it stands on", async () => {
+  it("says in the settle's dialog how a carry ended whose own dialog was closed before, and says again at the next opening that GitHub may hold its issue, reads the plan again with the keyboard on the row it was on or, where that row went, on Close, keeps a row's press under way as that plan comes, shows the refusal of a draft whose record holds the reversal no longer, and closes with the repository it stands on", async () => {
     /** Presses the button of the carry's dialog, whose carry waits in the page, closes the dialog, and lets the carry go with the keyboard on the element of the settle's dialog that `on` finds. */
     const closedMeanwhile = async (directory: string, on: string): Promise<void> => {
       await openCarry(directory);
@@ -295,10 +298,15 @@ describe("the dialog that carries a reversed decision to an issue in the built a
     await app.click("#carry-cancel");
     await keeps(FIRST);
 
-    gh.answer("issue create", { err: "HTTP 410: Issues are disabled for this repo", exit: 1 });
+    gh.answer("issue create", { err: "HTTP 502: Bad Gateway", exit: 1 });
     await closedMeanwhile(FIRST, press(FIRST));
     await app.until(`document.getElementById("settle-error").textContent !== ""`, "the refusal in the settle's dialog");
-    expect(await said()).toEqual(["", expect.stringMatching(new RegExp(`^Decision 1 of ${FIRST} was not carried: .*Issues are disabled for this repo`, "u"))]);
+    expect(await said()).toEqual(["", expect.stringMatching(new RegExp(`^Decision 1 of ${FIRST} was not carried: .*HTTP 502: Bad Gateway.*GitHub may hold it`, "u"))]);
+    // The sentence reached the person in the settle's dialog, and the dialog of the carry says it again before a second press.
+    await openCarry(FIRST);
+    expect(await at("carry-error", "textContent")).toMatch(/^gh issue create exited with code 1: HTTP 502: Bad Gateway.*GitHub may hold it/u);
+    await app.click("#carry-cancel");
+    await keeps(FIRST);
 
     // Another party took the reversal out of the record since the plan was read, so the draft is refused, and its sentence stands in place of the fields.
     writeFileSync(join(made.repo, FIRST, "decisions.md"), record(QUESTION));

@@ -59,21 +59,21 @@ describe("the opening of an issue", () => {
     expect((await openIssue(stuck, REPOSITORY, { title: "t", body: "" })).number).toBe(12);
   });
 
-  it("says why it opened none: gh is not logged in, gh's own words, and a gh that did not start (A6)", async () => {
-    const refusal = (cli: Parameters<typeof openIssue>[0]): Promise<string> => openIssue(cli, REPOSITORY, { title: "t", body: "b" }).then(() => "opened", (error: Error) => error.message);
-    expect(await refusal(opening({ out: "", err: "To get started\n", exit: 4 }).cli())).toBe("gh is not logged in to GitHub, so Owlery cannot open the issue: run `gh auth login` in a terminal, then press again.");
-    expect(await refusal(opening({ out: "", err: "the 'owner/project' repository has disabled issues\n", exit: 1 }).cli())).toBe(`gh issue create exited with code 1: the 'owner/project' repository has disabled issues; where that does not say that GitHub refused the issue, GitHub may hold it, so ${LOOK}`);
+  it("says why it opened none: gh is not logged in, gh's own words, and a gh that did not start, and marks the one end of these where GitHub may hold the issue (A6)", async () => {
+    const refusal = (cli: Parameters<typeof openIssue>[0]): Promise<unknown> => openIssue(cli, REPOSITORY, { title: "t", body: "b" }).then(() => "opened", (error: Error & { mayStand: boolean }) => [error.message, error.mayStand]);
+    expect(await refusal(opening({ out: "", err: "To get started\n", exit: 4 }).cli())).toEqual(["gh is not logged in to GitHub, so Owlery cannot open the issue: run `gh auth login` in a terminal, then press again.", false]);
+    expect(await refusal(opening({ out: "", err: "the 'owner/project' repository has disabled issues\n", exit: 1 }).cli())).toEqual([`gh issue create exited with code 1: the 'owner/project' repository has disabled issues; where that does not say that GitHub refused the issue, GitHub may hold it, so ${LOOK}`, true]);
     const ended = new AbortController();
     ended.abort();
     const closed = opening({ out: `${URL}\n` });
-    expect(await refusal(closed.cli(20_000, ended.signal))).toBe("gh issue create did not start: it was ended before it started.");
+    expect(await refusal(closed.cli(20_000, ended.signal))).toEqual(["gh issue create did not start: it was ended before it started.", false]);
     expect(closed.calls()).toEqual([]);
   });
 
-  it("says that GitHub may hold the issue where gh was ended at its limit, by a signal, or printed no address (A7)", async () => {
-    const refusal = (cli: Parameters<typeof openIssue>[0]): Promise<string> => openIssue(cli, REPOSITORY, { title: "t", body: "b" }).then(() => "opened", (error: Error) => error.message);
-    expect(await refusal(opening({ hold: true }).cli(1500))).toBe(`gh issue create did not end within 1.5 seconds and was stopped, so GitHub may hold the issue: ${LOOK}`);
-    expect(await refusal({ ...opening({}).cli(), gh: ["/bin/sh", "-c", "kill -9 $$"] })).toBe(`the signal SIGKILL ended gh issue create, so GitHub may hold the issue: ${LOOK}`);
-    expect(await refusal(opening({ out: "done\n" }).cli())).toBe(`gh issue create printed no address of an issue, so GitHub may hold the issue: ${LOOK}`);
+  it("says that GitHub may hold the issue where gh was ended at its limit, by a signal, or printed no address, and marks it (A7)", async () => {
+    const refusal = (cli: Parameters<typeof openIssue>[0]): Promise<unknown> => openIssue(cli, REPOSITORY, { title: "t", body: "b" }).then(() => "opened", (error: Error & { mayStand: boolean }) => [error.message, error.mayStand]);
+    expect(await refusal(opening({ hold: true }).cli(1500))).toEqual([`gh issue create did not end within 1.5 seconds and was stopped, so GitHub may hold the issue: ${LOOK}`, true]);
+    expect(await refusal({ ...opening({}).cli(), gh: ["/bin/sh", "-c", "kill -9 $$"] })).toEqual([`the signal SIGKILL ended gh issue create, so GitHub may hold the issue: ${LOOK}`, true]);
+    expect(await refusal(opening({ out: "done\n" }).cli())).toEqual([`gh issue create printed no address of an issue, so GitHub may hold the issue: ${LOOK}`, true]);
   });
 });

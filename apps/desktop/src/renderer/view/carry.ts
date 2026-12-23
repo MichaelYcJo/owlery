@@ -27,7 +27,7 @@ export interface CarryFields {
   issue: string;
 }
 
-/** What the window keeps of a decision the person opened the dialog on, until the decision is carried or the page loads again: the draft the daemon gave last, the texts the fields' texts started from, those texts, and the sentence of a carry whose issue stands and whose commit was not made, or empty. */
+/** What the window keeps of a decision the person opened the dialog on, until the decision is carried or the page loads again: the draft the daemon gave last, the texts the fields' texts started from, those texts, and the sentence of a carry whose issue stands and whose commit was not made, or whose issue GitHub may hold, or empty, which the dialog says again each time it opens. */
 export interface KeptCarry {
   draft: CarryDraft;
   from: Pick<CarryFields, "title" | "body">;

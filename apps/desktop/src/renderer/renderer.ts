@@ -767,7 +767,7 @@ const HANDLERS: Handlers = {
     // So is a refused plan of the settle, in place of its parts, and a refused commit of it, above the dialog's foot, after which the dialog reads the plan again.
     if (takeSettlePlan(message.requestId, { refusal: message }) || takeSettled(message.requestId, said)) return;
     // So is a refused draft of a carry, in place of its fields, and a refused carry, above the foot of its dialog.
-    if (takeCarryDraft(message.requestId, { refusal: message }) || takeCarryRefusal(message.requestId, said)) return;
+    if (takeCarryDraft(message.requestId, { refusal: message }) || takeCarryRefusal(message.requestId, said, message.mayStand === true)) return;
     // So is a refused ask for a draft's note or a refused publish of it, in the dialog that publishes the draft, which keeps the note.
     if (takePublishDraftRefusal(message.requestId, message)) return;
     // A refused request of the Accounts dialog is said in it.

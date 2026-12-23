@@ -9,6 +9,7 @@ Issue #139: "Settle the records…" in a repository's menu keeps the directory o
 - **You can name an issue that already exists.** Type its number in that repository, and the button reads "Carry to this issue". Owlery adds nothing to that issue. A pull request's number, a closed issue and an issue that was moved to another repository are refused.
 - **Owlery checks the main checkout before it reaches GitHub.** Where the commit could not be made, for example because the record has a change you have not committed or the checkout moved since the draft was read, the dialog says why and no issue is opened.
 - **Where the issue was opened and the commit failed, the dialog names the issue and fills in its number.** The next press carries to that issue and opens no second one.
+- **Where GitHub may hold an issue that `gh` gave no address of, the dialog says so each time you open it for that decision.** Read the repository's issues before you press again, and carry to the number if the issue stands there.
 - **What you typed is kept.** You can close the dialog, put right what it named and open it again with your text in it. The text goes once the decision is carried or the window loads again.
 
 One case is not covered. If Owlery's daemon ends between the opening of the issue and the commit, nothing in the window says that the issue exists. Carry the decision again with that issue's number.

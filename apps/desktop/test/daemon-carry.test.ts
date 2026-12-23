@@ -86,6 +86,8 @@ const drafted = async (c: Connected, requestId: number): Promise<CarryDraft> => 
 };
 const carried = (c: Connected, requestId: number) => c.message("carried", (m) => m.requestId === requestId);
 const refused = async (c: Connected, requestId: number): Promise<string> => (await c.message("error", (m) => m.requestId === requestId)).message;
+/** The marks of the refusals of those requests: whether each says that GitHub may hold the issue. */
+const marks = (c: Connected, ...requestIds: number[]): (true | undefined)[] => requestIds.map((id) => c.messages.flatMap((m) => (m.type === "error" && m.requestId === id ? [m] : []))[0]?.mayStand);
 
 describe("the carry of a reversed decision", () => {
   it("answers the draft with the repository the remote origin names, beside one named upstream, and with nothing written, then opens one issue there with the title and the body as the person left them and commits the state, unpushed, after which the settle keeps no directory for the decision (A2, A3, A10)", async () => {
@@ -210,7 +212,7 @@ describe("the carry of a reversed decision", () => {
     expect((await carried(c, 3)).unwritten).toBeNull();
   });
 
-  it("answers gh's words where GitHub opens no issue, and says that GitHub may hold one where gh was ended at its limit, with the record as it stood (A6, A7)", async () => {
+  it("answers gh's words where GitHub opens no issue, and says that GitHub may hold one where gh was ended at its limit, with a mark on each that says so and the record as it stood (A6, A7)", async () => {
     const { gh, c, stands, press, untouched } = await kept({ githubLimitMs: 2000 });
     gh.answer("issue create", { out: "", err: "the 'owner/project' repository has disabled issues\n", exit: 1 });
     c.send(press(2));
@@ -220,6 +222,10 @@ describe("the carry of a reversed decision", () => {
     c.send(press(3));
     expect(await refused(c, 3)).toMatch(/^gh issue create did not end within 2 seconds and was stopped, so GitHub may hold the issue/u);
     expect(stands()).toEqual(untouched);
+    gh.answer("issue create", { out: "", err: "To get started\n", exit: 4 });
+    c.send(press(4));
+    expect(await refused(c, 4)).toMatch(/^gh is not logged in to GitHub/u);
+    expect(marks(c, 2, 3, 4)).toEqual([true, true, undefined]);
   });
 
   it("names the issue where it was opened and a hook refused the commit, with the record as the commit before holds it, and then carries to that number and opens no second (A8)", async () => {
@@ -280,6 +286,7 @@ describe("the carry of a reversed decision", () => {
     const unanswered = await refused(c, 5);
     expect(unanswered).toMatch(/^gh issue create printed no address of an issue, so GitHub may hold the issue/u);
     expect([await refused(c, 6), opened().length]).toEqual([`${first}${unanswered}`, 3]);
+    expect(marks(c, 3, 4, 5, 6)).toEqual([undefined, undefined, true, true]);
   });
 
   it("runs gh with the environment of the person's login shell (A3)", async () => {

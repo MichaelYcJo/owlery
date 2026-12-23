@@ -45,14 +45,14 @@ export function openedOf(printed: string): { number: number; url: string } | nul
   return last === undefined ? null : { number: Number(last[2]), url: last[1] ?? "" };
 }
 
-/** The sentence an opening that printed no address is answered with. */
-function whyNotOpened(cli: GitHubCli, ended: Ended): string {
+/** The sentence an opening that printed no address is answered with, and whether it says that GitHub may hold the issue. */
+function whyNotOpened(cli: GitHubCli, ended: Ended): { says: string; mayStand: boolean } {
   const why = whyFailed("gh issue create", ended, cli.limitMs)?.replace(/\.+$/u, "") ?? "gh issue create printed no address of an issue";
   // A process that did not start opened nothing. One that was ended, or that exited with 0, may have.
-  if (ended.error !== null) return `${why}.`;
-  if (ended.code === null || ended.code === 0 || ended.stopped) return `${why}, so GitHub may hold the issue: ${LOOK_FIRST}.`;
-  if (ended.code === NOT_LOGGED_IN) return "gh is not logged in to GitHub, so Owlery cannot open the issue: run `gh auth login` in a terminal, then press again.";
-  return `${why}; where that does not say that GitHub refused the issue, GitHub may hold it, so ${LOOK_FIRST}.`;
+  if (ended.error !== null) return { says: `${why}.`, mayStand: false };
+  if (ended.code === null || ended.code === 0 || ended.stopped) return { says: `${why}, so GitHub may hold the issue: ${LOOK_FIRST}.`, mayStand: true };
+  if (ended.code === NOT_LOGGED_IN) return { says: "gh is not logged in to GitHub, so Owlery cannot open the issue: run `gh auth login` in a terminal, then press again.", mayStand: false };
+  return { says: `${why}; where that does not say that GitHub refused the issue, GitHub may hold it, so ${LOOK_FIRST}.`, mayStand: true };
 }
 
 /**
@@ -60,12 +60,16 @@ function whyNotOpened(cli: GitHubCli, ended: Ended): string {
  * `--repo` and so picks none of the checkout's remotes itself, with a title
  * and a body `issueToOpen` gave, and gives it. The body reaches
  * `gh` on its standard input. It throws one sentence where `gh` printed no
- * address of an issue, which says where GitHub may hold it all the same.
+ * address of an issue, which says where GitHub may hold it all the same, and
+ * the error's `mayStand` is then true.
  */
 export async function openIssue(cli: GitHubCli, repository: string, { title, body }: { title: string; body: string }): Promise<OpenedIssue> {
   const [command, ...first] = cli.gh;
   const ended = await runProcess(command, [...first, "issue", "create", "--repo", repository, "--title", title, "--body-file", "-"], { cwd: cli.cwd, env: cli.env, limitMs: cli.limitMs, ended: cli.ended, input: body });
   const opened = openedOf(ended.out);
-  if (opened === null) throw new Error(whyNotOpened(cli, ended));
+  if (opened === null) {
+    const { says, mayStand } = whyNotOpened(cli, ended);
+    throw Object.assign(new Error(says), { mayStand });
+  }
   return { ...opened, title };
 }

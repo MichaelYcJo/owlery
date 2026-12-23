@@ -53,10 +53,10 @@ export interface CarryUses {
   githubCli: (env: Record<string, string>, folder: string, does: "open the issue" | "read the issue" | "read the repository a carry goes to") => GitHubCli;
 }
 
-/** A carry that waits in the queue or runs: the decision it carries, and why it opens no issue, once a carry before it opened one and made no commit. */
+/** A carry that waits in the queue or runs: the decision it carries, and what it is refused with in place of opening an issue, once a carry before it opened one and made no commit, or may have opened one. */
 interface Waiting {
   key: string;
-  refused: string | null;
+  refused: (Error & { mayStand: boolean }) | null;
 }
 
 /** The text of what was thrown. */
@@ -113,7 +113,7 @@ export class CarrySubject {
     void read().catch((error: unknown) => this.uses.send(socket, { type: "error", requestId, message: textOf(error) }));
   }
 
-  /** Carries a decision at a client's `carryDecision`, in the queue, and answers with a `carried` once an issue was opened or an open one read, and with an `error` otherwise. */
+  /** Carries a decision at a client's `carryDecision`, in the queue, and answers with a `carried` once an issue was opened or an open one read, and with an `error` otherwise, which carries `mayStand` where GitHub may hold the issue. */
   carryDecision(socket: WebSocket, message: Extract<ClientMessage, { type: "carryDecision" }>): void {
     const { requestId } = message;
     const own: Waiting = { key: JSON.stringify([message.id, message.directory, message.decision]), refused: null };
@@ -122,7 +122,9 @@ export class CarrySubject {
       try {
         this.uses.send(socket, { type: "carried", requestId, ...(await this.carry(message, own)) });
       } catch (error) {
-        this.uses.send(socket, { type: "error", requestId, message: textOf(error) });
+        // The mark of an issue GitHub may hold, which the window says again at each opening of its dialog.
+        const mayStand = error instanceof Error && "mayStand" in error && error.mayStand === true;
+        this.uses.send(socket, { type: "error", requestId, message: textOf(error), ...(mayStand ? { mayStand } : {}) });
       }
     };
     void this.uses.queueChange(carry).finally(() => this.waiting.delete(own));
@@ -147,25 +149,25 @@ export class CarrySubject {
       await writeCarried(folder, carry, number, bounds);
     } catch (error) {
       unwritten = textOf(error);
-      if (!("issue" in to)) this.refuseBehind(own, `the first opened issue #${String(number)}, ${url}, and its commit was not made. Carry to #${String(number)}.`);
+      if (!("issue" in to)) this.refuseBehind(own, `the first opened issue #${String(number)}, ${url}, and its commit was not made. Carry to #${String(number)}.`, false);
     }
     return { issue: number, title, url, unwritten };
   }
 
   /** Opens the issue, unless a carry this one waited behind opened one, or may have, and made no commit. */
   private async open(cli: GitHubCli, repository: string, to: { title: string; body: string }, own: Waiting): Promise<{ number: number; title: string; url: string }> {
-    if (own.refused !== null) throw new Error(own.refused);
+    if (own.refused !== null) throw own.refused;
     try {
       return await openIssue(cli, repository, to);
     } catch (error) {
-      this.refuseBehind(own, textOf(error));
+      this.refuseBehind(own, textOf(error), error instanceof Error && "mayStand" in error && error.mayStand === true);
       throw error;
     }
   }
 
-  /** Has every carry of the same decision that waits behind this one open no issue, and say how this one ended. */
-  private refuseBehind(own: Waiting, ended: string): void {
-    for (const each of this.waiting) if (each !== own && each.key === own.key) each.refused = `Another carry of this decision ran first, so this one opened no issue: ${ended}`;
+  /** Has every carry of the same decision that waits behind this one open no issue, and say how this one ended, with the mark of an issue GitHub may hold. */
+  private refuseBehind(own: Waiting, ended: string, mayStand: boolean): void {
+    for (const each of this.waiting) if (each !== own && each.key === own.key) each.refused = Object.assign(new Error(`Another carry of this decision ran first, so this one opened no issue: ${ended}`), { mayStand });
   }
 
   private folderOf(id: number): string {

@@ -22,6 +22,7 @@ flowchart TD
     ends{"How did the carry end?"}
     refused["The dialog says why, with the person's texts kept, and nothing was written"]
     unwritten["The dialog names the opened issue and why the commit was not made, and its number stands in the field of an issue that exists"]
+    unknown["The dialog says that GitHub may hold the issue, now and each time it opens for that decision, and the person reads the repository's issues"]
     carried["The dialog of the settle opens again, says which issue the decision was carried to, and reads the plan again"]
     alone{"Does another row keep the directory?"}
     removes["The directory stands under 'Removes'"]
@@ -52,8 +53,11 @@ flowchart TD
     where -- "yes" --> names
     opens --> ends
     names --> ends
-    ends -- "refused, by GitHub or by the checkout" --> refused
+    ends -- "refused before an issue was opened" --> refused
     refused --> read
+    ends -- "GitHub's answer was lost, or gh's words do not say that it refused" --> unknown
+    unknown -- "the issue stands there" --> names
+    unknown -- "it does not" --> opens
     ends -- "the issue was opened and its commit was not made" --> unwritten
     unwritten --> names
     ends -- "the commit was made, and is not pushed" --> carried

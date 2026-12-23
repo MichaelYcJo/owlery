@@ -17,7 +17,8 @@
 // answer that finds it closed is said by the dialog of the settle or by the
 // status line. What the person typed for a decision is kept past a close,
 // since the daemon asks for the dialog to be opened again where the checkout
-// moved.
+// moved. A refusal that says GitHub may hold the issue is kept beside it and
+// said at each opening, so the next press is made by a person who read it.
 //
 // Every draw a daemon's answer asks for goes through the window's hold
 // (./press), so a press under way when the answer comes keeps its click. What
@@ -178,11 +179,13 @@ export function takeCarried(message: Carried): void {
   hold.draw(showCarry);
 }
 
-/** Takes the daemon's refusal of a carry, which the dialog shows with the person's texts kept, and answers whether it was one of this window's. */
-export function takeCarryRefusal(requestId: number, said: string): boolean {
+/** Takes the daemon's refusal of a carry, which the dialog shows with the person's texts kept, and shows again at each opening where `mayStand` says that GitHub may hold the issue, and answers whether it was one of this window's. */
+export function takeCarryRefusal(requestId: number, said: string, mayStand: boolean): boolean {
   const carry = sent.get(requestId);
   if (carry === undefined) return false;
   sent.delete(requestId);
+  const held = kept.get(keyOf(carry.target));
+  if (mayStand && held !== undefined) held.opened = said;
   const dialog = openOn(carry.target);
   if (dialog === null) ends.tell(carry.target, notCarriedSays(carry.target, said), false);
   else {

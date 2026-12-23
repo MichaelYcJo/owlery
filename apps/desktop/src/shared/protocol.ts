@@ -411,8 +411,8 @@ export type ServerMessage =
   | { type: "inspectionStarted"; requestId: number; workItemId: number; offered: InspectionOffer }
   // Answers a request that was carried out and has no other answer, before the `inbox` that carries what it changed. A `readLists`'s `done` follows the `inbox` that answers it.
   | { type: "done"; requestId: number }
-  // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type.
-  | { type: "error"; requestId: number; message: string; unknown?: true }
+  // Answers a request that failed; nothing was created or started. `unknown` is set where the daemon does not know the request's type, and `message` then names the type. `mayStand` is set where a carry of a decision (`carryDecision`) ended with GitHub holding its issue for all the daemon knows, as `message` then says.
+  | { type: "error"; requestId: number; message: string; unknown?: true; mayStand?: true }
   | { type: "output"; id: number; data: string }
   | { type: "replay"; id: number; data: string }
   // The session's process ended. The session's output already ends with the line that says so, which the daemon wrote.
