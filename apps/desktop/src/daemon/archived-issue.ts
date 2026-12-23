@@ -22,7 +22,7 @@ import { declaredBranch } from "./routing-declaration";
 import { type Manifest, STORE_FILES } from "./worktree-archive";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
-/** How long the read of every earlier store takes at most, in milliseconds: half of what the daemon's launcher waits for the daemon to answer (`main/daemon-client.ts#ensureDaemon`). */
+/** How long git has for the reads of every earlier store together, in milliseconds: half of what the daemon's launcher waits for the daemon to answer (`main/daemon-client.ts#ensureDaemon`). */
 const READ_LIMIT_MS = 5_000;
 /** How many stores are read at once, each with one git at a time. */
 const AT_ONCE = 8;
@@ -136,8 +136,8 @@ async function issueOf({ store, manifest, branch: stored }: EarlierStore, signal
  * read at the commit the manifest's `head` names, in the clone. A store has
  * no issue where no directory or more than one names the branch, where the
  * `issue.md` is missing or does not read, where neither the store nor git
- * holds the files, and where the read had not ended `limitMs` after it began,
- * which the log then says. It never throws.
+ * holds the files, and where its read still waited for git `limitMs` after the
+ * first read began, which the log then says. It never throws.
  */
 export async function archivedIssues(stores: readonly EarlierStore[], limitMs: number = READ_LIMIT_MS): Promise<(WorkItemIssue | null)[]> {
   const issues = stores.map((): WorkItemIssue | null => null);
@@ -146,9 +146,10 @@ export async function archivedIssues(stores: readonly EarlierStore[], limitMs: n
   let cut = 0;
   const reader = async (): Promise<void> => {
     for (let at = next++; at < stores.length; at = next++) {
-      const issue = await issueOf(stores[at] as EarlierStore, signal).catch(() => null);
-      issues[at] = issue;
-      if (issue === null && signal.aborted) cut += 1;
+      issues[at] = await issueOf(stores[at] as EarlierStore, signal).catch(() => {
+        if (signal.aborted) cut += 1;
+        return null;
+      });
     }
   };
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, stores.length) }, reader));

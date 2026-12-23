@@ -113,6 +113,11 @@ describe("the issue of an earlier build's store", () => {
     const others = Array.from({ length: 9 }, (_, number) => store(whole, { [at("1-work", "issue.md")]: issueText(20 + number) }));
     expect(await numbers(store(gone), store(whole, {}, { repo: nowhere }), store(whole, {}, { repo: made.base }), store(gone, kept), store(whole, kept, { repo: nowhere }), ...others)).toEqual([null, null, null, 9, 9, ...others.map((_, number) => 20 + number)]);
     expect(await archivedIssues([])).toEqual([]);
+    // Git lacks the text of another work item's routing alone, as a clone that fetched only a part of the files does.
+    const partly = committed({ ...directory("1-other", "owlery/lost", 8), ...directory("2-work", BRANCH, 7) });
+    const lost = git(made.repo, "rev-parse", `${partly}:${at("1-other", "routing.md")}`).trim();
+    rmSync(join(made.repo, ".git", "objects", lost.slice(0, 2), lost.slice(2)));
+    expect(await numbers(store(partly), store(partly, {}, { head: "owlery/lost" }))).toEqual([7, null]);
   });
 
   it("is none for each store whose read the limit cut, which ends a git that does not answer, and the log says how many", async () => {
