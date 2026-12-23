@@ -34,6 +34,11 @@ The form below passed the probe, and it gave up on a page that drew no frame at 
 // the case of a page that draws no frame expects the new sentence, and a new case has one late frame followed by others give "".
 ```
 
+```aicd
+verdict: fixed 906f4d6b0
+answer: Where a frame has not come in 2 s, `atRest` reads its clock and asks for the frame again until the bound of 30 s, and then says "the page drew no more frames"; a new case has late frames before the first one, during a motion and after the last one, and it and the changed case of a page that draws no more failed against the code before.
+```
+
 ### 2. A pane that has printed its lines and not yet its prompt passes the wait for its lines
 
 ```aicd
@@ -55,6 +60,11 @@ With the condition below, the same pause gave the shot its prompt.
 Math.round(parseFloat(cursor.top) / parseFloat(cursor.height)) >= 7 && parseFloat(cursor.left) > 0
 
 // apps/desktop/test/screenshot-command.test.ts: the stand-in pane's style gains `left`, and a pane on row 7 with `left` "0px" is read as not printed
+```
+
+```aicd
+verdict: fixed 098cf0784
+answer: `PANES_PRINTED` also asks that the cursor stand behind the prompt on its row, and the case with a pane at the start of that row failed against the code before.
 ```
 
 ## Confirmations
