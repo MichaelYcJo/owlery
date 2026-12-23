@@ -241,10 +241,11 @@ function heldOrigin(made: { base: string; repo: string }, served: string): { beg
 
 /** Archives the work item as the person does, with its folder removed where `removes` says so. */
 async function archive(c: Awaited<ReturnType<typeof handing>>["c"], id: number, removes: boolean): Promise<void> {
-  c().send({ type: "planArchive", requestId: 800, id });
-  const plan = await c().message("archivePlan", (m) => m.requestId === 800);
-  c().send({ type: "archiveWorkItem", requestId: 801, id, running: { panes: [], headless: [] }, ...(removes ? { removeFolder: { stamp: plan.stamp, keep: [] } } : {}) });
-  expect((await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 801))).type).toBe("done");
+  const [planned, archived] = [800 + id * 2, 801 + id * 2];
+  c().send({ type: "planArchive", requestId: planned, id });
+  const plan = await c().message("archivePlan", (m) => m.requestId === planned);
+  c().send({ type: "archiveWorkItem", requestId: archived, id, running: { panes: [], headless: [] }, ...(removes ? { removeFolder: { stamp: plan.stamp, keep: [] } } : {}) });
+  expect((await c().until(() => c().messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === archived))).type).toBe("done");
 }
 
 describe("a build waits for the work it is built after, and starts once that work has merged (#917, Scope items 5 and 6)", () => {
@@ -615,6 +616,14 @@ describe("a build waits for the work it is built after, and starts once that wor
     expect(kinds(chain)).toEqual(["frame"]);
     await until(() => (gh.calls().length >= before.calls + 2 ? true : undefined), "two reads of the archived work item's pull request");
     expect(c().workItem(second)?.chain?.state).toBe("rested");
+    // Once the waiting work item is archived too, nobody waits, and its restore has the build wait again.
+    await archive(c, second, false);
+    await pause(300, "the read under way at the second archive");
+    const alone = gh.calls().length;
+    await pause(500, "no read of an archived work item that an archived one waited for");
+    expect(gh.calls()).toHaveLength(alone);
+    expect((await c().asked({ type: "restoreWorkItem", requestId: 850, id: second })).type).toBe("done");
+    await until(() => (gh.calls().length > alone ? true : undefined), "a read once the second is restored");
     // A daemon started again reads it with no client connected, once its turn of the hold found the wait, and again at once as a window connects, long before its rest wait ends.
     await restart(() => {}, false, { prRestPollMs: 600_000 });
     const started = gh.calls().length;
