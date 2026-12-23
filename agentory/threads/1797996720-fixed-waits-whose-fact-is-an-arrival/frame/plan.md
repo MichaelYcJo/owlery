@@ -19,7 +19,7 @@
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | *Scope* items 1 and 3 for the files that test no pane's own behaviour, no session log and no window: rows 1 to 11, 31 to 36 and 39 to 42 of *The waits that change*, and the comments of `daemon-machine.test.ts` and `waits-calls.test.ts` | Each changed file, one at a time, by `node scripts/test-in-electron.mjs test/<file>` in `apps/desktop`. S1 or S2 for each row, with what it showed in the phase record as one line a row | not started |
+| 1 | nothing | *Scope* items 1 and 3 for the files that test no pane's own behaviour, no session log and no window: rows 1 to 11, 31 to 36 and 39 to 42 of *The waits that change*, and the comments of `daemon-machine.test.ts` and `waits-calls.test.ts` | Each changed file, one at a time, by `node scripts/test-in-electron.mjs test/<file>` in `apps/desktop`. S1 or S2 for each row, with what it showed in the phase record as one line a row | `ceaa89d53` |
 | 2 | nothing of phase 1 but the count in *Rule changes*, which holds once both are built | *Scope* items 1, 2 and 3 for the panes, the session log and the built app: rows 12 to 30, 37, 38 and 43, H1, and the three other comments. *Scope* item 4 | As phase 1, and the files that call the replay of `interrupted-turn.ts`: `chain-pane`, `daemon-machine-awake-panes`, `daemon-panes-claude`, `daemon-panes-agent-state` and `daemon-word-panes`. `find-bar.test.ts` runs on the built app. `node scripts/documents-check.mjs` for the two documents | not started |
 
 Phase 1 changes 21 waits and phase 2 changes 22. The three files of the real Claude Code session, one of which phase 2 gives a comment, are started by nobody in this work.
