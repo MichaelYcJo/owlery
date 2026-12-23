@@ -88,12 +88,12 @@ The command, its three variables, the names of the files and the line that names
 - add
   file: docs/design.md
   section: A pull request that changes the window carries its screenshots
-  to: **The screenshot run takes a shot once its view stands at rest, and waits for no fixed time.** Each view waits until the window shows what its shot is for, the daemon's answers among it. The run then waits until each motion of the page that ends has ended and the page has drawn again. The page cannot read when a scrollbar the system draws fades, or whether it fades at all, which follows the machine's pointing device, so a shot shows none. A fixed pause of 300 ms stood there before, took a third of the run, and hid that seven views were not yet whole when their own wait had ended. A view that changes git presses the refresh button and waits for its answer, and does not wait for the daemon's next look at git, except where the refresh would change what the view shows.
+  to: **The screenshot run takes a shot once its view stands at rest, and waits for no fixed time.** Each view waits until the window shows what its shot is for, the daemon's answers among it. The run then waits until each motion of the page that ends has ended and the page has drawn again. The page cannot read when a scrollbar the system draws fades, or whether it fades at all, which follows the machine's pointing device, so a shot shows none. A fixed pause of 300 ms stood there before, took a third of the run, and hid that seven views were not yet whole when their own wait had ended. A view that changes git and waits for the daemon to read the change presses the refresh button and waits for its answer, and does not wait for the daemon's next look at git, except where the refresh would change what the view shows.
     check: apps/desktop/test/screenshots.test.ts
 - add
   file: docs/design.ko.md
   section: 창을 바꾸는 PR은 스크린샷을 싣습니다
-  to: **스크린샷 실행은 화면이 멈춘 뒤에 찍고, 정해진 시간을 기다리지 않습니다.** 화면마다 그 스크린샷이 보이려는 것이 창에 나올 때까지 기다리며, 데몬의 답도 거기에 듭니다. 그다음 실행은 끝이 있는 움직임이 모두 끝나고 페이지가 다시 그려질 때까지 기다립니다. 시스템이 그리는 스크롤 막대가 언제 사라지는지, 사라지기는 하는지는 컴퓨터에 연결된 마우스나 트랙패드에 따라 다르고 페이지가 읽을 수 없으므로, 스크린샷에는 나오지 않습니다. 전에는 그 자리에 300밀리초의 고정된 기다림이 있었는데, 실행 시간의 3분의 1을 썼고, 화면 일곱 개가 자기 기다림이 끝났을 때 아직 다 그려지지 않았다는 것을 가렸습니다. git을 바꾸는 화면은 새로 고침 단추를 누르고 그 답을 기다리며, 데몬이 다음에 git을 볼 때를 기다리지 않습니다. 새로 고침이 화면이 보이려는 것을 바꾸는 자리는 예외입니다.
+  to: **스크린샷 실행은 화면이 멈춘 뒤에 찍고, 정해진 시간을 기다리지 않습니다.** 화면마다 그 스크린샷이 보이려는 것이 창에 나올 때까지 기다리며, 데몬의 답도 거기에 듭니다. 그다음 실행은 끝이 있는 움직임이 모두 끝나고 페이지가 다시 그려질 때까지 기다립니다. 시스템이 그리는 스크롤 막대가 언제 사라지는지, 사라지기는 하는지는 컴퓨터에 연결된 마우스나 트랙패드에 따라 다르고 페이지가 읽을 수 없으므로, 스크린샷에는 나오지 않습니다. 전에는 그 자리에 300밀리초의 고정된 기다림이 있었는데, 실행 시간의 3분의 1을 썼고, 화면 일곱 개가 자기 기다림이 끝났을 때 아직 다 그려지지 않았다는 것을 가렸습니다. git을 바꾸고 데몬이 그 바뀜을 읽기를 기다리는 화면은 새로 고침 단추를 누르고 그 답을 기다리며, 데몬이 다음에 git을 볼 때를 기다리지 않습니다. 새로 고침이 화면이 보이려는 것을 바꾸는 자리는 예외입니다.
     check: apps/desktop/test/screenshots.test.ts
 
 ## Removes
