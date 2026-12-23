@@ -51,7 +51,7 @@ The work changes no flow a user follows: a press that was offered by mistake is 
 | # | Handover | Read by |
 |---|---|---|
 | H1 | **The manifest's field `issue`**: `{ "number": <number>, "title": <string>, "url": <string> }`, the shape `WorkItemIssue` of `apps/desktop/src/shared/protocol-github.ts`, or `null` where the worktree named no issue at the archive. The manifest's `version` stays 1. A manifest with no such field, or whose field is neither null nor of that shape, is an earlier store's. | every later daemon of this build or a newer one; a daemon of an earlier build, which passes over it |
-| H2 | **The issue of an earlier store** is the one its worktree named at the archive. The branch is the one the manifest's `head` names, or the work item's stored branch where it names none. The directory is the one under `agentory/threads/` whose `routing.md` names that branch, where exactly one does. Each file is read from the store's kept files first, is none where the manifest names it as deleted, and is otherwise read at the commit the manifest's `head` names, in the clone. The branch's present commit is not read. Git has five seconds for all earlier stores together at a start, half of what the launcher gives a daemon to start. At that limit the git still running is ended, and a store not read has no issue until the next start. | the person, through the row; `docs/architecture.md` states it |
+| H2 | **The issue of an earlier store** is the one its worktree named at the archive. The branch is the work item's stored branch, by which the lists found the directory while the folder stood. Only where no directory names that branch, the manifest's `head` names another, and that other branch stands no longer in the clone, as after a rename of the archived work item, is it the branch `head` names. The directory is the one under `agentory/threads/` whose `routing.md` names that branch, where exactly one does. Each file is read from the store's kept files first, is none where the manifest names it as deleted, and is otherwise read at the commit the manifest's `head` names, in the clone. The branch's present commit is not read. Git has five seconds for all earlier stores together at a start, half of what the launcher gives a daemon to start. At that limit the git still running is ended, and a store not read has no issue until a later start reads it. A repository whose git does not answer holds up the reads of its own stores alone. | the person, through the row; `docs/architecture.md` states it |
 
 ## Rule changes
 
@@ -100,7 +100,7 @@ The work changes no flow a user follows: a press that was offered by mistake is 
 
 | Removes | Coordinate | Where it lands, or why it can go |
 |---|---|---|
-| the sentences that name the exception, with this issue's number | `docs/architecture.md` *Code runs the order, the orchestrator judges*, and `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가* | the first two items of `## Rule changes` |
+| the sentences that name the exception, with this issue's number | `docs/architecture.md` *Code runs the order, the orchestrator judges*, and `docs/architecture.ko.md` *순서는 코드가, 판단은 orchestrator가* | the third and the seventh item of `## Rule changes` |
 
 No code leaves the tree: each reader keeps its read of the worktree for a work item with no store.
 
