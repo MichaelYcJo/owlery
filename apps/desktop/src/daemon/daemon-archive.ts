@@ -20,17 +20,18 @@ import type { WebSocket } from "ws";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import type { WorkItemIssue } from "../shared/protocol-github";
 import type { Running } from "../shared/protocol-sessions";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import type { WorkItemsSubject } from "./daemon-work-items";
-import { archivedRecords } from "./archived-record";
+import type { EarlierStore } from "./archived-record";
+import { branchToAsk } from "./branch-issue";
 import { ARCHIVE_CHANGED, type Removal, archivePlanChecked, archiveTaken, keptRestored, restorePlanChecked, restoreTaken } from "./archive-delete";
 import { type PanesSubject, type Session, shownCommand } from "./daemon-panes";
 import type { RecordSubject } from "./daemon-record";
 import type { Held, RepositoryStore } from "./repositories";
 import type { TurnBounds } from "./turn-bounds";
 import { ARCHIVES_FOLDER, type ArchiveRead, type Manifest, keepInStore, planRestore, readArchive, readManifest, recoverStores, removeArchived, removeStore, restoreFromStore, type StoredRecord, storedRecord, storedWork } from "./worktree-archive";
+import { readAtStart } from "./start-reads";
 import { type StoredWork, placeOf } from "./worktree-loss";
 import { type PortsOptions, chooseBlock, noBlockSaid } from "./worktree-ports";
 import { beginSetup } from "./worktree-setup";
@@ -58,7 +59,7 @@ export interface ArchiveUses {
   /** The acts of other subjects the archive calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "endSessions">;
   panes: Pick<PanesSubject, "startSetup">;
-  record: Pick<RecordSubject, "readRecord" | "readArchived" | "flushTimes" | "worktreeRecord">;
+  record: Pick<RecordSubject, "readRecord" | "readArchived" | "flushTimes" | "worktreeRecord" | "goneByHand" | "namedByBranch">;
   turns: Pick<TurnBounds, "written">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
@@ -132,12 +133,6 @@ export class ArchiveSubject {
     return this.stores.get(id)?.archivedAt ?? null;
   }
 
-  /** The issue of the work item as the store of the archive that removed its folder gives it, null where that store gives none, or undefined where no store of the work item stands and its worktree names the issue. */
-  storedIssueOf(id: number): WorkItemIssue | null | undefined {
-    const manifest = this.stores.get(id);
-    return manifest === undefined ? undefined : (manifest.issue ?? null);
-  }
-
   /** What the store of the archive that removed the work item's folder gives of its records, or undefined where no store of the work item stands and its worktree holds them. */
   storedRecordOf(id: number): StoredRecord | undefined {
     const [manifest, store] = [this.stores.get(id), this.storeOf(id)];
@@ -182,8 +177,10 @@ export class ArchiveSubject {
    * names it. So is a store whose manifest does not read. A work item a
    * store belongs to holds no block, as one a daemon of an earlier build gave
    * it at its start: its restore takes one. The copy of the records is made
-   * here in each store that holds none (`archived-record.ts#archivedRecords`),
-   * within that read's limit, and the records of the archived work items are
+   * here in each store that holds none, and beside it the issue of each work
+   * item whose folder is gone and that no store gives, archived or not, is
+   * read from its branch (`branch-issue.ts`), all within one limit
+   * (`start-reads.ts#readAtStart`), and the records of the archived work items are
    * read once the stores are known (`daemon-record.ts#RecordSubject.readArchived`),
    * so the first lists a client is sent carry them. The removals the read leaves to
    * the daemon, which have no bound, are queued behind it, so the daemon
@@ -194,6 +191,7 @@ export class ArchiveSubject {
     const { archives } = this;
     if (archives === null) return;
     const owned: Held[] = [];
+    let earlier: (EarlierStore & { manifest: Manifest })[] = [];
     try {
       const { stores, unread, ends } = await recoverStores(archives);
       for (const end of ends) void this.queueChange(end).catch((error: unknown) => console.error(`a removal the start of the daemon left in ${archives} failed: ${error instanceof Error ? error.message : String(error)}`));
@@ -211,17 +209,25 @@ export class ArchiveSubject {
         // The work item stands archived from here on, and the unsaved edits' read at the daemon's start ran before this read archived it, so its edit goes here (U7).
         this.letGoUnsavedEdit(manifest.id);
       }
-      const earlier = owned.flatMap(({ item }) => {
+      earlier = owned.flatMap(({ item }) => {
         const [manifest, store] = [this.stores.get(item.id), this.storeOf(item.id)];
         return manifest === undefined || store === null || manifest.record !== undefined ? [] : [{ store, manifest, branch: item.branch }];
       });
-      for (const [at, { record, issue }] of (await archivedRecords(earlier)).entries()) {
-        const manifest = earlier[at]?.manifest;
-        if (manifest !== undefined) this.stores.set(manifest.id, { ...manifest, issue: manifest.issue === undefined ? issue : manifest.issue, ...(record === null ? {} : { record }) });
-      }
     } catch (error) {
       console.error(`the archives' stores were not read: ${error instanceof Error ? error.message : String(error)}`);
     }
+    // What the stores say is known from here on, so a work item one of them gives is not taken as one whose folder is gone by hand.
+    const all = this.store.workItems();
+    const gone = all.flatMap((held) => {
+      const asked = this.record.goneByHand(held) ? branchToAsk(held, all) : null;
+      return asked === null ? [] : [{ held, asked }];
+    });
+    const { records, issues } = await readAtStart(earlier, gone.map(({ asked }) => asked));
+    for (const [at, { record, issue }] of records.entries()) {
+      const { manifest } = earlier[at]!;
+      this.stores.set(manifest.id, { ...manifest, issue: manifest.issue === undefined ? issue : manifest.issue, ...(record === null ? {} : { record }) });
+    }
+    for (const [at, issue] of issues.entries()) if (issue !== null) this.record.namedByBranch(gone[at]!.held, issue);
     this.record.readArchived();
     // Each work item a store belongs to is listed with its folder removed and its store's records from now on.
     if (owned.length > 0) this.broadcastInbox();

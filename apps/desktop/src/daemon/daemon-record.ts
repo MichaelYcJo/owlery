@@ -4,7 +4,9 @@
 // say of its chain and its issue, and the times the daemon first read each
 // of its blocks. A work item's records are read in its worktree, or, while a
 // store of an archive that removed its folder stands, in that store's copy of
-// them, where nothing is written. The root (`daemon.ts#Daemon`) builds it once, and passes it
+// them, where nothing is written. Where the folder is gone and no such store
+// gives anything, as after a person removed it by hand, the work item keeps the
+// issue last read there. The root (`daemon.ts#Daemon`) builds it once, and passes it
 // by name the state it reads that other subjects share and the acts of
 // other subjects it calls (`RecordUses`).
 import { existsSync } from "node:fs";
@@ -66,6 +68,8 @@ export class RecordSubject {
   private readonly times: RecordTimes;
   private readonly broadcastInbox: () => void;
   private readonly storedRecord: RecordUses["storedRecord"];
+  // The issue each work item last named, by its id, which stands for one whose folder is gone. It is kept apart from `recordsRead`, since a read while a folder is being removed finds the folder standing and its `issue.md` gone already.
+  private readonly lastNamed = new Map<number, WorkItemIssue>();
 
   constructor(private readonly options: RecordOptions, uses: RecordUses) {
     this.store = uses.store;
@@ -90,6 +94,23 @@ export class RecordSubject {
       if (archivedAt !== null && (this.storedRecord(id) !== undefined || existsSync(worktree))) this.readRecord(held);
     }
     this.flushTimes();
+  }
+
+  /** Whether the work item's folder is gone and no store of an archive that removed it gives its records, as after a person removed it by hand. */
+  goneByHand({ item }: Held): boolean {
+    return this.storedRecord(item.id) === undefined && !existsSync(item.worktree);
+  }
+
+  /** Gives a work item whose folder is gone the issue its branch names, as the daemon's start read it (`start-reads.ts#readAtStart`), and leaves the rest of what the daemon holds of its records. A folder that came back meanwhile names its own. */
+  namedByBranch(held: Held, issue: WorkItemIssue): void {
+    if (this.goneByHand(held)) this.keep(held.item.id, { ...(this.recordsRead.get(held.item.id) ?? NO_RECORD), issue });
+  }
+
+  /** The issue of a work item whose folder does not name it: the one the store of the archive that removed the folder gives, or, where the folder is gone by hand, the one it last named, null where that is none, and undefined where the folder stands and answers. */
+  issueWithoutFolder(held: Held): WorkItemIssue | null | undefined {
+    const stored = this.storedRecord(held.item.id);
+    if (stored !== undefined) return stored.issue;
+    return this.goneByHand(held) ? (this.lastNamed.get(held.item.id) ?? null) : undefined;
   }
 
   /** Writes a decision made for a work item in place of asking the person into its record (`daemon.ts#Daemon.decided`). */
@@ -204,9 +225,11 @@ export class RecordSubject {
    * the issue is the one the store gives. A store that holds no copy says
    * nothing of the records, so the read then takes the store's issue, and
    * leaves the rest of what the daemon held, and the times of its blocks, as
-   * they stood.
+   * they stood. Where the folder is gone by hand, the issue is the one the work
+   * item last named, and git is not asked for it.
    */
-  readRecord({ item }: Held): boolean {
+  readRecord(held: Held): boolean {
+    const { item } = held;
     const stored = this.storedRecord(item.id);
     if (stored !== undefined && stored.copy === undefined) return this.keep(item.id, { ...(this.recordsRead.get(item.id) ?? NO_RECORD), issue: stored.issue });
     const directory = stored === undefined ? workItemDirectory(item.worktree, item.branch) : (stored.copy?.folder ?? null);
@@ -219,7 +242,8 @@ export class RecordSubject {
         record = { cannotRead: error instanceof Error ? error.message : String(error) };
       }
     }
-    const { issue, unread: issueUnread } = stored === undefined ? this.issueIn(directory) : { issue: stored.issue, unread: null };
+    const kept = this.issueWithoutFolder(held);
+    const { issue, unread: issueUnread } = kept === undefined ? this.issueIn(directory) : { issue: kept, unread: null };
     const since = this.times.since(item.id, timedBlocks(record), (this.options.now ?? Date.now)());
     const read = recordSent({ record, issue, routeUnread: this.routeUnreadOf(directory), recorded: readChainRecords(directory), since });
     const changed = this.keep(item.id, read);
@@ -231,6 +255,7 @@ export class RecordSubject {
   private keep(id: number, read: RecordRead): boolean {
     const before = this.recordsRead.get(id) ?? NO_RECORD;
     this.recordsRead.set(id, read);
+    if (read.issue !== null) this.lastNamed.set(id, read.issue);
     return JSON.stringify(read) !== JSON.stringify(before);
   }
 

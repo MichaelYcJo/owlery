@@ -48,7 +48,7 @@ import { type MemberWorkItem, membersOf, releaseOfWorkItem } from "../shared/rel
 import { type OpeningInput, answersOf, describedWith, heldRefusal, holderOf, inputRefusal, issuesToMove, mergeOffered, standingRefusal, stoppedRefusal, takenDescription } from "./release-opening";
 import { describedWithTakeOn, outsideRefusal, takeOnRefusal } from "./release-take-on";
 import { ReleaseStore } from "./releases";
-import type { RepositoryStore, StoredRepository } from "./repositories";
+import type { Held, RepositoryStore, StoredRepository } from "./repositories";
 import { repositoryFileText } from "./repository-file";
 import { repositoryOf } from "./worktree-repository";
 import { readSetup } from "./worktree-setup";
@@ -117,8 +117,8 @@ export interface ReleasesUses {
   handOverFrom: (socket: WebSocket, given: HandOverGiven) => Promise<number>;
   /** What the daemon holds of a release's milestone, as the lists carry it (`daemon-release-milestones.ts#ReleaseMilestonesSubject.shown`). */
   milestoneShown: (release: Release) => Pick<ListedRelease, "milestoneIssues" | "milestoneFailure">;
-  /** The issue the store of an archive that removed the work item's folder gives, null where that store gives none, or undefined where no store of it stands (`daemon-archive.ts#ArchiveSubject.storedIssueOf`). */
-  storedIssue: (workItemId: number) => WorkItemIssue | null | undefined;
+  /** The issue of a work item whose folder an archive or a person removed, null where none is known, or undefined where its folder stands and answers (`daemon-record.ts#RecordSubject.issueWithoutFolder`). */
+  issueWithoutFolder: (held: Held) => WorkItemIssue | null | undefined;
   /** Has the follow read a release's milestone at once, at the end of an opening and of a take-on (`daemon-release-milestones.ts#ReleaseMilestonesSubject.readNow`). */
   readMilestoneNow: (id: number) => void;
 }
@@ -476,18 +476,20 @@ export class ReleasesSubject {
    * The issues that have a work item of the release
    * (`../shared/release-members.ts#membersOf`, #1672's H3), by the issue the
    * `issue.md` in its worktree names, or, while a store of an archive that
-   * removed its folder stands, the issue that store gives, with the request
+   * removed its folder stands, the issue that store gives, or, where the
+   * folder is gone by hand, the issue it last named, with the request
    * it was handed over in. A work item an earlier
    * release on the same branch holds is not this release's, so its issue is
    * handed over again.
    */
   private workItemsOf(release: Release): Map<number, number | null> {
     const made = new Map<number, number | null>();
-    for (const { item } of membersOf(release, this.releases.releases(), this.uses.store.workItems())) {
-      const stored = this.uses.storedIssue(item.id);
-      const directory = stored === undefined ? workItemDirectory(item.worktree, item.branch) : null;
+    for (const held of membersOf(release, this.releases.releases(), this.uses.store.workItems())) {
+      const { item } = held;
+      const kept = this.uses.issueWithoutFolder(held);
+      const directory = kept === undefined ? workItemDirectory(item.worktree, item.branch) : null;
       const text = directory === null ? null : repositoryFileText(join(directory, ISSUE_FILE));
-      const issue = stored ?? (text === null ? null : readIssueRecord(text));
+      const issue = kept ?? (text === null ? null : readIssueRecord(text));
       if (issue !== null) made.set(issue.number, item.request);
     }
     return made;

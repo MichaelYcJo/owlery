@@ -8,13 +8,9 @@
 // (`worktree-archive.ts#Manifest`). It writes the copy into the store and
 // nothing else, neither the manifest nor anything in the repository.
 //
-// The daemon listens only after this read, and its launcher waits ten seconds
-// for it, so the stores are read under one limit: at the limit each git still
-// running is ended, and a store whose read was cut has no record until a later
-// start reads it. A repository's folder may stand on a drive that stopped
-// answering, so every step into it is git's own process
-// (`record-at-commit.ts`), whose answer the daemon waits for until the limit
-// and no longer.
+// The read stands under the one limit of the start's reads
+// (`start-reads.ts#readAtStart`): a store whose read was cut there has no
+// record until a later start reads it.
 import { readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -25,11 +21,6 @@ import { THREADS, branchGone, branchesNamed, bytesOf, directoriesNaming, filesUn
 import { repositoryFileText } from "./repository-file";
 import { SHOTS_FOLDER } from "./shot-links";
 import { type Manifest, STORE_FILES, STORE_RECORD, copyRecord, putRecord } from "./worktree-archive";
-
-/** How long git has for the reads of every earlier store together, in milliseconds: half of what the daemon's launcher waits for the daemon to answer (`main/daemon-client.ts#ensureDaemon`). */
-const READ_LIMIT_MS = 5_000;
-/** How many stores are read at once over all repositories, each with one git at a time. Each repository has an equal share of these places for itself, and one place where there are more repositories than this. The places the shares leave free go to the stores left of the repository that answered last. So a repository whose git has answered nothing has no more than its share, and one whose git stops answering keeps no other from its own. */
-const AT_ONCE = 16;
 
 /** An earlier store to read: its folder, its manifest, and the branch the daemon keeps with the work item, or null. */
 export interface EarlierStore {
@@ -44,7 +35,8 @@ export interface EarlierRecord {
   issue: WorkItemIssue | null;
 }
 
-const UNREAD: EarlierRecord = { record: null, issue: null };
+/** What a store gives that was not read, or that says nothing. */
+export const UNREAD: EarlierRecord = { record: null, issue: null };
 
 /** The text of a file below a folder of the store, null where something stands there the daemon reads as no file, such as a link, and undefined where nothing stands at the path. */
 function textIn(folder: string, path: string): string | null | undefined {
@@ -67,8 +59,8 @@ function namesIn(folder: string): string[] {
   }
 }
 
-/** What the copy that stands in the store holds, or null where none stands. */
-function standing(store: string): EarlierRecord | null {
+/** What the copy that stands in the store holds, or null where none stands. It asks git nothing. */
+export function standingRecord(store: string): EarlierRecord | null {
   const folder = join(store, STORE_RECORD);
   const [only, ...more] = namesIn(folder);
   if (only === undefined || more.length > 0) return null;
@@ -76,8 +68,38 @@ function standing(store: string): EarlierRecord | null {
   return { record, issue: issueOf(textIn(folder, `${record}/${ISSUE_FILE}`)) };
 }
 
-/** Makes the copy of one earlier store, and gives what it holds, as `archivedRecords` says. */
-async function made({ store, manifest, branch: stored }: EarlierStore, signal: AbortSignal): Promise<EarlierRecord> {
+/**
+ * What an earlier store that holds no copy gives of its work item's records,
+ * with the copy made in it.
+ *
+ * The branch is the work item's stored branch, or, where no directory names
+ * that one, the branch the manifest's `head` names, if git says that no branch
+ * of the clone has its name. The directory is the one under
+ * `agentory/threads/` whose `routing.md` names the branch. Each file of it is
+ * the one the store keeps, is none where the manifest names it as deleted, and
+ * is otherwise the one of the commit the manifest's `head` names, in the
+ * clone. A file of the commit that is no plain file, and one that holds more
+ * than the daemon reads of one, is missing from the copy.
+ *
+ * The store gives nothing where the daemon keeps no branch with the work item,
+ * where no directory or more than one names the branch, and where the
+ * directory gives another issue than the manifest says. It gives the issue
+ * alone, and no copy, where git no longer holds the commit and the store keeps
+ * the files that name the issue, and where the copy cannot be made, as on a
+ * full disk or where git lacks a file of the directory, which the log says.
+ * It throws where git fails as it gives the files of the commit, and where the
+ * signal ended the read.
+ *
+ * Where the manifest names no issue, the directory can be another one than the
+ * lists read at the archive. A work item renamed after its archive gives
+ * nothing where a branch has its earlier branch name again or git cannot say,
+ * and is read by another work item's directory where the archived commit or
+ * the store holds one that names the new branch, as that of an earlier work
+ * item that bore the name. A worktree that stood on another work item's
+ * branch, which a person deleted since, gives that work item's records where
+ * its commit holds no directory of the stored branch.
+ */
+export async function madeRecord({ store, manifest, branch: stored }: EarlierStore, signal: AbortSignal): Promise<EarlierRecord> {
   const { repo, head } = manifest;
   if (stored === null) return UNREAD;
   const kept = join(store, STORE_FILES);
@@ -124,75 +146,4 @@ async function made({ store, manifest, branch: stored }: EarlierStore, signal: A
     return { record: null, issue };
   }
   return { record, issue };
-}
-
-/**
- * What each earlier store gives of its work item's records, in their order,
- * with the copy made in each that holds none. A copy that stands is read where
- * it stands, and git is asked nothing for it.
- *
- * The branch is the work item's stored branch, or, where no directory names
- * that one, the branch the manifest's `head` names, if git says that no branch
- * of the clone has its name. The directory is the one under
- * `agentory/threads/` whose `routing.md` names the branch. Each file of it is
- * the one the store keeps, is none where the manifest names it as deleted, and
- * is otherwise the one of the commit the manifest's `head` names, in the
- * clone. A file of the commit that is no plain file, and one that holds more
- * than the daemon reads of one, is missing from the copy.
- *
- * A store gives nothing where the daemon keeps no branch with the work item,
- * where no directory or more than one names the branch, where the directory
- * gives another issue than the manifest says, and where its read had not ended
- * `limitMs` after the first read began, which the log then says. It gives the
- * issue alone, and no copy, where git no longer holds the commit and the store
- * keeps the files that name the issue, and where the copy cannot be made, as
- * on a full disk or where git lacks a file of the directory, which the log
- * says. It never throws.
- *
- * Where the manifest names no issue, the directory can be another one than the
- * lists read at the archive. A work item renamed after its archive gives
- * nothing where a branch has its earlier branch name again or git cannot say,
- * and is read by another work item's directory where the archived commit or
- * the store holds one that names the new branch, as that of an earlier work
- * item that bore the name. A worktree that stood on another work item's
- * branch, which a person deleted since, gives that work item's records where
- * its commit holds no directory of the stored branch.
- */
-export async function archivedRecords(stores: readonly EarlierStore[], limitMs: number = READ_LIMIT_MS): Promise<EarlierRecord[]> {
-  const records = stores.map(({ store }) => standing(store) ?? UNREAD);
-  const signal = AbortSignal.timeout(limitMs);
-  let cut = 0;
-  /** The places of each repository's stores whose read has not begun. */
-  const queues = new Map<string, number[]>();
-  for (const [at, { manifest }] of stores.entries()) if (records[at] === UNREAD) queues.set(manifest.repo, [...(queues.get(manifest.repo) ?? []), at]);
-  const share = Math.max(1, Math.floor(AT_ONCE / queues.size));
-  const running = new Map<string, number>();
-  const reading = new Set<Promise<void>>();
-  /** The repositories that have answered, the one that answered last at the end. */
-  let answered: string[] = [];
-  const hasLeft = (repo: string): boolean => (queues.get(repo) ?? []).length > 0;
-  const begin = (repo: string): void => {
-    const at = queues.get(repo)?.shift() as number;
-    running.set(repo, (running.get(repo) ?? 0) + 1);
-    const read = made(stores[at] as EarlierStore, signal)
-      .then(
-        (record) => void (records[at] = record),
-        () => void (cut += signal.aborted ? 1 : 0),
-      )
-      .then(() => {
-        running.set(repo, (running.get(repo) ?? 0) - 1);
-        answered = [...answered.filter((each) => each !== repo), repo];
-        reading.delete(read);
-      });
-    reading.add(read);
-  };
-  const fill = (): void => {
-    for (const repo of queues.keys()) while (hasLeft(repo) && (running.get(repo) ?? 0) < share) begin(repo);
-    // The places the shares leave free. Each read that is begun takes a store out of its queue, so this ends.
-    for (let repo = answered.findLast(hasLeft); repo !== undefined && reading.size < AT_ONCE; repo = answered.findLast(hasLeft)) begin(repo);
-  };
-  // A race of no reads never ends, so none is waited for where nothing is read.
-  for (fill(); reading.size > 0; fill()) await Promise.race(reading);
-  if (cut > 0) console.error(`the records of ${String(cut)} archived work items were not read in ${String(limitMs)} ms, so those work items have none until a later start of the daemon reads them`);
-  return records;
 }

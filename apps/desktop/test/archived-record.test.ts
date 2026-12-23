@@ -1,6 +1,7 @@
 // layer: process
 // The records of an archived work item whose store holds no copy of them
-// (`src/daemon/archived-record.ts`, `src/daemon/record-at-commit.ts`; #1878,
+// (`src/daemon/archived-record.ts`, `src/daemon/record-at-commit.ts`, read
+// through `src/daemon/start-reads.ts`; #1878,
 // `frame/design.md` H1, H2, R5 and R6, and #1706, A6 to A8): the copy the read
 // makes and what it holds, a store it was made in before, what makes none,
 // the kept files before the archived commit, the paths the manifest names as
@@ -11,8 +12,9 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type EarlierStore, archivedRecords } from "../src/daemon/archived-record";
+import type { EarlierRecord, EarlierStore } from "../src/daemon/archived-record";
 import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
+import { readAtStart } from "../src/daemon/start-reads";
 import { type Manifest, STORE_FILES, STORE_RECORD } from "../src/daemon/worktree-archive";
 import { issueNamed, issueText } from "./daemon-archive-cases";
 import { heldGit, logged } from "./daemon-run";
@@ -63,6 +65,9 @@ function store(commit: string, kept: Record<string, string> = {}, more: { delete
   const { deleted = [], branch = BRANCH, head = branch, repo = made.repo, issue } = more;
   return { store: folder, manifest: { repo, head: { branch: head, commit }, deleted, ...(issue === undefined ? {} : { issue }) }, branch };
 }
+
+/** What the start's reads give of the stores, with no branch asked beside them. */
+const archivedRecords = async (given: readonly EarlierStore[], limitMs?: number): Promise<EarlierRecord[]> => (await readAtStart(given, [], limitMs)).records;
 
 /** The number of each store's issue, or null, once each issue is held to be the whole one its `issue.md` names. */
 async function numbers(...given: EarlierStore[]): Promise<(number | null)[]> {

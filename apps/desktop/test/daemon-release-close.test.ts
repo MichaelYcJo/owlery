@@ -12,7 +12,8 @@
 // close of the release's own work and pull request alone (#1672's C1, C5 and
 // M4, and round 2's finding 1); and, with the repository's setting off, the
 // close's wait while a version file at the release branch's tip does not hold
-// the release's number (#1698's `frame/design.md` C1). Every daemon runs on
+// the release's number (#1698's `frame/design.md` C1); and the issue the close
+// names a work item by once its folder is gone (#1877). Every daemon runs on
 // the fake adapter, on a temporary repository whose remote is a bare
 // repository beside it, with a stand-in for the person's `gh` of this file
 // that merges on that remote as GitHub would, so no case reaches GitHub. What
@@ -23,12 +24,14 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ReleaseCloseSubject, type ReleaseCloseUses } from "../src/daemon/daemon-release-close";
+import { ISSUE_FILE } from "../src/daemon/issue-record";
 import type { MergeTurns } from "../src/daemon/merge-turns";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import { type ListedRelease, type Release, releaseMergeWords } from "../src/shared/protocol-release";
 import { MARKER } from "../src/shared/protocol-repository";
-import { cleanups, client, daemon } from "./daemon-run";
+import { answerTo, issueText } from "./daemon-archive-cases";
+import { cleanups, client, daemon, withDirectory } from "./daemon-run";
 import { git, temporaryRepository, writeStore } from "./repositories";
 import { standIn } from "./stand-ins";
 import { pause, until } from "./waits";
@@ -408,6 +411,21 @@ describe("the daemon's close of a release", () => {
     w.gh.set("merged-1001", w.remoteAt("refs/heads/release/v0.8.0"));
     const opened = await w.release("0.8.0", (release) => release.state === "closing");
     expect(opened.close?.pullRequest).toEqual({ number: 80, url: urlOf(80) });
+  });
+
+  it("names a work item that holds it by its issue once a person removed the work item's folder by hand (#1877's I7)", async () => {
+    const open = JSON.stringify({ number: 1001, title: "feat: the work of 0.8.0", body: "", state: "open", merged_at: null, repository: "owner/project" });
+    const w = await closing([releaseOf(1, "0.8.0", "person")], { open: true, everyMs: 200, before: (gh) => gh.set("pulls-release_v0.8.0", open) });
+    const worktree = join(w.root, "work-0.8.0");
+    writeFileSync(join(withDirectory({ worktree, branch: "feat/work-0.8.0" }), ISSUE_FILE), issueText(7));
+    expect(await answerTo(w.c, { type: "readLists" })).toMatchObject({ type: "done" });
+    rmSync(worktree, { recursive: true });
+    // The reads of the close run one after another, and each asks GitHub once for the pull requests into the branch, so the one before the third call that follows ran whole after the folder went.
+    const reads = (): number => w.gh.calls().filter((call) => call.startsWith("api repos/{owner}/{repo}/pulls?")).length;
+    const before = reads();
+    await until(() => (reads() >= before + 3 ? true : undefined), "the reads of the close after the folder went");
+    const said = w.c.messages.flatMap((m) => (m.type === "ready" || m.type === "inbox" ? (m.releases ?? []).map(({ close }) => close?.says) : []));
+    expect(said.at(-1)).toBe("Waits for the work to merge: #7 (feat/work-0.8.0) has its pull request #1001 open.");
   });
 
   it("merges into main only in its turn of the merges into main, after a merge that took its turn before it has ended (A16)", async () => {
