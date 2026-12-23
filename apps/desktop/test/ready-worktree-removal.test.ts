@@ -309,8 +309,11 @@ describe("a ready worktree the keeper removes", () => {
     k.repos.length = 0;
     k.list.awaited = true;
     const lists = k.lists.length;
+    // A refresh would hold the ready worktree, since the setup file holds another command now.
+    writeFileSync(join(k.repo, ".worktreesetup"), "another command\n");
     const unread = k.again();
     await unread.start();
+    writeFileSync(join(k.repo, ".worktreesetup"), COMMAND);
     expect([locks(k.repo), readKeepings(k.runDir)]).toEqual(before);
     expect([k.lists.length - lists, unread.readyWorktrees().map(({ stands }) => stands)]).toEqual([0, [true]]);
     await unread.close();

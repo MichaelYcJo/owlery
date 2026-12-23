@@ -193,7 +193,7 @@ describe("AccountStore", () => {
       // The new file is damaged too, at a start at the same second.
       writeFileSync(file, "{ not json");
       const second = new AccountStore(runDir, now).addHanded("Third", handedFolder(), "claude").id;
-      expect([second >= 2 ** 40, Math.abs(second - first) > 1], text).toEqual([true, true]);
+      expect([second >= 2 ** 40, Math.abs(second - first) > 1000], text).toEqual([true, true]);
     }
   });
 
