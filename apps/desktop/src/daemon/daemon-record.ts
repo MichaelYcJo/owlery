@@ -80,7 +80,7 @@ export class RecordSubject {
   private readonly lastNamed = new Map<number, WorkItemIssue>();
   // The branch and its commit at which a pass last read the records of each work item whose folder is gone by hand, by the work item's id. A commit never changes, so while the branch stands there git is asked for nothing of them. A read in the folder or in a store takes the entry out.
   private readonly readAt = new Map<number, string>();
-  // What the last read of each such work item's branch threw where it failed, by the work item's id, so the log does not say it again at each pass while it stays.
+  // What the last read of each such work item's branch threw where it failed, by the work item's id, so the log does not say it again at each pass. A read in the folder or in a store takes the entry out.
   private readonly failed = new Map<number, string>();
 
   constructor(private readonly options: RecordOptions, uses: RecordUses) {
@@ -133,8 +133,8 @@ export class RecordSubject {
    * hand, where the work item is archived and where no branch answers for it.
    * What was held stays, with the times of its blocks, where the commit does
    * not say (`branch-record.ts#branchRecord`), and where git failed or had not
-   * answered in that time, which the log says where the read before it did not
-   * fail for the same reason, and which the next pass tries again. The issue stays the one the work item last named.
+   * answered in that time, which the log says once for a reason while the
+   * folder stays gone, and which the next pass tries again. The issue stays the one the work item last named.
    */
   async readAtHead({ item: { id } }: Held, { branch, head }: { branch: string; head: string }): Promise<boolean> {
     /** The branch to ask as the store and the disk stand now, or null where it is another by now, as after a delete, an archive, a rename or the folder's return. */
@@ -155,7 +155,6 @@ export class RecordSubject {
       this.failed.set(id, said);
       return false;
     }
-    this.failed.delete(id);
     if (asked() === null) return false;
     this.readAt.set(id, at);
     if (files === null) return false;
