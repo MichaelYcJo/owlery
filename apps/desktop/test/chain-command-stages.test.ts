@@ -6,7 +6,7 @@
 // `body`, and what each tells the daemon on its turn socket. Each case calls
 // the subcommands in a temporary repository, in the case's own process, and
 // reads the commits they made. No case starts an agent or reaches a remote.
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -211,6 +211,19 @@ describe("the chain command", () => {
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "sonnet", from: "range" });
     writeFileSync(join(on.runDir, STAGE_RANGES_FILE), "[]");
     expect(await on.said(["owed"])).toMatchObject({ step: "fix-pass", round: 1, agent: "owlery:crafter", model: "haiku", from: "person" });
+  });
+
+  it("reads `stage-models.json` and `stage-ranges.json` that do not read whole as far as they read, and moves, writes and says nothing of them (A14 of #281)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    const files = [[STAGE_MODELS_FILE, JSON.stringify({ round: "haiku", inspection: "later" })], [STAGE_RANGES_FILE, "{ not json"]] as const;
+    for (const [name, text] of files) writeFileSync(join(on.runDir, name), text);
+    await on.said(["start"]);
+    const owed = await on.run(["owed"]);
+    expect(JSON.parse(owed.out.split("\n")[0] ?? "")).toMatchObject({ step: "round", model: "haiku", from: "person" });
+    const models = await on.run(["models"]);
+    expect([owed.code, owed.err, models.code, models.err]).toEqual([0, "", 0, ""]);
+    expect(files.map(([name]) => readFileSync(join(on.runDir, name), "utf8"))).toEqual(files.map(([, text]) => text));
+    expect(readdirSync(on.runDir).filter((name) => name.startsWith("stage-")).sort()).toEqual([STAGE_MODELS_FILE, STAGE_RANGES_FILE].sort());
   });
 
   it("names in a stage's prompt the worktree it is run in, by the top git gives, whatever folder the pane stands in: run below the top of a linked worktree while `PWD` and `OLDPWD` name the repository's other worktree, the round's prompt opens with the linked worktree's top and names no path of the other", async () => {

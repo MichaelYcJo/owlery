@@ -123,9 +123,9 @@ describe("the person's range of each stage", () => {
 
   it("holds a range before it writes it, so a write that throws leaves the store with it, and keeps it in memory alone given no run folder", () => {
     const runDir = runFolder();
-    // A folder where the file would stand: the store reads it as no range, and its write cannot rename the file onto it.
-    mkdirSync(join(runDir, STAGE_RANGES_FILE, "inside"), { recursive: true });
     const store = new StageRangesStore(runDir);
+    // A folder where the file would stand once the store has started, so its write cannot rename the file onto it.
+    mkdirSync(join(runDir, STAGE_RANGES_FILE, "inside"), { recursive: true });
     expect(() => store.set("round", { lowest: "haiku", highest: null })).toThrow();
     expect(store.get("round")).toEqual({ lowest: "haiku", highest: null });
     const memory = new StageRangesStore(undefined);

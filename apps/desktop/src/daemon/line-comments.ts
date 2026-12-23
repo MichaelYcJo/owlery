@@ -5,12 +5,9 @@
 // repository before a send writes them as a batch's record
 // (`daemon-line-comments.ts`), and the store lets them go once that commit
 // stands. One comment's shape is `shared/protocol-line-comments.ts#LineComment`.
-import { renameSync } from "node:fs";
-import { join } from "node:path";
 import type { DiffLine, DiffSide, DiffSource } from "../shared/protocol-diff";
 import type { LineComment } from "../shared/protocol-line-comments";
-import { keptPath, readJson } from "./repositories";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, asideSays } from "./state-file";
 
 /** The store's file in the run folder. */
 export const LINE_COMMENTS_FILE = "line-comments.json";
@@ -100,14 +97,16 @@ function entriesOf(value: unknown): Map<number, Entry> | null {
   return entries;
 }
 
+/** What the store says of a `line-comments.json` it could not read (`state-file.ts#asideSays`). */
+const WORDS: AsideWords = { what: "its list of pending comments", did: "started with none", lost: "no change to the pending comments" };
+
 /**
  * The daemon's pending line comments, by work item. A missing file reads as
  * no comments. A file that holds no JSON, or whose shape or one of whose
- * comments this build does not read, is kept aside in the run folder as
- * `line-comments-unread-<YYYYMMDDTHHMMSSZ>.json` at the store's start
- * (`repositories.ts#keptPath`), the store starts with no comments, and its
- * log says where the file went; where it cannot be moved, the store keeps
- * its comments in memory alone, so nothing writes over it. Each change
+ * comments this build does not read, is kept aside at the store's start or,
+ * where it cannot be moved, never written over (`state-file.ts#StateFile`),
+ * the store starts with no comments, and `setAside()` answers what became
+ * of the file. Each change
  * writes the whole file (`whole-file.ts#writeWholeFile`) before the store
  * holds it, so a change whose write throws is refused with what refused the
  * write and the store holds what it held. Given no run folder, the store is
@@ -115,37 +114,22 @@ function entriesOf(value: unknown): Map<number, Entry> | null {
  */
 export class LineCommentStore {
   private entries = new Map<number, Entry>();
-  private file: string | undefined;
-  private kept: string | null = null;
+  private readonly file: StateFile;
   private readonly now: () => number;
 
   constructor(runDir: string | undefined, now: () => number = Date.now) {
     this.now = now;
-    if (runDir === undefined) return;
-    this.file = join(runDir, LINE_COMMENTS_FILE);
-    const value = readJson(this.file);
-    if (value === undefined) return;
-    const entries = entriesOf(value);
-    if (entries === null) this.keepAside(runDir, this.file);
-    else this.entries = entries;
+    this.file = new StateFile(runDir, LINE_COMMENTS_FILE);
+    const entries = this.file.start((json) => {
+      const read = entriesOf(json);
+      return { taken: read, unread: read === null };
+    }, (refused) => asideSays(WORDS, refused), now);
+    if (entries !== null) this.entries = entries;
   }
 
-  /** Moves the refused file to a name nothing stands at, and says so in the log. Where the move fails, the store writes no file. */
-  private keepAside(runDir: string, file: string): void {
-    try {
-      const path = keptPath(runDir, "line-comments", this.now());
-      renameSync(file, path);
-      this.kept = path;
-      console.error(`Owlery could not read its pending line comments, so it kept the file as ${path} and started with none.`);
-    } catch (error) {
-      this.file = undefined;
-      console.error(`Owlery could not read its pending line comments at ${file}, nor move them aside, so it started with none and keeps none past its end: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  /** Where the store kept a file it could not read at its start, or null where it read its file, found none or could not move it. */
-  keptAs(): string | null {
-    return this.kept;
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** A work item's pending comments, in the order of their ids. */
@@ -205,7 +189,7 @@ export class LineCommentStore {
 
   /** Writes the whole store, and holds it once the write stands; a write that throws leaves the store as it was. */
   private write(entries: Map<number, Entry>): void {
-    if (this.file !== undefined) writeWholeFile(this.file, `${JSON.stringify({ workItems: Object.fromEntries([...entries].map(([id, entry]) => [String(id), entry])) }, null, 2)}\n`);
+    this.file.write(`${JSON.stringify({ workItems: Object.fromEntries([...entries].map(([id, entry]) => [String(id), entry])) }, null, 2)}\n`);
     this.entries = entries;
   }
 }

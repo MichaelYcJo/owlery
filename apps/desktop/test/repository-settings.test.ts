@@ -18,7 +18,7 @@ const accounts = (read: unknown[]): SettingReads => ({
   accountSetting: (value) => {
     read.push(value);
     if (value === undefined || value === null) return value;
-    if (value !== 3) throw new Error(`No account ${String(value)} is kept.`);
+    if (value !== 3) throw new Error("Owlery keeps no such account.");
     return 3;
   },
 });
@@ -62,7 +62,7 @@ describe("the settings a person sets on a repository", () => {
   });
 
   it("refuses an account the accounts refuse, with their sentence, after the icon and before the patterns", () => {
-    expect(settings({ icon: "P", accountId: 9, personMerges: "main" })).toEqual({ taken: "No account 9 is kept.", read: [9] });
+    expect(settings({ icon: "P", accountId: 9, personMerges: "main" })).toEqual({ taken: "Owlery keeps no such account.", read: [9] });
   });
 
   it("takes the patterns of the branches the person merges trimmed, without blank and repeated ones, and none for null, an empty list or blank patterns alone", () => {
