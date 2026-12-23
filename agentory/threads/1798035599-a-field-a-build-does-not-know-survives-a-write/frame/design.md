@@ -13,7 +13,7 @@ In:
 1. One module of its own, `apps/desktop/src/daemon/unknown-fields.ts`, decides which fields of a file are unknown, holds them beside what a store holds, and lays them over what the store writes (H1).
 2. `apps/desktop/src/daemon/repositories.ts` writes back the unknown fields of `repositories.json`: beside the counts, in an entry, and in an inner value as long as the store still holds the value it read.
 3. `apps/desktop/src/daemon/accounts.ts` writes back the unknown fields of `accounts.json`: beside the file's own fields, and in an account.
-4. A retired field is not written back. `paneChain` of a repository is the one that `repositories.json` has, and `accounts.json` has none.
+4. A retired field is not written back. `repositories.json` has two, `paneChain` of a repository and `reviewedAt` of a work item's chain, which an earlier build wrote. `accounts.json` has none.
 5. The rule of `docs/architecture.md` and `docs/architecture.ko.md` that `## Rule changes` adds, and the comments of the two stores that say a field they do not know is left out.
 
 ### Which depth is safe
