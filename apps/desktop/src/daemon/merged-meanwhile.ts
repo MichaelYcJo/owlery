@@ -34,7 +34,7 @@ export interface MergedMeanwhileUses {
 }
 
 export class MergedMeanwhile {
-  /** The work items whose chain's newest turn read at its top and started no stage since, so its first stage asks GitHub nothing more. */
+  /** The work items whose chain's newest turn read at its top, and that asked the read of no stage since (`atTurn`), so the first stage that asks it is served by the turn's. */
   private readonly unstaged = new Set<number>();
 
   constructor(private readonly uses: MergedMeanwhileUses) {}
