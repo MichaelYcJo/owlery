@@ -26,7 +26,7 @@ import { until } from "./waits";
 describe("what a person sets on a work item", () => {
   const ARCHIVED = "work item 1 is archived, restore it first";
   /** What a person's word is refused with while an archive of its work item runs (`daemon-wiring-word.ts`). */
-  const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send this again.";
+  const ARCHIVE_UNDER_WAY_SAYS = "Nothing was written into the work item, since it is being archived. Once the archive has ended, restore the work item if it is archived, then send again what was not written.";
   /** The world of the case of a batch, which this file builds once: two work items on their branches. */
   const stored = storedWorlds(["Put away", "Beside"]);
   /** The first of a client's messages that is an inbox listing an archived work item, and where it stands among the messages. */
