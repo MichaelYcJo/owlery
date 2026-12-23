@@ -2,7 +2,7 @@
 
 Judgments the ticket left open that the tree or a probe answered:
 
-- Whether the three issues are one pull request, and where it is cut: `frame/plan.md` *Alternatives considered*, row 1, and *Phases*.
+- Whether the three issues are one pull request, and where it is cut: `frame/plan.md` *Alternatives considered*, row 1, and *Phases*, cut again on 2026-12-24.
 - Which archived work items cost a read of GitHub: row 2 there, on `frame/grounding.md` F7.
 - Whether Owlery merges the pull request of an archived work item: `frame/design.md` *Scope*, on F8.
 - Whether the record is read from the archived commit or from a copy in the store: row 6 of `frame/plan.md`, on F4 and F5.

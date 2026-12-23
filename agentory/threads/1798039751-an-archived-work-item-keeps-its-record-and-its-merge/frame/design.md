@@ -2,21 +2,20 @@
 
 The tree as read at `4a6ab8fee`.
 
-Words used below. A **removed** work item is an archived work item whose folder an archive removed, and its **store** is the folder `archives/<work item id>/` of the daemon's run folder. A **waited-for** work item is an archived one that a resting chain waits for: the chain rests because its build is built after an issue, and the last read of that wait found the archived work item under that issue, with no merged pull request. A **folder gone by hand** is a work item's worktree folder that does not stand and for which no store stands.
+Words used below. A **removed** work item is an archived work item whose folder an archive removed, and its **store** is the folder `archives/<work item id>/` of the daemon's run folder. A **folder gone by hand** is a work item's worktree folder that does not stand and for which no store stands that reads and belongs to a listed work item.
 
 ## Scope
 
-The three issues are one pull request of three phases, one issue each. `frame/plan.md` *Phases* names where it is cut if it grows.
+This work item holds #1878 and #1877. It was framed with #1884, which the orchestrator cut out on 2026-12-24 into a work item of its own, as `frame/plan.md` *Phases* had named the cut. So items and scenarios keep their numbers, and item 1 and M1 to M8 stand in that work item's frame.
 
-1. **The daemon reads the pull request of a waited-for work item, and of no other archived one** (#1884; M1 to M8). `apps/desktop/src/daemon/daemon-prerequisites.ts` knows which archived work items its resting chains wait for, `apps/desktop/src/daemon/pull-request-watch.ts` and `apps/desktop/src/daemon/pull-request-find.ts` decide by it what is read and looked for, and the read itself stands in a module of its own, `apps/desktop/src/daemon/archived-pull-request.ts`, which `apps/desktop/src/daemon/daemon-pull-request.ts` calls. The sentence of the wait is `apps/desktop/src/daemon/prerequisite-hold.ts`'s (M6).
 2. **An archive that removes a folder keeps a copy of the work item's directory of records in its store, by H1, and the lists read the record there while the store stands** (#1878; R1 to R9). `apps/desktop/src/daemon/worktree-archive.ts` keeps the copy, and `apps/desktop/src/daemon/daemon-record.ts` and `apps/desktop/src/daemon/late-reversals.ts` read it.
-3. **A store an earlier build wrote is given its copy once, at a start of the daemon** (R5, R6). The module `apps/desktop/src/daemon/archived-issue.ts` becomes `apps/desktop/src/daemon/archived-record.ts`, since its subject grows from the issue to the record, and its reads of a commit move to `apps/desktop/src/daemon/record-at-commit.ts` (H2).
-4. **A work item whose folder is gone by hand keeps its issue** (#1877; I1 to I8): the one last read while the daemon runs, and the one its branch holds after a start. A module of its own reads the branch, `apps/desktop/src/daemon/branch-issue.ts`. The lists, the refusal of a hand-over and the hand-over step of a release's opening in `apps/desktop/src/daemon/daemon-releases.ts`, and the sentence of a release's close in `apps/desktop/src/daemon/daemon-release-close.ts` take it.
-5. **The comments that state the old facts are rewritten in place**: the heads of `apps/desktop/src/daemon/daemon-archive.ts`, `apps/desktop/src/daemon/worktree-archive.ts` and `apps/desktop/src/daemon/repository-file.ts`, those on the watch and on the look, and the field `issue` in `apps/desktop/src/shared/protocol-work-item.ts`, which changes in its comment alone.
+3. **A store an earlier build wrote is given its copy once, at a start of the daemon** (R5, R6). The module `apps/desktop/src/daemon/archived-issue.ts` becomes `apps/desktop/src/daemon/archived-record.ts`, since its subject grows from the issue to the record, and its reads of a commit move to `apps/desktop/src/daemon/record-at-commit.ts` (H2). The start's limit and the shares of the repositories stand in `apps/desktop/src/daemon/start-reads.ts`, which these reads and those of item 4 share.
+4. **A work item whose folder is gone by hand keeps its issue** (#1877; I1 to I8): the one it last named while the daemon runs, and the one its branch holds after a start. A module of its own reads the branch, `apps/desktop/src/daemon/branch-issue.ts`. The lists, the refusal of a hand-over and the hand-over step of a release's opening in `apps/desktop/src/daemon/daemon-releases.ts`, and the sentence of a release's close in `apps/desktop/src/daemon/daemon-release-close.ts` take it.
+5. **The comments that state the old facts are rewritten in place**: the heads of `apps/desktop/src/daemon/daemon-archive.ts`, `apps/desktop/src/daemon/worktree-archive.ts` and `apps/desktop/src/daemon/repository-file.ts`, and the field `issue` in `apps/desktop/src/shared/protocol-work-item.ts`, which changes in its comment alone.
 
 Out, with why:
 
-- **A merge Owlery makes for an archived work item.** Owlery merges none today, and an archive is the person's word that the work item is put away. The person merges on GitHub, or restores the work item.
+- **The pull request of an archived work item a build waits for.** #1884 holds it, in a work item of its own.
 - **The decisions, questions and steps of a work item whose folder is gone by hand.** #1877 asks for the issue alone. The hand-back holds the text for an issue.
 - **What the lists carry of a removed work item's branch**, such as its commits and its inspection, which the daemon reads for no archived work item after a start. #1878 names the record.
 - **A folder a person emptied and left standing.** Its worktree answers for it, as today.
@@ -25,18 +24,8 @@ Out, with why:
 
 ## User scenarios & acceptance *(mandatory)*
 
-In M1 to M8 the work item of issue #7 is archived, and the build of another work item of the same base is built after #7 and rests on it.
-
 | Scenario | Given / When / Then | Verifiable how |
 |---|---|---|
-| M1 a merge after the archive | Given that #7's pull request is stored open, when a person merges it on GitHub and the base holds the merge, then a later read of the watch stores the merge and the waiting build starts with no press. The folder may be kept or removed, and the branch may be deleted, since the pull request is read by its address | a daemon case with git real and a stand-in for `gh`, which archives with the folder removed and then has the stand-in read the merge |
-| M2 a restart between | Given M1, when the daemon starts again before the merge, then the build starts all the same once the merge is read, whether or not a window is connected | the same case, or a row beside it |
-| M3 nobody waits | Given an archived work item that no resting chain waits for, whatever pull request it stores, then no call of `gh` is made for it. The same holds again once the waiting chain starts, is archived or is deleted | the case that stands in `apps/desktop/test/daemon-pull-request.test.ts`, and M1's case after the build started |
-| M4 a pull request the store does not hold open | Given a waited-for work item that stores no pull request or a closed one, when its branch was pushed and the repository lists one open pull request of it, then the look stores that one and M1 holds. Where another work item of the repository holds the same branch name, it is not looked for, since the branch may be that one's by now | rows of `apps/desktop/test/pull-request-find.test.ts`, and a daemon case |
-| M5 what is not done | Given a waited-for work item, also one whose route gave Owlery the merge, then Owlery does not merge its pull request, writes nothing to GitHub for it, and reads neither its comments nor the output of its failed checks | M1's case, by the calls the stand-in noted |
-| M6 what the waiting chain says | Given that #7's pull request is stored open, then the sentence says that #7 was archived and names the open pull request by its number. Where it stores none open, the sentence stays as it is today | `apps/desktop/test/prerequisite-hold.test.ts` |
-| M7 a read that fails | Given that `gh` fails, then the pull request keeps what was last read, the build waits, and the pull request is read again after the watch's rest wait | a daemon case or a row of the module's own |
-| M8 a merge never seen open | Given a pull request that opened and merged between two looks, then the store does not hold it and the build waits with the sentence of today, as it does for a work item that is not archived | the look lists open pull requests alone, as today |
 | R1 the same record after a restart | Given a removed work item, when the lists are read before and after the daemon starts again, then they carry the same decisions, questions, steps, unread lines and facts of its chain, the same time of each decision and question, and the same line on a reversal the merged commit does not hold | a daemon case that compares the work item of the two lists, with a decision, a question, a step and a round in the record, one of them not committed |
 | R2 the commit is gone | Given R1, when the branch is deleted, the remote's branch is pruned and git's cleaning drops the archived commit, then the record is the same | R1's case with the commit removed from the clone |
 | R3 while the archive runs | Given an archive that has kept its store and whose folder git is removing, when a pass reads the records, then the lists keep the record and its times | the case that stands in `apps/desktop/test/daemon-prerequisites.test.ts` |
@@ -96,6 +85,7 @@ The work changes no flow a user follows: no press is added, moved or taken away.
 | the module that reads only the issue of an earlier store | `apps/desktop/src/daemon/archived-issue.ts#archivedIssues` | `apps/desktop/src/daemon/archived-record.ts` and `apps/desktop/src/daemon/record-at-commit.ts` |
 | the test file of that module | `apps/desktop/test/archived-issue.test.ts` | `apps/desktop/test/archived-record.test.ts`. Each behaviour it holds, the branch rule, the kept files, the limit and the shares of the repositories, is held there |
 | the pass over the record while an archive removes the folder | `apps/desktop/src/daemon/daemon-record.ts#removingFolder` | the read of the store's copy, which stands before git is asked to remove the folder (R3). The case that holds the behaviour stays |
+| the issue a store answers for a work item with no folder | `apps/desktop/src/daemon/daemon-archive.ts#ArchiveSubject.storedIssueOf` | `apps/desktop/src/daemon/daemon-record.ts#RecordSubject.issueWithoutFolder`, which names a store's issue, the one last named or the branch's |
 | the expectation that a decision written into a folder a person made at a removed work item's path is listed | `apps/desktop/test/daemon-archived-issue.test.ts`, the case of A3, A11 and A12 of #1706 | R8's case holds the opposite. The rest of that case stays |
 
 ## What the daemon could do beyond the issue
