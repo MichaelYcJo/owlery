@@ -115,10 +115,11 @@ export class TerminalSession {
 
   /**
    * Signals the process, and writes Control-Q, which resumes output a person
-   * stopped with Control-S. The patch of node-pty (`patches/`) makes a pane's
-   * process wait at its end until its output is read, and a stopped terminal
-   * gives a reader none, so without the resume a process with output left would
-   * not end.
+   * stopped with Control-S, unless the program set its terminal otherwise
+   * (`docs/architecture.md` *Overall layout*). The patch of node-pty
+   * (`patches/`) makes a pane's process wait at its end until its output is
+   * read, and a stopped terminal gives a reader none, so without the resume a
+   * process with output left would not end.
    *
    * The byte is written within this call, while the descriptor is still the
    * terminal's: node-pty's own write runs later, on another thread, by when the

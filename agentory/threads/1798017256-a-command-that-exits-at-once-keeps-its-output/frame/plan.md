@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | 1 | nothing | A command that prints and exits at once keeps its output however late the daemon reads it, and a pane whose output was stopped still ends when it is closed. *Scope* items 1 to 4 | The suite, in `apps/desktop`: `node scripts/test-in-electron.mjs test/pty.test.ts`, and the built-app files with `pnpm --filter @owlery/desktop run test:app`, since `patches/` is one of their inputs, at the point `docs/testing.md` *The runs of a work item* gives that run. The case of S2 is shown red against the install made before the patch changed, and the case of S4 with the write of Control-Q removed. S1: the count of `frame/grounding.md` *Facts* once more after the install, at least 400 starts of `/bin/echo`, 8 at once, beside 48 busy loops and 8 loops that start processes for at most a minute, with 0 empty ends. S3: a real daemon opens a pane under `/bin/zsh` with an empty profile and a command that does not exist, its thread is held for longer than 0.6 s after the shell has ended or waits to end, and the pane's replay holds the shell's message and then the exit line | fd9af42dc |
 
-The phase is one spawn's work: a few lines of the patch, one method, two cases and one rule in two editions.
+The phase is one spawn's work: a few lines of the patch, one method, the cases of `frame/design.md` *Scope* item 3 and one rule in two editions.
 
 ## Overlap with the release
 
