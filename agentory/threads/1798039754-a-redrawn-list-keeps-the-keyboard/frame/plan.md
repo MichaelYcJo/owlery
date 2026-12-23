@@ -26,7 +26,7 @@ Each case is seen to fail without its repair, and the phase record quotes that r
 | 3 | H1, H2, H3 | A work item's view and its open file keep the keyboard when the view is drawn again. *Scope* item 3. | The narrow runs. K6 to K8 in the built app, K7 and K8 with a real commit. | |
 | 4 | H1, H2, H3 | The dialogs and the usage panel keep the keyboard and what is being typed, and a press in "Open a release" is not lost to an answer. *Scope* items 4 and 5. | The narrow runs. K9 to K11 in the built app. | |
 
-*Scope* item 7 is the settle's to write, after the release. Phase 1 touches no file of the others. Where the work grows, it is cut after phase 2, which repairs the title, the sidebar's F10 and the inbox's Enter: phases 1 and 2 merge first, and 3 and 4 follow as a pull request of their own, which then closes both issues, since #1855 names places of phase 3 and #1538 the press of phase 4.
+Each phase writes the part of *Scope* item 7 its own change makes true, in both editions. Phase 1 touches no file of the others. Where the work grows, it is cut after phase 2, which repairs the title, the sidebar's F10 and the inbox's Enter: phases 1 and 2 merge first, and 3 and 4 follow as a pull request of their own, which then closes both issues, since #1855 names places of phase 3 and #1538 the press of phase 4.
 
 ## Overlap with the release
 
