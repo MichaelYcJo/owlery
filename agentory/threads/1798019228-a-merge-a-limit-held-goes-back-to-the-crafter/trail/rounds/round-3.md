@@ -28,6 +28,11 @@ The case's constant `YOURS` holds the sentence and changes with it. Neither edit
 "Finish it with a commit, or take it back with `git merge --abort`, and the chain can start again. Where git refuses to take it back over a file, run `git add` on each file it names first."
 ```
 
+```aicd
+verdict: fixed 297cc266e
+answer: The sentence takes the record's wording: where git refuses the take-back over a file, it tells the person to run `git add` on each file git names first. The case's constant changed with it, and the case failed with the new sentence in the code and the old one in the case, then passed.
+```
+
 ## Confirmations
 
 ```aicd
