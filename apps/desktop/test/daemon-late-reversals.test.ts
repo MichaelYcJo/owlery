@@ -149,6 +149,20 @@ describe("a decision reversed after the merge", () => {
     expect(merged).not.toBe(commit);
   });
 
+  it("leaves the lists with nothing late, and the decision carried, at the carry's end and not at the daemon's next read of git (H3)", async () => {
+    const { c, worktree, head, merged } = await kept({ commitPollMs: 60_000 });
+    await reverse(c, 2, 1);
+    await until(() => (head() === merged ? undefined : true), "the reversal's commit");
+    expect(itemOf(await listed(c, 3), 1)?.lateReversals?.decisions).toEqual([1]);
+    const read = watchedGit(join(worktree, ".."));
+    c.send(pressing(4, head()));
+    expect((await carried(c, 4)).unwritten).toBeNull();
+    await until(() => (late(c) === undefined ? true : undefined), "the lists to name nothing late");
+    expect(itemOf(lists(c), 1)?.decisions[0]).toMatchObject({ state: "carried", landed: "#12" });
+    // No read of the branches ran since.
+    expect(read.calls("for-each-ref")).toBe(0);
+  });
+
   it("is named, with every decision that stands reversed, where the clone does not hold the merged commit, until a fetch brings it, and its draft says that Owlery cannot tell (S3)", async () => {
     let other = "";
     const s = await kept({}, ({ runDir, worktree, base }) => {
@@ -205,8 +219,10 @@ describe("a decision reversed after the merge", () => {
   });
 
   it("is refused, with no call of gh, where the message names a work item the repository does not hold, one with no branch or no merged pull request, or another directory, and where the decision was never reversed (H2)", async () => {
-    const { d, c, gh, merged } = await kept();
+    const { base, d, c, gh, merged } = await kept();
     const store = d["parts"].store;
+    const { repository } = store.addRepository(join(base, "elsewhere"));
+    expect(await refusedBoth(c, 8, merged, { id: repository.id })).toBe(`The repository ${String(repository.id)} holds no work item 1.`);
     const NO_MERGE = "The work item's pull request does not read merged, and a decision is carried from its worktree only once it does.";
     expect(await refusedBoth(c, 10, merged, { workItemId: 9 })).toBe("The repository 1 holds no work item 9.");
     expect(await refusedBoth(c, 12, merged, { workItemId: "1" })).toBe("The repository 1 holds no work item 1.");
@@ -326,12 +342,15 @@ describe("a decision reversed after the merge", () => {
     expect([runs(pid), s.gh.calls().length, s.head(), s.record()]).toEqual([false, calls, commit, before]);
   });
 
-  it("opens no issue where the daemon closed while the press read the repository, though the close still waits for the worktree's turn (S11)", async () => {
+  it("opens no issue where the daemon closed while the press read the repository, and calls no gh for a carry whose turn comes after the close, though the close still waits for the worktree's turn (S11)", async () => {
     const s = await kept({ commitCloseWaitMs: 60_000 });
     const commit = await reversedLate(s);
     s.gh.answer("repo view", { out: JSON.stringify({ url: REPOSITORY, hasIssuesEnabled: true }), wait: true });
     s.c.send(pressing(2, commit));
     await until(() => (s.gh.calls().length === 1 ? true : undefined), "the press's read of the repository");
+    // This one's turn comes after the close, before the close ends what still runs.
+    s.c.send(pressing(3, commit, { to: { issue: 12 } }));
+    await drafted(s.c, 4, { decision: 2 });
     const closed = s.d.close();
     s.gh.go("repo view");
     await closed;
@@ -369,6 +388,8 @@ describe("the read of the merged commit", () => {
     const bare = held({ pullRequest: pullRequest(parent) });
     const none = subject();
     expect([await asked(none, bare), none.of(bare.item)]).toEqual([[true, 2], { directory: DIRECTORY, decisions: [1, 3], known: true }]);
+    // Another head of the pull request is not answered from the reading of this one.
+    expect(none.of(held({}).item)).toBeNull();
     none.drop(1);
     expect(none.of(bare.item)).toBeNull();
   });

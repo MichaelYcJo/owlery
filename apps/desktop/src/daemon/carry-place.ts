@@ -51,8 +51,6 @@ export interface CarryPlacesUses {
   queueChange: (step: () => Promise<void>) => Promise<void>;
   /** Runs an act in the turn of a worktree's commits and, where `stagesRecord`, in the order a person's word is written in (`daemon-word.ts#WordSubject.inWorktree`). */
   inWorktree: (worktree: string, act: () => Promise<void>, stagesRecord: boolean) => Promise<void>;
-  /** Whether the daemon closed. */
-  isClosed: () => boolean;
   /** Reads a work item's record again for the lists. */
   record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   /** Sends every client the lists. */
@@ -62,12 +60,11 @@ export interface CarryPlacesUses {
 export class CarryPlaces {
   constructor(private readonly uses: CarryPlacesUses) {}
 
-  /** Runs a carry in the turn of its place, and gives the promise of its end. A carry whose turn comes after the daemon's close does not start. One that names a work item the store does not hold has no turn to wait for, and `of` refuses it. */
+  /** Runs a carry in the turn of its place, and gives the promise of its end. One that names a work item the store does not hold has no turn to wait for, and `of` refuses it. A step of the queue does not start after the daemon's close, and one of a worktree's turn does, so the carry itself reads whether the daemon closed. */
   turn({ workItemId }: PlaceNamed, carry: () => Promise<void>): Promise<void> {
     if (workItemId === undefined) return this.uses.queueChange(carry);
-    const step = (): Promise<void> => (this.uses.isClosed() ? Promise.resolve() : carry());
     const held = typeof workItemId === "number" ? this.uses.store.workItem(workItemId) : undefined;
-    return held === undefined ? step() : this.uses.inWorktree(held.item.worktree, step, true);
+    return held === undefined ? carry() : this.uses.inWorktree(held.item.worktree, carry, true);
   }
 
   /**
