@@ -118,32 +118,33 @@ function realOf(folder: string): string {
 
 /**
  * The daemon's accounts: the logins of the person's agent, each kept as the
- * agent's config folder, and which of them is the default. It is the
- * daemon's state, not the person's repository's: it lives in `accounts.json`
- * in the run directory, readable by the user alone, is written whole at each
- * change and is read at start. "System default", `SYSTEM_DEFAULT_ID`, is no
- * entry of the file: it is always an account, has no folder and is the
- * default until another is named. The next id stands above each id the file
- * holds, each whole number that names something in `accounts/` of the run
- * directory at the store's start, and each id `passOver` is told of, as far
- * as `isPassed` takes them, so an account added takes the id of none of them.
- * A default that names no account the file holds is read as System default. A
- * file that is no store, or holds an account that does not read, is kept aside at the store's start or, where it cannot be moved, never
- * written over (`state-file.ts#StateFile`), the store starts with System
- * default alone and goes on from the next id that file states and past each id
- * its accounts name, and `setAside()` answers what became of it. An account
- * the file calls made is read as one handed over where its folder is not the
- * one the store makes for its id, `accounts/<id>` of the run directory, so a
- * removal deletes no folder the store did not make. A folder the store makes before
- * its first sign-in ends is no account: its id is noted under `adding` until
- * the folder is kept as an account or removed, and the file is read as
- * noting only an id that is a whole number above System default's and no
- * account's, so an edited file never has the store remove a folder but
- * `accounts/<id>`, nor an account's. An added account whose name another
- * account holds takes a number in brackets. The store reads no file
- * inside a folder and writes none there: it makes an empty folder for an
- * account added with none, and removes that folder with its account. Given
- * no run directory, the store is kept in memory alone and makes no folder.
+ * agent's config folder, and which of them is the default. It is the daemon's
+ * state, not the person's repository's: it lives in `accounts.json` in the run
+ * directory, readable by the user alone, is written whole at each change and
+ * is read at start. "System default", `SYSTEM_DEFAULT_ID`, is no entry of the
+ * file: it is always an account, has no folder and is the default until
+ * another is named. The next id stands above each id the file holds, each
+ * whole number that names something in `accounts/` of the run directory at the
+ * store's start, and each id `passOver` is told of, as far as `isPassed` takes
+ * them, so an account added takes the id of none of them. A default that names
+ * no account the file holds is read as System default. A file that is no
+ * store, or holds an account that does not read, is kept aside at the store's
+ * start or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`), the store starts with System default alone and
+ * goes on from the next id that file states and past each id its accounts
+ * name, and `setAside()` answers what became of it. An account the file calls
+ * made is read as one handed over where its folder is not the one the store
+ * makes for its id, `accounts/<id>` of the run directory, so a removal deletes
+ * no folder the store did not make. A folder the store makes before its first
+ * sign-in ends is no account: its id is noted under `adding` until the folder
+ * is kept as an account or removed, and the file is read as noting only an id
+ * that is a whole number above System default's and no account's, so an edited
+ * file never has the store remove a folder but `accounts/<id>`, nor an
+ * account's. An added account whose name another account holds takes a number
+ * in brackets. The store reads no file inside a folder and writes none there:
+ * it makes an empty folder for an account added with none, and removes that
+ * folder with its account. Given no run directory, the store is kept in memory
+ * alone and makes no folder.
  */
 export class AccountStore {
   private readonly file: StateFile;
@@ -187,7 +188,7 @@ export class AccountStore {
     };
   }
 
-  /** The whole numbers that name something in the folder of the run folder that holds the made folders: those of accounts, of first sign-ins, and any left by an `accounts.json` the store no longer reads. None where the folder does not stand or is not listed. */
+  /** The whole numbers that name something in the folder of the run folder that holds the made folders, such as the ids of accounts, of first sign-ins, and of folders an `accounts.json` named that the store no longer reads. None where the folder does not stand or is not listed. */
   private folderIds(): number[] {
     if (this.runDir === undefined) return [];
     try {
