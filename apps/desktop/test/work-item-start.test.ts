@@ -64,7 +64,7 @@ function started(message: StartMessage, why: string | null = null): { taken: unk
       accountSetting: (value) => {
         read.push(`account ${String(value)}`);
         if (value === undefined || value === null) return value;
-        if (value !== 3) throw new Error(`No account ${String(value)} is kept.`);
+        if (value !== 3) throw new Error("Owlery keeps no such account.");
         return 3;
       },
       whyNoRun: (workItemId) => {
@@ -102,7 +102,7 @@ describe("whether a pane's start is taken", () => {
   });
 
   it("refuses an account the accounts refuse with their sentence, and reads no work item", () => {
-    expect(started({ kind: "shell", workItemId: 4, accountId: 9 })).toEqual({ taken: "No account 9 is kept.", read: ["account 9"] });
+    expect(started({ kind: "shell", workItemId: 4, accountId: 9 })).toEqual({ taken: "Owlery keeps no such account.", read: ["account 9"] });
   });
 
   it("refuses a start in a work item nothing starts in with the reason, after the account", () => {

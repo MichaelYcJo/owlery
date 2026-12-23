@@ -5,7 +5,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RepositoryStore, setAsideNotice } from "../src/daemon/repositories";
+import { RepositoryStore } from "../src/daemon/repositories";
 import { partialOf } from "../src/daemon/whole-file";
 import { cleanups, counts, file, OWN, PLACE, PLAIN, runDir, SETUP, UNSET, whole } from "./repositories-cases";
 import { git, temporaryRepository } from "./repositories";
@@ -24,15 +24,13 @@ const NOW = Date.UTC(2026, 10, 26, 12, 30, 5);
 const KEPT = "repositories-unread-20261126T123005Z.json";
 /** A store whose one work item has a branch that is a number, a shape this build does not read, as a later build might write one. */
 const LATER = JSON.stringify({ nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1, repositories: [{ id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [{ id: 1, ...OWN, createdAt: 1, ...UNSET, branch: 3 }] }] });
-/** The counts of a store that has given no id. */
-const FIRST = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1 };
-/** Each kind of `repositories.json` the store refuses, made at a path: the bytes it writes there, or null for a folder; and the counts the store goes on from, the file's own where the store can read them. */
-const REFUSED: [string, (path: string) => string | null, typeof FIRST][] = [
-  ["a text that is no JSON", (path) => (writeFileSync(path, "{ not json"), "{ not json"), FIRST],
-  ["the text null", (path) => (writeFileSync(path, "null"), "null"), FIRST],
-  ["a store of a shape this build does not read", (path) => (writeFileSync(path, LATER), LATER), { nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1 }],
-  ["a file it cannot open", (path) => (writeFileSync(path, LATER, { mode: 0o000 }), LATER), FIRST],
-  ["a folder", (path) => (mkdirSync(path), null), FIRST],
+/** Each kind of `repositories.json` the store refuses, made at a path: the bytes it writes there, or null for a folder. */
+const REFUSED: [string, (path: string) => string | null][] = [
+  ["a text that is no JSON", (path) => (writeFileSync(path, "{ not json"), "{ not json")],
+  ["the text null", (path) => (writeFileSync(path, "null"), "null")],
+  ["a store of a shape this build does not read", (path) => (writeFileSync(path, LATER), LATER)],
+  ["a file it cannot open", (path) => (writeFileSync(path, LATER, { mode: 0o000 }), LATER)],
+  ["a folder", (path) => (mkdirSync(path), null)],
 ];
 
 describe("RepositoryStore", () => {
@@ -64,7 +62,7 @@ describe("RepositoryStore", () => {
     expect(new RepositoryStore(dir).repositories()).toEqual([{ ...repository, workItems: [{ ...item, setup: { ...SETUP, paneId: null } }] }]);
   });
 
-  it("starts empty where the file is not a list of repositories, goes on from its counts only where each of the three is a number, and does not read work-items.json in its place", () => {
+  it("starts empty where the file is not a list of repositories, gives ids no count reaches whether or not the file states its counts, and does not read work-items.json in its place", () => {
     const dir = runDir();
     writeFileSync(join(dir, "work-items.json"), JSON.stringify([OLD]));
     const repository = { id: 1, folder: "/r/project", ...PLAIN, addedAt: 1, workItems: [{ id: 1, ...OWN, createdAt: 1, ...UNSET }] };
@@ -73,18 +71,19 @@ describe("RepositoryStore", () => {
       return new RepositoryStore(dir).repositories();
     };
     expect(read("{ not json")).toEqual([]);
-    // The repositories without the three counts, and with a count that is no number: the store written at once gives ids from 1.
+    // The repositories without the three counts, with a count that is no number, and with the three counts beside repositories that do not read: the store written at once gives a group's id from 1, and a work item's and a repository's from ids no count reaches.
+    const beyond = expect.toSatisfy((id: number) => id >= 2 ** 40) as unknown;
+    const DRAWN = [beyond, beyond, 1];
     expect(read({ repositories: [repository] })).toEqual([]);
-    expect(counts(dir)).toEqual([1, 1, 1]);
+    expect(counts(dir)).toEqual(DRAWN);
     const COUNTS = { nextWorkItemId: 2, nextRepositoryId: 2, nextGroupId: 1 };
     for (const wrong of [{ nextWorkItemId: "2" }, { nextRepositoryId: null }, { nextGroupId: undefined }]) {
       expect(read({ ...COUNTS, repositories: [repository], ...wrong })).toEqual([]);
-      expect(counts(dir), JSON.stringify(wrong)).toEqual([1, 1, 1]);
+      expect(counts(dir), JSON.stringify(wrong)).toEqual(DRAWN);
     }
-    // The three counts, whatever the repositories beside them hold, are the file's.
     for (const wrong of [{ repositories: {} }, { repositories: [{ ...repository, id: "1" }] }]) {
       expect(read({ ...COUNTS, ...wrong })).toEqual([]);
-      expect(counts(dir), JSON.stringify(wrong)).toEqual([2, 2, 1]);
+      expect(counts(dir), JSON.stringify(wrong)).toEqual(DRAWN);
     }
     expect(read({ ...COUNTS, repositories: [repository] })).toEqual([repository]);
     for (const wrong of [{ id: "1" }, { folder: 3 }, { name: 3 }, { icon: 3 }, { defaultBase: 3 }, { hidden: "no" }, { addedAt: "1" }, { groups: {} }, { groups: [{ id: "2", name: "Later" }] }, { groups: [{ id: 2 }] }, { workItems: {} }, { workItems: [null] }]) {
@@ -100,7 +99,7 @@ describe("RepositoryStore", () => {
     expect(read([repository])).toEqual([repository]);
   });
 
-  it.each(REFUSED)("keeps aside %s under a name of its own in the run directory, starts with no repository, does not read work-items.json in its place, writes a new repositories.json at once, and goes on from the counts the file states", (_kind, make, from) => {
+  it.each(REFUSED)("keeps aside %s under a name of its own in the run directory, starts with no repository, does not read work-items.json in its place, writes a new repositories.json at once, and gives ids no count reaches", (_kind, make) => {
     const dir = runDir();
     writeFileSync(join(dir, "work-items.json"), JSON.stringify([OLD]));
     const refused = join(dir, "repositories.json");
@@ -112,18 +111,63 @@ describe("RepositoryStore", () => {
     const kept = join(dir, KEPT);
     expect([lstatSync(kept).ino, lstatSync(kept).mode]).toEqual([held.ino, held.mode]);
     // The store with no repository stands at the old path before any change.
-    expect(whole(dir)).toEqual({ ...from, nextRequestId: 1, repositories: [] });
+    const { nextWorkItemId, nextRepositoryId, nextRequestId } = whole(dir) as { nextWorkItemId: number; nextRepositoryId: number; nextRequestId: number };
+    expect([nextWorkItemId, nextRepositoryId, nextRequestId].map((id) => id >= 2 ** 40)).toEqual([true, true, true]);
+    expect(whole(dir)).toEqual({ nextWorkItemId, nextRepositoryId, nextGroupId: 1, nextRequestId, repositories: [] });
     const setAside = store.setAside();
-    expect(setAside).toEqual({ refused, keptAs: kept });
-    expect(setAside && setAsideNotice(setAside)).toBe(`Owlery could not read its list of repositories, so it kept the file as ${kept} and started with none. Nothing in that file was changed.`);
-    // No id the refused file gave is given again where the file states its counts.
+    expect(setAside).toMatchObject({ refused, keptAs: kept, partly: false });
+    expect(setAside?.says).toBe(`Owlery could not read its list of repositories, so it kept the file as ${kept} and started with none. Nothing in that file was changed.`);
+    // No id of a work item and none of a repository the refused file gave is given again.
     const { item, repository } = store.addWorkItem(PLACE);
-    expect([item.id, repository.id]).toEqual([from.nextWorkItemId, from.nextRepositoryId]);
-    expect(whole(dir)).toEqual({ nextWorkItemId: from.nextWorkItemId + 1, nextRepositoryId: from.nextRepositoryId + 1, nextGroupId: from.nextGroupId, nextRequestId: 1, repositories: [repository] });
+    expect([item.id, repository.id]).toEqual([nextWorkItemId, nextRepositoryId]);
+    expect(whole(dir)).toEqual({ nextWorkItemId: nextWorkItemId + 1, nextRepositoryId: nextRepositoryId + 1, nextGroupId: 1, nextRequestId, repositories: [repository] });
     if (bytes !== null) {
       chmodSync(kept, 0o600);
       expect(readFileSync(kept, "utf8")).toBe(bytes);
     }
+  });
+
+  it("says that an unread list stands, and where, at the start that kept it aside and at each start while the kept file stands, gives a work item, a repository and a request an id no count reaches where a daemon ended before it wrote the new file, and goes on past the ids it is told (A12, A24)", () => {
+    const dir = runDir();
+    const kept = join(dir, KEPT);
+    const none = new RepositoryStore(dir);
+    expect([none.listAwaited(), none.awaitedAt()]).toEqual([false, null]);
+    writeFileSync(kept, "{ not json");
+    const store = new RepositoryStore(dir);
+    expect([store.setAside(), store.listAwaited(), store.awaitedAt()]).toEqual([null, true, kept]);
+    const [next, repository] = counts(dir) as number[];
+    expect([next! >= 2 ** 40, repository! >= 2 ** 40, store.newRequest() >= 2 ** 40]).toEqual([true, true, true]);
+    const read = new RepositoryStore(dir);
+    expect(read.listAwaited()).toBe(true);
+    read.passOver([next! + 6, 4, Number.MAX_SAFE_INTEGER]);
+    // Not the id next above a drawn one, which the kept file may hold.
+    const { id } = read.addWorkItem(PLACE).item;
+    expect([id >= next! + 6 + 2 ** 40, Number.isSafeInteger(id)]).toEqual([true, true]);
+    rmSync(kept);
+    expect(new RepositoryStore(dir).listAwaited()).toBe(false);
+    writeFileSync(join(dir, "repositories.json"), "{ not json");
+    const again = new RepositoryStore(dir, () => NOW);
+    expect([again.listAwaited(), again.awaitedAt()]).toEqual([true, kept]);
+  });
+
+  it("gives, once an unread list that states its counts is put back, no id that it gave meanwhile, so nothing another file keeps under one is read as a later one's (A25)", () => {
+    const dir = runDir();
+    const list = join(dir, "repositories.json");
+    writeFileSync(list, LATER);
+    const unread = new RepositoryStore(dir, () => NOW);
+    const ids = (store: RepositoryStore): number[] => {
+      const { item, repository } = store.addWorkItem(PLACE);
+      return [item.id, repository.id, store.newRequest()];
+    };
+    const meanwhile = ids(unread);
+    // The list repaired, in place of the new one.
+    writeFileSync(list, LATER.replace('"branch":3', '"branch":"three"'));
+    const back = new RepositoryStore(dir, () => NOW);
+    expect([back.setAside(), back.workItems().map(({ item }) => item.id)]).toEqual([null, [1]]);
+    const after = ids(back);
+    expect([after, meanwhile.filter((id, at) => id === after[at])]).toEqual([[2, 1, 1], []]);
+    expect(back.addRepository("/r/third").repository.id).toBe(2);
+    expect(meanwhile[1]).toBeGreaterThanOrEqual(2 ** 40);
   });
 
   it("leaves a store the next start reads, and not work-items.json, where it stops before any change after keeping a file aside", () => {
@@ -143,7 +187,7 @@ describe("RepositoryStore", () => {
     // A folder stands at the name of the partial file, so the write fails after the rename has succeeded.
     mkdirSync(partialOf(refused));
     const store = new RepositoryStore(dir, () => NOW);
-    expect(store.setAside()).toEqual({ refused, keptAs: join(dir, KEPT) });
+    expect(store.setAside()).toMatchObject({ refused, keptAs: join(dir, KEPT) });
     expect(readFileSync(join(dir, KEPT), "utf8")).toBe(LATER);
     expect(existsSync(refused)).toBe(false);
     expect(() => store.addWorkItem(PLACE)).toThrow(/EISDIR/);
@@ -170,7 +214,7 @@ describe("RepositoryStore", () => {
     expect(readdirSync(dir).sort()).toEqual([KEPT, numbered(2), numbered(3), numbered(4), refused].map((path) => basename(path)).sort());
   });
 
-  it("leaves a refused file it cannot move as it stands, writes nothing over it, keeps its repositories in memory alone under the counts the file states, and says so", () => {
+  it("leaves a refused file it cannot move as it stands, writes nothing over it, keeps its repositories in memory alone under ids no count reaches, and says so", () => {
     const dir = runDir();
     const refused = join(dir, "repositories.json");
     writeFileSync(refused, LATER);
@@ -179,13 +223,13 @@ describe("RepositoryStore", () => {
     cleanups.push(() => chmodSync(dir, 0o700));
     const store = new RepositoryStore(dir, () => NOW);
     expect(() => store.addWorkItem(PLACE)).not.toThrow();
-    // What the daemon keeps under a work item's id is written whether the store's file is or not, so no id the file gave is given again.
-    expect(store.workItems().map(({ item, repository }) => [item.id, repository.id])).toEqual([[2, 2]]);
+    // What the daemon keeps under a work item's id is written whether the store's file is or not, so it takes none of the ids the file gave or gives next.
+    expect(store.workItems().map(({ item, repository }) => [item.id >= 2 ** 40, repository.id >= 2 ** 40])).toEqual([[true, true]]);
     expect(readdirSync(dir)).toEqual(["repositories.json"]);
     expect(readFileSync(refused, "utf8")).toBe(LATER);
     const setAside = store.setAside();
-    expect(setAside).toEqual({ refused, keptAs: null });
-    expect(setAside && setAsideNotice(setAside)).toBe(`Owlery could not read its list of repositories at ${refused}, nor move it aside. The file stays as it is, and no change to the repositories is kept once the daemon stops.`);
+    expect(setAside).toMatchObject({ refused, keptAs: null });
+    expect(setAside?.says).toBe(`Owlery could not read its list of repositories at ${refused}, nor move it aside. The file stays as it is, and no change to the repositories is kept once the daemon stops.`);
   });
 
   it("answers that it kept nothing aside, and renames nothing, where it read its file, one of no repository among them, or found none", () => {

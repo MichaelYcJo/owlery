@@ -27,6 +27,6 @@ export function wireChanges(root: Wiring): void {
     isClosed: root.isClosed,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
   });
-  parts.unsavedEdits = new UnsavedEditsSubject({ store: parts.store, edits: new UnsavedEditStore(options.runDir, options.now), isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
+  parts.unsavedEdits = new UnsavedEditsSubject({ store: parts.store, edits: new UnsavedEditStore(options.runDir, options.now, (id) => parts.store.workItem(id)?.item.title), isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.workflowDrafts = new WorkflowDraftsSubject(options, { store: parts.store, isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message) });
 }

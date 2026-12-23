@@ -15,7 +15,7 @@
 // the gate (`daemon-gate.ts`) call it.
 import type { StageName } from "../shared/stage-models";
 import type { ChainStage, ChainStageKind } from "../shared/protocol-chain";
-import { accountFor, SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
+import { SYSTEM_DEFAULT_ID } from "../shared/protocol-accounts";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { SkeletonName } from "../shared/protocol-skeletons";
 import { withNewestStage, withStageReplaced } from "./chain/store";
@@ -49,6 +49,7 @@ import { envAround, stageEnvEdits } from "./env-files";
 import { SESSION_FAILED, afterFailure, envDecision, failedStageCommit, sessionFailure, stageChange, stageEnded, stageRank } from "./stage-outcome";
 import type { RoleAdapter } from "./adapters/adapter";
 import type { AccountStore } from "./accounts";
+import type { AccountsSubject } from "./daemon-accounts";
 import type { MachineSubject } from "./daemon-machine";
 import { type Hold, type HeldAccount, type PastHold, UsageHeld, limitEnd, limitEndFailure, limitEndSays, usageHold } from "./usage-hold";
 
@@ -83,7 +84,9 @@ export interface ChainStageUses {
   /** The bounds of every commit the daemon makes (`daemon.ts#Daemon.commitBounds`). */
   commitBounds: () => CommitBounds;
   /** The accounts, whose limit values the hold on a stage reads (`usage-hold.ts`). */
-  accounts: Pick<AccountStore, "listed" | "defaultId">;
+  accounts: Pick<AccountStore, "listed">;
+  /** The account a session of a work item takes. */
+  accountsSubject: Pick<AccountsSubject, "accountFor">;
   /** The share of a usage limit at which the hold holds a stage (`daemon-machine.ts#MachineSubject.usageHold`). */
   machine: Pick<MachineSubject, "usageHold">;
 }
@@ -103,6 +106,7 @@ export class ChainStageSubject {
   private readonly chainStart: ChainStageUses["chainStart"];
   private readonly commitBounds: ChainStageUses["commitBounds"];
   private readonly accounts: ChainStageUses["accounts"];
+  private readonly accountsSubject: ChainStageUses["accountsSubject"];
   private readonly machine: ChainStageUses["machine"];
 
   constructor(private readonly options: ChainStageOptions, uses: ChainStageUses) {
@@ -118,6 +122,7 @@ export class ChainStageSubject {
     this.chainStart = uses.chainStart;
     this.commitBounds = uses.commitBounds;
     this.accounts = uses.accounts;
+    this.accountsSubject = uses.accountsSubject;
     this.machine = uses.machine;
   }
 
@@ -336,7 +341,7 @@ export class ChainStageSubject {
    * hold's turn reads it too (`daemon-usage-hold.ts#UsageHoldSubject`).
    */
   usageHoldOf({ item, repository }: Held): Hold | null {
-    const accountId = this.options.roleAdapter.features.includes("accounts") ? accountFor(null, item, repository, this.accounts.defaultId()) : SYSTEM_DEFAULT_ID;
+    const accountId = this.options.roleAdapter.features.includes("accounts") ? this.accountsSubject.accountFor(null, item, repository) : SYSTEM_DEFAULT_ID;
     return usageHold(this.heldAccount(accountId), this.handsLimits, this.machine.usageHold(), (this.options.now ?? Date.now)());
   }
 

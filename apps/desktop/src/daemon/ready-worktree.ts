@@ -23,7 +23,8 @@ import type { ReadyWorktree } from "../shared/protocol-repository";
 import type { WorkItemPorts, WorktreeSetup } from "../shared/protocol-work-item";
 import { type MadeFrom, filesNow, madeFromNow, sameMadeFrom } from "./ready-made-from";
 import { type ReadySetupEnd, type ReadyStart, runReadySetup } from "./ready-setup-run";
-import { type Keeping, readKeepings, writeKeepings } from "./ready-worktrees-file";
+import { type Keeping, ReadyFile } from "./ready-worktrees-file";
+import type { SetAside } from "./state-file";
 import type { RepositoryStore } from "./repositories";
 import type { TurnGiver } from "./turn-socket";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
@@ -125,7 +126,7 @@ export interface ReadyOptions {
 /** What the keeper reads of other subjects and the acts of theirs it calls, each by name. */
 export interface ReadyUses {
   /** The repositories and their work items, whose blocks of ports a ready worktree's block stands apart from. */
-  store: Pick<RepositoryStore, "repositories" | "workItems">;
+  store: Pick<RepositoryStore, "repositories" | "workItems" | "listAwaited">;
   /** What gives the machine's turns (`daemon-machine.ts#MachineSubject.turnGiver`). */
   turnGiver: () => TurnGiver;
   /** The room a worktree of the repository would take, read anew (`daemon-machine.ts#MachineSubject.planDisk`). */
@@ -160,6 +161,7 @@ interface Running {
 type Copied = Pick<WorktreeSetup, "copied" | "copiedCount" | "failedCopies" | "failure">;
 
 export class ReadyKeeper {
+  private readonly file: ReadyFile;
   private readonly keepings: Map<string, Keeping>;
   private readonly runs = new Map<string, Running>();
   /** The last step of each repository, which the next waits for, so the steps of one repository run one after another. */
@@ -172,9 +174,14 @@ export class ReadyKeeper {
   private closed = false;
 
   constructor(private readonly options: ReadyOptions, private readonly uses: ReadyUses) {
-    const file = readKeepings(options.runDir);
-    this.keepings = file.keepings;
-    this.leaving = file.leaving;
+    this.file = new ReadyFile(options.runDir, options.now);
+    this.keepings = this.file.keepings;
+    this.leaving = this.file.leaving;
+  }
+
+  /** What became of a `ready-worktrees.json` the keeper could not read whole as it was built (`ready-worktrees-file.ts#ReadyFile.setAside`). */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /** The repository's ready worktree as a client is sent it, or null where keeping is off. */
@@ -319,8 +326,17 @@ export class ReadyKeeper {
    * lists as leaving for that repository, locked or not, and lists it until a
    * try ends it (`attempt`); one whose folder a work item holds leaves the
    * list untouched. A repository the store no longer keeps has its keeping
-   * turned off, and no keeping is turned on for a worktree listed. Each
-   * repository whose keeping is on is then refreshed, so one whose ready
+   * turned off, and no keeping is turned on for a worktree listed. Where an
+   * unread list of repositories stands in the run folder
+   * (`repositories.ts#RepositoryStore.listAwaited`), a repository the store
+   * does not keep may come back with it: its keeping and a ready worktree
+   * whose setup succeeded stay as they are and are not refreshed. The
+   * folder a take under way moved its ready worktree to, and those an
+   * earlier run listed as leaving, then stay too, whichever repository they
+   * are of, since a work item of that list may hold one. The folder the take
+   * moved it from stays only where git no longer lists it locked with
+   * `READY_REASON`. Each
+   * repository the store keeps whose keeping is on is then refreshed, so one whose ready
    * worktree was removed has a new one made, and the promise settles once
    * each refresh has ended, a setup it started running on. A worktree locked
    * with any other reason, or with none, that the file does not list is never
@@ -328,13 +344,17 @@ export class ReadyKeeper {
    */
   async start(): Promise<void> {
     const kept = new Set(this.uses.store.repositories().map(({ folder }) => folder));
+    const awaited = this.uses.store.listAwaited();
+    // The folders an earlier run listed as leaving, one of which a work item of the list that is not read may hold now.
+    const listedBefore = new Set(this.leaving.keys());
     // The file is written, and the clients told, only where the start changed what it holds.
     let altered = false;
     for (const repo of new Set([...kept, ...this.keepings.keys(), ...this.leaving.values()])) {
       await this.step(repo, async () => {
         const keeping = this.keepings.get(repo);
-        if (!kept.has(repo)) altered = this.keepings.delete(repo) || altered;
-        const own = kept.has(repo) && keeping?.state === "ready" && keeping.worktree !== null ? placeOf(keeping.worktree.folder) : null;
+        const stays = kept.has(repo) || awaited;
+        if (!stays) altered = this.keepings.delete(repo) || altered;
+        const own = stays && keeping?.state === "ready" && keeping.worktree !== null ? placeOf(keeping.worktree.folder) : null;
         const held = new Set(this.uses.store.workItems().map(({ item }) => placeOf(item.worktree)));
         const going: string[] = [];
         if (keeping !== undefined && keeping.worktree !== null && own === null) {
@@ -343,7 +363,7 @@ export class ReadyKeeper {
           keeping.worktree = null;
           altered = true;
         }
-        if (keeping !== undefined && keeping.taking !== null) {
+        if (keeping !== undefined && keeping.taking !== null && !awaited) {
           // A take the daemon before stopped in: the ready worktree it unlocked and did not move goes, and so does the folder it moved it to where no work item holds that folder.
           going.push(...[keeping.taking.from, keeping.taking.to].filter((folder) => !held.has(placeOf(folder))));
           // The refresh below writes the file, whose state the take left `waiting`.
@@ -353,7 +373,7 @@ export class ReadyKeeper {
         if (listed !== null) going.push(...listedWorktrees(listed).slice(1).flatMap(({ folder, lockReason }) => (lockReason === READY_REASON && placeOf(folder) !== own ? [folder] : [])));
         this.leave(repo, going);
         for (const [folder, of] of [...this.leaving]) {
-          if (of !== repo) continue;
+          if (of !== repo || (awaited && listedBefore.has(folder))) continue;
           if (held.has(placeOf(folder))) {
             // A work item's worktree is never removed, as where a person removed a cut take's folder by hand and a creation made one there.
             this.leaving.delete(folder);
@@ -366,7 +386,7 @@ export class ReadyKeeper {
       });
     }
     if (altered) this.changed();
-    await Promise.all([...this.keepings.keys()].map((repo) => this.refresh(repo)));
+    await Promise.all([...this.keepings.keys()].filter((repo) => kept.has(repo)).map((repo) => this.refresh(repo)));
   }
 
   /** Ends each ready setup under way and waits for its process, and for each step under way; a step after the close does nothing. The file keeps each state as it stood, so the next daemon removes a ready worktree whose setup the close ended. */
@@ -394,7 +414,7 @@ export class ReadyKeeper {
   /** Writes the file, and tells no client: what changed is no part of the lists. A write that fails is logged, and the keeper holds its state in memory. */
   private written(): void {
     try {
-      writeKeepings(this.options.runDir, this.keepings, this.leaving);
+      this.file.write();
     } catch (error) {
       console.error(`the ready worktrees were not written: ${error instanceof Error ? error.message : String(error)}`);
     }

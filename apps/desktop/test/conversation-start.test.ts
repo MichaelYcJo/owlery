@@ -326,8 +326,8 @@ describe("the checks after the live listing", () => {
   });
 
   it("refuses where the account was removed, by the act", () => {
-    expect(after("resume", 2, { removed: true }).refusal).toBe("No account 2 is kept, so the pane's conversation is not resumed.");
-    expect(after("bring-in", 0, { removed: true }).refusal).toBe("No account 0 is kept, so the conversation is not brought in.");
+    expect(after("resume", 2, { removed: true }).refusal).toBe("Owlery keeps no such account, so the pane's conversation is not resumed.");
+    expect(after("bring-in", 0, { removed: true }).refusal).toBe("Owlery keeps no such account, so the conversation is not brought in.");
   });
 });
 
@@ -348,7 +348,7 @@ describe("what a change of account asks before the pane's process ends", () => {
         },
         accountSetting: (value) => {
           read.push(`account ${String(value)}`);
-          if (typeof value !== "number" || value > 2) throw new Error(`No account ${String(value)} is kept.`);
+          if (typeof value !== "number" || value > 2) throw new Error("Owlery keeps no such account.");
           return value;
         },
         accountNamed: (id) => ["System default", "Work", "Other"][id] ?? `account ${String(id)}`,
@@ -391,7 +391,7 @@ describe("what a change of account asks before the pane's process ends", () => {
   it("refuses, in this order, a pane whose process ended, one whose account a change moves already, an account the accounts refuse, and the account the pane runs under, naming it", () => {
     expect(changed({ id: 7, accountId: 9 }, pane({ replacing: true })).taken).toBe("The pane's process has ended, so it has nothing to move to another account.");
     expect(changed({ id: 7, accountId: 9 }, pane({ info: { alive: true }, replacing: true }))).toEqual({ taken: "The pane's account is being changed already.", read: ["pane 7", "work item 4"] });
-    expect(changed({ id: 7, accountId: 9 })).toEqual({ taken: "No account 9 is kept.", read: ["pane 7", "work item 4", "account 9"] });
+    expect(changed({ id: 7, accountId: 9 })).toEqual({ taken: "Owlery keeps no such account.", read: ["pane 7", "work item 4", "account 9"] });
     expect(changed({ id: 7, accountId: 1 }).taken).toBe(`The pane runs under "Work" already.`);
   });
 });
@@ -459,6 +459,6 @@ describe("what a change of account finds once the old process was waited for", (
   });
 
   it("refuses an account removed while the process ended, with the line the ended pane prints", () => {
-    expect(found(true, false, false)).toEqual({ found: { refusal: "No account 2 is kept.", says: "\r\n[the pane could not start: no account 2 is kept]\r\n" }, read: ["ended", "holds 2"] });
+    expect(found(true, false, false)).toEqual({ found: { refusal: "Owlery keeps no such account.", says: "\r\n[the pane could not start: Owlery keeps no such account]\r\n" }, read: ["ended", "holds 2"] });
   });
 });
