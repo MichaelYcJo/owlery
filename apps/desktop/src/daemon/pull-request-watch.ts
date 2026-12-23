@@ -59,7 +59,9 @@ export function owesMerge(item: Pick<WatchedItem, "id" | "route">, reads: Pick<W
  * newer pull request and its turns and stages read the stored one for a merge
  * (`merged-meanwhile.ts`), and its stored pull request is open. A work item that
  * stores none, or a closed one, is looked for instead
- * (`pull-request-find.ts#lookedFor`).
+ * (`pull-request-find.ts#lookedFor`). The pull request of an archived work
+ * item that a resting chain waits for is read by `archived-pull-request.ts`,
+ * which takes none of the decisions here.
  */
 export function watches(item: WatchedItem, reads: Pick<WatchReads, "chainRuns">): boolean {
   return item.archivedAt === null && !reads.chainRuns(item.id) && item.pullRequest?.state === "open";

@@ -13,7 +13,7 @@ const MERGE = "0123456789abcdef0123456789abcdef01234567";
 
 /** A work item of an issue whose chain runs and whose pull request is not open yet, with the facts given in place. */
 function item(title: string, facts: Partial<Prerequisite> = {}): Prerequisite {
-  return { title, archived: false, chain: { state: "running", says: "Round 1 runs." }, opensPullRequest: true, pullRequest: null, baseHolds: false, after: [], ...facts };
+  return { id: 1, title, archived: false, chain: { state: "running", says: "Round 1 runs." }, opensPullRequest: true, pullRequest: null, baseHolds: false, after: [], ...facts };
 }
 
 const merged = (facts: Partial<Prerequisite> = {}): Partial<Prerequisite> => ({ pullRequest: { number: 40, state: "merged", mergeCommit: MERGE }, baseHolds: true, chain: { state: "rested", says: "Cleared.", atEnd: true }, ...facts });
@@ -51,6 +51,25 @@ describe("the hold of a build on the work it is built after", () => {
     for (const [facts, said] of cases) expect(says(hold([12], { 12: [item("Read the plan", facts)] })), said).toBe(`The build waits for the work it is built after: ${said}.`);
     // A work item archived once its pull request merged passes, and so does a merged one whose chain stopped after it.
     expect(says(hold([12], { 12: [item("Read the plan", merged({ archived: true, chain: stopped }))] }))).toEqual([MERGE]);
+  });
+
+  it("names the open pull request of an archived work item it speaks of, reads as before where that one stores none open, and speaks of the first archived one of several (#1884, M6)", () => {
+    const open = item("Read the plan", { archived: true, pullRequest: { number: 40, state: "open" } });
+    const said = (items: Prerequisite[]) => says(hold([12], { 12: items }));
+    expect(said([open])).toBe("The build waits for the work it is built after: #12 (Read the plan) was archived, and its pull request #40 is still open.");
+    expect(said([item("Old try", { archived: true }), open])).toBe("The build waits for the work it is built after: #12 (Old try) was archived without a merged pull request.");
+    expect(said([open, item("New try")])).toBe("The build waits for the work it is built after: #12 (New try) has not merged into `origin/main`.");
+  });
+
+  it("gives the archived work items a wait is for: of each named issue that has not merged, one on a ring among them, each archived one that stores no merged pull request, and none of an issue whose other work item merged (#1884, M3)", () => {
+    const archived = (id: number, facts: Partial<Prerequisite> = {}) => item("Old try", { id, archived: true, ...facts });
+    const items = {
+      3: [archived(31, { after: [917] })],
+      12: [archived(121), item("New try", merged())],
+      34: [archived(341, { pullRequest: { number: 41, state: "closed" } }), item("New try", { id: 342 }), archived(343, { pullRequest: { number: 42, state: "open" } }), archived(344, merged({ baseHolds: false }))],
+    };
+    const judged = hold([3, 12, 34], items);
+    expect(judged.waits ? judged.archived : null).toEqual([31, 341, 343]);
   });
 
   it("holds a build on an issue the daemon holds no work item for on the base, and of an issue's work items reads a merged one first, then one still waiting, then one that stopped (P6)", () => {

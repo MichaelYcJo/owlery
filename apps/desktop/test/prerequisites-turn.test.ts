@@ -1,0 +1,134 @@
+// layer: process
+// When the hold of a build on the work it is built after asks for its turn
+// (`src/daemon/daemon-prerequisites.ts`, #1884), where the store was written
+// while no turn could read a chain: during the run that read the hold, and
+// while the work item that waits was archived. Each case builds the hold over
+// a store of its own and one repository with git real, and holds the window
+// open: the first by the promise of the run, the second by a git command that
+// waits. The same hold in a daemon stands in `daemon-prerequisites.test.ts`.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { PrerequisitesSubject, type PrerequisitesUses } from "../src/daemon/daemon-prerequisites";
+import type { Held } from "../src/daemon/repositories";
+import type { Chain } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
+import { PULL_REQUEST_URL, heldGit } from "./chain-run";
+import type { Cleanups } from "./chain-work-item";
+import { write } from "./chain-work-item";
+import { issueText } from "./daemon-archive-cases";
+import { commitRoot, routing } from "./pr-check-cases";
+import { git } from "./repositories";
+import { until } from "./waits";
+
+const cleanups: Cleanups = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+/** The issues of the cases' work items, by id: the first is waited for, and the plans of the others name it. */
+const ISSUES = new Map([[1, 7], [2, 8], [3, 9]]);
+
+const WAITS = "The build waits for the work it is built after: #7 (Issue 7) ";
+const OPEN = `${WAITS}has not merged into \`main\`.`;
+const ARCHIVED = `${WAITS}was archived, and its pull request #1 is still open.`;
+
+const rested = (says: string): Chain => ({ state: "rested", says, stages: [], since: 1, waits: "prerequisites" });
+
+/** The hold over the first work item, whose pull request is open, and those of the ids given, which rest on it, with each start it made, the runs of the chains the case names, and `set`, which writes a work item as the store does. */
+function holding(...ids: number[]) {
+  const base = mkdtempSync(join(tmpdir(), "owlery-prerequisites-turn-"));
+  cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+  const repo = join(base, "repo");
+  git(base, "init", "--quiet", "--initial-branch=main", repo);
+  commitRoot(repo);
+  const items = [1, ...ids].map((id) => {
+    const branch = `owlery/${String(id)}`;
+    const worktree = join(base, String(id));
+    const directory = `agentory/threads/${String(id)}-work`;
+    git(repo, "worktree", "add", "--quiet", "-b", branch, worktree, "main");
+    write(worktree, `${directory}/routing.md`, routing(`${String(id)}-work`, branch));
+    write(worktree, `${directory}/issue.md`, issueText(ISSUES.get(id) ?? 0));
+    if (id !== 1) write(worktree, `${directory}/frame/plan.md`, "# Plan\n\n```iadd\nbuild-after: #7\n```\n");
+    git(worktree, "add", "--", "agentory");
+    git(worktree, "commit", "--quiet", "-m", "docs: the records");
+    const pullRequest = id === 1 ? ({ number: 1, url: PULL_REQUEST_URL, state: "open" } as PullRequest) : null;
+    return { id, branch, worktree, baseBranch: "main", baseCommit: null, archivedAt: null as number | null, chain: id === 1 ? null : rested(OPEN), pullRequest };
+  });
+  const all = items.map((item) => ({ item, repository: { id: 1, folder: repo } })) as unknown as Held[];
+  const item = (id: number) => items.find((each) => each.id === id) as (typeof items)[number];
+  let written = (): void => {};
+  const set = (id: number, fields: Partial<(typeof items)[number]>): void => {
+    Object.assign(item(id), fields);
+    written();
+  };
+  const chains = new Map<number, Promise<void>>();
+  const started: number[] = [];
+  let changing: Promise<unknown> = Promise.resolve();
+  const subject = new PrerequisitesSubject(
+    {},
+    {
+      store: { workItems: () => all, workItem: (id: number) => all.find((held) => held.item.id === id), onWrite: (listener: () => void) => (written = listener) } as unknown as PrerequisitesUses["store"],
+      recordsRead: new Map(),
+      chains,
+      isClosed: () => false,
+      queueChange: (step) => {
+        const queued = changing.then(step);
+        changing = queued;
+        return queued;
+      },
+      chainSet: (id, chain) => set(id, { chain }),
+      startResting: (id) => Promise.resolve(void started.push(id)),
+      scheduleWatch: () => {},
+      fetches: { fetch: () => Promise.reject(new Error("no case fetches")) },
+    },
+  );
+  /** Waits until each turn asked for has ended. */
+  const settled = async (): Promise<void> => {
+    await changing;
+    await subject.turning;
+    await changing;
+  };
+  return { base, repo, item, set, chains, started, subject, all, settled };
+}
+
+describe("the turn of the hold of a build on the work it is built after", () => {
+  it("is asked for once a run that read the hold has ended, so an archive made after that read and before the run stored its rest is said and waited for, also where another chain rested meanwhile (#1884, M1)", async () => {
+    const { item, set, chains, subject, all, settled } = holding(2, 3);
+    await settled();
+    // The run of the second's chain reads the hold.
+    set(2, { chain: { state: "running", says: "", stages: [], since: 2 } });
+    let ends = (): void => {};
+    chains.set(2, new Promise((resolve) => (ends = resolve)));
+    const read = await subject.builtAfterAt(all[1] as Held, "agentory/threads/2-work", "owlery/2");
+    expect(read).toEqual({ is: "waits", says: OPEN });
+    set(1, { archivedAt: 5 });
+    set(2, { chain: rested(OPEN) });
+    // The turn those writes owed, for the third's chain, passes over the second's, which still runs.
+    await settled();
+    expect([item(2).chain?.says, item(3).chain?.says]).toEqual([OPEN, ARCHIVED]);
+    chains.delete(2);
+    ends();
+    await until(() => (item(2).chain?.says === ARCHIVED ? true : undefined), "the sentence of the second, after its run");
+    // With the third archived, the second alone waits for the first.
+    set(3, { archivedAt: 6 });
+    expect([...subject.waitedFor()]).toEqual([1]);
+  });
+
+  it("is asked for at the restore of the one work item that waits, archived while a turn read that its hold passes, though the store then holds what it held before the archive (#1884, M1)", async () => {
+    const { base, repo, set, started, settled } = holding(2);
+    await settled();
+    const held = heldGit(cleanups, base, "[ \"$1 $4\" = 'rev-parse refs/heads/main^{commit}' ]");
+    // The first's merge asks for the turn, whose read of git the case holds.
+    set(1, { pullRequest: { number: 1, url: PULL_REQUEST_URL, state: "merged", mergeCommit: git(repo, "rev-parse", "main").trim() } as PullRequest });
+    await until(() => (held.waiting() ? true : undefined), "the turn's read of the base's commit, after its read of the first");
+    set(2, { archivedAt: 5 });
+    held.release();
+    await settled();
+    expect(started).toEqual([]);
+    set(2, { archivedAt: null });
+    await until(() => (started.length > 0 ? true : undefined), "the start of the second's chain");
+    expect(started).toEqual([2]);
+  });
+});

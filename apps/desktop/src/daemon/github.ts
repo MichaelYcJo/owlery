@@ -72,7 +72,7 @@ export const GITHUB_LIMIT_MS = 60_000;
 /** How long the watch waits between two reads of an open pull request while its checks run, or while GitHub's head is not the commit the stage pushed, where the options name no time. */
 export const PR_POLL_MS = 30_000;
 
-/** How long the watch waits between two reads of any other open pull request, after a read that failed, and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), where the options name no time. */
+/** How long the watch waits between two reads of any other open pull request, after a read that failed, between two reads of the open pull request of an archived work item that a resting chain waits for, whatever its checks say (`archived-pull-request.ts#ArchivedPullRequest`), and between two looks for the pull requests of a repository's work items (`pull-request-find.ts#PullRequestFind`), where the options name no time. */
 export const PR_REST_POLL_MS = 5 * 60_000;
 
 /** How long a pull request's body may be, in UTF-16 code units, as GitHub counts a body's characters. */
