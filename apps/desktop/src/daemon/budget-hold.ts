@@ -32,7 +32,7 @@ export interface LaunchCap {
   budget: number;
   /** What the work item had spent when the session was launched, in the unit. */
   spent: number;
-  /** The usages `spent` adds up where the unit is dollars, as `Spend.costed` gives them, and none in tokens. */
+  /** The usages whose dollars the work item had spent by then (`Spend.costed`), and none where its spend was not read. */
   costed: readonly Usage[];
 }
 
@@ -96,9 +96,7 @@ export function launchHold(budgets: Budgets, stage: StageName, unit: BudgetUnit,
   const own = budgets.stages[stage][unit];
   const whole = budgets.workItem[unit];
   if (whole === null) return { cap: own === null ? null : { unit, amount: own, by: "stage", budget: own, spent: 0, costed: [] } };
-  const read = spend();
-  const spent = read[unit];
-  const costed = unit === "usd" ? read.costed : [];
+  const { [unit]: spent, costed } = spend();
   const left = whole - spent;
   // What is under one cent is spent: the CLI is given a cap in cents and decimals, and a float residue such as 3.5e-15 is no cap.
   if (unit === "usd" ? left < 0.01 : left <= 0) return { refused: `the work item reached its budget of ${amountSays(unit, whole)}, having spent ${spentSays(unit, spent, costed)}, so no session began` };
