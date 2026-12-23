@@ -4,12 +4,13 @@
 // its decisions, questions and steps with their times, the lines the daemon
 // does not read, what the records say of its chain, and the reversal the
 // merged commit does not hold, before and after the daemon starts again, with
-// the archived commit gone from git, over a store an earlier build wrote, and
+// the archived commit gone from git, over a store an earlier build wrote, after
+// an archive that could not make the copy, and
 // beside a folder a person made at the path. Every daemon runs on a temporary
 // repository with git real, and no case reaches GitHub. Which files make the
 // copy of an earlier build's store is `archived-record.test.ts`'s, and what a
 // store's copy holds is `worktree-archive.test.ts`'s.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FOLDER_REMOVED_SAYS } from "../src/daemon/daemon-word";
@@ -170,6 +171,32 @@ describe("the records of a work item whose folder an archive removed", () => {
     const later = await s.start();
     expect([recordOf(itemOf(later.ready, id)), times()]).toEqual([before, held]);
     expect(git(repo, "status", "--porcelain")).toBe("");
+  });
+
+  it("stay in the lists through an archive that cannot make the copy, which answers as every other, and are the same after a restart, whose start makes it", async () => {
+    let unreadable = "";
+    const s = await working((directory) => {
+      writeFileSync(join(directory, RECORD_FILE), withDecision("", decided("Leave the phone out.")));
+      writeFileSync(join(directory, ".gitignore"), "local/\n");
+      mkdirSync(join(directory, "local"));
+      unreadable = join(directory, "local", "out.txt");
+      writeFileSync(unreadable, "ignored\n");
+    });
+    const { id, store, clock, times, worktree } = s;
+    expect(await answerTo(s.c, { type: "readLists" })).toMatchObject({ type: "done" });
+    const before = recordOf(itemOf(newest(s.c), id));
+    expect(before.decisions).toMatchObject([{ says: "Leave the phone out.", since: 10 }]);
+    const held = times();
+    chmodSync(unreadable, 0o000);
+    const said = logged();
+    expect(await archiveRemoving(s.c, id)).toMatchObject({ type: "done" });
+    const listed = itemOf(await s.c.message("inbox", (m) => m.archived.length === 1), id);
+    expect([recordOf(listed), existsSync(worktree), existsSync(join(store, STORE_RECORD)), times()]).toEqual([before, false, false, held]);
+    expect(said).toEqual([expect.stringContaining("were not copied into its archive's store")]);
+    await s.d.close();
+    clock.now = 20;
+    const later = await s.start();
+    expect([recordOf(itemOf(later.ready, id)), existsSync(join(store, STORE_RECORD)), times()]).toEqual([before, true, held]);
   });
 
   it("are none before and after a restart where the worktree held no directory of the work item, which the manifest says and no start searches the archived commit for (R4)", async () => {

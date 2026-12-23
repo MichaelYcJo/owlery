@@ -139,10 +139,11 @@ describe("the copy made in a store that holds none", () => {
     expect(await archivedRecords(none)).toEqual(none.map(() => NONE));
     expect(said).toEqual([]);
     const short = store(lacking);
-    // The issue is read all the same.
-    expect(await archivedRecords([short])).toEqual([{ record: null, issue: issueNamed(7) }]);
+    // The issue is read all the same, there and where the store keeps both files that name it.
+    const kept = store("0".repeat(39) + "1", directory("1-work", BRANCH, 9));
+    expect(await archivedRecords([short, kept])).toEqual([{ record: null, issue: issueNamed(7) }, { record: null, issue: issueNamed(9) }]);
     expect(said).toEqual([expect.stringContaining(`git holds no agentory/threads/1-work/decisions.md of the commit ${lacking}`)]);
-    for (const { store: folder } of [...none, short]) expect(readdirSync(folder)).toEqual([STORE_FILES]);
+    for (const { store: folder } of [...none, short, kept]) expect(readdirSync(folder)).toEqual([STORE_FILES]);
     // The issue the manifest says is the directory's, and so is none where neither gives one.
     const agreed = [store(whole, {}, { issue: issueNamed(7) }), store(silent, {}, { issue: null })];
     expect(await archivedRecords(agreed)).toEqual([{ record: "agentory/threads/1-work", issue: issueNamed(7) }, { record: "agentory/threads/1-work", issue: null }]);

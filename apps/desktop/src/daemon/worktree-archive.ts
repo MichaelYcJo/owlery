@@ -14,8 +14,8 @@
 // manifest that names them and the work item's issue, so nothing is written
 // into the person's repository but the objects a restore needs back
 // (docs/architecture.md, "State lives in three places"). A restore takes
-// nothing from the copy of the records: each file of them that no commit
-// holds is a kept file too. The daemon's acts that call it stand in
+// nothing from the copy of the records, which come back as every other file
+// of the worktree does. The daemon's acts that call it stand in
 // `daemon-archive.ts`.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -355,11 +355,11 @@ export async function putRecord(store: string, path: string, fill: (folder: stri
  *
  * The copy of the records alone fails nothing: where it cannot be made, as on
  * a full disk or at a file that cannot be read, what was made of it goes, the
- * log says why, and the manifest names no copy. Nothing of the person's work
- * is lost by it, since each of its files is one the store keeps or the
- * archived commit holds, from which the next start makes the copy
- * (`archived-record.ts`). It is made after everything else the store keeps and
- * after the manifest's bytes are on disk, so it takes no space from them.
+ * log says why, and the manifest names no copy. A later start of the daemon
+ * then makes it from the files the store keeps and from the archived commit,
+ * while git holds that (`archived-record.ts`). It is made after everything
+ * else the store keeps and after the manifest's bytes are on disk, so it takes
+ * no space from them.
  */
 export async function keepInStore(store: string, read: ArchiveRead, keep: readonly string[], about: { id: number; repo: string; at: number; issue: WorkItemIssue | null; record: string | null }): Promise<Manifest> {
   if (read.head === null) throw new Error("The worktree's HEAD names no commit, so the archive keeps the folder.");
@@ -389,7 +389,7 @@ export async function keepInStore(store: string, read: ArchiveRead, keep: readon
       try {
         await putRecord(store, about.record, (folder) => copyRecord(directory, folder));
       } catch (error) {
-        console.error(`the records of work item ${String(about.id)} were not copied into its archive's store, so the next start of the daemon makes the copy: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`the records of work item ${String(about.id)} were not copied into its archive's store, so a start of the daemon is to make the copy: ${error instanceof Error ? error.message : String(error)}`);
         delete manifest.record;
         await written();
       }
