@@ -177,6 +177,18 @@ export class StateFile {
     }
   }
 
+  /** The path of the file `keptStands` speaks of: the one this start found unread, or else the last by name of those kept aside before, or null where none stands or the folder is not listed. */
+  keptAt(): string | null {
+    if (this.aside !== null) return this.aside.keptAs ?? this.aside.refused;
+    if (this.folder === undefined) return null;
+    try {
+      const last = readdirSync(this.folder).filter((name) => name.startsWith(keptPrefix(this.name))).sort().at(-1);
+      return last === undefined ? null : join(this.folder, last);
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Writes the new file in place of one the start moved aside, where the
    * store took a part of that file, so what was taken outlives the daemon,

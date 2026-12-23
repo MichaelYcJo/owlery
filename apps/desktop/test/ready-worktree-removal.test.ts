@@ -291,7 +291,7 @@ describe("a ready worktree the keeper removes", () => {
     expect([linked(k.repo).map(({ folder }) => folder), readKeepings(k.runDir).leaving]).toEqual([[item], new Map()]);
   });
 
-  it("leaves the ready worktree, the folders of a cut take and a folder listed as leaving of a repository the store does not list while an unread list of repositories stands, refreshes none, and finds them at the start after (A24)", async () => {
+  it("leaves the ready worktree, the folder a cut take moved it to and a folder listed as leaving of a repository the store does not list while an unread list of repositories stands, refreshes none, and finds them at the start after (A24)", async () => {
     const k = await readyOne();
     const head = git(k.repo, "rev-parse", "main").trim();
     const moved = join(k.root, "project", "a-work-items");

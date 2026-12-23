@@ -310,10 +310,11 @@ function storeRead(value: unknown): Taken<Read> {
  * writes a new `repositories.json`, with no repository, at once, so the next
  * start reads that file. An unread file that states the three counts keeps
  * them, so no id it gave is given again. Of one that states none, such as a
- * file that holds no JSON, the ids are not known: the next work item's id is
- * then drawn (`state-file.ts#drawnNextId`), so a work item made later takes
- * none that file gave, and the ids of a repository, a group and a request
- * begin from 1 again. It is drawn too at a start that finds no
+ * file that holds no JSON, the ids are not known: the next id of a work item,
+ * of a repository and of a request is then drawn (`state-file.ts#drawnNextId`),
+ * so none given later is one that file gave, under which another file of the
+ * run folder, such as `releases.json`, may keep something. A group's id begins
+ * from 1 again. They are drawn too at a start that finds no
  * `repositories.json` beside one kept aside before. A work item written before
  * the setup was recorded is read with none, and one whose setup was running is
  * read with that setup failed: its pane ended with the daemon that started it.
@@ -349,8 +350,9 @@ export class RepositoryStore {
   private counts: Counts = { nextWorkItemId: 1, nextRepositoryId: 1, nextGroupId: 1, nextRequestId: 1 };
   // The work items whose chain the file held `running`, which the load read as stopped (`chain/store.ts#chainRead`), in the file's order.
   private readonly cut: number[] = [];
-  // Whether a `repositories.json` the daemon could not read stood at the start (`listAwaited`).
+  // Whether a `repositories.json` the daemon could not read stood at the start (`listAwaited`), and where (`awaitedAt`).
   private awaited = false;
+  private unreadAt: string | null = null;
   // What is told of each change the store writes (`onWrite`), in the order given.
   private readonly told: (() => void)[] = [];
 
@@ -365,9 +367,10 @@ export class RepositoryStore {
     // The ids an unread file gave stay given where it states its counts, so no work item made now takes one of them, and nothing the daemon keeps under such an id is dropped or read as the new work item's.
     if (read !== null && read.counts !== null) this.counts = read.counts;
     this.awaited = this.file.keptStands();
-    // Where the ids it gave are not known, the next one is drawn, so none of them is given again though the person puts that file back.
+    this.unreadAt = this.file.keptAt();
+    // Where the ids it gave are not known, the next ones are drawn, so none of them is given again, before the person puts that file back or after. A group's id is read with its repository or its work item, whose own id is new, so its count is not drawn.
     const drawn = read === null && this.awaited;
-    if (drawn) this.counts.nextWorkItemId = drawnNextId();
+    if (drawn) this.counts = { ...this.counts, nextWorkItemId: drawnNextId(), nextRepositoryId: drawnNextId(), nextRequestId: drawnNextId() };
     if (this.file.setAside() !== null) {
       this.file.renew(() => this.text(), true);
       return;
@@ -415,6 +418,11 @@ export class RepositoryStore {
   /** Whether, at the store's start, a `repositories.json` stood in the run directory that the daemon could not read, then or at a start before: a person may bring back what it lists, so what the daemon keeps of a repository or a work item the store does not hold is not dropped yet. It does not change while the daemon runs. */
   listAwaited(): boolean {
     return this.awaited;
+  }
+
+  /** Where the list `listAwaited` speaks of stood at the store's start (`state-file.ts#StateFile.keptAt`), or null where none stood or the run directory could not be listed. */
+  awaitedAt(): string | null {
+    return this.unreadAt;
   }
 
   /** Raises the next work item's id above each of the ids given, so no work item made later takes one of them. It writes nothing, and each start is told again the ids that are named then. */

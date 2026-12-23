@@ -295,7 +295,8 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
    * becomes once its first sign-in ended: the pane's process exited, or the
    * daemon started and found its id under `adding`. Where a login stands the
    * folder is kept as an account named by the login's name, or `Account
-   * <n>`, its place among the accounts, where the agent names none, and its sign-in pane is closed. Where
+   * <n>`, one more than the accounts kept beside System default at that
+   * moment, where the agent names none, and its sign-in pane is closed. Where
    * none stands the folder is removed with everything in it and no account
    * is kept, and an ended pane stays listed so what it printed can be read.
    * Where the agent could not say, the folder is kept as `Account <n>` with
@@ -318,7 +319,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     if (this.closed) return;
     const asker = this.adds.get(id);
     this.adds.delete(id);
-    // Named by its place among the accounts, since an id may be a long number (`state-file.ts#drawnNextId`).
+    // Numbered one past the accounts kept beside System default, and not by its id, since an id may be a long number (`state-file.ts#drawnNextId`).
     const fallback = `Account ${String(this.accounts.accounts().length + 1)}`;
     let accountId: number | null = null;
     let says: string | null = null;

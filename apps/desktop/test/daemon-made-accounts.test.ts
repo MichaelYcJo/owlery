@@ -253,7 +253,7 @@ describe("the accounts Owlery makes", () => {
     expect(JSON.parse(readFileSync(join(runDir, "accounts.json"), "utf8"))).toMatchObject({ accounts: [], adding: [] });
   });
 
-  it("keeps the folder as the account Account with its place in the list, its sign-in not read, where the CLI could not say whether the sign-in left a login, removes nothing, and tells the client that asked why (scenario D)", async () => {
+  it("keeps the folder as the account Account with one more than the accounts kept beside System default, its sign-in not read, where the CLI could not say whether the sign-in left a login, removes nothing, and tells the client that asked why (scenario D)", async () => {
     const { cli } = authStandIn();
     const stand = loginsOf(cli, () => null);
     const { c, runDir } = await daemon({ roleAdapter: fakeAdapter({ logins: { ...stand, status: () => Promise.reject(new Error("claude auth status did not finish.")) } }) });
@@ -311,7 +311,7 @@ describe("the accounts Owlery makes", () => {
     expect(c.messages.filter((m) => m.type === "addEnded")).toHaveLength(1);
   });
 
-  it("settles at its start each folder whose first sign-in had not ended when the daemon stopped: asks the CLI of each once, keeps one that holds a login as an account named by its email, removes one that holds none, and keeps one the CLI could not say of as Account with its place in the list (scenario I)", async () => {
+  it("settles at its start each folder whose first sign-in had not ended when the daemon stopped: asks the CLI of each once, keeps one that holds a login as an account named by its email, removes one that holds none, and keeps one the CLI could not say of as Account with one more than the accounts kept beside System default (scenario I)", async () => {
     const { cli, here, calls } = authStandIn();
     writeFileSync(join(here, "hold-login"), "");
     const first = await daemon({ roleAdapter: fakeAdapter({ logins: loginsOf(cli, () => null) }) });

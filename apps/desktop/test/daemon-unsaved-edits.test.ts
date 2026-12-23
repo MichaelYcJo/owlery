@@ -251,7 +251,7 @@ describe("the unsaved edits over the daemon's socket", () => {
     const options = { runDir, worktreesRoot: made.root, commandFor: silent };
     const { daemon: second, url } = await daemon(options);
     const c2 = await client(url);
-    const says = waitingSays(1);
+    const says = waitingSays(1, join(runDir, readdirSync(runDir).find((name) => name.startsWith("repositories-unread-"))!));
     expect((await c2.message("ready")).storeNotice?.endsWith(`Nothing in that file was changed. ${says}`)).toBe(true);
     c2.send({ type: "createWorkItem", requestId: 1, repo: made.repo, title: "Made meanwhile", base: "main", setupCommand: null });
     const { workItem } = await c2.message("workItemCreated");
@@ -260,7 +260,7 @@ describe("the unsaved edits over the daemon's socket", () => {
     await second.close();
     expect((JSON.parse(readFileSync(ready, "utf8")) as { repositories: object }).repositories).toHaveProperty([made.repo]);
 
-    // The new list reads, and the edit still waits for the kept one.
+    // The new list reads, and the edit still waits for the kept one, whose path the text says at this start too.
     const { daemon: third, url: next } = await daemon(options);
     const c3 = await client(next);
     const again = await c3.message("ready");
@@ -279,30 +279,38 @@ describe("the unsaved edits over the daemon's socket", () => {
     expect(readdirSync(join(runDir, UNSAVED_EDITS_FOLDER))).toEqual([`${String(a.id)}.json`]);
   });
 
-  it("gives no work item made later the id of an edit that waits, though the unread list counts below it, and lets the edit go at a start with no such list (U15, A24)", async () => {
+  it("gives no work item made later the id of an edit that waits, though the unread list counts below it, says where the unread list stands though a list that reads was put back beside it, and lets the edit go at a start with no such list (U15, A24)", async () => {
     const { d, runDir } = await withStoredWorkItems(stored(["Edited by hand"]));
     await d.close();
     const folder = join(runDir, UNSAVED_EDITS_FOLDER);
     mkdirSync(folder, { recursive: true });
     for (const id of [40, 41]) writeFileSync(join(folder, `${String(id)}.json`), JSON.stringify(README));
-    writeFileSync(join(runDir, "repositories.json"), JSON.stringify({ nextWorkItemId: 40, nextRepositoryId: 2, nextGroupId: 1, repositories: 4 }));
+    const list = join(runDir, "repositories.json");
+    const repaired = readFileSync(list);
+    writeFileSync(list, JSON.stringify({ nextWorkItemId: 40, nextRepositoryId: 2, nextGroupId: 1, repositories: 4 }));
     const said = logged();
     const started = (): { store: RepositoryStore; subject: UnsavedEditsSubject } => {
       const store = new RepositoryStore(runDir);
       return { store, subject: new UnsavedEditsSubject({ store, edits: new UnsavedEditStore(runDir), isClosed: () => false, send: () => undefined, broadcastInbox: () => undefined }) };
     };
     const { store, subject } = started();
-    expect([subject.waiting(), said.at(-1)]).toEqual([{ says: waitingSays(2) }, waitingSays(2)]);
+    const aside = join(runDir, readdirSync(runDir).find((name) => name.startsWith("repositories-unread-"))!);
+    const says = waitingSays(2, aside);
+    expect([subject.waiting(), said.at(-1)]).toEqual([{ says }, says]);
     expect(store.addWorkItem({ title: "Later", branch: "later", ownsBranch: true, worktree: "/w/later", baseCommit: null, baseBranch: null, repo: "/r/later" }).item.id).toBe(42);
     expect(readdirSync(folder).sort()).toEqual(["40.json", "41.json"]);
-    rmSync(join(runDir, readdirSync(runDir).find((name) => name.startsWith("repositories-unread-"))!));
+    // A repaired copy is put back and the kept file stays: the edits its list does not hold wait on, and the text names the file to take away.
+    writeFileSync(list, repaired);
+    const beside = started();
+    expect([beside.store.workItems().length, beside.store.setAside(), beside.subject.waiting()]).toEqual([1, null, { says }]);
+    rmSync(aside);
     expect(started().subject.waiting()).toBeNull();
     expect(readdirSync(folder)).toEqual([]);
   });
 
   it("says each edit that waits, and one alone, in the words the status line shows", () => {
-    expect(waitingSays(1)).toBe("Owlery keeps 1 unsaved edit of a work item that is not in its list, because a list of repositories it could not read still stands in its folder. It shows again once Owlery reads that list, where the list holds its work item. Once Owlery starts with no such list there, it removes each unsaved edit whose work item its own list does not hold.");
-    expect(waitingSays(3)).toMatch(/^Owlery keeps 3 unsaved edits of work items that are not in its list, .* Each shows again once /u);
+    expect(waitingSays(1, "/run/repositories-unread-1.json")).toBe("Owlery keeps 1 unsaved edit of a work item not in its list, because a list of repositories it could not read stands at /run/repositories-unread-1.json. It shows again once Owlery reads a list that holds its work item. At its first start with no unread list in that folder, Owlery removes the unsaved edits of the work items it does not list.");
+    expect(waitingSays(3, null)).toMatch(/^Owlery keeps 3 unsaved edits of work items not in its list, because a list of repositories it could not read may stand in its folder, which it could not list\. Each shows again once /u);
   });
 
   it("leaves the store's file holding the earlier edit whole or the new one whole where a hand-over is under way at the daemon's close, and a daemon after reads that edit (U14)", async () => {
@@ -327,7 +335,7 @@ describe("the unsaved edits over the daemon's socket", () => {
     const edits = new UnsavedEditStore(undefined);
     const held = { item: { id: 1, archivedAt: null } } as unknown as Held;
     const subject = new UnsavedEditsSubject({
-      store: { workItem: (id) => (id === 1 ? held : undefined), listAwaited: () => false, passOver: () => undefined },
+      store: { workItem: (id) => (id === 1 ? held : undefined), listAwaited: () => false, awaitedAt: () => null, passOver: () => undefined },
       edits,
       isClosed: () => closed,
       send: (_socket, message) => void sent.push(message),

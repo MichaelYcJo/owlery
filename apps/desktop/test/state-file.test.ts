@@ -102,10 +102,18 @@ describe("a state file", () => {
     };
     writeFileSync(join(runDir, "shapes-unread-20261223T090507Z.json"), "{}");
     expect([stands(), new StateFile(undefined, "colours.json").keptStands(), new StateFile(join(runDir, "none"), "colours.json").keptStands()]).toEqual([false, false, false]);
+    const none = new StateFile(runDir, "colours.json");
+    expect([none.keptAt(), new StateFile(undefined, "colours.json").keptAt()]).toEqual([null, null]);
     writeFileSync(file, "{ not json");
-    expect([stands(), readdirSync(runDir).includes(KEPT), stands()]).toEqual([true, true, true]);
+    const moved = new StateFile(runDir, "colours.json");
+    moved.start(coloursRead, says, now);
+    expect([moved.keptStands(), moved.keptAt(), readdirSync(runDir).includes(KEPT), stands()]).toEqual([true, join(runDir, KEPT), true, true]);
     const beside = new StateFile(runDir, "colours.json");
     expect(beside.start(coloursRead, says, now)).toBeNull();
+    // The last by name of those kept before.
+    writeFileSync(join(runDir, "colours-unread-20200101T000000Z.json"), "{");
+    expect(beside.keptAt()).toBe(join(runDir, KEPT));
+    removeFolder(join(runDir, "colours-unread-20200101T000000Z.json"));
     beside.renew(() => "{}");
     expect(readdirSync(runDir)).not.toContain("colours.json");
     beside.renew(() => "{}", true);
@@ -113,7 +121,13 @@ describe("a state file", () => {
     removeFolder(join(runDir, KEPT));
     chmodSync(runDir, 0o300);
     cleanups.push(() => chmodSync(runDir, 0o700));
-    expect(stands()).toBe(true);
+    expect([stands(), beside.keptAt()]).toEqual([true, null]);
+    // A file the start could not move is named where it stands.
+    writeFileSync(file, "{ not json");
+    chmodSync(runDir, 0o500);
+    const unmoved = new StateFile(runDir, "colours.json");
+    unmoved.start(coloursRead, says, now);
+    expect(unmoved.keptAt()).toBe(file);
   });
 
   it("leaves an unread file it cannot move as it stands, writes nothing over it later, and says so with the error in the log", () => {

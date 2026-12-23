@@ -21,7 +21,7 @@ import type { UnsavedEditStore } from "./unsaved-edits";
 /** The state of the daemon the unsaved edits read that other subjects share, and the acts of other subjects they call, each by name. */
 export interface UnsavedEditsUses {
   /** The repositories and their work items. */
-  store: Pick<RepositoryStore, "workItem" | "listAwaited" | "passOver">;
+  store: Pick<RepositoryStore, "workItem" | "listAwaited" | "awaitedAt" | "passOver">;
   /** The store of the unsaved edits. */
   edits: UnsavedEditStore;
   /** Whether the daemon closed. */
@@ -54,10 +54,11 @@ export function notWrittenSays(why: string): string {
   return `${NOT_KEPT}: Owlery could not write it: ${why}.`;
 }
 
-/** The text that says `count` unsaved edits wait for a list of repositories the daemon could not read, and what ends the wait. */
-export function waitingSays(count: number): string {
-  const [edits, shows] = count === 1 ? ["1 unsaved edit of a work item that is", "It shows again once Owlery reads that list, where the list holds its work item."] : [`${String(count)} unsaved edits of work items that are`, "Each shows again once Owlery reads that list, where the list holds its work item."];
-  return `Owlery keeps ${edits} not in its list, because a list of repositories it could not read still stands in its folder. ${shows} Once Owlery starts with no such list there, it removes each unsaved edit whose work item its own list does not hold.`;
+/** The text that says `count` unsaved edits wait for a list of repositories the daemon could not read, where that list stands, `at`, or null where the folder could not be listed, and what ends the wait. */
+export function waitingSays(count: number, at: string | null): string {
+  const [edits, shows] = count === 1 ? ["1 unsaved edit of a work item", "It shows"] : [`${String(count)} unsaved edits of work items`, "Each shows"];
+  const stands = at === null ? "may stand in its folder, which it could not list" : `stands at ${at}`;
+  return `Owlery keeps ${edits} not in its list, because a list of repositories it could not read ${stands}. ${shows} again once Owlery reads a list that holds its work item. At its first start with no unread list in that folder, Owlery removes the unsaved edits of the work items it does not list.`;
 }
 
 /** The words of what was thrown. */
@@ -87,7 +88,7 @@ export class UnsavedEditsSubject {
       else if (held === undefined || held.item.archivedAt !== null) this.letGo([id]);
     }
     uses.store.passOver(waiting);
-    this.waits = waiting.length === 0 ? null : waitingSays(waiting.length);
+    this.waits = waiting.length === 0 ? null : waitingSays(waiting.length, uses.store.awaitedAt());
     if (this.waits !== null) console.error(this.waits);
   }
 

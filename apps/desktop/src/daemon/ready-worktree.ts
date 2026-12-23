@@ -331,9 +331,11 @@ export class ReadyKeeper {
    * (`repositories.ts#RepositoryStore.listAwaited`), a repository the store
    * does not keep may come back with it: its keeping and a ready worktree
    * whose setup succeeded stay as they are and are not refreshed. The
-   * folders of a take under way, and those an earlier run listed as leaving,
-   * then stay too, whichever repository they are of, since a work item of
-   * that list may hold one. Each
+   * folder a take under way moved its ready worktree to, and those an
+   * earlier run listed as leaving, then stay too, whichever repository they
+   * are of, since a work item of that list may hold one. The folder the take
+   * moved it from stays only where git no longer lists it locked with
+   * `READY_REASON`. Each
    * repository the store keeps whose keeping is on is then refreshed, so one whose ready
    * worktree was removed has a new one made, and the promise settles once
    * each refresh has ended, a setup it started running on. A worktree locked
