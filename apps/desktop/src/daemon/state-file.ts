@@ -64,7 +64,7 @@ export function storeNoticeOf(asides: readonly (Pick<SetAside, "says"> | null)[]
   return says.length === 0 ? null : says.join(" ");
 }
 
-/** The first id of a list that counts its ids, where the file that held the count could not be read, so the ids that file gave are not known: a whole number drawn at random from 2^40 up to 2^47. A count from 1 does not reach it, and an id counted on from one draw is one counted on from another by a chance of less than one in a hundred million million. A clock is no such number: one set back, or two starts in one second, would give an id twice. */
+/** The first id of a list that counts its ids, where the file that held the count could not be read, so the ids that file gave are not known: a whole number drawn at random from 2^40 up to 2^47. A count from 1 does not reach it, and a given id counted on from one draw is a given one counted on from another by a chance of less than one in a hundred million million. A clock is no such number: one set back, or two starts in one second, would give an id twice. */
 export const drawnNextId = (): number => randomInt(2 ** 40, 2 ** 47);
 
 /** What the name of each file kept aside from `name`, `<stem>.json`, opens with. */
