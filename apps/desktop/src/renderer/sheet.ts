@@ -7,12 +7,11 @@
 import type { LedgerEntry } from "../shared/protocol-ledger";
 import type { BackRecords } from "../shared/protocol-back-records";
 import type { WorkItem } from "../shared/protocol-work-item";
-import type { Inspection } from "../shared/protocol-chain";
 import { GUESS_WORDS } from "../shared/guessed-cost";
 import { SHEET_COLUMNS, type Back, type EarlierPart, type FindingLine, type RoundPart, type StageLine, modelText } from "../shared/inspection-sheet";
 import { byId, held, item, listOf, markPlace, opener, part, request, row, send, withCode } from "./shared";
-import { BACK_READING, backKey, backShown, markedBy, noStageSays, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts, untakenSays } from "./view/inspection";
-import { inspectionShown } from "./view/inspection-words";
+import { BACK_READING, backKey, backShown, markedBy, noStageSays, placeShown, RECORD_HIDES, RECORD_READING, RECORD_SHOWS, recordCutSays, stageFacts } from "./view/inspection";
+import type { InspectionShown } from "./view/inspection-words";
 import { type Role } from "./view/stages";
 import { viewed, placeInFront, putInFront, showView } from "./screens";
 import { openFinding } from "./diff-view";
@@ -52,15 +51,15 @@ export function showBack(workItem: WorkItem): void {
   }
   const shown = backShown(backAsked);
   if (shown === BACK_READING && back.dataset.workItem === String(workItem.id) && back.childElementCount > 0) return;
-  const untaken = untakenSays(workItem);
+  const place = placeShown(workItem);
   const noStage = picked === null || typeof shown === "string" || backAsked.records === null ? null : noStageSays(shown, backAsked.records.head, picked);
-  const drawn = JSON.stringify([workItem.id, shown, workItem.inspection ?? null, untaken, picked, noStage, [...recordsShown]]);
+  const drawn = JSON.stringify([workItem.id, shown, place, picked, noStage, [...recordsShown]]);
   if (drawn !== backDrawn) {
     backDrawn = drawn;
     back.dataset.workItem = String(workItem.id);
     // A drawing keeps the keyboard on a line's "Show the record" where it stood there, as when the record's text arrives.
     const focused = document.activeElement instanceof HTMLElement && document.activeElement.matches("#back .stage .show") ? document.activeElement.closest<HTMLElement>(".stage")?.dataset.line : undefined;
-    back.replaceChildren(...backParts(shown, workItem.inspection, untaken, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line), openPlace: (round, finding, place) => openPlace(workItem.id, round, finding, place) }));
+    back.replaceChildren(...backParts(shown, place, { picked, noStage, shown: (line) => recordsShown.get(stageKey(line)), show: (line) => showRecord(workItem.id, line), openPlace: (round, finding, place) => openPlace(workItem.id, round, finding, place) }));
     if (focused !== undefined) back.querySelector<HTMLElement>(`.stage[data-line="${focused}"] .show`)?.focus({ preventScroll: true });
   }
   if (scrollOwed && typeof shown !== "string") {
@@ -320,9 +319,8 @@ function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
 
 /**
  * The inspection sheet as the window draws it in the back's place
- * (../shared/inspection-sheet, `Back`), from its top: the large inspection, drawn from
- * the work item's `inspection` as the lists carry it, or the words of its route
- * where `untaken` gives them (./view/inspection, `untakenSays`), with the words of its state,
+ * (../shared/inspection-sheet, `Back`), from its top: the large inspection as `shown`
+ * gives the work item's place (./view/inspection, `placeShown`), with its words,
  * a lapsed inspection's sentence and the commit that lapsed it; the earlier
  * inspections; the inspection's record;
  * the head's sentences; each round's part; the stages after the rounds; the
@@ -337,9 +335,8 @@ function earlierList(earlier: readonly EarlierPart[]): HTMLElement[] {
  * "Show the record", and make each place of a finding a button that opens
  * it in the Changes tab.
  */
-function backParts(back: Back | string, inspection: Inspection | null | undefined, untaken: string | null, acts?: SheetActs): HTMLElement[] {
+function backParts(back: Back | string, shown: InspectionShown, acts?: SheetActs): HTMLElement[] {
   if (typeof back === "string") return [part("back-waits", back)];
-  const shown = inspectionShown(inspection, untaken);
   const words = part("words", "");
   words.append(withCode("head", shown.words, "h2"), ...(shown.why === "" ? [] : [withCode("why", shown.why, "p")]));
   if (back.lapsedBy !== null) {
@@ -349,7 +346,7 @@ function backParts(back: Back | string, inspection: Inspection | null | undefine
   }
   const head = document.createElement("header");
   head.className = "back-head";
-  head.append(markPlace("view", inspection, untaken), words);
+  head.append(markPlace("view", shown), words);
   const parts: HTMLElement[] = [...(acts?.noStage ? [withCode("no-stage", acts.noStage, "p")] : []), head, ...earlierList(back.earlier)];
   if (back.record.length > 0) {
     const record = document.createElement("dl");

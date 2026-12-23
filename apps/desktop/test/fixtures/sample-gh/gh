@@ -12,6 +12,11 @@
 # what GitHub gives of that failure: the check runs of that name at a commit,
 # with one GitHub's Actions ran, its one annotation at the level `failure`,
 # and the log of its failed steps, which holds a colour code of the terminal.
+# While the file `sample-gh.inspection-failed` stands there, it reads the pull
+# request number 12, the finished work item's, with the commit status
+# `inspection` failed at the head, and it answers the daemon's reads of that
+# failure: the check runs of that name at a commit, with none, and the head's
+# commit statuses, with that one and its description.
 # It answers the daemon's look for the pull request of a work item
 # whose branch was pushed, and the watch's list of the open pull requests of
 # a branch before it rewrites a pull request's body, with none, so the
@@ -87,10 +92,22 @@ case "$1 $2" in
     [ ! -e "$OWLERY_RUN_DIR/sample-gh.conflict" ] || merge='"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY"'
     records='SUCCESS'
     [ ! -e "$OWLERY_RUN_DIR/sample-gh.check-failed" ] || { records='FAILURE'; merge='"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE"'; }
-    printf '{"number":%s,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,%s,"updatedAt":"%s","statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"%s","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}]}\n' "${3##*/}" "$3" "$(git rev-parse HEAD)" "$base" "$merge" "$updated" "$records"
+    # The finished work item's pull request is number 12, and the other stored pull requests read as they do without the file.
+    inspected=''
+    if [ "${3##*/}" = 12 ] && [ -e "$OWLERY_RUN_DIR/sample-gh.inspection-failed" ]; then
+      inspected=',{"__typename":"StatusContext","context":"inspection","state":"FAILURE","targetUrl":"https://github.com/owner/project/actions/runs/8"}'
+      merge='"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE"'
+    fi
+    printf '{"number":%s,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,%s,"updatedAt":"%s","statusCheckRollup":[{"__typename":"CheckRun","name":"records","status":"COMPLETED","conclusion":"%s","detailsUrl":"https://github.com/owner/project/actions/runs/7/job/21"},{"__typename":"CheckRun","name":"inspection","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/owner/project/runs/22"}%s]}\n' "${3##*/}" "$3" "$(git rev-parse HEAD)" "$base" "$merge" "$updated" "$records" "$inspected"
     ;;
   "api repos/owner/project/commits/"*"/check-runs?check_name=records&"*)
     printf '{"total_count":1,"check_runs":[{"id":21,"name":"records","details_url":"https://github.com/owner/project/actions/runs/7/job/21","html_url":"https://github.com/owner/project/actions/runs/7/job/21","app":{"slug":"github-actions"},"output":{"title":null,"summary":null,"text":null,"annotations_count":1}}]}\n'
+    ;;
+  "api repos/owner/project/commits/"*"/check-runs?check_name=inspection&"*)
+    printf '{"total_count":0,"check_runs":[]}\n'
+    ;;
+  "api repos/owner/project/commits/"*"/status?"*)
+    printf '{"statuses":[{"context":"inspection","description":"1 refusal: gaps.md names no one who must answer its first row","target_url":"https://github.com/owner/project/actions/runs/8"}]}\n'
     ;;
   "api repos/owner/project/check-runs/21/annotations?"*)
     printf '[{"path":".github","start_line":1,"annotation_level":"failure","message":"Process completed with exit code 1."}]\n'
@@ -200,7 +217,7 @@ case "$1 $2" in
     printf '{"data":{"repository":{"nameWithOwner":"owner/project","viewerPermission":"ADMIN","releases":{"nodes":[%s,%s,%s,{"name":"Release 0.1.0","tagName":"v0.1.0","isDraft":false,"isPrerelease":false,"url":"https://github.com/owner/project/releases/tag/v0.1.0","createdAt":"2026-10-30T09:00:00Z"}]}}}}\n' "$(draft 'Release 0.3.0' v0.3.0 a3f9c1d20b7e 2026-12-12T10:20:00Z)" "$(draft '' v0.2.1 7c1e5b90d4a2 2026-12-05T08:00:00Z)" "$(draft 'Release 0.2.0' v0.2.0 e82b6a4f13c0 2026-11-24T16:45:00Z)"
     ;;
   *)
-    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the read of a milestone's issues, the read of the pull requests into a branch, the reads of the failure of the check records and the reads of the delegated merge alone" >&2
+    echo "the stand-in for gh answers pr view, pr list, issue list, issue view, search repos, search code, repo view, api graphql, the read of the milestones, the read of a milestone's issues, the read of the pull requests into a branch, the reads of the failures of the checks records and inspection and the reads of the delegated merge alone" >&2
     exit 97
     ;;
 esac
