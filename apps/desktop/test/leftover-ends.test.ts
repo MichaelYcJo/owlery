@@ -483,10 +483,10 @@ describe("the machine's own processes", () => {
       cleanups.push(() => child.kill());
       people.push(child.pid ?? 0);
     };
-    // With an empty environment nothing shows that the run started it, also where macOS shows the environment of its own programs (#1848).
-    const detached = `/usr/bin/env -i /bin/sh -c 'while [ -d "$1" ]; do sleep 0.05; done' "$TMPDIR/x" "$OUT"`;
+    // With an empty environment nothing shows that the run started it, also where macOS shows the environment of its own programs (#1848). The run ends once the shell runs, since `env` itself starts with the run's.
+    const detached = `/usr/bin/env -i /bin/sh -c ': > "$1/shell.on"; while [ -d "$1" ]; do sleep 0.05; done' "$TMPDIR/x" "$OUT"`;
     // A shell with job control starts what it runs in the background in a group of its own.
-    const command = `${leaves("group")}; ${leavesHeld(out)}; set -m; ${detached} >/dev/null 2>&1 & echo $! > "$OUT/shell.pid"`;
+    const command = `${leaves("group")}; ${leavesHeld(out)}; set -m; ${detached} >/dev/null 2>&1 & echo $! > "$OUT/shell.pid"; while [ ! -e "$OUT/shell.on" ] && [ -d "$OUT" ]; do sleep 0.01; done`;
     const run = await ranIn(caseFolder(), command, out, (folder) => {
       writeFileSync(join(folder, "notes.md"), "");
       person("/usr/bin/tail", ["-f", join(folder, "notes.md")]);
