@@ -4,7 +4,8 @@
 // #1081's H2): a work item whose merge Owlery owes takes the turn of its
 // pull request's base once its stage left the pull request open, and holds it
 // while its checks run, so the daemon brings no other work item of that base
-// up beside it; the turn is freed as a work item brought up frees it. The
+// up beside it; the turn is freed as a work item brought up frees it, and kept
+// at a read of its pull request that GitHub does not answer (#1894). The
 // stage itself waits for no turn: each pull request opens as before. On a
 // world of two delegated work items of one base, a remote's branch that moved
 // so neither branch holds its tip, and the stand-in `turnGh`, which opens a
@@ -210,6 +211,26 @@ describe("the turn a delegated work item takes at the end of its pull request st
     s.readAll();
     await s.c.until(() => (s.c.workItem(s.w.id)?.pullRequest?.held === BEHIND ? true : undefined));
     expect(head(s.w.worktree)).toBe(s.at.c);
+  });
+
+  it("is kept at a read of the holder's pull request that GitHub does not answer, so the other work item waits behind it at its own next read (#1894 S5)", async () => {
+    const s = await started();
+    await staged(s);
+    s.passes(s.w);
+    s.readAll();
+    await s.c.until(() => (s.c.workItem(s.w.id)?.pullRequest?.held === BEHIND ? true : undefined));
+    s.gh.set(`view-fails-${String(s.a.id)}`);
+    s.readAll();
+    await s.c.until(() => s.c.workItem(s.a.id)?.pullRequest?.failure ?? undefined);
+    // The watch's turns run one after another, and in each the waiting work item's read takes the base after the holder's, so once GitHub is asked a second time for the waiting work item's pull request, a read of it after the holder's failed read has ended.
+    const views = (): number => s.callsOf(s.w).filter((call) => call === "pr view").length;
+    for (let turn = 0; turn < 2; turn += 1) {
+      const before = views();
+      s.readAll();
+      // A waiting work item brought up is read no more while its chain runs, so its merge ends the wait too.
+      await s.c.until(() => s.merged(s.w) ?? (views() > before ? true : undefined));
+    }
+    expect([head(s.w.worktree), s.c.workItem(s.w.id)?.chain ?? null, s.c.workItem(s.w.id)?.pullRequest?.held]).toEqual([s.at.c, null, BEHIND]);
   });
 
   it("is taken by no work item whose routing keeps the merge with the person, though the person's choice in the window gives it to Owlery, so the other is brought up at a read of the watch that reads none of the holder's routing (#1081 H2, A14)", async () => {

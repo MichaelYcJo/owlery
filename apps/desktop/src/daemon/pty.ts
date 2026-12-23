@@ -1,5 +1,5 @@
-import { writeSync } from "node:fs";
 import * as pty from "node-pty";
+import { TerminalInput } from "./terminal-input";
 
 export interface SpawnOptions {
   command: string;
@@ -79,7 +79,13 @@ export function loginShell(env: NodeJS.ProcessEnv): { command: string; args: str
 
 /** One process running in a pseudo-terminal, as one terminal pane shows it. */
 export class TerminalSession {
-  private constructor(private readonly proc: pty.IPty) {}
+  private readonly input: TerminalInput;
+
+  private constructor(private readonly proc: pty.IPty) {
+    // Members node-pty's types do not name. The library destroys the socket as it closes the descriptor, on this thread.
+    const { fd, _socket } = proc as unknown as { fd: number; _socket: { destroyed: boolean } };
+    this.input = new TerminalInput({ fd, closed: () => _socket.destroyed });
+  }
 
   static spawn(options: SpawnOptions): TerminalSession {
     const proc = pty.spawn(options.command, options.args, {
@@ -105,8 +111,9 @@ export class TerminalSession {
     this.proc.onExit(({ exitCode, signal }) => listener(exitCode, signal ?? 0));
   }
 
+  /** Hands the process the input the window sent, such as what a person typed, in the order of the calls, through the session's own queue and not node-pty's write (`terminal-input.ts`). Once the terminal has closed it writes nothing. */
   write(data: string): void {
-    this.proc.write(data);
+    this.input.write(data);
   }
 
   resize(cols: number, rows: number): void {
@@ -121,20 +128,15 @@ export class TerminalSession {
    * read, and a stopped terminal gives a reader none, so without the resume a
    * process with output left would not end.
    *
-   * The byte is written within this call, while the descriptor is still the
-   * terminal's: node-pty's own write runs later, on another thread, by when the
-   * descriptor may be closed and its number another file's. A write the
-   * terminal refuses is dropped.
+   * The byte goes through the queue of what a person typed, so it is written
+   * within this call where no key waits and the terminal is not full, and
+   * otherwise waits behind the keys that do. No key typed before the kill
+   * lands after it. Where the terminal closes before it has taken them, or a
+   * write fails for another reason than a full terminal, the keys and the
+   * byte are dropped.
    */
   kill(): void {
     this.proc.kill();
-    // Members node-pty's types do not name. The library destroys the socket, which closes the descriptor, on this thread, so it cannot close during this call.
-    const { fd, _socket } = this.proc as unknown as { fd: number; _socket: { destroyed: boolean } };
-    if (_socket.destroyed) return;
-    try {
-      writeSync(fd, "\x11");
-    } catch {
-      // Such as `EIO` where the process has gone, or `EAGAIN` where the terminal's input is full, as the descriptor does not block.
-    }
+    this.input.write("\x11");
   }
 }
