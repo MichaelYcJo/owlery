@@ -1,12 +1,13 @@
 // layer: app
 // The budgets of the Settings dialog in the built app, on the daemon the
 // app starts (`src/daemon/main.ts`) over a run folder: the dialog draws the
-// budgets that daemon read from `budgets.json` and sent in `ready`, a Save
+// budgets that daemon read from `budgets.json` and sent in `ready`, the status
+// line names the file the daemon kept aside for the values it did not read, a Save
 // keeps what the person typed in that file and the window draws it again at
 // the next opening from what the daemon then sent, and a value that does not
 // read is refused in the dialog with nothing kept. One start of the app
 // serves every case, so the cases run in the order they stand in.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -21,6 +22,9 @@ type Shown = { row: string; tokens: string; usd: string; placeholders: string[] 
 
 /** The `budgets.json` the daemon finds at its start: the review rounds at 400,000 tokens, a work item at $20.00, the build's dollars at 0 so that it reads as no budget, and the frame's tokens a string. */
 const FILE = { stages: { round: { tokens: 400_000, usd: null }, build: { tokens: 50_000, usd: 0 }, frame: { tokens: "many", usd: 2.5 } }, workItem: { tokens: null, usd: 20 } };
+
+/** What the daemon writes in its place at its start: the values of `FILE` it read, and null for each that did not read. */
+const READ = { stages: { round: { tokens: 400_000, usd: null }, build: { tokens: 50_000, usd: null }, frame: { tokens: null, usd: 2.5 } }, workItem: { tokens: null, usd: 20 } };
 
 describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dialog in the built app", () => {
   let app: BuiltApp;
@@ -53,7 +57,8 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
   beforeAll(async () => {
     // `SHELL` is a program that prints nothing, so the daemon's lookup at its start finds no `claude`.
     app = await BuiltApp.start({ SHELL: "/usr/bin/true" }, { inspectMain: true, writeRun: (runDir) => writeFileSync(join(runDir, BUDGETS_FILE), JSON.stringify(FILE), { mode: 0o600 }) });
-    await app.until(`document.getElementById("status")?.textContent === "Daemon running, no agent"`, "the daemon's state in the status line");
+    // Two values of the file do not read, so the status line says, in place of the daemon's state, that the daemon kept the file aside (#281).
+    await app.until(`document.getElementById("status")?.textContent.startsWith("Owlery could not read all of the budgets you set, so it kept the file as ")`, "the kept file of budgets in the status line");
   }, 120_000);
 
   afterAll(async () => {
@@ -85,10 +90,16 @@ describe.skipIf(process.platform !== "darwin")("the budgets of the Settings dial
     );
     expect(await app.evaluate<string>(`document.querySelector("#app-settings-budgets > h3").textContent`)).toBe("Budgets");
     expect(await app.evaluate<string>(`document.getElementById("app-settings-budgets-says").textContent`)).toContain("A pane's stages are held by no budget.");
-    // A Save that changed no field sends nothing, and the file stays as the person left it.
+    // A Save that changed no field sends nothing, so the daemon does not write the file again: each write puts a new file in its place. The daemon wrote the values it read at its start, and the file as the person left it stands where the status line says.
+    const inode = (): number => statSync(join(app.userData, "run", BUDGETS_FILE)).ino;
+    const before = inode();
     await save();
     await app.until(`!(${SETTINGS_OPEN})`, "the Settings dialog closed at Save");
-    expect(file()).toEqual(FILE);
+    expect(inode()).toBe(before);
+    expect(file()).toEqual(READ);
+    const kept = readdirSync(join(app.userData, "run")).filter((name) => name.startsWith("budgets-unread-"));
+    expect(kept.map((name) => JSON.parse(readFileSync(join(app.userData, "run", name), "utf8")))).toEqual([FILE]);
+    expect(await app.evaluate<string>(`document.getElementById("status").textContent`)).toContain(`/run/${kept[0] ?? ""} and started with those it could read.`);
   });
 
   it("keeps what a person types at Save in the daemon's file, shows it at the next opening from what the daemon sent, and takes a budget away where its field is emptied (scenario 1)", async () => {

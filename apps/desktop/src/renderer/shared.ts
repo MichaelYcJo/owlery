@@ -15,6 +15,7 @@ import { type HeldAccounts } from "./view/accounts";
 import { APPROVAL_HEAD, approvalPlaces, approvalRoute, placeStarted, placeWords } from "./view/approval-line";
 import { answerWaits } from "./view/connection";
 import { decisionLines, DECISIONS_HEAD, routeOwedSays, stepLines, STEPS_HEAD, unreadLines, wordOwedSays } from "./view/decisions";
+import { CARRY_OPENS } from "./view/settle";
 import { type CommitLine, commitLines, fileLines, type HeadlessMark, RUN_SETUP_SAYS, setupSection } from "./view/facts";
 import { codeParts, litBy, placeShown } from "./view/inspection";
 import { type InspectionShown, inspectionShown } from "./view/inspection-words";
@@ -43,7 +44,7 @@ export const held = {
   update: { kind: "none" } as UpdateState,
   /** What the status line says of the daemon in place of its state, or nothing: that the daemon is of another build, as the main process answered when this page asked for the daemon (./view/connection, `daemonNotice`). A notice of the window's own stands before it. */
   daemonNotice: "",
-  /** What the daemon said, in the last `ready`, of a `repositories.json` it could not read at its start and where it kept the file, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
+  /** What the daemon said, in the last `ready`, of the files it could not read at its start and where it kept each, and of the unsaved edits that wait for a list of repositories it could not read, or null where it said nothing: the status line says it after the window's own notice and the daemon's, and before the agent's (./view/connection, `statusNotice`). */
   storeNotice: null as string | null,
   /** The releases the daemon keeps, as the last `ready` or `inbox` listed them, and none against a daemon of an earlier build, which lists none (#919). The dialog "Open a release" lists a repository's. */
   releases: [] as ListedRelease[],
@@ -505,7 +506,10 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * the dot of a commit the branch gained since the person last looked. A
  * view gives every one of `acts`, and a preview none. Where `reverse` is
  * given, each decision that stands offers "Reverse", whose press hands
- * `reverse` the decision's id. Where `take` is given, each step left offers
+ * `reverse` the decision's id. Where `carry` is given, each reversal the
+ * daemon lists as late offers "Carry to an issue…" under the sentence of who
+ * reads it, whose press hands `carry` the decision's id and the work item's
+ * directory. Where `take` is given, each step left offers
  * "Mark taken", whose press hands `take` the step's id, and a step taken
  * reads "Taken" in either place. Where `runSetup` is given, the setup offers
  * "Run setup again" while it does not run, whose press calls `runSetup`
@@ -519,7 +523,7 @@ function askedPart(question: AskedQuestion): HTMLElement {
  * Where `openInFiles` is given, each changed file's row holds "Open file"
  * after that button, whose press hands it the file's path.
  */
-export function detail(entry: Entry, gained: number, { reverse, take, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
+export function detail(entry: Entry, gained: number, { reverse, carry, take, runSetup, pick, picked, openCommit, openFile, openInFiles }: { reverse?: (decisionId: number) => void; carry?: (decisionId: number, directory: string) => void; take?: (stepId: number) => void; runSetup?: (command: string | null) => void; pick?: (role: Role) => void; picked?: Role | null; openCommit?: (hash: string) => void; openFile?: (path: string) => void; openInFiles?: (path: string) => void } = {}): HTMLElement[] {
   const parts: HTMLElement[] = [];
   const says = stateSays(entry.session, held.paneKinds);
   // The agent's words are plain text, never markup. Where the agent waits for the person the card says so by its class, and the theme gives that card its edge.
@@ -572,6 +576,16 @@ export function detail(entry: Entry, gained: number, { reverse, take, runSetup, 
       // A heavy decision says why it is costly to undo under what was decided, and stands first in the list.
       const element = item(line.reversed ? "decision reversed" : line.heavy ? "decision heavy" : "decision", head, part("what", line.says), ...(line.heavy ? [part("heavy", line.heavy)] : []), part("grounds", line.grounds));
       if (line.reversed) element.append(part("reversal", line.reversed.head), part("message", line.reversed.message));
+      const late = line.late;
+      if (late) element.append(part("late", late.says));
+      if (late && carry) {
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: CARRY_OPENS });
+        button.dataset.decision = String(line.id);
+        // Each row's press reads the same, so a screen reader hears which decision it carries.
+        button.setAttribute("aria-label", `${CARRY_OPENS} decision ${String(line.id)}`);
+        button.addEventListener("click", () => carry(line.id, late.directory));
+        element.append(button);
+      }
       return element;
     });
     // The reader's reason is plain text, never markup.

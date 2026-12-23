@@ -642,7 +642,8 @@ export class WordSubject {
    * Runs what writes or commits in a worktree in the worktree's turn, after
    * every commit or act that was asked for there, and before every later one,
    * so two commits of one worktree never run git at once. Where
-   * `stagesRecord`, as for a try of `tryWord` and every act of the chain's
+   * `stagesRecord`, as for a try of `tryWord`, a carry in the worktree
+   * (`carry-place.ts#CarryPlaces.turn`) and every act of the chain's
    * turn (`daemon-chain-stage.ts#ChainStageSubject.turnOf`), a stage's commit
    * and the merge of the base among them, the act also takes, inside that
    * turn, the order of the commits that stage the record (`recordCommits`),

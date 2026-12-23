@@ -328,6 +328,53 @@ describe("the carry of a reversed decision", () => {
     expect(marks(c, 3, 4, 5, 6)).toEqual([true, true, true, true]);
   });
 
+  it("tells a carry that waited behind one whose issue was opened and not written of that issue, with the mark, though the checkout moved or stands on no branch by its turn (S13)", async () => {
+    for (const change of [["commit", "--quiet", "--allow-empty", "-m", "other"], ["checkout", "--quiet", "--detach"]]) {
+      const { repo, gh, c, press, opened } = await kept();
+      gh.answer("issue create", { out: `${URL}\n`, wait: true });
+      c.send(press(2));
+      await until(() => (opened().length === 1 ? true : undefined), "the first carry's gh to start");
+      c.send(press(3));
+      // A draft's answer comes after the second carry was queued.
+      await drafted(c, 4);
+      git(repo, ...change);
+      gh.go("issue create");
+      expect((await carried(c, 2)).unwritten, change.join(" ")).not.toBeNull();
+      expect([await refused(c, 3), marks(c, 3), opened().length]).toEqual([`Another carry of this decision ran first, so this one opened no issue: the first opened issue #12, ${URL}, and its commit was not made. Carry to #12.`, [true], 1]);
+    }
+  });
+
+  it("tells a carry that waited behind one whose gh printed no address what that one was told, with the mark, though the checkout moved by its turn (S14)", async () => {
+    const { repo, gh, c, press, opened } = await kept();
+    gh.answer("issue create", { out: "", wait: true });
+    c.send(press(2));
+    await until(() => (opened().length === 1 ? true : undefined), "the first carry's gh to start");
+    c.send(press(3));
+    await drafted(c, 4);
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "other");
+    gh.go("issue create");
+    const first = await refused(c, 2);
+    expect(first).toMatch(/^gh issue create printed no address of an issue, so GitHub may hold the issue/u);
+    expect([await refused(c, 3), marks(c, 3), opened().length]).toEqual([`Another carry of this decision ran first, so this one opened no issue: ${first}`, [true], 1]);
+  });
+
+  it("carries to a given number that waited behind a carry whose issue was not written, and tells a carry to a new issue that waited behind both what the checkout says, without the mark (S16)", async () => {
+    const { repo, gh, c, press, opened, stands } = await kept();
+    // The hook refuses the first commit alone.
+    const once = join(repo, ".git/refused-once");
+    standIn(join(repo, ".git/hooks/pre-commit"), `if [ -e '${once}' ]; then exit 0; fi\ntouch '${once}'\necho 'the hook refuses the carry' >&2\nexit 1`);
+    gh.answer("issue create", { out: `${URL}\n`, wait: true });
+    c.send(press(2));
+    await until(() => (opened().length === 1 ? true : undefined), "the first carry's gh to start");
+    c.send(press(3, { to: { issue: 12 } }));
+    c.send(press(4));
+    await drafted(c, 5);
+    gh.go("issue create");
+    expect((await carried(c, 2)).unwritten).toBe("the hook refuses the carry");
+    expect((await carried(c, 3)).unwritten).toBeNull();
+    expect([await refused(c, 4), marks(c, 4), opened().length, stands()[2].includes("state: carried #12")]).toEqual([CARRY_MOVED_SAYS, [undefined], 1, true]);
+  });
+
   it("runs gh with the environment of the person's login shell (A3)", async () => {
     const mine = `if [ "$OWLERY_CASE" = person ]; then if [ "$0" = repo ]; then echo '${JSON.stringify({ url: REPOSITORY, hasIssuesEnabled: true })}'; else echo ${URL}; fi; else echo "another environment" >&2; exit 1; fi`;
     const { c, press } = await kept({ gh: ["/bin/sh", "-c", mine], gateEnv: { PATH: process.env.PATH ?? "/usr/bin:/bin", OWLERY_CASE: "person" } });

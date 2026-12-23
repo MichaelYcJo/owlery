@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { writeWholeFile } from "./whole-file";
+import { type AsideWords, type SetAside, StateFile, asideSays } from "./state-file";
 
 const FILE = "record-times.json";
 
@@ -20,6 +18,9 @@ function isWritten(value: unknown): value is { workItems: Record<string, Record<
   return Object.entries(value.workItems).every(([workItemId, blocks]) => isId(workItemId) && isRecord(blocks) && Object.entries(blocks).every(([blockId, held]) => isId(blockId) && isHeld(held)));
 }
 
+/** What the store says of a `record-times.json` it could not read (`state-file.ts#asideSays`). */
+const WORDS: AsideWords = { what: "the times it first read each decision and question at", did: "started with none, so the age of each starts again", lost: "no such time" };
+
 /**
  * The daemon's record of when it first read each block of each work item's
  * record of decisions and questions in the state the block is in. The record
@@ -30,27 +31,29 @@ function isWritten(value: unknown): value is { workItems: Record<string, Record<
  * readable by the user alone, and is read at start, so an age outlives the
  * daemon. It serves the ages alone: where the file is lost, is no JSON or is
  * of another shape, every age starts again at the next read, and nothing else
- * changes. A change is held in memory by `since` and `drop`, and `flush`
- * writes the file whole where something changed since the last write. Given
- * no run directory, the times are kept in memory alone.
+ * changes. A file that stands and does not read is kept aside at the store's
+ * start or, where it cannot be moved, never written over
+ * (`state-file.ts#StateFile`), and `setAside()` answers what became
+ * of it. A change is held in memory by `since` and `drop`, and `flush` writes
+ * the file whole where something changed since the last write. Given no run
+ * directory, the times are kept in memory alone.
  */
 export class RecordTimes {
   private readonly workItems = new Map<number, Map<number, Held>>();
-  private readonly file: string | undefined;
+  private readonly file: StateFile;
   private changed = false;
 
-  constructor(runDir: string | undefined) {
-    this.file = runDir === undefined ? undefined : join(runDir, FILE);
-    if (this.file === undefined) return;
-    try {
-      const value: unknown = JSON.parse(readFileSync(this.file, "utf8"));
-      if (!isWritten(value)) return;
-      for (const [workItemId, blocks] of Object.entries(value.workItems)) {
-        this.workItems.set(Number(workItemId), new Map(Object.entries(blocks).map(([blockId, { state, since }]) => [Number(blockId), { state, since }])));
-      }
-    } catch {
-      // No daemon has written here, or the file is not ours.
+  constructor(runDir: string | undefined, now: () => number = Date.now) {
+    this.file = new StateFile(runDir, FILE);
+    const read = this.file.start((json) => (isWritten(json) ? { taken: json.workItems, unread: false } : { taken: null, unread: true }), (refused) => asideSays(WORDS, refused), now);
+    for (const [workItemId, blocks] of Object.entries(read ?? {})) {
+      this.workItems.set(Number(workItemId), new Map(Object.entries(blocks).map(([blockId, { state, since }]) => [Number(blockId), { state, since }])));
     }
+  }
+
+  /** What became of a file the store could not read at its start, or null where it read its file or found none. */
+  setAside(): SetAside | null {
+    return this.file.setAside();
   }
 
   /**
@@ -86,9 +89,8 @@ export class RecordTimes {
   flush(): void {
     if (!this.changed) return;
     this.changed = false;
-    if (this.file === undefined) return;
     const written = { workItems: Object.fromEntries([...this.workItems].map(([workItemId, blocks]) => [workItemId, Object.fromEntries(blocks)])) };
     // A daemon that starts meanwhile never reads a half-written file, and a write that fails removes its partial file.
-    writeWholeFile(this.file, JSON.stringify(written));
+    this.file.write(JSON.stringify(written));
   }
 }

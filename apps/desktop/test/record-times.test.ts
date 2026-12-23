@@ -111,9 +111,9 @@ describe("RecordTimes", () => {
     expect([...alone.since(7, [DECIDED], 2000)]).toEqual([[1, 1000]]);
 
     const runDir = runFolder();
-    // A folder stands where the file goes, so its write is refused.
-    mkdirSync(join(runDir, "record-times.json"));
     const times = new RecordTimes(runDir);
+    // A folder stands where the file goes once the store has started, so its write is refused.
+    mkdirSync(join(runDir, "record-times.json"));
     times.since(7, [DECIDED], 1000);
     expect(() => times.flush()).toThrow();
     expect([...times.since(7, [DECIDED], 2000)]).toEqual([[1, 1000]]);

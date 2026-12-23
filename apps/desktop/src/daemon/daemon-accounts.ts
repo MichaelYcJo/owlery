@@ -8,10 +8,12 @@
 import type { WebSocket } from "ws";
 import { basename } from "node:path";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
-import { type Account, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME } from "../shared/protocol-accounts";
+import { type Account, type AccountRefresh, SYSTEM_DEFAULT_ID, SYSTEM_DEFAULT_NAME, accountFor } from "../shared/protocol-accounts";
+import type { Repository } from "../shared/protocol-repository";
 import type { HeadlessInfo, PaneKind, PaneKindInfo, SessionInfo } from "../shared/protocol-sessions";
 import type { RoleStage } from "../shared/protocol-roles";
 import type { Usage } from "../shared/protocol-ledger";
+import type { WorkItem } from "../shared/protocol-work-item";
 import type { AccountLogins, LoggedUsage, LoginCommand, LoginStatus, RoleAdapter, RoleEvent, RoleRun } from "./adapters/adapter";
 import { addAsked, checkNothingRunsUnder, removalAsked, runningUnder } from "./account-requests";
 import type { AccountStore, StoredAccount } from "./accounts";
@@ -99,10 +101,19 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     this.broadcastInbox = uses.broadcastInbox;
     this.startSession = uses.startSession;
     this.closePane = uses.closePane;
-    // A setting that names an account the daemon keeps none of, as one whose account left the file, is cleared, so the
-    // next one above is taken and an account added later under that id takes no setting it was never given.
-    for (const repository of this.store.repositories()) if (repository.accountId !== null && !this.accounts.holds(repository.accountId)) this.store.setRepository(repository.id, { accountId: null });
-    for (const { item } of this.store.workItems()) if (item.accountId !== null && !this.accounts.holds(item.accountId)) this.store.setWorkItem(item.id, { accountId: null });
+    // A setting stays while the daemon does not keep its account (`settingHeld`), so the account added next takes none of
+    // the ids the settings name, and no setting it was never given.
+    this.accounts.passOver([...this.store.repositories().map(({ accountId }) => accountId), ...this.store.workItems().map(({ item }) => item.accountId)]);
+  }
+
+  /** The account a repository's or a work item's setting gives now, and what a client is sent of it: the one it names, or null where it names none or one the daemon does not keep, as one of an `accounts.json` the daemon could not read. Such a setting stays as it is stored, and gives its account again once the daemon keeps it. */
+  settingHeld(accountId: number | null | undefined): number | null {
+    return accountId !== null && accountId !== undefined && this.accounts.holds(accountId) ? accountId : null;
+  }
+
+  /** The account a session of a work item takes now (`shared/protocol-accounts.ts#accountFor`): `own`, then the work item's setting, then the repository's, whichever first names an account the daemon keeps, and the default where none does. */
+  accountFor(own: number | null, workItem: Pick<WorkItem, "accountId">, repository: Pick<Repository, "accountId">): number {
+    return accountFor(this.settingHeld(own), { accountId: this.settingHeld(workItem.accountId) }, { accountId: this.settingHeld(repository.accountId) }, this.accounts.defaultId());
   }
 
   /** Whether the daemon closed (`AccountsUses.isClosed`). */
@@ -168,7 +179,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
   accountSetting(value: unknown): number | null | undefined {
     if (value === undefined || value === null) return value;
     if (typeof value !== "number") throw new Error("An account is named by its id, or null for none.");
-    if (!this.accounts.holds(value)) throw new Error(`No account ${String(value)} is kept.`);
+    if (!this.accounts.holds(value)) throw new Error("Owlery keeps no such account.");
     return value;
   }
 
@@ -208,7 +219,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
   private loginsOf(id: number): { account: StoredAccount; logins: AccountLogins } {
     if (id === SYSTEM_DEFAULT_ID) throw new Error(`${SYSTEM_DEFAULT_NAME} is signed in with the agent in a terminal of your own.`);
     const account = this.accounts.account(id);
-    if (account === undefined) throw new Error(`No account ${String(id)} is kept.`);
+    if (account === undefined) throw new Error("Owlery keeps no such account.");
     const { logins } = this.options.roleAdapter;
     if (logins === undefined) throw new Error("This agent signs no account in here.");
     return { account, logins };
@@ -284,10 +295,11 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
    * becomes once its first sign-in ended: the pane's process exited, or the
    * daemon started and found its id under `adding`. Where a login stands the
    * folder is kept as an account named by the login's name, or `Account
-   * <id>` where the agent names none, and its sign-in pane is closed. Where
+   * <n>`, one more than the accounts kept beside System default at that
+   * moment, where the agent names none, and its sign-in pane is closed. Where
    * none stands the folder is removed with everything in it and no account
    * is kept, and an ended pane stays listed so what it printed can be read.
-   * Where the agent could not say, the folder is kept as `Account <id>` with
+   * Where the agent could not say, the folder is kept as `Account <n>` with
    * its sign-in not read, since nothing is removed on a guess. The client
    * that asked for the add is told how it ended, after the accounts that
    * carry the account. A daemon that closed meanwhile decides nothing, and
@@ -307,7 +319,8 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
     if (this.closed) return;
     const asker = this.adds.get(id);
     this.adds.delete(id);
-    const fallback = `Account ${String(id)}`;
+    // Numbered one past the accounts kept beside System default, and not by its id, since an id may be a long number (`state-file.ts#drawnNextId`).
+    const fallback = `Account ${String(this.accounts.accounts().length + 1)}`;
     let accountId: number | null = null;
     let says: string | null = null;
     try {
@@ -352,7 +365,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
         if (logins === undefined) throw new Error("This agent signs no account out here, so the account's folder stays.");
         await logins.signOut(account.folder);
         checkNothingRunsUnder(account.name, this.runningUnder(id));
-        if (this.accounts.account(id) !== account) throw new Error(`No account ${String(id)} is kept.`);
+        if (this.accounts.account(id) !== account) throw new Error("Owlery keeps no such account.");
       }
       this.accounts.remove(id);
       const cleared = this.store.repositories().filter((repository) => repository.accountId === id);
@@ -375,7 +388,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
       const { account, logins } = this.loginsOf(id);
       if ([...this.sessions.values()].some(({ info }) => info.alive && info.signsIn === id)) throw new Error(`A sign-in of "${account.name}" is open already.`);
       const command = await logins.signIn(account.folder);
-      if (this.accounts.account(id) !== account) throw new Error(`No account ${String(id)} is kept.`);
+      if (this.accounts.account(id) !== account) throw new Error("Owlery keeps no such account.");
       const info = this.startSession(socket, { kind: "shell", cols, rows }, account.folder, null, false, null, () => command, id);
       // The answer first, so the client that asked knows the pane as its own when the inbox lists it.
       this.send(socket, { type: "started", requestId: message.requestId, session: info });
@@ -435,7 +448,7 @@ export class AccountsSubject<Session extends AccountsPane = AccountsPane> {
       const { id: named } = message as { id: unknown };
       if (typeof named !== "number") throw new Error("A refresh of usage names the account.");
       id = named;
-      if (!this.accounts.holds(id)) throw new Error(`No account ${String(id)} is kept.`);
+      if (!this.accounts.holds(id)) throw new Error("Owlery keeps no such account.");
       if (!adapter.features.includes("limit-refresh")) throw new Error(`The ${adapter.name} adapter does not refresh an account's usage.`);
       // Only an adapter that launches a session under an account's folder reads that account's usage; another reads its default login's.
       if (id !== SYSTEM_DEFAULT_ID && !adapter.features.includes("accounts")) throw new Error(`The ${adapter.name} adapter launches no session under an account's folder, so it refreshes the usage of ${SYSTEM_DEFAULT_NAME} alone.`);

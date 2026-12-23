@@ -13,12 +13,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MachineReader } from "../src/daemon/machine";
 import { READY_REASON, noSetupSays } from "../src/daemon/ready-worktree";
-import { READY_FILE, readKeepings } from "../src/daemon/ready-worktrees-file";
+import { READY_FILE } from "../src/daemon/ready-worktrees-file";
 import { COMMAND_CHANGED } from "../src/daemon/worktree-setup";
 import { READING } from "./daemon-machine-cases";
 import { answerTo, archivePlanOf, restorePlanOf } from "./daemon-archive-cases";
 import { FIRST_BLOCK, NONE_RUNNING, SECOND_BLOCK, cleanups, client, daemon } from "./daemon-run";
 import { withWorkItem } from "./daemon-work-items-cases";
+import { readKeepings } from "./ready-file";
 import { commitFile, git, temporaryClone, temporaryRepository } from "./repositories";
 
 /** A repository whose `.gitignore` ignores `.env`, holding the ignored `.env` and a `.worktreeinclude` that names it, and a run folder beside it; a clone of a remote's `main` where `cloned` says so. */

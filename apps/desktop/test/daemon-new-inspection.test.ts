@@ -3,7 +3,8 @@
 // socket (#66, H1): a client's `startInspection` starts the work item's
 // chain on the person's word where the work item offers a new or a first
 // inspection (`shared/new-inspection.ts`), and is refused with a sentence,
-// with nothing started, where it offers nothing or the chain cannot start.
+// with nothing started, where it offers nothing or the chain cannot start,
+// as on a work item whose pull request merged, for each act that starts one.
 // Every session runs on the fake adapter, on a temporary repository, and no
 // case starts an agent or reaches GitHub.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -11,8 +12,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DIRECT_NO_INSPECTION } from "../src/daemon/chain-start-refusal";
 import { UNREAD_LINE } from "../src/daemon/chain/prompts";
+import { RECORD_FILE } from "../src/daemon/decision-record";
+import { readDecisionRecord, withDecision } from "../src/daemon/decision-record-text";
 import { inspectionOffer } from "../src/shared/new-inspection";
 import type { Chain } from "../src/shared/protocol-chain";
+import type { PullRequest } from "../src/shared/protocol-github";
 import { clean, givenInspection, givenRound, noted, roles, roundRecord } from "./chain-roles";
 import { PULL_REQUEST_URL, client, standing, stageWorld } from "./chain-run";
 import { type Cleanups, DIRECTORY, commitAll, commitsAfterMain, head, write } from "./chain-work-item";
@@ -28,6 +32,14 @@ afterEach(async () => {
 const clearedWork = world(() => stageWorld("cleared"));
 /** The same, in a records root that sets no `Small change`, so a commit of one line is small by the defaults. */
 const clearedSmall = world(() => stageWorld("cleared", ["Cleared work"], { bound: null }));
+/** The same as `clearedWork`, whose record holds a decision the merge took as made. */
+const decidedWork = world(async () => {
+  const built = await stageWorld("cleared");
+  const { worktree } = built.workItems[0]!;
+  write(worktree, `${DIRECTORY}/${RECORD_FILE}`, withDecision("", { kind: "default", decided: "Greet once.", grounds: "The issue names one greeting.", by: "crafter" }));
+  commitAll(worktree, "chore: record a decision made without asking");
+  return built;
+});
 /** The work item `Cleared work` with its one commit and no records. */
 const builtWork = world(() => stageWorld("built"));
 
@@ -191,5 +203,35 @@ describe("the press of the way back to a cleared inspection", () => {
     expect(inspectionOffer(c.workItem(a.id)!)).toEqual({ offers: "first" });
     expect(await press(c, 3, a.id)).toEqual({ type: "inspectionStarted", requestId: 3, workItemId: a.id, offered: "first" });
     expect(stagesOf(await restedOpen(c, a.id)).map(([kind]) => kind)).toEqual(["round", "gate", "inspection", "pull-request"]);
+  });
+
+  it("starts no chain on a merged work item whose inspection a late reversal lapsed: the press, the send of line comments and a start each say that the pull request merged, write and start nothing, and the reversal stays late with its comments pending (#1842)", async () => {
+    const { adapter, started } = noted(roles({ proofer: clean }));
+    const { d, runDir, start, workItems } = await standing(cleanups, ["Cleared work"], { world: decidedWork, roleAdapter: adapter, commitPollMs: 100, wordPassMs: 50 });
+    const a = workItems[0]!;
+    // The daemon that starts reads a pull request that merged at the head, and a chain that rested before it.
+    await d.close();
+    const at = head(a.worktree);
+    const file = join(runDir, "repositories.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
+    const pullRequest: PullRequest = { number: 7, url: PULL_REQUEST_URL, state: "merged", head: at, pushed: at, checks: "none", list: [], listCount: 0, readAt: 1, failure: null };
+    Object.assign(stored.repositories[0]!.workItems[0]!, { pullRequest, chain: { state: "rested", says: "The chain rested.", stages: [], since: 1 } });
+    writeFileSync(file, JSON.stringify(stored));
+    const c = await client(await start(), cleanups);
+    await c.message("ready");
+    expect(await c.asked({ type: "reverseDecision", requestId: 1, workItemId: a.id, decisionId: 1, message: "Greet twice." })).toEqual({ type: "done", requestId: 1 });
+    const late = await c.until(() => (c.workItem(a.id)?.inspection?.state === "lapsed" && git(a.worktree, "log", "-1", "--format=%s").startsWith("chore: record the person's reversal") ? c.workItem(a.id)?.lateReversals : undefined));
+    expect(late).toEqual({ directory: DIRECTORY, decisions: [1], known: true });
+    const reversed = head(a.worktree);
+
+    const over = "The work item's pull request #7 merged, so no step of its route is left to run.";
+    expect(await press(c, 2, a.id)).toEqual({ type: "error", requestId: 2, message: over });
+    expect(await c.asked({ type: "addLineComment", requestId: 3, workItemId: a.id, source: { kind: "branch" }, path: "feature.txt", start: { side: "new", line: 1 }, end: { side: "new", line: 1 }, text: "End the greeting." })).toMatchObject({ type: "lineComments" });
+    expect(await c.asked({ type: "sendLineComments", requestId: 4, workItemId: a.id })).toEqual({ type: "error", requestId: 4, message: "The work item's pull request #7 merged, so no pass of a crafter's takes the comments in. They stay here unsent: copy what still holds into a new work item or an issue." });
+    expect(await c.startChain(a.id)).toBe(over);
+
+    expect([started, head(a.worktree), c.workItem(a.id)?.chain?.state, c.workItem(a.id)?.lineComments]).toEqual([[], reversed, "rested", 1]);
+    expect(c.workItem(a.id)?.lateReversals).toEqual(late);
+    expect(readDecisionRecord(git(a.worktree, "show", `HEAD:${DIRECTORY}/${RECORD_FILE}`)).decisions[0]?.state).toMatchObject({ is: "reversed" });
   });
 });

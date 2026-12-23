@@ -33,6 +33,7 @@ import type { RepositoriesSubject } from "./daemon-repositories";
 import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { SettleSubject } from "./daemon-settle";
 import type { CarrySubject } from "./daemon-carry";
+import type { LateReversalsSubject } from "./late-reversals";
 import type { SharedGitHubSubject } from "./daemon-shared-github";
 import type { DraftsSubject } from "./daemon-drafts";
 import type { PublishDraftSubject } from "./daemon-publish-draft";
@@ -138,7 +139,9 @@ export interface DaemonParts {
   adoptions: AdoptionsSubject;
   /** The settle of a repository's records: the plan of the commit that removes each work item's directory Owlery's settle reader does not keep, and that commit in the main checkout. */
   settle: SettleSubject;
-  /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried` in the main checkout. */
+  /** The late reversals: the decisions that stand `reversed` in a merged work item's worktree and not at the commit that merged, or that may not where the clone lacks that commit (`late-reversals.ts`). */
+  lateReversals: LateReversalsSubject;
+  /** The carry of a reversed decision to an issue: its draft, and at a person's press the issue and the commit that writes the decision `carried`, in the main checkout or in a merged work item's worktree. */
   carry: CarrySubject;
   /** The calls of GitHub the dialog of a repository's shared workflows asks for: the search by the mark, the count of a source's copies, and the read and the setting of the mark, which the close ends and waits for. */
   sharedGitHub: SharedGitHubSubject;

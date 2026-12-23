@@ -137,12 +137,14 @@ function recordText(folder: string, path: string): string | null {
   }
 }
 
-/** The newest release tag reachable from the commit, `HEAD` by default, or null where none is. */
+/** The newest release tag reachable from the commit, `HEAD` by default, or null where git lists none. `git describe` exits alike where no tag stands and where it could not read, so where it fails git is asked for the list of those tags, and with one on it, or with no list read, the failure is thrown with git's words: a tag not read is no release that never came. */
 function newestTag(folder: string, commit = "HEAD"): string | null {
+  const names = "v[0-9]*";
   try {
-    return git(folder, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", commit).trim() || null;
-  } catch {
-    return null;
+    return git(folder, "describe", "--tags", "--abbrev=0", "--match", names, commit).trim() || null;
+  } catch (error) {
+    if (git(folder, "tag", "--list", "--merged", commit, names).trim() === "") return null;
+    throw error;
   }
 }
 
@@ -193,8 +195,8 @@ function rowsOf(got: ReturnType<typeof readDecisionRecord>): KeptRow[] {
  * leaves it, the record `HEAD`
  * holds decides whether the directory is kept, and nothing else. `since` names
  * the previous release, by default the newest tag reachable from `HEAD`.
- * Throws where git cannot read `since` or `HEAD`, and where a record stands
- * and cannot be read.
+ * Throws where git cannot read `since`, the newest tag or `HEAD`, and where a
+ * record stands and cannot be read.
  */
 export function readSettle(folder: string, since?: string): SettleReading {
   const root = rootOf(folder);
@@ -306,8 +308,8 @@ export interface CommitReading {
  * among them, or holds as no file, is unread, naming the object; where it
  * was read alone, also with git's words where git printed any, and otherwise
  * with the message of the read's error, as for a read that ended with no
- * exit code. Throws where git cannot read the commit, with what git said.
- * It reads no working tree and writes nothing.
+ * exit code. Throws where git cannot read the commit or the newest release
+ * tag, with what git said. It reads no working tree and writes nothing.
  */
 export async function readCommit(folder: string, revision: string, released = true): Promise<CommitReading> {
   const commit = git(folder, "rev-parse", "--verify", `${revision}^{commit}`).trim();
@@ -403,8 +405,8 @@ export async function readCommit(folder: string, revision: string, released = tr
  * root, it reads settled. A directory that is a link, and one whose
  * `decisions.md` or `gaps.md` is a link or a file git cannot read, is
  * unsettled where no row keeps it, with the reader's reason. Throws where
- * git cannot read the commit, with what git said. It reads no working tree
- * and writes nothing.
+ * git cannot read the commit or that tag, with what git said. It reads no
+ * working tree and writes nothing.
  */
 export async function readSettledAt(folder: string, revision: string): Promise<SettledReading> {
   const { commit, root, since, directories } = await readCommit(folder, revision, false);

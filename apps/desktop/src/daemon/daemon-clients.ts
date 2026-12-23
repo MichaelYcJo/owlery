@@ -36,7 +36,7 @@ import type { RouteSubject } from "./daemon-route";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { HoldAwake } from "./keep-awake";
 import type { LastLook } from "./last-look";
-import { type RepositoryStore, setAsideNotice } from "./repositories";
+import type { RepositoryStore } from "./repositories";
 import type { StopCounts } from "./stop-record";
 
 /** The options of the daemon the clients' connection reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -93,6 +93,8 @@ export interface ClientsUses {
   failingCases: Pick<FailingCasesSubject, "look">;
   /** The follow of each open release's milestone, which a hello and a `readLists` read again. */
   releaseMilestones: Pick<ReleaseMilestonesSubject, "look">;
+  /** What the stores did with the files they could not read at the daemon's start, and the unsaved edits that wait for one of them (`daemon-unsaved-edits.ts#UnsavedEditsSubject.waiting`), as the text a person reads (`state-file.ts#storeNoticeOf`), or null where there is nothing to say. It does not change while the daemon runs. */
+  storeNotice: string | null;
   /** The releases the lists carry, and what the store did with a file it could not read. */
   releases: Pick<ReleasesSubject, "listed" | "notice">;
   /** The releases' close, which reads a release again once the store records a merge of one of its work items. */
@@ -107,8 +109,7 @@ export class ClientsSubject {
   private agentNotice: string | null = null;
   // How many times the adapter was asked for its notice. The answer of the last ask is the one kept.
   private noticeAsks = 0;
-  // What the store did with a `repositories.json` it could not read at the daemon's start, as the sentence a person reads, or null where it read its file or found none. It does not change while the daemon runs.
-  private readonly storeNotice: string | null;
+  private readonly storeNotice: ClientsUses["storeNotice"];
   // How many times `readOutside` made every watched pull request due at once. A read that began before the latest of them leaves its pull request due.
   pullRequestAsks = 0;
 
@@ -166,8 +167,7 @@ export class ClientsSubject {
     this.releaseMilestones = uses.releaseMilestones;
     this.releases = uses.releases;
     this.releaseClose = uses.releaseClose;
-    const setAside = this.store.setAside();
-    this.storeNotice = setAside === null ? null : setAsideNotice(setAside);
+    this.storeNotice = uses.storeNotice;
   }
 
   /** Whether the daemon closed (`ClientsUses.isClosed`). */

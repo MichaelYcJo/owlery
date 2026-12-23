@@ -53,6 +53,6 @@ describe("bringing a conversation into a work item", () => {
     c.send({ type: "removeAccount", requestId: 5, id: other });
     expect(await answer(c, 5)).toEqual({ type: "done", requestId: 5 });
     gate.release();
-    expect(await brought(c, 4)).toEqual({ type: "error", requestId: 4, message: `No account ${String(other)} is kept, so the conversation is not brought in.` });
+    expect(await brought(c, 4)).toEqual({ type: "error", requestId: 4, message: `Owlery keeps no such account, so the conversation is not brought in.` });
   });
 });

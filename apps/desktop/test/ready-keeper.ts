@@ -13,8 +13,8 @@ import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { MachineTurns } from "../src/daemon/machine-turns";
 import type { ReadyStart } from "../src/daemon/ready-setup-run";
 import { ReadyKeeper, type ReadyUses } from "../src/daemon/ready-worktree";
-import { readKeepings } from "../src/daemon/ready-worktrees-file";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
+import { readKeepings } from "./ready-file";
 import { git, temporaryRepository } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -78,7 +78,7 @@ export function keeperCases() {
     return { base: made.base, repo: made.repo, root: made.root, runDir: join(made.base, "run") };
   });
 
-  /** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, what each send of the lists carried of the repository's ready worktree and what the file held at that send, how many times it told the machine its worktrees changed, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, and `holders` the folders of the store's work items, which a case adds to. */
+  /** A keeper of the repository, with what it was given and what it told: the starts of its command, the lines of its runs, the folders it measured, what each send of the lists carried of the repository's ready worktree and what the file held at that send, how many times it told the machine its worktrees changed, and the room each refresh reads, which a case sets. `held` are the blocks the store's work items hold, `holders` the folders of the store's work items, which a case adds to, and `list` whether an unread list of repositories stands. */
   async function keeperOf(held: WorkItemPorts[] = []) {
     const made = await project.copy(cleanups);
     const turns = new MachineTurns({ limit: 1, now: () => AT, load: () => null });
@@ -90,10 +90,12 @@ export function keeperCases() {
     // The repositories the store keeps, which a case empties to read a repository the daemon no longer keeps.
     const repos = [made.repo];
     const holders: string[] = [];
+    // Whether a list of repositories the daemon could not read stands, which a case sets.
+    const list = { awaited: false };
     // The daemon's queue of changes, one step after another, with the count of the steps queued, which a case reads where it holds the queue; a step whose turn comes once a case has closed it starts nothing, as after the daemon's close.
     const queue = { steps: 0, tail: Promise.resolve(), closed: false };
     const counted = { times: 0 };
-    const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))] } as unknown as ReadyUses["store"];
+    const store = { repositories: () => repos.map((folder) => ({ folder })), workItems: () => [...held.map((ports) => ({ item: { ports, worktree: "/work/held" } })), ...holders.map((worktree) => ({ item: { ports: null, worktree } }))], listAwaited: () => list.awaited } as unknown as ReadyUses["store"];
     // What each send of the lists carried of the repository's ready worktree, from the keeper made last, and what the file held as it was sent.
     const lists: (ReadyWorktree | null)[] = [];
     const files: ReturnType<typeof readKeepings>[] = [];
@@ -129,7 +131,7 @@ export function keeperCases() {
       cleanups.push(() => keeper.close());
       return keeper;
     };
-    return { ...made, turns, kept, started, room, measured, repos, held, holders, queue, counted, lists, files, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
+    return { ...made, turns, kept, started, room, measured, repos, held, holders, list, queue, counted, lists, files, queueChange: uses.queueChange, keeper: keeperNow(), again: keeperNow };
   }
 
   /** A ready worktree of the repository, made with keeping turned on and its command exited with 0. */

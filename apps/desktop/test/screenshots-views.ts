@@ -752,10 +752,12 @@ export const show: Record<Exclude<View, UsageView | UpdateView | HeldView>, () =
     await app.evaluate(`document.getElementById("pull-request-rewrite-failure").scrollIntoView({ block: "center" })`);
   },
   merged: async () => {
-    // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged.
+    // The view of the work item whose pull request merged before the app started: the button reads "Archive", and its sentence says the pull request merged. The right column is scrolled to the end of the row of the decision whose reversal the merged commit does not hold, which says who reads it and offers its carry.
     await app.click(`#repositories button[data-work-item="${MERGED_ID}"]`);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0`, "the view of the merged work item with its inspection sheet drawn, offering Archive");
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGED)} && ${MERGE_DRAWN} === ${JSON.stringify(`archive|Archive|false|Pull request #${String(MERGED_PULL_REQUEST_NUMBER)} merged.`)} && [...document.querySelectorAll("#back .stage")].length > 0 && document.querySelector("#view-detail .decision .late + button") !== null`, "the view of the merged work item with its inspection sheet drawn, offering Archive and the carry of its late reversal");
     await app.evaluate(`document.getElementById("pull-request-offer").scrollIntoView({ block: "end" })`);
+    await app.evaluate(`void (window.__scrolledFrom = document.getElementById("view-scroll").scrollTop)`);
+    await app.evaluate(`document.querySelector("#view-detail .decisions").scrollIntoView({ block: "end" })`);
   },
 };
 
@@ -777,6 +779,10 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   "cleared-again": async () => {
     // The sidebar's list is scrolled back to its top, as every other view draws it.
     await app.evaluate(`(() => { let list = document.querySelector('#repositories button[data-work-item]'); while (list !== null && list.scrollHeight <= list.clientHeight) list = list.parentElement; if (list !== null) list.scrollTop = 0; })()`);
+  },
+  merged: async () => {
+    // The right column keeps its scroll from one work item to the next, so it goes back to where the view before left it.
+    await app.evaluate(`document.getElementById("view-scroll").scrollTop = window.__scrolledFrom`);
   },
   // Cancel closes the composer and keeps nothing, and a press of the count closes the list.
   comment: async () => {
